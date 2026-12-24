@@ -55,20 +55,20 @@ use syn::parse::Parser;
 use crate::syntax::{self, DEEPEST, LONGEST, is_rust, is_test, within_crate};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// §5d rule 8's paragraph.
-const BUILD_SCRIPTS_PARAGRAPH: &str = "\u{a7}5d rule 8";
+/// The id of [`BUILD_SCRIPTS`] (decision 0279).
+const BUILD_SCRIPTS_ID: &str = "C-HELPERS-1";
 
-/// §5d rule 27's paragraph.
-const JOURNAL_PARAGRAPH: &str = "\u{a7}5d rule 27";
+/// The id of [`JOURNAL`] (decision 0279).
+const JOURNAL_ID: &str = "C-HELPERS-2";
 
-/// §5d rule 28's paragraph.
-const WRITTEN_ONCE_PARAGRAPH: &str = "\u{a7}5d rule 28";
+/// The id of [`WRITTEN_ONCE`] (decision 0279).
+const WRITTEN_ONCE_ID: &str = "C-HELPERS-3";
 
-/// §5d rule 32's paragraph, its build record.
-const RECORD_PARAGRAPH: &str = "\u{a7}5d rule 32 build record";
+/// The id of [`RECORD`] (decision 0279).
+const RECORD_ID: &str = "C-HELPERS-4";
 
-/// §7's paragraph of the one verifier of units.
-const VERIFIER_PARAGRAPH: &str = "\u{a7}7 unit verifier";
+/// The id of [`VERIFIER`] (decision 0279).
+const VERIFIER_ID: &str = "C-HELPERS-5";
 
 /// The places the rules that read every Rust file read: the crates and
 /// the fuzz targets.
@@ -486,7 +486,7 @@ fn is_mount_table(text: &str) -> bool {
 /// §5d rule 28: every string that writes bytes as hexadecimal by hand, and
 /// every one outside atomos-mounts that names the kernel's mount table.
 fn written_once(tree: &Tree) -> Vec<Finding> {
-    every_source(tree, WRITTEN_ONCE_PARAGRAPH, |path, lexemes| {
+    every_source(tree, WRITTEN_ONCE_ID, |path, lexemes| {
         let mut findings = Vec::new();
         for lexeme in lexemes {
             let Kind::Text(text) = &lexeme.kind else {
@@ -496,7 +496,7 @@ fn written_once(tree: &Tree) -> Vec<Finding> {
                 findings.push(at(
                     path,
                     lexeme,
-                    WRITTEN_ONCE_PARAGRAPH,
+                    WRITTEN_ONCE_ID,
                     format!(
                         "writes bytes as hexadecimal by hand, \"{text}\": hex::encode, or \
                          hex::encode_upper -- the hex crate is the one place (decision 0053)"
@@ -507,7 +507,7 @@ fn written_once(tree: &Tree) -> Vec<Finding> {
                 findings.push(at(
                     path,
                     lexeme,
-                    WRITTEN_ONCE_PARAGRAPH,
+                    WRITTEN_ONCE_ID,
                     format!(
                         "names the kernel's mount table, {text}, outside atomos-mounts: read it \
                          with atomos_mounts::table(), or a table in hand with atomos_mounts::read"
@@ -552,7 +552,7 @@ fn journal(tree: &Tree) -> Vec<Finding> {
             path: (*place).to_owned(),
             line: 0,
             column: 0,
-            rule: JOURNAL_PARAGRAPH,
+            rule: JOURNAL_ID,
             message: "is not there, and the rule holds its program to its one say: point the \
                       rule at where it went"
                 .to_owned(),
@@ -561,7 +561,7 @@ fn journal(tree: &Tree) -> Vec<Finding> {
     for (path, bytes) in tree.under(CRATES).filter(|(path, _)| {
         is_rust(path) && within_crate(path).starts_with("src/") && !path.starts_with(JOURNAL_CRATE)
     }) {
-        let lexemes = match production_lexemes(path, bytes, JOURNAL_PARAGRAPH) {
+        let lexemes = match production_lexemes(path, bytes, JOURNAL_ID) {
             Ok(lexemes) => lexemes,
             Err(unread) => {
                 findings.push(unread);
@@ -576,7 +576,7 @@ fn journal(tree: &Tree) -> Vec<Finding> {
                 findings.push(at(
                     path,
                     lexeme,
-                    JOURNAL_PARAGRAPH,
+                    JOURNAL_ID,
                     format!(
                         "writes a journal priority as the digits {}: name it, \
                          atomos_journal::Priority, said through the program's one say",
@@ -590,7 +590,7 @@ fn journal(tree: &Tree) -> Vec<Finding> {
                 findings.push(at(
                     path,
                     lexeme,
-                    JOURNAL_PARAGRAPH,
+                    JOURNAL_ID,
                     format!(
                         "writes to standard error with {name}! outside the program's say: say \
                          it through say(Priority, ...), the one function the program writes a \
@@ -616,7 +616,7 @@ fn build_scripts(tree: &Tree) -> Vec<Finding> {
         .under(CRATES)
         .filter(|(path, _)| within_crate(path) == "build.rs")
     {
-        let file = match syntax::read(path, bytes, BUILD_SCRIPTS_PARAGRAPH) {
+        let file = match syntax::read(path, bytes, BUILD_SCRIPTS_ID) {
             Ok(file) => file,
             Err(unread) => {
                 findings.push(unread);
@@ -646,7 +646,7 @@ fn build_scripts(tree: &Tree) -> Vec<Finding> {
                 path: (*first).to_owned(),
                 line: *line,
                 column: *column,
-                rule: BUILD_SCRIPTS_PARAGRAPH,
+                rule: BUILD_SCRIPTS_ID,
                 message: format!(
                     "defines {kind} {name}, which {} define(s) too: write it once, in \
                      atomos-epoch, the build scripts' build-dependency crate",
@@ -676,7 +676,7 @@ fn record_keys(text: &str) -> Vec<&'static str> {
 /// record has, written as a JSON key in a string, or as a string a colon
 /// follows -- a `json!`'s key.
 fn record(tree: &Tree) -> Vec<Finding> {
-    every_source(tree, RECORD_PARAGRAPH, |path, lexemes| {
+    every_source(tree, RECORD_ID, |path, lexemes| {
         if path == RECORD_WRITER {
             return Vec::new();
         }
@@ -700,7 +700,7 @@ fn record(tree: &Tree) -> Vec<Finding> {
                 findings.push(at(
                     path,
                     lexeme,
-                    RECORD_PARAGRAPH,
+                    RECORD_ID,
                     format!(
                         "writes a build's record by hand, its key \"{key}\": begin it with \
                          atomos_engine::manifest::Manifest::of and write it with .json(); change \
@@ -779,7 +779,7 @@ fn verified_later(lexemes: &[Lexeme]) -> Vec<bool> {
 /// the verifier with a string `"verify"` in its statement, and every one
 /// that runs it so.
 fn verifier(tree: &Tree) -> Vec<Finding> {
-    every_source(tree, VERIFIER_PARAGRAPH, |path, lexemes| {
+    every_source(tree, VERIFIER_ID, |path, lexemes| {
         if path == UNIT_VERIFIER {
             return Vec::new();
         }
@@ -798,7 +798,7 @@ fn verifier(tree: &Tree) -> Vec<Finding> {
                 findings.push(at(
                     path,
                     lexeme,
-                    VERIFIER_PARAGRAPH,
+                    VERIFIER_ID,
                     format!(
                         "starts {ANALYSER} verify itself, which reads the machine's own units: \
                          start the command line atomos_testkit::systemd::verify makes -- the \
@@ -813,7 +813,8 @@ fn verifier(tree: &Tree) -> Vec<Finding> {
 
 /// §5d rule 8.
 pub(crate) const BUILD_SCRIPTS: Rule = Rule {
-    paragraph: BUILD_SCRIPTS_PARAGRAPH,
+    id: BUILD_SCRIPTS_ID,
+    paragraph: "\u{a7}5d rule 8",
     holds: "code two build scripts share is written once, in atomos-epoch",
     // A construction (decision 0279): atomos-epoch holds what the build
     // scripts share, and this holds every build script to it. Measurement
@@ -896,7 +897,8 @@ const SAYING: [(&str, &str); 3] = [
 
 /// §5d rule 27.
 pub(crate) const JOURNAL: Rule = Rule {
-    paragraph: JOURNAL_PARAGRAPH,
+    id: JOURNAL_ID,
+    paragraph: "\u{a7}5d rule 27",
     holds: "a program inside an image writes a journal line through its one say, with the \
             priority named",
     // A construction (decision 0279): atomos-journal's Priority and each
@@ -1016,7 +1018,8 @@ pub(crate) const JOURNAL: Rule = Rule {
 
 /// §5d rule 28.
 pub(crate) const WRITTEN_ONCE: Rule = Rule {
-    paragraph: WRITTEN_ONCE_PARAGRAPH,
+    id: WRITTEN_ONCE_ID,
+    paragraph: "\u{a7}5d rule 28",
     holds: "bytes become hexadecimal through the hex crate, and the kernel's mount table is \
             named by atomos-mounts alone",
     // A construction (decision 0279): the hex crate and atomos-mounts are
@@ -1098,7 +1101,8 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
 
 /// §5d rule 32.
 pub(crate) const RECORD: Rule = Rule {
-    paragraph: RECORD_PARAGRAPH,
+    id: RECORD_ID,
+    paragraph: "\u{a7}5d rule 32 build record",
     holds: "a build's record is begun by Manifest::of and written by .json(), never by hand",
     // A construction (decision 0279): atomos-engine's Manifest is the
     // record's one type and writer, and this holds every other source to
@@ -1160,7 +1164,8 @@ pub(crate) const RECORD: Rule = Rule {
 
 /// §7, the one verifier of units.
 pub(crate) const VERIFIER: Rule = Rule {
-    paragraph: VERIFIER_PARAGRAPH,
+    id: VERIFIER_ID,
+    paragraph: "\u{a7}7 unit verifier",
     holds: "systemd's verifier is started through atomos_testkit::systemd::verify alone",
     // A construction (decision 0279): the testkit's systemd::verify is the
     // one way, and this holds every other source to it. Measurement 0182:
@@ -1439,7 +1444,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:1:36: writes bytes as hexadecimal by hand, \
                  \"{byte:02x}\": hex::encode, or hex::encode_upper -- the hex crate is the one \
-                 place (decision 0053) (\u{a7}5d rule 28)"
+                 place (decision 0053) (C-HELPERS-3, \u{a7}5d rule 28)"
             ]
         );
         assert_eq!(
@@ -1447,14 +1452,14 @@ mod tests {
             [
                 "fuzz/targets/read_mounts.rs:1:21: names the kernel's mount table, \
                  /proc/1/mountinfo, outside atomos-mounts: read it with atomos_mounts::table(), \
-                 or a table in hand with atomos_mounts::read (\u{a7}5d rule 28)"
+                 or a table in hand with atomos_mounts::read (C-HELPERS-3, \u{a7}5d rule 28)"
             ]
         );
         assert_eq!(
             said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[5].tree()),
             [
                 "crates/:0:0: holds no Rust file, nor do the fuzz targets: the rule reads every \
-                 one, and has none to read (\u{a7}5d rule 28)"
+                 one, and has none to read (C-HELPERS-3, \u{a7}5d rule 28)"
             ]
         );
         assert_eq!(
@@ -1463,11 +1468,11 @@ mod tests {
                 "crates/atomos-installer/tests/record.rs:1:22: writes a build's record by \
                  hand, its key \"outputs\": begin it with atomos_engine::manifest::Manifest::of \
                  and write it with .json(); change what it made where a test needs what no \
-                 build writes (\u{a7}5d rule 32 build record)",
+                 build writes (C-HELPERS-4, \u{a7}5d rule 32 build record)",
                 "crates/atomos-installer/tests/record.rs:1:22: writes a build's record by \
                  hand, its key \"tooling\": begin it with atomos_engine::manifest::Manifest::of \
                  and write it with .json(); change what it made where a test needs what no \
-                 build writes (\u{a7}5d rule 32 build record)"
+                 build writes (C-HELPERS-4, \u{a7}5d rule 32 build record)"
             ]
         );
         let keyed = (RECORD.check)(&RECORD.breakers[1].tree());
@@ -1484,7 +1489,7 @@ mod tests {
                 "crates/atomos-alpha/src/lib.rs:1:12: starts systemd-analyze verify itself, \
                  which reads the machine's own units: start the command line \
                  atomos_testkit::systemd::verify makes -- the units looked up where an image \
-                 has them (\u{a7}7 unit verifier)"
+                 has them (C-HELPERS-5, \u{a7}7 unit verifier)"
             ]
         );
     }
@@ -1499,7 +1504,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/journal.rs:1:24: writes a journal priority as the \
                  digits <4>: name it, atomos_journal::Priority, said through the program's one \
-                 say (\u{a7}5d rule 27)"
+                 say (C-HELPERS-2, \u{a7}5d rule 27)"
             ]
         );
         assert_eq!(
@@ -1507,7 +1512,7 @@ mod tests {
             [
                 "crates/atomos-keyring/src/give.rs:1:18: writes to standard error with \
                  eprintln! outside the program's say: say it through say(Priority, ...), the \
-                 one function the program writes a journal line with (\u{a7}5d rule 27)"
+                 one function the program writes a journal line with (C-HELPERS-2, \u{a7}5d rule 27)"
             ]
         );
         let found = (JOURNAL.check)(&JOURNAL.breakers[2].tree());
@@ -1522,7 +1527,7 @@ mod tests {
             said(&JOURNAL, &JOURNAL.breakers[4].tree()),
             [
                 "crates/atomos-dyndns/src/:0:0: is not there, and the rule holds its program to \
-                 its one say: point the rule at where it went (\u{a7}5d rule 27)"
+                 its one say: point the rule at where it went (C-HELPERS-2, \u{a7}5d rule 27)"
             ]
         );
     }
@@ -1536,7 +1541,7 @@ mod tests {
             said(&BUILD_SCRIPTS, &BUILD_SCRIPTS.breakers[0].tree()),
             ["crates/atomos-alpha/build.rs:2:4: defines fn epoch, which \
                  crates/atomos-beta/build.rs define(s) too: write it once, in atomos-epoch, the \
-                 build scripts' build-dependency crate (\u{a7}5d rule 8)"]
+                 build scripts' build-dependency crate (C-HELPERS-1, \u{a7}5d rule 8)"]
         );
         let found = (BUILD_SCRIPTS.check)(&BUILD_SCRIPTS.breakers[1].tree());
         assert_eq!(found.len(), 1);

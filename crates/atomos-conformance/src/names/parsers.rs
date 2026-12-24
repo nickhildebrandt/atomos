@@ -54,8 +54,8 @@ use crate::syntax::{self, is_punct, is_rust, is_test};
 use crate::unsafety::{streams, unread};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 17";
+/// The rule's id (decision 0279).
+const ID: &str = "C-NAMES-2";
 
 /// The parsers not named `read`, each with why.
 const LIST: Exceptions = Exceptions {
@@ -91,7 +91,8 @@ const IMAGE: (&str, &str) = (
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 17",
     holds: "no function named parse or from_text is visible beyond its module, and every fuzz \
             target read_* calls a read, but those ci/parser-names.tsv names",
     // Mixed in measurement 0182: the naming positive, the refused names a
@@ -484,7 +485,7 @@ fn named(tree: &Tree) -> (Vec<Named<'_>>, Vec<Finding>) {
         if !is_rust(path) || !(source || path.starts_with(TARGETS)) {
             continue;
         }
-        let file = match syntax::read(path, bytes, PARAGRAPH) {
+        let file = match syntax::read(path, bytes, ID) {
             Ok(file) => file,
             Err(unread) => {
                 unparsed.push(unread);
@@ -514,11 +515,11 @@ fn named(tree: &Tree) -> (Vec<Named<'_>>, Vec<Finding>) {
 
 /// Every place in `tree` that breaks the rule.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let (rows, mut findings) = match LIST.rows(tree, PARAGRAPH) {
+    let (rows, mut findings) = match LIST.rows(tree, ID) {
         Ok(listed) => listed,
         Err(absent) => return vec![absent],
     };
-    findings.extend(unread(tree, PARAGRAPH));
+    findings.extend(unread(tree, ID));
     let (named, unparsed) = named(tree);
     findings.extend(unparsed);
     let mut excepted = BTreeSet::new();
@@ -533,7 +534,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 path,
                 line,
                 column,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: format!(
                     "names a parser {name}: call it read, returning Result<T, Error>; a \
                      conversion that fails only by not being one of its kind is FromStr"
@@ -543,7 +544,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 path,
                 line: 0,
                 column: 0,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: "is a read_ fuzz target that calls no function named read: feed it the \
                           format's read, or name the target for what it does; one that reads \
                           its format through more than one function goes on \
@@ -555,7 +556,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     findings.extend(
         rows.iter()
             .filter(|row| !excepted.contains(row.entry.as_str()))
-            .map(|row| LIST.unused(row, PARAGRAPH)),
+            .map(|row| LIST.unused(row, ID)),
     );
     findings
 }

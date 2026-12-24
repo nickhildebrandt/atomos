@@ -39,8 +39,8 @@ use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{links, unread};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}10 own binaries";
+/// The rule's id (decision 0279).
+const ID: &str = "C-BINARIES-1";
 
 /// The list of the sources that name such a path for another reason.
 const LIST: &str = "ci/own-binaries.tsv";
@@ -65,7 +65,8 @@ const HEADER: (&str, &str) = (LIST, "# Sources that name the test build's direct
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}10 own binaries",
     holds: "no Rust source of the crates names a path of the test build's directory but those \
             ci/own-binaries.tsv names with their reasons, and the list names no other",
     // Measurement 0182 classes this a rule scan, with no construction it
@@ -266,15 +267,15 @@ fn named(tokens: TokenStream) -> Vec<((usize, usize), &'static str)> {
 
 /// Every place in `tree` that breaks the rule.
 fn check(tree: &Tree) -> Vec<Finding> {
-    if let Some(absent) = Listed::absent(tree, LIST, PARAGRAPH) {
+    if let Some(absent) = Listed::absent(tree, LIST, ID) {
         return vec![absent];
     }
-    let (list, mut findings) = Listed::read(tree, LIST, 1, PARAGRAPH, FORM);
-    findings.extend(links(tree, SOURCES, PARAGRAPH));
-    findings.extend(unread(tree, PARAGRAPH));
+    let (list, mut findings) = Listed::read(tree, LIST, 1, ID, FORM);
+    findings.extend(links(tree, SOURCES, ID));
+    findings.extend(unread(tree, ID));
     let mut kept = Vec::new();
     for (path, bytes) in tree.under(SOURCES).filter(|(path, _)| is_rust(path)) {
-        let tokens = match lexed(path, bytes, PARAGRAPH) {
+        let tokens = match lexed(path, bytes, ID) {
             Ok((_, tokens)) => tokens,
             Err(unlexed) => {
                 findings.push(unlexed);
@@ -293,7 +294,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path: path.to_owned(),
             line,
             column,
-            rule: PARAGRAPH,
+            rule: ID,
             message: format!(
                 "names a path of the test build's directory, {directory}, whose binaries a step \
                  built beside this one replaces unseen: a test starts its own crate's binaries by \
@@ -302,7 +303,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             ),
         }));
     }
-    findings.extend(list.unused(&kept, PARAGRAPH, |key| {
+    findings.extend(list.unused(&kept, ID, |key| {
         format!(
             "lists {}, which names no path of the test build's directory any more",
             key[0]
@@ -371,7 +372,7 @@ mod tests {
                  directory, target/debug/, whose binaries a step built beside this one replaces \
                  unseen: a test starts its own crate's binaries by CARGO_BIN_EXE_<name> alone (decision \
                  0144); a source that names such a path for another reason goes on \
-                 ci/own-binaries.tsv with why (\u{a7}10 own binaries)"
+                 ci/own-binaries.tsv with why (C-BINARIES-1, \u{a7}10 own binaries)"
             ]
         );
         assert_eq!(
@@ -379,14 +380,14 @@ mod tests {
             [
                 "ci/own-binaries.tsv:1:0: lists crates/atomos-alpha/tests/a.rs, which names no \
                  path of the test build's directory any more: take the row out, the list only \
-                 shrinks (\u{a7}10 own binaries)"
+                 shrinks (C-BINARIES-1, \u{a7}10 own binaries)"
             ]
         );
         assert_eq!(
             said(2),
             [
                 "crates/:0:0: holds no Rust file to read: nothing to read is no pass \
-                 (\u{a7}10 own binaries)"
+                 (C-BINARIES-1, \u{a7}10 own binaries)"
             ]
         );
         // A listed source without its reason is still excepted: the row's

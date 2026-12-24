@@ -25,8 +25,8 @@ use regex::Regex;
 
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "§1";
+/// The rule's id (decision 0279).
+const ID: &str = "C-LANGUAGE-1";
 
 /// Files whose text is read as it ships: the tz database's country table
 /// spells four countries -- the Aland Islands, Cote d'Ivoire, Curacao and
@@ -81,7 +81,7 @@ fn compiled(expression: &str) -> Result<Regex, Finding> {
         path: SOURCE.to_owned(),
         line: 0,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message: format!(
             "the expression {expression} is refused, so nothing is looked for: {}",
             atomos_error::said(&error)
@@ -157,7 +157,7 @@ fn checked(tree: &Tree, expressions: [&str; 3]) -> Vec<Finding> {
                 path: path.to_owned(),
                 line: numbers.first().copied().unwrap_or_default(),
                 column: 0,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: format!(
                     "{message} (line(s) {})",
                     numbers
@@ -214,7 +214,8 @@ fn checked(tree: &Tree, expressions: [&str; 3]) -> Vec<Finding> {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "§1",
     holds: "every text is UTF-8, with no invisible character, its letters ASCII but where an \
             exception names the place",
     // Positive (decision 0279): UTF-8 and an allow-list of letters and
@@ -293,9 +294,9 @@ mod tests {
             said,
             [
                 "latin1.txt:1:0: is not UTF-8: write it in UTF-8; what another encoding holds no \
-                 check reads (line(s) 1 3) (§1)",
+                 check reads (line(s) 1 3) (C-LANGUAGE-1, §1)",
                 "many.md:1:0: contains non-ASCII letters, \"\u{e9}\": rewrite the passage in \
-                 English (no exempt path) (line(s) 1 2 3) (§1)",
+                 English (no exempt path) (line(s) 1 2 3) (C-LANGUAGE-1, §1)",
             ]
         );
         let unseen: Vec<String> = (RULE.check)(&RULE.breakers[1].tree())
@@ -306,7 +307,7 @@ mod tests {
             unseen,
             [
                 "notes.txt:1:0: contains an invisible formatting character: remove it; if it was \
-              meant, write what it means in words (line(s) 1) (§1)"
+              meant, write what it means in words (line(s) 1) (C-LANGUAGE-1, §1)"
             ]
         );
     }

@@ -54,7 +54,7 @@ use proc_macro2::{Ident, Span, TokenStream, TokenTree};
 use syn::ext::IdentExt as _;
 use syn::visit::{self, Visit};
 
-use super::{Kind, PARAGRAPH, Row, TABLE, Table};
+use super::{ID, Kind, Row, TABLE, Table};
 use crate::Finding;
 use crate::syntax::{self, is_punct, place};
 
@@ -99,7 +99,7 @@ type Words = Vec<String>;
 /// not grant the file, or covers a module of another file -- or, in the
 /// tester's machine, starts a program that is none of its three.
 pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Vec<Finding> {
-    let file = match syntax::read(path, bytes, PARAGRAPH) {
+    let file = match syntax::read(path, bytes, ID) {
         Ok(file) => file,
         Err(unread) => return vec![unread],
     };
@@ -123,7 +123,7 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Vec<Finding> {
             path: path.to_owned(),
             line,
             column,
-            rule: PARAGRAPH,
+            rule: ID,
             message,
         });
     };

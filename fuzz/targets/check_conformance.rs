@@ -9,7 +9,8 @@
 //! helpers, the ignore reasons, the oracle groups, the core paths, the
 //! macros, the exceptions and names of §5d rules 10 to 19 and §10, the
 //! digests a build computes itself, the crates' direction and the data's
-//! places), Cargo's configuration, the owner table and the two files it
+//! places), the configuration's rulebook as a book that numbers its rules
+//! (C-RULES-1), Cargo's configuration, the owner table and the two files it
 //! generates (§7a rule 17), the test kinds' table, a module's page, read as
 //! CommonMark by the docs rules, and the bench's scenarios and its list of
 //! accepted slowdowns, as §10's rule reads them; and the same bytes stand as
@@ -31,7 +32,7 @@
 use atomos_conformance::{RULES, Tree, check};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 31] = [
+const PATHS: [&str; 32] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -63,6 +64,7 @@ const PATHS: [&str; 31] = [
     ".cargo/config.toml",
     "ci/dependency-direction.tsv",
     "ci/data-places.tsv",
+    "docs/schema/rules.md",
 ];
 
 /// One run: the input as each file of a tree, and every rule asked.
@@ -79,7 +81,7 @@ fn exercise(data: &[u8]) {
             && tree.file(&finding.path).is_none()
             && RULES
                 .iter()
-                .filter(|rule| rule.paragraph == finding.rule)
+                .filter(|rule| rule.id == finding.rule)
                 .any(|rule| {
                     rule.places.iter().any(|place| {
                         finding.path == *place

@@ -22,8 +22,8 @@ use super::{missing, read};
 use crate::syntax;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}6a";
+/// The rule's id (decision 0279).
+const ID: &str = "C-WARNINGS-1";
 
 /// The catalogue.
 const CATALOGUE: &str = "crates/atomos-config/src/warnings.rs";
@@ -36,7 +36,8 @@ const INDEX: &str = "docs/warnings/README.md";
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}6a",
     holds: "every entry of the warnings' catalogue has its page, listed in the index, and is raised; \
             every page is an entry's",
     // The catalogue matched to its pages and to the code.
@@ -264,7 +265,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         path: path.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     let Some(bytes) = tree.file(CATALOGUE) else {
@@ -274,7 +275,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             "is gone, and with it the warnings catalogue".to_owned(),
         )];
     };
-    let entries = match syntax::read(CATALOGUE, bytes, PARAGRAPH) {
+    let entries = match syntax::read(CATALOGUE, bytes, ID) {
         Ok(file) => entries(&file),
         Err(refused) => return vec![refused],
     };
@@ -290,7 +291,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         .file(INDEX)
         .map(|bytes| read(&String::from_utf8_lossy(bytes)));
     if index.is_none() {
-        findings.push(missing(INDEX, "the warnings catalogue's check", PARAGRAPH));
+        findings.push(missing(INDEX, "the warnings catalogue's check", ID));
     }
     let names: BTreeSet<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
     let raised = lines_naming(tree, &names);

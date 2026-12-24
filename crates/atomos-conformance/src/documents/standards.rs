@@ -68,16 +68,21 @@ macro_rules! head {
     };
 }
 
+/// The id of [`API`] (decision 0279), written in CONTRIBUTING §12g beside
+/// the database standards' twin.
+const API_ID: &str = "C-API-1";
+
 /// The rule of the API Standard.
 pub(crate) const API: Rule = Rule {
-    paragraph: "Q-355",
+    id: API_ID,
+    paragraph: "\u{a7}12g",
     holds: "every rule of the API Standard is an id used once, with a level, its text, its source and \
             its checks, and every rule it names is one of its rows",
     // The standard's table matched to its own form.
     class: Class::Positive,
     set: Set::Docs,
     places: &["docs/api/standard.md"],
-    check: |tree| check(tree, API_STANDARD, "Q-355"),
+    check: |tree| check(tree, API_STANDARD, API_ID),
     breakers: &[
         Case {
             name: "the standard moved",
@@ -170,8 +175,12 @@ pub(crate) const API: Rule = Rule {
     }],
 };
 
+/// The id of [`DATABASE`] (decision 0279).
+const DATABASE_ID: &str = "C-DATABASE-1";
+
 /// The rule of the database standards.
 pub(crate) const DATABASE: Rule = Rule {
+    id: DATABASE_ID,
     paragraph: "\u{a7}12g",
     holds: "every rule of the database standards is an id used once, with a level, its text, its \
             source and its checks, and every rule a page names is one of their rows",
@@ -183,7 +192,7 @@ pub(crate) const DATABASE: Rule = Rule {
         "docs/database/design.md",
         "docs/database/review.md",
     ],
-    check: |tree| check(tree, DATABASE_STANDARDS, "\u{a7}12g"),
+    check: |tree| check(tree, DATABASE_STANDARDS, DATABASE_ID),
     breakers: &[
         Case {
             name: "the standards moved",
@@ -499,15 +508,15 @@ impl<'a> Reading<'a> {
     }
 }
 
-/// Every place the pages of `standard` break its form, for the rule of
-/// `paragraph`.
-fn check(tree: &Tree, standard: Standard, paragraph: &'static str) -> Vec<Finding> {
+/// Every place the pages of `standard` break its form, for the rule whose
+/// id is `rule`.
+fn check(tree: &Tree, standard: Standard, rule: &'static str) -> Vec<Finding> {
     let reader = format!("{}'s check", standard.what);
     let absent: Vec<Finding> = standard
         .pages
         .iter()
         .filter(|(page, _)| tree.file(page).is_none())
-        .map(|(page, _)| missing(page, &reader, paragraph))
+        .map(|(page, _)| missing(page, &reader, rule))
         .collect();
     if !absent.is_empty() {
         return absent;
@@ -531,7 +540,7 @@ fn check(tree: &Tree, standard: Standard, paragraph: &'static str) -> Vec<Findin
             path: page.to_owned(),
             line,
             column: 0,
-            rule: paragraph,
+            rule,
             message,
         })
         .collect()

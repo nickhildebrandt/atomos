@@ -48,11 +48,11 @@ use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{attribute, is_separator, links, streams, unread};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph of [`SUPPRESSIONS`].
-const SUPPRESSIONS_PARAGRAPH: &str = "\u{a7}5d rule 23";
+/// The id of [`SUPPRESSIONS`] (decision 0279).
+const SUPPRESSIONS_ID: &str = "C-LINTS-1";
 
-/// The paragraph of [`EXPLICIT`].
-const EXPLICIT_PARAGRAPH: &str = "\u{a7}5d rule 26";
+/// The id of [`EXPLICIT`] (decision 0279).
+const EXPLICIT_ID: &str = "C-FORM-5";
 
 /// Where the repository's Rust is: the workspace's crates, and the fuzz
 /// project's targets.
@@ -87,7 +87,8 @@ const SILENT: &str =
 
 /// §5d rule 23.
 pub(crate) const SUPPRESSIONS: Rule = Rule {
-    paragraph: SUPPRESSIONS_PARAGRAPH,
+    id: SUPPRESSIONS_ID,
+    paragraph: "\u{a7}5d rule 23",
     holds: "every allow and expect says why in its reason, and \u{a7}3's allow(unsafe_code) in \
             its comment",
     // Positive (decision 0279; measurement 0182 classes the check so):
@@ -231,7 +232,8 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
 
 /// §5d rule 26.
 pub(crate) const EXPLICIT: Rule = Rule {
-    paragraph: EXPLICIT_PARAGRAPH,
+    id: EXPLICIT_ID,
+    paragraph: "\u{a7}5d rule 26",
     holds: "no #[non_exhaustive] and no #[macro_use], and every unreachable! says why",
     // Positive, of the properties the scan approximates (decision 0279;
     // measurement 0182 classes the check a rule): every match on a type of
@@ -553,13 +555,13 @@ fn judged(
 
 /// Every suppression of the tree that does not say why.
 fn suppressions(tree: &Tree) -> Vec<Finding> {
-    judged(tree, SUPPRESSIONS_PARAGRAPH, unreasoned)
+    judged(tree, SUPPRESSIONS_ID, unreasoned)
 }
 
 /// Every `#[non_exhaustive]`, `#[macro_use]` and silent `unreachable!` of
 /// the tree.
 fn explicit(tree: &Tree) -> Vec<Finding> {
-    judged(tree, EXPLICIT_PARAGRAPH, hidden)
+    judged(tree, EXPLICIT_ID, hidden)
 }
 
 #[cfg(test)]
@@ -706,10 +708,10 @@ mod tests {
             [
                 "crates/atomos-a/src/plan.rs:1:3: suppresses a lint without its reason: write \
                  #[expect(lint, reason = \"...\")], saying why this specific case is sound, not \
-                 that the lint is noisy (\u{a7}5d rule 23)",
+                 that the lint is noisy (C-LINTS-1, \u{a7}5d rule 23)",
                 "crates/atomos-a/src/plan.rs:4:8: suppresses a lint without its reason: write \
                  #[expect(lint, reason = \"...\")], saying why this specific case is sound, not \
-                 that the lint is noisy (\u{a7}5d rule 23)",
+                 that the lint is noisy (C-LINTS-1, \u{a7}5d rule 23)",
             ]
         );
         // A reason before the lints, and a comment under the lift on the
@@ -767,12 +769,12 @@ mod tests {
             [
                 "crates/atomos-a/src/plan.rs:1:3: marks a type #[non_exhaustive]: take it out -- \
                  every match on it is the workspace's own, and an exhaustive one finds a new \
-                 variant (\u{a7}5d rule 26)",
+                 variant (C-FORM-5, \u{a7}5d rule 26)",
                 "crates/atomos-a/src/plan.rs:3:3: imports macros with #[macro_use]: re-export each \
                  macro after its definition with pub(crate) use, and import it by its path where \
-                 it is used (\u{a7}5d rule 26)",
+                 it is used (C-FORM-5, \u{a7}5d rule 26)",
                 "crates/atomos-a/src/plan.rs:5:10: has an unreachable! that does not say why: say, \
-                 in its message, why the code cannot get there (\u{a7}5d rule 26)",
+                 in its message, why the code cannot get there (C-FORM-5, \u{a7}5d rule 26)",
             ]
         );
         let hides = |text: &str| {

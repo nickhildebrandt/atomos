@@ -110,7 +110,7 @@ fn judged(
     for rule in rules {
         lines.push(format!(
             "        {} ({}): {}",
-            rule.paragraph,
+            rule.cited(),
             rule.class.letter(),
             rule.holds
         ));
@@ -145,8 +145,8 @@ fn unread(rules: &[Rule], tree: &Tree) -> Vec<String> {
                 .map(|place| if place.is_empty() { "the tree" } else { place })
                 .collect();
             format!(
-                "the rule of {} read no file: none of {} is in the index",
-                rule.paragraph,
+                "the rule ({}) read no file: none of {} is in the index",
+                rule.cited(),
                 places.join(", ")
             )
         })
@@ -165,7 +165,7 @@ fn described(base: &str, change: &Change, today: Day) -> Vec<String> {
     for rule in CHANGE_RULES {
         lines.push(format!(
             "        {} ({}): {}",
-            rule.paragraph,
+            rule.cited(),
             rule.class.letter(),
             rule.holds
         ));
@@ -345,12 +345,14 @@ mod tests {
             .collect();
         let expected: Vec<String> = atomos_conformance::of(Set::Lint)
             .iter()
-            .map(|rule| format!("the rule of {}", rule.paragraph))
+            .map(|rule| format!("the rule ({})", rule.cited()))
             .collect();
         assert_eq!(named, expected, "{why}");
         assert_eq!(lines.len(), expected.len(), "each rule said: {lines:?}");
         assert!(
-            why.starts_with("the rule of \u{a7}5d rule 24 read no file: none of the tree is in"),
+            why.starts_with(
+                "the rule (C-FORM-3, \u{a7}5d rule 24) read no file: none of the tree is in"
+            ),
             "{why}"
         );
         // A file where some rules read and others do not: the others fail,
@@ -368,8 +370,8 @@ mod tests {
             })
             .map(|rule| {
                 format!(
-                    "  FAIL  the rule of {} read no file: none of {} is in the index",
-                    rule.paragraph,
+                    "  FAIL  the rule ({}) read no file: none of {} is in the index",
+                    rule.cited(),
                     rule.places.join(", ")
                 )
             })
@@ -383,8 +385,8 @@ mod tests {
 
     /// Verifies: REQ-CI-24. Technique: state-transition. Oracle: specification.
     /// The rules pass a conformant index and fail a broken one, each finding a
-    /// line and each rule named with its paragraph and class (decision 0279's
-    /// form).
+    /// line and each rule named with its id, its class and its paragraph
+    /// (decision 0279's form).
     #[test]
     fn the_rules_pass_a_clean_index_and_fail_a_broken_one() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -428,7 +430,13 @@ mod tests {
             )),
             "{said}"
         );
-        assert!(said.contains("        \u{a7}5d rule 24 (P): "), "{said}");
+        assert!(
+            said.contains(
+                "        C-FORM-3, \u{a7}5d rule 24 (P): a derive lists std's traits in std's \
+                 order, then serde's, then any other crate's by name, then the error derive\n"
+            ),
+            "{said}"
+        );
         staged(
             root,
             "crates/atomos-ci/src/plan.rs",
@@ -806,7 +814,7 @@ mod tests {
         assert_eq!(outcome, Outcome::Passed, "{said:?}");
         assert!(
             said.iter()
-                .any(|line| line.starts_with("        C-LISTS-2 (B): ")),
+                .any(|line| line.starts_with("        C-LISTS-2, \u{a7}10 (B): ")),
             "{said:?}"
         );
         assert!(
