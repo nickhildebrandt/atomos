@@ -16,3 +16,16 @@ atomos-scand	lib/atomos_scand	found::tests::this_machine_s_own_addresses_are_its
 atomos-scand	lib/atomos_scand	service::tests::the_network_admits_the_local_network_and_never_this_machine	asks the machine's route out for an address of its own, as above
 atomos-mdns	lib/atomos_mdns	browse::tests::running::the_cards_asked_on_are_up_running_and_multicast_and_no_loopback	reads which of the machine's own cards a browse asks on, and a network of the test's own has the loopback alone, where the test would hold nothing
 atomos-cli	test/take_away	*	the shipped binary's warden takes a test's directory away in a namespace of the build sandbox's ids, which newuidmap maps from the person's subordinate IDs; run on the machine's network by every stage that runs the tests, coverage's among them
+atomos-config	test/program_behaviour	the_catalogue_observes_a_listener_on_the_address_its_program_names	the program behaviour catalogue's generator observes the fixture's programs in a user namespace of its own that maps the person's subordinate IDs (unshare --map-root-user --map-auto, through newuidmap and newgidmap), which a namespace of the test's own, mapping one ID, cannot map again; the generator gives the programs a network of their own (--net)
+atomos-config	test/program_behaviour	the_catalogue_observes_the_device_a_listener_is_bound_to	the generator maps the person's subordinate IDs, as above
+atomos-config	test/program_behaviour	the_catalogue_observes_a_clock_adjustment_the_namespace_refuses	the generator maps the person's subordinate IDs, as above
+atomos-config	test/program_behaviour	the_catalogue_observes_netfilter_and_link_writes_by_their_message	the generator maps the person's subordinate IDs, as above
+atomos-config	test/program_behaviour	the_catalogue_observes_writes_to_the_kernel_the_resolver_and_the_watchdog	the generator maps the person's subordinate IDs, as above
+atomos-config	test/program_behaviour	the_catalogue_observes_the_bus_names_a_program_takes_on_either_bus	the generator maps the person's subordinate IDs, as above
+atomos-config	test/program_behaviour	the_catalogue_observes_a_required_unit_started_first_and_each_unit_s_own_names	the generator maps the person's subordinate IDs, as above
+atomos-config	test/program_behaviour	the_catalogue_observes_a_socket_a_daemon_s_child_holds	the generator maps the person's subordinate IDs, as above
+atomos-config	test/program_behaviour	the_catalogue_observes_a_shared_port_and_unix_sockets_by_their_names	the generator maps the person's subordinate IDs, as above
+atomos-config	test/program_behaviour	the_catalogue_observes_a_program_as_its_unit_s_user_with_its_capabilities	the generator maps the person's subordinate IDs, as above
+atomos-config	test/program_behaviour	the_catalogue_observes_a_program_with_its_environment_files	the generator maps the person's subordinate IDs, as above
+atomos-config	test/program_behaviour	the_catalogue_observes_a_program_that_does_not_start_as_not_starting	the generator maps the person's subordinate IDs, as above
+atomos-config	test/program_behaviour	the_catalogue_observes_a_unit_s_conditions_as_systemd_combines_them	the generator maps the person's subordinate IDs, as above
