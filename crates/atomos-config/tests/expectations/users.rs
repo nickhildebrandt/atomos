@@ -289,3 +289,39 @@ fn the_disk_beneath_the_root_is_held_though_it_is_removable_and_another_removabl
         .expect("readable");
     assert!(!held(), "a readable partition beneath / passed");
 }
+
+/// Verifies: R18.4. Technique: partition. Oracle: specification.
+#[test]
+fn a_person_is_claimed_a_range_of_subordinate_ids_and_a_service_none() {
+    // Partition over the kind of account (Q-575: a user namespace of the
+    // person's own maps a range of subordinate ids, subuid(5)): a
+    // person has the range its name leads to, in both files; a service
+    // account, which logs in nowhere, has none.
+    let source = "users:\n  - name: ada\n    service: false\n  - name: wiki\n    service: true\n";
+    let expectations = claims(source);
+    let config = super::common::projects::alone(source)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let range = &atomos_config::accounts::subordinates(&config.users)["ada"];
+    let claim = expectations
+        .iter()
+        .find(|expectation| expectation.id == "users:subordinate/ada")
+        .expect("the person's range is claimed");
+    let line = format!("ada:{}:65536", range.start);
+    assert_eq!(
+        claim.check,
+        Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!("grep -qx '{line}' /etc/subuid && grep -qx '{line}' /etc/subgid"),
+            ],
+        }
+    );
+    assert_eq!(claim.level, Level::Two);
+    assert!(
+        !expectations
+            .iter()
+            .any(|expectation| expectation.id.starts_with("users:subordinate/wiki")),
+        "a service account maps no user namespace of its own"
+    );
+}

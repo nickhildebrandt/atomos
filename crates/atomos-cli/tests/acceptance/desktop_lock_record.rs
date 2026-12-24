@@ -70,8 +70,10 @@ const REACHING_THE_RECORD: &str = "\
 /// A regression net, not the proof of the change: these probes run long
 /// after the compositor made itself undumpable by its own call, so the
 /// descriptors and the record are refused on a readable program too, its
-/// memory by Yama's `ptrace_scope`, 2 on every image (`hardening:ptrace`:
-/// only an administrator attaches), and
+/// memory by Yama's `ptrace_scope`, 1 on a machine with a desktop session
+/// (`hardening:ptrace`, Q-577: a process attaches only to its own
+/// descendants, and the compositor is the system's service manager's
+/// child, not hers), and
 /// systemd's by its owner, root. Of these lines only the program's mode
 /// and its bytes refused tell the change apart. The moment between the
 /// exec and the program's first instruction, in which the record would

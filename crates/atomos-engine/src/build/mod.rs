@@ -1139,6 +1139,7 @@ fn bootable(
             desktop: config.desktop.is_some(),
             cluster: config.cluster.is_some(),
             verity: &named,
+            hardening: &expectations::kernel_command_line(config),
         },
         deliver::Testable {
             claims: &claims,
