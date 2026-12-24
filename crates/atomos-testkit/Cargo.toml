@@ -113,6 +113,10 @@ atomos-engine = { workspace = true }
 # The baseline's level: the oldest processor of it, a model QEMU is asked
 # to make, held to the level's instruction sets (decision 0301).
 atomos-hardware = { workspace = true }
+# The hardware harness's boot-authority claim, judged of what OVMF
+# measured before the test laptop is asked it (roadmap M9.67): its
+# library, never its program, which no release builds.
+atomos-hardware-harness = { workspace = true }
 # Another system's ESP read back after `atomos install --beside`, by the
 # FAT32 code that wrote it.
 atomos-init = { workspace = true }
