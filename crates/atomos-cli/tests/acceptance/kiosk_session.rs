@@ -479,13 +479,11 @@ pub(crate) fn the_administrator_s_refused_key_leaves_the_screen_alone(
     // The compositor's lines of the refusal said since the chord, watched
     // for on the console -- where the test image's journal is forwarded --
     // until there is one.
-    let said = plain(
-        &kiosk
-            .machine
-            .waiting_for(Timeout::Answer.duration(), |said| {
-                plain(said).matches(NO_SWITCH).count() > refused_before
-            }),
-    );
+    let said = plain(&kiosk.machine.waiting_for(
+        &format!("{NO_SWITCH:?} again"),
+        Timeout::Answer.duration(),
+        |said| plain(said).matches(NO_SWITCH).count() > refused_before,
+    ));
     let refused = said
         .lines()
         .filter(|line| line.contains(NO_SWITCH))

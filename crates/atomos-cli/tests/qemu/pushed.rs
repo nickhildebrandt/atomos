@@ -54,11 +54,11 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first() 
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     let ended = starting(&update.after);
-    let said = plain(
-        &machine.waiting_for(Timeout::Scenario.duration() * 2, |said| {
-            after_the_last(&plain(said), &ended).contains("TESTD broken summary")
-        }),
-    );
+    let said = plain(&machine.waiting_for(
+        &format!("TESTD broken summary after the last {ended:?}"),
+        Timeout::Scenario.duration() * 2,
+        |said| after_the_last(&plain(said), &ended).contains("TESTD broken summary"),
+    ));
     let at_each = [&update.before, &barrier, &update.after].map(|version| {
         said.find(&starting(version))
             .unwrap_or_else(|| panic!("{version} never started:\n{}", tail(&said)))
@@ -111,11 +111,11 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     assert!(!cut.contains("proven and marked good\n"), "{cut}");
     let again = update.publishing(port);
     let ended = starting(&update.after);
-    let said = plain(
-        &machine.waiting_for(Timeout::Scenario.duration() * 2, |said| {
-            after_the_last(&plain(said), &ended).contains("TESTD broken summary")
-        }),
-    );
+    let said = plain(&machine.waiting_for(
+        &format!("TESTD broken summary after the last {ended:?}"),
+        Timeout::Scenario.duration() * 2,
+        |said| after_the_last(&plain(said), &ended).contains("TESTD broken summary"),
+    ));
     // The barrier written once -- by the run cut off, where it had all of
     // it, or by the run again -- and the version after it once.
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
@@ -176,10 +176,20 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
         "{publication}"
     );
     assert!(!publication.contains("Push "), "{publication}");
-    // A while for anything the refusal might have started.
-    let later = plain(&machine.waiting_for(Timeout::Answer.duration(), |_| false));
+    // A while for anything the refusal might have started: an answer's
+    // patience waited out, whatever was said by then, or less when a
+    // write or a second start is said, which fails at once below.
+    let again = starting(&update.before);
+    let later = plain(
+        &machine
+            .try_waiting_for(Timeout::Answer.duration(), |said| {
+                let said = plain(said);
+                writes_said(&said) > 0 || said.matches(&again).count() > 1
+            })
+            .unwrap_or_else(|unheard| unheard.said),
+    );
     assert_eq!(writes_said(&later), 0, "{}", tail(&later));
-    assert_eq!(later.matches(&starting(&update.before)).count(), 1);
+    assert_eq!(later.matches(&again).count(), 1);
     held_with_the_updater(&said, &["updates:slot"]);
     broke_as_it_should(&said, &[]);
 }
@@ -269,9 +279,11 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
         .map(|mut tls| tls.read_to_end(&mut Vec::new()));
     assert!(matches!(read, Err(_) | Ok(Err(_))), "{read:?}");
     // Both refusals in the journal, and nothing after them.
-    let later = plain(&machine.waiting_for(Timeout::Answer.duration(), |said| {
-        plain(said).matches("atomos-update: refused ").count() >= 2
-    }));
+    let later = plain(&machine.waiting_for(
+        "\"atomos-update: refused \" twice",
+        Timeout::Answer.duration(),
+        |said| plain(said).matches("atomos-update: refused ").count() >= 2,
+    ));
     assert_eq!(
         later.matches("atomos-update: refused ").count(),
         2,

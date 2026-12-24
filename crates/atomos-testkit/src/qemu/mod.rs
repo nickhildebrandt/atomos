@@ -19,6 +19,8 @@
 
 mod workspaces;
 
+mod unheard;
+
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -34,8 +36,10 @@ use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 
+use unheard::cut_short;
 use workspaces::{WORKSPACES, workspace_in};
 
+pub use unheard::{Cut, Unheard};
 pub use workspaces::{TAKEN_AWAY_BY, Workspace};
 
 /// Why a machine could not be stopped by its power button.
@@ -741,15 +745,22 @@ impl Machine {
     }
 
     /// Wait until the machine has said any one of these, and return what it
-    /// said.
+    /// said. A marker is looked for in its words, escape sequences gone
+    /// ([`plain`]); what is returned is as it was said.
     ///
     /// For a boot that is meant to fail: which line comes last depends on how
     /// it failed, so waiting for all of them would be waiting for lines that
     /// were never going to come.
+    ///
+    /// # Panics
+    ///
+    /// Where it said none of them by the end of the wait ([`Unheard`]).
     #[must_use]
+    #[track_caller]
     pub fn until_any(&self, markers: &[&str], patience: Duration) -> String {
-        self.waiting_for(patience, |said| {
-            markers.iter().any(|marker| said.contains(marker))
+        self.waiting_for(&format!("any of {markers:?}"), patience, |said| {
+            let words = plain(said);
+            markers.iter().any(|marker| words.contains(marker))
         })
     }
 
@@ -757,21 +768,32 @@ impl Machine {
     /// it, on a line it leaves open because it waits for an answer, which no
     /// wait for whole lines ever sees -- or has said any one of `or_any`;
     /// and return all it said.
+    ///
+    /// # Panics
+    ///
+    /// Where the wait ends neither asked nor having said any of `or_any`
+    /// ([`Unheard`]): its patience spent, QEMU ended, or the machine
+    /// halted.
     #[must_use]
+    #[track_caller]
     pub fn until_asked(&self, prompt: &str, or_any: &[&str], patience: Duration) -> String {
         let _waiting = crate::evidence::waiting(&self.serial);
         let deadline = Instant::now() + patience;
         loop {
+            let ended = crate::listening::ended(self.pid());
             let said = self.said();
             crate::evidence::heard(&self.serial);
             let asked = plain(&said).ends_with(prompt);
             if asked
                 || or_any
                     .iter()
-                    .any(|marker| whole_lines(&said).contains(marker))
-                || Instant::now() > deadline
+                    .any(|marker| plain(whole_lines(&said)).contains(marker))
             {
                 return said;
+            }
+            if let Some(cut) = cut_short(ended, whole_lines(&said), deadline, patience) {
+                let awaited = format!("the prompt {prompt:?}, or any of {or_any:?}");
+                panic!("{}", Unheard { cut, said }.told(&awaited));
             }
             #[expect(
                 clippy::disallowed_methods,
@@ -782,29 +804,79 @@ impl Machine {
     }
 
     /// Wait until the machine has said all of these, and return what it said.
+    /// A marker is looked for in its words, escape sequences gone
+    /// ([`plain`]); what is returned is as it was said.
     ///
     /// **All of them, not the first.** A boot says several things and which
     /// one comes last depends on how it went; returning on the first is a test
     /// that reads half a message and asserts something about the half it did
     /// not read.
     ///
-    /// Returns what was said either way: a caller that waited for something
-    /// that never came has to be able to show that.
+    /// # Panics
+    ///
+    /// Where the wait ends without all of them ([`Unheard`]), naming those
+    /// not said: a test that went on would assert on a run cut off before
+    /// its end, and could pass on it.
     #[must_use]
+    #[track_caller]
     pub fn until(&self, markers: &[&str], patience: Duration) -> String {
-        self.waiting_for(patience, |said| {
-            markers.iter().all(|marker| said.contains(marker))
-        })
+        // The panic in the body, not in a closure, which would say the
+        // kit's line rather than the caller's.
+        match self.try_waiting_for(patience, |said| said_all(markers, said)) {
+            Ok(said) => said,
+            Err(unheard) => {
+                let unsaid: Vec<&str> = markers
+                    .iter()
+                    .copied()
+                    .filter(|marker| !plain(whole_lines(&unheard.said)).contains(marker))
+                    .collect();
+                panic!("{}", unheard.told(&format!("{unsaid:?} (of {markers:?})")))
+            }
+        }
     }
 
-    /// Read the serial line until something is true of its whole lines, or
-    /// the patience runs out -- and then all of it, the line it is in the
-    /// middle of included, which is where a machine that hangs stopped: for
-    /// what no list of markers says, such as a line said again by a machine
-    /// started more than once. A machine whose QEMU has ended says no more,
-    /// and is not waited for; nor is one that halted, `reboot: System halted`.
+    /// Read the serial line until something is true of its whole lines, as
+    /// they were said ([`Self::try_waiting_for`]), `awaited` saying what,
+    /// and return them: for what no list of markers
+    /// says, such as a line said again by a machine started more than once.
+    ///
+    /// # Panics
+    ///
+    /// Where the wait ends without it ([`Unheard`]); a caller to whom
+    /// either end is an answer asks [`Self::try_waiting_for`].
     #[must_use]
-    pub fn waiting_for(&self, patience: Duration, enough: impl Fn(&str) -> bool) -> String {
+    #[track_caller]
+    pub fn waiting_for(
+        &self,
+        awaited: &str,
+        patience: Duration,
+        enough: impl Fn(&str) -> bool,
+    ) -> String {
+        match self.try_waiting_for(patience, enough) {
+            Ok(said) => said,
+            Err(unheard) => panic!("{}", unheard.told(awaited)),
+        }
+    }
+
+    /// Read the serial line until something is true of its whole lines, as
+    /// they were said -- escape sequences and all, so that a byte offset
+    /// taken from [`Self::said`] points into them -- or the wait ends
+    /// without it: the patience spent, QEMU ended -- what it
+    /// said before is all in the file, and nothing more is coming -- or the
+    /// machine halted, `reboot: System halted`. For a caller to whom either
+    /// end is an answer, such as a line that must not come: the others ask
+    /// a wait that fails where it ends without its line.
+    ///
+    /// # Errors
+    ///
+    /// [`Unheard`], how the wait ended and all that was said by then, the
+    /// line it is in the middle of included, which is where a machine that
+    /// hangs stopped.
+    pub fn try_waiting_for(
+        &self,
+        patience: Duration,
+        enough: impl Fn(&str) -> bool,
+    ) -> Result<String, Unheard> {
         let _waiting = crate::evidence::waiting(&self.serial);
         let deadline = Instant::now() + patience;
         loop {
@@ -815,13 +887,10 @@ impl Machine {
             crate::evidence::heard(&self.serial);
             let whole = whole_lines(&said);
             if enough(whole) {
-                return whole.to_owned();
+                return Ok(whole.to_owned());
             }
-            // A halted machine says nothing more, and QEMU goes on running
-            // it: its kernel's last line is an end as QEMU's own is, and a
-            // test that waited for something else fails at once, showing it.
-            if ended || whole.contains(HALTED) || Instant::now() > deadline {
-                return said;
+            if let Some(cut) = cut_short(ended, whole, deadline, patience) {
+                return Err(Unheard { cut, said });
             }
             #[expect(
                 clippy::disallowed_methods,
@@ -836,10 +905,14 @@ impl Machine {
 /// test's record: the grain its phases are dated by.
 const HEARD_EVERY: Duration = Duration::from_millis(200);
 
-/// What Linux says last when the machine halts rather than powers off --
-/// `systemctl halt`, or a unit's `FailureAction=halt` -- after which nothing
-/// more is said.
-const HALTED: &str = "reboot: System halted";
+/// Whether the machine said every one of `markers` in `said`, by its words,
+/// escape sequences gone ([`plain`]), as what a test asserts on is: systemd
+/// writes `Reached target \e[0;1;39mmulti-user.target\e[0m`, which a
+/// marker of the words never matched as it was said.
+fn said_all(markers: &[&str], said: &str) -> bool {
+    let words = plain(said);
+    markers.iter().all(|marker| words.contains(marker))
+}
 
 impl Drop for Machine {
     fn drop(&mut self) {
@@ -1668,11 +1741,16 @@ mod tests {
     /// A machine whose QEMU ended before it opened its serial line, as
     /// [`Machine::start`] returns one, that said `said` first.
     fn ended_before_its_line(workspace: &std::path::Path, said: &str) -> Machine {
+        having_said(workspace, said, ended_at_once())
+    }
+
+    /// A machine whose QEMU is `guest`, that said `said`.
+    fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Child) -> Machine {
         let serial = workspace.join("serial.log");
         std::fs::write(&serial, said).expect("what it said");
         Machine {
             _directory: atomos_qemu::directory::Directory::open(workspace).expect("its directory"),
-            guest: ended_at_once(),
+            guest,
             serial,
             secure_boot: (Verdict::Enabled, workspace.join("enrolled.vars.fd")),
             line: None,
@@ -1787,18 +1865,47 @@ mod tests {
         stopped(&mut running);
     }
 
+    /// A machine whose QEMU still runs -- a process of the test's own that
+    /// sleeps, stopped as the machine is dropped -- that said `said`.
+    fn running_having_said(workspace: &std::path::Path, said: &str) -> Machine {
+        let sleeping = crate::run::command("sleep")
+            .arg("60")
+            .spawn()
+            .expect("it runs");
+        having_said(workspace, said, sleeping)
+    }
+
+    /// What a test failed saying, a panic's message.
+    fn failed_saying(test: impl FnOnce() -> String) -> String {
+        let payload = std::panic::catch_unwind(std::panic::AssertUnwindSafe(test))
+            .expect_err("the wait failed the test");
+        payload
+            .downcast_ref::<String>()
+            .cloned()
+            .expect("a message of words")
+    }
+
+    /// State transitions, oracle the serial log written beforehand: a wait
+    /// whose QEMU has ended is not waited out, and ends `Ended` with all
+    /// that was said, the half line included; one whose machine halted
+    /// ends `Halted`; one whose machine goes on saying nothing ends at its
+    /// patience; one whose line was said returns the whole lines, a line
+    /// found by its words where escape sequences lie inside them.
+    /// Verifies: STD-TEST-12, M5.191
     #[test]
-    fn a_machine_whose_qemu_has_ended_is_not_waited_for() {
+    fn a_wait_ends_with_its_line_or_says_how_it_ended_without_it() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let machine = ended_before_its_line(
-            temporary.path(),
-            "could not set up host forwarding rule\nhalf a line",
-        );
+        let said = "could not set up host forwarding rule\nhalf a line";
+        let machine = ended_before_its_line(temporary.path(), said);
         assert!(crate::listening::ended(machine.pid()));
         let started = std::time::Instant::now();
+        let summary = |said: &str| said.contains("TESTD summary");
         assert_eq!(
-            machine.until(&["TESTD summary"], crate::timeout::Timeout::Boot.duration()),
-            "could not set up host forwarding rule\nhalf a line"
+            machine.try_waiting_for(crate::timeout::Timeout::Boot.duration(), summary),
+            Err(super::Unheard {
+                cut: super::Cut::Ended,
+                said: said.to_owned()
+            })
         );
         assert!(started.elapsed() < crate::timeout::Timeout::Answer.duration());
         assert_eq!(
@@ -1808,6 +1915,138 @@ mod tests {
             ),
             "could not set up host forwarding rule\n"
         );
+        drop(machine);
+        let halted = tempfile::tempdir().expect("a directory of the test's own");
+        let machine = running_having_said(halted.path(), "booting\nreboot: System halted\n");
+        assert_eq!(
+            machine
+                .try_waiting_for(crate::timeout::Timeout::Boot.duration(), summary)
+                .map_err(|unheard| unheard.cut),
+            Err(super::Cut::Halted)
+        );
+        drop(machine);
+        let silent = tempfile::tempdir().expect("a directory of the test's own");
+        let machine = running_having_said(silent.path(), "booting\nhalf a li");
+        assert_eq!(
+            machine.try_waiting_for(Duration::ZERO, summary),
+            Err(super::Unheard {
+                cut: super::Cut::Patience(Duration::ZERO),
+                said: "booting\nhalf a li".to_owned()
+            })
+        );
+        assert_eq!(
+            machine.until_any(&["TESTD summary", "booting"], Duration::ZERO),
+            "booting\n",
+            "the whole lines alone"
+        );
+        drop(machine);
+        // A line systemd colours, escape sequences inside its words, is
+        // found by its words and returned as it was said.
+        let coloured = tempfile::tempdir().expect("a directory of the test's own");
+        let reached = "[  OK  ] Reached target \u{1b}[0;1;39mmulti-user.target\u{1b}[0m.\n";
+        let machine = running_having_said(coloured.path(), reached);
+        assert_eq!(
+            machine.until(&["Reached target multi-user.target"], Duration::ZERO),
+            reached
+        );
+        assert_eq!(
+            machine.until_asked("login: ", &["Reached target multi-user"], Duration::ZERO),
+            reached
+        );
+        drop(machine);
+        // And one the serial line carries in two writes, the escape
+        // sequence and the word cut between them: the first look sees half
+        // a line and adds the rest, the next finds the words.
+        let split = tempfile::tempdir().expect("a directory of the test's own");
+        let (first, rest) = reached.split_at(reached.find("multi-us").expect("the word") + 8);
+        let machine = running_having_said(split.path(), first);
+        let looks = std::cell::Cell::new(0);
+        let found = machine.try_waiting_for(crate::timeout::Timeout::Answer.duration(), |words| {
+            looks.set(looks.get() + 1);
+            if looks.get() == 1 {
+                std::fs::OpenOptions::new()
+                    .append(true)
+                    .open(split.path().join("serial.log"))
+                    .and_then(|mut serial| serial.write_all(rest.as_bytes()))
+                    .expect("the rest written");
+            }
+            super::said_all(&["Reached target multi-user.target"], words)
+        });
+        assert_eq!(found, Ok(reached.to_owned()));
+        assert!(looks.get() >= 2, "found on a later look: {}", looks.get());
+    }
+
+    /// Error guessing, oracle the serial log written beforehand: the run
+    /// that once passed cut off -- a summary waited for and never said --
+    /// fails each wait, naming what was not said, how the wait ended and
+    /// the machine's last lines, escape sequences gone; a wait for several
+    /// names only those not said.
+    /// Verifies: STD-TEST-12, M5.191
+    #[test]
+    fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_lines() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let lines: String = (1..=50)
+            .map(|line| ["\u{1b}[1mline ", &line.to_string(), "\u{1b}[0m\n"].concat())
+            .collect();
+        let machine = running_having_said(temporary.path(), &format!("{lines}TESTD clai"));
+        let told = failed_saying(|| machine.until(&["line 7", "TESTD summary"], Duration::ZERO));
+        assert!(
+            told.starts_with(
+                "the machine did not say [\"TESTD summary\"] (of [\"line 7\", \"TESTD summary\"]) \
+                 within 0ns; the last 40 of its 51 lines:\nline 12\n"
+            ),
+            "{told}"
+        );
+        assert!(told.ends_with("\nline 50\nTESTD clai"), "{told}");
+        assert!(!told.contains("line 11\n"), "{told}");
+        let told = failed_saying(|| machine.until_any(&["TESTD summary"], Duration::ZERO));
+        assert!(
+            told.starts_with("the machine did not say any of [\"TESTD summary\"] within 0ns;"),
+            "{told}"
+        );
+        let told = failed_saying(|| {
+            machine.waiting_for("a second boot", Duration::ZERO, |said| {
+                said.matches("line 1\n").count() > 1
+            })
+        });
+        assert!(
+            told.starts_with("the machine did not say a second boot within 0ns;"),
+            "{told}"
+        );
+        let told =
+            failed_saying(|| machine.until_asked("login: ", &["TESTD summary"], Duration::ZERO));
+        assert!(
+            told.starts_with(
+                "the machine did not say the prompt \"login: \", or any of [\"TESTD summary\"] within 0ns;"
+            ),
+            "{told}"
+        );
+        assert_eq!(
+            plain(&machine.until_asked("TESTD clai", &[], Duration::ZERO)),
+            format!("{}TESTD clai", plain(&lines)),
+            "a prompt the line ends with is the answer"
+        );
+        drop(machine);
+        let ended = tempfile::tempdir().expect("a directory of the test's own");
+        let machine = ended_before_its_line(ended.path(), "booting\n");
+        let told = failed_saying(|| machine.until(&["TESTD summary"], Duration::ZERO));
+        assert!(
+            told.contains("before QEMU ended; the last 1 of its 1 lines:\nbooting"),
+            "{told}"
+        );
+        // Nor does a wait for a prompt wait out its patience once QEMU
+        // ended.
+        let started = std::time::Instant::now();
+        let told = failed_saying(|| {
+            machine.until_asked("login: ", &[], crate::timeout::Timeout::Boot.duration())
+        });
+        assert!(told.contains("before QEMU ended;"), "{told}");
+        assert!(started.elapsed() < crate::timeout::Timeout::Answer.duration());
+        drop(machine);
+        let halted = tempfile::tempdir().expect("a directory of the test's own");
+        let machine = running_having_said(halted.path(), "reboot: System halted\n");
+        let told = failed_saying(|| machine.until(&["TESTD summary"], Duration::ZERO));
+        assert!(told.contains("before it halted;"), "{told}");
     }
 
     #[test]
@@ -1826,9 +2065,11 @@ mod tests {
             .expect("sleep runs");
         let patience = Duration::from_millis(500);
         let began = std::time::Instant::now();
-        let said = machine.waiting_for(patience, |whole| whole.contains("TESTD summary"));
+        let said = machine
+            .try_waiting_for(patience, |whole| whole.contains("TESTD summary"))
+            .map_err(|unheard| unheard.said);
         assert!(began.elapsed() >= patience, "{:?}", began.elapsed());
-        assert_eq!(said, "BdsDxe: starting Boot0001\n");
+        assert_eq!(said, Err("BdsDxe: starting Boot0001\n".to_owned()));
     }
 
     #[test]
