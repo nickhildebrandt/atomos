@@ -15,7 +15,11 @@
 //!
 //! The writer sends as n-dhcp4 and systemd-networkd send: no options, a time
 //! to live of 64, DSCP's class selector 6 (network control, RFC 2474), and
-//! UDP's checksum computed.
+//! UDP's checksum computed. It is total: what a datagram carries is a
+//! [`Payload`], made only where it fits behind the headers -- by
+//! [`Payload::new`], which refuses more, and by [`read`], whose total
+//! length bounds what it reads -- so that no payload reaches a length the
+//! headers cannot say (CONTRIBUTING §6, a writer of a wire format is total).
 
 use std::net::{Ipv4Addr, SocketAddrV4};
 
@@ -25,6 +29,11 @@ const UDP: u8 = 17;
 /// The header's length without options, and UDP's.
 const IP_HEADER: usize = 20;
 const UDP_HEADER: usize = 8;
+
+/// The most a datagram carries: what IPv4's total length, sixteen bits
+/// (RFC 791, section 3.1), leaves behind a header without options and
+/// UDP's.
+pub const LARGEST_PAYLOAD: usize = 65_535 - IP_HEADER - UDP_HEADER;
 
 /// The time to live of what the writer sends.
 const TIME_TO_LIVE: u8 = 64;
@@ -62,7 +71,44 @@ pub struct Datagram<'a> {
     /// Where it goes.
     pub destination: SocketAddrV4,
     /// What it carries.
-    pub payload: &'a [u8],
+    pub payload: Payload<'a>,
+}
+
+/// What a datagram carries: [`LARGEST_PAYLOAD`] bytes at most, so that the
+/// writer's lengths hold it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Payload<'a> {
+    /// The bytes.
+    bytes: &'a [u8],
+    /// The total length of the IPv4 packet the writer makes of them:
+    /// the bytes behind a header without options and UDP's.
+    total: u16,
+}
+
+/// A payload longer than a datagram carries, by its length.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("a payload of {0} bytes, where an IPv4 UDP datagram carries {LARGEST_PAYLOAD} at most")]
+pub struct Oversized(pub usize);
+
+impl<'a> Payload<'a> {
+    /// `bytes`, where a datagram carries them.
+    ///
+    /// # Errors
+    ///
+    /// [`Oversized`], for more than [`LARGEST_PAYLOAD`].
+    pub fn new(bytes: &'a [u8]) -> Result<Self, Oversized> {
+        // IPv4's total length is sixteen bits: the bound is the one the
+        // header says.
+        let total = u16::try_from(IP_HEADER + UDP_HEADER + bytes.len())
+            .map_err(|_| Oversized(bytes.len()))?;
+        Ok(Self { bytes, total })
+    }
+
+    /// The bytes.
+    #[must_use]
+    pub fn bytes(self) -> &'a [u8] {
+        self.bytes
+    }
 }
 
 /// Why bytes are no IPv4 UDP datagram a stack would deliver.
@@ -125,7 +171,8 @@ pub fn read(input: &[u8], checksum: Checksum) -> Result<Datagram<'_>, Error> {
     let source = Ipv4Addr::new(packet[12], packet[13], packet[14], packet[15]);
     let destination = Ipv4Addr::new(packet[16], packet[17], packet[18], packet[19]);
     let udp = &packet[header..];
-    if usize::from(u16::from_be_bytes([udp[4], udp[5]])) != udp.len() {
+    let length = u16::from_be_bytes([udp[4], udp[5]]);
+    if usize::from(length) != udp.len() {
         return Err(Error::Length);
     }
     if checksum == Checksum::Ready
@@ -137,45 +184,52 @@ pub fn read(input: &[u8], checksum: Checksum) -> Result<Datagram<'_>, Error> {
     Ok(Datagram {
         source: SocketAddrV4::new(source, u16::from_be_bytes([udp[0], udp[1]])),
         destination: SocketAddrV4::new(destination, u16::from_be_bytes([udp[2], udp[3]])),
-        payload: &udp[UDP_HEADER..],
+        payload: Payload {
+            bytes: &udp[UDP_HEADER..],
+            // UDP's length is the packet's total less a header of 20 bytes
+            // or more, so a header of 20 before it keeps the sum within
+            // sixteen bits.
+            total: length + 20,
+        },
     })
 }
 
-/// `payload` from `source` to `destination` as an IPv4 UDP datagram, from
-/// its IP header on.
-///
-/// # Panics
-///
-/// Where `payload` is longer than a datagram holds -- no DHCP message is --
-/// a programming error.
-#[must_use]
-pub fn bytes(source: SocketAddrV4, destination: SocketAddrV4, payload: &[u8]) -> Vec<u8> {
-    let total = u16::try_from(IP_HEADER + UDP_HEADER + payload.len())
-        .unwrap_or_else(|_| panic!("a payload of {} bytes, more than IPv4 holds", payload.len()));
-    let mut packet = Vec::with_capacity(usize::from(total));
-    packet.extend_from_slice(&[0x45, NETWORK_CONTROL]);
-    packet.extend_from_slice(&total.to_be_bytes());
-    // No identification, no fragment: Don't Fragment set (RFC 6864, section
-    // 4.1: an atomic datagram's identification is not used).
-    packet.extend_from_slice(&[0, 0, 0x40, 0, TIME_TO_LIVE, UDP, 0, 0]);
-    packet.extend_from_slice(&source.ip().octets());
-    packet.extend_from_slice(&destination.ip().octets());
-    let checksum = !sum(&packet, 0);
-    packet[10..12].copy_from_slice(&checksum.to_be_bytes());
-    let length = total - 20;
-    packet.extend_from_slice(&source.port().to_be_bytes());
-    packet.extend_from_slice(&destination.port().to_be_bytes());
-    packet.extend_from_slice(&length.to_be_bytes());
-    packet.extend_from_slice(&[0, 0]);
-    packet.extend_from_slice(payload);
-    let checksum = !sum(
-        &packet[IP_HEADER..],
-        pseudo_header(*source.ip(), *destination.ip(), usize::from(length)),
-    );
-    // A computed nought is sent as all ones (RFC 768).
-    let checksum = if checksum == 0 { 0xffff } else { checksum };
-    packet[IP_HEADER + 6..IP_HEADER + 8].copy_from_slice(&checksum.to_be_bytes());
-    packet
+impl Datagram<'_> {
+    /// The datagram as an IPv4 packet, from its IP header on.
+    #[must_use]
+    pub fn bytes(&self) -> Vec<u8> {
+        let Self {
+            source,
+            destination,
+            payload,
+        } = self;
+        let total = payload.total;
+        let mut packet = Vec::with_capacity(usize::from(total));
+        packet.extend_from_slice(&[0x45, NETWORK_CONTROL]);
+        packet.extend_from_slice(&total.to_be_bytes());
+        // No identification, no fragment: Don't Fragment set (RFC 6864,
+        // section 4.1: an atomic datagram's identification is not used).
+        packet.extend_from_slice(&[0, 0, 0x40, 0, TIME_TO_LIVE, UDP, 0, 0]);
+        packet.extend_from_slice(&source.ip().octets());
+        packet.extend_from_slice(&destination.ip().octets());
+        let checksum = !sum(&packet, 0);
+        packet[10..12].copy_from_slice(&checksum.to_be_bytes());
+        // The total is of a header of 20 bytes and UDP's 8 at least.
+        let length = total - 20;
+        packet.extend_from_slice(&source.port().to_be_bytes());
+        packet.extend_from_slice(&destination.port().to_be_bytes());
+        packet.extend_from_slice(&length.to_be_bytes());
+        packet.extend_from_slice(&[0, 0]);
+        packet.extend_from_slice(payload.bytes);
+        let checksum = !sum(
+            &packet[IP_HEADER..],
+            pseudo_header(*source.ip(), *destination.ip(), usize::from(length)),
+        );
+        // A computed nought is sent as all ones (RFC 768).
+        let checksum = if checksum == 0 { 0xffff } else { checksum };
+        packet[IP_HEADER + 6..IP_HEADER + 8].copy_from_slice(&checksum.to_be_bytes());
+        packet
+    }
 }
 
 /// The sum of UDP's pseudo-header, in ones' complement, folded.
