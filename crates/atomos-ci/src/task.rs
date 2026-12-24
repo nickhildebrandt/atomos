@@ -59,6 +59,10 @@
 //! - `cargo xtask release build|compare|request|sign ...` -- a release
 //!   built once and signed as that build, and two builds compared byte for
 //!   byte ([`crate::release`], decision 0115);
+//! - `cargo xtask unicode <directory>` -- the Unicode Character
+//!   Database's files the width table is made from, fetched by hand,
+//!   checked against their published SHA-256 and taken in
+//!   ([`crate::unicode`]);
 //! - `cargo xtask schedule [list | run <job> | check <job> | install]` --
 //!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
 //! - `cargo xtask continuous import <results>` and `continuous record
@@ -174,6 +178,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "frametrace" => crate::frametrace::main(rest),
         "hardware" => crate::hardware::main(rest),
         "release" => crate::release::main(rest),
+        "unicode" => crate::unicode::main(rest),
         "features" => crate::features::main(rest),
         "bench" => crate::bench::main(rest),
         "generate" => crate::generate::task(rest),
@@ -197,8 +202,9 @@ fn usage() -> String {
          tasks:\n\
          \x20 ci [--strict] [--tier commit|feature|release] [--plan] [--list] [stage ...]\n\
          \x20                    the pipeline (CONTRIBUTING.md \u{a7}10)\n\
-         \x20 ci --fix [lint]    the lint stage's derive order and import groups mended in the\n\
-         \x20                    working tree, then cargo fmt\n\
+         \x20 ci --fix [lint]    the lint stage's derive order and import groups mended, and the\n\
+         \x20                    width table generated from the Unicode Character Database, in\n\
+         \x20                    the working tree, then cargo fmt\n\
          \x20 ci coverage --write-gaps\n\
          \x20                    the coverage stage, writing ci/coverage-gaps.tsv from what it\n\
          \x20                    measured, then holding the coverage to it: a person's command\n\
@@ -256,6 +262,10 @@ fn usage() -> String {
          \x20 release build|compare|request|sign ...\n\
          \x20                    a release built once and signed as that build, and two builds\n\
          \x20                    compared byte for byte (decision 0115)\n\
+         \x20 unicode <directory>\n\
+         \x20                    the Unicode Character Database's files, fetched by hand into\n\
+         \x20                    <directory>, checked against their published SHA-256 and taken\n\
+         \x20                    in as the tree holds them; the width table written again\n\
          \x20 schedule [list | run <job> | check <job> | install]\n\
          \x20                    the CI's scheduled jobs: the snapshots stages 1 and 2 judge against\n\
          \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
@@ -293,7 +303,7 @@ fn usage() -> String {
 fn usage_error(why: &str) {
     let output = Output::new(false);
     output.error(why);
-    output.relayed(&usage());
+    output.relayed(usage());
 }
 
 /// A command line of `ci` read: what was asked, or what `--list` and
@@ -375,6 +385,10 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// The width table could not be generated from the files of the
+    /// Unicode Character Database the working tree holds.
+    #[error("the width table could not be generated from the Unicode Character Database")]
+    Table(#[source] atomos_conformance::character_database::Error),
     /// The build directories could not be held against a sweep.
     #[error("the build directories could not be held for the run")]
     Unheld(#[source] crate::sweep::Unheld),
@@ -664,7 +678,7 @@ fn fix(root: &Path, output: &Output) -> ExitCode {
     match fixed(root) {
         Ok((written, unmended)) => {
             for path in &written {
-                output.relayed(&format!("fixed {path}\n"));
+                output.relayed(format!("fixed {path}\n"));
             }
             for finding in &unmended {
                 output.error(&format!("{finding}: move it by hand"));
@@ -675,7 +689,7 @@ fn fix(root: &Path, output: &Output) -> ExitCode {
                 .output(Duration::from_mins(10));
             match formatted {
                 Ok(said) if said.exit.success() && unmended.is_empty() => {
-                    output.relayed(&format!(
+                    output.relayed(format!(
                         "{} file(s) put in order, then cargo fmt\n",
                         written.len()
                     ));
@@ -704,7 +718,9 @@ fn fix(root: &Path, output: &Output) -> ExitCode {
     }
 }
 
-/// The working tree's Rust files of the repository at `root` put in order:
+/// The working tree's Rust files of the repository at `root` put in order,
+/// and the width table generated from the Unicode Character Database's
+/// files where the tree holds them (`atomos_conformance::character_database`):
 /// the paths written again, and the departures no fix mends. Nothing is
 /// written while a symbolic link stands among the working tree's Rust, as
 /// the `unsafe` rule finds it, nor before every file is read; and each
@@ -715,7 +731,7 @@ fn fix(root: &Path, output: &Output) -> ExitCode {
 ///
 /// Git could not list the files; a symbolic link among the Rust
 /// ([`Error::Linked`]); a directory could not be looked at; a file could
-/// not be opened, read or written.
+/// not be opened, read or written; the database's files make no table.
 pub fn fixed(root: &Path) -> Result<(Vec<String>, Vec<atomos_conformance::Finding>), Error> {
     let found = atomos_conformance::linked_sources(&linked(root)?);
     if !found.is_empty() {
@@ -766,10 +782,37 @@ pub fn fixed(root: &Path) -> Result<(Vec<String>, Vec<atomos_conformance::Findin
             .map_err(unmade(&root.join(&path)))?;
         written.push(path);
     }
+    // The width table: beneath the places of the Rust, which hold no
+    // symbolic link (above).
+    written.extend(tabled(root)?);
     let owned = owned(root, &directory)?;
     written.extend(owned.0);
     unmended.extend(owned.1);
     Ok((written, unmended))
+}
+
+/// The width table generated from the files of the Unicode Character
+/// Database in the working tree of the repository at `root`, and written
+/// where it differs from what is there: its path, where it was written. A
+/// tree without the database has no table to make.
+pub(crate) fn tabled(root: &Path) -> Result<Option<String>, Error> {
+    use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated};
+    let directory = root.join(DIRECTORY);
+    if !directory.is_dir() {
+        return Ok(None);
+    }
+    let mut texts = [const { String::new() }; FILES.len()];
+    for (text, file) in texts.iter_mut().zip(FILES) {
+        let path = directory.join(file);
+        *text = std::fs::read_to_string(&path).map_err(|source| Error::Unread { path, source })?;
+    }
+    let table = generated(texts.each_ref().map(String::as_str)).map_err(Error::Table)?;
+    let place = root.join(TABLE);
+    if std::fs::read(&place).is_ok_and(|held| held == table.as_bytes()) {
+        return Ok(None);
+    }
+    std::fs::write(&place, table).map_err(unmade(&place))?;
+    Ok(Some(TABLE.to_owned()))
 }
 
 /// The file at `path` below `directory`, opened as `how` says beneath it
@@ -2761,6 +2804,40 @@ mod tests {
         write("crates/a/src/latin1.rs", b"// caf\xe9\n");
         assert!(matches!(fixed(root), Err(Error::Unread { .. })));
         assert!(fixed(&root.join("nowhere")).is_err());
+    }
+
+    /// Verifies: REQ-OUT-4. Technique: state-transition (no table, the
+    /// table made, nothing left to make, a file that does not read, a file
+    /// missing). Oracle: specification -- the fix writes what the files
+    /// make, once, and fails naming what keeps it from making it.
+    #[test]
+    fn the_fix_writes_the_width_table_the_character_database_makes() {
+        use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated};
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        git(root, &["init", "-q"]);
+        std::fs::create_dir_all(root.join(DIRECTORY)).expect("made");
+        std::fs::create_dir_all(root.join(TABLE).parent().expect("a directory")).expect("made");
+        let texts = FILES.map(|file| {
+            let text = if file == "emoji-data.txt" {
+                "# emoji-data.txt\n# Version: 18.0\n2764 ; Emoji\n".to_owned()
+            } else {
+                format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt"))
+            };
+            std::fs::write(root.join(DIRECTORY).join(file), &text).expect("written");
+            text
+        });
+        let (written, unmended) = fixed(root).expect("fixed");
+        assert_eq!((written, unmended), (vec![TABLE.to_owned()], Vec::new()));
+        assert_eq!(
+            std::fs::read_to_string(root.join(TABLE)).expect("read"),
+            generated(texts.each_ref().map(String::as_str)).expect("a table")
+        );
+        assert_eq!(fixed(root).expect("fixed"), (Vec::new(), Vec::new()));
+        std::fs::write(root.join(DIRECTORY).join(FILES[1]), "no version\n").expect("written");
+        assert!(matches!(fixed(root), Err(Error::Table(_))));
+        std::fs::remove_file(root.join(DIRECTORY).join(FILES[1])).expect("removed");
+        assert!(matches!(fixed(root), Err(Error::Unread { .. })));
     }
 
     /// Verifies: REQ-CI-57. Technique: partition. Oracle: specification.

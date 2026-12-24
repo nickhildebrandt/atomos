@@ -55,6 +55,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `valgrind` | Debian 13's | tests | memcheck, which the graphics crate's foreign calls run under (decision 0113) |
 | `xkb-data` | Debian 13's | tests | XKB's data, which the compositor's keymaps are compiled from (block D-3) |
 | `weston` | Debian 13's | tests | the headless compositor the atomos Desktop's UI tests draw on (decision 0104) |
+| `locales` | Debian 13's | tests | glibc's UTF-8 character map, whose width table atomos-terminal-text's columns are held to (archreview R26-9) |
 | `dbus-daemon` | Debian 13's | tests | Debian's reference broker, the oracle atomos-bus's differential tests hold the broker to (decision 0228); every other test meets atomos's own broker; and the private buses the program behaviour catalogue reads the names a program takes on (roadmap M3.165) |
 | `dbus-bin` | Debian 13's | tests | dbus-monitor, which watches the program behaviour catalogue's private buses for the names a program takes (roadmap M3.165) |
 | `strace` | Debian 13's | tests | what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (roadmap M3.165) |

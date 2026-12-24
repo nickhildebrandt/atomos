@@ -37,7 +37,7 @@ impl std::fmt::Debug for Route {
         let state = self.shared.state();
         formatter
             .debug_struct("Route")
-            .field("title", &self.shared.title)
+            .field("title", &self.shared.shown)
             .field("steps", &state.steps.len())
             .field("planned", &state.planned)
             .finish_non_exhaustive()
@@ -47,7 +47,10 @@ impl std::fmt::Debug for Route {
 /// What a route and the log share: the log's lines name what a running step
 /// is doing.
 pub(crate) struct Shared {
+    /// The title as it was given, for the timeline, whose JSON holds any text.
     title: String,
+    /// The title as a terminal is shown it: escaped.
+    shown: String,
     state: Mutex<State>,
     /// Its track on the command's timeline, where one is asked for.
     track: Option<u64>,
@@ -67,7 +70,10 @@ struct State {
 }
 
 struct Step {
+    /// Its name as a terminal is shown it: escaped.
     name: String,
+    /// Its name as it was given, for the timeline.
+    given: String,
     /// What it is, for the timeline.
     timed: Timed,
     phase: Phase,
@@ -106,8 +112,9 @@ impl Shared {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A line the log said, as what the newest running step is doing now:
-    /// on a line of its own under the step's, which it never makes longer.
+    /// A line the log said, escaped already, as what the newest running step
+    /// is doing now: on a line of its own under the step's, which it never
+    /// makes longer.
     pub(crate) fn said(&self, board: &Board, text: &str) {
         let mut state = self.state();
         let Some(&index) = state.running.last() else {
@@ -125,15 +132,9 @@ impl Shared {
         else {
             return;
         };
-        // One line of it, without what would move the cursor.
-        let line: String = text
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .chars()
-            .filter(|character| !character.is_control())
-            .collect();
-        let line = line.trim();
+        // Its first line: escaped already, it holds nothing that would move
+        // the cursor.
+        let line = text.lines().next().unwrap_or_default().trim();
         if line.is_empty() {
             return;
         }
@@ -145,12 +146,13 @@ impl Shared {
 }
 
 impl Route {
-    /// A route with nothing on it yet, under a title: `Build office-gateway`;
-    /// a step added without saying what it is, `timed`.
-    pub(crate) fn new(output: Output, title: String, timed: Timed) -> Self {
-        let track = output.track(&title);
+    /// A route with nothing on it yet, under a title: `Build office-gateway`,
+    /// escaped; a step added without saying what it is, `timed`.
+    pub(crate) fn new(output: Output, title: &str, timed: Timed) -> Self {
+        let track = output.track(title);
         let shared = Arc::new(Shared {
-            title,
+            title: title.to_owned(),
+            shown: crate::escaped(title),
             track,
             timed,
             state: Mutex::new(State {
@@ -165,7 +167,8 @@ impl Route {
         Self { output, shared }
     }
 
-    /// Put a step on the route; answers its place, counting from nought.
+    /// Put a step on the route, its name escaped; answers its place,
+    /// counting from nought.
     ///
     /// Every step is added before the route is planned. One added later
     /// lengthens it: the count was wrong, and the places say the right one
@@ -178,8 +181,10 @@ impl Route {
     /// its phase, and the module that does it (roadmap M15.49).
     pub fn add_timed(&self, name: impl Into<String>, timed: Timed) -> usize {
         let mut state = self.shared.state();
+        let given = name.into();
         state.steps.push(Step {
-            name: name.into(),
+            name: crate::escaped(&given),
+            given,
             timed,
             phase: Phase::Waiting,
         });
@@ -198,7 +203,7 @@ impl Route {
         let total = state.steps.len();
         self.output.emit(&format!(
             "{} {}",
-            look.strong(&self.shared.title),
+            look.strong(&self.shared.shown),
             look.dim(&format!(
                 "\u{b7} {total} step{}",
                 if total == 1 { "" } else { "s" }
@@ -296,7 +301,7 @@ impl Route {
                 Phase::Failed { .. } => timeline::Outcome::Failed,
                 _ => timeline::Outcome::Ran,
             };
-            let (name, timed) = (step.name.as_str(), step.timed);
+            let (name, timed) = (step.given.as_str(), step.timed);
             self.output.timed(|timeline| {
                 timeline.step(
                     (&self.shared.title, track),
@@ -456,7 +461,7 @@ mod tests {
         output.logged(
             Level::INFO,
             "sandbox",
-            "Unpacking chromium (140.0-1) ...\nmore",
+            &crate::log::Record::of("Unpacking chromium (140.0-1) ...\nmore"),
         );
         let (bar, doing) = {
             let state = route.shared.state();

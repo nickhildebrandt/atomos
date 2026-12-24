@@ -1,0 +1,33 @@
+[package]
+name = "atomos-terminal-text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, and the columns every character takes, from a table generated from the Unicode Character Database"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[dev-dependencies]
+# The character database's files held to the SHA-256 recorded for each when
+# it was downloaded, in data/character-database/sources.tsv (§4: OpenSSL's,
+# the one cryptography library).
+atomos-cryptography = { workspace = true }
+# glibc's own width table, the WIDTH section of its UTF-8 character map,
+# read from the file Debian's `locales` package installs, which is gzip.
+flate2 = { workspace = true }
+# A digest written as sources.tsv writes it (decision 0053).
+hex = { workspace = true }
+# The escaped form held to its grammar over any bytes, and the columns to
+# their sum over any text (§7).
+proptest = { workspace = true }
+# The tree's one version of Unicode (decision 0205): the version of the
+# decompositions atomos-matching's folding table is held to, which the
+# width table's must be.
+unicode-normalization = { workspace = true }
+
+[lints]
+workspace = true

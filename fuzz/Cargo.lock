@@ -615,6 +615,7 @@ dependencies = [
  "atomos-security-documents",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-terminal-text",
  "atomos-toolchain-file",
  "atomos-yaml",
  "flate2",
@@ -889,6 +890,7 @@ dependencies = [
  "atomos-system-settings-model",
  "atomos-systemd-client",
  "atomos-template",
+ "atomos-terminal-text",
  "atomos-test-world",
  "atomos-testd",
  "atomos-testkit",
@@ -1435,6 +1437,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-error",
  "atomos-syscall-process",
+ "atomos-terminal-text",
  "serde",
  "serde_json",
  "thiserror",
@@ -2055,6 +2058,10 @@ dependencies = [
  "atomos-jinja",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-terminal-text"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-test-world"

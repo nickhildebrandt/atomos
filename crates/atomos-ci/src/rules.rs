@@ -814,6 +814,7 @@ mod tests {
              | atomos-program-manifest | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-test-image | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-terminal-text | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ), // The places of the rules of single files: the processor's level,
         // the modules' contract, and the manual's one directory the kit's
@@ -958,7 +959,41 @@ mod tests {
                 .iter()
                 .map(|(path, text)| ((*path).to_owned(), (*text).to_owned())),
         )
+        .chain(character_database())
         .collect()
+    }
+
+    /// A character database of no line, and the width table it makes:
+    /// what the rule of \u{a7}6b reads.
+    fn character_database() -> Vec<(String, String)> {
+        let database = atomos_conformance::character_database::FILES.map(|file| {
+            if file == "emoji-data.txt" {
+                "# emoji-data.txt\n# Version: 18.0\n".to_owned()
+            } else {
+                format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt"))
+            }
+        });
+        let table = atomos_conformance::character_database::generated(
+            database.each_ref().map(String::as_str),
+        )
+        .expect("a table");
+        atomos_conformance::character_database::FILES
+            .iter()
+            .zip(database.clone())
+            .map(|(file, text)| {
+                (
+                    format!(
+                        "{}{file}",
+                        atomos_conformance::character_database::DIRECTORY
+                    ),
+                    text,
+                )
+            })
+            .chain([(
+                atomos_conformance::character_database::TABLE.to_owned(),
+                table,
+            )])
+            .collect()
     }
 
     /// A tree every docs rule passes, its one module page in scope last

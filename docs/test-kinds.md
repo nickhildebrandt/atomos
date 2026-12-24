@@ -165,6 +165,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-test-image | yes | yes | yes | no -- it parses nothing of its own: the UKI it is handed is read by atomos-image's reader (`read_image`), and the world's lines by atomos-test-world's (`read_world`) |
 | atomos-testd | yes | yes | yes | yes |
 | atomos-hotplug | yes | yes | yes | no -- it reads no format of its own: the decision reads what the kernel made of a device, and logind's messages through atomos-dbus's reader, which is fuzzed |
+| atomos-terminal-text | yes | yes | yes | yes |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-forecasts | yes | yes | yes | yes |

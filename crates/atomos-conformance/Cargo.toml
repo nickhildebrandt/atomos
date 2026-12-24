@@ -44,7 +44,9 @@ regex = { workspace = true }
 syn = { features = ["full", "parsing", "printing", "visit"], workspace = true }
 # What is wrong with a list of `ci/` as the lists' rules read it, and
 # the refusals of a member's declaration of its domain: each condition a
-# variant of its own with its sentence (§5d rules 16 and 22, decision 0007).
+# variant of its own with its sentence (§5d rules 16 and 22, decision 0007);
+# and why a file of the Unicode Character Database does not read, typed
+# (§5d rule 22).
 thiserror = { workspace = true }
 # The manifests, the locks and cargo-deny's configuration, read as Cargo
 # reads them, each key with its place (§4, §5, §5d rules 1 and 2, §11,
@@ -55,10 +57,11 @@ toml = { workspace = true }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
-# A test's bound on the work over a hostile input is one of the test kit's
-# categories of time (§5d rule 35), never a literal; and the configuration
-# every property test runs by, its failing cases kept beside the test (§5d
-# rule 51).
+# A test's bound on the work over a hostile input, and the one a test of
+# the width table's generator holds its time to, are of the test kit's
+# categories of time (§7, §5d rule 35), never a literal; and the
+# configuration every property test runs by, its failing cases kept beside
+# the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # Every file a rule is handed, arbitrary: it finds or passes, and never
 # panics.

@@ -17,6 +17,14 @@
 //!   summary; with it, everything every part of atomos logs, between the
 //!   steps, laid out the same way.
 //!
+//! **Another's text is escaped where it enters.** Every text the display is
+//! handed -- a title, a step's name, a label's or an outcome's text, a
+//! summary's cell, a relayed program's output, a logged line's message and
+//! its fields -- is escaped before it is laid out and coloured
+//! (`atomos_terminal_text::Foreign`), so that nothing but the display's own
+//! colours and drawing ever drives the terminal: a program's escape sequence
+//! is shown as `\x1b[2J`, not obeyed.
+//!
 //! Status goes to standard error and what a command answers -- a summary, a
 //! report, a script -- to standard output, so that a pipe gets the answer and
 //! nothing drawn. Where standard error is not a terminal nothing is drawn at
@@ -223,7 +231,7 @@ impl Output {
     /// `Build office-gateway`.
     #[must_use]
     pub fn route(&self, title: impl Into<String>) -> Route {
-        Route::new(self.clone(), title.into(), Timed::OTHER)
+        Route::new(self.clone(), &title.into(), Timed::OTHER)
     }
 
     /// [`Output::route`], every step of which is of one phase of the
@@ -231,7 +239,7 @@ impl Output {
     /// ([`Route::add_timed`]): a test's disturbances.
     #[must_use]
     pub fn route_timed(&self, title: impl Into<String>, timed: Timed) -> Route {
-        Route::new(self.clone(), title.into(), timed)
+        Route::new(self.clone(), &title.into(), timed)
     }
 
     /// The summary, on standard output, in its frame.
@@ -271,7 +279,7 @@ impl Output {
             atomos_catalogue::Kind::Information => self.shared.look.strong(&label),
             atomos_catalogue::Kind::Refused => self.shared.look.bad(&label),
         };
-        self.labelled(&label, text);
+        self.labelled(&label, &escaped(text));
     }
 
     /// A finding the configuration acknowledged, with the reason it gave:
@@ -282,7 +290,7 @@ impl Output {
         let indent = look::width(&label) + 1;
         let look = self.shared.look;
         let text: Vec<String> = self
-            .lines(because, indent)
+            .lines(&escaped(because), indent)
             .iter()
             .map(|line| look.dim(line))
             .collect();
@@ -299,6 +307,7 @@ impl Output {
     /// terminal wrapped where the terminal ends, its later lines under its
     /// first, and never cut (decision 0028, 2026-12-13).
     pub fn outcome(&self, outcome: Outcome, what: &str, why: &str) {
+        let (what, why) = (escaped(what), escaped(why));
         let look = self.shared.look;
         let mark = match outcome {
             Outcome::Held => look.good(look::CHECK),
@@ -307,7 +316,7 @@ impl Output {
             Outcome::Unchecked => look.dim("?"),
         };
         let plain = if why.is_empty() {
-            what.to_owned()
+            what.clone()
         } else {
             format!("{what}: {why}")
         };
@@ -345,28 +354,30 @@ impl Output {
     /// Something worth knowing that is not wrong: a fact the command decided
     /// or found, said once.
     pub fn note(&self, text: &str) {
-        self.labelled(&self.shared.look.strong("note:"), text);
+        self.labelled(&self.shared.look.strong("note:"), &escaped(text));
     }
 
     /// What an administrator has to know before anything else the command
     /// says: the velocity brake's alerts, first in every run (decision
     /// 0097).
     pub fn alert(&self, text: &str) {
-        self.labelled(&self.shared.look.bad("ALERT:"), text);
+        self.labelled(&self.shared.look.bad("ALERT:"), &escaped(text));
     }
 
     /// Lines another program wrote, relayed as it wrote them, above whatever
-    /// is drawn: what a job of the CI's driver said (decision 0200). A
-    /// control character but the tab is taken out of each line -- an escape
-    /// that would move the cursor or clear the screen among them -- so that
-    /// a relayed program cannot break what is drawn.
-    pub fn relayed(&self, text: &str) {
-        for line in text.lines() {
-            let line: String = line
-                .chars()
-                .filter(|character| *character == '\t' || !character.is_control())
-                .collect();
-            self.emit(&line);
+    /// is drawn: what a job of the CI's driver said (decision 0200). Its
+    /// bytes need not be UTF-8. A line ends at a line feed, or a carriage
+    /// return and a line feed, as `str::lines` has it, and so does the last
+    /// where none follows; each is escaped
+    /// (`atomos_terminal_text::Foreign::escaped`), so that a relayed
+    /// program's escape that would move the cursor or clear the screen is
+    /// shown and cannot break what is drawn.
+    pub fn relayed(&self, output: impl AsRef<[u8]>) {
+        for line in output.as_ref().split_inclusive(|byte| *byte == b'\n') {
+            let line = line
+                .strip_suffix(b"\n")
+                .map_or(line, |line| line.strip_suffix(b"\r").unwrap_or(line));
+            self.emit(&escaped(line));
         }
     }
 
@@ -374,12 +385,12 @@ impl Output {
     /// the last thing it says. A failure an entry names is said as that
     /// [`Output::finding`].
     pub fn error(&self, text: &str) {
-        self.labelled(&self.shared.look.bad("error:"), text);
+        self.labelled(&self.shared.look.bad("error:"), &escaped(text));
     }
 
-    /// A label and a text, the text's later lines under its first -- and on a
-    /// terminal broken to its width, so that a line is never cut where the
-    /// terminal ends.
+    /// A label and a text, escaped both, the text's later lines under its
+    /// first -- and on a terminal broken to its width, so that a line is
+    /// never cut where the terminal ends.
     fn labelled(&self, label: &str, text: &str) {
         let indent = look::width(label) + 1;
         let text = self
@@ -405,23 +416,25 @@ impl Output {
 
     /// A line something logged: laid out between the steps when everything
     /// is asked for, a warning or an error whatever is asked for, and in
-    /// either case what the running step is doing now.
-    pub(crate) fn logged(&self, level: Level, target: &str, message: &str) {
+    /// either case what the running step is doing now. Its message and its
+    /// fields are escaped as they are said ([`log::Record::said`]).
+    pub(crate) fn logged(&self, level: Level, target: &str, record: &log::Record) {
         let look = self.shared.look;
+        let message = record.said();
         if self.shared.verbose {
             self.emit(&log::laid_out(
                 look,
                 self.shared.started.elapsed(),
                 level,
-                target,
-                message,
+                &escaped(target),
+                &message,
             ));
         } else if level == Level::ERROR {
-            self.error(message);
+            self.labelled(&look.bad("error:"), &message);
         } else if level == Level::WARN {
             // A library's warning: said, and not as one of atomos's, which
             // are the catalogue's and are never logged (decision 0042).
-            self.note(message);
+            self.labelled(&look.strong("note:"), &message);
         }
         if level > Level::WARN {
             let following = self
@@ -431,7 +444,7 @@ impl Output {
                 .unwrap_or_else(PoisonError::into_inner)
                 .upgrade();
             if let Some(route) = following {
-                route.said(&self.shared.board, message);
+                route.said(&self.shared.board, &message);
             }
         }
     }
@@ -527,6 +540,12 @@ macro_rules! say {
     };
 }
 
+/// Another's `text` as the display shows it: escaped where it enters, before
+/// it is laid out and coloured (`atomos_terminal_text::Foreign::escaped`).
+pub(crate) fn escaped(text: impl AsRef<[u8]>) -> String {
+    atomos_terminal_text::Foreign::new(text.as_ref()).escaped()
+}
+
 /// Whether the terminal says it can draw nothing: `TERM=dumb`, as an editor's
 /// shell has it.
 fn dumb() -> bool {
@@ -557,6 +576,7 @@ mod tests {
 
     use std::sync::{Arc, Mutex, PoisonError};
 
+    use proptest::strategy::Strategy as _;
     use tracing_subscriber::layer::SubscriberExt as _;
 
     use crate::{Ended, Outcome, Output, Summary};
@@ -687,11 +707,25 @@ mod tests {
         assert_eq!(said(&kept), "Check \u{b7} 1 step\n", "and planned once");
     }
 
+    /// Verifies: REQ-OUT-1. Technique: partition (a plain line, a tab, an
+    /// escape sequence, a line a carriage return ends, a malformed byte, an
+    /// empty line, no output, a carriage return no line feed follows). Oracle: specification (ECMA-48's controls
+    /// shown in the escaped form).
     #[test]
-    fn a_relayed_program_s_lines_are_said_as_written_without_what_moves_the_cursor() {
+    fn a_relayed_program_s_lines_are_said_as_written_with_what_moves_the_cursor_shown() {
         let (output, kept) = Output::kept(false);
-        output.relayed("== lint\n  ok\tlint (0.4 s)\n\u{1b}[2Jcleared\r\n");
-        assert_eq!(said(&kept), "== lint\n  ok\tlint (0.4 s)\n[2Jcleared\n");
+        output.relayed(b"== lint\n  ok\tlint (0.4 s)\n\x1b[2Jcleared\r\n\ncaf\xe9\n");
+        output.relayed("last, unended");
+        output.relayed("");
+        output.relayed("progress\r");
+        assert_eq!(
+            said(&kept),
+            "== lint\n  ok\\tlint (0.4 s)\n\\x1b[2Jcleared\n\ncaf\\xe9\nlast, unended\n\
+             progress\\r\n"
+        );
+        let (output, kept) = Output::kept(false);
+        output.relayed("\n");
+        assert_eq!(said(&kept), "\n", "one empty line, as str::lines has it");
     }
 
     #[test]
@@ -1290,13 +1324,166 @@ mod tests {
         let route = output.route("Build gw");
         let index = route.add("Install packages: vim");
         route.plan();
-        output.logged(tracing::Level::INFO, "atomos_engine", "before");
+        let record = crate::log::Record::of;
+        output.logged(tracing::Level::INFO, "atomos_engine", &record("before"));
         route.begin(index);
-        output.logged(tracing::Level::DEBUG, "atomos_engine", "Unpacking vim");
+        output.logged(
+            tracing::Level::DEBUG,
+            "atomos_engine",
+            &record("Unpacking vim"),
+        );
         route.end(index, Ended::Done);
         drop(route);
-        output.logged(tracing::Level::DEBUG, "atomos_engine", "after the route");
+        output.logged(
+            tracing::Level::DEBUG,
+            "atomos_engine",
+            &record("after the route"),
+        );
         assert_eq!(timeless(&said(&kept)).len(), 2);
+    }
+
+    /// Verifies: REQ-OUT-5. Technique: partition (a field of each type the
+    /// log records: a text, bytes, a signed and an unsigned integer, a
+    /// floating-point number, a truth value, a `Debug` value, a `Display`
+    /// value that is a word, one with a space and an equals sign, an empty
+    /// one; the message as bytes). Oracle: specification (each field
+    /// `<name>=<value>`, a text, bytes and what is no word quoted, every
+    /// value escaped by the one escape).
+    #[test]
+    fn a_logged_line_s_fields_are_kept_by_their_types_and_said_escaped() {
+        let text = heard(false, || {
+            // A library's warning, as its macro hands it to tracing.
+            tracing::event!(
+                tracing::Level::WARN,
+                below = -3_i64,
+                above = 4_u64,
+                ratio = 0.5,
+                kept = true,
+                name = "a \"b\"\u{1b}",
+                raw = &b"x\xff"[..],
+                path = ?"p\u{1b}",
+                state = %"done",
+                spaced = %"a b=c",
+                empty = %"",
+                "msg\u{1b}[2J"
+            );
+            tracing::error!(message = &b"line\xff\x1b]0;owned\x07"[..]);
+        });
+        assert_eq!(
+            text,
+            "note: msg\\x1b[2J below=-3 above=4 ratio=0.5 kept=true name=\"a \\\"b\\\"\\x1b\" \
+             raw=\"x\\xff\" path=\"\\\"p\\\\u{1b}\\\"\" state=done spaced=\"a b=c\" empty=\"\"\n\
+             error: line\\xff\\x1b]0;owned\\x07\n"
+        );
+    }
+
+    /// Verifies: REQ-OUT-1. Technique: scenario (what a program in the
+    /// build's sandbox writes, logged as the sandbox logs it -- its line's
+    /// bytes as the message -- and said with `--verbose` on a terminal in
+    /// colour). Oracle: specification (ECMA-48: the only escape sequences
+    /// written are the display's own select graphic renditions).
+    #[test]
+    fn a_sandboxed_program_s_sequences_are_shown_and_the_display_s_own_colour_drawn() {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let output = Output::with(true, false, true, &crate::Sink::Kept(Arc::clone(&kept)));
+        let subscriber = tracing_subscriber::registry().with(crate::log::Log::new(output));
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::debug!(
+                target: "atomos_engine::sandbox",
+                message = &b"  \x1b]52;c;b3duZWQ=\x07\x1b[2J\xff dpkg"[..]
+            );
+        });
+        let drawn = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let text = String::from_utf8(drawn).expect("the escaped form is UTF-8");
+        assert!(
+            text.contains("  \\x1b]52;c;b3duZWQ=\\x07\\x1b[2J\\xff dpkg"),
+            "{text:?}"
+        );
+        assert!(
+            text.contains("\u{1b}[2mdebug\u{1b}[0m"),
+            "the level dimmed: {text:?}"
+        );
+        assert_eq!(foreign_controls(&text), "", "{text:?}");
+    }
+
+    /// The characters of `text` that act on a terminal, as ECMA-48 and UAX
+    /// #9 have them -- C0 controls but the line feed, DELETE, C1 controls
+    /// and the bidirectional formatting characters -- once the display's own
+    /// select graphic renditions, `ESC [` digits and semicolons `m`, are
+    /// taken out.
+    fn foreign_controls(text: &str) -> String {
+        let mut left = String::new();
+        let mut rest = text;
+        while let Some(at) = rest.find('\u{1b}') {
+            left.push_str(&rest[..at]);
+            let after = &rest[at + 1..];
+            let own = after.strip_prefix('[').and_then(|inside| {
+                let end = inside
+                    .find(|character: char| !character.is_ascii_digit() && character != ';')?;
+                inside[end..].strip_prefix('m')
+            });
+            if let Some(past) = own {
+                rest = past;
+            } else {
+                left.push('\u{1b}');
+                rest = after;
+            }
+        }
+        left.push_str(rest);
+        left.chars()
+            .filter(|character| {
+                let code = u32::from(*character);
+                (code < 0x20 && *character != '\n')
+                    || (0x7f..=0x9f).contains(&code)
+                    || matches!(code, 0x61c | 0x200e | 0x200f | 0x202a..=0x202e | 0x2066..=0x2069)
+            })
+            .collect()
+    }
+
+    proptest::proptest! {
+        /// Verifies: REQ-OUT-1. Technique: property (any text, handed to
+        /// every way into the display, in colour). Oracle: invariant (only
+        /// the display's own select graphic renditions act; ECMA-48, UAX #9).
+        #[test]
+        fn nothing_handed_to_the_display_acts_on_the_terminal(
+            text in proptest::collection::vec(
+                proptest::prop_oneof![
+                    proptest::strategy::Strategy::prop_map(
+                        proptest::sample::select(vec![
+                            "\u{1b}[2J", "\u{1b}]0;title\u{7}", "\u{9b}31m", "\u{202e}", "\r",
+                            "\t", "\u{7f}", "\n", "a word", " ", "\\", "\u{65e5}",
+                        ]),
+                        str::to_owned,
+                    ),
+                    "\\PC{0,8}",
+                ],
+                0..12,
+            ).prop_map(|pieces: Vec<String>| pieces.concat()),
+        ) {
+            let kept = Arc::new(Mutex::new(Vec::new()));
+            let output = Output::with(false, false, true, &crate::Sink::Kept(Arc::clone(&kept)));
+            for entry in [&HELD, &MET, &INFORMATION, &REFUSED] {
+                output.finding(entry, &text);
+            }
+            output.acknowledged(&HELD, &text);
+            output.outcome(Outcome::Failed, &text, &text);
+            output.note(&text);
+            output.alert(&text);
+            output.error(&text);
+            output.relayed(&text);
+            let route = output.route(text.clone());
+            let index = route.add(text.clone());
+            route.plan();
+            route.run(index, || Ok::<_, ()>(())).expect("ran");
+            drop(route);
+            let mut summary = Summary::new(text.clone());
+            summary.row([text.clone(), text.clone()]).section(text.clone());
+            let framed = summary.framed(crate::look::Look::new(true), 60);
+            let drawn = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let said = String::from_utf8(drawn).expect("the escaped form is UTF-8");
+            proptest::prop_assert_eq!(foreign_controls(&said), "", "{:?}", said);
+            proptest::prop_assert_eq!(foreign_controls(&framed), "", "{:?}", framed);
+        }
     }
 
     #[test]

@@ -237,10 +237,11 @@ fn what_cargo_resolves_is_written_per_root_and_the_check_holds_the_file_to_it() 
     );
     let said = workspace.features("check", &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
+    // A row's tabs as the display shows every text: escaped (§6b).
     for line in [
         "is not what cargo resolves from this workspace's lock and manifests",
-        "- workspace\tjson 1.0.0\tdefault,std",
-        "+ workspace\tjson 1.0.0\tdefault,preserve_order,std",
+        "- workspace\\tjson 1.0.0\\tdefault,std",
+        "+ workspace\\tjson 1.0.0\\tdefault,preserve_order,std",
     ] {
         assert!(said.all().contains(line), "{line}: {said:?}");
     }
@@ -330,8 +331,10 @@ fn what_cannot_be_asked_read_or_written_is_said_and_fails() {
                 ("FIXTURE_METADATA", &inside),
                 ("FIXTURE_TREE", "json 1.0.0\tstd\n"),
             ],
-            "line 1 of tree --prefix none --format {p}\t{f} --workspace --edges normal,build's \
-             answer, \"json 1.0.0\\tstd\", is no package and its features",
+            // Its tab, and the backslash of the line it quotes, escaped
+            // as the display shows every text (§6b).
+            "line 1 of tree --prefix none --format {p}\\t{f} --workspace --edges normal,build's \
+             answer, \"json 1.0.0\\\\tstd\", is no package and its features",
         ),
         (
             vec![

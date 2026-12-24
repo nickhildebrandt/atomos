@@ -148,7 +148,7 @@ fn told_while_broken(output: &Output, display: &str, said: String) -> String {
             "what {display}'s console said while {id} was broken, its last {} lines:",
             lines.len()
         ));
-        output.relayed(&lines.join("\n"));
+        output.relayed(lines.join("\n"));
     }
     said
 }

@@ -2220,7 +2220,7 @@ entered by the block that adds it.
 | M22.98 | - | in force | REQ-PERM-89, REQ-PERM-173, REQ-PERM-174; owed: DESKTOP |
 | M22.99 | - | in force | owed: DESKTOP |
 | M22.107 | - | in force | REQ-PERM-86; owed: DESKTOP, IMAGE |
-| M22.74 | - | in force | REQ-CI-54; owed: DESKTOP, BUILD |
+| M22.74 | - | in force | REQ-CI-54, REQ-OUT-4; owed: DESKTOP, BUILD |
 | M22.56 | amended 2026-12-22 | in force | owed: DESKTOP |
 | M22.168 | amended 2026-12-22 | in force | REQ-PERM-76, REQ-PERM-80, REQ-VAULT-68; owed: DESKTOP |
 | M22.57 | - | in force | owed: DESKTOP |
