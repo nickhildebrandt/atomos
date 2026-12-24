@@ -3,9 +3,9 @@
 //! Debian packages to install.
 //!
 //! A plain list of names. Recommends are never pulled in, and there is no
-//! field to turn that on: §12 makes every package attack surface and, under the
-//! RAM overlay model, memory that is spent immediately. What a system needs is
-//! written down.
+//! field to turn that on: every package is attack surface (§12), and room in
+//! each of the two slots its system is written to (decision 0061). What a
+//! system needs is written down.
 
 use atomos_yaml::Spanned;
 

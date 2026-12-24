@@ -1697,8 +1697,10 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     // beside the configuration's other keys -- here one of the test's own --
     // and firmware that enforces Secure Boot, its variables enrolling the
     // key's certificate (M0.47), starts it. The same UKI with one byte of its
-    // root filesystem changed is refused before a byte of it runs: which is
-    // why there is no dm-verity.
+    // initramfs changed is refused before a byte of it runs. The system in
+    // its slot is outside the UKI, held by dm-verity to the root hash on the
+    // signed command line (decision 0061), which reads a changed block there
+    // as an error, or corrects it by its parity, and never as it was changed.
     let at = workspace();
     let keys = at.join("keys");
     signing_keys(&keys);
