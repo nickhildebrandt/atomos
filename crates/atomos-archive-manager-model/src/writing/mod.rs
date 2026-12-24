@@ -24,7 +24,7 @@ mod sink;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::BufReader;
+use std::io::{self, BufReader};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
@@ -480,11 +480,8 @@ fn put_addition(
         AdditionKind::Folder => sink.put(path, meta, Payload::Folder),
         AdditionKind::Link(target) => sink.put(path, meta, Payload::Link(target)),
         AdditionKind::File { size } => {
-            let unreadable = |source| Error::Source {
-                path: addition.source.clone(),
-                source,
-            };
-            let file = source_file(&addition.source, *size).map_err(unreadable)?;
+            let unreadable = unreadable_source(addition);
+            let file = source_file(addition, *size)?;
             let mut data = BufReader::new(file);
             sink.put(
                 path,
@@ -499,24 +496,34 @@ fn put_addition(
     }
 }
 
-/// The file to add at `path`, opened without following a link and without
-/// waiting on a pipe put there since it was gathered, and still a regular
-/// file of `size` bytes.
-pub(crate) fn source_file(path: &Path, size: u64) -> Result<File, std::io::Error> {
-    use atomos_syscall::fs::{Mode, OFlags};
-    let file = File::from(atomos_syscall::fs::open(
-        path,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
-        Mode::empty(),
-    )?);
-    let metadata = file.metadata()?;
-    if !metadata.is_file() || metadata.len() != size {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "the file changed after it was chosen",
-        ));
+/// The file `addition` adds, opened as the walk reached it -- from the
+/// chosen folder, through no link, without waiting on a pipe put there
+/// since it was gathered ([`Addition::opened`]) -- and still the very file
+/// gathered -- its device and inode -- of `size` bytes: whatever was put in
+/// its place or in the place of a folder above it since, the file read is
+/// the one the person chose, or none, and nothing else was opened.
+pub(crate) fn source_file(addition: &Addition, size: u64) -> Result<File, Error> {
+    let file = File::from(addition.opened()?);
+    let metadata = file.metadata().map_err(unreadable_source(addition))?;
+    if !metadata.is_file()
+        || (metadata.dev(), metadata.ino()) != addition.identity
+        || metadata.len() != size
+    {
+        return Err(Error::Changed {
+            path: addition.source(),
+        });
     }
     Ok(file)
+}
+
+/// The error of `addition`'s source, which could not be read for the
+/// error it is given: the one way an addition's file is said unreadable,
+/// whether opening or reading it failed.
+pub(crate) fn unreadable_source(addition: &Addition) -> impl Fn(io::Error) -> Error + '_ {
+    |source| Error::Source {
+        path: addition.source(),
+        source,
+    }
 }
 
 /// The permission bits and time an entry is written with.
@@ -611,18 +618,19 @@ fn left(folder: &Path, prefix: &str) -> bool {
 mod tests {
     use std::fs::{self, File};
     use std::io::{self, Read, Write as _};
-    use std::path::Path;
+    use std::os::unix::fs::MetadataExt;
+    use std::path::{Path, PathBuf};
 
     use atomos_archive::zip;
 
     use super::sink::{self, Holder, Meta, writer_error};
-    use super::{beside, copy_failed, relink, written};
+    use super::{beside, copy_failed, relink, source_file, written};
     use crate::codec::Level;
     use crate::control::{Control, Limits};
     use crate::error::Error;
     use crate::path::EntryPath;
     use crate::register::{Partial, Register};
-    use crate::sources::{Addition, AdditionKind};
+    use crate::sources::{self, Addition, AdditionKind};
     use crate::time::Utc;
 
     /// The entry path of `name`.
@@ -631,19 +639,111 @@ mod tests {
             .unwrap_or_else(|refusal| panic!("{refusal:?}"))
     }
 
+    /// Requirement: a file gathered beneath a chosen folder is read as the
+    /// walk reached it, never by its path name: a folder on its way replaced
+    /// by a symbolic link since it was gathered is refused as changed and
+    /// nothing beneath the link is opened -- here the very folder, moved,
+    /// so that its file keeps its device, inode and size and only the way
+    /// to it tells (technique: state transition, the swap made between
+    /// gathering and reading; oracle: openat2(2)'s `RESOLVE_NO_SYMLINKS`,
+    /// which refuses the link before anything is opened).
+    #[test]
+    fn a_folder_swapped_for_a_link_after_gathering_opens_nothing_beneath_it() {
+        let folder =
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let share = folder.path().join("share");
+        fs::create_dir_all(share.join("sub"))
+            .and_then(|()| fs::write(share.join("sub/data"), "data"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let found = sources::gathered(
+            std::slice::from_ref(&share),
+            &EntryPath::root(),
+            &Limits::default(),
+            &Control::new(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let addition = found
+            .additions
+            .iter()
+            .find(|addition| addition.path.to_string() == "share/sub/data")
+            .unwrap_or_else(|| panic!("not gathered: {found:?}"));
+        // As gathered, it is read.
+        let mut data = String::new();
+        source_file(addition, 4)
+            .and_then(|mut file| {
+                file.read_to_string(&mut data)
+                    .map_err(super::unreadable_source(addition))
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(data, "data");
+        fs::rename(share.join("sub"), folder.path().join("moved"))
+            .and_then(|()| {
+                std::os::unix::fs::symlink(folder.path().join("moved"), share.join("sub"))
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        match source_file(addition, 4) {
+            Err(Error::Changed { path }) => assert_eq!(path, share.join("sub/data")),
+            other => panic!("not refused: {other:?}"),
+        }
+    }
+
+    /// Requirement: a file that fails as it is read -- opened as gathered,
+    /// still the very file -- is said as a source that cannot be read, with
+    /// the system's reason (technique: error guessing; oracle: proc(5), whose
+    /// `/proc/self/mem` is a regular file of no size that answers `EIO` at
+    /// the address 0, which no process maps). A file compressed alone is
+    /// read to its end, whatever size it said; an archive of many reads no
+    /// more than the size, here none.
+    #[test]
+    fn a_file_that_fails_as_it_is_read_is_said_unreadable() {
+        let folder =
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let memory = PathBuf::from("/proc/self/mem");
+        let found = sources::gathered(
+            std::slice::from_ref(&memory),
+            &EntryPath::root(),
+            &Limits::default(),
+            &Control::new(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let (kind, _) =
+            crate::format::by_name("memory.gz").unwrap_or_else(|| panic!("no type for gzip"));
+        match super::create(
+            &folder.path().join("memory.gz"),
+            kind.format,
+            Level::default(),
+            &found.additions,
+            &Utc,
+            &Control::new(),
+        ) {
+            Err(Error::Source { path, source }) => {
+                assert_eq!(path, memory);
+                assert_eq!(
+                    source.raw_os_error(),
+                    Some(atomos_syscall_process::Errno::IO.raw_os_error()),
+                    "{source}"
+                );
+            }
+            other => panic!("not said: {other:?}"),
+        }
+    }
+
     #[test]
     fn a_link_to_a_replaced_file_becomes_a_copy_where_links_are_not_held() {
         let folder =
             tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let source = folder.path().join("data");
         fs::write(&source, "new").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let status =
+            fs::metadata(&source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let addition = Addition {
-            source,
+            chosen: source,
+            beneath: PathBuf::new(),
             path: entry_path("data"),
             kind: AdditionKind::File { size: 3 },
             mode: 0o644,
             modified: 0,
-            identity: (0, 0),
+            identity: (status.dev(), status.ino()),
         };
         let target = folder.path().join("links.zip");
         let file =
