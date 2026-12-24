@@ -17,6 +17,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_time::configuration::{Configuration, Server};
 use atomos_time::program::{self, Context};
 use atomos_time::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Request, Steerer};
+use atomos_time::waiting::Woken;
 use atomos_time_record::{Source, State, Status};
 
 use common::directory::workspace;
@@ -222,8 +223,53 @@ fn a_status_that_cannot_be_printed_fails() {
     );
 }
 
+/// A waiter's wakings as a test lays them out, and how many were asked.
+struct Wakings {
+    /// What each waking answers, in turn.
+    answers: Vec<Result<bool, Errno>>,
+    /// How many were asked.
+    asked: usize,
+}
+
+impl Wakings {
+    fn of(answers: &[Result<bool, Errno>]) -> Self {
+        Self {
+            answers: answers.to_vec(),
+            asked: 0,
+        }
+    }
+}
+
+impl Woken for Wakings {
+    fn woken(&mut self, _within: Duration) -> Result<bool, Errno> {
+        let answer = self.answers[self.asked];
+        self.asked += 1;
+        answer
+    }
+}
+
 #[test]
-fn the_wait_ends_when_the_kernel_says_synchronised() {
+fn the_wait_ends_at_the_first_look_where_the_kernel_says_synchronised_already() {
+    // The marker made, and the clock synchronised, before the waiter
+    // watched: the first look releases it, no waking asked.
+    let mut wakings = Wakings::of(&[]);
+    let mut journal = Vec::new();
+    assert_eq!(
+        program::wait(
+            Timeout::Answer.duration(),
+            &mut || Ok((false, 2_000)),
+            &mut wakings,
+            &mut journal
+        ),
+        ExitCode::SUCCESS
+    );
+    assert_eq!(wakings.asked, 0);
+}
+
+#[test]
+fn the_wait_looks_again_at_each_waking_until_the_kernel_says_synchronised() {
+    // A marker made while the kernel does not say so yet -- a waking
+    // that does not release -- and then a waking with the kernel saying it.
     let mut asked = 0;
     let mut read = || {
         asked += 1;
@@ -233,12 +279,18 @@ fn the_wait_ends_when_the_kernel_says_synchronised() {
             (false, 2_000)
         })
     };
+    let mut wakings = Wakings::of(&[Ok(true), Ok(true)]);
     let mut journal = Vec::new();
     assert_eq!(
-        program::wait(Timeout::Answer.duration(), &mut read, &mut journal),
+        program::wait(
+            Timeout::Answer.duration(),
+            &mut read,
+            &mut wakings,
+            &mut journal
+        ),
         ExitCode::SUCCESS
     );
-    assert_eq!(asked, 3);
+    assert_eq!((asked, wakings.asked), (3, 2));
     let said = String::from_utf8(journal).expect("text");
     assert!(
         said.contains("synchronised, within 2000 microseconds"),
@@ -247,10 +299,38 @@ fn the_wait_ends_when_the_kernel_says_synchronised() {
 }
 
 #[test]
+fn a_marker_without_the_kernel_s_word_releases_no_waiter() {
+    // Woken twice -- the marker -- and the kernel never saying the clock
+    // is synchronised: the waiter's time runs out all the same.
+    let mut asked = 0;
+    let mut read = || {
+        asked += 1;
+        Ok((true, 16_000_000))
+    };
+    let mut wakings = Wakings::of(&[Ok(true), Ok(true), Ok(false)]);
+    let mut journal = Vec::new();
+    assert_eq!(
+        program::wait(
+            Timeout::Answer.duration(),
+            &mut read,
+            &mut wakings,
+            &mut journal
+        ),
+        ExitCode::from(atomos_time::waiting::NOT_YET)
+    );
+    assert_eq!((asked, wakings.asked), (3, 3));
+}
+
+#[test]
 fn the_wait_gives_up_when_its_time_is_up_or_the_kernel_will_not_say() {
     let mut journal = Vec::new();
     assert_eq!(
-        program::wait(Duration::ZERO, &mut || Ok((true, 0)), &mut journal),
+        program::wait(
+            Duration::ZERO,
+            &mut || Ok((true, 0)),
+            &mut Wakings::of(&[Ok(false)]),
+            &mut journal
+        ),
         ExitCode::from(atomos_time::waiting::NOT_YET)
     );
     assert!(
@@ -263,6 +343,7 @@ fn the_wait_gives_up_when_its_time_is_up_or_the_kernel_will_not_say() {
         program::wait(
             Timeout::Answer.duration(),
             &mut || Err(Errno::PERM),
+            &mut Wakings::of(&[]),
             &mut journal
         ),
         ExitCode::FAILURE
@@ -271,6 +352,94 @@ fn the_wait_gives_up_when_its_time_is_up_or_the_kernel_will_not_say() {
         String::from_utf8(journal)
             .expect("text")
             .contains("would not say")
+    );
+    let mut journal = Vec::new();
+    assert_eq!(
+        program::wait(
+            Timeout::Answer.duration(),
+            &mut || Ok((true, 0)),
+            &mut Wakings::of(&[Err(Errno::BADF)]),
+            &mut journal
+        ),
+        ExitCode::FAILURE
+    );
+    assert!(
+        String::from_utf8(journal)
+            .expect("text")
+            .contains("the clock's changes could not be waited for")
+    );
+}
+
+#[test]
+fn a_waiter_on_the_machine_is_released_by_the_service_started_again_and_marking() {
+    // The time service's runtime directory not there as the waiter starts,
+    // made, taken away and made again -- the service restarted -- and its
+    // marker made as the kernel says the clock is synchronised: the waiter
+    // is woken by it, long before its time is up.
+    let root = workspace();
+    let directory = root.path().join("atomos-time");
+    let synchronised = std::sync::atomic::AtomicBool::new(false);
+    let started = std::time::Instant::now();
+    let (waited, journal) = std::thread::scope(|scope| {
+        let waiter = scope.spawn(|| {
+            let mut journal = Vec::new();
+            let waited = program::wait_on(
+                &directory,
+                Timeout::Answer.duration(),
+                &mut || {
+                    Ok(if synchronised.load(std::sync::atomic::Ordering::SeqCst) {
+                        (false, 2_000)
+                    } else {
+                        (true, 16_000_000)
+                    })
+                },
+                &mut journal,
+            );
+            (waited, journal)
+        });
+        std::fs::create_dir(&directory).expect("made");
+        std::fs::remove_dir(&directory).expect("taken away");
+        std::fs::create_dir(&directory).expect("made again");
+        synchronised.store(true, std::sync::atomic::Ordering::SeqCst);
+        std::fs::write(directory.join(atomos_time::waiting::MARKER), "").expect("marked");
+        waiter.join().expect("the waiter ends")
+    });
+    assert_eq!(waited, ExitCode::SUCCESS);
+    assert!(started.elapsed() < Timeout::Answer.duration());
+    assert!(
+        String::from_utf8(journal)
+            .expect("text")
+            .contains("the clock is synchronised")
+    );
+}
+
+#[test]
+fn a_waiter_on_the_machine_runs_out_or_fails_where_nothing_can_be_watched() {
+    let root = workspace();
+    let mut journal = Vec::new();
+    assert_eq!(
+        program::wait_on(
+            &root.path().join("atomos-time"),
+            Duration::ZERO,
+            &mut || Ok((true, 0)),
+            &mut journal
+        ),
+        ExitCode::from(atomos_time::waiting::NOT_YET)
+    );
+    let mut journal = Vec::new();
+    assert_eq!(
+        program::wait_on(
+            &root.path().join("missing").join("atomos-time"),
+            Timeout::Answer.duration(),
+            &mut || Ok((true, 0)),
+            &mut journal
+        ),
+        ExitCode::FAILURE
+    );
+    assert!(
+        String::from_utf8(journal)
+            .expect("text")
+            .contains("the clock's changes could not be watched")
     );
 }
 

@@ -267,7 +267,17 @@ never does. `atomos init` writes them with the image integration (M5.156).
 sets the maximum error, and `atomos-time wait` reads them -- as
 `timedatectl` and `systemd-time-wait-sync` do -- in place of `chronyc
 waitsync`: synchronised when the kernel says so with a maximum error of a
-second at most. `time-sync.target` is reached the standard way
+second at most. It looks at them only when something happened that may
+have changed them, never on a timer of its own (amended 2026-12-24), as
+`systemd-time-wait-sync` does: the clock set -- a timer on the wall clock
+the kernel cancels as it is set (`TFD_TIMER_CANCEL_ON_SET`) -- or the
+synchroniser's marker, `synchronised` beside its status record in its
+runtime directory, which it keeps while the quorum and the kernel hold the
+clock synchronised and takes away as either stops or it stops; watched
+by inotify before the first look, so that nothing between is missed, and
+the directory's parent too, so that a service started again is followed.
+The marker wakes a waiter and releases none: the kernel's word does.
+`time-sync.target` is reached the standard way
 (systemd.special(7); amended 2026-12-22): `atomos-time-wait.service`, a
 oneshot that runs `atomos-time wait` for a bounded time, pulls the target
 in (`Wants=`) and orders itself before it, as Debian's

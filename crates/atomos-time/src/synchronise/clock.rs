@@ -157,7 +157,8 @@ impl Synchroniser {
     /// `hypervisor`; the time saved by `saver` while the clock is
     /// synchronised -- the kernel's state asked of `kernel` -- every
     /// [`crate::saved::SAVED_EVERY`], the round's wait cut short for it, and
-    /// once more as it stops.
+    /// once more as it stops; and the waiters' marker kept as the clock
+    /// stands (`marked`).
     pub fn kept(
         &mut self,
         hypervisor: &mut dyn Reads,
@@ -165,18 +166,20 @@ impl Synchroniser {
         kernel: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
         journal: &mut dyn Write,
     ) {
+        let mut synchronised = self.synchronised(kernel());
         while !self.stopping() {
-            // While synchronised, the round waits no longer than until the
-            // time is due to be saved again.
-            let longest = saver.within(self.synchronised(kernel()), Instant::now(), LAST_RETRY);
+            // The waiters' marker as the clock stands -- one left by a
+            // process before taken away at the first -- and, while
+            // synchronised, the round waits no longer than until the time
+            // is due to be saved again.
+            self.marked(synchronised, journal);
+            let longest = saver.within(synchronised, Instant::now(), LAST_RETRY);
             self.round(hypervisor, longest, journal);
-            saver.kept(
-                self.synchronised(kernel()),
-                SystemTime::now(),
-                Instant::now(),
-                journal,
-            );
+            synchronised = self.synchronised(kernel());
+            saver.kept(synchronised, SystemTime::now(), Instant::now(), journal);
         }
+        // Stopped, the process holds the clock synchronised no more.
+        self.marked(false, journal);
         saver.stopped(
             self.synchronised(kernel()),
             SystemTime::now(),
@@ -948,12 +951,16 @@ mod tests {
             let mut saver = crate::saved::Saver::new(path.clone(), Bounds::of_the_image(EPOCH));
             saver.kept(true, system_time(EPOCH), Instant::now(), &mut journal);
             synchroniser.stop_on(stopped().expect("a word to stop"));
+            // The waiters' marker, made while synchronised, is taken away
+            // as the process stops.
+            synchroniser.marked(true, &mut journal);
             synchroniser.kept(
                 &mut hypervisor,
                 &mut saver,
                 &mut || Ok((false, 1_000)),
                 &mut journal,
             );
+            assert!(!directory.path().join(crate::waiting::MARKER).exists());
             ((), journal)
         });
         assert_eq!(said(&journal), "");

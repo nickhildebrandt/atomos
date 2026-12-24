@@ -4,7 +4,7 @@
 //! clock and every source as they stand, what a server of this clock says
 //! of it, and the file written.
 
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 
 use atomos_error::said;
 use atomos_journal::Priority;
@@ -124,6 +124,32 @@ impl Synchroniser {
             );
         }
     }
+
+    /// The marker the waiters are woken by ([`crate::waiting::MARKER`]),
+    /// beside the status record: made where the clock is `synchronised` and
+    /// it is not there yet, so that a waiter is woken once, not every
+    /// round; taken away where the clock is not.
+    pub(super) fn marked(&self, synchronised: bool, journal: &mut dyn Write) {
+        let marker = self.status.with_file_name(crate::waiting::MARKER);
+        let kept = if synchronised {
+            match std::fs::File::create_new(&marker) {
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
+                made => made.map(drop),
+            }
+        } else {
+            match std::fs::remove_file(&marker) {
+                Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+                removed => removed,
+            }
+        };
+        if let Err(error) = kept {
+            say(
+                journal,
+                Priority::Warning,
+                format_args!("the marker {}: {}", marker.display(), said(&error)),
+            );
+        }
+    }
 }
 
 /// Where a server asked stands, by how many requests in a row it left
@@ -227,6 +253,53 @@ mod tests {
             said(&journal).contains("<4>atomos-time: the status record "),
             "{}",
             said(&journal)
+        );
+    }
+
+    #[test]
+    fn the_waiters_marker_is_there_while_the_clock_is_synchronised_and_made_once() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let synchroniser = synchroniser(&[], false, directory.path());
+        let marker = directory.path().join(crate::waiting::MARKER);
+        let mut journal = Vec::new();
+        // Taken away where none is: nothing to say.
+        synchroniser.marked(false, &mut journal);
+        assert!(!marker.exists());
+        synchroniser.marked(true, &mut journal);
+        let made = std::fs::metadata(&marker)
+            .expect("the marker")
+            .modified()
+            .expect("a time");
+        // Kept, not made again: a waiter is woken once.
+        synchroniser.marked(true, &mut journal);
+        assert_eq!(
+            std::fs::metadata(&marker)
+                .expect("the marker")
+                .modified()
+                .expect("a time"),
+            made
+        );
+        synchroniser.marked(false, &mut journal);
+        assert!(!marker.exists());
+        assert_eq!(said(&journal), "");
+    }
+
+    #[test]
+    fn a_marker_that_cannot_be_made_or_taken_away_is_said() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut synchroniser = synchroniser(&[], false, directory.path());
+        synchroniser.status = directory.path().join("missing").join("status");
+        let mut journal = Vec::new();
+        synchroniser.marked(true, &mut journal);
+        // A directory where the marker would be is no file to take away.
+        synchroniser.status = directory.path().join("status");
+        std::fs::create_dir(directory.path().join(crate::waiting::MARKER)).expect("made");
+        synchroniser.marked(false, &mut journal);
+        let said = said(&journal);
+        assert_eq!(
+            said.matches("<4>atomos-time: the marker ").count(),
+            2,
+            "{said}"
         );
     }
 

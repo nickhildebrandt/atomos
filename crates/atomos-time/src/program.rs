@@ -39,9 +39,6 @@ use crate::saved;
 use crate::steering::{self, Bounds, Kernel, Leap, Refusal, Reply, Request, Steerer};
 use crate::waiting;
 
-/// How often `wait` asks the kernel again.
-const ASKED_EVERY: Duration = Duration::from_millis(250);
-
 /// Why a file the program reads is not what it reads.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -263,12 +260,15 @@ pub fn status(context: &Context, out: &mut dyn Write, journal: &mut dyn Write) -
 }
 
 /// `atomos-time wait SECONDS`: the kernel asked by `read` -- whether the
-/// clock is marked unsynchronised, and its maximum error -- every quarter
-/// of a second until it is synchronised ([`time::synchronised`]), or
-/// `within` is up, which it ends with [`waiting::NOT_YET`].
+/// clock is marked unsynchronised, and its maximum error -- until it says
+/// the clock is synchronised ([`time::synchronised`]), asked first and
+/// then again each time `woken` says something happened that may have
+/// changed it ([`waiting::Watched`]); or until `within` is up, which it
+/// ends with [`waiting::NOT_YET`].
 pub fn wait(
     within: Duration,
     read: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
+    woken: &mut dyn waiting::Woken,
     journal: &mut dyn Write,
 ) -> ExitCode {
     let started = Instant::now();
@@ -297,22 +297,54 @@ pub fn wait(
                 return ExitCode::FAILURE;
             }
         }
-        if started.elapsed() >= within {
+        let left = within.saturating_sub(started.elapsed());
+        match woken.woken(left) {
+            Ok(true) => {}
+            Ok(false) => {
+                say(
+                    journal,
+                    Priority::Warning,
+                    format_args!(
+                        "the clock is not synchronised after {} s: no source met the quorum yet",
+                        within.as_secs()
+                    ),
+                );
+                return ExitCode::from(waiting::NOT_YET);
+            }
+            Err(error) => {
+                say(
+                    journal,
+                    Priority::Error,
+                    format_args!(
+                        "the clock's changes could not be waited for: {}",
+                        said(&error)
+                    ),
+                );
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+}
+
+/// [`wait`] on the machine, woken by the events of `directory`, the time
+/// service's runtime directory, and of the clock: watched before the
+/// kernel is asked the first time, so that nothing between is missed.
+pub fn wait_on(
+    directory: &Path,
+    within: Duration,
+    read: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
+    journal: &mut dyn Write,
+) -> ExitCode {
+    match waiting::Watched::of(directory) {
+        Ok(mut watched) => wait(within, read, &mut watched, journal),
+        Err(error) => {
             say(
                 journal,
-                Priority::Warning,
-                format_args!(
-                    "the clock is not synchronised after {} s: no source met the quorum yet",
-                    within.as_secs()
-                ),
+                Priority::Error,
+                format_args!("the clock's changes could not be watched: {}", said(&error)),
             );
-            return ExitCode::from(waiting::NOT_YET);
+            ExitCode::FAILURE
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/polls.tsv): a poll of the kernel's synchronised mark every 250 ms; the event would be the time service's word that it set the clock, which the service that sets it knows the moment of"
-        )]
-        std::thread::sleep(ASKED_EVERY.min(within.saturating_sub(started.elapsed())));
     }
 }
 

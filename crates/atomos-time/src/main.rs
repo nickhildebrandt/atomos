@@ -46,7 +46,8 @@ fn main() -> ExitCode {
         ["check", file] => program::check(Path::new(file), &context.suffixes, journal),
         ["status"] => program::status(&context, &mut std::io::stdout(), journal),
         ["wait", seconds] => match seconds.parse() {
-            Ok(seconds) => program::wait(
+            Ok(seconds) => program::wait_on(
+                context.status.parent().unwrap_or(&context.status),
                 Duration::from_secs(seconds),
                 &mut kernel::synchronisation,
                 journal,
