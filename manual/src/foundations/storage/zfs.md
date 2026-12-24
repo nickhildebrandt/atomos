@@ -182,7 +182,11 @@ power-loss protection, or it loses exactly what it promised to keep.
   writes down: its file cache's share of the memory the services leave. A
   budget that recommends the share from what the machine runs is being
   built.
-- Deduplication cannot be switched on, and block cloning is always on.
+- Deduplication cannot be switched on, and block cloning is off. OpenZFS
+  can copy a file by sharing its blocks, but an open defect of its own can
+  leave such a copy with wrong contents. Until a release of OpenZFS that
+  atomos ships fixes it, a copy on a pool is an ordinary copy, which takes
+  the time to write the file and its full room.
 - The system itself is not on ZFS: it is a verified, read-only image, and a
   pool holds only what the machine keeps, as
   [Image-based and stateless](../../concepts/image-based-and-stateless.md)

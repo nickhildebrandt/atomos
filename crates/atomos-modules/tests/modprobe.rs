@@ -66,9 +66,13 @@ fn said(text: &str) -> impl Iterator<Item = &str> {
 #[test]
 fn no_modprobe_d_file_atomos_writes_holds_what_kmod_or_a_shell_would_change() {
     let files = written();
-    // The bonding driver's option and the wireless country
-    // at least: a guard that finds nothing guards nothing.
-    for wanted in ["90-atomos-bonding.conf", "90-atomos-wireless.conf"] {
+    // The bonding driver's option, the wireless country and ZFS's block
+    // cloning at least: a guard that finds nothing guards nothing.
+    for wanted in [
+        "90-atomos-bonding.conf",
+        "90-atomos-wireless.conf",
+        "atomos-zfs.conf",
+    ] {
         assert!(
             files.iter().any(|(name, _)| name.ends_with(wanted)),
             "no {wanted} among {:?}",
