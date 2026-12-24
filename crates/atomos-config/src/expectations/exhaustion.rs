@@ -19,7 +19,7 @@
 //! | --- | --- | --- |
 //! | `exhaustion:fork_bomb` | a shell forking itself twice over, without end | the workload's `pids.max`, its units', or its memory |
 //! | `exhaustion:thread_bomb` | threads held up to nine tenths of the machine's | the workload's `pids.max` |
-//! | `exhaustion:memory_bomb` | memory that does not compress, taken as fast as a pipe fills it | the workload's `memory.high`, then its `memory.max` |
+//! | `exhaustion:memory_bomb` | memory that does not compress, taken as fast as the memory takes it | the workload's `memory.high`, then its `memory.max` |
 //! | `exhaustion:file_descriptors` | files opened without end, as many as the process may | systemd's default `RLIMIT_NOFILE` for each process, and the workload's memory charged for them |
 //! | `exhaustion:log_flood` | lines written to the journal without end, by two | none it is held to: journald reads each unit's stream in turn, and the base's lines arrive |
 //! | `exhaustion:memory_files` | `/tmp` and `/dev/shm` filled | the workload's memory, which holds what it wrote there |
@@ -52,8 +52,11 @@ const ATTACK_SECONDS: u32 = 30;
 const AT_ITS_WORST: u32 = 10;
 
 /// How long an attacker of the memory is given: what it writes does not
-/// compress, and the kernel's randomness writes it no faster than some
-/// hundreds of megabytes a second for each.
+/// compress, and `atomos-testd fill-memory` writes it as fast as the
+/// memory takes it -- gibibytes a second, where the kernel's randomness
+/// through a pipe wrote some hundreds of megabytes for all four attackers
+/// on one processor and met no bound of a machine of 16 GiB in this time
+/// (the rehearsal of 2026-12-24).
 const MEMORY_AT_ITS_WORST: u32 = 30;
 
 /// The breaker of a claim whose bound is the workload's: the attacker
@@ -85,6 +88,17 @@ const MET: &str = "met() { echo $(( $(cat $(find $work -name pids.events) 2>/dev
                    workload_met() { [ \"$(met)\" -gt \"$bounds\" ]; }; \
                    slice_refused() { [ \"$(counted $work/pids.events max)\" -gt \"$tasks\" \
                    ]; }; ";
+
+/// What a claim records of the sizes its attack met, `sized`: the
+/// machine's memory, the workload's throttle and bound, and the most the
+/// workload held -- so that a bound not met says how far the attacker came
+/// (the rehearsal of 2026-12-24, whose machines of 16 GiB took the
+/// numbers from their serial logs to read).
+const SIZED: &str = "sized() { echo \"the machine has $(( $(sed -n 's/^MemTotal: *\\([0-9]*\\) \
+                     kB$/\\1/p' /proc/meminfo) * 1024 )) bytes, the workload's memory.high is \
+                     $(cat $work/memory.high) and its memory.max $(cat $work/memory.max), and it \
+                     held $(cat $work/memory.peak 2>/dev/null || echo an unread number of) bytes \
+                     at its most\"; }; ";
 
 /// The bound of a claim whose bound is the workload's: the workload's
 /// slice seen to meet one, and what fails where it was not.
@@ -132,10 +146,12 @@ fn attack(attack: Attack<'_>) -> Expectation {
         breaker,
     } = attack;
     let script = format!(
-        "{MET}{MEASURED}bounds=$(met); tasks=$(counted $work/pids.events max); since=$(date \
-         +%s); PROPERTIES={properties}; \
+        "{MET}{MEASURED}{SIZED}bounds=$(met); tasks=$(counted $work/pids.events max); \
+         since=$(date +%s); PROPERTIES={properties}; \
          attack {count} {runtime} {script}; \
-         within {worst} {waited} || fail \"{unmet}, within {worst} seconds\"; \
+         within {worst} {waited} || fail \"{unmet}, within {worst} seconds ($(sized))\"; \
+         noted \"the bound was met $(( $(date +%s) - since )) seconds after the attack began; \
+         $(sized)\"; \
          spawns || fail \"the base could not start a process while {what}\"; \
          {judged}{noted}cleanup",
         runtime = worst + ATTACK_SECONDS,
@@ -190,7 +206,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             id: "memory_bomb",
             count: 4,
             properties: "",
-            script: "head -c 1T /dev/urandom | tail -c 1T",
+            script: "exec /usr/lib/atomos/atomos-testd fill-memory",
             what: "a memory bomb ran above it",
             bound: WORKLOAD_MET,
             worst: MEMORY_AT_ITS_WORST,
@@ -203,8 +219,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             id: "memory_files",
             count: 4,
             properties: "",
-            script: "head -c 1T /dev/urandom > /dev/shm/atomos-attack-$$ & head -c 1T \
-                     /dev/urandom > /tmp/atomos-attack-$$; wait; sleep 60",
+            script: "/usr/lib/atomos/atomos-testd fill-memory /dev/shm/atomos-attack-$$ & \
+                     /usr/lib/atomos/atomos-testd fill-memory /tmp/atomos-attack-$$; wait; sleep \
+                     60",
             what: "/tmp and /dev/shm were filled above it",
             bound: WORKLOAD_MET,
             worst: MEMORY_AT_ITS_WORST,
