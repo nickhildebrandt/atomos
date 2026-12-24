@@ -90,7 +90,7 @@ mod tests {
 
     /// The directory at `path`, opened for a handle.
     fn opened(path: &std::path::Path) -> std::os::fd::OwnedFd {
-        crate::fs::open(path, OFlags::PATH | OFlags::CLOEXEC, Mode::empty()).expect("opened")
+        crate::fs::open(path, OFlags::PATH, Mode::empty()).expect("opened")
     }
 
     #[test]

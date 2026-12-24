@@ -2070,8 +2070,8 @@ fn a_restart_whose_lock_s_record_cannot_be_taken_back_is_not_served() {
     assert!(
         said.contains(&format!(
             "{}the lock's record systemd handed back could not be taken; the session is not \
-             served without it: the descriptors systemd handed in could not be taken: Bad file \
-             descriptor (os error 9)\n",
+             served without it: the descriptors systemd handed in could not be taken: descriptor \
+             3 is not open\n",
             opening(Priority::Error, &COMPOSITOR_FAILED)
         )),
         "{said}"
@@ -2109,8 +2109,7 @@ fn descriptors_a_greeter_was_handed_and_could_not_take_are_said() {
     assert_eq!(output.status.code(), Some(1), "{said}");
     let handed = said
         .find(&format!(
-            "{}the descriptors systemd handed in could not be taken: Bad file descriptor (os \
-             error 9)\n",
+            "{}the descriptors systemd handed in could not be taken: descriptor 3 is not open\n",
             opening(Priority::Warning, &COMPOSITOR_DESCRIPTORS_NOT_TAKEN)
         ))
         .expect("the hand-over said");

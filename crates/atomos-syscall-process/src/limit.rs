@@ -37,11 +37,6 @@ pub enum Resource {
     /// once in its user namespace; a `fork` or `clone` past them fails with
     /// `EAGAIN`.
     Processes,
-    /// `RLIMIT_RTTIME`: the microseconds of processor time a thread under a
-    /// realtime policy may use without a call that blocks; past the soft
-    /// limit the kernel sends `SIGXCPU`, past the hard one
-    /// [`Signal::KILL`](crate::process::Signal::KILL).
-    RealtimeTime,
     /// `RLIMIT_STACK`: the bytes the main thread's stack may grow to, its
     /// arguments and environment at its top among them; the kernel reads
     /// it as the stack grows, so a limit lowered while the program runs
@@ -60,7 +55,6 @@ impl Resource {
             Self::ProcessorTime => libc::RLIMIT_CPU,
             Self::Data => libc::RLIMIT_DATA,
             Self::Processes => libc::RLIMIT_NPROC,
-            Self::RealtimeTime => libc::RLIMIT_RTTIME,
             Self::Stack => libc::RLIMIT_STACK,
         }
     }
@@ -145,7 +139,6 @@ mod tests {
             (Resource::ProcessorTime, kernel::RLIMIT_CPU),
             (Resource::Data, kernel::RLIMIT_DATA),
             (Resource::Processes, kernel::RLIMIT_NPROC),
-            (Resource::RealtimeTime, kernel::RLIMIT_RTTIME),
             (Resource::Stack, kernel::RLIMIT_STACK),
         ] {
             assert_eq!(resource.raw(), number, "{resource:?}");

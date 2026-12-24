@@ -224,7 +224,7 @@ impl Switches {
         let device = OpenOptions::new()
             .read(true)
             .write(true)
-            .custom_flags((OFlags::NONBLOCK | OFlags::CLOEXEC).bits().cast_signed())
+            .custom_flags((OFlags::NONBLOCK).bits().cast_signed())
             .open(path)?;
         Ok(Self { device })
     }

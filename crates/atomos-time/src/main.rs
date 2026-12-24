@@ -100,11 +100,7 @@ fn main() -> ExitCode {
 /// says: systemd's sockets taken first, before the program opens any
 /// descriptor of its own, and its credentials' directory read.
 fn serve(record: &Path) -> ExitCode {
-    let handed = atomos_time::serve::handed(
-        std::env::var("LISTEN_PID").ok().as_deref(),
-        std::env::var("LISTEN_FDS").ok().as_deref(),
-        std::process::id(),
-    );
+    let handed = atomos_time::serve::handed();
     let credentials = atomos_secret::credential::directory();
     let journal = Arc::new(Journal::new(Box::new(atomos_journal::Process)));
     atomos_time::serve::run(handed, credentials.as_deref(), record, &journal)

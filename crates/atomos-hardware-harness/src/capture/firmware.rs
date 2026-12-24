@@ -162,11 +162,8 @@ pub fn captured(machine: &Machine) -> Captured {
 /// Where the log cannot be opened or read.
 pub fn kernel_log(machine: &Machine) -> Result<String, std::io::Error> {
     let path = machine.path(KERNEL_LOG);
-    let descriptor = atomos_syscall::fs::open(
-        &path,
-        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
-        Mode::empty(),
-    )?;
+    let descriptor =
+        atomos_syscall::fs::open(&path, OFlags::RDONLY | OFlags::NONBLOCK, Mode::empty())?;
     let mut log = std::fs::File::from(descriptor);
     let mut bytes = Vec::new();
     let mut record = vec![0_u8; 8_192];
