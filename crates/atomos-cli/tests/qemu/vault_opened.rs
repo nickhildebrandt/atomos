@@ -28,9 +28,10 @@ use crate::common::fixtures::edited;
 fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // Q-115, Q-120, Q-123 on a booted machine: the image carries the vault,
     // the hypervisor hands the machine its passphrase as the credential
-    // `atomos.vault`, and the keyring opens the vault and holds it before
-    // NetworkManager starts. With a credential that does not open it, the
-    // machine stops and says why -- never a way around it.
+    // `atomos.vault`, and the keyring opens the vault and holds it. With a
+    // credential that does not open it, the keyring stops and says why, and
+    // the machine runs on without its secrets (decision 0152 §7) -- never a
+    // way around the vault.
     let at = workspace();
     // With the operator's own tests, which `atomos test` asks below: one
     // project and one build for both, so that the test's build is the
@@ -120,16 +121,20 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
             ..described(&wrong)
         },
     );
+    // Decision 0152 §7, which replaced decision 0031's halt: a vault that
+    // does not open stops the keyring alone, and the machine runs on
+    // without its secrets -- its network, its base -- where a version on
+    // trial would fall back instead.
     let said = plain(&machine.until(
         &[
             "atomos-keyring: the vault does not open",
-            "reboot: System halted",
+            "Reached target multi-user.target",
         ],
         Timeout::Boot.duration(),
     ));
     assert!(
-        !said.contains("TESTD summary"),
-        "a machine whose vault did not open went on to answer its claims:\n{}",
+        !said.contains("reboot: System halted"),
+        "a machine whose vault did not open halted, where it runs on without its secrets:\n{}",
         tail(&said)
     );
     // The reason, as a person at the console reads it: the line's priority
@@ -141,8 +146,8 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         "{}",
         tail(&said)
     );
-    // Halted, it holds its memory until it is gone: gone before the test
-    // boots two more.
+    // Running on, it holds its memory until it is gone: gone before the
+    // test boots two more.
     drop(machine);
 
     the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
