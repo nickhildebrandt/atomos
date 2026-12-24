@@ -797,6 +797,14 @@ impl<S: Screen> Session<S> {
     /// Now on the screen's clock ([`Screen::now_us`]): the time every
     /// reading handed to the session is in.
     ///
+    /// A test drives that time one of two ways: it moves a stepped clock it
+    /// gave the screen and hands the session that clock's time, or it hands
+    /// the session a deadline the turn is to have reached, ahead of the
+    /// clock. A time of the real clock never goes into a session on a
+    /// stepped one: it lies ahead of every presentation, so that each frame
+    /// a turn asks for is presented within that same turn, and the turn
+    /// draws on without end.
+    ///
     /// # Errors
     ///
     /// Where the clock cannot be read.
