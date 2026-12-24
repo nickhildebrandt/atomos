@@ -1823,6 +1823,49 @@ mod tests {
         assert_eq!(kept, images, "a move makes no image anew");
     }
 
+    /// Requirement: the coordinator's design of 2026-12-24, point 1 -- the
+    /// image kept for a scale is made anew where the pointer's image
+    /// changed: the pointer takes another shape at a scale drawn already,
+    /// and the planes are written the new image, never the old one.
+    /// Technique: state transition -- the theme's 8x8 image drawn at scale
+    /// 1, then a 6x6 one at the same scale (another desktop's, as a client's
+    /// cursor surface would bring another texture). Oracle: the image kept
+    /// for the scale is the new one, alone, and the pixels read back for
+    /// the planes are its 36 opaque ones, not the old image's 64.
+    #[test]
+    fn another_image_at_a_kept_scale_is_drawn_anew_in_place_of_the_old() {
+        let opaque = |kms: &Screen| {
+            let drawn = kms
+                .pointer
+                .drawn_at(scale(120))
+                .expect("drawn at the scale");
+            drawn
+                .pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|pixel| pixel[3] == 0xff)
+                .count()
+        };
+        let (mut kms, _script) = screen([true, true]);
+        set(&mut kms);
+        let views = views_at(scale(120));
+        let (_display, mut first) = desktop(Some(8));
+        first.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert_eq!(kms.place_cursor(&mut first, &views, None), [true, true]);
+        assert_eq!(opaque(&kms), 64, "the first image's pixels");
+        let (_other, mut second) = desktop(Some(6));
+        second.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert_eq!(kms.place_cursor(&mut second, &views, None), [true, true]);
+        let drawn = kms
+            .pointer
+            .drawn_at(scale(120))
+            .expect("drawn at the scale");
+        assert_eq!(drawn.image.size, (6, 6), "the new image's size");
+        assert_eq!(kms.pointer.drawn.len(), 1, "one image for one scale");
+        assert_eq!(opaque(&kms), 36, "the new image's pixels, not the old's");
+    }
+
     /// Requirement: the coordinator's design of 2026-12-24, point 2 -- an
     /// image larger than a head's plane is drawn into that head's frames,
     /// sharp at its scale, never stretched onto the plane; another head
