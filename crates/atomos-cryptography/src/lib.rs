@@ -8,7 +8,8 @@
 //! holds it as data -- the parameters the modules here read, typed, beside
 //! the standard's words -- with the standing exceptions a constraint outside
 //! atomos dictates. Every other module here is what a crate asks for in its
-//! stead: a [`digest`], [`random`] bytes, a [`seal`], a key from a
+//! stead: a [`digest`], [`random`] bytes, a [`seal`], an [`object`] sealed
+//! in segments under a key of its own, a key from a
 //! [`password`] or from another key ([`mod@derive`]), a [`mac`], CHAP's
 //! response a PPPoE line's concentrator dictates ([`chap`]), the Secret
 //! Service API's encrypted transfer of a secret ([`secret_service`]), the
@@ -49,6 +50,7 @@ pub mod kem;
 pub mod key;
 pub mod mac;
 pub mod nts;
+pub mod object;
 pub mod password;
 pub mod policy;
 pub mod public_key;

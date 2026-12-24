@@ -329,7 +329,7 @@ mod tests {
         (
             "EVP_CIPHER_fetch",
             Offered::Standard,
-            "AES-256-GCM-SIV; AES-128-SIV and AES-256-SIV, NTS's AEADs (RFC 8915); AES-128-GCM and AES-256-GCM, QUIC's packets (RFC 9001 section 5); and AES-128-ECB and AES-256-ECB inside `quic::HeaderProtection` alone, as the one-block mask of QUIC's header protection (RFC 9001 section 5.4.3); each by the crate's own name alone",
+            "AES-256-GCM-SIV; AES-128-SIV and AES-256-SIV, NTS's AEADs (RFC 8915); AES-128-GCM and AES-256-GCM, QUIC's packets (RFC 9001 section 5), AES-256-GCM also the object seal's segments; and AES-128-ECB and AES-256-ECB inside `quic::HeaderProtection` alone, as the one-block mask of QUIC's header protection (RFC 9001 section 5.4.3); each by the crate's own name alone",
         ),
         (
             "EVP_KDF_fetch",
@@ -701,7 +701,7 @@ mod tests {
 
     /// The constructors of the core modules, each by the name
     /// [`FIRST_CALL`] gives it, and the call that makes its object.
-    const CONSTRUCTORS: [(&str, fn()); 8] = [
+    const CONSTRUCTORS: [(&str, fn()); 9] = [
         ("MemBio::new", || {
             drop(bio::MemBio::new().expect("a memory BIO"));
         }),
@@ -713,6 +713,9 @@ mod tests {
         }),
         ("Cipher::aes_256_gcm_siv", || {
             drop(cipher::Cipher::aes_256_gcm_siv().expect("AES-256-GCM-SIV"));
+        }),
+        ("Cipher::aes_256_gcm", || {
+            drop(cipher::Cipher::aes_256_gcm().expect("AES-256-GCM"));
         }),
         ("ErrorStack::get", || drop(error::ErrorStack::get())),
         ("hash::hash", || {

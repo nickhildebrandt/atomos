@@ -8,11 +8,12 @@
 //! (`EVP_CIPHER_fetch`): an owned [`Cipher`], borrowed as a [`CipherRef`]
 //! by a cipher context.
 //!
-//! Three ciphers are fetched, each by a function of its own name:
-//! AES-256-GCM-SIV, and AES-SIV's two sizes, the AEADs of Network Time
-//! Security (RFC 8915). A cipher of a name the caller chooses is not: ECB or
-//! a bare CBC, which authenticate nothing, would be one argument away
-//! (decision 0261).
+//! Four ciphers are fetched, each by a function of its own name, and all
+//! authenticated: AES-256-GCM-SIV, the long-lived seal's; AES-256-GCM, the
+//! object seal's under a key used once; and AES-SIV's two sizes, the AEADs
+//! of Network Time Security (RFC 8915). A cipher of a name the caller
+//! chooses is not: ECB or a bare CBC, which authenticate nothing, would be
+//! one argument away (decision 0261).
 //!
 //! ```compile_fail,E0624
 //! let ecb = atomos_openssl::cipher::Cipher::fetch(c"AES-256-ECB");
@@ -50,6 +51,18 @@ impl Cipher {
     /// Where no provider has the cipher: OpenSSL before 3.2.
     pub fn aes_256_gcm_siv() -> Result<Self, ErrorStack> {
         Self::fetch(c"AES-256-GCM-SIV")
+    }
+
+    /// AES-256-GCM (NIST SP 800-38D), as [`Self::aes_256_gcm_siv`] is
+    /// fetched: the AEAD for a key that seals once, whose nonces never come
+    /// up twice under it (the object seal's, decision 0261 as amended
+    /// 2026-12-24).
+    ///
+    /// # Errors
+    ///
+    /// Where no provider has the cipher.
+    pub fn aes_256_gcm() -> Result<Self, ErrorStack> {
+        Self::fetch(c"AES-256-GCM")
     }
 
     /// AES-SIV (RFC 5297) with a key of 256 bits -- two AES-128 keys, one
@@ -175,6 +188,12 @@ mod tests {
             format!("{cipher:?}"),
             "CipherRef { key_length: 32, iv_length: 12 }"
         );
+    }
+
+    #[test]
+    fn aes_256_gcm_has_its_key_and_nonce_lengths() {
+        let cipher = Cipher::aes_256_gcm().expect("AES-256-GCM");
+        assert_eq!((cipher.key_length(), cipher.iv_length()), (32, 12));
     }
 
     #[test]

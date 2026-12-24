@@ -14,7 +14,7 @@ use atomos_secret::{KEY, Key, SecretBox};
 use crate::{policy, random};
 
 /// Why a sealing did not open: deliberately nothing more (see [`unseal`]).
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error("the sealing did not open")]
 pub struct Shut;
 
