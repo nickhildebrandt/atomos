@@ -33,21 +33,25 @@
 //!   phase. A test keeps the consoles `atomos test` writes and reads what
 //!   coming up took the machine under test, as its daemon says it
 //!   ([`readings`]); a cold build says the bytes of every image it wrote.
-//! - **The verdict**, per scenario, on processor time -- the programs',
-//!   and for a test the machine's too, until its test daemon started: the
-//!   shift between the versions and its exact 99 % interval
+//! - **The verdict**, per scenario, on the time its row of the table of
+//!   budgets names, `ci/budgets.tsv` ([`bounds`]; decision 0279 section
+//!   4), and for a test on the machine's processor time too, until its test
+//!   daemon started: the shift between the versions and its exact 99 %
+//!   interval
 //!   ([`atomos_statistics::compared`]); slower where the whole interval is
-//!   above the measure's least change (3 %, 10 % for a run of seconds and
-//!   for a machine's start, [`scenario::MACHINE_LEAST`]),
-//!   the same only where it lies wholly within it either way, and
-//!   undecided where it reaches past it. Processor time alone gates: on a shared
-//!   machine the wall time varies with the others' load far more than any
-//!   change resolves (measurement 0191), and is said beside it with its
-//!   own interval, as is every other quantity a run says. A scenario slower is measured again, as many rounds
-//!   more, and fails the bench only where that is slower too: so that one
-//!   run's chance -- each judged scenario's, at most half a percent --
-//!   does not hold a release. A slowdown `ci/bench-accepted.tsv` accepts
-//!   for this release before ([`accepted`]) is said and fails nothing.
+//!   above the measure's least change -- the row's shift for the programs'
+//!   time (3 %, 10 % for a run of seconds), [`scenario::MACHINE_LEAST`] for
+//!   a machine's start -- the same only where it lies wholly within it
+//!   either way, and undecided where it reaches past it. Every row judges
+//!   processor time today: on a shared machine the wall time varies with
+//!   the others' load far more than any change resolves (measurement 0191),
+//!   and is said beside it with its own interval, as is every other quantity
+//!   a run says. A scenario slower is measured again, as many rounds more,
+//!   and fails the bench only where that is slower too: so that one run's
+//!   chance -- each judged scenario's, at most half a percent -- does not
+//!   hold a release. A shift the owner granted for this release before (its
+//!   row's `accepted: +<n> % for <commit>`, the bench's `--base`) is said
+//!   with its grant.
 //!   Phases are said, never judged: compared one by one, a few dozen of
 //!   them would find a difference by chance in every run.
 //! - **The archive held still**: every run of either version fetches
@@ -70,12 +74,13 @@
 //! `outstanding.tsv` with its row: it changes no status, and the row's own
 //! test turns red once it lands.
 
-pub mod accepted;
 pub mod archive;
+pub mod bounds;
 pub mod host;
 pub mod operator;
 pub mod readings;
 pub mod scenario;
+pub mod synthetic;
 pub mod timeline;
 
 use std::fmt::Write as _;
@@ -94,8 +99,10 @@ use scenario::{Lock, MACHINE_LEAST, Rounds, Scenario, Start};
 pub const USAGE: &str = "\
 usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <directory>
                          [--rounds <n>] [--warm-rounds <n>] [--scenario <name>]...
-                         [--accepted <file> --base <commit>] [--seed-room <GiB>]
+                         [--base <commit>] [--seed-room <GiB>]
        cargo xtask bench --list
+       cargo xtask bench --synthetic <scale> --into <directory>
+       cargo xtask bench --measure-synthetic <atomos> --into <directory> [--rounds <n>]
 
   --before <checkout>     the version compared with: a checkout whose target/release holds
                           the programs a release ships, built as a release builds them
@@ -107,14 +114,21 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
                           to 50, so that each version goes first as often (default 6)
   --warm-rounds <n>       runs a version of each scenario of seconds, likewise (default 12)
   --scenario <name>       this scenario alone; named again, these alone (default: all)
-  --accepted <file>       the slowdowns accepted, ci/bench-accepted.tsv's lines, for the
-                          release before whose commit --base names in full
+  --base <commit>         the release before's commit in full, which a shift the
+                          candidate's ci/budgets.tsv accepts for one release names
   --seed-room <GiB>       the room a seed is counted as, a project's cache with everything
                           fetched and its images: the bench refuses a directory whose file
                           system cannot hold each seed and a run's copy (default 6)
   --list                  the scenarios, what each measures, and what any waits for
+  --synthetic <scale>     the synthetic heavy user project at <scale>, 1 to 64, written into
+                          --into's directory, not there yet: sixteen machines a scale
+  --measure-synthetic <atomos>
+                          the synthetic project at scales 1, 2, 4 and 8 written into --into's
+                          directory and planned by <atomos> validate --plan --rounds times a
+                          scale, the scales in turn: each scale's steps and processor time, and
+                          the exponents of their growth (ci/budgets.tsv, synthetic-*)
 
-exit: 0 none slower, 1 slower in processor time twice or a candidate's run failed,
+exit: 0 none slower, 1 slower twice in the time its row judges or a candidate's run failed,
 2 none slower and a scenario not compared (left-out.tsv says why), 3 usage
 ";
 
@@ -158,6 +172,22 @@ pub enum Command {
     List,
     /// A comparison.
     Run(Asked),
+    /// The synthetic heavy user project measured ([`synthetic`]).
+    Measure {
+        /// The `atomos` that plans it.
+        atomos: PathBuf,
+        /// The directory it is written into.
+        into: PathBuf,
+        /// The runs a scale.
+        rounds: usize,
+    },
+    /// The synthetic heavy user project written ([`synthetic`]).
+    Synthetic {
+        /// Its scale.
+        scale: usize,
+        /// The directory it is written into.
+        into: PathBuf,
+    },
 }
 
 /// What a comparison was asked for.
@@ -177,9 +207,9 @@ pub struct Asked {
     pub warm_rounds: usize,
     /// The scenarios named, by their names; none for every one.
     pub scenarios: Vec<String>,
-    /// The list of accepted slowdowns, and the commit of the release
-    /// before it is read for.
-    pub accepted: Option<(PathBuf, String)>,
+    /// The commit of the release before, in full, which a shift accepted
+    /// for one release names.
+    pub base: Option<String>,
     /// The room a seed is counted as, in bytes.
     pub seed_room: u64,
 }
@@ -207,10 +237,13 @@ pub enum Misused {
     /// A version not named.
     #[error("--before, --candidate and --into are each to be named")]
     Unnamed,
-    /// An accepted list without the release before it is for, or that
-    /// release without its list.
-    #[error("--accepted and --base are named together, or neither")]
-    Unpaired,
+    /// A scale that is no whole number from 1 to [`atomos_synthetic::LARGEST`].
+    #[error("--synthetic takes a scale from 1 to 64, not {0}")]
+    Scale(String),
+    /// The synthetic project asked with a comparison's options, or without
+    /// its directory.
+    #[error("--synthetic and --measure-synthetic take --into alone, and --rounds")]
+    Synthetic,
     /// A room that is no whole number of gibibytes up to a tebibyte.
     #[error("--seed-room takes a whole number of gibibytes from 0 to 1024, not {0}")]
     Room(String),
@@ -223,10 +256,12 @@ pub enum Misused {
 /// A usage error, named.
 pub fn read(arguments: &[String]) -> Result<Command, Misused> {
     let (mut before, mut candidate, mut into) = (None, None, None);
-    let (mut accepted, mut base) = (None, None);
+    let mut base = None;
     let (mut rounds, mut warm_rounds) = (DEFAULT_ROUNDS, DEFAULT_WARM_ROUNDS);
     let mut scenarios = Vec::new();
     let mut seed_room = SEED_ROOM;
+    let mut synthetic = None;
+    let mut measure = None;
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
         let mut value = || {
@@ -248,8 +283,18 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
             "--into" => into = Some(place()?),
             "--rounds" => rounds = count(word, &value()?)?,
             "--warm-rounds" => warm_rounds = count(word, &value()?)?,
-            "--accepted" => accepted = Some(PathBuf::from(value()?)),
             "--base" => base = Some(value()?),
+            "--measure-synthetic" => measure = Some(PathBuf::from(value()?)),
+            "--synthetic" => {
+                let given = value()?;
+                synthetic = Some(
+                    given
+                        .parse::<usize>()
+                        .ok()
+                        .filter(|scale| (1..=atomos_synthetic::LARGEST).contains(scale))
+                        .ok_or(Misused::Scale(given))?,
+                );
+            }
             "--seed-room" => {
                 let given = value()?;
                 seed_room = given
@@ -269,13 +314,24 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
             other => return Err(Misused::Option(other.to_owned())),
         }
     }
+    if let Some(atomos) = measure {
+        return match (&before, &candidate, synthetic, into) {
+            (None, None, None, Some(into)) => Ok(Command::Measure {
+                atomos,
+                into,
+                rounds,
+            }),
+            _ => Err(Misused::Synthetic),
+        };
+    }
+    if let Some(scale) = synthetic {
+        return match (&before, &candidate, into) {
+            (None, None, Some(into)) => Ok(Command::Synthetic { scale, into }),
+            _ => Err(Misused::Synthetic),
+        };
+    }
     let (Some(before), Some(candidate), Some(into)) = (before, candidate, into) else {
         return Err(Misused::Unnamed);
-    };
-    let accepted = match (accepted, base) {
-        (Some(accepted), Some(base)) => Some((accepted, base)),
-        (None, None) => None,
-        _ => return Err(Misused::Unpaired),
     };
     Ok(Command::Run(Asked {
         before,
@@ -285,7 +341,7 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
         rounds,
         warm_rounds,
         scenarios,
-        accepted,
+        base,
         seed_room,
     }))
 }
@@ -320,6 +376,33 @@ pub fn main(arguments: &[String]) -> ExitCode {
             atomos_output::answer(&listed());
             ExitCode::SUCCESS
         }
+        Ok(Command::Synthetic { scale, into }) => match synthetic::write(scale, &into) {
+            Ok(files) => {
+                atomos_output::answer(&format!(
+                    "the synthetic project at scale {scale}: {files} files in {}\n",
+                    into.display()
+                ));
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                output.error(&atomos_error::said(&error));
+                ExitCode::FAILURE
+            }
+        },
+        Ok(Command::Measure {
+            atomos,
+            into,
+            rounds,
+        }) => match synthetic::measured(&atomos, (&synthetic::SCALES, rounds), &into) {
+            Ok(points) => {
+                atomos_output::answer(&synthetic::said(&points));
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                output.error(&atomos_error::said(&error));
+                ExitCode::FAILURE
+            }
+        },
         Ok(Command::Run(asked)) => {
             // Noted, as the driver notes them, so that a run asked to end
             // ends its runs' groups first; where the kernel would not take
@@ -461,9 +544,23 @@ pub enum Error {
          proc(5) writes them"
     )]
     Unaccounted,
-    /// The list of accepted slowdowns does not read, or holds a line spent.
+    /// The candidate's table of budgets does not read, or holds a shift
+    /// spent.
     #[error(transparent)]
-    Accepted(#[from] accepted::Error),
+    Bounds(#[from] bounds::Error),
+    /// A scenario measured has no row of its shift in the candidate's
+    /// table of budgets.
+    #[error(
+        "{scenario} has no row of its shift, bench:{scenario}, in {}: the bench judges a \
+         scenario by its row alone",
+        table.display()
+    )]
+    Unbudgeted {
+        /// The scenario.
+        scenario: &'static str,
+        /// The table.
+        table: PathBuf,
+    },
     /// The archive could not be served.
     #[error(transparent)]
     Archive(#[from] archive::Error),
@@ -552,11 +649,8 @@ impl Measurement {
 /// How a scenario came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Came {
-    /// Compared, and not slower.
+    /// Compared, and not slower than its row's shift.
     Held,
-    /// Compared, slower in processor time, and accepted for this release
-    /// before by `ci/bench-accepted.tsv`.
-    Accepted,
     /// Compared, and slower.
     Slower,
     /// The candidate's run failed.
@@ -606,8 +700,6 @@ struct Judging<'a> {
     seeded: &'a Seeded,
     /// What was asked.
     asked: &'a Asked,
-    /// The slowdowns accepted for this release before.
-    accepted: &'a [accepted::Accepted],
     /// Where it is said.
     output: &'a Output,
 }
@@ -619,13 +711,6 @@ impl Judging<'_> {
             Rounds::Asked => self.asked.rounds,
             Rounds::Warm => self.asked.warm_rounds,
         }
-    }
-
-    /// The slowdown of `scenario` accepted, where one is.
-    fn accepted(&self, scenario: &Scenario) -> Option<&accepted::Accepted> {
-        self.accepted
-            .iter()
-            .find(|accepted| accepted.scenario == scenario.name)
     }
 }
 
@@ -648,11 +733,8 @@ fn compare(asked: &Asked, output: &Output) -> Result<ExitCode, Error> {
         .copied()
         .filter(|scenario| scenario.outstanding.is_none())
         .collect();
+    let planned = planned(&chosen, asked)?;
     emptied(asked, seeds(&runnable) * arms.len())?;
-    let accepted = match &asked.accepted {
-        Some((list, base)) => accepted::read(list, base)?,
-        None => Vec::new(),
-    };
     let store = asked.into.join("archive");
     let archive = archive::Archive::served(&store)?;
     let passphrase = drawn()?;
@@ -684,22 +766,24 @@ fn compare(asked: &Asked, output: &Output) -> Result<ExitCode, Error> {
         arms: &arms,
         seeded: &seeded,
         asked,
-        accepted: &accepted,
         output,
     };
     let mut came = Vec::new();
     let mut rows = Rows::default();
-    for scenario in &chosen {
-        if let Some(outstanding) = scenario.outstanding {
-            output.note(&format!(
-                "{}: not measured until {}: {}",
-                scenario.name, outstanding.carrier, outstanding.why
-            ));
-            rows.outstanding(scenario.name, outstanding);
-            rows.written(&asked.into)?;
-            continue;
-        }
-        let outcome = confirmed(scenario, &judging, &mut rows)?;
+    for plan in &planned {
+        let (scenario, bound) = match plan {
+            Planned::Waiting(scenario, outstanding) => {
+                output.note(&format!(
+                    "{}: not measured until {}: {}",
+                    scenario.name, outstanding.carrier, outstanding.why
+                ));
+                rows.outstanding(scenario.name, *outstanding);
+                rows.written(&asked.into)?;
+                continue;
+            }
+            Planned::Measured(scenario, bound) => (*scenario, bound),
+        };
+        let outcome = confirmed((scenario, bound), &judging, &mut rows)?;
         if let Came::LeftOut(cause) = &outcome {
             rows.left(scenario.name, cause);
         }
@@ -749,6 +833,40 @@ fn awaited(output: &Output, rows: &mut Rows) {
     }
 }
 
+/// A scenario chosen: one that waits for a row of the roadmap, or one
+/// measured, with the bound its row of the candidate's table gives it.
+enum Planned {
+    /// Not measured until its row lands.
+    Waiting(&'static Scenario, scenario::Outstanding),
+    /// Measured, and judged by its bound.
+    Measured(&'static Scenario, bounds::Bounded),
+}
+
+/// The scenarios `chosen`, each with its bound read from the candidate's
+/// table of budgets where it is measured.
+///
+/// # Errors
+///
+/// The table not read, or a scenario measured that has no row of it.
+fn planned(chosen: &[&'static Scenario], asked: &Asked) -> Result<Vec<Planned>, Error> {
+    let table = asked.candidate.join(atomos_conformance::budgets::LIST);
+    let bounded = bounds::read(&table, asked.base.as_deref())?;
+    chosen
+        .iter()
+        .map(|&scenario| match scenario.outstanding {
+            Some(outstanding) => Ok(Planned::Waiting(scenario, outstanding)),
+            None => bounded
+                .get(scenario.name)
+                .cloned()
+                .map(|bound| Planned::Measured(scenario, bound))
+                .ok_or_else(|| Error::Unbudgeted {
+                    scenario: scenario.name,
+                    table: table.clone(),
+                }),
+        })
+        .collect()
+}
+
 /// The status of a comparison whose scenarios came out as `came` says.
 fn status(came: &[Came]) -> ExitCode {
     if came
@@ -767,11 +885,11 @@ fn status(came: &[Came]) -> ExitCode {
 /// only where both runs of it say so, so that one run's chance does not hold
 /// a release.
 fn confirmed(
-    scenario: &'static Scenario,
+    (scenario, bound): (&'static Scenario, &bounds::Bounded),
     judging: &Judging<'_>,
     rows: &mut Rows,
 ) -> Result<Came, Error> {
-    let first = measured_scenario(scenario, judging, Pass::First, rows)?;
+    let first = measured_scenario((scenario, bound), judging, Pass::First, rows)?;
     if first != Came::Slower {
         return Ok(first);
     }
@@ -780,8 +898,8 @@ fn confirmed(
         scenario.name
     ));
     Ok(
-        match measured_scenario(scenario, judging, Pass::Again, rows)? {
-            Came::Held | Came::Accepted => {
+        match measured_scenario((scenario, bound), judging, Pass::Again, rows)? {
+            Came::Held => {
                 judging.output.note(&format!(
                     "{}: not slower when measured again: the first runs' chance, and held",
                     scenario.name
@@ -1670,7 +1788,7 @@ fn seeds_of(scenario: &Scenario, judging: &Judging<'_>) -> Result<Vec<PathBuf>, 
 /// deadline, compared: how it came out, its summary said. Its rounds are
 /// numbered from nought, and on after the first where it is measured again.
 fn measured_scenario(
-    scenario: &'static Scenario,
+    (scenario, bound): (&'static Scenario, &bounds::Bounded),
     judging: &Judging<'_>,
     pass: Pass,
     rows: &mut Rows,
@@ -1742,7 +1860,7 @@ fn measured_scenario(
     Ok(judged(
         scenario,
         (&runs, claimed),
-        (judging.accepted(scenario), pass),
+        (bound, pass),
         (output, rows),
     ))
 }
@@ -1857,9 +1975,13 @@ struct Measure {
     /// Whether its verdict gates: processor time alone (CONTRIBUTING.md
     /// §5d rule 45) -- the programs', and a test's machine's start.
     gates: bool,
-    /// The least relative change its verdict counts: the scenario's, or
-    /// for the machine under test [`MACHINE_LEAST`].
+    /// The least relative change its verdict counts: the shift of the
+    /// scenario's row of the table of budgets, or for the machine under test
+    /// [`MACHINE_LEAST`].
     least: f64,
+    /// Whether it is the programs' time, which the scenario's row judges
+    /// and whose shift it may accept for one release.
+    programs: bool,
     /// The version before's values and the candidate's.
     values: [Vec<Option<f64>>; 2],
 }
@@ -1889,15 +2011,20 @@ impl Measure {
     }
 }
 
-/// The quantities of `scenario`'s `runs`: the wall time, said, and the
-/// processor time of the programs the run started, gating unless a test's
-/// claims did not all hold (`claimed`), its runs then having done unlike
-/// work; for a test, the processor time its machine spent coming up until
+/// The quantities of `scenario`'s `runs`: the wall time and the processor
+/// time of the programs the run started, the one the scenario's row of the
+/// table of budgets names, `bound`, gating by the row's shift unless a
+/// test's claims did not all hold (`claimed`), its runs then having done
+/// unlike work, and the other said; for a test, the processor time its machine spent coming up until
 /// its daemon started -- the boot to `multi-user.target`, read before any
 /// claim was asked, and gating so -- and, said, that moment's clock, the
 /// processor time and clock once every claim was answered, and its units'
 /// memory; and for a cold build each image's bytes, said.
-fn measures(scenario: &Scenario, (runs, claimed): (&[Vec<Measurement>; 2], bool)) -> Vec<Measure> {
+fn measures(
+    scenario: &Scenario,
+    (runs, claimed): (&[Vec<Measurement>; 2], bool),
+    bound: &bounds::Bounded,
+) -> Vec<Measure> {
     let of = |name: &str,
               unit: Unit,
               (gates, least): (bool, f64),
@@ -1906,16 +2033,29 @@ fn measures(scenario: &Scenario, (runs, claimed): (&[Vec<Measurement>; 2], bool)
         unit,
         gates,
         least,
+        programs: false,
         values: [0, 1].map(|index| runs[index].iter().map(value).collect()),
     };
-    let programs = scenario.least;
+    let programs = bound.least;
     let mut measures = vec![
-        of("wall", Unit::Seconds, (false, programs), &|run| {
-            Some(run.wall)
-        }),
-        of("cpu", Unit::Seconds, (!claimed, programs), &|run| {
-            Some(run.host.cpu)
-        }),
+        Measure {
+            programs: true,
+            ..of(
+                "wall",
+                Unit::Seconds,
+                (!claimed && !bound.processor, programs),
+                &|run| Some(run.wall),
+            )
+        },
+        Measure {
+            programs: true,
+            ..of(
+                "cpu",
+                Unit::Seconds,
+                (!claimed && bound.processor, programs),
+                &|run| Some(run.host.cpu),
+            )
+        },
     ];
     if scenario.tests() {
         let said = (false, MACHINE_LEAST);
@@ -1971,16 +2111,18 @@ fn measures(scenario: &Scenario, (runs, claimed): (&[Vec<Measurement>; 2], bool)
     measures
 }
 
-/// A scenario's runs compared and said: slower where a processor time that
-/// gates ([`measures`]) is, beyond its least change and any factor
-/// `accepted` for this release before; every other measure said beside it,
-/// with its interval, and never judged -- the wall time (measurement 0191:
-/// on a shared machine it varies with the others' load far beyond what a
-/// change shows), a machine's moment and memory, an image's bytes.
+/// A scenario's runs compared and said: slower where a measure that gates
+/// ([`measures`]) is beyond its least change -- for the programs' time the
+/// shift of the scenario's row of the table of budgets, `bound`, and any
+/// shift that row accepts for this release before; every other measure
+/// said beside it, with its interval, and never judged -- the other time
+/// (measurement 0191: on a shared machine the wall time varies with the
+/// others' load far beyond what a change shows), a machine's moment and
+/// memory, an image's bytes.
 fn judged(
     scenario: &Scenario,
     (runs, claimed): (&[Vec<Measurement>; 2], bool),
-    (accepted, pass): (Option<&accepted::Accepted>, Pass),
+    (bound, pass): (&bounds::Bounded, Pass),
     (output, rows): (&Output, &mut Rows),
 ) -> Came {
     let mut summary = Summary::new(match pass {
@@ -1988,38 +2130,47 @@ fn judged(
         Pass::Again => format!("Bench {}, measured again", scenario.name),
     });
     let mut came = Came::Held;
-    for measure in measures(scenario, (runs, claimed)) {
+    let mut used = None;
+    for measure in measures(scenario, (runs, claimed), bound) {
         // Every run's value, or none: a measure some run did not say is
         // said as such, never compared on the runs that did.
         let shift = measure.shift();
         let verdict = shift.map(|shift| shift.verdict(measure.least));
-        // Accepted where the interval does not lie above the accepted
-        // factor beyond the least change: the factor the list allows, and
-        // no more, taken from the release before's time.
-        let within = |accepted: &accepted::Accepted| {
-            shift.is_some_and(|shift| {
-                shift.verdict(accepted.factor * (1.0 + measure.least) - 1.0) != Verdict::Slower
-            })
-        };
-        let gate = match (measure.gates, verdict) {
-            (false, _) => "said",
-            (true, Some(Verdict::Slower)) if accepted.is_some_and(within) => {
-                came = Came::Accepted;
+        // Where the row's own shift alone fails the programs' time, the
+        // shift the row accepts for this release judges it, and says that
+        // it was needed.
+        let accepted = bound
+            .accepted
+            .as_ref()
+            .filter(|_| measure.programs)
+            .zip(shift)
+            .filter(|_| matches!(verdict, Some(Verdict::Slower)))
+            .map(|(accepted, shift)| (accepted, shift.verdict(accepted.least)));
+        let gate = match (measure.gates, verdict, accepted) {
+            (false, ..) => "said",
+            (true, Some(Verdict::Slower), Some((accepted, judged)))
+                if !matches!(judged, Verdict::Slower) =>
+            {
+                used = Some(accepted);
                 "accepted"
             }
-            (true, Some(Verdict::Slower)) => {
+            (true, Some(Verdict::Slower), _) => {
                 came = Came::Slower;
                 "slower"
             }
-            (true, _) => "held",
+            (true, ..) => "held",
         };
         said((scenario, pass), &measure, gate, (rows, &mut summary));
     }
-    if let Some(accepted) = accepted.filter(|_| came == Came::Accepted) {
+    if let Some(accepted) = used.filter(|_| came == Came::Held) {
         output.note(&format!(
-            "{}: slower in processor time, within the factor {} ci/bench-accepted.tsv accepts for \
-             this release: {} ({})",
-            scenario.name, accepted.factor, accepted.reason, accepted.row
+            "{}: slower than its own shift of {:.0} %, and held within the {:.0} % ci/budgets.tsv \
+             accepts for this release by {}: {}",
+            scenario.name,
+            bound.least * 100.0,
+            accepted.least * 100.0,
+            accepted.justified,
+            accepted.reason
         ));
     }
     let others: Vec<f64> = runs.iter().flatten().map(|run| run.host.others).collect();
