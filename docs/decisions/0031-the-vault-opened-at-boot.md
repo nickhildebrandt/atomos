@@ -23,7 +23,11 @@ units see a `/run` of their own, its question answered beside it)
 > WireGuard, credentialed PPPoE and encrypted pools off) and raises a loud
 > alarm; this replaces the `FailureAction=halt` below, and the degraded
 > mode is held stable by claims and breakers in QEMU. The unit and its
-> confinement stand.
+> confinement stand. **Built 2026-12-23** (roadmap M7.34): no unit of the
+> keyring's halts; the keyring stays up without the vault, says the
+> operational finding `vault-not-opened`, and every unit that declares a
+> secret of the vault requires `atomos-vault-opened.service`; the claim
+> `vault:not_opened_halts/<way>` below is `vault:not_opened_degrades/<way>`.
 
 > **Amended 2026-12-23** ([decision 0327](0327-who-acts-on-the-service-manager.md),
 > roadmap M4.132): **the keyring, its early half and the serial agent see

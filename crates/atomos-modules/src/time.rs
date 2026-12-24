@@ -543,7 +543,7 @@ fn waiter() -> Service {
         kind: Kind::Standing,
         restart: Restart::Never,
         early: true,
-        refused_status: Some(atomos_time::waiting::NOT_YET),
+        declared_status: Some(atomos_time::waiting::NOT_YET),
         clock: ClockAccess::Read,
         private_devices: true,
         limits: systemd::Limits {
@@ -597,7 +597,7 @@ fn served(image: &mut Rootfs, addresses: &str, networks: &str, nts: &str) -> Res
 /// binds nothing, and what it is handed it answers on. The time service's
 /// record it reads under `/run`, as everybody may. Where it serves NTS, the
 /// certificate and its key the keyring issues at its start, from the
-/// instance's CA.
+/// instance's CA -- each one it starts without.
 fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Service {
     let mut service = Service {
         kind: Kind::Exec,
@@ -623,8 +623,11 @@ fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Ser
             (NTS_CERTIFICATE.to_owned(), GIVE.to_owned()),
             (NTS_KEY.to_owned(), GIVE.to_owned()),
         ];
-        service.requires = vec!["atomos-keyring.service".to_owned()];
-        service.after = vec!["atomos-keyring.service".to_owned()];
+        // Optional to it (Q-499; the coordinator's ruling of 2026-12-24,
+        // made for chrony's): where the vault did not open, it is given the
+        // unit's default, serves NTP plain and refuses the key exchange;
+        // nothing else waits for the vault.
+        service.optional_credentials = vec![NTS_CERTIFICATE.to_owned(), NTS_KEY.to_owned()];
     }
     service
 }

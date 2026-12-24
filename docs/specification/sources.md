@@ -734,7 +734,7 @@ entered by the block that adds it.
 | Q-496 | amended by Q-518 | in force | REQ-FIREWALL-101 |
 | Q-497 | - | in force | REQ-FIREWALL-138, REQ-FIREWALL-141, REQ-PERM-57, REQ-PERM-58, REQ-PERM-160, REQ-PERM-161; owed: SEC, OBSERVE |
 | Q-498 | - | in force | REQ-FIREWALL-84; owed: CLUSTER, MODULE |
-| Q-499 | - | in force | REQ-BOOT-126, REQ-BOOT-128, REQ-FIREWALL-86, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-UPDATE-65, REQ-VAULT-83; owed: NET |
+| Q-499 | - | in force | REQ-BOOT-126, REQ-BOOT-128, REQ-FIREWALL-86, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-TPM-17, REQ-TPM-18, REQ-UPDATE-65, REQ-VAULT-83; owed: NET |
 | Q-500 | - | in force | REQ-VAULT-159, REQ-VAULT-161 |
 | Q-501 | - | in force | owed: CLI |
 | Q-502 | - | in force | owed: DOCS |

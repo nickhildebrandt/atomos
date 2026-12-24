@@ -184,6 +184,18 @@ fn a_seal_made_in_setup_s_boot_for_the_next_start_opens_there_alone() {
     // Under another Secure Boot state.
     let (tpm, signature) = machine.started(SETUP_DB, b"");
     refused_by_the_tpm(opening(&tpm, &sealed, &moment, &signature));
+    // Held to that start's own moment, as the keyring holds it: the seal,
+    // made alike under the PCR 7 it names, is told apart before the TPM is
+    // asked (Q-499).
+    let now = Moment::of(&mut opened(&tpm), moment.key().clone()).expect("the moment");
+    assert_ne!(now.secure_boot(), moment.secure_boot());
+    assert!(
+        matches!(
+            opening(&tpm, &sealed, &now, &signature),
+            Err(Error::AnotherSecureBootState { .. })
+        ),
+        "another PCR 7"
+    );
     let _state = tpm.lost_power();
     // With PCR 12 configured from outside the image.
     let (tpm, signature) = machine.started(INSTALLED_DB, b"");
@@ -245,7 +257,10 @@ fn a_seal_planted_on_the_esp_is_refused_by_the_opener_before_anything_opens_it()
                     b"a passphrase of whoever planted it",
                 )
                 .expect("the TPM seals what it is handed");
-            let planted = Sealed::read(&[pair.public, pair.wrapped].concat()).expect("read");
+            // Named as sealed for this very PCR 7.
+            let planted =
+                Sealed::read(&[pair.public, pair.wrapped, moment.secure_boot().to_vec()].concat())
+                    .expect("read");
             (what, planted, said)
         })
     };
@@ -341,13 +356,14 @@ fn the_moment_s_digest_is_the_tpm_s_own_for_any_pcr_7_and_reference() {
     assert_eq!(object.policy, moment.digest());
 }
 
-/// The halves of `sealed`, as the binding loads them.
+/// The halves of `sealed`, as the binding loads them: what is kept before
+/// the PCR 7 it was sealed for.
 fn sealed_pair(sealed: &Sealed) -> tpm::KeyPair {
     let bytes = sealed.to_bytes();
     let public = usize::from(u16::from_be_bytes([bytes[0], bytes[1]])) + 2;
     tpm::KeyPair {
         public: bytes[..public].to_vec(),
-        wrapped: bytes[public..].to_vec(),
+        wrapped: bytes[public..bytes.len() - 32].to_vec(),
     }
 }
 

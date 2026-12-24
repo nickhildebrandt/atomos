@@ -127,6 +127,10 @@ atomos-reflect = { workspace = true }
 # The ruleset the firewall module writes, read and proved before the
 # version (decision 0309, roadmap M21.24).
 atomos-ruleset = { workspace = true }
+# What systemd gives a unit for a credential it starts without, which the
+# one reader of a credential takes for none: one default between the units
+# and the programs (Q-499).
+atomos-secret = { workspace = true }
 # The device signer's socket, program and account, and the image's
 # admissions written as the signer reads them: one format between the
 # module and the program, linking no TPM stack (roadmap M4.69).

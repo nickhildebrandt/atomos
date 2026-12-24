@@ -561,9 +561,6 @@ fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) ->
             .iter()
             .map(|(credential, _)| ((*credential).to_owned(), GIVE.to_owned()))
             .collect();
-        fetcher
-            .after
-            .push(atomos_config::schema::vault::KEYRING_UNIT.to_owned());
     }
     systemd::install(build.image, &fetcher)?;
     systemd::timer(
@@ -628,6 +625,9 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
             service: LOADER,
             description: "Tell the resolver of each DNS threat feed the fetcher changed",
             file: &format!("{REQUESTS}/{CHANGED}"),
+            watched: systemd::Watched::Exists,
+            conditions: &[],
+            wanted_by: "paths.target",
         },
     )?;
     Ok(())
@@ -685,6 +685,9 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
             service: SETS,
             description: "Fill the firewall's sets again once the fetcher changed a list",
             file: &format!("{REQUESTS}/{LISTED}"),
+            watched: systemd::Watched::Exists,
+            conditions: &[],
+            wanted_by: "paths.target",
         },
     )?;
     let restart = format!("{SETS}.service");

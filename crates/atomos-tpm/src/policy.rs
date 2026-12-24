@@ -239,6 +239,21 @@ impl Moment {
         &self.key
     }
 
+    /// PCR 7's value it is bound to: the Secure Boot state.
+    #[must_use]
+    pub fn secure_boot(&self) -> [u8; 32] {
+        self.secure_boot
+    }
+
+    /// The same moment under PCR 7 at `secure_boot`.
+    #[must_use]
+    pub fn in_secure_boot_state(self, secure_boot: [u8; 32]) -> Self {
+        Self {
+            secure_boot,
+            ..self
+        }
+    }
+
     /// The values the PCRs of [`BOUND`] are bound to, in their order: PCR
     /// 7's, and noughts for PCR 12.
     fn bound(&self) -> Vec<[u8; 32]> {

@@ -282,6 +282,14 @@ entries! {
     /// refuses the machine.
     SSH_HOST_CERTIFICATE_ENDING = "ssh-host-certificate-ending", Security, Operational, Configuration, None,
         "A machine's SSH host certificate ends within two months, or it ships none";
+    /// A running machine's vault, or its early key, did not open at this
+    /// start (Q-499, roadmap M7.34): nothing sealed, a seal refused,
+    /// another TPM or Secure Boot state, a credential that does not open
+    /// it. Said by the keyring on the machine's console and in its journal
+    /// at every start until it opens; the machine runs without the secrets,
+    /// and what needs one does not start.
+    VAULT_NOT_OPENED = "vault-not-opened", Security, Operational, Operation, None,
+        "The machine's vault did not open: it runs without its secrets";
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
     ROOT_OVER_SSH = "root-over-ssh", Security, Held(High), Configuration, None,
         "Root may log in over SSH, by key";

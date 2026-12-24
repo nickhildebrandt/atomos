@@ -345,8 +345,6 @@ fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
     import.kind = systemd::Kind::Standing;
     import.restart = systemd::Restart::Never;
     import.early = true;
-    // Verified as a unit that halts the machine, as the early key's does.
-    import.failing = systemd::Failing::Halts;
     import.devices = vec![Device::Zfs, Device::Disks];
     // As the storage module's runs: root, for what it makes.
     import.user = systemd::User::Root(systemd::Root::Storage);

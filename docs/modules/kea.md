@@ -17,7 +17,7 @@ client is told is decided once, here. Names are [`unbound`](unbound.md)'s.
 | `/etc/kea/kea-dhcp4-<network>-alone.conf` | Once per such network, on a member of a router pair | The configuration of a Kea of no pair for the same network, which the primary serves from where it is given no certificate for its failover ([below](#a-router-pair)) |
 | `/etc/kea/subnets/<network>.json` | Once per such network | Kea's number for the network -- its first address, as 32 bits, the same at every build; the subnet and the pool; the router, the resolver and the clock as this machine's address -- on a member of a router pair, the pair's virtual address; the network's own subdomain under the project's domain -- the one it declares, or its name -- as the clients' domain and the qualifying suffix |
 | `/etc/atomos/lease-names/<network>.conf` | Once per such network | What a lease there may be named ([below](#the-names-of-the-leases)): Kea's number for the network, its first address and prefix length, and its domain; the labels never given there (`refused`: `wpad`, `isatap`, `localhost`); the names the network publishes already (`taken`); each project machine on DHCP there, its name bound to its hardware address or to none (`reserved`), and the names it is answered by besides its lease's (`alias`) |
-| `/etc/systemd/system/atomos-kea@<network>.service` | The same | The network's Kea, atomos's own unit ([below](#prerequisites), [hardening](#hardening)): bound to the network's unit of the XDP ingress program and wanted by it, started again after every failure; on a member of a router pair also after the keyring and wanting it, never requiring it, given `failover.pem`, `failover.key` and `failover-authority.pem` by the keyring's socket (`LoadCredential=`), each with an empty default (`SetCredential=<name>:`), and started through `/bin/sh -c` with a script that decides what it serves ([below](#a-router-pair)) |
+| `/etc/systemd/system/atomos-kea@<network>.service` | The same | The network's Kea, atomos's own unit ([below](#prerequisites), [hardening](#hardening)): bound to the network's unit of the XDP ingress program and wanted by it, started again after every failure; on a member of a router pair also after the keyring and wanting it, never requiring it, given `failover.pem`, `failover.key` and `failover-authority.pem` by the keyring's socket (`LoadCredential=`), each with the default `NOT_GIVEN` (`SetCredential=`), wanting the vault's gate and after it, and started through `/bin/sh -c` with a script that decides what it serves ([below](#a-router-pair)) |
 | `/etc/atomos/credentials.d/kea-<network>` | Once per such network, on a member of a router pair | The keyring's `peer` line: the member's certificate for its own name under the instance's domain, its key and the pair's authority, issued at every start from the pair's own root ([below](#a-router-pair)) |
 | `/usr/lib/atomos/lease-names` | Where any network has `dhcp` | The program that reads every network's Kea's leases and tells Unbound their names |
 | `/etc/systemd/system/atomos-lease-names.service` | The same | Its service, as a user systemd makes up for it, in Kea's group and Unbound's; started, stopped and restarted with Unbound |
@@ -152,11 +152,14 @@ oracles, ready for the engine.
   the machine's runtime vault, giving the one kept where it cannot issue
   another.
 - **Without its certificate** (F11, [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md#decision)):
-  the unit wants the keyring and never requires it, and each credential
-  has an empty default, which systemd gives where the keyring's socket
-  cannot be read -- so the network's Kea starts with the keyring down. It
-  starts through `/bin/sh -c` and a script, `kea::started`: with all three
-  credentials non-empty it serves the pair's configuration; otherwise the
+  the unit wants the keyring and the vault's gate and never requires
+  either, and each credential has a default, the words of
+  `atomos_secret::credential::NOT_GIVEN` (systemd 257 ignores an empty one in a unit file),
+  which systemd gives where the keyring's socket cannot be read -- so the
+  network's Kea starts with the keyring down. It starts through `/bin/sh
+  -c` and a script, `kea::started`: with all three credentials given --
+  neither empty nor those words -- it serves the pair's configuration;
+  otherwise the
   primary serves the network **alone**, from
   `kea-dhcp4-<network>-alone.conf` (`kea::alone_configuration`), saying at
   priority 2 "`<member>` is given no certificate for its failover on
@@ -339,7 +342,7 @@ What was decided:
 | Stability | memfile, `persist`, cleaned up hourly | Leases kept across a restart, in Kea's own directory |
 | Stability | A router pair in hot standby, `max-unacked-clients` 1, `max-ack-delay` above the primary's own detection window | A dead primary taken over, a living one never: no split brain where the channel alone is lost ([measurement 0114](../measurements/0114-a-router-pair-s-dhcp-failover.md), [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)) |
 | Security | The failover over mutual TLS from the partner's address alone, the pair's own root its only anchor, `restrict-commands` | Kea checks no name: any other anchor would admit any certificate chained to it |
-| Stability | A pair member's Kea wanting the keyring, its credentials defaulting to empty, the primary serving alone and the standby nothing without them | DHCP never waits on the vault or the keyring (F11); one pool is never served twice by that path |
+| Stability | A pair member's Kea wanting the keyring, its credentials defaulting to `NOT_GIVEN`, the primary serving alone and the standby nothing without them | DHCP never waits on the vault or the keyring (F11); one pool is never served twice by that path |
 | Speed | Multi-threading written on every Kea; the failover's HA threads pinned to four each way | Kea's own default since 2.4, said; a thread count by cores would open a connection per core to the partner, which its firewall counts ([measurement 0114](../measurements/0114-a-router-pair-s-dhcp-failover.md)) |
 | Cost | Kea's 23 MB at rest, and the lease file read whole every ten seconds, off the server's path | Against dnsmasq's 4.4 MB for both jobs: the price of the two tools decision 0047 chose ([measurement 0094](../measurements/0094-unbound-and-kea.md)) |
 
@@ -372,8 +375,8 @@ from the unit's credentials with `restrict-commands`, the dedicated
 listener with four client and four listener threads, each member named at
 its own address on port 8001, the keyring's `peer` line for the member's
 name under the instance's domain, the unit given its three credentials by
-the keyring's socket with an empty default each, wanting the keyring and
-after it and never requiring it, started through `/bin/sh -c`, the
+the keyring's socket with the `NOT_GIVEN` default each, wanting the
+keyring and the vault's gate and after them and never requiring either, started through `/bin/sh -c`, the
 configuration it serves alone with having no hook, its script serving
 alone on `a` and exiting 1 on `b`, and the pool telling its clients the
 pair's virtual address;
@@ -411,7 +414,7 @@ the primary; a client without a certificate refused ("alert certificate
 required"); a third holder of a pair certificate refused `config-get`
 (403 Forbidden) and answered `ha-heartbeat`;
 `a_member_given_no_certificate_serves_alone_as_the_primary_and_not_at_all_as_the_standby`
--- the three credentials empty: the primary serving a client from its
+-- the three credentials `NOT_GIVEN`: the primary serving a client from its
 configuration of no pair, multi-threaded and with no `HA_` line, the
 standby exiting 1 having handed nothing out;
 `the_failover_lives_within_the_firewall_s_ceiling_on_its_port` -- each

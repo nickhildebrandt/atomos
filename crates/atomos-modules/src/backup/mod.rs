@@ -773,7 +773,6 @@ fn endpoint(build: &mut Build<'_>) -> Result<(), Error> {
     service.credentials = vec![(HOST.to_owned(), GIVE.to_owned())];
     service.after = vec![
         "network-online.target".to_owned(),
-        atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
         DELEGATION_UNIT.to_owned(),
     ];
     service.wants = vec!["network-online.target".to_owned()];
@@ -834,11 +833,7 @@ fn snapshotted(build: &mut Build<'_>, listed: &Listed<'_>, every: u64) -> Result
     service.writable = marked.iter().map(|path| marker_directory(path)).collect();
     service.mounts = marked;
     service.requires = vec![DELEGATION_UNIT.to_owned(), mark_unit(pool)];
-    service.after = vec![
-        DELEGATION_UNIT.to_owned(),
-        mark_unit(pool),
-        atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
-    ];
+    service.after = vec![DELEGATION_UNIT.to_owned(), mark_unit(pool)];
     systemd::install(build.image, &service)?;
     systemd::timer(
         build.image,
@@ -891,7 +886,6 @@ fn fetching(name: &str, description: String, argv: &[&str]) -> Service {
     service.after = vec![
         DELEGATION_UNIT.to_owned(),
         "network-online.target".to_owned(),
-        atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
     ];
     service.wants = vec!["network-online.target".to_owned()];
     service
@@ -952,7 +946,7 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
         format!("Check that the pool {pool}'s backups fetched are its own, and read them whole"),
         &[CHECK_PROGRAM, pool, "asked"],
     );
-    service.after = vec![fetch, atomos_config::schema::vault::KEYRING_UNIT.to_owned()];
+    service.after = vec![fetch];
     systemd::install(build.image, &service)?;
 
     let Some(order) = order else {
@@ -980,10 +974,7 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
         service.kind = Kind::Standing;
         service.directories.runtime = vec![MARKED.trim_start_matches("/run/").to_owned()];
         service.requires = vec![ordered.clone()];
-        service.after = vec![
-            ordered,
-            atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
-        ];
+        service.after = vec![ordered];
         systemd::install(build.image, &service)?;
 
         let restart = order_restart_unit(pool);
@@ -1044,7 +1035,6 @@ fn pulled(build: &mut Build<'_>, source: &Pulled<'_>, every: u64, pool: &str) ->
         DELEGATION_UNIT.to_owned(),
         import_unit(pool),
         "network-online.target".to_owned(),
-        atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
     ];
     service.wants = vec!["network-online.target".to_owned()];
     systemd::install(build.image, &service)?;
