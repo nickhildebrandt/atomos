@@ -624,8 +624,8 @@ fn endpoint_host(endpoint: &str) -> Option<&str> {
 /// Every address `config` reaches by its address rather than by a name,
 /// each once, with what it is: the resolvers it asks upstream, the servers
 /// its clock is kept from, the other end of each site link, its backup hub
-/// and the machines it pulls as one, the dyndns2 provider that keeps its
-/// domain and the page its kiosk shows -- what the firewall never drops, whatever a
+/// and the machines it pulls as one, the server that keeps its domain and
+/// the page its kiosk shows -- what the firewall never drops, whatever a
 /// feed lists (decision 0092). A name the machine reaches is no address
 /// here: it is never refused, and the fetcher resolves it
 /// ([`Fetched::passed`]).
@@ -667,19 +667,21 @@ pub fn needed(config: &Config) -> Vec<Needed> {
     {
         add(host, "the page the kiosk shows".to_owned());
     }
-    // A dyndns2 provider's update URL may name it by its address; a zone's
-    // primary is named by its name alone, which its certificate proves over
-    // TLS (decision 0038, amended 2026-12-23), and so is no address here.
-    if let Some((host, ..)) = config
-        .dyndns
-        .as_ref()
-        .filter(|dyndns| dyndns.protocol.value == crate::schema::dyndns::Protocol::Dyndns2)
-        .and_then(|dyndns| crate::schema::dyndns::url_at(&dyndns.server.value))
-    {
-        add(
-            &host,
-            "the server that keeps the instance's domain".to_owned(),
-        );
+    if let Some(dyndns) = &config.dyndns {
+        let host = match dyndns.protocol.value {
+            crate::schema::dyndns::Protocol::Dyndns2 => {
+                crate::schema::dyndns::url_at(&dyndns.server.value).map(|(host, ..)| host)
+            }
+            crate::schema::dyndns::Protocol::Rfc2136 => {
+                crate::schema::dyndns::primary_at(&dyndns.server.value).map(|(host, _)| host)
+            }
+        };
+        if let Some(host) = host {
+            add(
+                &host,
+                "the server that keeps the instance's domain".to_owned(),
+            );
+        }
     }
     for link in &config.links {
         if let Some(host) = link.peer.endpoint.as_deref().and_then(endpoint_host) {

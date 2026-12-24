@@ -54,6 +54,16 @@ use super::at;
 use super::removed::{ClientGroups, FeedsKey, Removed, ThreatProtection};
 use crate::error::Error;
 
+/// DNS over TLS's port (RFC 7858 section 3.1): where a resolver is asked,
+/// and where a zone's primary takes `dyndns`'s update when its block names
+/// no other port.
+pub const TLS_PORT: u16 = 853;
+
+/// DNS's port in the clear (RFC 1035 section 4.2): where a resolver is
+/// asked over UDP and TCP, and never where a zone's primary takes
+/// `dyndns`'s update, which goes over TLS alone.
+pub const CLEAR_PORT: u16 = 53;
+
 /// How many resolvers a machine that serves DNS needs.
 ///
 /// Not a minimum that could be raised by configuration: it is the number below

@@ -1324,11 +1324,11 @@ the protocol's etiquette, and no field (`every` is refused, decision 0100).
 What the check holds the block to: each protocol's own
 credentials and not the other's, the secrets as vault references; an update
 URL over HTTPS with no user, password or query in it — the service writes
-those itself — or, for `rfc2136`, the server by its name, which its
-certificate proves over TLS — an address alone is refused, as it proves
-nothing a certificate names — and a port where it is not 853, DNS over TLS's;
-the instance's `domain`, which
-is the name kept; an exposed network, or `address_from`; and a vault that opens
+those itself — or, for `rfc2136`, the server by a name or an IPv4 address,
+which its certificate proves over TLS as a DNS name or an address name — a
+host whose top label is all digits is an address in full or refused — and a
+port where it is not 853, DNS over TLS's, never 53, DNS's in the clear; the
+instance's `domain`, which is the name kept; an exposed network, or `address_from`; and a vault that opens
 at boot, whose keyring gives the service its secret. The service is
 `atomos-dyndns`, a program of atomos's own on the machine
 ([the module](../modules/dyndns.md), [decision 0038](../decisions/0038-the-dyndns-program.md)).

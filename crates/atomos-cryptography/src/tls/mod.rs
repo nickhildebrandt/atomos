@@ -114,7 +114,8 @@ pub enum Error {
     /// one the certificate certifies.
     #[error("the client's key is not the one its certificate certifies")]
     Mismatched,
-    /// The handshake did not come to a connection.
+    /// The handshake did not come to a connection: the certificate or the
+    /// protocol was refused.
     #[error("TLS with {host}: {why}")]
     Unmet {
         /// The host asked for.
@@ -138,6 +139,17 @@ pub enum Error {
     Unexported {
         /// What OpenSSL said.
         why: crate::Refused,
+    },
+    /// The stream beneath the handshake failed before the handshake was
+    /// done -- a bound passed, a reset, a broken or an interrupted read or
+    /// write -- with no certificate refused: never a refusal of the server's
+    /// certificate or its protocol.
+    #[error("TLS with {host}: the connection failed inside the handshake")]
+    Transport {
+        /// The host asked for.
+        host: String,
+        /// What the stream said.
+        source: std::io::Error,
     },
     /// A [`Server`]'s handshake did not come to a connection.
     #[error("TLS with a client: {why}")]
@@ -284,17 +296,15 @@ impl Client {
     /// # Errors
     ///
     /// [`Error::Unmade`] where OpenSSL would not configure the connection,
-    /// [`Error::Unmet`] where the handshake failed.
+    /// [`Error::Transport`] where the stream failed inside the handshake,
+    /// [`Error::Unmet`] where the handshake was refused.
     pub fn connect<S: Read + Write>(&self, host: &str, stream: S) -> Result<Stream<S>, Error> {
         let connector = &self.connector;
         let configured = connector.configure().map_err(unmade)?;
         configured
             .connect(host, stream)
             .map(Stream)
-            .map_err(|error| Error::Unmet {
-                host: host.to_owned(),
-                why: unmet(error),
-            })
+            .map_err(|error| failed(host, error))
     }
 }
 
@@ -401,6 +411,34 @@ fn loaded(builder: &mut SslConnectorBuilder, store: &trust::Store) -> Result<(),
             directories.as_deref().map(Path::new),
         )
         .map_err(|error| unread(said(&error)))
+}
+
+/// Why a client's handshake with `host` did not come to a connection:
+/// [`Error::Transport`] where the stream beneath it failed and the
+/// certificate was not refused; else [`Error::Unmet`], as [`unmet`] says it.
+fn failed<S>(host: &str, error: atomos_openssl::ssl::Unfinished<S>) -> Error {
+    use atomos_openssl::ssl::{Error as Session, Unfinished};
+    use atomos_openssl::x509::X509VerifyResult;
+    let why = match error {
+        Unfinished::Failure(midway) | Unfinished::WouldBlock(midway)
+            if midway.ssl().verify_result() == X509VerifyResult::OK =>
+        {
+            match midway.into_error() {
+                Session::Stream(Some(source)) => {
+                    return Error::Transport {
+                        host: host.to_owned(),
+                        source,
+                    };
+                }
+                session => said(&session),
+            }
+        }
+        refused => unmet(refused),
+    };
+    Error::Unmet {
+        host: host.to_owned(),
+        why,
+    }
 }
 
 /// Why a handshake did not come to a connection: the certificate's verdict
@@ -519,14 +557,14 @@ impl<S: Read + Write> Write for Stream<S> {
 #[cfg(test)]
 pub(crate) mod tests {
     use std::io::{BufRead as _, Read as _, Write as _};
-    use std::net::TcpStream;
+    use std::net::{TcpListener, TcpStream};
     use std::path::Path;
     use std::process::{Child, Stdio};
     use std::sync::mpsc;
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Client, Error, Uninterrupted, trust};
+    use super::{Client, Error, Stream, Uninterrupted, trust};
 
     /// How many roots `client` holds whole -- a directory's are looked up
     /// when needed, and are not among them.
@@ -1209,5 +1247,105 @@ pub(crate) mod tests {
             ],
             &[trust::FILE_VARIABLE],
         );
+    }
+
+    /// A client of a server certified for `registry.test`, and a
+    /// connection to a peer on the loopback that does with what it is sent
+    /// what `peer` does: whatever the handshake came to.
+    fn handshake_with(
+        peer: impl FnOnce(TcpStream) + Send + 'static,
+        bound: std::time::Duration,
+    ) -> Result<(), Error> {
+        let certified = super::Server::self_certified("registry.test").expect("a certificate");
+        let client = Client::trusting_only(certified.certificate().as_bytes()).expect("a client");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let (done, ended) = mpsc::channel();
+        let peering = std::thread::spawn(move || {
+            let (socket, _) = listener.accept().expect("a connection");
+            peer(socket);
+            let _ = done.send(());
+        });
+        let socket = TcpStream::connect(("127.0.0.1", port)).expect("connected");
+        let made = client
+            .connect("registry.test", Uninterrupted::new(socket, bound))
+            .map(Stream::close);
+        ended
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("the peer ended");
+        peering.join().expect("the peer ended");
+        made
+    }
+
+    /// A connection that fails beneath the handshake -- the peer says
+    /// nothing within the stream's bound, or resets the connection with
+    /// the client's hello unread -- is a fault of the way to the server,
+    /// said with what the stream said, never a refusal of a certificate or
+    /// a protocol (equivalence classes: a bound passed; a reset).
+    #[test]
+    fn a_connection_that_fails_inside_the_handshake_is_the_way_s_fault_not_the_server_s() {
+        let silent = handshake_with(
+            |mut socket| {
+                // The hello heard, and nothing said, until the client gave
+                // up and closed its end.
+                let _ = socket.read_to_end(&mut Vec::new());
+            },
+            std::time::Duration::from_millis(200),
+        );
+        let reset = handshake_with(
+            |mut socket| {
+                // One byte of the hello read, the rest left unread: the
+                // kernel answers the close with a reset (RFC 9293 section
+                // 3.6.1).
+                socket.read_exact(&mut [0u8; 1]).expect("the hello begun");
+                drop(socket);
+            },
+            Timeout::Answer.duration(),
+        );
+        for (failed, kind) in [
+            (silent, std::io::ErrorKind::TimedOut),
+            (reset, std::io::ErrorKind::ConnectionReset),
+        ] {
+            match failed {
+                Err(Error::Transport { host, source }) => {
+                    assert_eq!((host.as_str(), source.kind()), ("registry.test", kind));
+                    let said = atomos_error::said(&Error::Transport { host, source });
+                    assert!(
+                        said.starts_with(
+                            "TLS with registry.test: the connection failed inside the \
+                             handshake: "
+                        ),
+                        "{said}"
+                    );
+                }
+                other => panic!("{kind:?}: not the transport's failure: {other:?}"),
+            }
+        }
+    }
+
+    /// A handshake that cannot be begun -- a name no hello can carry -- is
+    /// unmet, with what OpenSSL said, before anything is sent.
+    #[test]
+    fn a_name_no_hello_can_carry_is_unmet_before_anything_is_sent() {
+        let certified = super::Server::self_certified("registry.test").expect("a certificate");
+        let client = Client::trusting_only(certified.certificate().as_bytes()).expect("a client");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let socket =
+            TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
+        let (mut accepted, _) = listener.accept().expect("a connection");
+        match client.connect("registry\0.test", socket) {
+            Err(Error::Unmet { host, why }) => {
+                assert_eq!(host, "registry\0.test");
+                assert!(
+                    why.contains("a string given to OpenSSL holds a NUL byte"),
+                    "{why}"
+                );
+            }
+            other => panic!("not unmet: {:?}", other.map(|_| ())),
+        }
+        // The client's end is closed with nothing sent on it.
+        let mut sent = Vec::new();
+        accepted.read_to_end(&mut sent).expect("its end");
+        assert_eq!(sent, Vec::<u8>::new());
     }
 }

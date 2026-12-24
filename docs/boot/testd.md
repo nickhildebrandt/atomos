@@ -1399,14 +1399,14 @@ world's certificate names it as it names them.
 - **RFC 2136** is the daemon again, `serve-update`, the zone's primary server
   over DNS over TLS alone (RFC 7858), holding the TLS itself under the
   certificate the world's clock is served with: a client that asks it in the
-  clear is told nothing. It answers the zone's SOA for whoever finds the zone, the domain's address
-  for whoever asks it, and an update signed with the key, its MAC computed by
-  OpenSSL, which the daemon links for its TLS checker. An update of the domain's A
-  records is taken; one of another name is REFUSED, one with prerequisites
-  NOTIMP, one unsigned REFUSED, one signed with another key NOTAUTH with
-  BADSIG or BADKEY, and one signed outside five minutes of its clock BADTIME.
-  A message signed with the key is answered signed, as nsupdate believes no
-  other answer.
+  clear is told nothing. It answers the zone's SOA for whoever finds the zone,
+  the domain's address for whoever asks it, and an update signed with the key,
+  its MAC computed by OpenSSL, which the daemon links for its TLS checker. An
+  update of the domain's A records is taken; one of another name is REFUSED, one
+  with prerequisites NOTIMP, one unsigned REFUSED, one signed with another key
+  NOTAUTH with BADSIG or BADKEY, and one signed outside five minutes of its
+  clock BADTIME. A message signed with the key is answered signed, as nsupdate
+  believes no other answer.
 
 What it was told it keeps in one file, the domain's addresses a line each,
 which `kept` asks -- for fifteen seconds, as a program that just started is

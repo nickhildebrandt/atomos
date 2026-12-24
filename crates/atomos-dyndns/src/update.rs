@@ -5,7 +5,8 @@
 //!
 //! Over TLS (DNS over TLS, RFC 7858; its port, 853, where the block names
 //! none), the server's certificate checked against the machine's trust store
-//! for the name the block gives it -- RFC 8310's strict profile: nothing
+//! for the name or the address the block gives it -- RFC 8310's strict
+//! profile, an address among the certificate's address names: nothing
 //! leaves the machine in the clear (STD-SEC-59), and TSIG still signs the
 //! update and is checked on the answer, TLS or not. A stream, too, because an
 //! update is a few hundred bytes and a stream is what every server answers
@@ -45,8 +46,8 @@ pub const PORT: u16 = 853;
 
 /// What a primary that takes no DNS over TLS needs, as the program says it.
 const NEEDED: &str = "the zone's primary takes updates over DNS over TLS (RFC 7858), with a \
-                      certificate for the name it is asked by -- BIND's `tls` and `listen-on \
-                      port 853 tls`";
+                      certificate for the name or the address it is asked by -- BIND's `tls` and \
+                      `listen-on port 853 tls`";
 
 /// What went wrong.
 #[derive(Debug, thiserror::Error)]
@@ -68,9 +69,11 @@ pub enum Error {
         source: std::io::Error,
     },
     /// No TLS came about with the server: it speaks none on the port, or
-    /// its certificate does not prove the name it is asked by to the
-    /// machine's trust store.
-    #[error("{server} held no TLS for its name: {NEEDED}")]
+    /// its certificate does not prove the name or address it is asked by to
+    /// the machine's trust store. A connection that fails inside the
+    /// handshake -- a bound passed, a reset -- is [`Error::Unreachable`],
+    /// never this: nothing is wrong with the server's TLS for all it says.
+    #[error("{server} held no TLS that proves it: {NEEDED}")]
     Untrusted {
         /// Where.
         server: String,
@@ -124,7 +127,7 @@ pub const NOT_ZONE: &str = "NOTZONE: the domain is not in the zone";
 /// Where updates go: the zone's primary server, and its port.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Server {
-    /// Its name, which its certificate proves.
+    /// Its name or its IPv4 address, which its certificate proves.
     pub host: String,
     /// [`PORT`] unless the block says otherwise.
     pub port: u16,
@@ -138,7 +141,7 @@ pub struct Portless;
 impl FromStr for Server {
     type Err = Portless;
 
-    /// As the block writes it: `ns1.example.net`, `ns1.example.net:8853`.
+    /// As the block writes it: `ns1.example.net`, `192.0.2.53:8853`.
     fn from_str(written: &str) -> Result<Self, Portless> {
         match written.rsplit_once(':') {
             Some((host, port)) => Ok(Self {
@@ -154,8 +157,8 @@ impl FromStr for Server {
 }
 
 impl Server {
-    /// One message there, over TLS by `client` for the server's name, and
-    /// its answer.
+    /// One message there, over TLS by `client` for the name or the address
+    /// the server is asked by, and its answer.
     fn exchange(&self, client: &Client, message: &[u8]) -> Result<Vec<u8>, Error> {
         let server = format!("{}:{}", self.host, self.port);
         let unreachable = |source| Error::Unreachable {
@@ -179,9 +182,18 @@ impl Server {
         })?;
         let mut stream = client
             .connect(&self.host, Uninterrupted::new(connected, PATIENCE))
-            .map_err(|source| Error::Untrusted {
-                server: server.clone(),
-                source,
+            .map_err(|refused| match refused {
+                tls::Error::Transport { host, source } => Error::Unreachable {
+                    server: server.clone(),
+                    source: std::io::Error::new(
+                        source.kind(),
+                        tls::Error::Transport { host, source },
+                    ),
+                },
+                source => Error::Untrusted {
+                    server: server.clone(),
+                    source,
+                },
             })?;
         // A message this crate makes is never longer than its length can
         // say: `Message::bytes` and TSIG's signing refuse one first.
@@ -313,8 +325,8 @@ pub fn message(id: u16, zone: &str, domain: &str, address: Ipv4Addr) -> Result<V
 ///
 /// # Errors
 ///
-/// [`Error`]: the server unreachable or speaking no TLS for its name, its
-/// answer unsigned or forged, or the update refused.
+/// [`Error`]: the server unreachable, refusing the connection or holding no
+/// TLS that proves it, its answer unsigned or forged, or the update refused.
 pub fn send(
     server: &Server,
     client: &Client,

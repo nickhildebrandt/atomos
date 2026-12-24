@@ -112,16 +112,30 @@ fn a_dyndns2_server_is_an_https_url_with_nothing_the_service_writes() {
 }
 
 #[test]
-fn an_rfc2136_server_is_a_name_its_certificate_proves_and_a_port_where_not_853() {
+fn an_rfc2136_server_is_a_name_or_an_address_and_a_port_where_not_853() {
     for (server, fine) in [
         ("ns1.example.net", true),
         ("ns1.example.net:8853", true),
         ("primary", true),
-        // An address alone proves nothing a certificate names; nor does a
-        // name of digits alone, which is an address's spelling.
-        ("192.0.2.53", false),
-        ("192.0.2.53:8853", false),
-        ("ns1.example.123", false),
+        // A label of digits below the top one is a name's.
+        ("ns1.123.example", true),
+        // An address its certificate names among its address names.
+        ("192.0.2.53", true),
+        ("192.0.2.53:8853", true),
+        // A top label of digits is an IPv4 address in full or nothing: a
+        // leading zero (which C's inet_aton reads as octal), an octet past
+        // 255, an octet missing.
+        ("192.0.2.053", false),
+        ("192.0.2.530", false),
+        ("192.0.2", false),
+        ("192.0.2.", false),
+        // The program connects over IPv4 alone; the bracketed form quoted,
+        // as YAML reads a bracket as a list.
+        ("2001:db8::53", false),
+        ("\"[2001:db8::53]:853\"", false),
+        // DNS's port in the clear, whichever way the server is written.
+        ("ns1.example.net:53", false),
+        ("192.0.2.53:53", false),
         ("ns1.example.net:0", false),
         ("ns1.example.net:dns", false),
         ("https://ns1.example.net", false),
@@ -136,12 +150,14 @@ fn an_rfc2136_server_is_a_name_its_certificate_proves_and_a_port_where_not_853()
             assert_eq!(
                 (refused.expected.as_str(), refused.remedy.as_str()),
                 (
-                    "the zone's primary server by its name, and :port where it is not 853: \
-                     ns1.example.net, ns1.example.net:8853",
-                    "the name of the server the zone's updates go to over TLS (RFC 7858), which \
-                     its certificate proves -- an address alone proves nothing a certificate \
-                     names; where the zone's provider takes no update over TLS, keep the domain \
-                     by `dyndns2` over HTTPS where it offers that, or with a provider that does"
+                    "the zone's primary server, a name or an IPv4 address, and :port where it is \
+                     not 853, never 53: ns1.example.net, 192.0.2.53:8853",
+                    "the server the zone's updates go to over DNS over TLS (RFC 7858), as its \
+                     certificate names it -- a DNS name, or an IPv4 address in full among its \
+                     certificate's address names -- on 853 or the port its TLS listens on, never \
+                     53, DNS's port in the clear; where the zone's provider takes no update over \
+                     TLS, keep the domain by `dyndns2` over HTTPS where it offers that, or with a \
+                     provider that does"
                 ),
                 "{server}"
             );
@@ -175,14 +191,14 @@ fn a_dyndns_server_is_reached_at_its_host_its_port_and_its_path() {
     }
     // DNS over TLS's port where the block names none (RFC 7858 section
     // 3.1).
-    assert_eq!(atomos_config::schema::dyndns::PRIMARY_PORT, 853);
+    assert_eq!(atomos_config::schema::dns::TLS_PORT, 853);
     assert_eq!(
         primary_at("NS1.example.net"),
         Some(("ns1.example.net".to_owned(), 853))
     );
     assert_eq!(
-        primary_at("ns1.example.net:8853"),
-        Some(("ns1.example.net".to_owned(), 8853))
+        primary_at("192.0.2.53:8853"),
+        Some(("192.0.2.53".to_owned(), 8853))
     );
     assert_eq!(primary_at("ns1.example.net:0"), None);
 }
