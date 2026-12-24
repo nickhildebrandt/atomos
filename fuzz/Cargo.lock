@@ -1985,6 +1985,7 @@ dependencies = [
  "atomos-graph",
  "atomos-ip-address",
  "atomos-json",
+ "hex",
  "serde",
  "thiserror",
 ]
