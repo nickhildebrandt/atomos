@@ -25,9 +25,9 @@
 # columns:	kind	name	version	stages	why
 package	git	-	all	the tree, its index and its history are read through Git
 package	python3	-	all	the stages not yet ported run their checks in Python (ci/*.py)
-package	curl	-	all	Vale and the toolchain's release are fetched with it
+package	curl	-	all	Vale and the toolchain's release are fetched with it, and the mechanism stage's sources of the lists of compromised passwords where its cache lacks them (decision 0270)
 package	build-essential	-	all	the C compiler and linker every Rust program is linked by, the driver's own among them
-package	coreutils	-	secrets,bench	the secrets stage's digest of every finding, one sha256sum over them all: the driver chooses no cryptography of its own (CONTRIBUTING section 4); and df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49)
+package	coreutils	-	secrets,mechanism,bench	the secrets stage's digest of every finding, one sha256sum over them all, and the mechanism stage's of each source of the lists of compromised passwords (decision 0270): the driver chooses no cryptography of its own (CONTRIBUTING section 4); and df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49)
 package	pkg-config	-	compile	every -sys crate asks it for Debian's library (CONTRIBUTING section 3)
 package	libssl-dev	-	compile,deps	OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261)
 # The libraries the workspace links, each Debian's (CONTRIBUTING section 3);

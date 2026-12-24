@@ -118,6 +118,19 @@ pub enum Refusal {
         /// The word, as the context gave it.
         word: String,
     },
+    /// Shorter than every password on the list judged by: the list cannot
+    /// say whether it is compromised, so it is not taken.
+    #[error(
+        "the password has {length} characters, and the list of compromised passwords it is \
+         judged by holds none shorter than {shortest}, so it cannot be judged: choose one of at \
+         least {shortest}"
+    )]
+    Unjudged {
+        /// How many it has.
+        length: usize,
+        /// The fewest characters of a password on the list.
+        shortest: u16,
+    },
     /// On the list of compromised passwords.
     #[error(
         "the password is on the list of passwords known from breaches, which are guessed first: \
@@ -228,7 +241,9 @@ impl Policy {
     /// # Errors
     ///
     /// The first [`Refusal`] it meets, in the order a person can mend
-    /// them: a control character, the length, the context, the list.
+    /// them: a control character, the length, the context, the list -- a
+    /// password shorter than every password on `list` is not taken, as
+    /// `list` cannot judge it.
     pub fn judge(
         self,
         password: &str,
@@ -255,6 +270,12 @@ impl Policy {
                 word: word.to_owned(),
             });
         }
+        if length < usize::from(list.shortest()) {
+            return Err(Refusal::Unjudged {
+                length,
+                shortest: list.shortest(),
+            });
+        }
         if list.contains(text) {
             return Err(Refusal::Compromised);
         }
@@ -279,7 +300,7 @@ mod tests {
     use crate::blocklist::{Blocklist, build};
 
     fn list(passwords: &[&str]) -> Vec<u8> {
-        build(passwords.iter().copied())
+        build(passwords.iter().copied(), FLOOR).expect("a list")
     }
 
     #[test]
@@ -380,6 +401,44 @@ mod tests {
     }
 
     #[test]
+    fn a_password_shorter_than_the_list_judged_by_is_not_taken() {
+        // A list of the standard's passwords, and a project's minimum of
+        // eight: a password of thirteen is not judged by it, one of
+        // twenty-one is.
+        let bytes = build(["correct horse battery staple"], STANDARD_MINIMUM).expect("a list");
+        let list = Blocklist::read(&bytes).expect("a list");
+        let policy = Policy::of(FLOOR).expect("a minimum");
+        let context = Context::default();
+        let refused = policy.judge("violet tulips", &context, &list).err();
+        assert_eq!(
+            refused,
+            Some(Refusal::Unjudged {
+                length: 13,
+                shortest: STANDARD_MINIMUM
+            })
+        );
+        assert_eq!(
+            refused.map(|refusal| refusal.to_string()).as_deref(),
+            Some(
+                "the password has 13 characters, and the list of compromised passwords it is \
+                 judged by holds none shorter than 15, so it cannot be judged: choose one of at \
+                 least 15"
+            )
+        );
+        assert!(
+            policy
+                .judge("violet tulips at noon", &context, &list)
+                .is_ok()
+        );
+        assert_eq!(
+            policy
+                .judge("correct horse battery staple", &context, &list)
+                .err(),
+            Some(Refusal::Compromised)
+        );
+    }
+
+    #[test]
     fn every_refusal_says_what_to_do() {
         let said = |refusal: Refusal| refusal.to_string();
         assert_eq!(
@@ -403,6 +462,13 @@ mod tests {
              choose words that have nothing to do with it"
         );
         assert!(said(Refusal::Compromised).starts_with("the password is on the list"));
+        assert!(
+            said(Refusal::Unjudged {
+                length: 9,
+                shortest: 15
+            })
+            .ends_with("choose one of at least 15")
+        );
     }
 
     #[test]

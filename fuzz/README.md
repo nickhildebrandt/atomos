@@ -10,9 +10,9 @@ parser boundary):
 | `read_registry_answer` | An image index or manifest, under the media type it claims | A registry |
 | `read_layer` | A layer: gzip, then tar, then folded | A registry |
 | `read_tar` | A tar archive, before its compression: ustar, pax and GNU's, sparse files among them; every member and its contents | A registry's layers, Debian's packages, a file the Archive Manager opens |
-| `read_password_blocklist` | The list of compromised passwords every release ships, and one built from any lines | A release of atomos |
+| `read_password_blocklist` | The lists of compromised passwords every release ships, and one built from any lines | A release of atomos |
 | `read_password_attempts` | The login daemon's file of failed attempts, an account a line | The daemon's state directory |
-| `check_password` | A new password, normalised and judged by the project's policy against the shipped list | The person choosing it |
+| `check_password` | A new password, normalised and judged by the project's policy against the common list every machine carries | The person choosing it |
 | `read_zip` | A ZIP archive: its end and ZIP64's, its central directory, each local header held to it, and every entry's data inflated and checked | A file the Archive Manager opens, OSV's archive of advisories |
 | `read_deb` | A Debian package: the `ar` archive, its members laid out as deb(5) says, its `data.tar` in each form, and each file's kind, mode and owners | Debian's archive, through the package cache |
 | `read_deb_members` | A package's members as deb(5) lays them out: `debian-binary` and its format, `control.tar` and `data.tar` in the forms dpkg writes, dpkg's own members skipped; laid out again, read as the same package | Debian's archive, through the package cache |
