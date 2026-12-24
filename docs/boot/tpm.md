@@ -1,9 +1,10 @@
 # atomos's own TPM objects and the device signer
 
 What atomos keeps in a machine's TPM 2.0 of its own, beside what
-`systemd-creds` seals, and the one service that uses it: who may open the
-TPM, under which policy a key of atomos's is used, and what such a key
-proves and what not. The rules are [decision
+`systemd-creds` seals, and the programs that use it -- the device signer
+for keys, the keyring for the vault's seal: who may open the TPM, under
+which policy an object of atomos's is used, and what such an object proves
+and what not. The rules are [decision
 0065](../decisions/0065-the-signed-pcr-policy.md)'s, as amended on
 2026-12-23; this page is how they are built (roadmap M18.4 and M4.69).
 
@@ -24,6 +25,10 @@ boot, from the stub until `sysinit`. Its policy is the one `systemd-creds`
 3. `PolicyPCR` over PCR 7 and PCR 12 by value: the Secure Boot
    configuration as it is, and PCR 12 at noughts -- no add-on's command
    line.
+
+The reference is a parameter of the moment (`Moment::referenced`), empty
+as `systemd-measure` signs: a later policy can take approvals made under a
+reference of its own, which no `.pcrsig` satisfies.
 
 The PCRs are `atomos_init::sealed_key`'s `POLICED` (11) and `BOUND` (7 and
 12), not written anywhere else; PCR 7's value is a parameter, so that atomos
@@ -96,6 +101,45 @@ policy key of its own. Such a key is not the anchor key the journal holds
 from its first boot: what tells the two apart is that first boot's genesis,
 the identity's to prove. Nothing signed in the moment is touched by it.
 
+## The vault's seal
+
+The machine vault's passphrase, sealed once, at installation, by atomos
+Setup ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
+as amended 2026-12-23), through one function, `atomos_tpm::vault::seal`. It
+is a sealed data object of the TPM's, under the storage key:
+
+| Attribute | Set | Why |
+| --- | --- | --- |
+| `keyedHash`, no scheme | yes | a sealed data object: it holds the secret and does nothing else |
+| `fixedTPM`, `fixedParent` | yes | it loads under this TPM's storage key alone |
+| `noDA` | yes | a machine that lost power without `TPM2_Shutdown` counts a dictionary-attack failure at its next start; a TPM in lockout would keep the vault shut exactly then |
+| `adminWithPolicy` | yes | no command of the ADMIN role, which the policy has no step for, can be authorised |
+| `userWithAuth` | no | its policy alone opens it, never its empty authorisation value |
+
+Its `authPolicy` is the moment's digest, worked out for the **next** start,
+not for the start that seals: `TPM2_Create` evaluates no PCR, so Setup --
+whose own start leaves PCR 12 non-zero, as UKI profile 1 -- hands the
+function the image's PCR-policy key, PCR 12 at noughts and PCR 7 as the
+next start will hold it. Before anything is sealed, the digest worked out
+in software is held to the TPM's own reckoning of the same steps in a trial
+session (`TPM2_PolicyGetDigest`); where the two differ the seal would never
+open, and nothing is sealed.
+
+The seal is the object's two halves as the TPM marshalled them
+(`TPM2B_PUBLIC`, `TPM2B_PRIVATE`), written on every ESP of the boot set at
+`EFI/atomos/vault/vault.tpm` -- each as `vault.new`, synced, renamed,
+its directory synced, before the next is begun.
+
+It is opened by the keyring itself, in the moment: its unit, and the early
+unit where the first pool is encrypted, each in its own. Each reads the
+seal, loads it under the storage key, holds its kind, attributes and policy
+to the vault's seal's -- a seal planted on an ESP, which nothing signs, is
+refused and named -- and unseals it in a policy session walked through the
+moment's steps with the image's signature of PCR 11. The passphrase lives
+in the memory of the process that opened it and crosses no file. Nothing
+on the machine seals the vault again; a seal that no longer opens is
+recovered through atomos Setup (Q-484).
+
 ## The device signer
 
 `atomos-device-signer` is the one service that uses a key in the TPM (M4.69),
@@ -104,8 +148,10 @@ so that no networked process opens `/dev/tpmrm0`. Its socket,
 anchor is signed in the moment; the service starts on the first connection,
 after `tpm2.target`, the TPM's device as udev leaves it (`dev-tpmrm0.device`: before udev, it is root's alone, and `tpm2.target` does not wait for it where the driver was loaded before systemd started) and systemd's early TPM units, as the user
 `atomos-signer` in the group `tss`, with no network
-(`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`), and it is the one
-unit given `/dev/tpmrm0`, through its TPM role. It ends after thirty seconds
+(`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`), and it is given
+`/dev/tpmrm0` through its TPM role -- of keys, the one unit that is; the
+keyring's units are given it for the vault's seal alone
+([below](#who-opens-the-tpm)). It ends after thirty seconds
 without a caller.
 
 It signs nothing a caller names. Its operations are typed:
@@ -132,11 +178,13 @@ writes the first row. Until then a QEMU test stands in for it, laying what
 ## Who opens the TPM
 
 A closed list of roles, `atomos_modules::systemd::TpmRole`: the device
-signer, the early vault opener and atomos Setup's writer of NV indices. A
-role grants a unit `/dev/tpmrm0` and the group `tss`; whether a program may
-hold one is its manifest's to say. Today the signer's unit and the
-keyring's opener of the vault's passphrase (`atomos-vault-open`) are
-written through their roles. The units that still open the TPM without
-one -- the keyring's seal and mark of the vault's passphrase, SSH's
+signer, the vault opener and atomos Setup's writer of NV indices. A role
+grants a unit `/dev/tpmrm0` and the group `tss`; whether a program may hold
+one is its manifest's to say. Today the signer's unit and the keyring's two
+units where the TPM opens the vault (`atomos-keyring.service`,
+`atomos-early-unlock.service`; the role `VaultOpener`) are written through
+their roles. The units that still open the TPM without one -- SSH's
 sealing units, the update floor's and brake's -- go with the blocks that
-replace them.
+replace them. (Until 2026-12-23 the vault was opened by a unit of its own,
+`atomos-vault-open`, and sealed again and marked by two more, which opened
+the TPM without a role; decision 0258's amendment removed all three.)

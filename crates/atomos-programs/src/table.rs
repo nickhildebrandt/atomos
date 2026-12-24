@@ -651,6 +651,21 @@ pub const SYSTEM_SETTINGS: Program = Program {
     profile: "release",
 };
 
+/// `atomos-test-setup`, built by `crates/atomos-test-setup`.
+pub const TEST_SETUP: Program = Program {
+    name: "atomos-test-setup",
+    package: "atomos-test-setup",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-test-setup",
+    identifier: None,
+    data: &[],
+    session: false,
+    needs: &[],
+    carried: true,
+    tested_on_machines: false,
+    profile: "release",
+};
+
 /// `atomos-testd`, built by `crates/atomos-testd`.
 pub const TESTD: Program = Program {
     name: "atomos-testd",
@@ -801,6 +816,7 @@ pub const PROGRAMS: &[Program] = &[
     SOUND_RECORDER,
     SYSTEM_MONITOR,
     SYSTEM_SETTINGS,
+    TEST_SETUP,
     TESTD,
     TEXT_EDITOR,
     TIME,

@@ -32,14 +32,13 @@ pub(crate) const LAY: &str = "cargo build --release --workspace --bins && \
                               . ci/release-flags.sh && release_lay \"$PWD\" target";
 
 /// A command the tests run that takes the programs of [`programs`] by
-/// `--program`, and the one of them it is not handed with the rest.
+/// `--program`, and the ones of them it is not handed with the rest.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Taking {
     /// The command, as `atomos <command>`.
     pub(crate) command: &'static str,
-    /// The program it is not handed, by its name, and why, where there is
-    /// one.
-    pub(crate) apart: Option<(&'static str, Apart)>,
+    /// The programs it is not handed, each by its name, and why.
+    pub(crate) apart: &'static [(&'static str, Apart)],
 }
 
 /// Why a command is not handed a program with the rest.
@@ -51,6 +50,9 @@ pub(crate) enum Apart {
     /// The command takes it, for one case alone, and the test that asks for
     /// that case hands it itself.
     HandedByItsTest,
+    /// The command takes no option for it: it is found beside the daemon
+    /// the command is handed, as a release lays the two.
+    BesideTheDaemon,
 }
 
 /// Each command the tests run that takes the programs, the one table of
@@ -61,22 +63,29 @@ pub(crate) const COMMANDS: [Taking; 4] = [
     // build takes with `--test` alone.
     Taking {
         command: "build",
-        apart: Some((atomos_programs::TESTD.name, Apart::HandedByItsTest)),
+        apart: &[(atomos_programs::TESTD.name, Apart::HandedByItsTest)],
     },
     Taking {
         command: "test",
-        apart: None,
+        apart: &[],
     },
     // A machine installed, or pushed a version, is one that ships: no test's
-    // daemon is laid over it.
+    // layer -- its daemon, its stand-in for atomos Setup -- is laid over it.
     Taking {
         command: "install",
-        apart: Some((atomos_programs::TESTD.name, Apart::NotTaken)),
+        apart: SHIPPED,
     },
     Taking {
         command: "publish",
-        apart: Some((atomos_programs::TESTD.name, Apart::NotTaken)),
+        apart: SHIPPED,
     },
+];
+
+/// What a command that builds what ships keeps apart: the test layer's
+/// programs, which its `--program` refuses.
+const SHIPPED: &[(&str, Apart)] = &[
+    (atomos_programs::TESTD.name, Apart::NotTaken),
+    (atomos_programs::TEST_SETUP.name, Apart::NotTaken),
 ];
 
 /// The programs of [`programs`] `atomos <command>` is handed, each by its
@@ -92,7 +101,7 @@ pub(crate) fn every_program(command: &str) -> Vec<&'static str> {
         .unwrap_or_else(|| panic!("atomos {command} is no command of COMMANDS"));
     programs()
         .into_iter()
-        .filter(|program| taking.apart.is_none_or(|(apart, _)| apart != *program))
+        .filter(|program| taking.apart.iter().all(|(apart, _)| apart != program))
         .collect()
 }
 

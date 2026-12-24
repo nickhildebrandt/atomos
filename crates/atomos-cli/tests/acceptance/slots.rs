@@ -52,9 +52,9 @@ use atomos_testkit::timeout::Timeout;
 use super::atomos_test::shared_with_every_test;
 use super::booted::{reported, tail};
 use super::building::{
-    Starting, around, around_in, built_as, db_certificate, enrolled_firmware, every_machine_keyed,
-    every_program, installer_written, machine_keys, on_its_floor, output, plane_written, shipped,
-    signed_as_built, signing_keys, the_keys_of,
+    Starting, around, around_in, built_as, enrolled_firmware, every_machine_keyed, every_program,
+    installer_written, machine_keys, on_its_floor, output, plane_written, shipped, signed_as_built,
+    the_keys_of,
 };
 use super::kept::vault_secret;
 use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_installed, atomos_typed};
@@ -72,10 +72,10 @@ const BESIDE: &str = "data/machines/beside/beside.atomos.yaml";
 
 /// What the second build adds, so that its system is another, with another
 /// root hash and other partitions.
-const AFTER: &str = "description: the version after\n";
+pub(crate) const AFTER: &str = "description: the version after\n";
 
 /// What the third build adds instead: another system again.
-const AFTER_THAT: &str = "description: the version after that\n";
+pub(crate) const AFTER_THAT: &str = "description: the version after that\n";
 
 /// A sector, as the medium's table counts them.
 const SECTOR: u64 = 512;
@@ -88,7 +88,7 @@ const FIRST: u64 = 2048;
 /// -- and that port, once QEMU's own socket listens on it: a port found
 /// free can be another's by the time QEMU binds it, and QEMU then ends and
 /// is started again on another.
-fn with_the_receiver_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine, u16) {
+pub(crate) fn with_the_receiver_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine, u16) {
     listening::started(
         Transport::Tcp,
         |port| {
@@ -297,7 +297,7 @@ impl Publishing {
     /// finished build at `image`, to the machine behind `port` of the
     /// loopback, with the keys beside the machine's file: the
     /// administrator's passphrase typed.
-    fn of(machine: &Path, image: &Path, port: u16) -> Self {
+    pub(crate) fn of(machine: &Path, image: &Path, port: u16) -> Self {
         Self::of_asking(machine, image, (port, &[]))
     }
 
@@ -410,7 +410,7 @@ pub(crate) enum Update {
 
 /// What the hypervisor hands the machine of the project in `at`'s `first`
 /// to open its vault: its own passphrase, which the project's vault keeps.
-fn its_vault_s_passphrase(at: &Path) -> String {
+pub(crate) fn its_vault_s_passphrase(at: &Path) -> String {
     vault_secret(&at.join("first"), "passphrase_flipped")
 }
 
@@ -420,7 +420,7 @@ fn its_vault_s_passphrase(at: &Path) -> String {
 /// directory the first build kept ([`the_keys_of`]): the keys it signed with
 /// and the machine's vault. Two builds of one machine carry one receiver's
 /// key and open by one passphrase.
-fn one_project(first: &Path, later: &Path) {
+pub(crate) fn one_project(first: &Path, later: &Path) {
     the_keys_of(first, later);
     for file in [atomos_config::project::FILE, "atomos.project.vault"] {
         std::fs::copy(first.join(file), later.join(file))
@@ -435,18 +435,18 @@ fn one_project(first: &Path, later: &Path) {
 /// How a test build is made: whether its machine takes pushed versions,
 /// and whether its daemon breaks each claim once it asked them all.
 #[derive(Clone, Copy)]
-struct Fitted {
+pub(crate) struct Fitted {
     /// Whether the project admits an administrator, who pushes versions.
-    pushed: bool,
+    pub(crate) pushed: bool,
     /// Whether the claims are broken after they are asked (Q-230).
-    breaking: bool,
+    pub(crate) breaking: bool,
     /// Whether its vault is the one its TPM opens (decision 0258), where it
     /// is pushed to: the hypervisor's otherwise.
-    sealed: bool,
+    pub(crate) sealed: bool,
     /// What its test image lays over it besides
     /// ([`atomos_engine::deliver::TestParts::laid_over`]): a fault no
     /// configuration says, which a check of the boot's assessment meets.
-    laid_over: &'static [(&'static str, &'static str)],
+    pub(crate) laid_over: &'static [(&'static str, &'static str)],
 }
 
 /// The test image of [`SLOTTED`] with `added` after it, built into `at`
@@ -455,7 +455,12 @@ struct Fitted {
 /// administrator, where `fitted` says so: the first build's project, where
 /// [`one_project`] handed it to `at` -- signed with the build's db key, and
 /// the version its record names.
-fn version_built(at: &Path, added: &str, fitted: Fitted, version: &str) -> (Vec<u8>, String) {
+pub(crate) fn version_built(
+    at: &Path,
+    added: &str,
+    fitted: Fitted,
+    version: &str,
+) -> (Vec<u8>, String) {
     version_built_braked(at, added, (fitted, version), &Braking::default())
 }
 
@@ -529,10 +534,14 @@ fn version_built_braked(
     } else {
         atomos_engine::deliver::tested
     };
+    // atomos Setup's seal, stood in for at the first start by the program a
+    // release lays beside atomos (decision 0258 as amended 2026-12-23).
+    let setup = fitted.sealed.then(|| {
+        std::fs::read(super::building::shipped("atomos-test-setup")).expect("the stand-in")
+    });
     let parts = atomos_engine::deliver::TestParts {
         breaking: fitted.breaking,
-        // atomos Setup's staged seal, stood in for at the first start.
-        setup: fitted.sealed,
+        setup: setup.as_deref(),
         laid_over: fitted.laid_over,
         ..atomos_engine::deliver::TestParts::default()
     };
@@ -586,7 +595,7 @@ fn built_proven(at: &Path, version: &str) {
 /// one version otherwise, and an update of it is no update. The minutes
 /// before this one, so that none is later than the clock the machine
 /// keeps.
-fn versions() -> [String; 3] {
+pub(crate) fn versions() -> [String; 3] {
     let minutes_ago = |back: u64| {
         atomos_engine::moment::versioned(
             std::time::SystemTime::now() - std::time::Duration::from_secs(60 * back),
@@ -726,7 +735,7 @@ fn updated_from(
 /// The version published from `image` spoiled past its parity, its record
 /// holding the spoiled system: what an administrator publishes and never
 /// starts ([`Update::Spoiled`]).
-fn spoiled_past_its_parity(image: &Path) {
+pub(crate) fn spoiled_past_its_parity(image: &Path) {
     let system_at = image.with_extension("root.raw");
     let mut system = std::fs::read(&system_at).expect("the system");
     for byte in &mut system {
@@ -788,7 +797,7 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
 /// the build's db key -- and its record holding it, and naming its Debian
 /// release `release` where one is given: the finished build `atomos
 /// publish` is handed.
-fn publishable(at: &Path, tested: &[u8], release: Option<&str>) -> PathBuf {
+pub(crate) fn publishable(at: &Path, tested: &[u8], release: Option<&str>) -> PathBuf {
     let copy = at.join("published");
     std::fs::create_dir_all(&copy).expect("a directory for the copy");
     for ending in [
@@ -1018,7 +1027,12 @@ fn on_a_disk_as(at: &Path, version: &str) -> PathBuf {
 /// in slot A, and beside the UKI on the ESP the manifest that proves its
 /// version, signed for that UKI, as every disk a build lays carries one
 /// (decision 0078). The disk.
-fn laid(at: &Path, first: &Path, (fitted, version): (&[u8], &str), sector: Size) -> PathBuf {
+pub(crate) fn laid(
+    at: &Path,
+    first: &Path,
+    (fitted, version): (&[u8], &str),
+    sector: Size,
+) -> PathBuf {
     let disk = at.join("disk.qcow2");
     around_in(
         (&disk, sector),
@@ -2846,130 +2860,4 @@ pub(crate) fn with_its_ruleset_unloadable_fell_back(at: &Path) -> String {
 /// What a machine says as `atomos-init` starts `version`.
 pub(crate) fn starting(version: &str) -> String {
     format!("atomos-init: the version is {version}")
-}
-
-/// A machine whose vault its TPM opens (decision 0258), on a disk with its
-/// first version in slot A, and two later versions to publish: the second
-/// as built, the third spoiled past its parity. Every version is built by
-/// one project's keys -- one PCR policy key, which every version's signed
-/// policy is signed with, so that what the first start sealed opens in each
-/// -- and its test image stands in for atomos Setup at the first start
-/// ([`atomos_engine::deliver::SETUP_CREDENTIAL`]).
-pub(crate) struct Sealed {
-    /// The disk.
-    pub(crate) disk: PathBuf,
-    /// The version on the disk.
-    pub(crate) first: String,
-    /// The second version: its build, the image published, its version.
-    pub(crate) second: Published,
-    /// The third, spoiled.
-    pub(crate) third: Published,
-}
-
-/// A version to publish: the build it is published from, the finished
-/// build `atomos publish` is handed, and its version.
-pub(crate) struct Published {
-    /// The build: its project, its machine's file and its keys.
-    pub(crate) build: PathBuf,
-    /// The finished build, its UKI the test's.
-    pub(crate) image: PathBuf,
-    /// Its version.
-    pub(crate) version: String,
-}
-
-/// [`Sealed`], built in `at`.
-pub(crate) fn sealed_by_its_tpm(at: &Path) -> Sealed {
-    let (first, second, third) = (at.join("first"), at.join("second"), at.join("third"));
-    let [earliest, earlier, later] = versions();
-    let sealed = Fitted {
-        pushed: true,
-        breaking: false,
-        sealed: true,
-        laid_over: &[],
-    };
-    let (fitted, before) = version_built(&first, "", sealed, &earliest);
-    one_project(&first, &second);
-    one_project(&first, &third);
-    let (pushed, after) = version_built(&second, AFTER, sealed, &earlier);
-    let (spoiled, last) = version_built(&third, AFTER_THAT, sealed, &later);
-    assert_eq!(
-        [&before, &after, &last],
-        [&earliest, &earlier, &later],
-        "the versions asked for"
-    );
-    let disk = laid(at, &first, (&fitted, &before), Size::Bytes512);
-    let image = publishable(&second, &pushed, None);
-    let broken = publishable(&third, &spoiled, None);
-    spoiled_past_its_parity(&broken);
-    Sealed {
-        disk,
-        first: before,
-        second: Published {
-            build: second,
-            image,
-            version: after,
-        },
-        third: Published {
-            build: third,
-            image: broken,
-            version: last,
-        },
-    }
-}
-
-impl Sealed {
-    /// The machine started from its disk in `at` in `firmware`, its one card
-    /// on QEMU's network with a port of the loopback forwarded to its
-    /// receiver, handed its vault's passphrase as atomos Setup's stand-in
-    /// takes it -- and nothing else: no credential the keyring opens the
-    /// vault by, and nothing typed.
-    pub(crate) fn started(&self, at: &Path, firmware: &qemu::Firmware) -> Started {
-        let own = its_vault_s_passphrase(at);
-        let (machine, port) = with_the_receiver_forwarded(|network| {
-            Machine::start(
-                firmware,
-                at,
-                &machine::Machine {
-                    disks: vec![machine::Disk {
-                        block: Size::Bytes512.block(),
-                        ..booted_from(&self.disk)
-                    }],
-                    cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
-                    credentials: vec![credential(atomos_engine::deliver::SETUP_CREDENTIAL, &own)],
-                    ..described(at)
-                },
-            )
-        });
-        Started { machine, port }
-    }
-
-    /// `atomos publish` of `version` to the machine behind `port`.
-    pub(crate) fn publishing(version: &Published, port: u16) -> Publishing {
-        Publishing::of(
-            &version.build.join("flipped.atomos.yaml"),
-            &version.image,
-            port,
-        )
-    }
-}
-
-/// The firmware the machine of `at` starts in -- the project's db
-/// certificate in PK, KEK and db ([`enrolled_firmware`]) -- or, where
-/// `another` says so, with a db certificate of another key beside it in
-/// db: Secure Boot still starts the project's images, and PCR 7, which
-/// measures db, holds another value.
-pub(crate) fn the_firmware(at: &Path, another: bool) -> qemu::Firmware {
-    let keys = at.join("first/keys");
-    let firmware = enrolled_firmware(&keys, at);
-    if !another {
-        return firmware;
-    }
-    let other = at.join("other-keys");
-    signing_keys(&other);
-    let (own, beside) = (db_certificate(&keys), db_certificate(&other));
-    firmware.changed(at, "another-db.vars.fd", |store| {
-        store
-            .enrol(&own, &[&beside])
-            .expect("the store has room for a second certificate in db");
-    })
 }

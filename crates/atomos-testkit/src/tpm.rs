@@ -261,8 +261,27 @@ impl PolicyKey {
     /// Where `directory` cannot be written, or OpenSSL does not sign.
     #[must_use]
     pub fn signed(&self, approved: &[u8; 32], fingerprint: &[u8; 32], directory: &Path) -> Vec<u8> {
+        self.signed_under(approved, b"", fingerprint, directory)
+    }
+
+    /// `approved` signed under the policy reference `reference`: over
+    /// SHA-256 of the policy followed by the reference (TPM 2.0 Part 3,
+    /// §23.16's `aHash`) -- what [`Self::signed`] makes for the empty one --,
+    /// written as [`Self::signed`] writes it.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::signed`].
+    #[must_use]
+    pub fn signed_under(
+        &self,
+        approved: &[u8; 32],
+        reference: &[u8],
+        fingerprint: &[u8; 32],
+        directory: &Path,
+    ) -> Vec<u8> {
         let policy = directory.join("approved");
-        std::fs::write(&policy, approved).expect("written");
+        std::fs::write(&policy, [approved.as_slice(), reference].concat()).expect("written");
         let signature = openssl(&[
             "dgst",
             "-sha256",

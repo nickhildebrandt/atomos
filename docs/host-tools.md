@@ -33,7 +33,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `libmpc-dev` | Debian 13's | workspace, effect, package, bench | MPC, the Calculator's complex numbers (decision 0131) |
 | `libgmp-dev` | Debian 13's | workspace, effect, package, bench | GMP, the Calculator's integers and fractions (decision 0131) |
 | `libgiac-dev` | Debian 13's | workspace | Giac, the computer algebra the Calculator's algebra is computed by in a helper process, which atomos-giac links and its tests ask (decision 0204) |
-| `libtss2-dev` | Debian 13's | compile | the TPM Software Stack, ESAPI with its loader of TCTIs, its system API and marshalling, which atomos-cryptography's module tpm links through tss-esapi, found by pkg-config, for the device signer a release ships (decision 0074 as amended 2026-12-23) |
+| `libtss2-dev` | Debian 13's | compile | the TPM Software Stack, ESAPI with its loader of TCTIs, its system API and marshalling, which atomos-cryptography's module tpm links through tss-esapi, found by pkg-config, for the device signer a release ships and the keyring every image carries (decision 0074 as amended 2026-12-23) |
 | `libegl-dev` | Debian 13's | workspace, effect, package, bench | EGL, which the compositor draws through (decision 0113) |
 | `libgles-dev` | Debian 13's | workspace, effect, package, bench | GLES, which the compositor draws with (decision 0113) |
 | `libgbm-dev` | Debian 13's | workspace, effect, package, bench | GBM, the compositor's scanout buffers (decision 0113) |

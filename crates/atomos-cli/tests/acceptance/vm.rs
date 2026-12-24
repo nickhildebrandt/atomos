@@ -261,7 +261,7 @@ pub(crate) fn broken_again(
                     breaking: true,
                     short: false,
                     aired: &[],
-                    setup: false,
+                    setup: None,
                     laid_over: &[],
                 },
             )
