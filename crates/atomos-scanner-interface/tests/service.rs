@@ -3,7 +3,7 @@
 //! The client of the scan service, over `de.ts13.atomos.Scanner` as the service
 //! itself speaks it: the real service (`atomos_scand`) answering on a
 //! socket of the test's, scanning from the eSCL scanners of
-//! `atomos_testkit::escl` -- the scanners listed, a key confirmed, a page
+//! `atomos_escl_simulator` -- the scanners listed, a key confirmed, a page
 //! from the platen and every page of the feeder read and decoded, a scan
 //! stopped from another thread, and what a scanner's state stops said as
 //! what to do. And a service of the test's own that answers as no service
@@ -24,13 +24,13 @@ use atomos_document_scanner_model::options::{self, Choices, DocumentType, PageSi
 use atomos_document_scanner_model::page;
 use atomos_document_scanner_model::pixels::Colour;
 use atomos_document_scanner_model::scanner::{self, Condition, Input, Mode, Refusal, Request};
+use atomos_escl_simulator::{Device, Faults, Scanner};
 use atomos_mdns::browse::{Instance, Unasked};
 use atomos_scand::keys;
 use atomos_scand::service::Discovery;
 use atomos_scand::serving;
 use atomos_scanner_interface::reply;
 use atomos_scanner_interface::service::{Error, MAXIMUM_PAGE_BYTES, Scan, Scanned, Service};
-use atomos_testkit::escl::{Device, Faults, Scanner};
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors};
 use atomos_varlink::message::{Call, Message, Reply};
@@ -172,7 +172,7 @@ fn served(found: &[&Scanner]) -> Served {
 
 /// A scanner over TLS of `device`, with `faults`.
 fn tls_scanner(device: Device, faults: Faults) -> Scanner {
-    Scanner::start_tls(device, faults, "localhost")
+    Scanner::start_tls(device, faults, "localhost").expect("a scanner")
 }
 
 /// The scanner's key confirmed through the client.
@@ -472,7 +472,10 @@ fn a_scan_stopped_from_another_thread_ends_cancelled_and_the_scanner_is_told_to_
         served.said()
     );
     assert_eq!(error.advice(), None, "no failure to advise on");
-    assert!(tls.wait_deleted(1, Timeout::Answer), "the job was stopped");
+    assert!(
+        tls.wait_deleted(1, Timeout::Answer.duration()),
+        "the job was stopped"
+    );
     // Stopped again, it has nothing more to stop.
     stopper.stop();
 }

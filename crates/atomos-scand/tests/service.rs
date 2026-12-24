@@ -2,7 +2,7 @@
 
 //! The service end to end (decision 0224): an app's calls over
 //! `de.ts13.atomos.Scanner` on a connection the service answers, against the
-//! eSCL scanners of `atomos_testkit::escl` -- over TLS, its key confirmed
+//! eSCL scanners of `atomos_escl_simulator` -- over TLS, its key confirmed
 //! or not, and over plain HTTP -- found by a discovery that hands their
 //! instances over as a browse would.
 
@@ -13,14 +13,15 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::AsRawFd as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::str::FromStr as _;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dns::name::Name;
+use atomos_escl_simulator::{Device, Faults, Scanner};
 use atomos_mdns::browse::{Instance, Unasked};
 use atomos_scand::service::{Discovery, Network};
 use atomos_scand::serving::{self, Ended};
-use atomos_testkit::escl::{Device, Faults, Scanner};
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
@@ -122,8 +123,9 @@ fn confirmed<D: Discovery + 'static>(served: &Served<D>, client: &mut Client, sc
 
 #[test]
 fn the_scanners_found_are_listed_tls_first_with_their_keys_unconfirmed() {
-    let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
-    let plain = Scanner::start(Device::lide_400(), Faults::default());
+    let tls =
+        Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost").expect("a scanner");
+    let plain = Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
     let served = service_of(vec![instance(&tls, SECURE), instance(&plain, PLAIN)]);
     let mut client = served.connect();
     let answer = ask(&mut client, "ListScanners", &json!({}), false);
@@ -146,7 +148,8 @@ fn the_scanners_found_are_listed_tls_first_with_their_keys_unconfirmed() {
 
 #[test]
 fn a_scanner_whose_key_nobody_confirmed_is_not_spoken_to_until_a_person_does() {
-    let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
+    let tls =
+        Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost").expect("a scanner");
     let served = service_of(vec![instance(&tls, SECURE)]);
     let mut client = served.connect();
     let answer = ask(
@@ -191,7 +194,8 @@ fn a_scanner_whose_key_nobody_confirmed_is_not_spoken_to_until_a_person_does() {
 
 #[test]
 fn a_key_the_scanner_does_not_show_is_not_confirmed() {
-    let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
+    let tls =
+        Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost").expect("a scanner");
     let served = service_of(vec![instance(&tls, SECURE)]);
     let mut client = served.connect();
     let shown = tls.fingerprint().expect("a key").to_string();
@@ -229,12 +233,13 @@ fn a_key_the_scanner_does_not_show_is_not_confirmed() {
 
 #[test]
 fn a_scanner_that_shows_another_key_than_the_one_confirmed_is_refused() {
-    let mut tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
+    let mut tls =
+        Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost").expect("a scanner");
     let served = service_of(vec![instance(&tls, SECURE)]);
     let mut client = served.connect();
     confirmed(&served, &mut client, &tls);
     let was = tls.fingerprint().expect("a key").to_string();
-    tls.presenting_another();
+    tls.presenting_another().expect("another certificate");
     let answer = ask(
         &mut client,
         "Scan",
@@ -257,7 +262,8 @@ fn a_scan_hands_over_each_page_as_a_descriptor_read_to_its_end() {
         Device::lide_400().with_pages(2, &page, "image/jpeg"),
         Faults::default(),
         "localhost",
-    );
+    )
+    .expect("a scanner");
     let served = service_of(vec![instance(&tls, SECURE)]);
     let mut client = served.connect();
     confirmed(&served, &mut client, &tls);
@@ -308,7 +314,8 @@ fn a_page_of_no_bytes_is_an_empty_descriptor_and_a_page_all_the_same() {
         Device::lide_400().with_pages(1, b"", "image/jpeg"),
         Faults::default(),
         "localhost",
-    );
+    )
+    .expect("a scanner");
     let served = service_of(vec![instance(&tls, SECURE)]);
     let mut client = served.connect();
     confirmed(&served, &mut client, &tls);
@@ -336,7 +343,8 @@ fn a_second_app_is_told_the_scanner_is_busy_and_the_first_cancels_by_going() {
             ..Faults::default()
         },
         "localhost",
-    );
+    )
+    .expect("a scanner");
     let served = service_of(vec![instance(&tls, SECURE)]);
     let mut first = served.connect();
     confirmed(&served, &mut first, &tls);
@@ -371,7 +379,10 @@ fn a_second_app_is_told_the_scanner_is_busy_and_the_first_cancels_by_going() {
     drop(first);
     // The scanner is told to stop, and is free again once the first app's
     // scan has ended.
-    assert!(tls.wait_deleted(1, Timeout::Answer), "no job cancelled");
+    assert!(
+        tls.wait_deleted(1, Timeout::Answer.duration()),
+        "no job cancelled"
+    );
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     loop {
         let answer = ask(
@@ -416,7 +427,8 @@ fn an_app_that_stops_reading_a_page_ends_the_scan_once_the_service_s_patience_is
         Device::lide_400().with_pages(1, &vec![3_u8; 300_000], "image/jpeg"),
         Faults::default(),
         "localhost",
-    );
+    )
+    .expect("a scanner");
     let served = service_with(
         Standing(Mutex::new(vec![instance(&tls, SECURE)])),
         "keys",
@@ -442,7 +454,10 @@ fn an_app_that_stops_reading_a_page_ends_the_scan_once_the_service_s_patience_is
         failed(&stalled),
         (Some("de.ts13.atomos.Scanner.ReaderStalled"), json!({}))
     );
-    assert!(tls.wait_deleted(1, Timeout::Answer), "the job was stopped");
+    assert!(
+        tls.wait_deleted(1, Timeout::Answer.duration()),
+        "the job was stopped"
+    );
     drop(begun);
 }
 
@@ -456,7 +471,8 @@ fn a_page_the_scanner_cuts_off_is_no_page_and_the_job_is_stopped() {
             ..Faults::default()
         },
         "localhost",
-    );
+    )
+    .expect("a scanner");
     let served = service_of(vec![instance(&tls, SECURE)]);
     let mut client = served.connect();
     confirmed(&served, &mut client, &tls);
@@ -486,7 +502,7 @@ fn a_page_the_scanner_cuts_off_is_no_page_and_the_job_is_stopped() {
         served.said()
     );
     // The scanner refused to stop: said, and nothing more to do.
-    assert!(tls.wait_deleted(1, Timeout::Answer));
+    assert!(tls.wait_deleted(1, Timeout::Answer.duration()));
     assert!(
         served.says("could not be told to stop its job", Timeout::Answer),
         "{}",
@@ -496,7 +512,8 @@ fn a_page_the_scanner_cuts_off_is_no_page_and_the_job_is_stopped() {
 
 #[test]
 fn keys_that_cannot_be_read_or_kept_are_said_and_nothing_is_confirmed() {
-    let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
+    let tls =
+        Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost").expect("a scanner");
     // The keys' file is a directory: it reads as nothing, and takes nothing.
     let served = service_with(
         Standing(Mutex::new(vec![instance(&tls, SECURE)])),
@@ -691,7 +708,8 @@ fn an_app_that_closes_a_page_ends_the_scan_and_the_job() {
         Device::lide_400().with_pages(1, &vec![2_u8; 300_000], "image/jpeg"),
         Faults::default(),
         "localhost",
-    );
+    )
+    .expect("a scanner");
     let served = service_of(vec![instance(&tls, SECURE)]);
     let mut client = served.connect();
     confirmed(&served, &mut client, &tls);
@@ -710,12 +728,115 @@ fn an_app_that_closes_a_page_ends_the_scan_and_the_job() {
         failed(&ended),
         (Some("de.ts13.atomos.Scanner.Cancelled"), json!({}))
     );
+    // Stopped on a thread of its own, once.
+    assert!(
+        tls.wait_deleted(1, Timeout::Answer.duration()),
+        "the job was stopped"
+    );
     assert_eq!(tls.deleted(), 1);
+}
+
+/// Scanners a test moves: what a browse finds, changed while the service
+/// runs.
+struct Moving(Arc<Mutex<Vec<Instance>>>);
+
+impl Discovery for Moving {
+    fn found(&self) -> Result<Vec<Instance>, Unasked> {
+        Ok(self.0.lock().expect("the instances").clone())
+    }
+
+    // The test's scanners are this machine's own.
+    fn admits(&self, address: IpAddr) -> bool {
+        address.is_loopback()
+    }
+}
+
+#[test]
+fn a_scanner_that_moved_is_found_again_by_a_browse_before_its_call_is_refused() {
+    // Roadmap M22.96: a scanner that cannot be reached where the last
+    // browse found it is looked for by a browse, and asked where it is now,
+    // before the call is refused. Technique: state transition -- found at
+    // one address, gone from it, found at another, gone altogether. Oracle:
+    // the scanner at the new address answers each call -- its key confirmed
+    // against what it shows, its page read -- with no ListScanners between,
+    // and the journal says where it was found; gone from the network, the
+    // call is refused as unreachable.
+    let before = {
+        let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost")
+            .expect("a scanner");
+        instance(&tls, SECURE)
+    };
+    let page = b"a page scanned where the scanner is now".to_vec();
+    let after = Scanner::start_tls(
+        Device::lide_400().with_pages(1, &page, "image/jpeg"),
+        Faults::default(),
+        "localhost",
+    )
+    .expect("a scanner");
+    let found = Arc::new(Mutex::new(vec![before]));
+    let served = service_with(Moving(Arc::clone(&found)), "keys", |service| service);
+    let mut client = served.connect();
+    let listed = ask(&mut client, "ListScanners", &json!({}), false);
+    assert_eq!(
+        listed.reply.parameters["scanners"][0]["id"],
+        json!(id(SECURE))
+    );
+    *found.lock().expect("the instances") = vec![instance(&after, SECURE)];
+
+    confirmed(&served, &mut client, &after);
+    assert!(
+        served.said().contains(&format!(
+            "the scanner {} could not be reached at 127.0.0.1:",
+            id(SECURE)
+        )),
+        "{}",
+        served.said()
+    );
+    assert!(
+        served
+            .said()
+            .contains(", and was found again at 127.0.0.1:")
+    );
+    let mut answer = ask(
+        &mut client,
+        "Scan",
+        &json!({ "scanner": id(SECURE), "input": "platen" }),
+        true,
+    );
+    assert_eq!(answer.reply.error, None, "{}", served.said());
+    let mut read = Vec::new();
+    std::fs::File::from(answer.descriptors.remove(0))
+        .read_to_end(&mut read)
+        .expect("the page");
+    assert_eq!(read, page);
+    while answer.reply.continues {
+        answer = next(&mut client);
+        assert_eq!(answer.reply.error, None, "{}", served.said());
+    }
+    assert_eq!(answer.reply.parameters["pages"], json!(1));
+
+    // Gone from the network altogether: refused, once a browse no longer
+    // finds it.
+    found.lock().expect("the instances").clear();
+    drop(after);
+    let answer = ask(
+        &mut client,
+        "GetCapabilities",
+        &json!({ "scanner": id(SECURE) }),
+        false,
+    );
+    assert_eq!(
+        failed(&answer),
+        (
+            Some("de.ts13.atomos.Scanner.Unreachable"),
+            json!({ "scanner": id(SECURE) })
+        )
+    );
 }
 
 #[test]
 fn a_scanner_without_tls_is_listed_and_refused() {
-    let plain = Scanner::start(Device::lide_400(), Faults::default());
+    let plain = Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
     let served = service_of(vec![instance(&plain, PLAIN)]);
     let mut client = served.connect();
     let answer = ask(
@@ -774,7 +895,8 @@ fn a_scanner_not_found_or_gone_is_said_so() {
     );
     // Found, then gone: nobody answers at its address.
     let gone = {
-        let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
+        let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost")
+            .expect("a scanner");
         instance(&tls, SECURE)
     };
     let served = service_of(vec![gone]);
@@ -800,7 +922,8 @@ fn a_device_s_state_or_a_setting_it_lacks_stops_a_scan_before_its_job() {
         Device::lide_400().with_state("Processing"),
         Faults::default(),
         "localhost",
-    );
+    )
+    .expect("a scanner");
     let served = service_of(vec![instance(&feeder, SECURE)]);
     let mut client = served.connect();
     confirmed(&served, &mut client, &feeder);
@@ -838,7 +961,8 @@ fn a_device_that_answers_as_no_escl_scanner_does_is_said_to_have_failed() {
         Device::lide_400().with_capabilities(b"<nonsense"),
         Faults::default(),
         "localhost",
-    );
+    )
+    .expect("a scanner");
     let served = service_of(vec![instance(&broken, SECURE)]);
     let mut client = served.connect();
     // Its key is shown, but nothing it says reads: it is not confirmed.
@@ -966,7 +1090,8 @@ fn a_feeder_scans_both_sides_where_it_can_and_says_where_it_cannot() {
                 .with_pages(1, b"a page", "image/png"),
             Faults::default(),
             "localhost",
-        );
+        )
+        .expect("a scanner");
         let served = service_of(vec![instance(&tls, SECURE)]);
         let mut client = served.connect();
         confirmed(&served, &mut client, &tls);
@@ -1127,7 +1252,8 @@ fn a_device_whose_status_does_not_read_is_said_to_have_failed_before_its_job() {
         Device::lide_400().with_state("<"),
         Faults::default(),
         "localhost",
-    );
+    )
+    .expect("a scanner");
     let served = service_of(vec![instance(&tls, SECURE)]);
     let mut client = served.connect();
     confirmed(&served, &mut client, &tls);
@@ -1156,7 +1282,8 @@ fn an_app_that_goes_while_the_scanner_is_not_ready_for_its_job_ends_the_waiting(
             ..Faults::default()
         },
         "localhost",
-    );
+    )
+    .expect("a scanner");
     let served = service_of(vec![instance(&tls, SECURE)]);
     let mut first = served.connect();
     confirmed(&served, &mut first, &tls);
@@ -1287,7 +1414,8 @@ fn an_app_that_goes_while_the_scanner_holds_a_page_is_answered_cancelled() {
             ..Faults::default()
         },
         "localhost",
-    );
+    )
+    .expect("a scanner");
     let served = service_of(vec![instance(&tls, SECURE)]);
     let mut client = served.connect();
     confirmed(&served, &mut client, &tls);
@@ -1322,7 +1450,10 @@ fn an_app_that_goes_while_the_scanner_holds_a_page_is_answered_cancelled() {
         "{}",
         served.said()
     );
-    assert!(tls.wait_deleted(1, Timeout::Answer), "the job was stopped");
+    assert!(
+        tls.wait_deleted(1, Timeout::Answer.duration()),
+        "the job was stopped"
+    );
     assert_eq!(tls.deleted(), 1, "told once");
 }
 
@@ -1332,7 +1463,8 @@ fn an_app_gone_before_a_page_s_last_reply_ends_the_scan() {
         Device::lide_400().with_pages(2, b"a page", "image/jpeg"),
         Faults::default(),
         "localhost",
-    );
+    )
+    .expect("a scanner");
     let served = service_of(vec![instance(&tls, SECURE)]);
     let mut client = served.connect();
     confirmed(&served, &mut client, &tls);
@@ -1364,7 +1496,153 @@ fn an_app_gone_before_a_page_s_last_reply_ends_the_scan() {
         "{}",
         served.said()
     );
-    assert!(tls.wait_deleted(1, Timeout::Answer), "the job was stopped");
+    assert!(
+        tls.wait_deleted(1, Timeout::Answer.duration()),
+        "the job was stopped"
+    );
+}
+
+// Requirement: while a job's cancel is unanswered, the scanner stays
+// claimed -- another app's scan of it is `Busy` -- and it is free once the
+// scanner answered (decision 0224, amended 2026-12-23). Technique: state
+// transition -- a scan, its app gone and its job's cancel asked and held
+// unanswered, the cancel answered. Oracle: the scanner's count of cancels
+// heard -- one, its answer held -- and the other app's replies: `Busy`,
+// naming the first app's user, until the scanner answered; then a scan
+// accepted and read to its end.
+#[test]
+fn a_scanner_whose_cancel_is_unanswered_is_busy_until_the_scanner_answers_it() {
+    let tls = Scanner::start_tls(
+        Device::lide_400().with_pages(1, b"a page", "image/jpeg"),
+        Faults {
+            held_delete: true,
+            ..Faults::default()
+        },
+        "localhost",
+    )
+    .expect("a scanner");
+    let served = service_of(vec![instance(&tls, SECURE)]);
+    let mut other = served.connect();
+    confirmed(&served, &mut other, &tls);
+    // The first app goes after its page's descriptor: the scan ends -- its
+    // call returns -- and the job is told to stop.
+    let (ours, theirs) = UnixStream::pair().expect("a pair");
+    let mut going = Going {
+        ours,
+        _theirs: theirs,
+        sent: 0,
+        pages: Vec::new(),
+    };
+    let asked = atomos_scand::interface::Asked {
+        scanner: id(SECURE),
+        input: atomos_escl::capabilities::Input::Platen,
+        duplex: false,
+        mode: None,
+        resolution: None,
+        region: None,
+    };
+    assert_eq!(
+        served
+            .service
+            .scan(&asked, user(), &mut going)
+            .map(|reply| reply.parameters),
+        Err(atomos_scand::service::Refusal::Cancelled)
+    );
+    assert!(
+        tls.wait_deleted(1, Timeout::Answer.duration()),
+        "the cancel heard"
+    );
+    let scan = json!({ "scanner": id(SECURE), "input": "platen" });
+    let busy = ask(&mut other, "Scan", &scan, true);
+    assert_eq!(
+        failed(&busy),
+        (
+            Some("de.ts13.atomos.Scanner.Busy"),
+            json!({ "scanner": id(SECURE), "user": user() })
+        ),
+        "{}",
+        served.said()
+    );
+    assert_eq!(tls.deleted(), 1, "one cancel, unanswered");
+    tls.let_go_of_cancels();
+    // Answered, the claim is let go as the thread that stopped the job
+    // ends, which says so: a scan is accepted, and read to its end.
+    assert!(
+        served.says(
+            &format!("the scanner {} was told to stop its job", id(SECURE)),
+            Timeout::Answer
+        ),
+        "{}",
+        served.said()
+    );
+    let mut answer = ask(&mut other, "Scan", &scan, true);
+    assert_eq!(answer.reply.error, None, "{}", served.said());
+    let mut read = Vec::new();
+    std::fs::File::from(answer.descriptors.remove(0))
+        .read_to_end(&mut read)
+        .expect("the page");
+    assert_eq!(read, b"a page");
+    assert_eq!(next(&mut other).reply.parameters["bytes"], json!(6));
+    assert_eq!(next(&mut other).reply.parameters["pages"], json!(1));
+    assert_eq!(tls.deleted(), 1, "a scan that ended is no cancelled one");
+}
+
+/// Scanners a test stands up, as [`Standing`] finds them, and how many
+/// times the network was browsed for them.
+struct Counted {
+    instances: Vec<Instance>,
+    browses: Arc<AtomicUsize>,
+}
+
+impl Discovery for Counted {
+    fn found(&self) -> Result<Vec<Instance>, Unasked> {
+        self.browses.fetch_add(1, Ordering::SeqCst);
+        Ok(self.instances.clone())
+    }
+
+    // The test's scanners are this machine's own.
+    fn admits(&self, address: IpAddr) -> bool {
+        address.is_loopback()
+    }
+}
+
+// Requirement: a scanner not reached where the last browse found it is
+// looked for by a browse before its call is refused -- but one a browse
+// has just found, for the call itself, is not browsed for a second time,
+// which would only delay the refusal by a browse's window (roadmap
+// M22.96). Technique: state transition -- a scanner not known yet, then
+// known from the browse before. Oracle: the discovery's count of browses,
+// one for each call.
+#[test]
+fn a_scanner_a_call_s_own_browse_found_is_not_browsed_for_again() {
+    let gone = {
+        let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost")
+            .expect("a scanner");
+        instance(&tls, SECURE)
+    };
+    let browses = Arc::new(AtomicUsize::new(0));
+    let served = service_with(
+        Counted {
+            instances: vec![gone],
+            browses: Arc::clone(&browses),
+        },
+        "keys",
+        |service| service,
+    );
+    let mut client = served.connect();
+    let refused = (
+        Some("de.ts13.atomos.Scanner.Unreachable"),
+        json!({ "scanner": id(SECURE) }),
+    );
+    let described = json!({ "scanner": id(SECURE) });
+    // Not known: found by the call's own browse, and refused at once.
+    let answer = ask(&mut client, "GetCapabilities", &described, false);
+    assert_eq!(failed(&answer), refused);
+    assert_eq!(browses.load(Ordering::SeqCst), 1, "one browse");
+    // Known from that browse: not reached there, it is browsed for once.
+    let answer = ask(&mut client, "GetCapabilities", &described, false);
+    assert_eq!(failed(&answer), refused);
+    assert_eq!(browses.load(Ordering::SeqCst), 2, "one browse more");
 }
 
 #[test]

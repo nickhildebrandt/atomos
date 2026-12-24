@@ -11,6 +11,15 @@ description = "The atomos scan service (decision 0224): the one owner of every s
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
+# A service of the machine's, the one owner of every scanner the desktop's
+# apps reach (decision 0224, roadmap M22.96). Not carried yet: its reach is
+# held to the scanners a browse found first (roadmap M22.130, block
+# 02-scanaddress, which carries it, with its test) -- until then no image
+# holds it, its unit, its socket, its account or its kept place, so that no
+# desktop sends a TLS ClientHello to an address a browse answer names (the
+# coordinator, 2026-12-24). Carried, it is one the Desktop root takes
+# whatever app is chosen (`desktop = true`), which only a carried program
+# can be.
 [package.metadata.atomos]
 carried = false
 role = "service"
@@ -65,8 +74,12 @@ thiserror = { workspace = true }
 ureq = { workspace = true }
 
 [dev-dependencies]
-# How long a test waits before it fails (§5d rule 35); and the eSCL
-# scanner a test stands up.
+# The interfaces of IPP over USB a scanner is simulated on, as the
+# kernel's usbfs hands them to the service (tests/usb.rs).
+atomos-device-simulator = { workspace = true }
+# The eSCL scanner a test stands up, on the network or on those interfaces.
+atomos-escl-simulator = { workspace = true }
+# How long a test waits before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The readers of a call and of the keys' file held to any input (§7); the
 # afl target is fuzz/targets/read_scanner_call.rs.

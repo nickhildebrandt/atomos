@@ -96,16 +96,34 @@ impl Desktop {
         }
     }
 
-    /// `ssh` to `ada`, with `script` to run: its bytes in and out are the
-    /// caller's, unread as text.
-    fn ssh_as_ada(&self, script: &str) -> Command {
-        ssh_as("ada", self.port, &self.key, script)
+    /// `ssh` to `user`, `ada` or root, with `script` to run: its bytes in
+    /// and out are the caller's, unread as text.
+    fn ssh_as(&self, user: &str, script: &str) -> Command {
+        let key = if user == "root" {
+            &self.root
+        } else {
+            &self.key
+        };
+        ssh_as(user, self.port, key, script)
+    }
+
+    /// `script` started by `user` over a login of its own, its standard
+    /// input, output and error piped to the caller: a program the test
+    /// talks to and reads while it runs, which ends with its input or the
+    /// login.
+    pub(crate) fn started(&self, user: &str, script: &str) -> Child {
+        self.ssh_as(user, script)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("ssh runs")
     }
 
     /// The bytes of `ada`'s file at `path`, as they are.
     pub(crate) fn read_as_ada(&self, path: &str) -> Vec<u8> {
         let out = self
-            .ssh_as_ada(&format!("cat {path}"))
+            .ssh_as("ada", &format!("cat {path}"))
             .stdin(Stdio::null())
             .output()
             .expect("ssh runs");
