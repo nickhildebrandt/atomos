@@ -60,7 +60,7 @@ use syn::parse::Parser as _;
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_punct, is_rust, within_crate};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279).
 const ID: &str = "C-TESTCODE-6";
@@ -548,6 +548,10 @@ pub(crate) const RULE: Rule = Rule {
     // and no property test bypasses it.
     class: Class::Construction,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: PLACES,
     check,
     breakers: &[

@@ -485,7 +485,7 @@ mod tests {
             tree.insert("docs/README.md", "# atomos\n");
             tree.insert("manual/src/SUMMARY.md", "# Summary\n");
             let docs = of(Set::Docs);
-            for finding in check(&docs, &tree) {
+            for finding in check(&docs, &tree, crate::Scope::Whole) {
                 prop_assert!(
                     tree.file(&finding.path).is_some() || places(&docs).contains(&finding.path.as_str()),
                     "{finding}"

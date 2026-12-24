@@ -37,7 +37,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pulldown_cmark::{Event, Options, Parser, Tag};
 
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id.
 const ID: &str = "C-DOCS-1";
@@ -61,6 +61,7 @@ pub(crate) const RULE: Rule = Rule {
     // It states what the documentation is: one graph of pages, every
     // page reached from an entry, against the tree's links.
     class: Class::Positive,
+    reach: Reach::Tree,
     places: PLACES,
     set: Set::Docs,
     check,

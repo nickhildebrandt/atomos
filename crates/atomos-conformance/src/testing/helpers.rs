@@ -30,7 +30,7 @@ use crate::manifests::toml_of;
 use crate::syntax::{is_test_function_attribute, place, unraw, within_crate};
 use crate::test_code::CRATES;
 use crate::unsafety::attribute;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const ID: &str = "C-TESTCODE-3";
@@ -61,6 +61,7 @@ pub(crate) const RULE: Rule = Rule {
     // matched against the list of the exceptions both ways.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: &[CRATES, LIST],
     check,
     breakers: &[
@@ -339,7 +340,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             ),
         });
     }
-    findings.extend(listed.unused(&excepted, ID, |key| {
+    findings.extend(listed.unused(tree, &excepted, ID, |key| {
         let parts: Vec<&str> = key.iter().rev().map(String::as_str).collect();
         format!(
             "lists {}, which its tests no longer define twice",

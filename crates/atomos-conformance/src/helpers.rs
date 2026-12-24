@@ -53,7 +53,7 @@ use proc_macro2::{Delimiter, Group, Punct, Spacing, TokenStream, TokenTree};
 use syn::parse::Parser;
 
 use crate::syntax::{self, DEEPEST, LONGEST, is_rust, is_test, within_crate};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The id of [`BUILD_SCRIPTS`] (decision 0279).
 const BUILD_SCRIPTS_ID: &str = "C-HELPERS-1";
@@ -426,18 +426,14 @@ fn every_source(
     found: impl Fn(&str, &[Lexeme]) -> Vec<Finding>,
 ) -> Vec<Finding> {
     let mut findings = Vec::new();
-    let mut read = false;
-    for (path, bytes) in tree
-        .under(SOURCES)
-        .filter(|(path, _)| is_rust(path) && *path != OWN_SOURCE)
-    {
-        read = true;
+    let judged = |path: &str| is_rust(path) && path != OWN_SOURCE;
+    for (path, bytes) in tree.under(SOURCES).filter(|(path, _)| judged(path)) {
         match every_lexeme(path, bytes, rule) {
             Ok(lexemes) => findings.extend(found(path, &lexemes)),
             Err(unread) => findings.push(unread),
         }
     }
-    if !read {
+    if !tree.holds_any(SOURCES, judged) {
         findings.push(Finding {
             path: SOURCES[0].to_owned(),
             line: 0,
@@ -547,7 +543,7 @@ fn prints(lexemes: &[Lexeme], index: usize) -> Option<&str> {
 fn journal(tree: &Tree) -> Vec<Finding> {
     let mut findings: Vec<Finding> = JOURNALLING
         .iter()
-        .filter(|place| tree.under(&[**place]).next().is_none())
+        .filter(|place| !tree.holds_under(place))
         .map(|place| Finding {
             path: (*place).to_owned(),
             line: 0,
@@ -822,6 +818,7 @@ pub(crate) const BUILD_SCRIPTS: Rule = Rule {
     // crate each script's every helper comes from, is review's.
     class: Class::Construction,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: CRATES,
     check: build_scripts,
     breakers: &[
@@ -908,6 +905,10 @@ pub(crate) const JOURNAL: Rule = Rule {
     // digits written by hand have none.
     class: Class::Construction,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: CRATES,
     check: journal,
     breakers: &[
@@ -1028,6 +1029,10 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
     // form is review's.
     class: Class::Construction,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: SOURCES,
     check: written_once,
     breakers: &[
@@ -1110,6 +1115,10 @@ pub(crate) const RECORD: Rule = Rule {
     // refused by a lint, so a JSON key written by hand is found here.
     class: Class::Construction,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: SOURCES,
     check: record,
     breakers: &[
@@ -1173,6 +1182,10 @@ pub(crate) const VERIFIER: Rule = Rule {
     // which no lint refuses, so the name and its verb are found here.
     class: Class::Construction,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: SOURCES,
     check: verifier,
     breakers: &[
