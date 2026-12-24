@@ -51,3 +51,8 @@ postgresql-17
 # front end bound to atomos-wayland's input method and virtual keyboard,
 # and its keyboard engine composing dead keys and compose sequences there.
 fcitx5
+# The shells atomos-arguments' completion scripts are run in (decision
+# 0023's shells; bash is essential): zsh, and fish, the shell the atomos
+# Shell adopts.
+zsh
+fish
