@@ -1014,6 +1014,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/requirements.rs | major | Q-289; Q-343 | what an image needs at its minimum and recommended level |
 | crates/atomos-hardware/src/sysfs.rs | major | Q-318 | one reader for each kind of the kernel's sysfs files |
 | crates/atomos-hardware/src/transport.rs | critical | Q-370 | whether a disk is fixed or removable, which the pools' check of their members and the installer read; a stick taken for a fixed disk is made a pool member and its data lost |
+| crates/atomos-http/ | major | [0336](../decisions/0336-one-reader-of-http-heads.md) | the one reader and writer of HTTP/1.1's heads, which the HTTPS client's proxy, the test daemon and the harness read by; a misread head fails an exchange, visibly |
 | crates/atomos-https/ | major | Q-237; [0066](../decisions/0066-post-quantum-key-exchange.md) | the one HTTPS client every outbound request is made over |
 | crates/atomos-https/src/closure.rs | critical | [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md), amended 2026-12-23; Q-237 | whether a response over TLS came whole where its connection ended without the closure; a false whole takes a response an attacker cut short |
 | crates/atomos-https/src/failure.rs | critical | Q-237; CONTRIBUTING §6 | says a failure without the address, which may carry a key in its path or query; a fault writes the key to the journal |
@@ -1651,7 +1652,6 @@ at the rates that measurement assumes.
 | crates/atomos-testd/src/framed.rs | major | Q-144 | a DNS message on a stream |
 | crates/atomos-testd/src/full.rs | major | Q-265; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers whether a machine comes back from a full disk, so an error passes one that does not |
 | crates/atomos-testd/src/hardware.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers whether the hardware reader ends well and holds the machine to what the version needs, so an error passes a machine the version cannot run on |
-| crates/atomos-testd/src/head.rs | major | Q-249 | reads an HTTP answer's head from the server under test |
 | crates/atomos-testd/src/ingress/ | major | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md); REQ-FIREWALL-126; REQ-FIREWALL-130; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers the XDP ingress program's claims, so an error passes a firewall that does not drop what it must |
 | crates/atomos-testd/src/journal.rs | major | Q-230; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): reads the journal whole for the claims about it, so an error passes a machine whose journal holds what a claim forbids |
 | crates/atomos-testd/src/keyfile.rs | major | Q-230 | reads desktop entries and mimeapps lists as GLib does |
@@ -1684,6 +1684,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/heard.rs | minor | CONTRIBUTING §7 | the log a test listens to |
 | crates/atomos-testkit/src/hosted.rs | minor | CONTRIBUTING §7 | files hosted on the loopback as a mirror |
+| crates/atomos-testkit/src/http.rs | minor | [0336](../decisions/0336-one-reader-of-http-heads.md); CONTRIBUTING §7 | the harness's one HTTP/1.1 server on the loopback, of which every server of a test's is a configuration |
 | crates/atomos-testkit/src/ippusb.rs | minor | CONTRIBUTING §7 | an eSCL scanner on IPP over USB in a test's process |
 | crates/atomos-testkit/src/journal_files.rs | minor | CONTRIBUTING §7 | journald's own files for the tests |
 | crates/atomos-testkit/src/kernel_module.rs | minor | CONTRIBUTING §7 | a kernel module's ELF object for a reader's tests |

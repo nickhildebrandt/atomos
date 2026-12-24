@@ -1,0 +1,4 @@
+GET /pool/a.deb?x=1 HTTP/1.1
+Host: archive.test
+Content-Length: 0
+
