@@ -389,7 +389,10 @@ fn said(index: u32, run: &Run) -> String {
             animation.blanks,
             animation.dropped,
             animation.first_frame_ns / 1_000,
-            animation.slack(500).unwrap_or(0) / 1_000
+            animation
+                .slack(atomos_statistics::Level::MEDIAN)
+                .unwrap_or(0)
+                / 1_000
         ),
         run::Verdict::Invalid(invalidities) => format!(
             "run {index} does not count: {}",

@@ -34,9 +34,11 @@
 //! before its vblank each frame was submitted (slack), the time from the
 //! trigger to the first frame -- and whether the run is valid at all.
 //! [`latency`] measures input to latch. [`batch`] judges the runs of an
-//! animation together, twenty in the desktop's suites. [`statistics`] holds
-//! the order statistics they are said in, with a distribution-free confidence interval for each
-//! percentile a gate reads. [`compositor`] reads the compositor's own frame
+//! animation together, twenty in the desktop's suites. Every measure is
+//! said in the statistics of `atomos_statistics` (decision 0343): its
+//! percentiles by one definition, and the latency a gate holds to a budget
+//! with the confidence sequence that says whether it decides it.
+//! [`compositor`] reads the compositor's own frame
 //! records and holds them to the kernel's trace.
 //!
 //! ## The noise model
@@ -62,8 +64,9 @@
 //!   against two refreshes, slack's median of the runs' medians against
 //!   the last release's (a trend).
 //! - Input to latch is a sample of random phases against the refresh: its
-//!   percentiles carry the binomial confidence interval of [`statistics`],
-//!   and a gate says whether its verdict is decisive at that confidence.
+//!   95th percentile carries its confidence sequence ([`latency::Pooled`]),
+//!   and a gate says whether its verdict is decisive at that confidence,
+//!   which holds at whatever count of samples a run stops.
 //!   Its answer is found by its time, not by what it carries, so a motion
 //!   is measured in an idle scene alone and a key scene keeps the caret
 //!   still, until the recorder probes the cursor's position (roadmap
@@ -80,6 +83,5 @@ pub mod line;
 pub mod marker;
 pub mod run;
 pub mod scene;
-pub mod statistics;
 pub mod trace;
 pub mod tracefs;
