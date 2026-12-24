@@ -97,7 +97,7 @@ pub const POLL: Duration = Duration::from_secs(10);
 
 /// The longest the program waits without telling systemd it is alive,
 /// where systemd does not watch.
-const BEAT: Duration = Duration::from_secs(60);
+pub(crate) const BEAT: Duration = Duration::from_secs(60);
 
 /// The cursor's file in the state directory.
 pub const CURSOR: &str = "cursor";
@@ -751,13 +751,15 @@ pub struct Started {
     pub root: Vec<u8>,
     /// The machine.
     pub machine: Machine,
-    /// Where its cursor is kept.
-    pub kept: PathBuf,
+    /// Its state directory, which systemd made: where `ship-journal` keeps
+    /// its cursor ([`CURSOR`]) and `ship-metrics` its buffer.
+    pub state: PathBuf,
 }
 
 /// What the program starts from, as `context` names it: its settings, the
 /// certificate it shows, the project's root its settings name, the machine,
-/// and where its cursor is kept.
+/// and its state directory -- where `ship-journal` keeps its cursor
+/// ([`CURSOR`]) and `ship-metrics` its buffer ([`crate::buffer`]).
 ///
 /// # Errors
 ///
@@ -804,7 +806,7 @@ pub fn started(context: &Context) -> Result<Started, Error> {
         certified,
         root,
         machine: Machine { name, id },
-        kept: state.join(CURSOR),
+        state: state.clone(),
     })
 }
 
@@ -826,6 +828,22 @@ pub fn watched(directory: &Path, out: &mut dyn atomos_journal::Journal) -> Optio
             );
         })
         .ok()
+}
+
+/// The agent both of `atomos-node`'s shippers send with: it shows the
+/// receiver `certified` and takes the receiver by the one authority `root`
+/// holds, in PEM, and by none the machine's store holds besides (decision
+/// 0122, item 7).
+///
+/// # Errors
+///
+/// [`tls::Error`] where `root` holds no certificate OpenSSL reads.
+pub(crate) fn agent(root: &[u8], certified: &tls::Certified) -> Result<ureq::Agent, tls::Error> {
+    atomos_https::agent_trusting_only_presenting(
+        shipping::configuration(),
+        &String::from_utf8_lossy(root),
+        certified,
+    )
 }
 
 /// The shipper `context` names, sending with an agent that shows the
@@ -855,14 +873,10 @@ pub fn shipper(
         certified,
         root,
         machine,
-        kept,
+        state,
     } = started(context).map_err(|error| refused(out, error))?;
-    let agent = atomos_https::agent_trusting_only_presenting(
-        shipping::configuration(),
-        &String::from_utf8_lossy(&root),
-        &certified,
-    )
-    .map_err(|error| refused(out, Error::Unagented(error)))?;
+    let kept = state.join(CURSOR);
+    let agent = agent(&root, &certified).map_err(|error| refused(out, Error::Unagented(error)))?;
     let directory = Path::new(&settings.journal).join(&machine.id);
     say(
         out,
@@ -1737,7 +1751,7 @@ mod tests {
             settings,
             root,
             machine,
-            kept,
+            state,
             ..
         } = started(&context).expect("started");
         assert_eq!(settings.to, "https://localhost:1");
@@ -1747,7 +1761,7 @@ mod tests {
         );
         assert_eq!(machine.id, "0123456789abcdef0123456789abcdef");
         assert_ne!(machine.name, "");
-        assert_eq!(kept, temporary.path().join("state/cursor"));
+        assert_eq!(state, temporary.path().join("state"));
         let mut out = Vec::new();
         let (shipper, directory) = shipper(&context, &mut out).expect("a shipper");
         assert_eq!(shipper.receiver.url, "https://localhost:1/v1/logs");
@@ -1865,6 +1879,90 @@ mod tests {
         assert!(String::from_utf8_lossy(&out).starts_with("<3>atomos-node: "));
     }
 
+    /// Partition of what the metrics shipper's unit gives it, as it is
+    /// started (`ship-metrics`): no provider named, no buffer, no state
+    /// directory, no client -- each said, and none; all given, its
+    /// providers and its receiver said, and one reading taken as the unit
+    /// runs it.
+    #[test]
+    fn a_metrics_shipper_starts_from_what_its_unit_gives_it_or_says_why_not() {
+        let temporary = tempfile::tempdir().expect("a directory");
+        let at = temporary.path();
+        let whole = context(at);
+        let sampled = |context: &Context| {
+            let mut out = Vec::new();
+            let sampler = crate::sampling::sampler(context, at, &mut out, super::agent);
+            (
+                sampler.map(|sampler| sampler.sources),
+                String::from_utf8(out).expect("text"),
+            )
+        };
+        assert_eq!(
+            sampled(&whole),
+            (
+                None,
+                "<3>atomos-node: the settings name no provider of metrics, whose unit the build \
+                 writes only where one is\n"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            crate::sampling::ship_metrics(&whole, &mut Vec::new(), Some(1)),
+            std::process::ExitCode::FAILURE
+        );
+        std::fs::write(
+            at.join("telemetry"),
+            format!(
+                "to https://localhost:1\nroot {}\njournal /var/log/journal\nsources \
+                 de.ts13.atomos.Brake\n",
+                at.join("root.pem").display()
+            ),
+        )
+        .expect("written");
+        let (none, said) = sampled(&whole);
+        assert_eq!(none, None);
+        assert!(
+            said.starts_with(&format!(
+                "<3>atomos-node: the readings kept in {} cannot be opened: ",
+                at.join("state").display()
+            )),
+            "{said}"
+        );
+        std::fs::create_dir(at.join("state")).expect("made");
+        assert_eq!(
+            sampled(&whole),
+            (
+                Some(vec!["de.ts13.atomos.Brake".to_owned()]),
+                "<6>atomos-node: shipping the metrics of de.ts13.atomos.Brake to https://localhost:1, \
+                 0 readings kept\n"
+                    .to_owned()
+            )
+        );
+        // One reading, as the unit runs it: the machine's providers are no
+        // test's, and its receiver is not there, so it is kept.
+        assert_eq!(
+            crate::sampling::ship_metrics(&whole, &mut Vec::new(), Some(1)),
+            std::process::ExitCode::SUCCESS
+        );
+        assert_eq!(
+            std::fs::read_dir(at.join("state")).expect("read").count(),
+            1
+        );
+        let (none, said) = sampled(&Context {
+            state: None,
+            ..whole.clone()
+        });
+        assert_eq!(none, None);
+        assert!(said.contains("no state directory"), "{said}");
+        std::fs::write(at.join("root.pem"), "no certificate").expect("written");
+        let (none, said) = sampled(&whole);
+        assert_eq!(none, None);
+        assert!(
+            said.starts_with("<3>atomos-node: no client to ship with: "),
+            "{said}"
+        );
+    }
+
     #[test]
     fn a_shipper_takes_its_receiver_by_the_project_s_root_alone() {
         // Decision 0122, item 7, as amended on 2026-12-23: partition by the
@@ -1897,13 +1995,19 @@ mod tests {
             let outcome = shipper.receiver.sent(&body, 0);
             if taken {
                 assert_eq!(outcome, Outcome::Taken { refused: None });
-                assert_eq!(received.bodies(), [(200, body.clone())]);
+                assert_eq!(
+                    received.bodies(crate::settings::LOGS),
+                    [(200, body.clone())]
+                );
             } else {
                 let Outcome::Later { after: None, why } = outcome else {
                     panic!("taken by a receiver another authority certified: {outcome:?}");
                 };
                 assert!(why.contains("certificate verify failed"), "{why}");
-                assert_eq!(received.bodies(), Vec::<(u16, Vec<u8>)>::new());
+                assert_eq!(
+                    received.bodies(crate::settings::LOGS),
+                    Vec::<(u16, Vec<u8>)>::new()
+                );
             }
         }
     }
