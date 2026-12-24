@@ -15,10 +15,13 @@
 //! What the build writes for it:
 //!
 //! - **The object**, `/usr/lib/atomos/xdp/ingress.o`: the program's C
-//!   sources, which `atomos-ingress` carries, compiled by Debian's `clang-19`
-//!   in the build facility ([decision 0056]) -- an environment of its own
-//!   that never becomes the image, every package of it named by version and
-//!   checksum in the result's key. One command, no shell, no header of the
+//!   sources, which `atomos-ingress` carries, compiled in the build facility
+//!   ([decision 0056]) by the compiler `atomos-ingress`'s record names
+//!   ([`COMPILER`]) -- an environment of its own that never becomes the
+//!   image, every package of it named by version and checksum in the
+//!   result's key. The environment's compiler is held to the record's
+//!   release before it compiles, and the object to the record's digest
+//!   before it is kept. One command, no shell, no header of the
 //!   environment's (`-nostdinc`): the same sources and the same compiler
 //!   give the same bytes, kept under that key for the next build.
 //! - **The account** `atomos-ingress`, which owns what is pinned, and **its
@@ -89,7 +92,7 @@ use atomos_config::schema::Config;
 use atomos_ingress::assessment::UNIT as ASSESSMENT;
 use atomos_ingress::program::{ACCOUNT, CLIENTS, PROGRAM, UNIT, device, instance};
 use atomos_ingress::xdp::layout::{
-    COMPILER_ARGUMENTS, OBJECT, OBJECT_SHA256, PINS, SOURCE, SOURCES,
+    COMPILER, COMPILER_ARGUMENTS, Compiler, OBJECT, PINS, SOURCE, SOURCES,
 };
 use atomos_ingress::xdp::{Attachment, Protection};
 use atomos_modulekit::build::Build;
@@ -146,13 +149,6 @@ const RECOVERY: systemd::Recovery = systemd::Recovery {
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("ingress");
-
-/// What the environment is given: Debian's clang, which has BPF's target
-/// built in, and nothing else -- the program includes no header but its own.
-pub const ENVIRONMENT: &[&str] = &["clang-19"];
-
-/// The compiler, by the name Debian installs it under.
-const COMPILER: &str = "clang-19";
 
 /// Where the sources are laid and compiled in the environment.
 const WORK: &str = "/usr/src/atomos-xdp";
@@ -248,19 +244,21 @@ impl Module for Ingress {
         Ok(vec![step])
     }
 
-    /// The step, its object held to the digest `atomos-ingress` pins.
+    /// The step, by the compiler `atomos-ingress`'s record names.
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        Self::laid(step, build, OBJECT_SHA256)
+        Self::laid(step, build, &COMPILER)
     }
 }
 
 impl Ingress {
-    /// The step run, the object laid only where its SHA-256 is `pinned`:
+    /// The step run by `compiler`: the environment given its package alone
+    /// -- the program includes no header but its own -- and held to its
+    /// release, and the object laid only where its SHA-256 is the record's,
     /// what the sources were reviewed as, whatever the compiler made of
     /// them. A compile of any other is refused before it is kept, naming
-    /// both digests; and the pin is in the key a result is kept under, so
-    /// that a kept result is one this pin admitted.
-    fn laid(step: &Step, build: &mut Build<'_>, pinned: &str) -> Result<(), Error> {
+    /// both digests; and the digest is in the key a result is kept under,
+    /// so that a kept result is one this record admitted.
+    fn laid(step: &Step, build: &mut Build<'_>, compiler: &Compiler<'_>) -> Result<(), Error> {
         let attachments = attachments_of(step)?;
         let Some(facility) = build.sandbox.facility() else {
             return Err(unsupported(
@@ -269,10 +267,12 @@ impl Ingress {
                     .to_owned(),
             ));
         };
-        let named: Vec<String> = ENVIRONMENT.iter().map(|name| (*name).to_owned()).collect();
+        let named = vec![compiler.package.to_owned()];
         let packages = facility.packages(&named).map_err(|refusal| {
             Error::sandboxed(ID, "naming the environment's packages", refusal)
         })?;
+        released(&packages, compiler)?;
+        let pinned = compiler.object_sha256;
         let key = key(crate::epochs::of(ID), &packages, pinned);
         let (results, made) = facility.recipe(("the XDP ingress program", &key), &mut || {
             compiled(facility, (&named, &packages), build, pinned)
@@ -336,6 +336,43 @@ impl Ingress {
     }
 }
 
+/// That the environment's package of `compiler` is the release the record
+/// names: the object's digest is of what that release makes.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`], where `packages` hold none of it, or one of
+/// another release, naming both.
+fn released(packages: &[Package], compiler: &Compiler<'_>) -> Result<(), Error> {
+    let Some(package) = packages
+        .iter()
+        .find(|package| package.name == compiler.package)
+    else {
+        return Err(unsupported(format!(
+            "the build environment's packages hold no {}, the compiler atomos-ingress's \
+             record names",
+            compiler.package
+        )));
+    };
+    let version = atomos_debian::version::read(&package.version).map_err(|error| {
+        unsupported(format!(
+            "the version of the build environment's {}: {}",
+            compiler.package,
+            atomos_error::said(&error)
+        ))
+    })?;
+    if version.upstream == compiler.release {
+        return Ok(());
+    }
+    Err(unsupported(format!(
+        "the build environment's {} is release {} ({}), where atomos-ingress's compiler \
+         record names {}: its digest is of the object that release makes, and a compiler \
+         of another is recorded only with the digest of its object, reviewed, in \
+         atomos-ingress's xdp/layout.rs (decision 0086)",
+        compiler.package, version.upstream, package.version, compiler.release
+    )))
+}
+
 /// That `object` has the SHA-256 `pinned`.
 ///
 /// # Errors
@@ -349,9 +386,10 @@ fn held_to(object: &[u8], pinned: &str) -> Result<(), Error> {
         return Ok(());
     }
     Err(unsupported(format!(
-        "the compiled XDP object has the SHA-256 {digest}, where atomos-ingress pins {pinned}: \
-         the sources or the compiler changed, and the object is laid only once its digest is \
-         reviewed and pinned anew in atomos-ingress's xdp/layout.rs (decision 0086)"
+        "the compiled XDP object has the SHA-256 {digest}, where atomos-ingress's compiler \
+         record holds {pinned}: the sources, the compiler's arguments or its package \
+         changed, and the object is laid only once its digest is reviewed and recorded anew \
+         in atomos-ingress's xdp/layout.rs (decision 0086)"
     )))
 }
 
@@ -668,7 +706,7 @@ fn compiled(
 #[must_use]
 pub fn commands() -> Vec<Vec<String>> {
     vec![
-        ["env", "-C", WORK, COMPILER]
+        ["env", "-C", WORK, COMPILER.path]
             .iter()
             .chain(COMPILER_ARGUMENTS)
             .chain(&[SOURCE, "-o", COMPILED])
@@ -702,7 +740,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::{Mutex, PoisonError};
 
-    use atomos_ingress::xdp::layout::{OBJECT, OBJECT_SHA256};
+    use atomos_ingress::xdp::layout::{COMPILER, OBJECT};
     use atomos_modulekit::build::Build;
     use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
     use atomos_modulekit::module::{Error, Module};
@@ -797,10 +835,13 @@ mod tests {
     }
 
     /// The build facility, standing in: it refuses where the case says,
-    /// has a result kept where it says, and keeps the keys it is given.
+    /// names the compiler's package at the record's release or at the
+    /// version the case says, has a result kept where it says, and keeps the
+    /// keys it is given.
     #[derive(Default)]
     struct Workshop {
         refusing: Option<&'static str>,
+        version: Option<String>,
         kept: Option<&'static [u8]>,
         compiler: Compiler,
         keys: Mutex<Vec<[u8; 32]>>,
@@ -811,11 +852,18 @@ mod tests {
             if self.refusing == Some("packages") {
                 return Err(Refusal("refused at packages".to_owned()));
             }
+            if self.refusing == Some("naming") {
+                return Ok(Vec::new());
+            }
+            let version = self
+                .version
+                .clone()
+                .unwrap_or_else(|| format!("1:{}-3", COMPILER.release));
             Ok(names
                 .iter()
                 .map(|name| Package {
                     name: name.clone(),
-                    version: "1:19.1.7-3".to_owned(),
+                    version: version.clone(),
                     architecture: "amd64".to_owned(),
                     sha256: "ab".repeat(32),
                 })
@@ -908,8 +956,8 @@ mod tests {
     }
 
     /// `step` run with `facility`, a compile held to `pinned`, or to the
-    /// digest `atomos-ingress` pins where that is none: what it came to, and
-    /// the image.
+    /// digest of `atomos-ingress`'s compiler record where that is none:
+    /// what it came to, and the image.
     fn ran_pinned(
         facility: Option<&Workshop>,
         step: &Step,
@@ -924,7 +972,14 @@ mod tests {
             written: &written,
         };
         let done = match pinned {
-            Some(pinned) => Ingress::laid(step, &mut build, pinned),
+            Some(pinned) => Ingress::laid(
+                step,
+                &mut build,
+                &atomos_ingress::xdp::layout::Compiler {
+                    object_sha256: pinned,
+                    ..COMPILER
+                },
+            ),
             None => Ingress.run(step, &mut build),
         };
         (done, image)
@@ -1182,19 +1237,22 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SEC-23. Technique: partition. Oracle: specification
+    /// (the digest the compiler record holds).
     #[test]
     fn a_compile_of_another_digest_than_the_pinned_one_is_refused_and_never_kept() {
         // The stand-in compiler's object is no compile of the sources: held
-        // to the digest atomos-ingress pins, it is refused, naming both
-        // digests, and neither laid nor kept.
+        // to the digest of atomos-ingress's compiler record, it is refused,
+        // naming both digests, and neither laid nor kept.
         let workshop = Workshop::default();
         let (done, image) = ran_pinned(Some(&workshop), &step(Some("1:lan=early")), None);
         let said = said(done);
         assert!(
             said.contains(&format!(
-                "the compiled XDP object has the SHA-256 {}, where atomos-ingress pins \
-                 {OBJECT_SHA256}",
-                digest(COMPILED_BYTES)
+                "the compiled XDP object has the SHA-256 {}, where atomos-ingress's compiler \
+                 record holds {}",
+                digest(COMPILED_BYTES),
+                COMPILER.object_sha256
             )),
             "{said}"
         );
@@ -1218,6 +1276,89 @@ mod tests {
         let refused = atomos_error::said(&done.expect_err("refused"));
         assert!(refused.contains(&digest(COMPILED_BYTES)), "{refused}");
         assert!(refused.contains(&digest(&changed)), "{refused}");
+    }
+
+    /// Verifies: REQ-SEC-23. Technique: partition. Oracle: specification
+    /// (Debian Policy 5.6.12: the upstream version is a version's release,
+    /// whatever its epoch and revision).
+    #[test]
+    fn the_environment_s_compiler_is_held_to_the_record_s_release_before_it_compiles() {
+        // Another revision of the record's release, a rebuild among them,
+        // compiles.
+        for version in [
+            format!("1:{}-3+b1", COMPILER.release),
+            format!("{}-1", COMPILER.release),
+        ] {
+            let workshop = Workshop {
+                version: Some(version),
+                ..Workshop::default()
+            };
+            let (done, image) = ran(Some(&workshop), &step(Some("1:lan=early")));
+            done.expect("the record's release compiles");
+            assert_eq!(image.read(OBJECT), Some(COMPILED_BYTES));
+        }
+        // Another release, a package the environment does not hold, and a
+        // version Debian's rule does not read are refused before anything
+        // is compiled, laid or kept, each naming what it found.
+        for (workshop, expected) in [
+            (
+                Workshop {
+                    version: Some(format!("1:{}.1-1", COMPILER.release)),
+                    ..Workshop::default()
+                },
+                format!(
+                    "the build environment's {package} is release {release}.1 \
+                     (1:{release}.1-1), where atomos-ingress's compiler record names \
+                     {release}: its digest is of the object that release makes",
+                    package = COMPILER.package,
+                    release = COMPILER.release
+                ),
+            ),
+            (
+                Workshop {
+                    refusing: Some("naming"),
+                    ..Workshop::default()
+                },
+                format!(
+                    "the build environment's packages hold no {}, the compiler \
+                     atomos-ingress's record names",
+                    COMPILER.package
+                ),
+            ),
+            (
+                Workshop {
+                    version: Some("1:".to_owned()),
+                    ..Workshop::default()
+                },
+                format!(
+                    "the version of the build environment's {}: \"1:\": its upstream \
+                     version is empty",
+                    COMPILER.package
+                ),
+            ),
+        ] {
+            let (done, image) = ran(Some(&workshop), &step(Some("1:lan=early")));
+            let said = said(done);
+            assert!(said.contains(&expected), "{said}");
+            assert!(image.read(OBJECT).is_none(), "{said}");
+            assert!(
+                workshop
+                    .compiler
+                    .asked
+                    .into_inner()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .is_empty(),
+                "{said}"
+            );
+            assert!(
+                workshop
+                    .keys
+                    .into_inner()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .is_empty(),
+                "{said}"
+            );
+        }
     }
 
     #[test]
@@ -1300,18 +1441,22 @@ mod tests {
         assert!(said(ran(Some(&workshop), &step(Some("1:lan=boot"))).0).contains("boot"));
     }
 
+    /// Verifies: REQ-SEC-23. Technique: partition. Oracle: specification
+    /// (a kept result is one the record's digest admitted, CONTRIBUTING
+    /// §13's key).
     #[test]
     fn the_key_moves_with_every_package_the_module_s_code_and_the_pin() {
         let package = |version: &str| Package {
-            name: "clang-19".to_owned(),
+            name: COMPILER.package.to_owned(),
             version: version.to_owned(),
             architecture: "amd64".to_owned(),
             sha256: "cd".repeat(32),
         };
-        let once = key(1, &[package("1")], OBJECT_SHA256);
-        assert_eq!(once, key(1, &[package("1")], OBJECT_SHA256));
-        assert_ne!(once, key(2, &[package("1")], OBJECT_SHA256));
-        assert_ne!(once, key(1, &[package("2")], OBJECT_SHA256));
+        let pinned = COMPILER.object_sha256;
+        let once = key(1, &[package("1")], pinned);
+        assert_eq!(once, key(1, &[package("1")], pinned));
+        assert_ne!(once, key(2, &[package("1")], pinned));
+        assert_ne!(once, key(1, &[package("2")], pinned));
         // A kept result is one the pin it was kept under admitted.
         assert_ne!(once, key(1, &[package("1")], &"00".repeat(32)));
     }
@@ -1322,13 +1467,18 @@ mod tests {
         assert!(!Ingress.signs_kernel_modules());
     }
 
+    /// Verifies: REQ-SEC-23. Technique: partition. Oracle: specification
+    /// (the record's compiler by its path, the arguments layout.rs names).
     #[test]
     fn the_compile_is_one_command_in_the_sources_directory() {
         let words = commands().concat().join(" ");
         assert_eq!(
             words,
-            "env -C /usr/src/atomos-xdp clang-19 -target bpf -mcpu=v3 -O2 -nostdinc -Wall \
-             -Wextra -Werror -mllvm -no-stack-slot-sharing -c ingress.c -o ingress.o"
+            format!(
+                "env -C /usr/src/atomos-xdp {} -target bpf -mcpu=v3 -O2 -nostdinc -Wall \
+                 -Wextra -Werror -mllvm -no-stack-slot-sharing -c ingress.c -o ingress.o",
+                COMPILER.path
+            )
         );
     }
 }
