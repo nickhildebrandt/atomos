@@ -45,7 +45,6 @@ use atomos_search_feed_interface::{
 };
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::fanotify::{self, InitFlags, MarkFlags};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::thread::{CapabilitySet, CapabilitySets};
 use atomos_syscall_process::Errno;
 use atomos_varlink::connection::{self, Connection, Descriptors, Filled, Received};
@@ -305,7 +304,7 @@ pub fn relay(group: &impl AsFd, connection: &UnixStream, read: &[u8]) -> Result<
             PollFd::new(&connection, PollFlags::IN),
             PollFd::new(group, group_events),
         ];
-        retry_on_intr(|| atomos_syscall::event::poll(&mut ready, None)).map_err(Error::Exchange)?;
+        atomos_syscall::event::poll(&mut ready, None).map_err(Error::Exchange)?;
         if !ready[0].revents().is_empty() {
             let mut byte = [0_u8; 1];
             if !matches!((&*connection).read(&mut byte), Ok(1)) || byte[0] != ASK {

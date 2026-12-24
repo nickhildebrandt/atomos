@@ -21,7 +21,6 @@ use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_varlink::connection::{self, Connection, Descriptors, Filled, Received};
@@ -166,17 +165,11 @@ fn waited<T>(
         if let Some(done) = step(connection)? {
             return Ok(done);
         }
-        let polled = retry_on_intr(|| {
-            let left = deadline.saturating_duration_since(Instant::now());
-            let left = Timespec {
-                tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-                tv_nsec: i64::from(left.subsec_nanos()),
-            };
-            atomos_syscall::event::poll(
-                &mut [PollFd::new(&connection.as_fd(), events)],
-                Some(&left),
-            )
-        });
+        let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
+        let polled = atomos_syscall::event::poll(
+            &mut [PollFd::new(&connection.as_fd(), events)],
+            Some(&left),
+        );
         ready(polled, patience)?;
     }
 }

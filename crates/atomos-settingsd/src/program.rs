@@ -665,10 +665,7 @@ impl Daemon {
             .into_iter()
             .flatten()
             .min()
-            .map(|wait| Timespec {
-                tv_sec: i64::try_from(wait.as_secs()).unwrap_or(i64::MAX),
-                tv_nsec: i64::from(wait.subsec_nanos()),
-            });
+            .map(Timespec::from);
         let served = self
             .bluetooth
             .as_ref()
@@ -695,9 +692,7 @@ impl Daemon {
         if let Some((descriptor, flags)) = &sound {
             watched.push(PollFd::new(descriptor, *flags));
         }
-        atomos_syscall::io::retry_on_intr(|| {
-            atomos_syscall::event::poll(&mut watched, longest.as_ref())
-        })?;
+        atomos_syscall::event::poll(&mut watched, longest.as_ref())?;
         let ready: Vec<bool> = watched
             .iter()
             .map(|watched| !watched.revents().is_empty())
@@ -1131,10 +1126,7 @@ fn arm(timer: &OwnedFd, after: Duration) -> Result<(), Error> {
             tv_sec: 0,
             tv_nsec: 0,
         },
-        it_value: Timespec {
-            tv_sec: i64::try_from(after.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(after.subsec_nanos()),
-        },
+        it_value: Timespec::from(after),
     };
     atomos_syscall::time::timerfd_settime(timer, TimerfdTimerFlags::empty(), &setting)?;
     Ok(())

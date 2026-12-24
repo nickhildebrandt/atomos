@@ -123,9 +123,8 @@ pub(super) fn room(display: &DisplayHandle, id: &ClientId, socket: &UnixStream) 
         tv_sec: 0,
         tv_nsec: 0,
     };
-    let writable =
-        atomos_syscall::io::retry_on_intr(|| atomos_syscall::event::poll(&mut asked, Some(&now)))
-            .is_ok_and(|_| asked[0].revents().contains(PollFlags::OUT));
+    let writable = atomos_syscall::event::poll(&mut asked, Some(&now))
+        .is_ok_and(|_| asked[0].revents().contains(PollFlags::OUT));
     if writable {
         socket_send_buffer_size(socket).map_or(0, |size| size / 4)
     } else {
