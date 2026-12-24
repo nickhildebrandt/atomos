@@ -78,7 +78,7 @@ type Resolver = fn(SocketAddrV4, &Name, Kind) -> Result<Answer, asked::Error>;
 /// fetcher's own client of HTTPS.
 pub(crate) struct Asking {
     /// What Feodo Tracker is fetched with.
-    agent: ureq::Agent,
+    client: atomos_https::Client,
     /// A feed's address, as the machine's fetcher locates it.
     url: Locating,
     /// What a resolver answers.
@@ -90,7 +90,7 @@ impl Asking {
     /// each resolver asked over UDP within [`asked::PATIENCE`].
     fn of_the_workstation() -> Self {
         Self {
-            agent: fetch::agent(),
+            client: fetch::client(),
             url: Box::new(Feed::urls),
             resolver: |server, name, kind| asked::asked(server, name, kind, asked::PATIENCE),
         }
@@ -103,7 +103,7 @@ impl Asking {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
         fetch::fetched(
-            &self.agent,
+            &self.client,
             Feed::Feodo,
             // Feodo Tracker has one address, and no month in it.
             &(self.url)(Feed::Feodo, "", now).concat(),
@@ -851,8 +851,8 @@ mod tests {
     fn asking(published: &Published, url: &str, resolver: super::Resolver) -> Asking {
         let url = published.url(url);
         Asking {
-            agent: atomos_https::agent_trusting_only(fetch::configuration(), published.pem())
-                .expect("an agent"),
+            client: atomos_https::Client::trusting_only(fetch::configuration(), published.pem())
+                .expect("a client"),
             url: Box::new(move |_, _, _| vec![url.clone()]),
             resolver,
         }

@@ -294,7 +294,7 @@ pub(crate) fn kept(
     digest: &Digest,
     bytes: Vec<u8>,
 ) -> Result<Vec<u8>, Refusal> {
-    let found = hex::encode(atomos_cryptography::digest::sha256(&bytes));
+    let found = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(&bytes));
     if u64::try_from(bytes.len()).ok() != Some(size) || found != sha256 {
         return Err(Refusal(format!(
             "{url} is {} bytes with the SHA-256 {found}, and atomos pins {size} bytes with \
@@ -371,7 +371,7 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
             Some(result)
         }
         Err(error) => {
-            let key = hex::encode(key);
+            let key = atomos_hexadecimal::encode(key);
             tracing::info!(
                 "a result kept under {key}: unread, built again: {}",
                 atomos_error::said(&error)
@@ -386,7 +386,7 @@ pub fn keep(cache: &Cache, key: &[u8; 32], result: &Rootfs) {
     let every: BTreeSet<String> = result.entries().keys().cloned().collect();
     let bytes = crate::layer::encode(result, &every, &BTreeSet::new());
     if let Err(error) = cache.keep_recipe_result(key, &bytes) {
-        let key = hex::encode(key);
+        let key = atomos_hexadecimal::encode(key);
         tracing::info!(
             "a result built under {key}: not kept, built again next time: {}",
             atomos_error::said(&error)
@@ -442,7 +442,7 @@ mod tests {
     fn a_fetched_file_is_kept_only_when_it_is_the_one_pinned() {
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
+        let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(b"release"));
         let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
         let pinned = Pinned {
             url: "https://example.org/release.tar.gz",
@@ -494,7 +494,7 @@ mod tests {
     #[test]
     fn a_file_fetched_for_a_pin_needs_a_cache_to_arrive_in_and_bytes_that_read() {
         let directory = tempfile::TempDir::new().expect("a directory");
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
+        let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(b"release"));
         let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
         let url = "https://example.org/release.tar.gz";
         let unreadable = Unreadable(directory.path().to_owned());
@@ -533,7 +533,7 @@ mod tests {
             std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o500))
                 .expect("read-only");
         }
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
+        let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(b"release"));
         let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
         let pinned = Pinned {
             url: "https://example.org/release.tar.gz",
@@ -577,7 +577,7 @@ mod tests {
         assert!(
             said(&format!(
                 "a result built under {}: not kept",
-                hex::encode([3; 32])
+                atomos_hexadecimal::encode([3; 32])
             ))
             .contains("Permission denied"),
             "{heard:?}"
@@ -587,11 +587,11 @@ mod tests {
         assert_eq!(
             said(&format!(
                 "a result kept under {}: unread",
-                hex::encode([4; 32])
+                atomos_hexadecimal::encode([4; 32])
             )),
             &format!(
                 "a result kept under {}: unread, built again: {}",
-                hex::encode([4; 32]),
+                atomos_hexadecimal::encode([4; 32]),
                 atomos_error::said(&unread)
             )
         );

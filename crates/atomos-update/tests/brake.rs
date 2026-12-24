@@ -188,7 +188,7 @@ fn approval(
         signed.cosign(signer).expect("signed");
     }
     (
-        format!("approval.{}", hex::encode(statement)),
+        format!("approval.{}", atomos_hexadecimal::encode(statement)),
         signed.text().into_bytes(),
     )
 }
@@ -716,13 +716,16 @@ fn an_approval_that_names_fewer_acts_than_the_machine_finds_releases_nothing() {
             {
                 let (_, bytes) =
                     approval(([0x42; 32], "nick", acts.clone()), &[&machine.key, &anna]);
-                (format!("approval.{}", hex::encode(statement)), bytes)
+                (
+                    format!("approval.{}", atomos_hexadecimal::encode(statement)),
+                    bytes,
+                )
             },
             "names other statements",
         ),
         (
             (
-                format!("approval.{}", hex::encode(statement)),
+                format!("approval.{}", atomos_hexadecimal::encode(statement)),
                 b"no approval".to_vec(),
             ),
             "approval",
@@ -748,7 +751,7 @@ fn an_approval_that_names_fewer_acts_than_the_machine_finds_releases_nothing() {
                 .expect("signed");
                 signed.cosign(&anna).expect("signed");
                 (
-                    format!("approval.{}", hex::encode(statement)),
+                    format!("approval.{}", atomos_hexadecimal::encode(statement)),
                     signed.text().into_bytes(),
                 )
             },
@@ -1325,7 +1328,7 @@ fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
     let shown = braked::overview(&ledger(&machine), &Limits::default(), &now);
     let alert = format!(
         "ALERT: 1 publications by nick blocked until approved -- `atomos approve {}`",
-        hex::encode(statement)
+        atomos_hexadecimal::encode(statement)
     );
     let counts = "publications: at most 5 an hour and 20 a day by one administrator, 10 and 40 \
                   by all\n  all: 5 in the last hour, 5 in the last day\n  nick: 5 in the last \

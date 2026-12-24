@@ -73,7 +73,7 @@
 //!   attempts may take ([`Error::Held`]).
 //!
 //! Synchronous, with threads (§14): a worker thread per connection, each a
-//! blocking `ureq` request over the one HTTPS client.
+//! blocking request over the one HTTPS client.
 
 pub mod controller;
 mod files;
@@ -527,10 +527,10 @@ impl Fetcher {
         let mut attempt = 0;
         loop {
             attempt += 1;
-            let agent = self.inner.slot(self.asker, &host, url, limit)?;
+            let client = self.inner.slot(self.asker, &host, url, limit)?;
             // Dated once it has its slot: asked at the number then.
             let started = Instant::now();
-            let answer = self.inner.answer(&agent, &host, url, limit);
+            let answer = self.inner.answer(&client, &host, url, limit);
             let ending = answer
                 .as_ref()
                 .map_or_else(transfer::Again::ending, |_| Some(Ending::Answered));
@@ -593,7 +593,7 @@ struct State {
 /// One host's queue, its connections and the search for their number.
 #[derive(Debug)]
 struct Lane {
-    agent: ureq::Agent,
+    client: atomos_https::Client,
     queue: Vec<Job>,
     workers: usize,
     active: usize,
@@ -801,7 +801,7 @@ impl Inner {
                 https: settings.https_proxy.clone(),
             };
             Lane {
-                agent: transfer::agent(controller::MOST.max(settings.most), proxies, https),
+                client: transfer::client(controller::MOST.max(settings.most), proxies, https),
                 queue: Vec::new(),
                 workers: 0,
                 active: 0,
@@ -951,7 +951,7 @@ impl Inner {
             };
             let job = lane.queue.swap_remove(index);
             lane.active += 1;
-            let agent = lane.agent.clone();
+            let client = lane.client.clone();
             state.in_flight += 1;
             state.totals.peak = state.totals.peak.max(state.in_flight);
             state.busy_since.get_or_insert(now);
@@ -961,7 +961,7 @@ impl Inner {
             };
             working.flying = Some(task.path.clone());
             drop(state);
-            let (outcome, lock) = self.transfer(&agent, host, &task);
+            let (outcome, lock) = self.transfer(&client, host, &task);
             state = self.lock();
             self.done_in_flight(&mut state, host);
             state.writing.remove(&task.path);
@@ -1482,7 +1482,13 @@ impl Inner {
     /// A connection of `host`'s for fetcher `asker` to ask `url` over, one
     /// of the number the host is given, counted in flight until
     /// [`Inner::unslot`]: waited for while the host's queue moves.
-    fn slot(&self, asker: u64, host: &str, url: &str, limit: u64) -> Result<ureq::Agent, Error> {
+    fn slot(
+        &self,
+        asker: u64,
+        host: &str,
+        url: &str,
+        limit: u64,
+    ) -> Result<atomos_https::Client, Error> {
         let budget = self.attempt_budget(limit);
         let mut state = self.lock();
         loop {
@@ -1493,11 +1499,11 @@ impl Inner {
             if lane.active < lane.controller.bound() {
                 lane.active += 1;
                 lane.longest = lane.longest.max(budget);
-                let agent = lane.agent.clone();
+                let client = lane.client.clone();
                 state.in_flight += 1;
                 state.totals.peak = state.totals.peak.max(state.in_flight);
                 state.busy_since.get_or_insert_with(Instant::now);
-                return Ok(agent);
+                return Ok(client);
             }
             let bound = lane.longest.max(budget) + self.longest_pause();
             let quiet = lane.moved.elapsed();
@@ -1681,7 +1687,7 @@ mod tests {
     }
 
     fn wanted_in(directory: &Path, content: &[u8]) -> Wanted {
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(content));
+        let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(content));
         Wanted {
             sources: vec![format!("{HOST}/a.deb")],
             into: directory.join(format!("{sha256}.deb")),

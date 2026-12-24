@@ -158,7 +158,11 @@ against it, and 64 of 205 network devices sane-airscan's users report
   (roadmap M22.95): it needs the usbfs calls in `atomos-syscall`, the
   device's interfaces claimed at their alternate setting 1, and HTTP over
   their bulk endpoints -- `atomos-escl` is written over any agent, so that
-  transport is one connector more.
+  transport is one connector more. *Amended 2026-12-24* (smallcrates,
+  dependency audit D9): `atomos-escl` is written over an
+  `atomos_https::Client`, which `atomos-https` alone makes, and depends on
+  `atomos-https` for it; the USB transport is one connector more of
+  `atomos-https`'s, as roadmap M22.95 plans it.
 - The service is not in an image yet: its units (a stream socket at
   `/run/atomos-scand/org.atomos.Scanner`, `StandardInput=socket`, its own
   user, no capabilities, `StandardOutput=journal` and

@@ -104,7 +104,7 @@ mod tests {
             let key = Key::new(&bytes(key)).expect("a key");
             let mac = key.sign(message).expect("signed");
             assert_eq!(mac.len(), LENGTH);
-            assert_eq!(hex::encode(&mac), expected);
+            assert_eq!(atomos_hexadecimal::encode(&mac), expected);
             assert_eq!(key.verify(message, &mac).ok(), Some(true));
             let mut forged = mac.clone();
             forged[LENGTH - 1] ^= 1;

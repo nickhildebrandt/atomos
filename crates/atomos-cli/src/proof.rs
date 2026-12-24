@@ -198,7 +198,7 @@ mod tests {
         // A UKI whose command line names the root hash the build does.
         let uki = crate::slot::tests::a_uki_of(
             atomos_image::uki::Section::Cmdline,
-            &format!("roothash={}", hex::encode([9; 32])),
+            &format!("roothash={}", atomos_hexadecimal::encode([9; 32])),
         );
         let built = Built {
             version: "20261214T0517Z",

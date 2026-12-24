@@ -48,6 +48,9 @@ atomos-error = { workspace = true }
 # What an image needs of a machine's hardware, which the record carries and
 # the proof signs (Q-318): a leaf.
 atomos-hardware = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 atomos-image = { workspace = true }
 # Where `atomos-ingress` is on the machine, which loads and attaches the
 # XDP program the ingress module compiles (decision 0086), and where that
@@ -74,9 +77,6 @@ atomos-yaml = { workspace = true }
 # A runtime's release, where it is a zip (Q-168): inflated by Debian's zlib,
 # linked dynamically (decision 0039); the zip around it is read here.
 flate2 = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
 # The archive's package index is xz-compressed, and the security suite
 # offers no other form (decision 0025): unpacked by Debian's liblzma, linked
 # dynamically (decision 0039).

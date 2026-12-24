@@ -94,7 +94,7 @@ impl Presented {
 fn colon_hex(bytes: &[u8]) -> String {
     let digits: Vec<String> = bytes
         .iter()
-        .map(|byte| hex::encode_upper([*byte]))
+        .map(|byte| atomos_hexadecimal::encode_upper([*byte]))
         .collect();
     digits.join(":")
 }
@@ -338,7 +338,7 @@ mod tests {
             .expect("its digest");
         let digits: Vec<String> = digest
             .iter()
-            .map(|byte| hex::encode_upper([*byte]))
+            .map(|byte| atomos_hexadecimal::encode_upper([*byte]))
             .collect();
         digits.join(":")
     }
@@ -548,7 +548,7 @@ mod tests {
                     .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_lowercase())),
             "{hex}"
         );
-        let digits = ::hex::encode_upper(crate::digest::sha256(b"a key"));
+        let digits = atomos_hexadecimal::encode_upper(crate::digest::sha256(b"a key"));
         assert_eq!(hex.replace(':', ""), digits);
     }
 

@@ -2,8 +2,8 @@
 
 //! A proxy the machine's operator gives, as the address it is at and the
 //! hosts it is not asked for (the owner's decision: atomos uses a proxy it
-//! is given and hosts none). Never one an agent finds for itself: an agent
-//! is handed its proxies ([`crate::agent_through`], [`Proxies`]) by whoever
+//! is given and hosts none). Never one a client finds for itself: a client
+//! is handed its proxies ([`crate::Client::through`], [`Proxies`]) by whoever
 //! read them from where the operator says them -- `atomos` on the build
 //! machine, from the environment's `http_proxy`, `https_proxy` and
 //! `no_proxy`, as apt, curl and cargo take them. `ALL_PROXY` is not read:
@@ -90,7 +90,7 @@ impl PartialEq for Proxy {
 
 impl Eq for Proxy {}
 
-/// The proxies an agent is handed ([`crate::agent_through`]): one for
+/// The proxies a client is handed ([`crate::Client::through`]): one for
 /// plain-HTTP addresses and one for `https` ones, each taken for a request
 /// by the scheme of the address it is made to.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -106,7 +106,7 @@ impl Proxies {
     /// one: its scheme's, where that takes its host on its port -- the
     /// address's own, or its scheme's where it names none.
     #[must_use]
-    pub fn taking(&self, uri: &ureq::http::Uri) -> Option<&Proxy> {
+    pub(crate) fn taking(&self, uri: &ureq::http::Uri) -> Option<&Proxy> {
         let secure = uri.scheme() == Some(&ureq::http::uri::Scheme::HTTPS);
         let (proxy, port) = if secure {
             (&self.https, 443)

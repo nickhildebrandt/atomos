@@ -337,7 +337,7 @@ pub fn alerts(ledger: &Ledger, limits: &Limits, now: &Reading) -> Vec<String> {
                 acted.weight,
                 acted.class,
                 acted.actor,
-                hex::encode(acted.statement)
+                atomos_hexadecimal::encode(acted.statement)
             ));
         }
     }

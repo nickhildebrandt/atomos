@@ -129,7 +129,7 @@ impl Verity {
     /// The root hash, as the command line writes it.
     #[must_use]
     pub fn root_hash(&self) -> String {
-        hex::encode(self.root)
+        atomos_hexadecimal::encode(self.root)
     }
 
     /// The words of the kernel command line that say how the system is read:
@@ -151,7 +151,7 @@ impl Verity {
             self.root_hash(),
             self.data_blocks,
             self.hash_offset(),
-            hex::encode(self.salt),
+            atomos_hexadecimal::encode(self.salt),
             self.parity_offset(),
         )
     }
@@ -179,16 +179,14 @@ pub fn named(cmdline: &str, partition: &[u8]) -> Option<Verity> {
     let root: [u8; DIGEST] = words
         .clone()
         .find_map(|word| word.strip_prefix("roothash="))
-        .and_then(|text| hex::decode(text).ok())?
-        .try_into()
-        .ok()?;
+        .and_then(|text| atomos_hexadecimal::decode(text).ok())?;
     let options = words.find_map(|word| word.strip_prefix("systemd.verity_root_options="))?;
     let option = |name: &str| {
         options
             .split(',')
             .find_map(|option| option.strip_prefix(name)?.strip_prefix('='))
     };
-    let salt: [u8; SALT] = hex::decode(option("salt")?).ok()?.try_into().ok()?;
+    let salt: [u8; SALT] = atomos_hexadecimal::decode(option("salt")?).ok()?;
     let data_blocks = option("data-blocks")?.parse().ok()?;
     let parity_at: u64 = option("fec-offset")?.parse().ok()?;
     let hash_blocks = (parity_at / BLOCK as u64).checked_sub(1)?;

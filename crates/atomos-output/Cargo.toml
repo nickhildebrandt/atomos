@@ -15,10 +15,9 @@ description = "How every atomos tool shows what it does: the route, its steps, t
 # build (decision 0200). The lines drawn on it, their colours and their
 # widths are written here (Q-205).
 atomos-syscall-process = { workspace = true }
-# What every part of atomos says about itself, received and laid out here:
-# decision 0028.
+# What every part of atomos says about itself, received and laid out here
+# by the display, the process's subscriber itself: decision 0028.
 tracing = { workspace = true }
-tracing-subscriber = { workspace = true, features = ["registry", "std"] }
 
 [dev-dependencies]
 # Every word of a wrapped line comes back whole, whatever the width.

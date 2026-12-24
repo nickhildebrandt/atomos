@@ -1,0 +1,20 @@
+[package]
+name = "atomos-hexadecimal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on nothing, which PID 1 and every other crate reach"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The codec held to what the standard library writes and reads for every
+# byte and every length (§4: a codec of our own is shown against a reference).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

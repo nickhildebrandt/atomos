@@ -15,12 +15,12 @@ description = "Secrets, keys and TPM sealing"
 atomos-cryptography = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # Every key and passphrase it holds, in the one box: wiped when it goes and
 # never printed (decision 0156).
 atomos-secret = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
 # The administrators' keys and signatures and the internal CA, until the
 # standard's phase 2 moves them into atomos-cryptography (items 2 to 5 and
 # 18; `ci/cryptography-dependents.tsv`).

@@ -43,7 +43,8 @@ impl Cursor {
     /// # Errors
     ///
     /// [`Malformed`] at the first line that is not an identity of 32
-    /// hexadecimal digits and a count, or that names a file twice.
+    /// lower-case hexadecimal digits and a count, or that names a file
+    /// twice.
     pub fn read(text: &str) -> Result<Self, Malformed> {
         let mut shipped = BTreeMap::new();
         // Lines end at a line feed alone, as `written` ends them: `lines`
@@ -57,7 +58,8 @@ impl Cursor {
             let (id, count) = line
                 .split_once(' ')
                 .ok_or_else(|| malformed("not an identity and a count"))?;
-            let id = identity(id).ok_or_else(|| malformed("not 32 hexadecimal digits"))?;
+            let id =
+                identity(id).ok_or_else(|| malformed("not 32 lower-case hexadecimal digits"))?;
             // Digits alone, as `written` writes them: `parse` takes a `+`
             // before them too.
             let count = count
@@ -78,7 +80,7 @@ impl Cursor {
     pub fn written(&self) -> String {
         let mut text = String::new();
         for (id, count) in &self.shipped {
-            let _ = writeln!(text, "{} {count}", hex::encode(id));
+            let _ = writeln!(text, "{} {count}", atomos_hexadecimal::encode(id));
         }
         text
     }
@@ -130,9 +132,7 @@ impl Cursor {
 
 /// The identity 32 hexadecimal digits say.
 fn identity(text: &str) -> Option<[u8; 16]> {
-    let mut id = [0u8; 16];
-    hex::decode_to_slice(text, &mut id).ok()?;
-    Some(id)
+    atomos_hexadecimal::decode(text).ok()
 }
 
 #[cfg(test)]
@@ -165,10 +165,13 @@ mod tests {
         );
         assert_eq!(cursor.shipped(&id(1)), 1835);
         assert_eq!(Cursor::read(&cursor.written()), Ok(cursor));
-        // Upper-case digits name the same file.
+        // A file has one name: lower-case digits, as the cursor writes it.
         assert_eq!(
-            Cursor::read("B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2 12").map(|read| read.shipped(&id(0xb2))),
-            Ok(12)
+            Cursor::read("B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2 12"),
+            Err(Malformed {
+                line: 1,
+                why: "not 32 lower-case hexadecimal digits"
+            })
         );
     }
 
@@ -177,17 +180,17 @@ mod tests {
         let good = "01010101010101010101010101010101 3";
         for (text, line, why) in [
             ("nothing", 1, "not an identity and a count"),
-            (" 3", 1, "not 32 hexadecimal digits"),
-            ("0101 3", 1, "not 32 hexadecimal digits"),
+            (" 3", 1, "not 32 lower-case hexadecimal digits"),
+            ("0101 3", 1, "not 32 lower-case hexadecimal digits"),
             (
                 "zz010101010101010101010101010101 3",
                 1,
-                "not 32 hexadecimal digits",
+                "not 32 lower-case hexadecimal digits",
             ),
             (
                 "0101010101010101010101010101010101 3",
                 1,
-                "not 32 hexadecimal digits",
+                "not 32 lower-case hexadecimal digits",
             ),
             (
                 "01010101010101010101010101010101 x",

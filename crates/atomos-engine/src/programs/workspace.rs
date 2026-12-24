@@ -239,7 +239,7 @@ pub(super) fn of(
         walked(root, folder, &mut files, &mut left)?;
     }
     let source = Source {
-        digest: hex::encode(digest(&files)),
+        digest: atomos_hexadecimal::encode(digest(&files)),
         revision: revision.cloned(),
     };
     Ok(Workspace {

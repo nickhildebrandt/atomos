@@ -87,7 +87,7 @@ fn the_object_is_the_one_its_digest_pins() {
     let object = compiled(directory.path(), "ingress.o");
     let mut hasher = atomos_cryptography::digest::Sha256::new();
     hasher.update(&object);
-    let digest = hex::encode(hasher.finish());
+    let digest = atomos_hexadecimal::encode(hasher.finish());
     assert_eq!(
         digest, OBJECT_SHA256,
         "the sources or the compiler changed: pin the object's new digest in layout.rs"

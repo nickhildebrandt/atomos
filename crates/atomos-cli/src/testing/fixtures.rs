@@ -52,7 +52,7 @@ impl<'a> Daemon<'a> {
     /// image made with it is kept in the cache under, beside the image's own
     /// digest.
     pub(crate) fn named(self) -> String {
-        hex::encode(&atomos_engine::keys::digest(self.program)[..8])
+        atomos_hexadecimal::encode(&atomos_engine::keys::digest(self.program)[..8])
     }
 
     /// Whether the image's tests place files: an image made with them is the
@@ -367,7 +367,7 @@ mod tests {
         let alone = Daemon::of(b"the daemon", &[]);
         assert_eq!(
             alone.named(),
-            hex::encode(&atomos_engine::keys::digest(b"the daemon")[..8])
+            atomos_hexadecimal::encode(&atomos_engine::keys::digest(b"the daemon")[..8])
         );
         assert!(!alone.places_files());
         let placing = alone.with(&laid);

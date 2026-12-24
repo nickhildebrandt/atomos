@@ -143,7 +143,7 @@ pub fn shell(
         return Ok((Shell { program, package }, None));
     }
     let deb = fetch(&entry.url)?;
-    if hex::encode(atomos_cryptography::digest::sha256(&deb)) != entry.sha256 {
+    if atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(&deb)) != entry.sha256 {
         return Err(Error::NotNamed {
             url: entry.url.clone(),
         });
@@ -297,7 +297,7 @@ mod tests {
             &format!(
                 "busybox-static\t1:1.37.0-6+b9\tamd64\t{}\t{FILE}\t{}\t0\t\t\t\tno\t\t\
                  busybox (1:1.37.0-6)\tglibc (= 2.41-12)\t\n",
-                hex::encode(atomos_cryptography::digest::sha256(deb)),
+                atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(deb)),
                 deb.len()
             ),
             ARCHIVE,

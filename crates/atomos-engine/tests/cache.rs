@@ -316,8 +316,11 @@ fn a_layer_read_back_is_the_change_that_was_written() {
 
 /// The digest of some bytes, as a registry writes it.
 fn digest_of(bytes: &[u8]) -> atomos_oci::digest::Digest {
-    atomos_oci::digest::Digest::read(&format!("sha256:{}", hex::encode(digest(bytes))))
-        .expect("a digest")
+    atomos_oci::digest::Digest::read(&format!(
+        "sha256:{}",
+        atomos_hexadecimal::encode(digest(bytes))
+    ))
+    .expect("a digest")
 }
 
 #[test]

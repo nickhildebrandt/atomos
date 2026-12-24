@@ -165,3 +165,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-notifications | yes | yes | yes | yes |
 | atomos-qr | yes | yes | yes | yes |
 | atomos-microphones | yes | yes | yes | no -- what a device says of a source is GStreamer's and the sound server's to read; the choice over the sources read is pure, held by its property tests |
+| atomos-hexadecimal | yes | no -- a codec over bytes and text, held against the standard library's formatting and parsing by its unit, property and doc tests, and by the 40 crates that write and read hexadecimal through it | yes | yes |

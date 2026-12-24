@@ -136,7 +136,7 @@ fn encode(bytes: &[u8], uri: &mut String) {
             uri.push(char::from(byte));
         } else {
             uri.push('%');
-            uri.push_str(&hex::encode_upper([byte]));
+            uri.push_str(&atomos_hexadecimal::encode_upper([byte]));
         }
     }
 }
@@ -181,9 +181,9 @@ fn decode(encoded: &str) -> Result<Vec<u8>, Malformed> {
     while let Some(&byte) = bytes.get(at) {
         if byte == b'%' {
             let digits = bytes.get(at + 1..at + 3).ok_or(Malformed::Encoding)?;
-            let mut one = [0_u8; 1];
-            hex::decode_to_slice(digits, &mut one).map_err(|_| Malformed::Encoding)?;
-            decoded.push(one[0]);
+            let [one] =
+                atomos_hexadecimal::decode_either_case(digits).map_err(|_| Malformed::Encoding)?;
+            decoded.push(one);
             at += 3;
         } else if is_unreserved(byte) {
             decoded.push(byte);

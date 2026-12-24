@@ -10,6 +10,9 @@ description = "PID 1 inside the built image, and an ESP read and written in plac
 
 [dependencies]
 atomos-error = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 atomos-journal = { workspace = true }
 # The system calls PID 1 makes -- mount(2), finit_module(2), the
 # device-mapper's requests, the kernel's SHA-256 over AF_ALG, chroot(2),
@@ -19,9 +22,6 @@ atomos-syscall = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
 # Its errors' types (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
 # built, and nothing in the program.
 thiserror = { workspace = true }

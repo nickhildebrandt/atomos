@@ -30,10 +30,11 @@ thiserror = { workspace = true }
 # The digest of the object the compiler makes, held to the pinned one
 # (tests/object.rs).
 atomos-cryptography = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
-# The digest written as the pin writes it (tests/object.rs).
-hex = { workspace = true }
 # The readers of an attachment, of a statement and of Kea's leases held to
 # any input (§7); the afl targets are fuzz/targets/read_xdp_attachment.rs,
 # read_protection.rs and read_kea_leases.rs.

@@ -23,6 +23,9 @@ atomos-event-loop = { workspace = true }
 # The pixels: EGL, GLES and GBM behind a safe interface, the graphics
 # exception of CONTRIBUTING section 3 (decision 0113).
 atomos-graphics = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # A failure said whole, with every cause under it (section 5d rule 39).
 atomos-journal = { workspace = true }
 # A kiosk's administrator's chord and the longest its screen stays lit, in
@@ -50,9 +53,6 @@ atomos-wayland = { workspace = true }
 # The protocols' server side, generated from their XML and checked in
 # (roadmap M22.74).
 atomos-wayland-protocols = { workspace = true, features = ["server"] }
-# A byte of a unit's name escaped in its object's path, as systemd writes
-# it: the one place bytes are written as hexadecimal (decision 0053).
-hex = { workspace = true }
 # libinput, through its udev backend: keyboards, mice and touchpads, each
 # device opened through logind.
 input = { workspace = true }

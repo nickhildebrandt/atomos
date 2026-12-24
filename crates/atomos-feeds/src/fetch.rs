@@ -97,22 +97,27 @@ pub enum Unpacking {
 /// The client the fetcher asks with: HTTPS alone, over OpenSSL with the
 /// machine's trust store (Q-237).
 #[must_use]
-pub fn agent() -> ureq::Agent {
-    atomos_https::agent(configuration())
+pub fn client() -> atomos_https::Client {
+    atomos_https::Client::new(configuration())
 }
 
-/// What every agent the fetcher asks with is configured with: a status is
+/// What every client the fetcher asks with is configured with: a status is
 /// an answer, read here, not an error of the client's, and a publisher is
 /// reached at its IPv4 addresses alone.
 #[must_use]
 pub fn configuration() -> atomos_https::Configuration {
-    ureq::Agent::config_builder()
-        .https_only(true)
-        .ip_family(ureq::config::IpFamily::Ipv4Only)
-        .http_status_as_error(false)
-        .timeout_connect(Some(CONNECTING))
-        .timeout_recv_response(Some(ANSWERING))
-        .timeout_global(Some(WHOLE))
+    atomos_https::Configuration {
+        https_only: true,
+        family: atomos_https::Family::Ipv4,
+        status_as_error: false,
+        timeouts: atomos_https::Timeouts {
+            whole: Some(WHOLE),
+            connect: Some(CONNECTING),
+            receive_response: Some(ANSWERING),
+            ..atomos_https::Timeouts::default()
+        },
+        ..atomos_https::Configuration::default()
+    }
 }
 
 /// What `feed`'s publisher answers at `url` -- its address with `key` in
@@ -124,7 +129,7 @@ pub fn configuration() -> atomos_https::Configuration {
 /// version, 304, 404, 429 or 503, sends more than [`HEAVIEST`] bytes or no
 /// text -- or, packed, unpacks to more than [`UNPACKED`] or to no text.
 pub fn fetched(
-    agent: &ureq::Agent,
+    client: &atomos_https::Client,
     feed: Feed,
     url: &str,
     key: &str,
@@ -140,13 +145,13 @@ pub fn fetched(
         },
         reached: true,
     };
-    let failed = |error: ureq::Error| refused(atomos_error::said(&error));
+    let failed = |error: atomos_https::Error| refused(atomos_error::said(&error));
     // An error before any answer is the way's, never the publisher's.
-    let unreached = |error: ureq::Error| Error {
+    let unreached = |error: atomos_https::Error| Error {
         reached: false,
         ..failed(error)
     };
-    let mut request = agent.get(url);
+    let mut request = client.get(url);
     // A version withdrawn holds nothing to compare with: it is fetched whole.
     if let Some(before) = before.filter(|before| before.entries > 0) {
         if let Some(tag) = &before.tag {
@@ -156,24 +161,17 @@ pub fn fetched(
         }
     }
     let mut answer = request.call().map_err(unreached)?;
-    let said = |header: &str| {
-        answer
-            .headers()
-            .get(header)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned)
-    };
-    match answer.status().as_u16() {
+    let said = |header: &str| answer.header(header).map(str::to_owned);
+    match answer.status() {
         200 => {
             let (tag, modified) = (
                 kept::validator(said("etag").as_deref()),
                 kept::validator(said("last-modified").as_deref()),
             );
-            let body = answer.body_mut().with_config().limit(HEAVIEST);
             let text = match feed.format() {
-                Format::Countries => unpacked(&body.read_to_vec().map_err(failed)?)
+                Format::Countries => unpacked(&answer.body(HEAVIEST).map_err(failed)?)
                     .map_err(|why| refused(why.to_string()))?,
-                _ => body.read_to_string().map_err(failed)?,
+                _ => answer.text(HEAVIEST).map_err(failed)?,
             };
             Ok(Answer::Version {
                 text,
@@ -218,6 +216,7 @@ pub fn unpacked(packed: &[u8]) -> Result<String, Unpacking> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_https::Family;
     use atomos_testkit::published::{Document, Published};
 
     use super::{
@@ -226,16 +225,16 @@ mod tests {
     use crate::feed::Feed;
     use crate::kept::Kept;
 
-    fn agent(published: &Published) -> ureq::Agent {
-        atomos_https::agent_trusting_only(configuration(), published.pem()).expect("an agent")
+    fn client(published: &Published) -> atomos_https::Client {
+        atomos_https::Client::trusting_only(configuration(), published.pem()).expect("a client")
     }
 
     #[test]
     fn a_publisher_is_reached_over_https_and_ipv4_alone() {
-        let configured = configuration().build();
-        assert_eq!(configured.ip_family(), ureq::config::IpFamily::Ipv4Only);
-        assert!(configured.https_only());
-        assert!(!configured.http_status_as_error());
+        let configured = configuration();
+        assert_eq!(configured.family, Family::Ipv4);
+        assert!(configured.https_only);
+        assert!(!configured.status_as_error);
     }
 
     fn kept(entries: usize, tag: Option<&str>, modified: Option<&str>) -> Kept {
@@ -262,7 +261,7 @@ mod tests {
         );
         let url = published.url("/list.txt");
         assert_eq!(
-            fetched(&agent(&published), Feed::Feodo, &url, "", None, 0),
+            fetched(&client(&published), Feed::Feodo, &url, "", None, 0),
             Ok(Answer::Version {
                 text: "45.33.32.156\n".to_owned(),
                 tag: Some("\"1\"".to_owned()),
@@ -272,18 +271,18 @@ mod tests {
         // Asked with its tag, it is unchanged; with its date alone too.
         let before = kept(1, Some("\"1\""), None);
         assert_eq!(
-            fetched(&agent(&published), Feed::Feodo, &url, "", Some(&before), 0),
+            fetched(&client(&published), Feed::Feodo, &url, "", Some(&before), 0),
             Ok(Answer::Unchanged(before.clone()))
         );
         let before = kept(1, None, Some("Tue, 30 Jun 2026 04:53:05 GMT"));
         assert_eq!(
-            fetched(&agent(&published), Feed::Feodo, &url, "", Some(&before), 0),
+            fetched(&client(&published), Feed::Feodo, &url, "", Some(&before), 0),
             Ok(Answer::Unchanged(before.clone()))
         );
         // A version withdrawn asks for the whole version.
         let before = kept(0, Some("\"1\""), None);
         assert!(matches!(
-            fetched(&agent(&published), Feed::Feodo, &url, "", Some(&before), 0),
+            fetched(&client(&published), Feed::Feodo, &url, "", Some(&before), 0),
             Ok(Answer::Version { .. })
         ));
         let heard = published.heard();
@@ -324,7 +323,7 @@ mod tests {
         );
         let asked = |path: &str| {
             fetched(
-                &agent(&published),
+                &client(&published),
                 Feed::Countries,
                 &published.url(path),
                 "",
@@ -381,7 +380,7 @@ mod tests {
                 },
             );
             fetched(
-                &agent(&published),
+                &client(&published),
                 Feed::Feodo,
                 &published.url("/list.txt"),
                 "",
@@ -421,7 +420,7 @@ mod tests {
             },
         );
         let error = fetched(
-            &agent(&published),
+            &client(&published),
             Feed::Urlhaus,
             &published.url("/v2/files/exports/sesame/rpz.txt"),
             "sesame",
@@ -435,7 +434,7 @@ mod tests {
         );
         assert_eq!(error.why, "the publisher answered 401");
         let error = fetched(
-            &agent(&published),
+            &client(&published),
             Feed::Urlhaus,
             "http://sesame.invalid/",
             "sesame",
@@ -474,7 +473,7 @@ mod tests {
         // Its body is the publisher's answer all the same.
         assert!(
             fetched(
-                &agent(&published),
+                &client(&published),
                 Feed::Feodo,
                 &published.url("/list.txt"),
                 "",
@@ -492,7 +491,7 @@ mod tests {
         // once.
         let (_held, closed) = atomos_testkit::listening::refusing();
         let error = fetched(
-            &agent(&Published::start()),
+            &client(&Published::start()),
             Feed::Feodo,
             &format!("https://{closed}/list.txt"),
             "",

@@ -1394,7 +1394,7 @@ check_dependency_direction() {
         # rule 41): a leaf. And the journal's shipper, whose certificate the
         # build issues anew from the days before its end it warns of
         # (decision 0122).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-hexadecimal"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -1412,7 +1412,7 @@ check_dependency_direction() {
         # atomos's own reader (decision 0126): a leaf. And a kiosk's
         # administrator's chord, read by the grammar its compositor reads it
         # by: a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options"
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-hexadecimal"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -1425,7 +1425,7 @@ check_dependency_direction() {
         # refusal names (decision 0126).
         # And the test world's names in DNSSEC's canonical order and form,
         # by DNS's one codec (decision 0271).
-        "atomos-engine: atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret"
+        "atomos-engine: atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-hexadecimal"
         "atomos-modulekit: atomos-config atomos-graph"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -1436,7 +1436,7 @@ check_dependency_direction() {
         # 39).
         # And OSV's archive of advisories, read by the one ZIP reader
         # (decision 0135).
-        "atomos-scan: atomos-cache atomos-config atomos-engine atomos-https atomos-cryptography atomos-archive atomos-error"
+        "atomos-scan: atomos-cache atomos-config atomos-engine atomos-https atomos-cryptography atomos-archive atomos-error atomos-hexadecimal"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf. And the response policy zones and the fetcher's
         # settings, written by the threats module as the fetcher reads them
@@ -1449,20 +1449,20 @@ check_dependency_direction() {
         # And a package's two tar archives, written by the one tar writer in
         # ustar, which dpkg reads (decision 0135). And where the wake
         # broker's socket is, which the desktop's units name (decision 0138).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image"
-        "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-hexadecimal"
+        "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process atomos-hexadecimal"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
         # the cache's lock a file arriving in a place of it is written under,
         # which its collection takes part in (PF-3).
         # And a layer's tar, read by the one tar reader (decision 0135).
-        "atomos-oci: atomos-cache atomos-https atomos-cryptography atomos-syscall atomos-archive atomos-error atomos-secret"
+        "atomos-oci: atomos-cache atomos-https atomos-cryptography atomos-syscall atomos-archive atomos-error atomos-secret atomos-hexadecimal"
         # The ESP read and written in place, its long names and the disk it
         # goes through: atomos-init's, the lower crate, which PID 1 repairs
         # the ESP with before mounting it, as atomos-pools reads a partition
         # table by PID 1's reader (§5). And a GPT's and btrfs's checksums
         # by the one CRC-32 (§5d rule 28).
-        "atomos-image: atomos-cryptography atomos-init atomos-crc"
+        "atomos-image: atomos-cryptography atomos-init atomos-crc atomos-hexadecimal"
         # The machine the harness boots on, and what a program is linked
         # against, read by atomos-image; and a failure to accept a
         # connection, waited out as atomos-journal decides it, in what it
@@ -1478,7 +1478,7 @@ check_dependency_direction() {
         # by the one crate of its wire format (decision 0271; 2026-12-23,
         # M0.262).
         "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus atomos-dns"
-        "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error"
+        "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error atomos-hexadecimal"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, what carries a disk by the one definition the
         # installer and the inventory read (atomos-hardware's leaf, decision
@@ -1492,15 +1492,19 @@ check_dependency_direction() {
         # And what a version needs of the machine's hardware, which it is
         # held to before anything is written (Q-318): a leaf. And the velocity
         # brake it executes for a publish (decision 0097).
-        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware atomos-brake atomos-syscall atomos-error atomos-syscall-process atomos-secret"
+        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware atomos-brake atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-hexadecimal"
         # The velocity brake (decision 0097): pure, both sides -- the
         # approvals' signatures by the vault's reader, the ledger's chain by
         # the policy's SHA-256, an error said whole; nothing from the build
         # side.
-        "atomos-brake: atomos-vault atomos-cryptography atomos-error"
+        "atomos-brake: atomos-vault atomos-cryptography atomos-error atomos-hexadecimal"
         # A key chord's one grammar, the configuration's and the kiosk's
         # compositor's: a leaf.
         "atomos-kiosk-options:"
+        # Bytes written and read as hexadecimal, the one codec PID 1, the
+        # build and the desktop share (decision 0053, amended 2026-12-24): a
+        # leaf.
+        "atomos-hexadecimal:"
         # The TLS checker's handshake (Q-249): the basics in the policy's
         # crate, the judging in the daemon; and a failure to accept a
         # connection, waited out and said as every program that serves a
@@ -1517,10 +1521,10 @@ check_dependency_direction() {
         # And DNS's messages, read and written by the one codec every
         # client of the machine's speaks (decision 0271): the provider's
         # zone server and the world's resolver.
-        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
+        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer atomos-hexadecimal"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
-        "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
+        "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret atomos-hexadecimal"
         # The keyring holds the open vault (Q-115): the vault's own reader, and
         # nothing from the build side; and NetworkManager and systemd asked
         # over D-Bus through atomos's own client (decision 0150); and which
@@ -1548,7 +1552,7 @@ check_dependency_direction() {
         # M7.5): the HTTPS client it ships over with the machine's
         # certificate, the policy's TLS, the journal's reader of its files,
         # and its version; nothing from the build side.
-        "atomos-node: atomos-cryptography atomos-https atomos-journal atomos-version atomos-syscall atomos-error atomos-syscall-process atomos-secret"
+        "atomos-node: atomos-cryptography atomos-https atomos-journal atomos-version atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-hexadecimal"
         # The broker of a person's wake (decision 0138): what it says, its
         # version, the judgment of a caller by its pidfd, and the timers and
         # poll(2) it holds a wake by; nothing from the build side.
@@ -1564,7 +1568,7 @@ check_dependency_direction() {
         # The one permission model (decision 0274): a vocabulary, a table's
         # format and a decision, which the build and every mediator share;
         # the one reader of an app's unit, which a person's unit is not.
-        "atomos-permissions: atomos-peer"
+        "atomos-permissions: atomos-peer atomos-hexadecimal"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography atomos-secret"
@@ -1572,7 +1576,7 @@ check_dependency_direction() {
         # once and told to QEMU, its firmware's paths and QMP, which atomos
         # test and the harness both start a machine by; depending on nothing
         # of this project.
-        "atomos-qemu: atomos-error"
+        "atomos-qemu: atomos-error atomos-hexadecimal"
         # PPPoE and PPP, the protocol both ends of a provider's line speak
         # (decision 0145): the codec and RFC 1661's automaton, pure. A leaf,
         # written once for the product's client and the test's provider.
@@ -1593,7 +1597,7 @@ check_dependency_direction() {
         # And the network plan it writes for the Network Manager (decision
         # 0121), a leaf. And the YAML reader the configuration is read with,
         # a leaf (decision 0126).
-        "atomos-settings: atomos-cryptography atomos-network-plan atomos-yaml atomos-error"
+        "atomos-settings: atomos-cryptography atomos-network-plan atomos-yaml atomos-error atomos-hexadecimal"
         # The network plan (decision 0121): its types, its reader and its
         # writer, shared by the settings' writer and the Network Manager. A
         # leaf: whoever reads a plan inherits nothing through it.
@@ -1606,7 +1610,7 @@ check_dependency_direction() {
         # (decision 0216). And Wi-Fi (roadmap M21.12): wpa_supplicant over
         # atomos's own D-Bus client (decision 0150), and a card's address on
         # each network derived by the policy's HKDF.
-        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall atomos-varlink atomos-error atomos-syscall-process atomos-peer atomos-dbus atomos-cryptography atomos-secret"
+        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall atomos-varlink atomos-error atomos-syscall-process atomos-peer atomos-dbus atomos-cryptography atomos-secret atomos-hexadecimal"
         # Varlink, synchronous (decision 0136): its messages, a connection
         # that passes descriptors beside them, a client and the service
         # interface. A leaf but for the kernel's interface, which every
@@ -1635,19 +1639,19 @@ check_dependency_direction() {
         # loop, a lookup over atomos's HTTPS, the machine's randomness for
         # its offset, a journal line and what it says to --version, and the
         # judgment of a caller by its pidfd; nothing from the build side.
-        "atomos-location: atomos-cryptography atomos-https atomos-journal atomos-peer atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-secret"
+        "atomos-location: atomos-cryptography atomos-https atomos-journal atomos-peer atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-secret atomos-hexadecimal"
         # The portal front end (decision 0227): the session's bus it serves
         # on, the unit a caller runs in read by its pidfd, the kernel's
         # descriptors a file is trashed by, the journal and the version
         # every program has, and an error said whole -- nothing from the
         # build side, no GLib.
-        "atomos-portal: atomos-dbus atomos-error atomos-journal atomos-palette atomos-peer atomos-syscall atomos-syscall-process atomos-version"
+        "atomos-portal: atomos-dbus atomos-error atomos-journal atomos-palette atomos-peer atomos-syscall atomos-syscall-process atomos-version atomos-hexadecimal"
         # A person's own Secret Service (decision 0242): the seal and the
         # API's transfer from the one cryptography crate, the session bus
         # and its own peers' connections through atomos-dbus, the caller
         # judged and named by its pidfd through atomos-peer, an error said
         # whole; atomos-keyring's family, and nothing of the machine's vault.
-        "atomos-secret-service: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-version atomos-secret"
+        "atomos-secret-service: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-version atomos-secret atomos-hexadecimal"
         # The one entry to the workspace's own tasks, `cargo xtask`
         # (decision 0200): the CI's driver and nothing else. Nothing
         # depends on it.
@@ -1705,7 +1709,7 @@ check_dependency_direction() {
         # The Wayland protocols' code generated from its pins and updated
         # from a release's tarball, read by the archive reader (roadmap
         # M22.74). Nothing depends on it.
-        "atomos-manual-build: atomos-cli atomos-output atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-error atomos-gettext atomos-jinja atomos-png atomos-wayland-scanner atomos-archive"
+        "atomos-manual-build: atomos-cli atomos-output atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-error atomos-gettext atomos-jinja atomos-png atomos-wayland-scanner atomos-archive atomos-hexadecimal"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -1749,7 +1753,7 @@ check_dependency_direction() {
         # grammar and the synchronous client, over the kernel's sockets and
         # nothing else, so that every program that links no GLib -- the
         # keyring, a broker -- may reach it.
-        "atomos-dbus: atomos-syscall atomos-syscall-process"
+        "atomos-dbus: atomos-syscall atomos-syscall-process atomos-hexadecimal"
         # The weather forecasts of a desktop machine (decision 0206): MET
         # Norway's over atomos's HTTPS, served over Varlink, its caller named
         # by atomos-peer (decision 0216).
@@ -1766,15 +1770,15 @@ check_dependency_direction() {
         "atomos-confinement: atomos-journal atomos-syscall atomos-error atomos-syscall-process"
         # Scanning (decision 0224): DNS-SD asked once, its one datagram socket
         # read through the cryptography crate's Uninterrupted; eSCL, handed
-        # the agent the one HTTPS client made, its documents read by the one
+        # a client of the one HTTPS client's, its documents read by the one
         # XML reader, and reaching nothing else of this project; and the
         # scan service over both, its key judged, its interface Varlink, its
         # caller named by atomos-peer (decision 0216), its waits the
         # kernel's. Both name and read through DNS's one
         # codec (decision 0271).
         "atomos-mdns: atomos-cryptography atomos-dns atomos-syscall atomos-syscall-process"
-        "atomos-escl: atomos-xml"
-        "atomos-scand: atomos-cryptography atomos-dns atomos-error atomos-escl atomos-https atomos-journal atomos-mdns atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
+        "atomos-escl: atomos-https atomos-xml"
+        "atomos-scand: atomos-cryptography atomos-dns atomos-error atomos-escl atomos-https atomos-journal atomos-mdns atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version atomos-hexadecimal"
         # What both sides of §5 need and no crate both may reach holds (§5d
         # rule 28): an error said as one line (§5d rule 39), in a leaf every
         # crate may reach and the CI's driver reaches without the product
@@ -1799,7 +1803,7 @@ check_dependency_direction() {
         # engine, its digest taken through the one cryptography crate. A
         # leaf of the build side, which every deriver, check and bill of
         # materials of the composition will read.
-        "atomos-composition: atomos-graph atomos-cryptography"
+        "atomos-composition: atomos-graph atomos-cryptography atomos-hexadecimal"
         # The one CRC-32 (§5d rule 28): the IEEE and Castagnoli polynomials
         # from tables made at compile time. A leaf, so that a GPT's, a PNG's,
         # a ZIP's and btrfs's checksums are one code below any edge.
@@ -1844,7 +1848,7 @@ check_dependency_direction() {
         # it says an OpenSSL error in (§5d rule 39) -- atomos-init stays free
         # of OpenSSL -- and atomos-secret, whose box every secret it makes,
         # takes or hands back is held in.
-        "atomos-cryptography: atomos-error atomos-secret"
+        "atomos-cryptography: atomos-error atomos-secret atomos-hexadecimal"
         # A secret in memory, the one way (decision 0156, amended
         # 2026-12-22): the box every crate holds its secrets in, and the one
         # reader of a credential systemd hands a service. A leaf, on nothing
@@ -1925,7 +1929,7 @@ check_dependency_direction() {
         # 0074), its documents read by the one XML reader. Apache-2.0 and
         # GTK-free, so that the Image Viewer's model and its sandboxed
         # reader both may depend on it.
-        "atomos-openraster: atomos-archive atomos-cryptography atomos-png atomos-xml"
+        "atomos-openraster: atomos-archive atomos-cryptography atomos-png atomos-xml atomos-hexadecimal"
         # The decode helper (decision 0247): the client on the helpers'
         # launcher, which starts it, on the one metadata reader, which reads
         # again the record it hands over (decision 0233), and on the
@@ -1956,14 +1960,14 @@ check_dependency_direction() {
         # read by the grammar its configuration reads it by, a leaf.
         "atomos-graphics: atomos-syscall"
         "atomos-event-loop: atomos-syscall atomos-syscall-process"
-        "atomos-wayland: atomos-cryptography atomos-event-loop atomos-journal atomos-syscall atomos-error atomos-syscall-process atomos-wayland-protocols"
-        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-motion atomos-palette atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-peer atomos-kiosk-options"
+        "atomos-wayland: atomos-cryptography atomos-event-loop atomos-journal atomos-syscall atomos-error atomos-syscall-process atomos-wayland-protocols atomos-hexadecimal"
+        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-motion atomos-palette atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-peer atomos-kiosk-options atomos-hexadecimal"
         # The Wayland protocols' code, checked in (roadmap M22.74): the
         # generator adopted from wayland-scanner, its pins read as every
         # YAML file of the project is and their XML held to its SHA-256;
         # and the generated code, on nothing of this project, whose test
         # alone holds it to the generator.
-        "atomos-wayland-scanner: atomos-cryptography atomos-yaml"
+        "atomos-wayland-scanner: atomos-cryptography atomos-yaml atomos-hexadecimal"
         "atomos-wayland-protocols:"
         # The shell (Q-641): its model on the catalogues' leaf alone, its
         # program -- GPL as it ports gnome-shell -- on the kit, the kernel's
@@ -2004,7 +2008,7 @@ check_dependency_direction() {
         # judgement and its list decide and do nothing, its throttle writes
         # the one file it is given, and both sides ask it.
         "atomos-password-policy: atomos-cryptography atomos-matching atomos-secret"
-        "atomos-search: atomos-matching atomos-search-feed atomos-syscall atomos-syscall-process"
+        "atomos-search: atomos-matching atomos-search-feed atomos-syscall atomos-syscall-process atomos-hexadecimal"
         "atomos-search-feed: atomos-error atomos-journal atomos-mounts atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
         # The System Monitor: the model reads the kernel's files under /proc
         # and the mount table through the one parser of each, and signals a
@@ -2048,8 +2052,8 @@ check_dependency_direction() {
         # portal tells a terminal's shell by (decision 0227); and the
         # program on the model and the kit -- never on the service, which
         # it reaches over the session bus.
-        "atomos-console-model:"
-        "atomos-console-host: atomos-console-model atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process"
+        "atomos-console-model: atomos-hexadecimal"
+        "atomos-console-host: atomos-console-model atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-hexadecimal"
         "atomos-console: atomos-console-model atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-syscall atomos-version"
         # The Camera: the model on the desktop's message type alone, the
         # program GPL as it ports GNOME Camera, on the desktop kit; its
@@ -2077,7 +2081,7 @@ check_dependency_direction() {
         # service (decision 0224), as the Clocks' interface stands apart
         # from theirs; the program GPL as it ports GNOME Document Scanner,
         # on both and the kit.
-        "atomos-document-scanner-model: atomos-gettext"
+        "atomos-document-scanner-model: atomos-gettext atomos-hexadecimal"
         "atomos-scanner-interface: atomos-document-scanner-model atomos-varlink"
         "atomos-document-scanner: atomos-desktop-kit atomos-document-scanner-model atomos-error atomos-gettext atomos-journal atomos-scanner-interface atomos-version"
     )
@@ -6026,9 +6030,9 @@ check_uninterrupted_streams() {
     # that read for a failed one. ci/uninterrupted-streams.py reads every
     # crate's Rust files for a timeout set by hand outside the one module,
     # counts the sockets ci/timed-sockets.tsv admits file by file, and finds
-    # a ureq agent made outside atomos-https or a connector of ureq's own
-    # anywhere -- ureq's transport reads bare, and its defaults take a
-    # proxy from the environment. It asks itself its FIXED cases first.
+    # a connector of ureq's own in atomos-https, ureq's one dependent
+    # (deny.toml) -- ureq's transport reads bare. It asks itself its FIXED
+    # cases first.
     have_python "the uninterrupted sockets" || return
     local sources=() found
     mapfile -t sources < <(tracked_files 'crates/*.rs')
@@ -6053,10 +6057,10 @@ check_uninterrupted_streams() {
                 refused=$((refused + 1))
                 fail "$where sets a socket's timeout by hand, which a signal turns into a failed read (§5d rule 38)"
                 action "atomos_cryptography::tls::Uninterrupted::new(socket, within), a datagram's receive through its received(); a socket that cannot go through it goes on ci/timed-sockets.tsv with why it is safe" ;;
-            AGENT)
+            CONNECTOR)
                 refused=$((refused + 1))
-                fail "$where makes a ureq agent, or names a connector of ureq's own, outside atomos-https (§5d rule 38)"
-                action "atomos_https::agent(config), or agent_resolving or agent_trusting_only: their TCP step reads through Uninterrupted, their TLS is atomos-cryptography's, and they take no proxy" ;;
+                fail "$where names a connector of ureq's own (§5d rule 38)"
+                action "atomos-https's own TCP step, tcp::TcpConnector, chained before its TLS step: it reads through Uninterrupted, and its TLS is atomos-cryptography's" ;;
             COUNT)
                 refused=$((refused + 1))
                 fail "ci/timed-sockets.tsv admits $where a count its file does not have: $what (§5d rule 38)"
@@ -6067,7 +6071,7 @@ check_uninterrupted_streams() {
                 action "write it as three columns, separated by tabs" ;;
         esac
     done <<<"$found"
-    note "$count Rust source(s): $refused socket(s) given a timeout outside atomos_cryptography::tls::Uninterrupted, or ureq agent(s) made outside atomos-https"
+    note "$count Rust source(s): $refused socket(s) given a timeout outside atomos_cryptography::tls::Uninterrupted, or connector(s) of ureq's own named in atomos-https"
 }
 
 # A temporary coverage exception (the owner's approvals of 2026-12-21, and
@@ -6609,7 +6613,7 @@ check_shared_helpers() {
     # §5d rules 8, 27, 28 and 32 (findings S23, S31, S32, S33): a helper two
     # places need is written once.
     #
-    # - Bytes become hexadecimal through the `hex` crate (decision 0053):
+    # - Bytes become hexadecimal through atomos-hexadecimal (decision 0053):
     #   a format string that is one byte as two hex digits and nothing else,
     #   or a table of the sixteen digits, is a copy of it -- in tests too.
     #   A byte inside a wider format (a hardware address, `%xx`, `\xNN`) is
@@ -6768,7 +6772,7 @@ print(len(paths))
             HEX)
                 refused=$((refused + 1))
                 fail "$path:$line writes bytes as hexadecimal by hand, \"$what\" (§5d rule 28)"
-                action "hex::encode, or hex::encode_upper: the hex crate is the one place (decision 0053)" ;;
+                action "atomos_hexadecimal::encode, or encode_upper: atomos-hexadecimal is the one place (decision 0053)" ;;
             TABLE)
                 refused=$((refused + 1))
                 fail "$path:$line names the kernel's mount table, $what, outside atomos-mounts (§5d rule 28)"

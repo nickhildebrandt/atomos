@@ -63,7 +63,7 @@ pub struct Context {
     /// The machine's root: `/`.
     pub root: PathBuf,
     /// What the fetcher asks with.
-    pub agent: ureq::Agent,
+    pub client: atomos_https::Client,
     /// The day a signature is judged on.
     pub today: Day,
     /// How long the writer waits on a fetcher that says nothing.
@@ -82,7 +82,7 @@ pub const RECEIVER_KEY: &str = "receiver.key";
 pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
     let context = Context {
         root: root.to_path_buf(),
-        agent: fetch::agent(),
+        client: fetch::client(),
         today: Day::of(std::time::SystemTime::now()),
         idle: source::IDLE,
         credentials: atomos_secret::credential::directory(),
@@ -121,7 +121,7 @@ pub fn run_with(
         [Some("brake")] => brake(&machine, Shown::Plainly, output),
         [Some("brake"), Some("metrics")] => brake(&machine, Shown::AsMetrics, output),
         [Some("brake"), Some("anchor")] => brake(&machine, Shown::Anchor, output),
-        [Some("fetch")] => fetched(&machine, &context.agent, input, output),
+        [Some("fetch")] => fetched(&machine, &context.client, input, output),
         [Some("slot-of"), Some(device)] => slot_of(&machine, device, output),
         [Some("floor"), Some("held")] => floor_held(&machine, context.today),
         [Some("trial")] => trial(&machine),
@@ -693,7 +693,7 @@ fn blocked_said(
     blocked: &crate::braked::Blocked,
 ) -> Vec<(Priority, String)> {
     let mut said = kept_said(&blocked.kept);
-    let statement = hex::encode(blocked.statement);
+    let statement = atomos_hexadecimal::encode(blocked.statement);
     let counts: Vec<String> = blocked.judgements.iter().map(ToString::to_string).collect();
     let since = if blocked.before {
         "it was blocked at an earlier pass and stays blocked until approved, as waiting is no \
@@ -823,11 +823,11 @@ fn brake(machine: &Machine, shown: Shown, output: &mut dyn Write) -> u8 {
     }
 }
 
-/// `fetch`: the file the writer asks for on `input`, fetched with `agent`
+/// `fetch`: the file the writer asks for on `input`, fetched with `client`
 /// onto `output`.
 fn fetched(
     machine: &Machine,
-    agent: &ureq::Agent,
+    client: &atomos_https::Client,
     input: &mut dyn BufRead,
     output: &mut dyn Write,
 ) -> u8 {
@@ -839,7 +839,7 @@ fn fetched(
             .read_line(&mut line)
             .map_err(fetch::Error::Asked)?;
         let request = Request::read(&line)?;
-        let copied = fetch::fetched(agent, &settings, &request, output)?;
+        let copied = fetch::fetched(client, &settings, &request, output)?;
         Ok((settings.url(&request.file()).unwrap_or_default(), copied))
     };
     match asked() {

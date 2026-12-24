@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use ureq::ResponseExt as _;
+use atomos_https::Step;
 
 use super::controller::Ending;
 use super::files::{self, Lock};
@@ -52,7 +52,7 @@ impl Inner {
     /// handed back with what became of the range.
     pub(super) fn transfer(
         self: &Arc<Self>,
-        agent: &ureq::Agent,
+        client: &atomos_https::Client,
         host: &str,
         task: &Task,
     ) -> (Outcome, Option<Arc<Lock>>) {
@@ -73,13 +73,13 @@ impl Inner {
         if task.lock.is_none() && files::present(wanted) {
             return (Outcome::Present, Some(lock));
         }
-        (self.ranged(agent, host, (task, &lock)), Some(lock))
+        (self.ranged(client, host, (task, &lock)), Some(lock))
     }
 
     /// [`Inner::transfer`], the lock held.
     fn ranged(
         self: &Arc<Self>,
-        agent: &ureq::Agent,
+        client: &atomos_https::Client,
         host: &str,
         (task, lock): (&Task, &Arc<Lock>),
     ) -> Outcome {
@@ -106,25 +106,21 @@ impl Inner {
             self.settings.slowest,
             self.settings.body_at_least,
         );
-        let mut request = agent
-            .get(&task.url)
-            .config()
-            .timeout_recv_body(Some(budget))
-            .build();
+        let mut request = client.get(&task.url).timeout(Step::ReceiveBody, budget);
         if ranged {
             request = request.header(
                 "Range",
-                format!("bytes={from}-{}", task.span.end.saturating_sub(1)),
+                &format!("bytes={from}-{}", task.span.end.saturating_sub(1)),
             );
         }
         let mut response = match request.call() {
             Ok(response) => response,
             Err(error) => return failure(&task.url, &error, budget),
         };
-        if let Err(error) = redirected(response.get_redirect_history(), true) {
+        if let Err(error) = redirected(&response.history(), true) {
             return Outcome::Refused(error);
         }
-        let status = response.status().as_u16();
+        let status = response.status();
         let asked = Asked {
             span: task.span,
             from,
@@ -226,7 +222,7 @@ impl Inner {
         host: &str,
         task: &Task,
         (file, path): (&mut File, &Path),
-        response: &mut ureq::http::Response<ureq::Body>,
+        response: &mut atomos_https::Response,
         (whole, mut have): (bool, u64),
     ) -> Result<u64, Outcome> {
         let wanted = &task.wanted;
@@ -240,11 +236,7 @@ impl Inner {
             file.set_len(0).map_err(refused)?;
         }
         file.seek(std::io::SeekFrom::Start(have)).map_err(refused)?;
-        let mut reader = response
-            .body_mut()
-            .with_config()
-            .limit((end - start - have).saturating_add(1))
-            .reader();
+        let mut reader = response.reader(end - start - have);
         let mut buffer = vec![0u8; CHUNK];
         let mut arrived = 0u64;
         loop {
@@ -287,18 +279,16 @@ impl Inner {
     /// thread, its bytes counted as `host`'s.
     pub(super) fn answer(
         self: &Arc<Self>,
-        agent: &ureq::Agent,
+        client: &atomos_https::Client,
         host: &str,
         url: &str,
         limit: u64,
     ) -> Result<Vec<u8>, Again> {
         let started = Instant::now();
         let budget = body_budget_at(limit, self.settings.slowest, self.settings.body_at_least);
-        let mut response = agent
+        let mut response = client
             .get(url)
-            .config()
-            .timeout_recv_body(Some(budget))
-            .build()
+            .timeout(Step::ReceiveBody, budget)
             .call()
             .map_err(|error| match failure(url, &error, budget) {
                 Outcome::Refused(error) => Again::Final(error),
@@ -308,8 +298,8 @@ impl Inner {
                     ending: Ending::Lost,
                 },
             })?;
-        redirected(response.get_redirect_history(), false).map_err(Again::Final)?;
-        let status = response.status().as_u16();
+        redirected(&response.history(), false).map_err(Again::Final)?;
+        let status = response.status();
         match status {
             200 => {}
             429 | 503 => {
@@ -343,22 +333,15 @@ impl Inner {
                 why: format!("longer than the {limit} bytes it may be"),
             })
         };
-        // One byte past the limit: the client refuses a body once it has
-        // read as much as its limit and is asked for more, so a body of the
-        // limit itself is read, and one byte more is refused.
-        let body = response
-            .body_mut()
-            .with_config()
-            .limit(limit.saturating_add(1))
-            .read_to_vec()
-            .map_err(|error| match error {
-                ureq::Error::BodyExceedsLimit(_) => longer(),
-                other => Again::Again {
-                    why: said(&other, budget),
-                    after: None,
-                    ending: Ending::Lost,
-                },
-            })?;
+        // A body of the limit itself is read, and one byte more is refused.
+        let body = response.body(limit).map_err(|error| match error {
+            atomos_https::Error::BodyTooLong => longer(),
+            other => Again::Again {
+                why: said(&other, budget),
+                after: None,
+                ending: Ending::Lost,
+            },
+        })?;
         let bytes = body.len() as u64;
         self.arrived(host, None, bytes);
         tracing::debug!("GET {url}: {bytes} bytes in {:.1?}", started.elapsed());
@@ -367,17 +350,13 @@ impl Inner {
 }
 
 /// The value of `response`'s header `name`, where it is text.
-fn header(response: &ureq::http::Response<ureq::Body>, name: &str) -> Option<String> {
-    response
-        .headers()
-        .get(name)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned)
+fn header(response: &atomos_https::Response, name: &str) -> Option<String> {
+    response.header(name).map(str::to_owned)
 }
 
 /// How long `response`'s `Retry-After` asks to wait, at most
 /// [`RETRY_AFTER_MOST`]: none where it names nothing that reads.
-fn paused_for(response: &ureq::http::Response<ureq::Body>) -> Option<Duration> {
+fn paused_for(response: &atomos_https::Response) -> Option<Duration> {
     let text = header(response, "retry-after")?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -389,12 +368,12 @@ fn paused_for(response: &ureq::http::Response<ureq::Body>) -> Option<Duration> {
 /// What a request that brought no answer comes to: a redirect refused --
 /// to plain HTTP from an HTTPS host's, or past [`REDIRECTS`] -- is the
 /// place's answer, and so is a proxy's refusal that a request made again
-/// would meet again ([`atomos_https::refused_by_proxy`]: a tunnel refused
-/// with a `4xx`, a forward proxy's `407`, a request it is not asked); any
-/// other is a transfer lost.
-fn failure(url: &str, error: &ureq::Error, budget: Duration) -> Outcome {
+/// would meet again ([`atomos_https::Error::refused_by_proxy`]: a tunnel
+/// refused with a `4xx`, a forward proxy's `407`, a request it is not
+/// asked); any other is a transfer lost.
+fn failure(url: &str, error: &atomos_https::Error, budget: Duration) -> Outcome {
     match error {
-        ureq::Error::RequireHttpsOnly(_) | ureq::Error::TooManyRedirects => {
+        atomos_https::Error::HttpsRequired | atomos_https::Error::TooManyRedirects => {
             Outcome::Refused(Error::Unfetched {
                 url: url.to_owned(),
                 why: format!(
@@ -403,7 +382,7 @@ fn failure(url: &str, error: &ureq::Error, budget: Duration) -> Outcome {
                 ),
             })
         }
-        _ if atomos_https::refused_by_proxy(error) => Outcome::Refused(Error::Unfetched {
+        _ if error.refused_by_proxy() => Outcome::Refused(Error::Unfetched {
             url: url.to_owned(),
             why: said(error, budget),
         }),
@@ -417,9 +396,9 @@ fn failure(url: &str, error: &ureq::Error, budget: Duration) -> Outcome {
 /// -- may be followed: never from HTTPS to plain
 /// HTTP, and to another scheme at all only where a `hashed` file is
 /// fetched, whose hash holds what comes back whatever carried it.
-fn redirected(history: Option<&[ureq::http::Uri]>, hashed: bool) -> Result<(), Error> {
-    for pair in history.unwrap_or_default().windows(2) {
-        let (from, to) = (pair[0].scheme_str(), pair[1].scheme_str());
+fn redirected(history: &[atomos_https::Address], hashed: bool) -> Result<(), Error> {
+    for pair in history.windows(2) {
+        let (from, to) = (pair[0].scheme(), pair[1].scheme());
         let downgrade = from == Some("https") && to != Some("https");
         if downgrade || (from != to && !hashed) {
             return Err(Error::Redirected {
@@ -451,36 +430,42 @@ fn verdict(
     }
 }
 
-/// An agent of the archive's patience, keeping up to `most` connections to
+/// A client of the archive's patience, keeping up to `most` connections to
 /// one host between requests, each request through the proxy of `proxies`
 /// for the scheme of its address, a redirect's included: at most
 /// [`REDIRECTS`] redirects followed, each recorded, and for an HTTPS host's
 /// none to anything but HTTPS.
-pub(super) fn agent(most: usize, proxies: atomos_https::Proxies, https: bool) -> ureq::Agent {
-    atomos_https::agent_through(
-        crate::client::config(https)
-            .max_redirects(REDIRECTS)
-            .save_redirect_history(true)
-            .max_idle_connections_per_host(most)
-            .max_idle_connections(most * 8),
+pub(super) fn client(
+    most: usize,
+    proxies: atomos_https::Proxies,
+    https: bool,
+) -> atomos_https::Client {
+    atomos_https::Client::through(
+        atomos_https::Configuration {
+            redirects: REDIRECTS,
+            redirect_history: true,
+            idle_connections_per_host: most,
+            idle_connections: most * 8,
+            ..crate::client::config(https)
+        },
         Remembering::default(),
         proxies,
     )
 }
 
 /// What the client said, as a person reads it.
-fn said(error: &ureq::Error, budget: Duration) -> String {
+fn said(error: &atomos_https::Error, budget: Duration) -> String {
     match error {
-        ureq::Error::Timeout(ureq::Timeout::Resolve) => {
+        atomos_https::Error::Timeout(Step::Resolve) => {
             format!("no name lookup in {:?}", crate::client::RESOLVE)
         }
-        ureq::Error::Timeout(ureq::Timeout::Connect | ureq::Timeout::SendRequest) => {
+        atomos_https::Error::Timeout(Step::Connect | Step::SendRequest) => {
             format!("no connection in {:?}", crate::client::CONNECT)
         }
-        ureq::Error::Timeout(ureq::Timeout::RecvResponse) => {
+        atomos_https::Error::Timeout(Step::ReceiveResponse) => {
             format!("no answer in {:?}", crate::client::ANSWER)
         }
-        ureq::Error::Timeout(ureq::Timeout::RecvBody) => format!("not all of it in {budget:?}"),
+        atomos_https::Error::Timeout(Step::ReceiveBody) => format!("not all of it in {budget:?}"),
         other => atomos_error::said(other),
     }
 }
@@ -491,13 +476,14 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
 
+    use atomos_https::Step;
     use atomos_testkit::hosted::{Fault, Hosted};
     use atomos_testkit::published::{Document, Published};
 
     use super::super::files::{self, Hashed, Lock};
     use super::super::range::Span;
     use super::super::{Error, Inner, Outcome, REDIRECTS, Task, Wanted, host_of};
-    use super::{Again, agent, failure, redirected, said, verdict};
+    use super::{Again, client, failure, redirected, said, verdict};
     use crate::client::{ANSWER, BODY_AT_LEAST, CONNECT, RESOLVE};
 
     const URL: &str = "http://archive.test/a.deb";
@@ -510,7 +496,7 @@ mod tests {
     }
 
     fn wanted_in(directory: &Path, url: &str, content: &[u8]) -> Wanted {
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(content));
+        let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(content));
         Wanted {
             sources: vec![url.to_owned()],
             into: directory.join(format!("{sha256}.deb")),
@@ -541,14 +527,14 @@ mod tests {
 
     #[test]
     fn a_redirect_is_followed_within_its_scheme_and_up_to_https_only_for_a_hashed_file() {
-        let uri = |text: &str| text.parse::<ureq::http::Uri>().expect("an address");
-        assert!(redirected(None, false).is_ok(), "no redirect");
+        let uri = |text: &str| atomos_https::Address::read(text).expect("an address");
+        assert!(redirected(&[], false).is_ok(), "no redirect");
         let within = [uri("http://a.test/f"), uri("http://b.test/f")];
-        assert!(redirected(Some(&within), false).is_ok());
+        assert!(redirected(&within, false).is_ok());
         let up = [uri("http://a.test/f"), uri("https://a.test/f")];
-        assert!(redirected(Some(&up), true).is_ok(), "a hash holds it");
+        assert!(redirected(&up, true).is_ok(), "a hash holds it");
         assert!(matches!(
-            redirected(Some(&up), false),
+            redirected(&up, false),
             Err(Error::Redirected {
                 downgrade: false,
                 ..
@@ -556,7 +542,7 @@ mod tests {
         ));
         let down = [uri("https://a.test/f"), uri("http://a.test/f")];
         assert!(matches!(
-            redirected(Some(&down), true),
+            redirected(&down, true),
             Err(Error::Redirected { from, to, downgrade: true })
                 if from == "https://a.test/f" && to == "http://a.test/f"
         ));
@@ -565,33 +551,33 @@ mod tests {
     #[test]
     fn what_the_client_says_names_the_step_that_took_too_long() {
         let budget = BODY_AT_LEAST;
-        let timeout = |step| said(&ureq::Error::Timeout(step), budget);
+        let timeout = |step| said(&atomos_https::Error::Timeout(step), budget);
         assert_eq!(
-            timeout(ureq::Timeout::Resolve),
+            timeout(Step::Resolve),
             format!("no name lookup in {RESOLVE:?}")
         );
-        for step in [ureq::Timeout::Connect, ureq::Timeout::SendRequest] {
+        for step in [Step::Connect, Step::SendRequest] {
             assert_eq!(timeout(step), format!("no connection in {CONNECT:?}"));
         }
         assert_eq!(
-            timeout(ureq::Timeout::RecvResponse),
+            timeout(Step::ReceiveResponse),
             format!("no answer in {ANSWER:?}")
         );
         assert_eq!(
-            timeout(ureq::Timeout::RecvBody),
+            timeout(Step::ReceiveBody),
             format!("not all of it in {budget:?}")
         );
         // A redirect past the most is the place's answer; a timeout is
         // asked again.
         assert!(matches!(
-            failure(URL, &ureq::Error::TooManyRedirects, budget),
+            failure(URL, &atomos_https::Error::TooManyRedirects, budget),
             Outcome::Refused(Error::Unfetched { why, .. })
                 if why.contains(&format!("at most {REDIRECTS} redirects"))
         ));
         assert!(matches!(
             failure(
                 URL,
-                &ureq::Error::Timeout(ureq::Timeout::RecvResponse),
+                &atomos_https::Error::Timeout(Step::ReceiveResponse),
                 budget
             ),
             Outcome::Lost { .. }
@@ -602,7 +588,7 @@ mod tests {
     fn a_proxy_s_lasting_refusal_is_final_and_its_failure_to_reach_the_target_is_lost() {
         let budget = BODY_AT_LEAST;
         let refusal = |error: atomos_https::Untunnelled| {
-            ureq::Error::Io(std::io::Error::new(
+            atomos_https::Error::from(std::io::Error::new(
                 std::io::ErrorKind::ConnectionRefused,
                 error,
             ))
@@ -618,14 +604,14 @@ mod tests {
                 proxy: proxy(),
                 line: "HTTP/1.1 407 Proxy Authentication Required".to_owned(),
             }),
-            ureq::Error::Io(std::io::Error::new(
+            atomos_https::Error::from(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
                 atomos_https::Unforwarded::Unauthorised {
                     proxy: proxy(),
                     line: "HTTP/1.1 407 Proxy Authentication Required".to_owned(),
                 },
             )),
-            ureq::Error::Io(std::io::Error::new(
+            atomos_https::Error::from(std::io::Error::new(
                 std::io::ErrorKind::Unsupported,
                 atomos_https::Unforwarded::Lineless,
             )),
@@ -685,25 +671,25 @@ mod tests {
         let content = b"held, kept, superseded";
         let wanted = wanted_in(directory.path(), URL, content);
         let inner = Arc::new(Inner::default());
-        let agent = agent(1, atomos_https::Proxies::default(), false);
+        let client = client(1, atomos_https::Proxies::default(), false);
         let host = host_of(URL);
         let task = task_of(&wanted, None);
         let holder = files::locked(&wanted).expect("looked").expect("free");
         // Held by another build, which wrote three bytes so far.
         std::fs::write(files::partial(&wanted, 0), b"hel").expect("written");
         assert!(matches!(
-            inner.transfer(&agent, &host, &task),
+            inner.transfer(&client, &host, &task),
             (Outcome::Busy(3), None)
         ));
         // Held, and the file in its place: kept by its holder.
         std::fs::write(&wanted.into, content).expect("kept");
         assert!(matches!(
-            inner.transfer(&agent, &host, &task),
+            inner.transfer(&client, &host, &task),
             (Outcome::Present, None)
         ));
         // Released: taken, and the file found in its place.
         drop(holder);
-        let (outcome, lock) = inner.transfer(&agent, &host, &task);
+        let (outcome, lock) = inner.transfer(&client, &host, &task);
         assert!(matches!(outcome, Outcome::Present) && lock.is_some());
         // Its cut superseded before it began: nothing asked.
         std::fs::remove_file(&wanted.into).expect("taken away");
@@ -713,7 +699,7 @@ mod tests {
             ..task
         };
         assert!(matches!(
-            inner.transfer(&agent, &host, &superseded),
+            inner.transfer(&client, &host, &superseded),
             (Outcome::Stopped, Some(_))
         ));
     }
@@ -738,18 +724,20 @@ mod tests {
             },
         );
         hosted.host("/up.deb", Vec::new(), moved(published.url("/down")));
-        let config = crate::client::config(false)
-            .max_redirects(REDIRECTS)
-            .save_redirect_history(true);
-        let agent = atomos_https::agent_trusting_only(config, published.pem())
-            .expect("an agent trusting the publisher alone");
+        let config = atomos_https::Configuration {
+            redirects: REDIRECTS,
+            redirect_history: true,
+            ..crate::client::config(false)
+        };
+        let client = atomos_https::Client::trusting_only(config, published.pem())
+            .expect("a client trusting the publisher alone");
         let directory = scratch();
         let wanted = wanted_in(directory.path(), &hosted.url("/up.deb"), &content);
         let lock = Arc::new(files::locked(&wanted).expect("looked").expect("free"));
         let task = task_of(&wanted, Some(Arc::clone(&lock)));
         let inner = Arc::new(Inner::default());
         let host = host_of(&task.url);
-        let outcome = inner.ranged(&agent, &host, (&task, &lock));
+        let outcome = inner.ranged(&client, &host, (&task, &lock));
         assert!(
             matches!(
                 &outcome,
@@ -771,7 +759,7 @@ mod tests {
         );
         hosted.host("/InRelease", Vec::new(), moved(published.url("/InRelease")));
         assert!(matches!(
-            inner.answer(&agent, &host, &hosted.url("/InRelease"), 64),
+            inner.answer(&client, &host, &hosted.url("/InRelease"), 64),
             Err(Again::Final(Error::Redirected {
                 downgrade: false,
                 ..

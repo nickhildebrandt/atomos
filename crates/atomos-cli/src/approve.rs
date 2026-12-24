@@ -126,7 +126,7 @@ impl Approved {
                 "Machine".to_owned(),
                 format!(
                     "{machine}, {}{}",
-                    hex::encode(statement),
+                    atomos_hexadecimal::encode(statement),
                     match (planned, self.complete()) {
                         (true, true) => ", held back and now published",
                         (true, false) => ", held back until complete",
@@ -425,9 +425,9 @@ fn targets(project: &Path, name: &str, arguments: &ApproveArguments) -> Result<V
     };
     let mut found: Vec<(String, &'static str)> = Vec::new();
     for statement in &arguments.statements {
-        let digest = hex::decode(statement)
+        // What a person types: either case, as it was copied.
+        let digest = atomos_hexadecimal::decode_either_case::<[u8; 32]>(statement)
             .ok()
-            .and_then(|digest| <[u8; 32]>::try_from(digest).ok())
             .with_context(|| {
                 format!(
                     "{statement:?} is no statement: the SHA-256 of a manifest, 64 hexadecimal \
@@ -645,7 +645,10 @@ fn proposed(
             }
         ));
         summary
-            .row(["Statement".to_owned(), hex::encode(statement.digest)])
+            .row([
+                "Statement".to_owned(),
+                atomos_hexadecimal::encode(statement.digest),
+            ])
             .row(["Signed by", &statement.actor]);
         for act in &statement.acts {
             summary.row([

@@ -22,20 +22,22 @@ use atomos_syscall::net::{RecvFlags, Waiting};
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// It could not be asked.
-    #[error("asking {url}: {why}")]
+    #[error("asking {url}")]
     Unasked {
         /// Where.
         url: String,
         /// What the client said.
-        why: ureq::Error,
+        #[source]
+        why: atomos_https::Error,
     },
     /// The answer could not be read.
-    #[error("reading what {url} answered: {why}")]
+    #[error("reading what {url} answered")]
     Unread {
         /// Where.
         url: String,
         /// What the client said.
-        why: ureq::Error,
+        #[source]
+        why: atomos_https::Error,
     },
     /// The answer is no address.
     #[error("{url} answered {body:?}, which is no IPv4 address")]
@@ -293,8 +295,8 @@ pub fn private(address: Ipv4Addr) -> bool {
 /// # Errors
 ///
 /// [`Error`]: what went wrong asking, or a body that is no address.
-pub fn asked(agent: &ureq::Agent, url: &str) -> Result<Ipv4Addr, Error> {
-    let mut answer = agent
+pub fn asked(client: &atomos_https::Client, url: &str) -> Result<Ipv4Addr, Error> {
+    let mut answer = client
         .get(url)
         .header("User-Agent", crate::USER_AGENT)
         .call()
@@ -302,15 +304,10 @@ pub fn asked(agent: &ureq::Agent, url: &str) -> Result<Ipv4Addr, Error> {
             url: url.to_owned(),
             why,
         })?;
-    let body = answer
-        .body_mut()
-        .with_config()
-        .limit(1024)
-        .read_to_string()
-        .map_err(|why| Error::Unread {
-            url: url.to_owned(),
-            why,
-        })?;
+    let body = answer.text(1024).map_err(|why| Error::Unread {
+        url: url.to_owned(),
+        why,
+    })?;
     body.trim().parse().map_err(|_| Error::NotAddress {
         url: url.to_owned(),
         body: body.trim().to_owned(),

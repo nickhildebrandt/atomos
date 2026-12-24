@@ -819,7 +819,7 @@ pub(crate) fn held(
         return Ok(kept);
     }
     let bytes = download(url, most).map_err(Unheld::Unfetched)?;
-    let found = hex::encode(atomos_cryptography::digest::sha256(&bytes));
+    let found = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(&bytes));
     if found != sha256 {
         return Err(Unheld::Mismatched {
             url: url.to_owned(),
@@ -1362,7 +1362,7 @@ mod tests {
     fn a_file_held_to_its_hash_is_fetched_once_and_another_is_refused() {
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"crate"));
+        let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(b"crate"));
         let fetched = std::sync::atomic::AtomicUsize::new(0);
         let download = |url: &str, most: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {
             fetched.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -1388,13 +1388,13 @@ mod tests {
             1,
             "the second from the store"
         );
-        let other = hex::encode(atomos_cryptography::digest::sha256(b"different"));
+        let other = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(b"different"));
         let refused = held(&cache, &download, "https://c/other", &other, 64).expect_err("refused");
         assert!(
             matches!(
                 &refused,
                 Unheld::Mismatched { url, found, named }
-                    if url == "https://c/other" && *found == hex::encode(atomos_cryptography::digest::sha256(b"other")) && *named == other
+                    if url == "https://c/other" && *found == atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(b"other")) && *named == other
             ),
             "{}",
             atomos_error::said(&refused)

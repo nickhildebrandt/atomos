@@ -90,6 +90,9 @@ atomos-engine = { workspace = true }
 # The baseline's level: the oldest processor of it, a model QEMU is asked
 # to make, held to the level's instruction sets (decision 0301).
 atomos-hardware = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # Another system's ESP read back after `atomos install --beside`, by the
 # FAT32 code that wrote it.
 atomos-init = { workspace = true }
@@ -97,9 +100,6 @@ atomos-init = { workspace = true }
 atomos-modules = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
-# The user ID a test of the test bus authenticates as, in the hexadecimal
-# D-Bus's EXTERNAL mechanism asks for (decision 0053's one place).
-hex = { workspace = true }
 # A kernel module unpacked as Debian compresses it, by Debian's liblzma, so
 # that what it depends on and the devices it is for are read out of its own
 # `.modinfo`, as depmod reads them.

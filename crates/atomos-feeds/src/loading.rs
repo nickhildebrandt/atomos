@@ -793,7 +793,7 @@ mod tests {
                         Err(std::io::Error::other("no tracker"))
                     }
                 }),
-                agent: crate::fetch::agent(),
+                client: crate::fetch::client(),
                 now,
                 url: Box::new(Feed::urls),
                 resolving: Box::new(|_| Vec::new()),

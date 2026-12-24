@@ -143,7 +143,7 @@ impl Cause {
     /// The words the ledger writes it with, after `broken`.
     fn written(&self) -> String {
         match self {
-            Self::Unread { ledger } => format!("unread {}", hex::encode(ledger)),
+            Self::Unread { ledger } => format!("unread {}", atomos_hexadecimal::encode(ledger)),
             Self::Lost => "lost".to_owned(),
             Self::Anchor => "anchor".to_owned(),
             Self::Clock => "clock".to_owned(),
@@ -273,7 +273,7 @@ impl Acted {
             self.class.word(),
             self.actor,
             self.weight,
-            hex::encode(self.statement),
+            atomos_hexadecimal::encode(self.statement),
             self.outcome.word()
         );
         match &self.outcome {
@@ -302,7 +302,7 @@ impl Entry {
         format!(
             "{} {} {} {record}",
             self.sequence,
-            hex::encode(self.previous),
+            atomos_hexadecimal::encode(self.previous),
             self.at.written()
         )
     }
@@ -627,13 +627,13 @@ fn entry(line: &str) -> Option<Entry> {
     let (&[sequence, previous, wall, synchronised, boot, tpm, kind], rest) =
         words.split_first_chunk::<7>()?;
     let sequence = count(sequence)?;
-    let previous = names::digest(previous)?;
+    let previous = atomos_hexadecimal::decode(previous).ok()?;
     let at = Reading::of_fields([wall, synchronised, boot, tpm])?;
     let record = match (kind, rest) {
         ("act", fields) => Record::Act(acted(fields)?),
         ("carried", fields) => Record::Carried(acted(fields)?),
         ("broken", &["unread", ledger]) => Record::Broken(Cause::Unread {
-            ledger: names::digest(ledger)?,
+            ledger: atomos_hexadecimal::decode(ledger).ok()?,
         }),
         ("broken", &["lost"]) => Record::Broken(Cause::Lost),
         ("broken", &["anchor"]) => Record::Broken(Cause::Anchor),
@@ -699,7 +699,7 @@ fn acted(fields: &[&str]) -> Option<Acted> {
         actor: names::is_token(actor).then(|| actor.to_owned())?,
         weight: count(weight)?,
         objects,
-        statement: names::digest(statement)?,
+        statement: atomos_hexadecimal::decode(statement).ok()?,
         outcome,
     })
 }

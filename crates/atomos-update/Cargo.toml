@@ -18,6 +18,9 @@ atomos-error = { workspace = true }
 # What a version needs of a machine's hardware and what this machine has,
 # and the one comparison of the two (Q-318): a leaf.
 atomos-hardware = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The manifest fetched over HTTPS, as atomos-dyndns asks its provider:
 # OpenSSL with the machine's own trust store (Q-237).
 atomos-https = { workspace = true }
@@ -40,10 +43,7 @@ atomos-syscall-process = { workspace = true }
 atomos-vault = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# The manifest's hashes, written as hexadecimal (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
-ureq = { workspace = true }
 
 [dev-dependencies]
 # What the program is linked against (tests/linked.rs, decision 0039).

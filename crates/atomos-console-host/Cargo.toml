@@ -18,6 +18,9 @@ atomos-console-model = { workspace = true }
 atomos-dbus = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
 # The unit the caller's process runs in, read by its pidfd as every
@@ -31,9 +34,6 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }
-# A shell's unit named by random bytes written as hexadecimal (decision
-# 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -434,7 +434,7 @@ impl Archive {
             } => Some(Self {
                 source: source.clone(),
                 answered: true,
-                state: Some(hex::encode(state)),
+                state: Some(atomos_hexadecimal::encode(state)),
                 as_of: None,
                 epoch: asked.epoch(),
                 releases: releases.clone(),
@@ -448,7 +448,7 @@ impl Archive {
             } => Some(Self {
                 source: source.clone(),
                 answered: false,
-                state: Some(hex::encode(state)),
+                state: Some(atomos_hexadecimal::encode(state)),
                 as_of: Some(crate::moment::recorded(*since)),
                 epoch: asked.epoch(),
                 releases: releases.clone(),
@@ -699,7 +699,7 @@ impl<'w, W: Write> Hashing<'w, W> {
     /// The SHA-256 of everything written, as hexadecimal.
     #[must_use]
     pub fn sha256(self) -> String {
-        hex::encode(self.hasher.finish())
+        atomos_hexadecimal::encode(self.hasher.finish())
     }
 }
 
@@ -739,7 +739,7 @@ impl<W: Write> Write for Hashing<'_, W> {
 /// The SHA-256 of these bytes, as lower-case hexadecimal: how the manifest,
 /// and every sum the build writes down or compares, spells a digest.
 pub(crate) fn digest(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(bytes))
 }
 
 /// The SHA-256 of all `read` holds, spelled as [`Output::sha256`] is, read a
@@ -857,7 +857,7 @@ pub(crate) mod tests {
 
         assert_eq!(
             hashed,
-            hex::encode(atomos_cryptography::digest::sha256(&out))
+            atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(&out))
         );
         assert_eq!(hashed, digest(&out));
         assert_eq!(out.len(), 8 + large.len() + 6);

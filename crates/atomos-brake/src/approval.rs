@@ -187,7 +187,7 @@ impl Approval {
             let _ = writeln!(
                 text,
                 "statement {} by {}",
-                hex::encode(statement.digest),
+                atomos_hexadecimal::encode(statement.digest),
                 statement.actor
             );
             for act in &statement.acts {
@@ -526,7 +526,7 @@ pub enum Error {
 /// it: none where it is not a digest, `by` and a name.
 fn statement_line(line: &str) -> Option<([u8; 32], String)> {
     let (digest, actor) = line.split_once(" by ")?;
-    let digest = crate::names::digest(digest)?;
+    let digest = atomos_hexadecimal::decode(digest).ok()?;
     crate::names::is_token(actor).then(|| (digest, actor.to_owned()))
 }
 
@@ -742,6 +742,30 @@ mod tests {
             Some([2; 32])
         );
         assert!(read.covering(&[3; 32]).is_none());
+    }
+
+    #[test]
+    fn a_statement_is_named_by_its_digest_in_lower_case_alone() {
+        let nick = PrivateKey::generate().expect("a key");
+        let text = approval().signed(&nick).expect("signed").text();
+        assert!(read(text.as_bytes()).is_ok());
+        let (number, digest) = text
+            .lines()
+            .enumerate()
+            .find_map(|(index, line)| {
+                let (digest, _) = line.strip_prefix("statement ")?.split_once(' ')?;
+                Some((index + 1, digest.to_owned()))
+            })
+            .expect("a statement");
+        // A digest whose first digit is a letter, written in either case:
+        // the lower reads, the upper is no statement.
+        let lower = text.replacen(&digest, &format!("a{}", &digest[1..]), 1);
+        assert!(read(lower.as_bytes()).is_ok(), "{lower}");
+        let upper = text.replacen(&digest, &format!("A{}", &digest[1..]), 1);
+        assert!(
+            matches!(read(upper.as_bytes()), Err(Error::Line { line, .. }) if line == number),
+            "{upper}"
+        );
     }
 
     #[test]

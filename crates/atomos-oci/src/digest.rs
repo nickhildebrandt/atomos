@@ -63,18 +63,14 @@ impl Digest {
         let Some(hex) = written.strip_prefix("sha256:") else {
             return refuse("atomos reads sha256 digests, and this does not begin with sha256:");
         };
-        if hex.len() != 64 {
-            return refuse("a sha256 digest is sixty-four hexadecimal characters");
-        }
-
-        let mut bytes = [0u8; 32];
-        if hex::decode_to_slice(hex, &mut bytes).is_err() {
-            return refuse("something that is not hexadecimal");
-        }
-        // Lowercase, so that two spellings of one digest are one string and a
-        // blob store cannot end up holding the same blob twice.
+        // The image specification's one spelling, `[a-f0-9]{64}`
+        // (descriptor.md, "Registered algorithms"): one string a digest, so
+        // a blob store cannot hold the same blob twice under two names.
+        let Ok(bytes) = atomos_hexadecimal::decode(hex) else {
+            return refuse("a sha256 digest is sixty-four lower-case hexadecimal characters");
+        };
         Ok(Self {
-            rendered: format!("sha256:{}", hex.to_ascii_lowercase()),
+            rendered: written.to_owned(),
             bytes,
         })
     }
@@ -123,13 +119,25 @@ mod tests {
     }
 
     #[test]
-    fn a_digest_is_held_in_one_spelling() {
+    fn a_digest_is_held_in_the_specification_s_one_spelling() {
         // Two spellings of one digest would let a blob store hold the same
-        // blob twice, under two names.
-        let upper = Digest::read(&EMPTY.to_ascii_uppercase().replace("SHA256", "sha256"))
-            .expect("a digest");
-        assert_eq!(upper.to_string(), EMPTY);
-        assert_eq!(upper, Digest::read(EMPTY).expect("a digest"));
+        // blob twice, under two names: the image specification allows lower
+        // case alone, and a digest is said as it was read.
+        assert_eq!(Digest::read(EMPTY).expect("a digest").to_string(), EMPTY);
+        for written in [
+            EMPTY.to_ascii_uppercase().replace("SHA256", "sha256"),
+            EMPTY[..EMPTY.len() - 2].to_owned(),
+            format!("{EMPTY}55"),
+            EMPTY.replace('e', "g"),
+        ] {
+            let Err(Error::NotADigest { why, .. }) = Digest::read(&written) else {
+                panic!("{written} should be refused");
+            };
+            assert_eq!(
+                why,
+                "a sha256 digest is sixty-four lower-case hexadecimal characters"
+            );
+        }
     }
 
     #[test]
@@ -162,7 +170,7 @@ mod tests {
             ("sha256:e3b0", "sixty-four"),
             (
                 "sha256:zzzzc44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "not hexadecimal",
+                "lower-case hexadecimal",
             ),
         ] {
             let Err(Error::NotADigest { why, .. }) = Digest::read(written) else {

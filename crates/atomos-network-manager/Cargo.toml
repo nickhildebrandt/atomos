@@ -17,6 +17,9 @@ atomos-cryptography = { workspace = true }
 # cryptography (roadmap M21.12).
 atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 atomos-journal = { workspace = true }
 # The plan the reconciler drives the kernel towards: one definition, read
 # by one reader, beside its writer in atomos-settings.
@@ -38,8 +41,6 @@ atomos-varlink = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068), and which version wrote the model it keeps.
 atomos-version = { workspace = true }
-# A person's profile's SSID and file name, in hexadecimal (roadmap M21.31).
-hex = { workspace = true }
 # The route netlink family's messages, built and read without unsafe code
 # (decision 0121); the socket is atomos-syscall's.
 netlink-packet-core = { workspace = true }

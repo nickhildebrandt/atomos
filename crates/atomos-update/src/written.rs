@@ -288,7 +288,7 @@ pub enum Error {
     #[error(
         "{version}, signed by {signer}, is not written: the velocity brake holds it until an \
          approval names its acts (`atomos approve {}`)",
-        hex::encode(blocked.statement)
+        atomos_hexadecimal::encode(blocked.statement)
     )]
     Blocked {
         /// It.
@@ -1015,7 +1015,7 @@ pub fn starts_its_system(uki: &[u8], manifest: &Manifest) -> Result<(), Error> {
         return Ok(());
     }
     Err(Error::RootHash {
-        said: said.map_or_else(|| "none".to_owned(), hex::encode),
-        named: hex::encode(manifest.root_hash),
+        said: said.map_or_else(|| "none".to_owned(), atomos_hexadecimal::encode),
+        named: atomos_hexadecimal::encode(manifest.root_hash),
     })
 }

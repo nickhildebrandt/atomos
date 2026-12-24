@@ -19,38 +19,30 @@ use atomos_escl::condition::Condition;
 use atomos_escl::quirks::{self, Quirks};
 use atomos_escl::settings::{Region, Settings};
 use atomos_escl::status::State;
+use atomos_https::{Address, Client, Configuration, Lookup, Resolver};
 use atomos_testkit::escl::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
-use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
-use ureq::unversioned::transport::NextTimeout;
 
-/// An agent of the one HTTPS client's.
-fn agent() -> ureq::Agent {
-    atomos_https::agent(ureq::Agent::config_builder())
+/// The one HTTPS client, configured as by default.
+fn https() -> Client {
+    Client::new(Configuration::default())
 }
 
 /// A client of `simulated`, with `quirks`.
 fn client(simulated: &simulator::Scanner, quirks: Quirks) -> Scanner {
-    Scanner::new(agent(), &simulated.base()).with_quirks(quirks)
+    Scanner::new(https(), &simulated.base()).with_quirks(quirks)
 }
 
 /// A resolver that finds every name on the loopback at one port: a
 /// simulated scanner reached through an address naming no port -- its
-/// scheme's, which `ureq` leaves out of `Host` -- while it listens on a
-/// port of its own.
+/// scheme's, which the client leaves out of `Host` -- while it listens on
+/// a port of its own.
 #[derive(Debug)]
 struct AtPort(u16);
 
 impl Resolver for AtPort {
-    fn resolve(
-        &self,
-        _: &ureq::http::Uri,
-        _: &ureq::config::Config,
-        _: NextTimeout,
-    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
-        let mut addresses = self.empty();
-        addresses.push(SocketAddr::from(([127, 0, 0, 1], self.0)));
-        Ok(addresses)
+    fn resolve(&self, _: &Lookup<'_>) -> Result<Vec<SocketAddr>, atomos_https::Error> {
+        Ok(vec![SocketAddr::from(([127, 0, 0, 1], self.0))])
     }
 }
 
@@ -197,7 +189,7 @@ fn a_scanners_documents_are_read_over_http() {
         ["GET /eSCL/ScannerCapabilities", "GET /eSCL/ScannerStatus"]
     );
     // A base written with its slash is the same base.
-    let slashed = Scanner::new(agent(), &format!("{}/", simulated.base()));
+    let slashed = Scanner::new(https(), &format!("{}/", simulated.base()));
     assert_eq!(said(slashed.status(&endless())).state, State::Idle);
 }
 
@@ -207,7 +199,7 @@ fn a_pinned_scanner_is_read_over_tls_and_an_impostor_is_not() {
         simulator::Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
     let pinned = simulated.certificate().to_owned();
     let trusting = || {
-        atomos_https::agent_trusting_only(ureq::Agent::config_builder(), &pinned)
+        Client::trusting_only(Configuration::default(), &pinned)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
     let scanner = Scanner::new(trusting(), &simulated.base());
@@ -235,7 +227,7 @@ fn a_document_that_cannot_be_used_is_refused_and_said() {
         scanner.capabilities(&endless()),
         Err(Error::Oversized)
     ));
-    let elsewhere = Scanner::new(agent(), &format!("{}/elsewhere", simulated.base()));
+    let elsewhere = Scanner::new(https(), &format!("{}/elsewhere", simulated.base()));
     assert!(matches!(
         elsewhere.status(&endless()),
         Err(Error::Answered { status: 404 })
@@ -262,7 +254,7 @@ fn a_document_that_cannot_be_used_is_refused_and_said() {
         "the scanner's answer could not be read: the document is no scan:ScannerCapabilities"
     );
     let (_held, refusing) = atomos_testkit::listening::refusing();
-    let unreachable = Scanner::new(agent(), &format!("http://{refusing}/eSCL"));
+    let unreachable = Scanner::new(https(), &format!("http://{refusing}/eSCL"));
     assert!(matches!(
         unreachable.capabilities(&endless()),
         Err(Error::Unreachable(_))
@@ -321,16 +313,13 @@ fn a_scanner_that_never_says_a_word_is_left_at_the_bound() {
         } else {
             simulator::Scanner::start(Device::lide_400(), silent)
         };
-        let agent = if tls {
-            atomos_https::agent_trusting_only(
-                ureq::Agent::config_builder(),
-                simulated.certificate(),
-            )
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        let https = if tls {
+            Client::trusting_only(Configuration::default(), simulated.certificate())
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         } else {
-            agent()
+            https()
         };
-        let scanner = Scanner::new(agent, &simulated.base()).with_bounds(bound, bound);
+        let scanner = Scanner::new(https, &simulated.base()).with_bounds(bound, bound);
         let started = Instant::now();
         let error = scanner.status(&endless()).expect_err("silence");
         assert!(
@@ -378,7 +367,7 @@ fn a_job_is_started_with_its_settings_and_found_at_its_location() {
         client(&nowhere, Quirks::default()).start(&settings(Input::Platen), &endless()),
         Err(Error::Malformed(Malformed::Location))
     ));
-    let refusing = Scanner::new(agent(), &format!("{}/ScannerStatus", simulated.base()));
+    let refusing = Scanner::new(https(), &format!("{}/ScannerStatus", simulated.base()));
     assert!(matches!(
         refusing.start(&settings(Input::Platen), &endless()),
         Err(Error::Answered { status: 404 })
@@ -649,7 +638,7 @@ fn every_request_after_the_capabilities_names_localhost_where_the_quirk_says_so(
 #[test]
 fn every_request_after_the_capabilities_names_the_port_where_the_quirk_says_so() {
     // Reached at an address that names no port -- port 80, the scheme's,
-    // which `ureq` leaves out of `Host` -- while the simulator listens on
+    // which the client leaves out of `Host` -- while the simulator listens on
     // its own; a device that demands the port written.
     let demanding = || {
         simulator::Scanner::start(
@@ -662,13 +651,12 @@ fn every_request_after_the_capabilities_names_the_port_where_the_quirk_says_so()
     };
     let reached = |simulated: &simulator::Scanner, quirks: Quirks| {
         let base = simulated.base();
-        let port = base
-            .parse::<ureq::http::Uri>()
+        let port = Address::read(&base)
             .ok()
-            .and_then(|uri| uri.port_u16())
+            .and_then(|address| address.port())
             .expect("the simulator's port");
-        let agent = atomos_https::agent_resolving(ureq::Agent::config_builder(), AtPort(port));
-        Scanner::new(agent, "http://localhost/eSCL").with_quirks(quirks)
+        let https = Client::resolving(Configuration::default(), AtPort(port));
+        Scanner::new(https, "http://localhost/eSCL").with_quirks(quirks)
     };
     // Without the quirk the job names no port, and is refused every time:
     // the scenario fails.
@@ -944,7 +932,7 @@ fn every_error_says_what_went_wrong() {
     ] {
         assert_eq!(error.to_string(), said);
     }
-    let unreachable = Error::Unreachable(ureq::Error::ConnectionFailed);
+    let unreachable = Error::Unreachable(atomos_https::Error::ConnectionFailed);
     assert!(
         atomos_error::said(&unreachable).starts_with("the scanner could not be reached: "),
         "{}",

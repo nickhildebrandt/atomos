@@ -50,7 +50,7 @@ mod tests {
         let mut okm = [0u8; 42];
         subkey(&[0x0b; 22], b"", &mut okm).expect("derived");
         assert_eq!(
-            hex::encode(okm),
+            atomos_hexadecimal::encode(okm),
             "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d\
              9d201395faa4b61a96c8"
         );
@@ -63,7 +63,10 @@ mod tests {
         // mode:EXTRACT_AND_EXPAND HKDF`: the library's command line.
         let mut guid = [0u8; 16];
         subkey(&[2; 32], b"gw01\0pool", &mut guid).expect("derived");
-        assert_eq!(hex::encode(guid), "6bd13667434279012dd367839d0c33a7");
+        assert_eq!(
+            atomos_hexadecimal::encode(guid),
+            "6bd13667434279012dd367839d0c33a7"
+        );
         let mut other = [0u8; 16];
         subkey(&[2; 32], b"gw01\0pooL", &mut other).expect("derived");
         assert_ne!(guid, other);

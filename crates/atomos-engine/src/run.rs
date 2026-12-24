@@ -774,8 +774,8 @@ fn unquoted(url: &str) -> Option<String> {
     let mut rest = url.as_bytes();
     while let Some((&byte, after)) = rest.split_first() {
         if byte == b'%' {
-            let hex = after.get(..2)?;
-            bytes.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
+            let [byte] = atomos_hexadecimal::decode_either_case(after.get(..2)?).ok()?;
+            bytes.push(byte);
             rest = &after[2..];
         } else {
             bytes.push(byte);
@@ -1881,7 +1881,14 @@ mod tests {
             Some("http://a/libc6_2.41-12+deb13u4_amd64.deb")
         );
         assert_eq!(unquoted("http://a/b%3A1").as_deref(), Some("http://a/b:1"));
-        for broken in ["http://a/%", "http://a/%2", "http://a/%zz", "http://a/%ff"] {
+        // A sign is no digit: `%+1` is no escape.
+        for broken in [
+            "http://a/%",
+            "http://a/%2",
+            "http://a/%zz",
+            "http://a/%ff",
+            "http://a/%+1",
+        ] {
             assert_eq!(unquoted(broken), None, "{broken}");
         }
     }

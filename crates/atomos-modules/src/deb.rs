@@ -212,7 +212,7 @@ fn paragraph(control: &Control, installed: u64) -> Result<String, Error> {
 /// `dpkg --verify` compares, and nothing else -- no protection rests on it.
 fn md5(contents: &[u8]) -> Result<String, Error> {
     let digest = openssl::hash::hash(openssl::hash::MessageDigest::md5(), contents);
-    Ok(hex::encode(
+    Ok(atomos_hexadecimal::encode(
         digest.map_err(|error| Error::Digest(said(&error)))?,
     ))
 }
@@ -473,7 +473,7 @@ mod tests {
         };
         let deb = written(&control(), &scripts, &tree, 1_764_720_000).expect("written");
         let digest = openssl::hash::hash(openssl::hash::MessageDigest::sha256(), &deb)
-            .map(hex::encode)
+            .map(atomos_hexadecimal::encode)
             .expect("a digest");
         assert_eq!(
             (deb.len(), digest.as_str()),

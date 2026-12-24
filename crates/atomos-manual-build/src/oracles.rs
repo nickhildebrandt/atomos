@@ -230,7 +230,7 @@ pub(crate) fn lay(lock: &Path, into: &Path, download: Download<'_>) -> Result<Pa
     let text = std::fs::read_to_string(lock).map_err(file("reading", lock))?;
     let pinned =
         atomos_engine::lock::read(&text).map_err(|error| Error::Lock(lock.to_owned(), error))?;
-    let laid = into.join(hex::encode(
+    let laid = into.join(atomos_hexadecimal::encode(
         &atomos_cryptography::digest::sha256(text.as_bytes())[..8],
     ));
     if laid.is_dir() {
@@ -668,7 +668,7 @@ pub(crate) mod tests {
         let text = std::fs::read(&listed).expect("read");
         assert_eq!(
             laid,
-            into.path().join(hex::encode(
+            into.path().join(atomos_hexadecimal::encode(
                 &atomos_cryptography::digest::sha256(&text)[..8]
             ))
         );

@@ -4,7 +4,7 @@
 //!
 //! **Fetched live**, always but to reproduce a report (round 16: the
 //! sources are fetched live, no offline database is kept): each feed from
-//! its publisher, over the one HTTPS client ([`atomos_https::agent`]),
+//! its publisher, over the one HTTPS client ([`atomos_https::Client`]),
 //! asked whether it changed since it was last fetched -- by its entity tag
 //! and its date -- so that an unchanged feed costs a question and not a
 //! download. NVD's feed is held to the size and SHA-256 its `.meta` file
@@ -194,14 +194,14 @@ pub type Assessed = (BTreeMap<String, Vec<Assessment>>, Vec<Taken>);
 #[derive(Debug)]
 pub struct Keeper {
     store: Store,
-    agent: ureq::Agent,
+    client: atomos_https::Client,
     addresses: Addresses,
 }
 
 impl Keeper {
     /// A keeper of the feeds in `directory`, noting in `usage` every feed it
     /// takes from there or keeps -- what the scan's root in the machine's
-    /// cache reaches -- and fetching with `agent` from `addresses`.
+    /// cache reaches -- and fetching with `client` from `addresses`.
     ///
     /// # Errors
     ///
@@ -209,12 +209,12 @@ impl Keeper {
     pub fn open(
         directory: &std::path::Path,
         usage: &Usage,
-        agent: ureq::Agent,
+        client: atomos_https::Client,
         addresses: Addresses,
     ) -> Result<Self, Error> {
         Ok(Self {
             store: Store::noted(directory, usage, atomos_engine::store::SCAN)?,
-            agent,
+            client,
             addresses,
         })
     }
@@ -223,20 +223,25 @@ impl Keeper {
     /// followed to HTTPS alone, every wait bounded, the status read here.
     #[must_use]
     pub fn config() -> atomos_https::Configuration {
-        ureq::Agent::config_builder()
-            .https_only(true)
-            .timeout_connect(Some(CONNECT))
-            .timeout_global(Some(ARRIVE))
-            .user_agent(concat!("atomos/", env!("CARGO_PKG_VERSION")))
-            .http_status_as_error(false)
+        atomos_https::Configuration {
+            https_only: true,
+            timeouts: atomos_https::Timeouts {
+                whole: Some(ARRIVE),
+                connect: Some(CONNECT),
+                ..atomos_https::Timeouts::default()
+            },
+            user_agent: Some(concat!("atomos/", env!("CARGO_PKG_VERSION"))),
+            status_as_error: false,
+            ..atomos_https::Configuration::default()
+        }
     }
 
-    /// The agent a scan fetches with: [`Keeper::config`], over the one
+    /// The client a scan fetches with: [`Keeper::config`], over the one
     /// HTTPS client, trusting the machine's store (decision 0066's floor
     /// and groups).
     #[must_use]
-    pub fn agent() -> ureq::Agent {
-        atomos_https::agent(Self::config())
+    pub fn client() -> atomos_https::Client {
+        atomos_https::Client::new(Self::config())
     }
 
     /// `feed` as the last fetch kept it, where one did.
@@ -401,7 +406,7 @@ impl Keeper {
                 url: url.clone(),
                 why,
             };
-            let mut request = self.agent.get(&url);
+            let mut request = self.client.get(&url);
             if feed.form() == Form::Json {
                 request = request.header("Accept-Encoding", "gzip");
             }
@@ -416,7 +421,7 @@ impl Keeper {
             let mut answer = request
                 .call()
                 .map_err(|error| failed(atomos_error::said(&error)))?;
-            let status = answer.status().as_u16();
+            let status = answer.status();
             if let (304, Some(last)) = (status, last) {
                 return Ok(Fetched::Unchanged(last.clone()));
             }
@@ -427,24 +432,14 @@ impl Keeper {
                     status,
                 });
             }
-            let said = |header: &str| {
-                answer
-                    .headers()
-                    .get(header)
-                    .and_then(|value| value.to_str().ok())
-                    .map(str::to_owned)
-            };
+            let said = |header: &str| answer.header(header).map(str::to_owned);
             let (encoded, entity_tag, modified) = (
                 said("content-encoding").is_some_and(|encoding| encoding == "gzip"),
                 said("etag"),
                 said("last-modified"),
             );
             let nvd = matches!(feed, Feed::Nvd(_));
-            let mut body = answer
-                .body_mut()
-                .with_config()
-                .limit(arrival::ARRIVING)
-                .reader();
+            let mut body = answer.reader(arrival::ARRIVING);
             let received = arrival::received(
                 &mut body,
                 self.store.writing()?,
@@ -497,7 +492,7 @@ impl Keeper {
             Unreceived::Body(error) => Error::Fetch {
                 feed: name,
                 url: feed.url(&self.addresses),
-                why: error.to_string(),
+                why: atomos_error::said(&error),
             },
             Unreceived::Unpacked => Error::Unlike {
                 feed: name,
@@ -519,22 +514,19 @@ impl Keeper {
             why,
         };
         let mut answer = self
-            .agent
+            .client
             .get(&meta_url)
             .call()
             .map_err(|error| failed(atomos_error::said(&error)))?;
-        if answer.status().as_u16() != 200 {
+        if answer.status() != 200 {
             return Err(Error::Status {
                 feed: name.to_owned(),
                 url: meta_url,
-                status: answer.status().as_u16(),
+                status: answer.status(),
             });
         }
         let text = answer
-            .body_mut()
-            .with_config()
-            .limit(1 << 16)
-            .read_to_string()
+            .text(1 << 16)
             .map_err(|error| failed(atomos_error::said(&error)))?;
         nvd::meta::read(&text).map_err(|error| Error::Unlike {
             feed: name.to_owned(),
@@ -776,7 +768,7 @@ pub fn references(pinned: &[Kept]) -> std::collections::BTreeSet<atomos_cache::u
 
 /// The SHA-256 of `bytes`, in lowercase hexadecimal.
 fn sha256(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(bytes))
 }
 
 #[cfg(test)]
@@ -819,7 +811,7 @@ mod tests {
         let keeper = Keeper::open(
             directory.path(),
             &atomos_cache::usage::Usage::new(),
-            Keeper::agent(),
+            Keeper::client(),
             Addresses::default(),
         )
         .expect("a keeper");

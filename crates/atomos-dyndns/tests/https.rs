@@ -15,6 +15,7 @@ use std::time::Duration;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dyndns::address;
 use atomos_dyndns::dyndns2::{self, LATER, Outcome};
+use atomos_https::{Client, Configuration, Timeouts};
 use atomos_testkit::timeout::Timeout;
 
 const DOMAIN: &str = "office.example.com";
@@ -46,17 +47,21 @@ fn serve_http(status: &'static str, body: &'static str) -> (String, JoinHandle<S
     (format!("http://{}:{port}", Ipv4Addr::LOCALHOST), handle)
 }
 
-fn agent() -> ureq::Agent {
-    atomos_https::agent(
-        ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration())),
-    )
+fn client() -> Client {
+    Client::new(Configuration {
+        timeouts: Timeouts {
+            whole: Some(Timeout::Answer.duration()),
+            ..Timeouts::default()
+        },
+        ..Configuration::default()
+    })
 }
 
 #[test]
 fn the_update_carries_the_domain_the_address_and_the_account() {
     let (base, served) = serve_http("200 OK", "good 203.0.113.7\n");
     let outcome = dyndns2::send(
-        &agent(),
+        &client(),
         &format!("{base}/nic/update"),
         ("office", "pass:word"),
         DOMAIN,
@@ -114,7 +119,7 @@ fn each_answer_of_the_provider_is_read_as_it_means() {
         ),
     ] {
         let (base, served) = serve_http(status, body);
-        let outcome = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
+        let outcome = dyndns2::send(&client(), &base, ("office", "secret"), DOMAIN, ADDRESS);
         served.join().expect("served");
         assert_eq!(
             outcome.map_err(|error| error.to_string()),
@@ -127,11 +132,11 @@ fn each_answer_of_the_provider_is_read_as_it_means() {
 #[test]
 fn a_provider_that_fails_is_asked_again_rather_than_obeyed() {
     let (base, served) = serve_http("503 Service Unavailable", "busy");
-    let outcome = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
+    let outcome = dyndns2::send(&client(), &base, ("office", "secret"), DOMAIN, ADDRESS);
     served.join().expect("served");
-    let why = outcome
-        .expect_err("an error, which is asked again a minute later")
-        .to_string();
+    let error = outcome.expect_err("an error, which is asked again a minute later");
+    said_once_with_its_cause(&error, &format!("asking {base}"));
+    let why = atomos_error::said(&error);
     assert!(why.contains("503"), "{why}");
 }
 
@@ -139,7 +144,7 @@ fn a_provider_that_fails_is_asked_again_rather_than_obeyed() {
 fn the_address_is_the_body_alone_and_nothing_else() {
     let (base, served) = serve_http("200 OK", "203.0.113.7\n");
     assert_eq!(
-        address::asked(&agent(), &base).map_err(|error| error.to_string()),
+        address::asked(&client(), &base).map_err(|error| error.to_string()),
         Ok(ADDRESS)
     );
     let head = served.join().expect("served");
@@ -147,7 +152,7 @@ fn the_address_is_the_body_alone_and_nothing_else() {
 
     for body in ["<html>203.0.113.7</html>", "2001:db8::1", ""] {
         let (base, served) = serve_http("200 OK", body);
-        let why = address::asked(&agent(), &base)
+        let why = address::asked(&client(), &base)
             .expect_err("no address")
             .to_string();
         served.join().expect("served");
@@ -161,22 +166,27 @@ fn an_answer_longer_than_any_is_refused_and_where_it_came_from_said() {
     // a provider's, nor an address.
     let long: &'static str = "x".repeat(8192).leak();
     let (base, served) = serve_http("200 OK", long);
-    let why = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS)
-        .expect_err("too long")
-        .to_string();
+    let error = dyndns2::send(&client(), &base, ("office", "secret"), DOMAIN, ADDRESS)
+        .expect_err("too long");
     served.join().expect("served");
-    assert!(
-        why.starts_with(&format!("reading what {base} answered: ")),
-        "{why}"
-    );
+    said_once_with_its_cause(&error, &format!("reading what {base} answered"));
     let (base, served) = serve_http("200 OK", long);
-    let why = address::asked(&agent(), &base)
-        .expect_err("too long")
-        .to_string();
+    let error = address::asked(&client(), &base).expect_err("too long");
     served.join().expect("served");
-    assert!(
-        why.starts_with(&format!("reading what {base} answered: ")),
-        "{why}"
+    said_once_with_its_cause(&error, &format!("reading what {base} answered"));
+}
+
+/// `error` says `what` alone and keeps the client's error as its source,
+/// which is said once beneath it (section 5d rule 39).
+fn said_once_with_its_cause(error: &(dyn std::error::Error + 'static), what: &str) {
+    assert_eq!(error.to_string(), what);
+    let cause = error
+        .source()
+        .and_then(|cause| cause.downcast_ref::<atomos_https::Error>())
+        .expect("the client's error as the source");
+    assert_eq!(
+        atomos_error::said(error),
+        format!("{what}: {}", atomos_error::said(cause))
     );
 }
 
@@ -190,10 +200,11 @@ fn a_server_that_is_not_there_is_said_by_its_address() {
     let held = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
         .expect("a connection");
     let base = format!("http://{}", held.local_addr().expect("its end"));
-    let why = address::asked(&agent(), &base)
-        .expect_err("nobody there")
-        .to_string();
-    assert!(why.starts_with(&format!("asking {base}: ")), "{why}");
+    let error = address::asked(&client(), &base).expect_err("nobody there");
+    said_once_with_its_cause(&error, &format!("asking {base}"));
+    let error = dyndns2::send(&client(), &base, ("office", "secret"), DOMAIN, ADDRESS)
+        .expect_err("nobody there");
+    said_once_with_its_cause(&error, &format!("asking {base}"));
 }
 
 #[test]

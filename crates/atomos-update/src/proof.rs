@@ -422,7 +422,7 @@ pub fn named_root_hash(uki: &[u8]) -> Option<[u8; 32]> {
         .ok()?
         .split_ascii_whitespace()
         .find_map(|word| word.strip_prefix("roothash="))
-        .and_then(|value| hex::decode(value).ok()?.try_into().ok())
+        .and_then(|value| atomos_hexadecimal::decode(value).ok())
 }
 
 /// Check 5: `manifest`, signed for `version`, names the root hash `booted`
@@ -438,8 +438,8 @@ fn names_the_system(
     }
     Err(Unproven::OtherSystem {
         version: version.to_owned(),
-        booted: booted.map_or_else(|| "none".to_owned(), hex::encode),
-        named: hex::encode(manifest.root_hash),
+        booted: booted.map_or_else(|| "none".to_owned(), atomos_hexadecimal::encode),
+        named: atomos_hexadecimal::encode(manifest.root_hash),
     })
 }
 
@@ -594,9 +594,9 @@ fn names_the_image(
             version: version.to_owned(),
             path: image.to_path_buf(),
             bytes,
-            sha256: hex::encode(sha256),
+            sha256: atomos_hexadecimal::encode(sha256),
             named_bytes: manifest.uki.bytes,
-            named_sha256: hex::encode(manifest.uki.sha256),
+            named_sha256: atomos_hexadecimal::encode(manifest.uki.sha256),
         });
     }
     Ok(())

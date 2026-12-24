@@ -238,9 +238,15 @@ pub fn run(
         } else {
             None
         };
-        let agent = atomos_https::agent(ureq::Agent::config_builder().timeout_global(Some(LOOKUP)));
+        let client = atomos_https::Client::new(atomos_https::Configuration {
+            timeouts: atomos_https::Timeouts {
+                whole: Some(LOOKUP),
+                ..atomos_https::Timeouts::default()
+            },
+            ..atomos_https::Configuration::default()
+        });
         let asker = crate::asking::Asker::new(
-            agent,
+            client,
             &lookup.url,
             key.as_ref().map(SecretString::expose_secret),
         );

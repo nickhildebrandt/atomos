@@ -1707,7 +1707,7 @@ mod tests {
                 Ok(format!(
                     "{} {} {} {} {} {}",
                     built.version,
-                    hex::encode(built.root_hash),
+                    atomos_hexadecimal::encode(built.root_hash),
                     built.system.len(),
                     built.verity.len(),
                     String::from_utf8_lossy(built.uki),

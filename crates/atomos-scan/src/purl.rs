@@ -136,10 +136,9 @@ fn decoded(text: &str) -> Result<String, Error> {
     let mut at = 0;
     while let Some(&byte) = bytes.get(at) {
         if byte == b'%' {
-            let pair = bytes
+            let [pair] = bytes
                 .get(at + 1..at + 3)
-                .and_then(|pair| std::str::from_utf8(pair).ok())
-                .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+                .and_then(|pair| atomos_hexadecimal::decode_either_case(pair).ok())
                 .ok_or(Error::Escape)?;
             out.push(pair);
             at += 3;
@@ -227,6 +226,7 @@ mod tests {
             ("pkg:d_b/a", Error::Kind),
             ("pkg:deb/a%2", Error::Escape),
             ("pkg:deb/a%zz", Error::Escape),
+            ("pkg:deb/a%+1", Error::Escape),
             ("pkg:deb/a%ff", Error::Escape),
             ("pkg:deb/a#%", Error::Escape),
             ("pkg:deb/a@1%", Error::Escape),

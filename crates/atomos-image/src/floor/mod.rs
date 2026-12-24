@@ -560,7 +560,7 @@ pub fn named(public: &str) -> Result<(), Error> {
 /// As [`named`].
 pub fn named_at(index: u32, public: &str) -> Result<(), Error> {
     let found = named_of(public, index).ok_or(Error::Unnamed)?;
-    let expected = hex::encode(name_of(index));
+    let expected = atomos_hexadecimal::encode(name_of(index));
     if found != expected {
         return Err(Error::Foreign { found, expected });
     }
@@ -929,7 +929,7 @@ mod tests {
             "{INDEX:#x}:\n  name: {}\n  hash algorithm:\n    friendly: sha256\n    value: \
              0xB\n  attributes:\n    friendly: authwrite|nt=0x1|authread|no_da|written\n    \
              value: 0x22040014\n  size: 8\n",
-            hex::encode(name())
+            atomos_hexadecimal::encode(name())
         )
     }
 
@@ -945,7 +945,7 @@ mod tests {
         public.extend_from_slice(&0x2204_0014u32.to_be_bytes());
         public.extend_from_slice(&[0, 0, 0, 8]);
         assert_eq!(
-            hex::encode(atomos_cryptography::digest::sha256(&public)),
+            atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(&public)),
             "f485b556b50018e4212c5af58d99f80643e7cd46ecb55cb138bd9ffbd53e9a88"
         );
         // And the counter's own: the same layout at its handle.
@@ -994,14 +994,17 @@ mod tests {
         assert_eq!(floor.count, 348);
         assert_eq!(floor.day(), EPOCH_DAY + 347);
         // In capitals, too.
-        let shouted = said().replace(&hex::encode(name()), &hex::encode_upper(name()));
+        let shouted = said().replace(
+            &atomos_hexadecimal::encode(name()),
+            &atomos_hexadecimal::encode_upper(name()),
+        );
         assert!(read(&shouted, &[0; 8]).is_ok());
     }
 
     #[test]
     fn an_index_of_another_kind_or_none_is_refused() {
         // An ordinary index at the handle: its Name another.
-        let ordinary = said().replace(&hex::encode(name())[6..], &"0".repeat(62));
+        let ordinary = said().replace(&atomos_hexadecimal::encode(name())[6..], &"0".repeat(62));
         let refused = read(&ordinary, &[0; 8]).expect_err("refused");
         assert!(
             matches!(refused, Error::Foreign { .. }),
@@ -1023,7 +1026,7 @@ mod tests {
         // taken for it.
         let nameless = format!(
             "{INDEX:#x}:\n  size: 8\n0x1a70002:\n  name: {}\n",
-            hex::encode(name())
+            atomos_hexadecimal::encode(name())
         );
         assert_eq!(read(&nameless, &[0; 8]), Err(Error::Unnamed));
         // A count of another size.

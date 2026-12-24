@@ -36,7 +36,7 @@
 //!   them; its own condition was not read from its source, which no network
 //!   reached where this was written, so a device of Epson's whose
 //!   capabilities name it otherwise is not matched. The HTTP standard leaves the scheme's port out of `Host`
-//!   (RFC 9110, 7.2), as `ureq` writes it; these devices want it written.
+//!   (RFC 9110, 7.2), as the client writes it; these devices want it written.
 //! - `quirk_next_load_delay` (Brother, from a feeder): a row here,
 //!   [`Quirks::pause_between_feeder_pages`].
 //!
@@ -70,7 +70,7 @@ pub struct Quirks {
     pub localhost_as_host: bool,
     /// Every request after the capabilities names the scanner's address
     /// with its port in `Host`, the port written even where it is the
-    /// scheme's -- `192.0.2.7:443` -- which `ureq` leaves out
+    /// scheme's -- `192.0.2.7:443` -- which the client leaves out
     /// (sane-airscan's `quirk_port_in_host`).
     pub port_in_host: bool,
     /// Each page of a job from the feeder is asked for a second after the

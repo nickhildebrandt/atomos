@@ -166,7 +166,7 @@ fn measured(directory: &Path) {
     let cache = directory.join("cache");
     std::fs::create_dir(&cache).expect("made");
     let fetcher = Fetcher::new(
-        atomos_https::agent_trusting_only(configuration(), &read("pem")).expect("an agent"),
+        atomos_https::Client::trusting_only(configuration(), &read("pem")).expect("a client"),
         &read("url"),
     );
     let said = Said::default();

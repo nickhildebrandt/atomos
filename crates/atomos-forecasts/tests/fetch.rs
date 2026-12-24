@@ -8,7 +8,7 @@
 //! followed whatever the machine's clock says, an `Expires` that does not
 //! read or is past none, one too far six hours, and an answer that is no
 //! forecast waited out for it; a cut or overlong answer and a server that
-//! cannot be reached each a failure with its cause. Plain HTTP, the one thing the program's own agent refuses
+//! cannot be reached each a failure with its cause. Plain HTTP, the one thing the program's own client refuses
 //! (`https_only`), so that the test reads the request as it was sent.
 
 mod common;
@@ -82,7 +82,13 @@ fn answering(head: &str, body: Vec<u8>) -> (String, JoinHandle<Heard>) {
 /// A fetcher of `base` over plain HTTP, as the program's is configured
 /// otherwise.
 fn fetcher(base: &str) -> Fetcher {
-    Fetcher::new(atomos_https::agent(configuration().https_only(false)), base)
+    Fetcher::new(
+        atomos_https::Client::new(atomos_https::Configuration {
+            https_only: false,
+            ..configuration()
+        }),
+        base,
+    )
 }
 
 /// An answer's head of `status`, its body `length` bytes long, and
@@ -349,9 +355,9 @@ fn an_answer_cut_short_too_long_or_not_reached_is_a_failure_with_its_cause() {
         "{}",
         atomos_error::said(&error)
     );
-    // The program's own agent asks nothing over plain HTTP.
+    // The program's own client asks nothing over plain HTTP.
     let error = Fetcher::new(
-        atomos_https::agent(configuration()),
+        atomos_https::Client::new(configuration()),
         &format!("http://{refusing}{PATH}"),
     )
     .fetch(&oslo(), None, NOW)

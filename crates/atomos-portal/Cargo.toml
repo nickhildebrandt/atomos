@@ -14,6 +14,9 @@ description = "atomos's own portal front end (decision 0227): org.freedesktop.po
 atomos-dbus = { workspace = true }
 # An error said whole, its causes under it (§5d rule 39).
 atomos-error = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # Its journal lines' priorities (§5d rule 27).
 atomos-journal = { workspace = true }
 # libadwaita's accent colours, which it tells apps as the appearance's
@@ -28,9 +31,6 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# A byte of a path the Trash specification escapes, as hexadecimal (§5d
-# rule 28).
-hex = { workspace = true }
 # The local time a trashed file's record says it was deleted at, as the
 # Trash specification asks.
 jiff = { workspace = true }

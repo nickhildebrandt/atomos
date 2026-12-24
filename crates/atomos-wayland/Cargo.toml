@@ -17,6 +17,9 @@ atomos-error = { workspace = true }
 # The event loop the listening socket is a source of: its descriptor, and
 # the timer a refused connection pauses it for (decision 0149).
 atomos-event-loop = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # How a refused connection is waited out and said (atomos_journal::accepting).
 atomos-journal = { workspace = true }
 # A pool's descriptor asked what it is -- its seals, file system and kind --
@@ -29,9 +32,6 @@ atomos-syscall-process = { workspace = true }
 # The protocols' server side, generated from their XML and checked in
 # (roadmap M22.74).
 atomos-wayland-protocols = { workspace = true, features = ["server"] }
-# An activation token written and read as hexadecimal digits, through the
-# one place bytes become hexadecimal (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 wayland-server = { workspace = true }
 

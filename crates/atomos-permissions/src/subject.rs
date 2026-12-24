@@ -339,7 +339,7 @@ pub fn escaped(path: &[u8]) -> String {
             text.push(char::from(byte));
         } else {
             text.push_str("\\x");
-            text.push_str(&hex::encode([byte]));
+            text.push_str(&atomos_hexadecimal::encode([byte]));
         }
     }
     text
@@ -353,8 +353,8 @@ fn unescaped(text: &str) -> Option<Vec<u8>> {
     while let Some((&byte, after)) = rest.split_first() {
         if byte == b'\\' {
             let digits = after.strip_prefix(b"x")?.get(..2)?;
-            let decoded = hex::decode(digits).ok()?;
-            path.extend_from_slice(&decoded);
+            let [decoded] = atomos_hexadecimal::decode(digits).ok()?;
+            path.push(decoded);
             rest = &after[3..];
         } else {
             path.push(byte);

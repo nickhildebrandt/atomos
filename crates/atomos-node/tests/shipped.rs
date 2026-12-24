@@ -69,18 +69,18 @@ impl Project {
         journal: &Path,
         state: &Path,
     ) -> Shipper<Https> {
-        let agent = match presenting {
-            Some(issued) => atomos_https::agent_trusting_only_presenting(
+        let client = match presenting {
+            Some(issued) => atomos_https::Client::trusting_only_presenting(
                 shipping::configuration(),
                 &self.root,
                 &Self::certified(issued),
             ),
-            None => atomos_https::agent_trusting_only(shipping::configuration(), &self.root),
+            None => atomos_https::Client::trusting_only(shipping::configuration(), &self.root),
         }
-        .expect("an agent");
+        .expect("a client");
         Shipper::new(
             Https {
-                agent,
+                client,
                 url: format!("https://localhost:{}/v1/logs", received.address().port()),
             },
             Machine {
@@ -100,7 +100,11 @@ fn uids(bytes: &[u8]) -> BTreeSet<String> {
     (0..file.entries())
         .map(|index| {
             let entry = file.entry(index).expect("an entry");
-            format!("{}-{:016x}", hex::encode(entry.sequence), entry.seqnum)
+            format!(
+                "{}-{:016x}",
+                atomos_hexadecimal::encode(entry.sequence),
+                entry.seqnum
+            )
         })
         .collect()
 }

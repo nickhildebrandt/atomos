@@ -95,7 +95,7 @@ pub fn object_of(name: &str) -> String {
             path.push(char::from(byte));
         } else {
             path.push('_');
-            path.push_str(&hex::encode([byte]));
+            path.push_str(&atomos_hexadecimal::encode([byte]));
         }
     }
     path

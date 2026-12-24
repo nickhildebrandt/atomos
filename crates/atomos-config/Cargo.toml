@@ -27,6 +27,9 @@ atomos-feeds = { workspace = true }
 # What an image needs of its hardware, as every check holds a machine to
 # it: the record each part of a machine contributes to (Q-318), a leaf.
 atomos-hardware = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The XDP ingress program's protections and how an interface is attached
 # (decision 0086), which the attachments are derived as: a leaf of the
 # target's that reaches nothing of the build.
@@ -59,9 +62,6 @@ atomos-vault = { workspace = true }
 # a file out from and reads every edit back with, so that the editor and
 # `validate` read a file alike (decisions 0101 and 0126).
 atomos-yaml = { workspace = true }
-# The journal of a write of several files names each file and its digests
-# in hexadecimal, a path holding any byte (decision 0101, "Written whole").
-hex = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
 

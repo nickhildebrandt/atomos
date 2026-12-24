@@ -16,6 +16,9 @@ name = "namespaced"
 harness = false
 
 [dependencies]
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The one folding and score every search of the desktop ranks by (decision
 # 0205).
 atomos-matching = { workspace = true }
@@ -26,9 +29,6 @@ atomos-search-feed = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
-# A result's identifier percent-encoded, its digits the hex crate's, the
-# one place bytes are written as hexadecimal (decision 0053).
-hex = { workspace = true }
 # The scan of every folded name for a query's longest word, vectorised
 # (decision 0205).
 memchr = { workspace = true }

@@ -85,12 +85,12 @@ mod tests {
     #[test]
     fn the_known_answers_come_out_at_once_and_piece_by_piece() {
         for (input, expected) in KNOWN {
-            assert_eq!(hex::encode(sha256(input)), expected);
+            assert_eq!(atomos_hexadecimal::encode(sha256(input)), expected);
             let mut fed = Sha256::new();
             for piece in input.chunks(5) {
                 fed.update(piece);
             }
-            assert_eq!(hex::encode(fed.finish()), expected);
+            assert_eq!(atomos_hexadecimal::encode(fed.finish()), expected);
         }
     }
 
@@ -101,7 +101,7 @@ mod tests {
         let copy = written.clone();
         assert_eq!(written.write(b"c").expect("written"), 1);
         written.flush().expect("flushed");
-        assert_eq!(hex::encode(written.finish()), KNOWN[1].1);
+        assert_eq!(atomos_hexadecimal::encode(written.finish()), KNOWN[1].1);
         assert_eq!(copy.finish(), sha256(b"ab"));
         assert_eq!(format!("{:?}", Sha256::new()), "Sha256");
     }

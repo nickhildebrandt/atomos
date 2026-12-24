@@ -92,6 +92,28 @@ reading the workspace; so are the password derivation and the seal.
 transport over `tls::Client`; it depends on `atomos-cryptography` and
 `ureq` alone.
 
+**Amended 2026-12-24** (smallcrates, dependency audit D9): `ureq` is
+`atomos-https`'s alone. Twelve crates beside it named `ureq` themselves --
+its agent, its builder of a configuration, its errors -- since the agent
+`atomos-https` made was `ureq`'s own type; now `atomos-https` offers types
+of its own and none of `ureq`'s: a `Client` (made by `Client::new`,
+`resolving`, `through`, `trusting_only`, `presenting`,
+`trusting_only_presenting` and `for_device`, where `agent`,
+`agent_resolving`, `agent_through`, `agent_trusting_only`,
+`agent_presenting`, `agent_trusting_only_presenting` and
+`agent_for_device` stood), its `Configuration` of only the knobs its
+callers set, a `Request`, a `Response` whose body is read to the most its
+caller says and no further, an `Address`, a `Resolver` for a caller that
+finds addresses itself -- the resolver asked again is the client's own, no
+longer offered -- and one `Error` of every distinction a caller acts on,
+which says no address and so took the place of `Failure`. It is held by
+construction: `deny.toml` bans `ureq` in every crate but `atomos-https`
+(a wrapper, as `zeroize` is `atomos-secret`'s), so that no other crate can
+make an agent of `ureq`'s own -- one that reads its socket bare, takes a
+proxy from the environment or speaks TLS outside this crate -- and the
+contract stage's reading for such an agent (§5d rule 38) is gone with
+what it read for.
+
 **The checker's handshake is the test daemon's.** It offers what the policy
 refuses -- OpenSSL's security level nought, any version, any suite -- to
 ask a server whether it still takes it (Q-249). The standard's section 5.1

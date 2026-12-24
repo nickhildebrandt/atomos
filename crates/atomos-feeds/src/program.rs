@@ -162,7 +162,7 @@ pub struct Context {
     /// The connections tracked to and from networks, forgotten.
     pub forgetting: Forgetting,
     /// What the feeds are fetched with.
-    pub agent: ureq::Agent,
+    pub client: atomos_https::Client,
     /// Now, in seconds since 1970.
     pub now: u64,
     /// A feed's address, with the key in it.
@@ -203,7 +203,7 @@ impl Context {
             metrics: PathBuf::from(METRICS),
             floor: PathBuf::from(crate::floor::DIRECTORY),
             forgetting: Box::new(crate::conntrack::forget),
-            agent: fetch::agent(),
+            client: fetch::client(),
             now: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |since| since.as_secs()),
@@ -663,7 +663,7 @@ fn fetched(
     // or, until it is published, of the month before.
     let mut answer = Answer::Absent;
     for url in (context.url)(feed, key, context.now) {
-        answer = fetch::fetched(&context.agent, feed, &url, key, before, context.now)?;
+        answer = fetch::fetched(&context.client, feed, &url, key, before, context.now)?;
         if answer != Answer::Absent {
             break;
         }
@@ -1104,11 +1104,11 @@ mod tests {
                 metrics: self.directory.path().join("sets.prom"),
                 floor: self.directory.path().join("floor"),
                 forgetting: Box::new(|_| Ok(0)),
-                agent: atomos_https::agent_trusting_only(
+                client: atomos_https::Client::trusting_only(
                     crate::fetch::configuration(),
                     self.published.pem(),
                 )
-                .expect("an agent"),
+                .expect("a client"),
                 now,
                 // Where the publisher serves each feed: `/<word>/<key>`.
                 // DB-IP's database at `/countries/now`, and the month before's

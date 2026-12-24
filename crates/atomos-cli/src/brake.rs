@@ -299,7 +299,7 @@ pub(crate) fn counted(
     let mut ledger = record(project, machine)?;
     let now = now();
     let forecast = forecast(&ledger, (before, manifest, bytes), signer, &now);
-    let statement = hex::encode(forecast.statement);
+    let statement = atomos_hexadecimal::encode(forecast.statement);
     let mut said: Vec<Said> = forecast
         .judgements
         .iter()
@@ -448,7 +448,7 @@ pub(crate) fn shown(project: &Path, now: &Reading) -> Result<String> {
                 held.push(format!(
                     "{machine}: {} {what}, {}{}",
                     read.manifest.version,
-                    hex::encode(statement),
+                    atomos_hexadecimal::encode(statement),
                     if approval.is_file() {
                         ", an approval beside it"
                     } else {
@@ -641,7 +641,7 @@ pub(crate) mod tests {
         assert!(
             matches!(blocked.said.last(), Some(Said::Alert(alert)) if alert.starts_with(&format!(
                 "gw will block this publication, {}",
-                hex::encode(atomos_cryptography::digest::sha256(b"second"))
+                atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(b"second"))
             ))),
             "{blocked:?}"
         );
@@ -758,7 +758,7 @@ pub(crate) mod tests {
         assert!(
             text.contains(&format!(
                 "gw: 20261202T0000Z held back, until approved, {}, an approval beside it\n",
-                hex::encode(statement)
+                atomos_hexadecimal::encode(statement)
             )),
             "{text}"
         );

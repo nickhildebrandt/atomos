@@ -354,15 +354,16 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
     // This crate's client, waiting for the server's hello, which is held
     // back until the stops are done: the page fetched.
     let port = listener.local_addr().expect("its address").port();
-    let config = ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration()));
-    let agent = atomos_https::agent_trusting_only(config, server.certificate()).expect("an agent");
+    let https_client =
+        atomos_https::Client::trusting_only(within(Timeout::Answer), server.certificate())
+            .expect("a client");
     let (said, heard) = mpsc::channel();
     let fetching = std::thread::spawn(move || {
         said.send(Thread::current()).expect("said");
-        agent
+        https_client
             .get(&format!("https://{HOST}:{port}/"))
             .call()
-            .and_then(|mut answer| answer.body_mut().read_to_string())
+            .and_then(|mut answer| answer.text(u64::MAX))
             .map_err(|error| format!("the fetch: {}", atomos_error::said(&error)))
     });
     let thread = heard
@@ -422,8 +423,8 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
     }
     // A server of the test's own working through every request in turn,
     // stopped over and over: the wait of a start, not of one answer.
-    let config = ureq::Agent::config_builder().timeout_global(Some(Timeout::Start.duration()));
-    let agent = atomos_https::agent_trusting_only(config, published.pem()).expect("an agent");
+    let client = atomos_https::Client::trusting_only(within(Timeout::Start), published.pem())
+        .expect("a client");
     // The publisher, which answers one connection at a time, held by one
     // that says nothing: it is accepted first, and every fetch after it
     // waits in its read for the server's hello until it is let go.
@@ -440,17 +441,17 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
         let (said, waiting) = mpsc::channel();
         let fetches: Vec<_> = (0..FETCHES)
             .map(|page| {
-                let (agent, url, said) = (
-                    agent.clone(),
+                let (client, url, said) = (
+                    client.clone(),
                     published.url(&format!("/{page}")),
                     said.clone(),
                 );
                 scope.spawn(move || {
                     said.send(Thread::current()).expect("the test listens");
-                    agent
+                    client
                         .get(&url)
                         .call()
-                        .and_then(|mut answer| answer.body_mut().read_to_string())
+                        .and_then(|mut answer| answer.text(u64::MAX))
                         .map_err(|error| format!("{url}: {}", atomos_error::said(&error)))
                 })
             })
@@ -508,4 +509,16 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
     }
     assert_eq!(published.heard().len(), FETCHES);
     assert_eq!(made, STOPS * FETCHES, "paced by the requests answered");
+}
+
+/// A client's configuration, the whole of a request given `timeout`'s
+/// patience.
+fn within(timeout: Timeout) -> atomos_https::Configuration {
+    atomos_https::Configuration {
+        timeouts: atomos_https::Timeouts {
+            whole: Some(timeout.duration()),
+            ..atomos_https::Timeouts::default()
+        },
+        ..atomos_https::Configuration::default()
+    }
 }

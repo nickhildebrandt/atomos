@@ -11,14 +11,13 @@ description = "The one place atomos's own code chooses cryptography (decision 00
 [dependencies]
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The box every secret this crate makes, takes or hands back is held in,
 # wiped and never printed (decision 0156): its API names these types, and
 # re-exports none of them (§5d rule 11).
 atomos-secret = { workspace = true }
-# A device's key and certificate written in hex as browsers and devices
-# write their digests (decision 0224); and the tests' known answers, written
-# as their documents write them (decision 0053).
-hex = { workspace = true }
 # Every algorithm the policy names, Debian's libcrypto and libssl (Q-204,
 # decision 0040): the only crate of the product's that depends on it, but
 # for those `ci/cryptography-dependents.tsv` names with the row of the

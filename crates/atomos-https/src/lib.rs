@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! One HTTPS client (Q-237): `ureq` for HTTP, and a TLS step of this crate's
-//! own in its chain of connectors over the one TLS client atomos has,
+//! One HTTPS client (Q-237): a [`Client`] of this crate's own, over an
+//! HTTP library this crate alone depends on and a TLS step of its own in
+//! its chain of connectors over the one TLS client atomos has,
 //! [`atomos_cryptography::tls::Client`] -- the machine's own trust store
 //! wherever its distribution keeps it, the host name checked, TLS 1.2 at the
 //! least, the key agreed in the hybrid X25519MLKEM768 wherever the server has
@@ -12,321 +13,108 @@
 //! Both sides use it -- `atomos-oci` asking registries and the archive on the
 //! build machine, `atomos-dyndns` asking its provider on the machine built --
 //! so it depends on `atomos-cryptography`, `atomos-secret` and `ureq` alone
-//! (section 5).
-//!
-//! A request that fails is said as a [`Failure`]: `ureq`'s error without the
-//! address, which `ureq` says in some of its words and which may carry a key
-//! in its path or its query, so that a crate a secret passes through holds a
-//! cause of atomos's own (CONTRIBUTING.md §6).
+//! (section 5). No type of the HTTP library's is part of what this crate
+//! offers: a caller holds a [`Client`], made from a [`Configuration`], asks
+//! with a [`Request`], reads a [`Response`] -- its body never past the most
+//! it says -- and is told why a request failed by an [`Error`], one kind for
+//! each distinction a caller acts on, never with the address, which may
+//! carry a key in its path or its query (CONTRIBUTING.md §6). `ureq` is
+//! this crate's alone: `deny.toml` bans it in any other (dependency audit
+//! D9).
 //!
 //! The machine's resolver is asked again, a few times, where it says its
-//! failure is temporary ([`Patient`]): a router that loses a question now and
-//! then is not a registry that is gone. The connection under it is this
-//! crate's own `TcpConnector`'s, whose reads and writes a signal never ends
-//! (CONTRIBUTING.md §5d rule 38).
+//! failure is temporary: a router that loses a question now and then is not
+//! a registry that is gone. A caller that finds addresses itself hands a
+//! [`Resolver`], which may ask the machine's ([`Lookup::machine`]). The
+//! connection under it is this crate's own `TcpConnector`'s, whose reads and
+//! writes a signal never ends (CONTRIBUTING.md §5d rule 38).
 //!
-//! Every timeout `ureq` names holds to the end of what it bounds, TLS's
-//! included: a handshake, and each read or write over TLS, ends by one
-//! deadline however many reads of the socket it takes, so that a server
-//! sending a byte just inside each read's bound cannot hold a connection
-//! past it. `ureq`'s own adapter gave each read of a handshake the whole
-//! timeout afresh.
+//! Every timeout a [`Configuration`] names holds to the end of what it
+//! bounds, TLS's included: a handshake, and each read or write over TLS,
+//! ends by one deadline however many reads of the socket it takes, so that
+//! a server sending a byte just inside each read's bound cannot hold a
+//! connection past it. The HTTP library's own adapter gave each read of a
+//! handshake the whole timeout afresh.
 //!
-//! No proxy is taken that the agent was not handed -- not the
+//! No proxy is taken that the client was not handed -- not the
 //! environment's `HTTPS_PROXY`, `HTTP_PROXY` or `ALL_PROXY`, which `ureq`
 //! reads by default: a variable a unit happens to inherit must not send its
 //! fetches elsewhere. The proxies the operator gives are handed in by
-//! whoever read them where the operator says them ([`agent_through`],
+//! whoever read them where the operator says them ([`Client::through`],
 //! [`Proxies`]), and each request goes through its own scheme's, a
 //! redirect's included, no name it takes looked up on the machine: an
 //! `https` address is asked through a tunnel, its TLS end to end and the
 //! origin's certificate verified; a plain-HTTP one of the proxy itself,
-//! each request in absolute form. Every agent is made here, from
-//! a configuration this crate finishes ([`agent`]); no other crate builds
-//! one (CONTRIBUTING.md §5d rule 38).
+//! each request in absolute form. Every client is made here, from a
+//! configuration this crate finishes; no other crate can make one
+//! (CONTRIBUTING.md §5d rule 38).
 //!
 //! A server that answers 429 or 503 may ask, in its `Retry-After`, to be
 //! left alone for a while; [`retry_after`] reads it for the clients that
 //! honour one -- the threat feeds' fetcher and the build's fetch scheduler.
 //! An HTTP date read anywhere else -- an `Expires`, a `Date`, a
 //! `Last-Modified` -- is read by the same reader, [`http_date`].
-//! The agents themselves wait for nothing: a request is made when it is
+//! The clients themselves wait for nothing: a request is made when it is
 //! asked for.
 //!
 //! A service that admits its clients by a certificate -- mutual TLS -- is
-//! asked by an agent presenting one ([`agent_presenting`]): a
+//! asked by a client presenting one ([`Client::presenting`]): a
 //! [`tls::Certified`] certificate and key an authority of the operator's
 //! issued, shown to every server that asks for it.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-mod failure;
+mod address;
+mod client;
+mod error;
 mod proxy;
+mod request;
+mod resolver;
+mod response;
 mod retry;
 mod tcp;
 
 use std::fmt;
 use std::io::{Read as _, Write as _};
-use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::sync::OnceLock;
+use std::time::Instant;
 
 use atomos_cryptography::tls;
-use ureq::unversioned::resolver::{DefaultResolver, Resolver};
 use ureq::unversioned::transport::{
     Buffers, ConnectionDetails, Connector, Either, LazyBuffers, NextTimeout, Transport, time,
 };
 
-use tcp::{TcpConnector, Through, deadline};
+use tcp::deadline;
 
-pub use failure::Failure;
+pub use address::{Address, Unaddressed};
+pub use client::{Client, Configuration, Family, Timeouts};
+pub use error::{Error, Step};
 pub use proxy::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled};
+pub use request::Request;
+pub use resolver::{Lookup, Resolver};
+pub use response::{Reader, Response};
 pub use retry::{days_since_1970, http_date, retry_after};
 
-/// What an agent is configured with: `ureq`'s builder, which this crate
-/// finishes -- [`ureq::Agent::config_builder`] begins one.
-pub type Configuration = ureq::config::ConfigBuilder<ureq::typestate::AgentScope>;
-
-/// An agent with `config`, asking the machine's resolver -- again where it
-/// says its failure is temporary -- its connections over TLS where the
-/// address is `https`, and through no proxy.
-#[must_use]
-pub fn agent(config: Configuration) -> ureq::Agent {
-    agent_resolving(config, Patient::default())
-}
-
 /// `config` finished: no proxy, the environment's least of all.
-fn finished(config: Configuration) -> ureq::config::Config {
+pub(crate) fn finished(
+    config: ureq::config::ConfigBuilder<ureq::typestate::AgentScope>,
+) -> ureq::config::Config {
     config.proxy(None).build()
-}
-
-/// How many times a name is asked where the answer is that the failure is
-/// temporary, and how long is waited before the second time; twice that
-/// before the third.
-const ASKED: u32 = 3;
-const FIRST_PAUSE: Duration = Duration::from_secs(1);
-
-/// What the C library's resolver says where it could not ask now
-/// (`EAI_AGAIN`), as `getaddrinfo` puts it in words, which is all the
-/// standard library hands on.
-const TEMPORARY: &str = "Temporary failure in name resolution";
-
-/// A resolver -- the machine's, where nothing says -- asked again where it
-/// says its failure is temporary: three times at most, a second and then two
-/// between. Seen on a build machine whose router loses
-/// a question now and then: four of one night's gate runs failed on a name
-/// that answered when it was asked again. A name that is not there, or any
-/// other failure, is said at once.
-#[derive(Debug)]
-pub struct Patient<R = DefaultResolver> {
-    asked: R,
-    pause: Duration,
-}
-
-impl Default for Patient {
-    fn default() -> Self {
-        Self {
-            asked: DefaultResolver::default(),
-            pause: FIRST_PAUSE,
-        }
-    }
-}
-
-impl<R: Resolver> Resolver for Patient<R> {
-    fn resolve(
-        &self,
-        uri: &ureq::http::Uri,
-        config: &ureq::config::Config,
-        timeout: NextTimeout,
-    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
-        let mut pause = self.pause;
-        let mut asked = 1;
-        loop {
-            match self.asked.resolve(uri, config, timeout) {
-                Err(error) if asked < ASKED && temporary(&error) => {
-                    std::thread::sleep(pause);
-                    pause *= 2;
-                    asked += 1;
-                }
-                answered => return answered,
-            }
-        }
-    }
-}
-
-/// Whether `error` is the resolver saying it could not ask now.
-fn temporary(error: &ureq::Error) -> bool {
-    matches!(error, ureq::Error::Io(error) if error.to_string().contains(TEMPORARY))
-}
-
-/// [`agent`], asking `resolver` for addresses.
-#[must_use]
-pub fn agent_resolving(config: Configuration, resolver: impl Resolver) -> ureq::Agent {
-    agent_through(config, resolver, Proxies::default())
-}
-
-/// [`agent_resolving`], connecting through the proxy of `proxies` for the
-/// scheme of each address asked for, where it takes the host on the port
-/// asked for ([`Proxies::taking`]) -- `resolver` never asked for that
-/// host, only for the proxy's own address: a tunnel to an `https` target
-/// opened through it first, TLS made with the target inside it; a
-/// plain-HTTP target asked of the proxy itself, each request in absolute
-/// form with the proxy's credentials (RFC 9112 section 3.2.2) -- GET and
-/// HEAD alone, any other method refused.
-#[must_use]
-pub fn agent_through(
-    config: Configuration,
-    resolver: impl Resolver,
-    proxies: Proxies,
-) -> ureq::Agent {
-    let through = Through {
-        proxies,
-        resolver: Arc::new(resolver),
-    };
-    ureq::Agent::with_parts(
-        finished(config),
-        TcpConnector {
-            through: Some(through.clone()),
-        }
-        .chain(TlsConnector::default()),
-        through,
-    )
-}
-
-/// Whether `error` is a proxy's refusal that a request made again meets
-/// again, so that asking again is pointless: a tunnel it refused with a
-/// `4xx` -- a `407` among them -- or an answer that is no HTTP; a
-/// forward proxy's `407`; its address no address; a request it is not
-/// asked ([`Untunnelled::lasting`], [`Unforwarded`]). A `5xx` of the
-/// proxy's, which says it could not reach the target, and a connection it
-/// closed are no such refusal.
-#[must_use]
-pub fn refused_by_proxy(error: &ureq::Error) -> bool {
-    let ureq::Error::Io(error) = error else {
-        return false;
-    };
-    let Some(inner) = error.get_ref() else {
-        return false;
-    };
-    match inner.downcast_ref::<Untunnelled>() {
-        Some(untunnelled) => untunnelled.lasting(),
-        None => inner.is::<Unforwarded>(),
-    }
-}
-
-/// An agent that trusts the roots `pem` holds, and only them -- not the
-/// machine's store: for a world a test stands up itself, whose servers are
-/// certified by an authority of its own and by nothing else.
-///
-/// # Errors
-///
-/// [`tls::Error`] where `pem` holds no certificate OpenSSL reads.
-pub fn agent_trusting_only(config: Configuration, pem: &str) -> Result<ureq::Agent, tls::Error> {
-    Ok(agent_connecting(
-        config,
-        tls::Client::trusting_only(pem.as_bytes())?,
-    ))
-}
-
-/// [`agent`], presenting `certified` to every server that asks for a
-/// certificate: the agent of a service that admits its clients by a
-/// certificate an authority of the operator's issued. The machine's store
-/// is read as the agent is made.
-///
-/// # Errors
-///
-/// [`tls::Error`] where the machine has no trust store, or OpenSSL would
-/// not make the client.
-pub fn agent_presenting(
-    config: Configuration,
-    certified: &tls::Certified,
-) -> Result<ureq::Agent, tls::Error> {
-    Ok(agent_connecting(
-        config,
-        tls::Client::machine_presenting(certified)?,
-    ))
-}
-
-/// [`agent_trusting_only`], presenting `certified` to every server that
-/// asks for a certificate: for a world a test stands up itself, whose
-/// servers admit a client by a certificate its authority issued.
-///
-/// # Errors
-///
-/// [`tls::Error`] where `pem` holds no certificate OpenSSL reads.
-pub fn agent_trusting_only_presenting(
-    config: Configuration,
-    pem: &str,
-    certified: &tls::Certified,
-) -> Result<ureq::Agent, tls::Error> {
-    Ok(agent_connecting(
-        config,
-        tls::Client::trusting_only_presenting(pem.as_bytes(), certified)?,
-    ))
-}
-
-/// An agent with `config`, asking the machine's resolver, its connections
-/// over TLS made by `client` where the address is `https`.
-fn agent_connecting(config: Configuration, client: tls::Client) -> ureq::Agent {
-    ureq::Agent::with_parts(
-        finished(config),
-        TcpConnector::default().chain(TlsConnector {
-            client: OnceLock::from(client),
-            device: None,
-        }),
-        Patient::default(),
-    )
-}
-
-/// An agent for one device of the local network that certifies itself --
-/// a scanner (decision 0224) -- its connections taking the device by the
-/// key `confirmed` names and by nothing else: no authority, no name
-/// ([`tls::Device`]). With nothing confirmed, no request is made: the
-/// handshake ends at the device's certificate, and the error says what it
-/// showed ([`device_refusal`]). It asks `https` addresses alone: a plain
-/// `http` one is refused before anything is sent, so that no caller
-/// reaches a device past its key by the scheme it writes.
-#[must_use]
-pub fn agent_for_device(config: Configuration, confirmed: Option<tls::Fingerprint>) -> ureq::Agent {
-    ureq::Agent::with_parts(
-        finished(config.https_only(true)),
-        TcpConnector::default().chain(TlsConnector {
-            client: OnceLock::new(),
-            device: Some((OnceLock::new(), confirmed)),
-        }),
-        Patient::default(),
-    )
-}
-
-/// The refusal of a device an [`agent_for_device`] made no request to: the
-/// key it showed was not confirmed for it ([`tls::Error::Unconfirmed`]),
-/// or was another than the one confirmed ([`tls::Error::Changed`]). Any
-/// other failure is none.
-#[must_use]
-pub fn device_refusal(error: &ureq::Error) -> Option<&tls::Error> {
-    let ureq::Error::Other(inner) = error else {
-        return None;
-    };
-    inner.downcast_ref::<tls::Error>().filter(|refusal| {
-        matches!(
-            refusal,
-            tls::Error::Unconfirmed { .. } | tls::Error::Changed { .. }
-        )
-    })
 }
 
 /// The TLS step: a connection to an `https` address, wrapped in TLS as
 /// atomos's clients speak it ([`tls::Client`]) once it is open; any other
 /// passed on as it is.
 #[derive(Debug, Default)]
-pub struct TlsConnector {
+pub(crate) struct TlsConnector {
     /// Made once, at the first connection that needs it, trusting the
     /// machine's store -- or given, trusting the roots given.
-    client: OnceLock<tls::Client>,
-    /// For an agent of one device: the client that takes a device by its
+    pub(crate) client: OnceLock<tls::Client>,
+    /// For a client of one device: the TLS client that takes a device by its
     /// key, made at its first connection, and the key confirmed for it --
     /// in place of `client`.
-    device: Option<(OnceLock<tls::Device>, Option<tls::Fingerprint>)>,
+    pub(crate) device: Option<(OnceLock<tls::Device>, Option<tls::Fingerprint>)>,
 }
 
 impl TlsConnector {
@@ -339,7 +127,7 @@ impl TlsConnector {
         Ok(self.client.get_or_init(|| made))
     }
 
-    /// The client of a device's agent, made at its first use.
+    /// The TLS client a device's client connects with, made at its first use.
     fn device(made: &OnceLock<tls::Device>) -> Result<&tls::Device, ureq::Error> {
         if let Some(made) = made.get() {
             return Ok(made);
@@ -467,7 +255,7 @@ impl std::io::Write for Deadlined {
 }
 
 /// A connection over TLS.
-pub struct Tls {
+pub(crate) struct Tls {
     buffers: LazyBuffers,
     stream: tls::Stream<Deadlined>,
 }
@@ -509,7 +297,7 @@ impl Transport for Tls {
 
 /// What TLS said, as `ureq` says an error: a trust store that is not there,
 /// or yields no root, and a device's key refused, as the error itself --
-/// which [`device_refusal`] finds again; any other in its words.
+/// which [`Error::device_refusal`] finds again; any other in its words.
 fn said(error: tls::Error) -> ureq::Error {
     match error {
         tls::Error::Untrusted(_) | tls::Error::Unconfirmed { .. } | tls::Error::Changed { .. } => {
@@ -522,6 +310,7 @@ fn said(error: tls::Error) -> ureq::Error {
 #[cfg(test)]
 mod tests {
     use std::io::BufRead as _;
+    use std::net::SocketAddr;
     use std::path::Path;
     use std::process::{Child, Stdio};
     use std::sync::{OnceLock, mpsc};
@@ -531,7 +320,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use ureq::unversioned::transport::{Buffers, LazyBuffers, NextTimeout, Transport, time};
 
-    use super::TlsConnector;
+    use super::resolver::Asking;
+    use super::{Error, Lookup, Resolver, Step, TlsConnector, Untunnelled};
 
     /// `openssl` with `arguments`, in `at`, which has to succeed.
     fn openssl(at: &Path, arguments: &[&str]) {
@@ -548,7 +338,7 @@ mod tests {
     }
 
     /// A root, and a server certificate it signs for `name`, in `at`, by
-    /// OpenSSL's own command: the reference the agent is held to, as
+    /// OpenSSL's own command: the reference the client is held to, as
     /// atomos-cryptography's tests hold its client.
     fn certificates(at: &Path, name: &str) {
         let key = [
@@ -659,9 +449,26 @@ mod tests {
         }
     }
 
-    /// What the tests' agents are configured with: an answer's patience.
-    fn config() -> super::Configuration {
+    /// What the tests' agents of the HTTP library's own are configured
+    /// with: an answer's patience.
+    fn config() -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
         ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration()))
+    }
+
+    /// What the tests' clients are configured with: an answer's patience.
+    fn configuration() -> super::Configuration {
+        within(Timeout::Answer.duration())
+    }
+
+    /// A client's configuration, the whole of a request given `whole`.
+    fn within(whole: Duration) -> super::Configuration {
+        super::Configuration {
+            timeouts: super::Timeouts {
+                whole: Some(whole),
+                ..super::Timeouts::default()
+            },
+            ..super::Configuration::default()
+        }
     }
 
     /// A directory of the test's own, gone when the test is.
@@ -672,7 +479,7 @@ mod tests {
             .expect("a directory of the test's own")
     }
 
-    /// An agent that trusts `root` in place of the machine's store, or the
+    /// A `ureq` agent that trusts `root` in place of the machine's store, or the
     /// store where it is given none, asking for `name` at the loopback: the
     /// answer's status.
     fn asked(root: Option<&Path>, name: &str, port: u16) -> Result<u16, String> {
@@ -684,13 +491,13 @@ mod tests {
             let _ = client.set(given);
         }
         let connector = ureq::unversioned::transport::Connector::chain(
-            super::TcpConnector::default(),
+            super::tcp::TcpConnector::default(),
             TlsConnector {
                 client,
                 device: None,
             },
         );
-        let agent = ureq::Agent::with_parts(config, connector, Loopback);
+        let agent = ureq::Agent::with_parts(config, connector, Asking(Loopback));
         let answer = agent
             .get(&format!("https://{name}:{port}/"))
             .call()
@@ -702,17 +509,9 @@ mod tests {
     #[derive(Debug)]
     struct Loopback;
 
-    impl ureq::unversioned::resolver::Resolver for Loopback {
-        fn resolve(
-            &self,
-            uri: &ureq::http::Uri,
-            _config: &ureq::config::Config,
-            _timeout: NextTimeout,
-        ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
-            let port = uri.port_u16().unwrap_or(443);
-            let mut addresses = self.empty();
-            addresses.push(std::net::SocketAddr::from(([127, 0, 0, 1], port)));
-            Ok(addresses)
+    impl Resolver for Loopback {
+        fn resolve(&self, lookup: &Lookup<'_>) -> Result<Vec<SocketAddr>, Error> {
+            Ok(vec![SocketAddr::from(([127, 0, 0, 1], lookup.port()))])
         }
     }
 
@@ -737,80 +536,33 @@ mod tests {
         // Another name than the certificate's.
         let why = asked(Some(&at.join("root.crt")), "elsewhere.test", port).expect_err("refused");
         assert!(why.contains("certificate verify failed"), "{why}");
-        // And the agent a test's world is asked with, its roots given.
+        // And the client a test's world is asked with, its roots given.
         let pem = std::fs::read_to_string(at.join("root.crt")).expect("the root");
-        let why = super::agent_trusting_only(config(), "")
+        let why = super::Client::trusting_only(configuration(), "")
             .map(|_| ())
             .expect_err("no root");
         assert_eq!(why.to_string(), "the roots given hold no certificate");
-        let answer = super::agent_trusting_only(config(), &pem)
-            .expect("an agent")
+        let answer = super::Client::trusting_only(configuration(), &pem)
+            .expect("a client")
             .get(&format!("https://127.0.0.1:{port}/"))
             .call()
-            .expect_err("its certificate is for another name")
-            .to_string();
+            .expect_err("its certificate is for another name");
+        let answer = atomos_error::said(&answer);
         assert!(answer.contains("certificate verify failed"), "{answer}");
     }
 
-    /// A resolver that says the same failure each time, and counts how
-    /// often it was asked.
+    /// A resolver that says the same failure each time.
     #[derive(Debug)]
     struct Failing {
         said: &'static str,
-        asked: std::sync::atomic::AtomicU32,
     }
 
-    impl ureq::unversioned::resolver::Resolver for Failing {
-        fn resolve(
-            &self,
-            _: &ureq::http::Uri,
-            _: &ureq::config::Config,
-            _: NextTimeout,
-        ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
-            self.asked
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            Err(ureq::Error::Io(std::io::Error::other(format!(
+    impl Resolver for Failing {
+        fn resolve(&self, _: &Lookup<'_>) -> Result<Vec<SocketAddr>, Error> {
+            Err(Error::Io(std::io::Error::other(format!(
                 "failed to lookup address information: {}",
                 self.said
             ))))
-        }
-    }
-
-    #[test]
-    fn a_name_is_asked_again_only_where_its_failure_is_temporary() {
-        use ureq::unversioned::resolver::Resolver as _;
-
-        for (said, times) in [
-            ("Temporary failure in name resolution", super::ASKED),
-            ("Name or service not known", 1),
-        ] {
-            let patient = super::Patient {
-                asked: Failing {
-                    said,
-                    asked: std::sync::atomic::AtomicU32::new(0),
-                },
-                pause: Duration::ZERO,
-            };
-            let answered = patient.resolve(
-                &"https://registry.example/".parse().expect("a URI"),
-                &ureq::config::Config::default(),
-                NextTimeout {
-                    after: time::Duration::NotHappening,
-                    reason: ureq::Timeout::Global,
-                },
-            );
-            assert!(
-                answered.is_err_and(|error| error.to_string().contains(said)),
-                "{said}"
-            );
-            assert_eq!(
-                patient
-                    .asked
-                    .asked
-                    .load(std::sync::atomic::Ordering::Relaxed),
-                times,
-                "{said}"
-            );
         }
     }
 
@@ -834,10 +586,11 @@ mod tests {
     fn the_tls_step_with_no_connection_under_it_says_so() {
         let connector =
             ureq::unversioned::transport::Connector::chain(Nothing, TlsConnector::default());
-        let failed = ureq::Agent::with_parts(super::finished(config()), connector, Loopback)
-            .get("https://registry.test/")
-            .call()
-            .expect_err("no connection");
+        let failed =
+            ureq::Agent::with_parts(super::finished(config()), connector, Asking(Loopback))
+                .get("https://registry.test/")
+                .call()
+                .expect_err("no connection");
         assert!(
             matches!(
                 failed,
@@ -887,7 +640,7 @@ mod tests {
         let noted = std::sync::Arc::clone(&noting.noted);
         let connector = ureq::unversioned::transport::Connector::chain(
             ureq::unversioned::transport::Connector::chain(
-                super::TcpConnector::default(),
+                super::tcp::TcpConnector::default(),
                 TlsConnector {
                     client: OnceLock::from(tls::Client::trusting_only(&root).expect("a client")),
                     device: None,
@@ -895,11 +648,12 @@ mod tests {
             ),
             noting,
         );
-        let answer = ureq::Agent::with_parts(super::finished(config()), connector, Loopback)
-            .get(&format!("https://registry.test:{}/", server.port))
-            .call()
-            .expect("answered");
-        assert_eq!(answer.status().as_u16(), 200);
+        let answer =
+            ureq::Agent::with_parts(super::finished(config()), connector, Asking(Loopback))
+                .get(&format!("https://registry.test:{}/", server.port))
+                .call()
+                .expect("answered");
+        assert_eq!(answer.status(), 200);
         let noted = noted.lock().expect("the notes");
         assert_eq!(noted.len(), 1, "{noted:?}");
         assert_eq!(noted[0].0, "B(Tls { .. })");
@@ -966,54 +720,63 @@ mod tests {
     }
 
     #[test]
-    fn a_device_agent_asks_a_device_by_the_key_confirmed_for_it() {
+    fn a_device_client_asks_a_device_by_the_key_confirmed_for_it() {
         let server = tls::Server::self_certified("scanner").expect("a device");
         let confirmed = server.fingerprint();
         let (port, thread) = device(server, 2);
-        let agent = super::agent_for_device(config(), Some(confirmed));
+        let client = super::Client::for_device(configuration(), Some(confirmed));
         // Twice, each answer closing its connection: the second made by
         // the client the first made.
         for _ in 0..2 {
-            let answer = agent
+            let answer = client
                 .get(&format!("https://127.0.0.1:{port}/eSCL/ScannerStatus"))
                 .call()
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            assert_eq!(answer.status().as_u16(), 200);
+            assert_eq!(answer.status(), 200);
         }
         thread.join().expect("the device ended");
         // A plain address is refused before anything is sent.
-        let plain = agent
+        let plain = client
             .get(&format!("http://127.0.0.1:{port}/eSCL/ScannerStatus"))
             .call()
             .expect_err("no plain HTTP");
-        assert!(
-            matches!(plain, ureq::Error::RequireHttpsOnly(_)),
-            "{plain:?}"
-        );
+        assert!(matches!(plain, Error::HttpsRequired), "{plain:?}");
+        // However it is configured.
+        let plain = super::Client::for_device(
+            super::Configuration {
+                https_only: false,
+                ..configuration()
+            },
+            None,
+        )
+        .get("http://127.0.0.1:9/eSCL/ScannerStatus")
+        .call()
+        .expect_err("no plain HTTP");
+        assert!(matches!(plain, Error::HttpsRequired), "{plain:?}");
     }
 
     #[test]
-    fn a_device_agent_refuses_an_unconfirmed_or_changed_key_and_says_which() {
+    fn a_device_client_refuses_an_unconfirmed_or_changed_key_and_says_which() {
         let server = tls::Server::self_certified("scanner").expect("a device");
         let shown = server.fingerprint().to_string();
         let (port, thread) = device(server, 2);
         let address = format!("https://127.0.0.1:{port}/eSCL/ScannerStatus");
-        let unconfirmed = super::agent_for_device(config(), None)
+        let unconfirmed = super::Client::for_device(configuration(), None)
             .get(&address)
             .call()
             .expect_err("no key confirmed");
-        match super::device_refusal(&unconfirmed) {
+        match unconfirmed.device_refusal() {
             Some(tls::Error::Unconfirmed { presented, .. }) => {
                 assert_eq!(presented.key.to_string(), shown);
             }
             other => panic!("not unconfirmed: {other:?}"),
         }
         let elsewhere = tls::Fingerprint::of(b"another key");
-        let changed = super::agent_for_device(config(), Some(elsewhere))
+        let changed = super::Client::for_device(configuration(), Some(elsewhere))
             .get(&address)
             .call()
             .expect_err("another key confirmed");
-        match super::device_refusal(&changed) {
+        match changed.device_refusal() {
             Some(tls::Error::Changed {
                 presented,
                 confirmed,
@@ -1029,35 +792,37 @@ mod tests {
 
     #[test]
     fn a_failure_that_is_no_device_s_refusal_is_none() {
-        let untrusted = super::said(tls::Error::Untrusted(tls::trust::Error::Nowhere {
-            read: "neither is set, ",
-        }));
-        assert!(super::device_refusal(&untrusted).is_none());
-        let unmet = super::said(tls::Error::Unmet {
+        let untrusted = Error::of(super::said(tls::Error::Untrusted(
+            tls::trust::Error::Nowhere {
+                read: "neither is set, ",
+            },
+        )));
+        assert!(untrusted.device_refusal().is_none());
+        let unmet = Error::of(super::said(tls::Error::Unmet {
             host: "scanner".to_owned(),
             why: "refused".to_owned(),
-        });
-        assert!(super::device_refusal(&unmet).is_none());
+        }));
+        assert!(unmet.device_refusal().is_none());
     }
 
     #[test]
-    fn the_machine_s_own_agent_trusts_the_machine_s_store_alone() {
-        // A server whose root is a test's: refused by the agent every caller
+    fn the_machine_s_own_client_trusts_the_machine_s_store_alone() {
+        // A server whose root is a test's: refused by the client every caller
         // makes, which knows no root the machine's store does not hold.
         let temporary = directory("store");
         let at = temporary.path();
         certificates(at, "127.0.0.1");
         let server = Server::start(at);
-        let refused = super::agent(config())
+        let refused = super::Client::new(configuration())
             .get(&format!("https://127.0.0.1:{}/", server.port))
             .call()
-            .expect_err("refused")
-            .to_string();
+            .expect_err("refused");
+        let refused = atomos_error::said(&refused);
         assert!(refused.contains("certificate verify failed"), "{refused}");
     }
 
     #[test]
-    fn no_agent_takes_a_proxy_whatever_its_configuration_names() {
+    fn no_client_takes_a_proxy_whatever_its_configuration_names() {
         // `ureq` writes the environment's HTTPS_PROXY, HTTP_PROXY or
         // ALL_PROXY into this very field when a configuration is begun
         // (`Config::default`); a builder that names one is the same case.
@@ -1068,18 +833,23 @@ mod tests {
         };
         assert!(proxied().build().proxy().is_some(), "ureq would take it");
         assert!(super::finished(proxied()).proxy().is_none());
-        assert!(super::agent(proxied()).config().proxy().is_none());
-        assert!(
-            super::agent_resolving(proxied(), Loopback)
-                .config()
-                .proxy()
-                .is_none()
-        );
+        // Every client is made of a configuration finished so: none names
+        // a proxy of the library's own, the environment's or any other.
         let temporary = directory("proxy");
         certificates(temporary.path(), "registry.test");
         let pem = std::fs::read_to_string(temporary.path().join("root.crt")).expect("the root");
-        let agent = super::agent_trusting_only(proxied(), &pem).expect("an agent");
-        assert!(agent.config().proxy().is_none());
+        let certified = client_certificate(temporary.path());
+        for client in [
+            super::Client::new(configuration()),
+            super::Client::resolving(configuration(), Loopback),
+            super::Client::through(configuration(), Loopback, super::Proxies::default()),
+            super::Client::trusting_only(configuration(), &pem).expect("a client"),
+            super::Client::trusting_only_presenting(configuration(), &pem, &certified)
+                .expect("a client"),
+            super::Client::for_device(configuration(), None),
+        ] {
+            assert!(client.agent.config().proxy().is_none(), "{client:?}");
+        }
     }
 
     /// A transport whose peer gives a byte, or takes what is sent, every
@@ -1204,7 +974,7 @@ mod tests {
         // A server that answers a hello with a TLS record's header for
         // 16 KiB and then a byte every 20 ms: each read of the handshake
         // gets a byte well inside its bound. The handshake ends all the
-        // same once the agent's 300 ms are over -- not 16 384 bytes later.
+        // same once the client's 300 ms are over -- not 16 384 bytes later.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let dripping = std::thread::spawn(move || {
@@ -1224,15 +994,17 @@ mod tests {
         });
         let bound = Duration::from_millis(300);
         let started = std::time::Instant::now();
-        let failed = super::agent(config().timeout_global(Some(bound)))
+        let failed = super::Client::new(within(bound))
             .get(&format!("https://127.0.0.1:{port}/"))
             .call()
             .expect_err("never made");
         let took = started.elapsed();
+        // A handshake out of time is TLS's failure, which says the bound
+        // it ran out of in its words.
+        let said = atomos_error::said(&failed);
         assert!(
-            failed.to_string().contains("timeout: global"),
-            "{}",
-            atomos_error::said(&failed)
+            matches!(failed, Error::Io(_)) && said.contains("timeout: global"),
+            "{said}"
         );
         assert!(took >= bound, "{took:?}");
         assert!(took < Timeout::Answer.duration() / 2, "held for {took:?}");
@@ -1365,25 +1137,23 @@ mod tests {
             .expect("a proxy")
             .sparing(&format!("archive.test:{target}"))
             .expect("reads");
-        let agent = super::agent_through(config(), Loopback, both(through));
+        let client = super::Client::through(configuration(), Loopback, both(through));
         let paths = ["/pool/a.deb", "/dists/trixie/InRelease?by-hash=1"];
         for path in paths {
-            let body = agent
+            let body = client
                 .get(&format!("http://archive.test:8080{path}"))
                 .call()
                 .expect("answered by the proxy")
-                .body_mut()
-                .read_to_string()
+                .text(u64::MAX)
                 .expect("a body");
             assert_eq!(body, "ok");
         }
         // The same host on the port no_proxy names is asked directly.
-        let body = agent
+        let body = client
             .get(&format!("http://archive.test:{target}/"))
             .call()
             .expect("answered directly")
-            .body_mut()
-            .read_to_string()
+            .text(u64::MAX)
             .expect("a body");
         assert_eq!(body, "ok");
         let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
@@ -1407,7 +1177,7 @@ mod tests {
             );
             assert!(!head.contains("CONNECT"), "{head}");
         }
-        // The next connection the proxy took is the test's own: the agent
+        // The next connection the proxy took is the test's own: the client
         // asked the spared host without it.
         assert_eq!(next, "PROBE\r\n\r\n");
     }
@@ -1426,18 +1196,11 @@ mod tests {
     #[derive(Debug)]
     struct Inside;
 
-    impl ureq::unversioned::resolver::Resolver for Inside {
-        fn resolve(
-            &self,
-            uri: &ureq::http::Uri,
-            config: &ureq::config::Config,
-            timeout: NextTimeout,
-        ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
-            match uri.host() {
-                Some("proxy.test" | "plain-proxy.test" | "inside.test") => {
-                    Loopback.resolve(uri, config, timeout)
-                }
-                _ => Err(ureq::Error::HostNotFound),
+    impl Resolver for Inside {
+        fn resolve(&self, lookup: &Lookup<'_>) -> Result<Vec<SocketAddr>, Error> {
+            match lookup.host() {
+                "proxy.test" | "plain-proxy.test" | "inside.test" => Loopback.resolve(lookup),
+                _ => Err(Error::HostNotFound),
             }
         }
     }
@@ -1448,18 +1211,17 @@ mod tests {
         // though the machine's resolver knows no `archive.test`.
         let (port, forward) = heard_once(OK);
         let through = super::Proxy::read(&format!("http://proxy.test:{port}")).expect("a proxy");
-        let body = super::agent_through(config(), Inside, both(through))
+        let body = super::Client::through(configuration(), Inside, both(through))
             .get("http://archive.test/pool/a.deb")
             .call()
             .map_err(|error| atomos_error::said(&error))
             .and_then(|mut answer| {
                 answer
-                    .body_mut()
-                    .read_to_string()
+                    .text(u64::MAX)
                     .map_err(|error| atomos_error::said(&error))
             });
         if body.is_err() {
-            // The agent never came by: the proxy's one connection is the
+            // The client never came by: the proxy's one connection is the
             // test's own, so that it ends.
             let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
             std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n").expect("written");
@@ -1471,10 +1233,10 @@ mod tests {
             "{head}"
         );
         // An `https` address, tunnelled: the proxy is asked, and its
-        // refusal is what the agent says -- not a name it could not find.
+        // refusal is what the client says -- not a name it could not find.
         let (port, tunnel) = tunnelling("HTTP/1.1 403 Forbidden\r\n\r\n");
         let through = super::Proxy::read(&format!("http://proxy.test:{port}")).expect("a proxy");
-        let refused = super::agent_through(config(), Inside, both(through))
+        let refused = super::Client::through(configuration(), Inside, both(through))
             .get("https://registry.test/v2/")
             .call()
             .expect_err("refused by the proxy");
@@ -1508,10 +1270,10 @@ mod tests {
                     .expect("a proxy");
                 let client = OnceLock::from(tls::Client::trusting_only(&root).expect("a client"));
                 let connector = ureq::unversioned::transport::Connector::chain(
-                    super::TcpConnector {
-                        through: Some(super::Through {
+                    super::tcp::TcpConnector {
+                        through: Some(super::tcp::Through {
                             proxies: both(through),
-                            resolver: std::sync::Arc::new(Loopback),
+                            resolver: std::sync::Arc::new(Asking(Loopback)),
                         }),
                     },
                     TlsConnector {
@@ -1519,7 +1281,7 @@ mod tests {
                         device: None,
                     },
                 );
-                ureq::Agent::with_parts(super::finished(config()), connector, Loopback)
+                ureq::Agent::with_parts(super::finished(config()), connector, Asking(Loopback))
                     .get(&format!("https://{name}:{}/", server.port))
                     .call()
                     .map(|answer| answer.status().as_u16())
@@ -1555,7 +1317,7 @@ mod tests {
     fn a_proxy_that_refuses_the_tunnel_is_said_with_its_status_line() {
         let (port, proxy) = tunnelling("HTTP/1.1 403 Forbidden\r\n\r\n");
         let through = super::Proxy::read(&format!("proxy.test:{port}")).expect("a proxy");
-        let refused = super::agent_through(config(), Loopback, both(through))
+        let refused = super::Client::through(configuration(), Loopback, both(through))
             .get("https://archive.test:443/")
             .call()
             .expect_err("refused");
@@ -1578,16 +1340,15 @@ mod tests {
             .expect("a proxy")
             .sparing("elsewhere.test, .archive.test")
             .expect("reads");
-        let body = super::agent_through(config(), Loopback, both(through))
+        let body = super::Client::through(configuration(), Loopback, both(through))
             .get(&format!("http://mirror.archive.test:{target}/"))
             .call()
             .expect("answered directly")
-            .body_mut()
-            .read_to_string()
+            .text(u64::MAX)
             .expect("a body");
         assert_eq!(body, "ok");
         // The first connection the proxy took is the test's own, after the
-        // agent's request: the agent never came by.
+        // client's request: the client never came by.
         let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
         std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n").expect("written");
         assert_eq!(proxy.join().expect("the proxy"), "PROBE\r\n\r\n");
@@ -1596,7 +1357,7 @@ mod tests {
     /// What asking `url` through the proxy at `port` failed with, said whole.
     fn untunnelled(port: u16, url: &str, config: super::Configuration) -> String {
         let through = super::Proxy::read(&format!("proxy.test:{port}")).expect("a proxy");
-        let failed = super::agent_through(config, Loopback, both(through))
+        let failed = super::Client::through(config, Loopback, both(through))
             .get(url)
             .call()
             .expect_err("no tunnel");
@@ -1606,7 +1367,7 @@ mod tests {
     #[test]
     fn a_tunnel_to_a_secure_address_without_a_port_is_asked_for_port_443() {
         let (port, proxy) = tunnelling("HTTP/1.1 403 Forbidden\r\n\r\n");
-        let said = untunnelled(port, "https://archive.test/", config());
+        let said = untunnelled(port, "https://archive.test/", configuration());
         assert!(said.contains("refused the tunnel"), "{said}");
         let head = proxy.join().expect("the proxy");
         assert!(
@@ -1619,13 +1380,13 @@ mod tests {
     fn a_proxy_that_refuses_the_connection_is_said_as_the_refusal() {
         let (_held, at) = atomos_testkit::listening::refusing();
         let through = super::Proxy::read(&format!("proxy.test:{}", at.port())).expect("a proxy");
-        let failed = super::agent_through(config(), Loopback, both(through))
+        let failed = super::Client::through(configuration(), Loopback, both(through))
             .get("http://archive.test/")
             .call()
             .expect_err("refused");
         assert!(
-            matches!(&failed, ureq::Error::Io(error)
-                if error.kind() == std::io::ErrorKind::ConnectionRefused),
+            matches!(&failed, Error::Tunnel(Untunnelled::Unreached { why, .. })
+                if why.contains("Connection refused")),
             "{}",
             atomos_error::said(&failed)
         );
@@ -1634,7 +1395,7 @@ mod tests {
     #[test]
     fn a_proxy_whose_name_is_no_address_is_said_as_such_and_nothing_is_asked() {
         let through = super::Proxy::read("http://proxy{test:3128").expect("read as written");
-        let failed = super::agent_through(config(), Loopback, both(through))
+        let failed = super::Client::through(configuration(), Loopback, both(through))
             .get("http://archive.test:80/")
             .call()
             .expect_err("no address");
@@ -1648,7 +1409,7 @@ mod tests {
     #[test]
     fn a_proxy_that_closes_or_never_ends_its_answer_opens_no_tunnel() {
         let (port, proxy) = tunnelling("");
-        let said = untunnelled(port, "https://archive.test:443/", config());
+        let said = untunnelled(port, "https://archive.test:443/", configuration());
         assert!(
             said.contains(&format!(
                 "the proxy http://proxy.test:{port} closed the connection"
@@ -1659,7 +1420,7 @@ mod tests {
 
         let endless: &'static str = Box::leak("x".repeat(17 << 10).into_boxed_str());
         let (port, proxy) = tunnelling(endless);
-        let said = untunnelled(port, "https://archive.test:443/", config());
+        let said = untunnelled(port, "https://archive.test:443/", configuration());
         assert!(
             said.contains(&format!(
                 "the proxy http://proxy.test:{port} said more than 16384 bytes before its tunnel"
@@ -1684,9 +1445,12 @@ mod tests {
         let said = untunnelled(
             port,
             "https://archive.test:443/",
-            config().timeout_global(Some(Duration::from_millis(300))),
+            within(Duration::from_millis(300)),
         );
-        assert!(said.contains("timeout: global"), "{said}");
+        assert!(
+            said.contains("the whole request took longer than it was given"),
+            "{said}"
+        );
         assert!(
             silent
                 .join()
@@ -1698,21 +1462,21 @@ mod tests {
     /// What asking `url` with `proxies` comes to, said whole where it
     /// fails; and the head each of `servers`, ports of the test's own
     /// that take one connection, was sent -- each given a connection of
-    /// the test's own where the agent made none, so that it ends.
+    /// the test's own where the client made none, so that it ends.
     fn asked_through(
         proxies: super::Proxies,
         url: &str,
         servers: Vec<(u16, std::thread::JoinHandle<String>)>,
-    ) -> (Result<String, ureq::Error>, Vec<String>) {
-        let answer = super::agent_through(config(), Inside, proxies)
+    ) -> (Result<String, Error>, Vec<String>) {
+        let answer = super::Client::through(configuration(), Inside, proxies)
             .get(url)
             .call()
-            .and_then(|mut answer| answer.body_mut().read_to_string());
+            .and_then(|mut answer| answer.text(u64::MAX));
         let heads = servers
             .into_iter()
             .map(|(port, server)| {
                 if !server.is_finished() {
-                    // Either the agent's connection is under way, and this
+                    // Either the client's connection is under way, and this
                     // one waits behind it, or this one ends the server.
                     if let Ok(mut probe) = std::net::TcpStream::connect(("127.0.0.1", port)) {
                         let _ = std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n");
@@ -1803,11 +1567,13 @@ mod tests {
             asked_through(both(through), "http://archive.test/pool/a.deb", vec![proxy]);
         let refused = answer.expect_err("refused by the proxy");
         assert!(
-            matches!(&refused, ureq::Error::Io(error)
-                if error.kind() == std::io::ErrorKind::PermissionDenied),
+            matches!(
+                &refused,
+                Error::Forwarding(super::Unforwarded::Unauthorised { .. })
+            ),
             "{refused:?}"
         );
-        assert!(super::refused_by_proxy(&refused));
+        assert!(refused.refused_by_proxy());
         let said = atomos_error::said(&refused);
         assert!(
             said.contains(&format!(
@@ -1844,7 +1610,7 @@ mod tests {
             );
             let failed = failed.expect_err("no tunnel");
             assert_eq!(
-                super::refused_by_proxy(&failed),
+                failed.refused_by_proxy(),
                 lasting,
                 "{answer:?}: {}",
                 atomos_error::said(&failed)
@@ -1852,22 +1618,18 @@ mod tests {
         }
         // No error of a proxy's at all.
         for other in [
-            ureq::Error::Timeout(ureq::Timeout::Connect),
-            ureq::Error::Io(std::io::Error::from(std::io::ErrorKind::ConnectionRefused)),
-            ureq::Error::Io(std::io::Error::other("refused")),
+            Error::Timeout(Step::Connect),
+            Error::Io(std::io::Error::from(std::io::ErrorKind::ConnectionRefused)),
+            Error::Io(std::io::Error::other("refused")),
         ] {
-            assert!(!super::refused_by_proxy(&other), "{other:?}");
+            assert!(!other.refused_by_proxy(), "{other:?}");
         }
-        let unforwarded = ureq::Error::Io(std::io::Error::new(
-            std::io::ErrorKind::Unsupported,
-            super::Unforwarded::Lineless,
-        ));
-        assert!(super::refused_by_proxy(&unforwarded));
+        assert!(Error::Forwarding(super::Unforwarded::Lineless).refused_by_proxy());
     }
 
     #[test]
     fn a_proxy_that_ends_its_lines_with_a_bare_line_feed_is_read_at_once() {
-        // Where a head ended only at CRLF CRLF, the agent waited for the
+        // Where a head ended only at CRLF CRLF, the client waited for the
         // rest until its time was over.
         let proxy = heard_once("HTTP/1.1 403 Forbidden\n\n");
         let port = proxy.0;
@@ -1894,15 +1656,10 @@ mod tests {
         pause: Duration,
     }
 
-    impl ureq::unversioned::resolver::Resolver for Slow {
-        fn resolve(
-            &self,
-            uri: &ureq::http::Uri,
-            config: &ureq::config::Config,
-            timeout: NextTimeout,
-        ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+    impl Resolver for Slow {
+        fn resolve(&self, lookup: &Lookup<'_>) -> Result<Vec<SocketAddr>, Error> {
             std::thread::sleep(self.pause);
-            Inside.resolve(uri, config, timeout)
+            Inside.resolve(lookup)
         }
     }
 
@@ -1915,8 +1672,14 @@ mod tests {
         let proxy = heard_once("HTTP/1.1 200 Connection established\r\n\r\n");
         let port = proxy.0;
         let through = super::Proxy::read(&format!("proxy.test:{port}")).expect("a proxy");
-        let failed = super::agent_through(
-            config().timeout_connect(Some(bound)),
+        let failed = super::Client::through(
+            super::Configuration {
+                timeouts: super::Timeouts {
+                    connect: Some(bound),
+                    ..configuration().timeouts
+                },
+                ..configuration()
+            },
             Slow { pause: bound * 2 },
             both(through),
         )
@@ -1924,7 +1687,7 @@ mod tests {
         .call()
         .expect_err("out of time");
         assert!(
-            matches!(failed, ureq::Error::Timeout(ureq::Timeout::Connect)),
+            matches!(failed, Error::Timeout(Step::Connect)),
             "{}",
             atomos_error::said(&failed)
         );
@@ -1938,28 +1701,23 @@ mod tests {
     #[derive(Debug)]
     struct Late;
 
-    impl ureq::unversioned::resolver::Resolver for Late {
-        fn resolve(
-            &self,
-            _: &ureq::http::Uri,
-            _: &ureq::config::Config,
-            _: NextTimeout,
-        ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
-            Err(ureq::Error::Timeout(ureq::Timeout::Resolve))
+    impl Resolver for Late {
+        fn resolve(&self, _: &Lookup<'_>) -> Result<Vec<SocketAddr>, Error> {
+            Err(Error::Timeout(Step::Resolve))
         }
     }
 
     #[test]
     fn a_proxy_that_cannot_be_reached_is_named_and_its_failure_said() {
-        fn asked(resolver: impl ureq::unversioned::resolver::Resolver, proxy: &str) -> ureq::Error {
+        fn asked(resolver: impl Resolver, proxy: &str) -> Error {
             let through = super::Proxy::read(proxy).expect("a proxy");
-            super::agent_through(config(), resolver, both(through))
+            super::Client::through(configuration(), resolver, both(through))
                 .get("https://archive.test/dists/trixie/InRelease")
                 .call()
                 .expect_err("no proxy reached")
         }
-        fn named(failed: &ureq::Error, proxy: &str, why: &str) {
-            assert!(!super::refused_by_proxy(failed), "asked again");
+        fn named(failed: &Error, proxy: &str, why: &str) {
+            assert!(!failed.refused_by_proxy(), "asked again");
             let said = atomos_error::said(failed);
             assert!(
                 said.contains(&format!("the proxy {proxy} cannot be reached: {why}")),
@@ -1971,7 +1729,6 @@ mod tests {
         let proxy = "http://proxy.test:3128";
         let failing = Failing {
             said: "Name or service not known",
-            asked: std::sync::atomic::AtomicU32::new(0),
         };
         named(
             &asked(failing, proxy),
@@ -1985,7 +1742,7 @@ mod tests {
         // Out of time is said as out of time.
         let failed = asked(Late, "http://proxy.test:3128");
         assert!(
-            matches!(failed, ureq::Error::Timeout(ureq::Timeout::Resolve)),
+            matches!(failed, Error::Timeout(Step::Resolve)),
             "{failed:?}"
         );
     }
@@ -2079,59 +1836,60 @@ mod tests {
     }
 
     #[test]
-    fn an_agent_presenting_a_certificate_posts_to_a_server_that_asks_for_one() {
+    fn a_client_presenting_a_certificate_posts_to_a_server_that_asks_for_one() {
         let temporary = directory("presenting");
         let at = temporary.path();
         certificates(at, "localhost");
         let certified = client_certificate(at);
         let root = std::fs::read_to_string(at.join("root.crt")).expect("the root");
         let (port, serving) = asking_once(at);
-        let mut answer = super::agent_trusting_only_presenting(config(), &root, &certified)
-            .expect("an agent")
-            .post(&format!("https://localhost:{port}/v1/logs"))
-            .send("a record")
-            .expect("answered");
-        assert_eq!(answer.status().as_u16(), 200);
-        assert_eq!(answer.body_mut().read_to_string().expect("its body"), "ok");
+        let mut answer =
+            super::Client::trusting_only_presenting(configuration(), &root, &certified)
+                .expect("a client")
+                .post(&format!("https://localhost:{port}/v1/logs"))
+                .send(b"a record")
+                .expect("answered");
+        assert_eq!(answer.status(), 200);
+        assert_eq!(answer.text(u64::MAX).expect("its body"), "ok");
         let heard = serving
             .join()
             .expect("the server's thread")
-            .expect("the agent admitted");
+            .expect("the client admitted");
         assert!(heard.starts_with("POST /v1/logs HTTP/1.1\r\n"), "{heard}");
         assert!(heard.ends_with("\r\n\r\na record"), "{heard}");
-        // The machine's agent presenting it trusts no root of a test's: the
+        // The machine's client presenting it trusts no root of a test's: the
         // server is refused before anything is presented.
         let (port, serving) = asking_once(at);
-        let refused = super::agent_presenting(config(), &certified)
-            .expect("an agent")
+        let refused = super::Client::presenting(configuration(), &certified)
+            .expect("a client")
             .post(&format!("https://localhost:{port}/v1/logs"))
-            .send("a record")
-            .expect_err("refused")
-            .to_string();
+            .send(b"a record")
+            .expect_err("refused");
+        let refused = atomos_error::said(&refused);
         assert!(
             refused.contains("TLS with localhost: certificate verify failed"),
             "{refused}"
         );
         assert!(serving.join().expect("the server's thread").is_err());
-        // No root given: no agent.
-        let none = super::agent_trusting_only_presenting(config(), "", &certified)
+        // No root given: no client.
+        let none = super::Client::trusting_only_presenting(configuration(), "", &certified)
             .map(|_| ())
             .expect_err("no root");
         assert_eq!(none.to_string(), "the roots given hold no certificate");
     }
 
     #[test]
-    fn a_server_asking_for_a_certificate_refuses_an_agent_presenting_none() {
+    fn a_server_asking_for_a_certificate_refuses_a_client_presenting_none() {
         let temporary = directory("unpresented");
         let at = temporary.path();
         certificates(at, "localhost");
         let root = std::fs::read_to_string(at.join("root.crt")).expect("the root");
         let (port, serving) = asking_once(at);
-        let refused = super::agent_trusting_only(config(), &root)
-            .expect("an agent")
+        let refused = super::Client::trusting_only(configuration(), &root)
+            .expect("a client")
             .post(&format!("https://localhost:{port}/v1/logs"))
-            .send("a record");
-        // TLS 1.3: the agent's handshake ends before the server judged it,
+            .send(b"a record");
+        // TLS 1.3: the client's handshake ends before the server judged it,
         // and the server has closed the connection by the time the request
         // is written: the refusal is the server's to say.
         assert!(refused.is_err(), "{refused:?}");

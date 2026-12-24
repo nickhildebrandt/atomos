@@ -53,7 +53,9 @@ impl Request {
         match self {
             Self::Manifest => "manifest".to_owned(),
             Self::Part { version, part } => part.file(version),
-            Self::Approval { statement } => format!("approval.{}", hex::encode(statement)),
+            Self::Approval { statement } => {
+                format!("approval.{}", atomos_hexadecimal::encode(statement))
+            }
         }
     }
 
@@ -70,7 +72,7 @@ impl Request {
         }
         if let Some(statement) = asked
             .strip_prefix("approval.")
-            .and_then(crate::manifest::sha256)
+            .and_then(|digest| atomos_hexadecimal::decode(digest).ok())
         {
             return Ok(Self::Approval { statement });
         }
@@ -126,7 +128,7 @@ pub enum Error {
         url: String,
         /// What the client said, without what the request carried (§6).
         #[source]
-        source: atomos_https::Failure,
+        source: atomos_https::Error,
     },
     /// The file could not be fetched to its end, or handed on.
     #[error("handing {url} on to the writer")]
@@ -145,16 +147,19 @@ pub enum Error {
 /// says nothing ([`crate::source::IDLE`]), and systemd on a run that takes
 /// longer than its unit allows.
 #[must_use]
-pub fn agent() -> ureq::Agent {
-    atomos_https::agent(
-        ureq::Agent::config_builder()
-            .https_only(true)
-            .timeout_connect(Some(CONNECTING))
-            .timeout_recv_response(Some(ANSWERING)),
-    )
+pub fn client() -> atomos_https::Client {
+    atomos_https::Client::new(atomos_https::Configuration {
+        https_only: true,
+        timeouts: atomos_https::Timeouts {
+            connect: Some(CONNECTING),
+            receive_response: Some(ANSWERING),
+            ..atomos_https::Timeouts::default()
+        },
+        ..atomos_https::Configuration::default()
+    })
 }
 
-/// The file `request` names, fetched with `agent` from the address
+/// The file `request` names, fetched with `client` from the address
 /// `settings` give, handed on to `out` in pieces as it comes ([`Handing`]),
 /// and the last piece, which says it is whole, once it all came -- the
 /// client's reader fails a body that ends before the length the server said,
@@ -168,17 +173,17 @@ pub fn agent() -> ureq::Agent {
 /// anything but the file, [`Error::Handed`] where the body broke off or
 /// `out` took no more.
 pub fn fetched(
-    agent: &ureq::Agent,
+    client: &atomos_https::Client,
     settings: &Settings,
     request: &Request,
     out: &mut dyn Write,
 ) -> Result<u64, Error> {
     let url = settings.url(&request.file()).ok_or(Error::Unaddressed)?;
-    let response = agent.get(&url).call().map_err(|source| Error::Fetch {
+    let mut response = client.get(&url).call().map_err(|source| Error::Fetch {
         url: url.clone(),
-        source: source.into(),
+        source,
     })?;
-    let mut body = response.into_body().into_reader();
+    let mut body = response.reader(u64::MAX);
     let mut handing = Handing::onto(out);
     let copied = std::io::copy(&mut body, &mut handing).map_err(|source| Error::Handed {
         url: url.clone(),
@@ -198,7 +203,7 @@ mod tests {
     use atomos_cryptography::tls::Uninterrupted;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Error, Request, agent, fetched};
+    use super::{Error, Request, client, fetched};
     use crate::manifest::Part;
     use crate::settings::Settings;
     use crate::source::Handed;
@@ -296,7 +301,7 @@ mod tests {
                 .unwrap_or_default()
                 .to_owned()
         });
-        // Plain HTTP on the loopback: the settings' reader and the agent
+        // Plain HTTP on the loopback: the settings' reader and the client
         // refuse it on a machine, and the TLS is atomos-https's, tested
         // there.
         let settings = Settings {
@@ -309,10 +314,14 @@ mod tests {
 
     /// The machine's client but for HTTPS alone: what a fetch of plain HTTP
     /// from the loopback is made with.
-    fn plain() -> ureq::Agent {
-        atomos_https::agent(
-            ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration())),
-        )
+    fn plain() -> atomos_https::Client {
+        atomos_https::Client::new(atomos_https::Configuration {
+            timeouts: atomos_https::Timeouts {
+                whole: Some(Timeout::Answer.duration()),
+                ..atomos_https::Timeouts::default()
+            },
+            ..atomos_https::Configuration::default()
+        })
     }
 
     #[test]
@@ -405,7 +414,7 @@ mod tests {
             from: None,
             ..settings.clone()
         };
-        let nowhere = fetched(&agent(), &unaddressed, &Request::Manifest, &mut Vec::new())
+        let nowhere = fetched(&client(), &unaddressed, &Request::Manifest, &mut Vec::new())
             .expect_err("no address");
         assert!(matches!(nowhere, Error::Unaddressed), "{nowhere:?}");
         let said = atomos_error::said(&nowhere);
@@ -414,7 +423,7 @@ mod tests {
             from: Some("http://127.0.0.1:9/office/".to_owned()),
             ..settings
         };
-        let insecure = fetched(&agent(), &settings, &Request::Manifest, &mut Vec::new())
+        let insecure = fetched(&client(), &settings, &Request::Manifest, &mut Vec::new())
             .expect_err("plain HTTP");
         assert!(
             matches!(insecure, Error::Fetch { .. }),

@@ -1151,7 +1151,7 @@ fn fresh_machine_id() -> Result<String> {
     let mut bytes = drawn().context("the machine's ID")?;
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let mut id = hex::encode(bytes);
+    let mut id = atomos_hexadecimal::encode(bytes);
     id.push('\n');
     Ok(id)
 }
@@ -1779,7 +1779,7 @@ mod tests {
         // A UKI whose command line names the root hash its manifest does.
         let uki = crate::slot::tests::a_uki_of(
             atomos_image::uki::Section::Cmdline,
-            &format!("roothash={}", hex::encode([3; 32])),
+            &format!("roothash={}", atomos_hexadecimal::encode([3; 32])),
         );
         let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
         let nick = atomos_vault::administrator::Administrator {

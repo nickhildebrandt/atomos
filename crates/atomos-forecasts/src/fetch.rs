@@ -95,10 +95,10 @@ impl Fetch {
 pub enum Error {
     /// MET could not be asked, or did not answer in time.
     #[error("MET could not be asked")]
-    Unasked(#[source] ureq::Error),
+    Unasked(#[source] atomos_https::Error),
     /// Its answer was cut short, or did not come whole in time.
     #[error("MET's answer could not be read whole")]
-    Unread(#[source] ureq::Error),
+    Unread(#[source] atomos_https::Error),
     /// It answered with another status than a forecast's.
     #[error("MET answered {0}")]
     Status(u16),
@@ -145,7 +145,7 @@ pub struct Head {
     pub encoding: Option<String>,
 }
 
-/// What every agent the fetcher asks with is configured with: HTTPS alone,
+/// What every client the fetcher asks with is configured with: HTTPS alone,
 /// IPv4 alone, no redirect, a status read here rather than an error of the
 /// client's, the whole fetch within [`DEADLINE`], and no connection kept
 /// for the next fetch -- a connection left warm by one person's request
@@ -158,19 +158,24 @@ pub struct Head {
 /// connection to another's by the ticket it issued.
 #[must_use]
 pub fn configuration() -> atomos_https::Configuration {
-    ureq::Agent::config_builder()
-        .max_idle_connections(0)
-        .https_only(true)
-        .ip_family(ureq::config::IpFamily::Ipv4Only)
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .timeout_global(Some(DEADLINE))
+    atomos_https::Configuration {
+        idle_connections: 0,
+        https_only: true,
+        family: atomos_https::Family::Ipv4,
+        redirects: 0,
+        status_as_error: false,
+        timeouts: atomos_https::Timeouts {
+            whole: Some(DEADLINE),
+            ..atomos_https::Timeouts::default()
+        },
+        ..atomos_https::Configuration::default()
+    }
 }
 
-/// MET, asked over one agent.
+/// MET, asked over one client.
 #[derive(Debug)]
 pub struct Fetcher {
-    agent: ureq::Agent,
+    client: atomos_https::Client,
     base: String,
 }
 
@@ -179,15 +184,15 @@ impl Fetcher {
     /// one fetcher.
     #[must_use]
     pub fn met() -> Self {
-        Self::new(atomos_https::agent(configuration()), MET)
+        Self::new(atomos_https::Client::new(configuration()), MET)
     }
 
-    /// The forecasts at `base`, asked over `agent`: a publisher a test
+    /// The forecasts at `base`, asked over `client`: a publisher a test
     /// stands for MET, trusted alone.
     #[must_use]
-    pub fn new(agent: ureq::Agent, base: &str) -> Self {
+    pub fn new(client: atomos_https::Client, base: &str) -> Self {
         Self {
-            agent,
+            client,
             base: base.to_owned(),
         }
     }
@@ -203,7 +208,7 @@ impl Fetcher {
     #[must_use]
     pub fn fetch(&self, cell: &Cell, modified: Option<&str>, now: i64) -> Fetch {
         let mut request = self
-            .agent
+            .client
             .get(&self.address(cell))
             .header("User-Agent", crate::USER_AGENT)
             .header("Accept-Encoding", "gzip");
@@ -214,15 +219,9 @@ impl Fetcher {
             Ok(response) => response,
             Err(why) => return Fetch::failed(Error::Unasked(why)),
         };
-        let said = |name: &str| {
-            response
-                .headers()
-                .get(name)
-                .and_then(|value| value.to_str().ok())
-                .map(str::to_owned)
-        };
+        let said = |name: &str| response.header(name).map(str::to_owned);
         let head = Head {
-            status: response.status().as_u16(),
+            status: response.status(),
             modified: said("last-modified"),
             expires: said("expires"),
             date: said("date"),
@@ -230,16 +229,10 @@ impl Fetcher {
         };
         let body = if matches!(head.status, 200 | 203) {
             response
-                .body_mut()
-                .with_config()
-                // One more than the largest: ureq refuses the read that
-                // would find the end once the limit is read, so that an
-                // answer of the largest length itself is read whole.
-                .limit(LARGEST_TRANSFER + 1)
-                .read_to_vec()
-                .map_err(|why| match why {
-                    ureq::Error::BodyExceedsLimit(_) => Error::TooLarge,
-                    why => Error::Unread(why),
+                .body(LARGEST_TRANSFER)
+                .map_err(|error| match error {
+                    atomos_https::Error::BodyTooLong => Error::TooLarge,
+                    error => Error::Unread(error),
                 })
         } else {
             Ok(Vec::new())
@@ -304,6 +297,8 @@ pub fn answered(head: &Head, body: &[u8], now: i64) -> Result<Fetched, Error> {
 mod tests {
     use std::io::Write as _;
 
+    use atomos_https::Family;
+
     use super::{Error, Fetched, Head, LARGEST_TRANSFER, answered, configuration, unpacked};
     use crate::forecast::LARGEST;
     use crate::interface::Cause;
@@ -339,11 +334,11 @@ mod tests {
 
     #[test]
     fn met_is_asked_over_https_and_ipv4_alone_and_followed_nowhere() {
-        let configured = configuration().build();
-        assert!(configured.https_only());
-        assert_eq!(configured.ip_family(), ureq::config::IpFamily::Ipv4Only);
-        assert_eq!(configured.max_redirects(), 0);
-        assert!(!configured.http_status_as_error());
+        let configured = configuration();
+        assert!(configured.https_only);
+        assert_eq!(configured.family, Family::Ipv4);
+        assert_eq!(configured.redirects, 0);
+        assert!(!configured.status_as_error);
         assert_eq!(LARGEST_TRANSFER, 1 << 20);
     }
 
@@ -351,7 +346,7 @@ mod tests {
     fn no_connection_is_kept_for_another_fetch() {
         // The pool keeps no idle connection: each fetch opens its own, so
         // that none is sooner for another person's having come before.
-        assert_eq!(configuration().build().max_idle_connections(), 0);
+        assert_eq!(configuration().idle_connections, 0);
     }
 
     #[test]

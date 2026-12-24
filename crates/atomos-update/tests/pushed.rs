@@ -64,7 +64,10 @@ impl Files for Served {
 
     fn approval(&self, statement: &[u8; 32]) -> Option<Vec<u8>> {
         self.files
-            .get(&format!("approval.{}", hex::encode(statement)))
+            .get(&format!(
+                "approval.{}",
+                atomos_hexadecimal::encode(statement)
+            ))
             .cloned()
     }
 }
@@ -92,7 +95,7 @@ fn pushed_context(machine: &Machine) -> Context {
     );
     Context {
         root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
+        client: atomos_update::fetch::client(),
         today: today(),
         idle: Timeout::Answer.duration(),
         credentials: None,

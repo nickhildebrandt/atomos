@@ -22,22 +22,16 @@ module of any form among them -- is read for one form:
   `Uninterrupted::new(socket, within)` sets them, read by read, to what is
   left of its bound.
 
-- *AGENT*: a `ureq` agent made anywhere but atomos-https, or with a
-  connector of `ureq`'s own anywhere at all. `ureq`'s connectors read a
-  socket given a timeout bare -- the flaw -- and, with a TLS feature of
-  `ureq`'s turned on, would speak TLS outside atomos-cryptography's
-  policy; `ureq`'s default configuration takes a proxy from the
-  environment, which atomos-https's agents never do. Read: `ureq`'s free
-  functions (`ureq::get` and its kin, `ureq::run`, `ureq::agent`), its
-  constructors (`Agent::new_with_defaults`, `Agent::new_with_config`,
-  `Agent::with_parts`, `Config::new_agent`, `with_default_agent`), a
-  configuration made an agent by `From` or `Into` (`Agent::from`,
-  `.build().into()`, an `Agent` bound to or returned as `.into()`), and
-  the names of `ureq`'s connectors -- its `TcpConnector`, which
-  atomos-https's own shares a name with, only by `ureq`'s path there.
-  That a TLS feature of `ureq`'s is never resolved is the cryptography
-  dependents' check: it pulls in a TLS crate the crates table does not
-  list.
+- *CONNECTOR*: a connector of `ureq`'s own, named in atomos-https -- the one
+  crate that may depend on `ureq` (deny.toml's wrapper, dependency audit
+  D9), so that no other crate can make an agent at all. `ureq`'s
+  connectors read a socket given a timeout bare -- the flaw -- and, with a
+  TLS feature of `ureq`'s turned on, would speak TLS outside
+  atomos-cryptography's policy. Read: the names of `ureq`'s connectors --
+  its `TcpConnector`, which atomos-https's own shares a name with, only by
+  `ureq`'s path there. That a TLS feature of `ureq`'s is never resolved is
+  the cryptography dependents' check: it pulls in a TLS crate the crates
+  table does not list.
 
 A socket with no timeout is never interrupted by a stop -- the kernel
 restarts the read -- so what OpenSSL is handed needs no form of its own:
@@ -79,15 +73,6 @@ CONNECTOR = re.compile(
     r"\b(?:DefaultConnector|RustlsConnector|NativeTlsConnector|SocksConnector"
     r"|ConnectProxyConnector|WarnOnNoSocksConnector|WarnOnMissingTlsProvider)\b"
     r"|\btransport\s*::\s*(?:\{[^}]*\b)?TcpConnector\b")
-# An agent made: by ureq's free functions, its constructors, or a
-# configuration turned into one.
-MADE = re.compile(
-    r"\bureq\s*::\s*(?:get|post|put|delete|head|options|connect|patch|trace|run|agent)\b(?!\s*::)"
-    r"|\b(?:new_with_defaults|new_with_config|new_agent|with_parts|with_default_agent)\b"
-    r"|\bAgent\s*>?\s*::\s*from\b"
-    r"|\.build\(\)\s*\.into\(\)"
-    r"|\bAgent\b[^;{}]*=[^;]*\.into\(\)"
-    r"|->\s*(?:ureq\s*::\s*)?Agent\s*\{[^{}]*\.into\(\)\s*\}")
 
 
 def findings(where, text):
@@ -97,9 +82,8 @@ def findings(where, text):
     found = []
     if where != HELPER:
         found += [("TIMEOUT", line(m)) for m in TIMEOUT.finditer(code) if not m.group(1)]
-    agents = [CONNECTOR] if where.startswith(HTTPS) else [CONNECTOR, MADE]
-    for pattern in agents:
-        found += [("AGENT", line(m)) for m in pattern.finditer(code)]
+    if where.startswith(HTTPS):
+        found += [("CONNECTOR", line(m)) for m in CONNECTOR.finditer(code)]
     return sorted(found, key=lambda kind_line: kind_line[1])
 
 
@@ -123,35 +107,15 @@ FIXED = [
     (HELPER, "fn retried(s: &TcpStream) { s.set_read_timeout(left).ok(); }", []),
     # Shown in a comment or a literal: not code.
     ("crates/x/tests/a.rs", "// s.set_read_timeout(Some(d));\nlet x = \"s.set_write_timeout(None)\";", []),
-    # An agent made outside atomos-https, in any of ureq's ways.
-    ("crates/x/src/a.rs", "fn f() -> R {\n    ureq::get(url).call()\n}", [("AGENT", 2)]),
-    ("crates/x/tests/a.rs", "use ureq::post;\nlet r = ureq::run(request);", [("AGENT", 1), ("AGENT", 2)]),
-    ("crates/x/src/a.rs", "let a = ureq::Agent::new_with_defaults();\nlet b = Agent::new_with_config(c);",
-     [("AGENT", 1), ("AGENT", 2)]),
-    ("crates/x/src/a.rs", "let a = config.new_agent();\nlet b = Agent::with_parts(c, k, r);", [("AGENT", 1), ("AGENT", 2)]),
-    ("crates/x/src/a.rs", "let r = request.with_default_agent().run();", [("AGENT", 1)]),
-    ("crates/x/src/a.rs", "let a = ureq::Agent::from(config);\nlet b = <Agent>::from(c);", [("AGENT", 1), ("AGENT", 2)]),
-    ("crates/x/tests/a.rs",
-     "fn agent() -> ureq::Agent {\n    ureq::Agent::config_builder()\n        .timeout_global(t)\n        .build()\n        .into()\n}",
-     [("AGENT", 1)]),
-    ("crates/x/src/a.rs", "let a: ureq::Agent = config.into();", [("AGENT", 1)]),
-    ("crates/x/src/a.rs", "fn a(c: Config) -> Agent { c.into() }", [("AGENT", 1)]),
-    ("crates/x/src/a.rs", "let k = ureq::unversioned::transport::DefaultConnector::default();", [("AGENT", 1)]),
-    # ureq's own TCP step, even in atomos-https, which has one of its own;
-    # its own, and its own agents, are no finding there.
+    # ureq's own connectors in atomos-https, its TCP step among them, beside
+    # the TCP step of atomos-https's own; that one, and the agents made with
+    # it, are no finding.
     ("crates/atomos-https/src/lib.rs",
      "use ureq::unversioned::transport::{Buffers, TcpConnector};\nlet t = transport::TcpConnector::default();",
-     [("AGENT", 1), ("AGENT", 2)]),
-    ("crates/atomos-https/src/lib.rs", "let k = RustlsConnector::default();", [("AGENT", 1)]),
+     [("CONNECTOR", 1), ("CONNECTOR", 2)]),
+    ("crates/atomos-https/src/lib.rs", "let k = RustlsConnector::default();", [("CONNECTOR", 1)]),
     ("crates/atomos-https/src/lib.rs",
      "use tcp::TcpConnector;\nureq::Agent::with_parts(config.proxy(None).build(), TcpConnector.chain(t), r)", []),
-    # What is no agent: an agent handed in, a configuration begun, a
-    # string's into, a name like one, said in a comment.
-    ("crates/x/src/a.rs",
-     "fn f(agent: &ureq::Agent) -> Configuration {\n    let s: String = name.into();\n    ureq::Agent::config_builder()\n}",
-     []),
-    ("crates/x/src/a.rs", "let a = atomos_https::agent(config);\nlet h = ureq::http::Uri::from_static(u);", []),
-    ("crates/x/src/a.rs", "// ureq::get(url) would read bare\nlet x = \"Agent::new_with_defaults()\";", []),
 ]
 
 

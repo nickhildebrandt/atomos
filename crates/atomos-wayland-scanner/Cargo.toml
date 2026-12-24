@@ -11,10 +11,12 @@ description = "Rust code generated from the XML of Wayland protocols, read stric
 [dependencies]
 # The XML held to its pin, by SHA-256 (decision 0074's digest).
 atomos-cryptography = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The pins, YAML as every file of the project is (decision 0070), read by
 # the project's reader (decision 0126).
 atomos-yaml = { workspace = true }
-hex = { workspace = true }
 # The generated code as Rust: written as tokens, and formatted by the
 # library rustfmt's output is held to, so that no program is run (§3).
 prettyplease = { workspace = true }

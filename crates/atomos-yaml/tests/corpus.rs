@@ -73,7 +73,7 @@ fn content(path: &str) -> Option<(String, String)> {
         .unwrap_or_else(|| panic!("{path} lies beneath no place this test names"));
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(place).join(rest);
     let text = std::fs::read_to_string(file).ok()?;
-    let digest = hex::encode(atomos_cryptography::digest::sha256(text.as_bytes()));
+    let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(text.as_bytes()));
     Some((text, digest))
 }
 

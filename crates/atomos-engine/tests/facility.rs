@@ -58,7 +58,7 @@ fn line(
     depends: &str,
     (provides, essential, priority): (&str, &str, &str),
 ) -> String {
-    let sha256 = hex::encode(atomos_cryptography::digest::sha256(
+    let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(
         format!("{name} {version}").as_bytes(),
     ));
     format!(
@@ -274,7 +274,7 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
     };
 
     // Kept: from the store, nothing fetched.
-    let small = hex::encode(atomos_cryptography::digest::sha256(b"release"));
+    let small = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(b"release"));
     let digest = atomos_oci::digest::Digest::read(&format!("sha256:{small}")).expect("a digest");
     cache.keep_blob(&digest, b"release").expect("kept");
     assert_eq!(
@@ -523,7 +523,7 @@ impl atomos_modulekit::module::Module for Recipe {
             "held: {}",
             facility.holds_only(&tree, &packages).is_ok()
         ));
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
+        let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(b"release"));
         let source = facility
             .source(&Pinned {
                 url: "https://example.org/release.tar.gz",
@@ -611,7 +611,7 @@ fn bench() -> Bench {
         atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
             .expect("a plan");
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
-    let kept = hex::encode(atomos_cryptography::digest::sha256(b"release"));
+    let kept = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(b"release"));
     Cache::at(directory.path())
         .expect("a store")
         .keep_blob(

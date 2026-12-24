@@ -321,12 +321,12 @@ fn a_feed_that_changed_is_fetched_whole_and_one_moved_is_not_asked_by_the_old_ta
             ..Document::default()
         },
     );
-    let agent =
-        atomos_https::agent_trusting_only(Keeper::config(), published.pem()).expect("an agent");
+    let client =
+        atomos_https::Client::trusting_only(Keeper::config(), published.pem()).expect("a client");
     let moved = Keeper::open(
         directory.path(),
         &usage(),
-        agent,
+        client,
         Addresses {
             kev: published.url("/moved.json"),
             ..addresses(&published)
@@ -976,7 +976,7 @@ fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
     let published = published();
     let gone = common::addresses(&published);
     drop(published);
-    let unreachable = Keeper::open(directory.path(), &usage(), Keeper::agent(), gone)
+    let unreachable = Keeper::open(directory.path(), &usage(), Keeper::client(), gone)
         .expect("a keeper")
         .take(&Feed::Kev, &Taking::Live)
         .expect_err("nobody there");
@@ -992,7 +992,7 @@ fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
     let plain = Keeper::open(
         directory.path(),
         &usage(),
-        Keeper::agent(),
+        Keeper::client(),
         Addresses {
             kev: "http://localhost:1/kev.json".to_owned(),
             ..Addresses::default()
@@ -1009,8 +1009,8 @@ fn a_directory_that_cannot_be_a_store_is_said_to() {
     let directory = tempfile::tempdir().expect("a directory");
     let file = directory.path().join("a-file");
     std::fs::write(&file, b"").expect("written");
-    let refused =
-        Keeper::open(&file, &usage(), Keeper::agent(), Addresses::default()).expect_err("no store");
+    let refused = Keeper::open(&file, &usage(), Keeper::client(), Addresses::default())
+        .expect_err("no store");
     assert!(matches!(refused, Error::Store(_)), "{refused:?}");
     assert_eq!(refused.to_string(), "the store of the feeds");
 }

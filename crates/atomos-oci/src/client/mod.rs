@@ -37,8 +37,10 @@
 //! turn a thing that expires in minutes into a thing on a disk. Where it came
 //! from is an address, which the registry hands to anybody who asks.
 
+use std::net::SocketAddr;
 use std::time::Duration;
 
+use atomos_https::Step;
 use atomos_secret::{Bytes, SecretString};
 use serde::Deserialize;
 
@@ -112,34 +114,39 @@ pub(crate) fn body_budget_at(limit: u64, slowest: u64, at_least: Duration) -> Du
 /// HTTPS alone, a redirect and the address a registry names for its tokens
 /// included: what a registry answers is held to its digest, but a token sent
 /// in the clear is a token anybody on the way may use.
-pub(crate) fn agent() -> ureq::Agent {
+pub(crate) fn https_client() -> atomos_https::Client {
     configured(true)
 }
 
 /// The client, asking over HTTPS alone where `https_only` says so.
-fn configured(https_only: bool) -> ureq::Agent {
+fn configured(https_only: bool) -> atomos_https::Client {
     // Over OpenSSL, with the machine's own trust store, not a bundle compiled
     // into this binary: a vendored list ages on its own schedule; the
     // operator's store is what they maintain and what every other tool on
     // the machine already honours (Q-237).
-    atomos_https::agent_resolving(config(https_only), Remembering::default())
+    atomos_https::Client::resolving(config(https_only), Remembering::default())
 }
 
 /// This crate's patience, and HTTPS alone where `https_only` says so.
 pub(crate) fn config(https_only: bool) -> atomos_https::Configuration {
-    ureq::Agent::config_builder()
-        .https_only(https_only)
-        .timeout_resolve(Some(RESOLVE))
-        .timeout_connect(Some(CONNECT))
-        .timeout_send_request(Some(CONNECT))
-        .timeout_recv_response(Some(ANSWER))
-        .user_agent(concat!("atomos/", env!("CARGO_PKG_VERSION")))
-        .http_status_as_error(false)
+    atomos_https::Configuration {
+        https_only,
+        status_as_error: false,
+        user_agent: Some(concat!("atomos/", env!("CARGO_PKG_VERSION"))),
+        timeouts: atomos_https::Timeouts {
+            resolve: Some(RESOLVE),
+            connect: Some(CONNECT),
+            send_request: Some(CONNECT),
+            receive_response: Some(ANSWER),
+            ..atomos_https::Timeouts::default()
+        },
+        ..atomos_https::Configuration::default()
+    }
 }
 
 /// The machine's resolver, asked once for each host and port for as long as
 /// the client lasts -- and again, a few times, where it says its failure is
-/// temporary ([`atomos_https::Patient`]).
+/// temporary ([`atomos_https::Lookup::machine`]).
 ///
 /// The client asks for a name at every request, a kept connection or not,
 /// and a resolver that loses a question is waited out by the C library for
@@ -151,25 +158,15 @@ pub(crate) fn config(https_only: bool) -> atomos_https::Configuration {
 /// build's to find.
 #[derive(Debug, Default)]
 pub(crate) struct Remembering {
-    asked: atomos_https::Patient,
-    known: std::sync::Mutex<
-        std::collections::BTreeMap<String, ureq::unversioned::resolver::ResolvedSocketAddrs>,
-    >,
+    known: std::sync::Mutex<std::collections::BTreeMap<(String, u16), Vec<SocketAddr>>>,
 }
 
-impl ureq::unversioned::resolver::Resolver for Remembering {
+impl atomos_https::Resolver for Remembering {
     fn resolve(
         &self,
-        uri: &ureq::http::Uri,
-        config: &ureq::config::Config,
-        timeout: ureq::unversioned::transport::NextTimeout,
-    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
-        let host = format!(
-            "{}://{}",
-            uri.scheme_str().unwrap_or_default(),
-            uri.authority()
-                .map_or_default(ureq::http::uri::Authority::as_str)
-        );
+        lookup: &atomos_https::Lookup<'_>,
+    ) -> Result<Vec<SocketAddr>, atomos_https::Error> {
+        let host = (lookup.host().to_owned(), lookup.port());
         // Held while the resolver is asked, so that requests to one host
         // made at once -- the archive's release files, the first packages
         // of a build -- ask it once between them rather than each: several
@@ -181,7 +178,7 @@ impl ureq::unversioned::resolver::Resolver for Remembering {
         if let Some(addresses) = known.get(&host) {
             return Ok(addresses.clone());
         }
-        let addresses = self.asked.resolve(uri, config, timeout)?;
+        let addresses = lookup.machine()?;
         known.insert(host, addresses.clone());
         Ok(addresses)
     }
@@ -213,7 +210,7 @@ pub enum Error {
         /// What the HTTP client said, without the address, which a registry
         /// names and atomos does not vouch for.
         #[source]
-        source: Box<atomos_https::Failure>,
+        source: atomos_https::Error,
     },
 
     /// The registry answered, and not with what was asked for.
@@ -250,7 +247,8 @@ pub enum Error {
 
 /// A conversation with one registry about one repository.
 pub struct Client {
-    agent: ureq::Agent,
+    /// The HTTPS client it asks over.
+    https: atomos_https::Client,
     registry: String,
     repository: String,
     token: Option<SecretString>,
@@ -292,9 +290,8 @@ impl Client {
     /// Start talking about one repository.
     #[must_use]
     pub fn new(reference: &Reference) -> Self {
-        let agent = agent();
         Self {
-            agent,
+            https: https_client(),
             registry: reference.registry.clone(),
             repository: reference.repository.clone(),
             token: None,
@@ -419,7 +416,7 @@ impl Client {
             self.registry, self.repository
         );
         let doing = format!("fetching the manifest {wanted}");
-        let limit = entry.size.saturating_add(1).min(MANIFEST_LIMIT);
+        let limit = entry.size.min(MANIFEST_LIMIT);
         let body = self
             .get(Method::Get, &url, &entry.media_type, &doing, limit)?
             .body;
@@ -445,13 +442,7 @@ impl Client {
             self.registry, self.repository
         );
         let doing = format!("fetching the blob {wanted}");
-        // One byte more than declared: the reader refuses the read *after* the
-        // limit is reached, and reading to the end always tries one more. With
-        // the bare size a blob of exactly the right length is rejected, which
-        // is every blob.
-        let body = self
-            .get(Method::Get, &url, "*/*", &doing, size.saturating_add(1))?
-            .body;
+        let body = self.get(Method::Get, &url, "*/*", &doing, size)?.body;
         Ok(digest::verified(wanted, body)?)
     }
 
@@ -552,13 +543,11 @@ impl Client {
         bearer: Option<&str>,
     ) -> Result<Answer, Error> {
         let request = match method {
-            Method::Get => self.agent.get(url),
-            Method::Head => self.agent.head(url),
+            Method::Get => self.https.get(url),
+            Method::Head => self.https.head(url),
         };
         let mut request = request
-            .config()
-            .timeout_recv_body(Some(body_budget(limit)))
-            .build()
+            .timeout(Step::ReceiveBody, body_budget(limit))
             .header("Accept", accept);
         if let Some(token) = bearer {
             let authorization = SecretString::from(["Bearer ", token].concat());
@@ -577,14 +566,8 @@ impl Client {
             failed(source)
         })?;
 
-        let status = response.status().as_u16();
-        let said = |name| {
-            response
-                .headers()
-                .get(name)
-                .and_then(|value| value.to_str().ok())
-                .map(ToOwned::to_owned)
-        };
+        let status = response.status();
+        let said = |name| response.header(name).map(ToOwned::to_owned);
         let media_type = said("content-type").unwrap_or_default();
         let challenge = said("www-authenticate");
         let digest = said("docker-content-digest");
@@ -592,12 +575,7 @@ impl Client {
 
         // A `HEAD` has no body to read, and its limit says so.
         let body = match method {
-            Method::Get => response
-                .body_mut()
-                .with_config()
-                .limit(limit)
-                .read_to_vec()
-                .map_err(failed)?,
+            Method::Get => response.body(limit).map_err(failed)?,
             Method::Head => Vec::new(),
         };
         let (length_read, took) = (body.len(), started.elapsed());
@@ -616,17 +594,17 @@ impl Client {
 /// What the HTTP client said, as this crate says it: a timeout names the part
 /// of the conversation that stopped and how long it was given, because
 /// "timeout" alone tells nobody what to do.
-fn failure(doing: &str, limit: u64, source: ureq::Error) -> Error {
+fn failure(doing: &str, limit: u64, source: atomos_https::Error) -> Error {
     let (during, waited) = match &source {
-        ureq::Error::Timeout(ureq::Timeout::Resolve) => ("looking up its name", RESOLVE),
-        ureq::Error::Timeout(ureq::Timeout::Connect) => ("connecting", CONNECT),
-        ureq::Error::Timeout(ureq::Timeout::SendRequest) => ("asking", CONNECT),
-        ureq::Error::Timeout(ureq::Timeout::RecvResponse) => ("waiting for an answer", ANSWER),
-        ureq::Error::Timeout(ureq::Timeout::RecvBody) => ("receiving it", body_budget(limit)),
+        atomos_https::Error::Timeout(Step::Resolve) => ("looking up its name", RESOLVE),
+        atomos_https::Error::Timeout(Step::Connect) => ("connecting", CONNECT),
+        atomos_https::Error::Timeout(Step::SendRequest) => ("asking", CONNECT),
+        atomos_https::Error::Timeout(Step::ReceiveResponse) => ("waiting for an answer", ANSWER),
+        atomos_https::Error::Timeout(Step::ReceiveBody) => ("receiving it", body_budget(limit)),
         _ => {
             return Error::Request {
                 doing: doing.to_owned(),
-                source: Box::new(source.into()),
+                source,
             };
         }
     };
@@ -702,7 +680,7 @@ fn detail_of(body: &[u8]) -> String {
 
 /// A digest as registries write it.
 fn render(bytes: &[u8]) -> String {
-    format!("sha256:{}", hex::encode(bytes))
+    format!("sha256:{}", atomos_hexadecimal::encode(bytes))
 }
 
 #[cfg(test)]
@@ -714,17 +692,19 @@ mod tests {
 
     use std::time::Duration;
 
-    use super::{Error, agent, body_budget, configured, detail_of, failure};
+    use atomos_https::Step;
+
+    use super::{Error, body_budget, configured, detail_of, failure, https_client};
 
     #[test]
     fn a_registry_is_asked_over_https_alone_and_the_archive_over_http_too() {
         // Refused before anything is sent: no connection is made at all.
-        let refused = agent()
+        let refused = https_client()
             .get("http://127.0.0.1:9/v2/")
             .call()
             .expect_err("plain HTTP");
         assert!(
-            matches!(refused, ureq::Error::RequireHttpsOnly(_)),
+            matches!(refused, atomos_https::Error::HttpsRequired),
             "{}",
             atomos_error::said(&refused)
         );
@@ -734,7 +714,7 @@ mod tests {
             .call()
             .expect_err("nobody listens");
         assert!(
-            !matches!(unanswered, ureq::Error::RequireHttpsOnly(_)),
+            !matches!(unanswered, atomos_https::Error::HttpsRequired),
             "{}",
             atomos_error::said(&unanswered)
         );
@@ -772,7 +752,7 @@ mod tests {
         let said = failure(
             "fetching the manifest for library/debian:trixie-slim",
             0,
-            ureq::Error::Timeout(ureq::Timeout::Connect),
+            atomos_https::Error::Timeout(Step::Connect),
         )
         .to_string();
         assert!(said.contains("library/debian:trixie-slim"), "{said}");
@@ -782,20 +762,20 @@ mod tests {
             "what it looks like, so a person can tell: {said}"
         );
 
-        for (timeout, during) in [
-            (ureq::Timeout::Resolve, "looking up its name"),
-            (ureq::Timeout::SendRequest, "asking"),
-            (ureq::Timeout::RecvResponse, "waiting for an answer"),
-            (ureq::Timeout::RecvBody, "receiving it"),
+        for (step, during) in [
+            (Step::Resolve, "looking up its name"),
+            (Step::SendRequest, "asking"),
+            (Step::ReceiveResponse, "waiting for an answer"),
+            (Step::ReceiveBody, "receiving it"),
         ] {
-            let said = failure("fetching", 1024, ureq::Error::Timeout(timeout)).to_string();
+            let said = failure("fetching", 1024, atomos_https::Error::Timeout(step)).to_string();
             assert!(said.contains(during), "{said}");
         }
     }
 
     #[test]
     fn anything_else_the_client_says_is_passed_on_as_it_said_it() {
-        let failed = failure("fetching", 0, ureq::Error::HostNotFound);
+        let failed = failure("fetching", 0, atomos_https::Error::HostNotFound);
         assert!(matches!(failed, Error::Request { .. }), "{failed:?}");
     }
 
@@ -904,9 +884,9 @@ mod tests {
                     Reference::read(&format!("localhost:{}/library/x:latest", self.port))
                         .expect("named");
                 let mut client = Client::new(&reference);
-                client.agent =
-                    atomos_https::agent_trusting_only(crate::client::config(true), &self.pem)
-                        .expect("an agent");
+                client.https =
+                    atomos_https::Client::trusting_only(crate::client::config(true), &self.pem)
+                        .expect("a client");
                 client
             }
 
@@ -1249,7 +1229,7 @@ mod tests {
 
         #[test]
         fn a_host_is_looked_up_once_for_as_long_as_the_client_lasts() {
-            // The archive's agent, over plain HTTP: asked twice, the second time from
+            // The archive's client, over plain HTTP: asked twice, the second time from
             // what the first found.
             let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
             let port = listener.local_addr().expect("its address").port();
@@ -1263,13 +1243,13 @@ mod tests {
                     );
                 }
             });
-            let agent = crate::client::configured(false);
+            let https_client = crate::client::configured(false);
             for _ in 0..2 {
-                let answer = agent
+                let answer = https_client
                     .get(&format!("http://localhost:{port}/"))
                     .call()
                     .expect("an answer");
-                assert_eq!(answer.status().as_u16(), 200);
+                assert_eq!(answer.status(), 200);
             }
             serving.join().expect("served");
         }

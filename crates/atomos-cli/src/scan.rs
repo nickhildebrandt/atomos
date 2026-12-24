@@ -67,7 +67,7 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
     let keeper = Keeper::open(
         &root.join(atomos_engine::store::SCAN),
         &usage,
-        Keeper::agent(),
+        Keeper::client(),
         Addresses::default(),
     )
     .context("opening where the feeds are kept")?;

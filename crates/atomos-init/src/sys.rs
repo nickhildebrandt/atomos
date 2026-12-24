@@ -330,12 +330,15 @@ mod tests {
     fn the_kernel_s_sha256_is_sha256_of_all_it_is_written() {
         // FIPS 180-2's examples: one block, and a million bytes -- more than
         // the kernel hashes in one step -- in one write.
-        let abc = hex::decode("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
-            .expect("hexadecimal");
+        let abc: Vec<u8> = atomos_hexadecimal::decode(
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        )
+        .expect("hexadecimal");
         assert_eq!(super::sha256(b"abc").expect("hashed").to_vec(), abc);
-        let million =
-            hex::decode("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0")
-                .expect("hexadecimal");
+        let million = atomos_hexadecimal::decode::<Vec<u8>>(
+            "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0",
+        )
+        .expect("hexadecimal");
         assert_eq!(
             super::sha256(&vec![b'a'; 1_000_000])
                 .expect("hashed")

@@ -29,6 +29,9 @@ atomos-error = { workspace = true }
 # The machine's hardware read as the updater's unit reads it -- its one
 # reader -- to hold the unit's record to it (decision 0099).
 atomos-hardware = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The image's XDP ingress program loaded, run on frames the daemon makes
 # and its tag asked, by the loader `atomos-ingress` loads it with (decision
 # 0086).
@@ -63,18 +66,11 @@ atomos-test-world = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
 # The TLS checker's handshake, offered on its own terms (Q-249) at OpenSSL's
 # security level nought -- here, in a program no crate can depend on, and
 # nowhere else (decision 0074) -- and the certificates it judges: the
 # audit's (`ci/cryptography-dependents.tsv`).
 openssl = { workspace = true }
-# The DHCP server a breaker runs, bound to its network's device
-# (`SO_BINDTODEVICE`), which atomos-syscall has no call for yet (roadmap
-# M21.7): `bind_device`, behind the crate's `all` feature (decision 0090).
-socket2 = { workspace = true, features = ["all"] }
 # The handshake's refusals, each a type of its own (§5d).
 thiserror = { workspace = true }
 
@@ -89,8 +85,8 @@ atomos-dyndns = { workspace = true }
 # The world the prober is handed, signed as `atomos test` signs it, for the
 # tests of what it serves.
 atomos-engine = { workspace = true }
-# The agent the provider's tests ask its HTTPS answers with, trusting the
-# world's own root alone.
+# The client the provider's tests ask its HTTPS answers with, trusting the
+# world's own root alone: the one HTTPS client atomos-dyndns asks with.
 atomos-https = { workspace = true }
 # The configuration the unbound module writes, which the validator the world
 # is asked through runs on (src/dns.rs).
@@ -103,9 +99,6 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
-# The HTTP client atomos-dyndns asks with, given the world's authority to
-# trust (tests/provider.rs).
-ureq = { workspace = true }
 
 [lints]
 workspace = true

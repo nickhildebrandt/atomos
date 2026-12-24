@@ -35,7 +35,6 @@ atomos-version = { workspace = true }
 # layers are.
 flate2 = { workspace = true }
 thiserror = { workspace = true }
-ureq = { workspace = true }
 
 [dev-dependencies]
 # What the program is linked against (tests/linked.rs, decision 0039), and

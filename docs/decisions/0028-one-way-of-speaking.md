@@ -17,6 +17,19 @@ no bar (Q-221)
 > longer through the `rustix` crate this record names; what it says of the
 > calls themselves stands.
 
+> **Amended 2026-12-24** (dependency audit D2, accepted by the coordinator
+> 2026-12-22; roadmap M3.236): **the log is received by `atomos-output`'s
+> display itself, a `tracing::Subscriber`, in place of
+> `tracing-subscriber`'s registry** -- the last of what Q-205 ("the
+> `--verbose` logger ... written here") left. The display lays out lines
+> and keeps no spans, so the registry -- span storage, sharded slabs and
+> per-thread state, four crates and some 16 k lines in the host's command
+> line -- carried nothing it used. The subscriber says the same lines on
+> the same terms: interest per call site, the switch's level as its hint, a
+> line inside a span heard as any other and a span no line, each held by
+> the crate's tests; `atomos-testkit`'s listener was written the same way
+> before. `deny.toml` refuses `tracing-subscriber` to every crate.
+
 ## Context
 
 The owner set four rules as fixed parts of the contract (CONTRIBUTING §6b): one

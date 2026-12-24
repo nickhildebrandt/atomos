@@ -1,8 +1,28 @@
 # 0090 — `socket2` for a socket bound to its device
 
 **Date:** 2026-12-15
-**Status:** accepted
+**Status:** accepted; **amended 2026-12-24**: atomos-syscall in place of `socket2`
 **Paragraphs:** §3, §4
+
+> **Amended 2026-12-24** (dependency audit D1, accepted by the coordinator
+> 2026-12-22; roadmap M3.236): **`socket2` is gone; the socket is bound
+> through `atomos-syscall`**, the one system-call crate decision 0125 made
+> after this record, which made its reason -- "rustix has no call for it,
+> and every crate but atomos-init forbids `unsafe`" -- moot. Two calls
+> were added to `atomos_syscall::net::sockopt`: `set_socket_broadcast`
+> (`SO_BROADCAST`) and `set_socket_bindtoifindex` (`SO_BINDTOIFINDEX`,
+> socket(7), Linux 5.0): the card named by its index, which
+> `netdevice::name_to_index` gives, rather than by its name, so that the
+> option is an `int` like every other the crate sets and no new `unsafe`
+> code is needed for a name's buffer; the kernel binds by index exactly as
+> it binds by name. `SO_REUSEADDR` was there already
+> (`set_socket_reuseaddr`). Their callers: `atomos-testd serve-dhcp`'s one
+> socket, as below, and the DHCP oracle's client socket and packet socket
+> (`atomos-dhcp/tests/oracle.rs`), which had also named `socket2` --
+> against "in `atomos-testd` alone" above. `deny.toml` refuses `socket2`
+> to every crate of the workspace; the oracle in namespaces, which fails
+> without the binding, still holds the effect, and the crate's tests read
+> each option back from the kernel.
 
 ## Context
 

@@ -18,7 +18,6 @@
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Read as _};
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
-use std::os::fd::OwnedFd;
 use std::process::{Child, Stdio};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -33,8 +32,8 @@ use atomos_dhcp::message::{self, CLIENT_PORT, HardwareAddress, Kind, Message, SE
 use atomos_dhcp::option;
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
 use atomos_dhcp::suffixes::{self, SuffixList};
+use atomos_syscall::net::{self, AddressFamily, SocketType, eth, netdevice, sockopt};
 use atomos_testkit::timeout::Timeout;
-use socket2::{Domain, Protocol, Socket, Type};
 
 /// Set where a test runs inside its namespace.
 const INSIDE: &str = "ATOMOS_DHCP_ORACLE_INSIDE";
@@ -44,10 +43,6 @@ const CARD: HardwareAddress = HardwareAddress([0x52, 0x54, 0x00, 0x12, 0x34, 0x5
 
 /// Kea's address, on its own card.
 const SERVER: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
-
-/// Every protocol a packet socket hears (`ETH_P_ALL`), in the network's
-/// order.
-const EVERY_PROTOCOL: i32 = 0x0300;
 
 /// The bytes of an Ethernet header, and the type that says IPv4 follows.
 const ETHERNET: usize = 14;
@@ -159,14 +154,10 @@ impl Randomness for Urandom {
 /// `SO_RCVTIMEO` are the same calls on either -- so that `Uninterrupted`
 /// reads it as it reads any (§5d rule 38).
 fn packet_socket() -> UdpSocket {
-    UdpSocket::from(OwnedFd::from(
-        Socket::new(
-            Domain::PACKET,
-            Type::RAW,
-            Some(Protocol::from(EVERY_PROTOCOL)),
-        )
-        .expect("a packet socket, as root of the namespace"),
-    ))
+    UdpSocket::from(
+        net::socket(AddressFamily::PACKET, SocketType::RAW, Some(eth::ALL))
+            .expect("a packet socket, as root of the namespace"),
+    )
 }
 
 /// The datagram `frame` carries from `from` to `to`, where it is an IPv4
@@ -214,24 +205,25 @@ fn heard(
 /// 2131 asks --, and the packet socket that hears what Kea answers before
 /// the card has the address it is sent to.
 struct Wire {
-    sending: Socket,
+    sending: UdpSocket,
     hearing: UdpSocket,
 }
 
 impl Wire {
     fn new() -> Self {
         let sending =
-            Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).expect("a datagram socket");
-        sending.set_reuse_address(true).expect("reused");
-        sending.set_broadcast(true).expect("allowed to broadcast");
-        sending
-            .bind_device(Some(b"client"))
-            .expect("bound to the client's card");
-        sending
-            .bind(&SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, CLIENT_PORT).into())
-            .expect("bound to the client's port");
+            net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("a datagram socket");
+        sockopt::set_socket_reuseaddr(&sending, true).expect("reused");
+        sockopt::set_socket_broadcast(&sending, true).expect("allowed to broadcast");
+        let card = netdevice::name_to_index(&sending, "client").expect("the client's card");
+        sockopt::set_socket_bindtoifindex(&sending, card).expect("bound to the client's card");
+        net::bind(
+            &sending,
+            &SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, CLIENT_PORT),
+        )
+        .expect("bound to the client's port");
         Self {
-            sending,
+            sending: UdpSocket::from(sending),
             hearing: packet_socket(),
         }
     }
@@ -242,10 +234,7 @@ impl Wire {
             Destination::Server(server) => server,
         };
         self.sending
-            .send_to(
-                &message.bytes(),
-                &SocketAddrV4::new(address, SERVER_PORT).into(),
-            )
+            .send_to(&message.bytes(), SocketAddrV4::new(address, SERVER_PORT))
             .expect("sent");
     }
 }

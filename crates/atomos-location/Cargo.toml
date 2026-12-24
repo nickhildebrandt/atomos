@@ -14,6 +14,9 @@ description = "The location service of the atomos Desktop (decision 0201): where
 atomos-cryptography = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # A lookup over HTTPS, as every atomos program asks, on the machine's own
 # trust store (Q-237).
 atomos-https = { workspace = true }
@@ -35,13 +38,10 @@ atomos-syscall-process = { workspace = true }
 atomos-varlink = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# A BSSID written as the lookup takes it.
-hex = { workspace = true }
 # A lookup's request and answer, and a Varlink message's parameters, are
 # JSON.
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-ureq = { workspace = true }
 
 [dev-dependencies]
 # What the program is linked against, and how long a test waits.

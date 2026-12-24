@@ -152,6 +152,7 @@ members = [
     "crates/atomos-qr",
     "crates/atomos-microphones",
     "crates/atomos-cargo-configuration",
+    "crates/atomos-hexadecimal",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -236,7 +237,6 @@ gstreamer = { version = "0.25.4", features = ["v1_26"] }
 gstreamer-base = { version = "0.25.4", features = ["v1_26"] }
 gstreamer-pbutils = { version = "0.25.4", features = ["v1_26"] }
 gstreamer-video = { version = "0.25.4", features = ["v1_26"] }
-hex = "0.4.3"
 html5ever = "0.39.0"
 # Lossless WebP, image-rs's own encoder in safe Rust: the website's pictures
 # at build time, and later the Image Editor's; never in an image.
@@ -307,7 +307,6 @@ serde = "1.0.228"
 # At least 1.0.157, which fixed the three advisories of 2026-12-06; the
 # requirement, not only the lock, keeps a build from an older one.
 serde_json = "1.0.157"
-socket2 = "0.6.7"
 # GtkSourceView, the Calculator's display (decision 0104): Debian 13's
 # 5.16.
 sourceview5 = { version = "0.11.3", features = ["v5_16"] }
@@ -321,7 +320,6 @@ thiserror = "2.0.21"
 # in is kept, which §5d rule 2's order of dependencies is held by.
 toml = { version = "1.2.3", default-features = false, features = ["display", "parse", "preserve_order", "serde", "std"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
-tracing-subscriber = { version = "0.3.23", default-features = false }
 # VTE, the terminal widget the Console is built on: Debian 13's 0.80,
 # linked dynamically through pkg-config (decision 0039); the terminal
 # emulation, its escape sequences and its PTY reading are VTE's.
@@ -379,6 +377,7 @@ atomos-escl = { path = "crates/atomos-escl", version = "0.1.0" }
 atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }
 atomos-epoch = { path = "crates/atomos-epoch", version = "0.1.0" }
 atomos-error = { path = "crates/atomos-error", version = "0.1.0" }
+atomos-hexadecimal = { path = "crates/atomos-hexadecimal", version = "0.1.0" }
 atomos-event-loop = { path = "crates/atomos-event-loop", version = "0.1.0" }
 atomos-calculator-model = { path = "crates/atomos-calculator-model", version = "0.1.0" }
 atomos-clocks-model = { path = "crates/atomos-clocks-model", version = "0.1.0" }

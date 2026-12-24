@@ -27,22 +27,24 @@
 //! Where the quirks say so, every request after the capabilities names
 //! `localhost` as its `Host`, or the scanner's address with its port
 //! written even where it is the scheme's -- `localhost` where both say so
-//! -- in place of the one `ureq` writes, which leaves the scheme's port
-//! out; and each page from the feeder after the first is asked for a
+//! -- in place of the one the client writes, which leaves the scheme's
+//! port out; and each page from the feeder after the first is asked for a
 //! second after the page before arrived at the earliest, what is left of
 //! that second waited as the retries' pauses are.
 //!
 //! A known limit, said plainly: a page's body is bounded by its ten
 //! minutes in all, not by a bound on the silence between two of its
 //! bytes, so a network lost in the middle of a page is noticed when the
-//! ten minutes end, not within the ten seconds SC-7 asks for. `ureq` names
-//! no such idle bound; it needs a transport of atomos-https's own, which
-//! is roadmap M22.96's.
+//! ten minutes end, not within the ten seconds SC-7 asks for. The client
+//! names no such idle bound; it needs a transport of atomos-https's own,
+//! which is roadmap M22.96's.
 
 use std::io::{Read as _, Write};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
+
+use atomos_https::{Client, Request, Response, Step};
 
 use crate::Malformed;
 use crate::capabilities::{self, Capabilities, Input};
@@ -85,10 +87,10 @@ pub trait Patience {
     fn wait(&self, pause: Duration) -> bool;
 }
 
-/// A scanner at one base address, asked through one agent.
+/// A scanner at one base address, asked through one client.
 #[derive(Debug)]
 pub struct Scanner {
-    agent: ureq::Agent,
+    client: Client,
     base: String,
     quirks: Quirks,
     host: Option<String>,
@@ -129,7 +131,7 @@ pub enum Error {
     /// No answer: the scanner could not be connected to, or the
     /// connection failed.
     #[error("the scanner could not be reached")]
-    Unreachable(#[source] ureq::Error),
+    Unreachable(#[source] atomos_https::Error),
     /// An answer of a status the request has no use for.
     #[error("the scanner answered with status {status}")]
     Answered {
@@ -166,11 +168,11 @@ enum Attempt<T> {
 impl Scanner {
     /// The scanner whose eSCL is at `base` -- `<scheme>://<host>:<port>/<rs>`,
     /// `rs` from its DNS-SD record (`eSCL` by default) -- asked through
-    /// `agent`, which `atomos_https` made.
+    /// `client`.
     #[must_use]
-    pub fn new(agent: ureq::Agent, base: &str) -> Self {
+    pub fn new(client: Client, base: &str) -> Self {
         Self {
-            agent,
+            client,
             base: base.trim_end_matches('/').to_owned(),
             quirks: Quirks::default(),
             host: None,
@@ -248,19 +250,15 @@ impl Scanner {
         let url = format!("{}/ScanJobs", self.base);
         let started = retried(RETRIES, patience, || {
             let response = named(
-                self.bounded(self.agent.post(&url), self.document),
+                self.bounded(self.client.post(&url), self.document),
                 self.host.as_deref(),
             )
             .header("Content-Type", "text/xml")
             .send(&body[..])
             .map_err(Error::Unreachable)?;
-            match response.status().as_u16() {
+            match response.status() {
                 201 => {
-                    let header = response
-                        .headers()
-                        .get("location")
-                        .and_then(|value| value.to_str().ok())
-                        .unwrap_or_default();
+                    let header = response.header("location").unwrap_or_default();
                     Ok(Attempt::Done(location::read(&self.base, header)?))
                 }
                 409 | 503 => Ok(Attempt::Again),
@@ -315,12 +313,12 @@ impl Scanner {
                 self.status(patience)?;
             }
             let mut response = named(
-                self.bounded(self.agent.get(&url), self.page),
+                self.bounded(self.client.get(&url), self.page),
                 self.host.as_deref(),
             )
             .call()
             .map_err(Error::Unreachable)?;
-            match response.status().as_u16() {
+            match response.status() {
                 200 => Ok(Attempt::Done(Some(copied(&mut response, sink)?))),
                 503 => Ok(Attempt::Again),
                 404 | 410 if first && self.quirks.retry_on_missing_first_page => Ok(Attempt::Again),
@@ -347,12 +345,12 @@ impl Scanner {
     /// another status than one of success or of a job gone.
     pub fn cancel(&self, job: &Job) -> Result<(), Error> {
         let response = named(
-            self.bounded(self.agent.delete(&job.location), self.document),
+            self.bounded(self.client.delete(&job.location), self.document),
             self.host.as_deref(),
         )
         .call()
         .map_err(Error::Unreachable)?;
-        match response.status().as_u16() {
+        match response.status() {
             200..=299 | 404 | 410 => Ok(()),
             status => Err(Error::Answered { status }),
         }
@@ -370,15 +368,12 @@ impl Scanner {
     ) -> Result<Vec<u8>, Error> {
         let url = format!("{}/{name}", self.base);
         let read = retried(RETRIES, patience, || {
-            let mut response = named(self.bounded(self.agent.get(&url), self.document), host)
+            let mut response = named(self.bounded(self.client.get(&url), self.document), host)
                 .call()
                 .map_err(Error::Unreachable)?;
-            match response.status().as_u16() {
+            match response.status() {
                 200 => response
-                    .body_mut()
-                    .with_config()
-                    .limit(LONGEST_DOCUMENT)
-                    .read_to_vec()
+                    .body(LONGEST_DOCUMENT)
                     .map(Attempt::Done)
                     .map_err(received),
                 503 => Ok(Attempt::Again),
@@ -392,22 +387,14 @@ impl Scanner {
     /// bounded at every step: its connection and the request sent by the
     /// scanner's document bound, its answer's head and body each by
     /// `receive`.
-    fn bounded<B>(
-        &self,
-        request: ureq::RequestBuilder<B>,
-        receive: Duration,
-    ) -> ureq::RequestBuilder<B> {
+    fn bounded(&self, request: Request, receive: Duration) -> Request {
         request
-            .config()
-            .http_status_as_error(false)
-            .max_redirects(0)
-            .max_redirects_will_error(false)
-            .timeout_connect(Some(self.document))
-            .timeout_send_request(Some(self.document))
-            .timeout_send_body(Some(self.document))
-            .timeout_recv_response(Some(receive))
-            .timeout_recv_body(Some(receive))
-            .build()
+            .answered_as_it_is()
+            .timeout(Step::Connect, self.document)
+            .timeout(Step::SendRequest, self.document)
+            .timeout(Step::SendBody, self.document)
+            .timeout(Step::ReceiveResponse, receive)
+            .timeout(Step::ReceiveBody, receive)
     }
 
     /// What a scanner that refused every time is said to be: the condition
@@ -424,8 +411,8 @@ impl Scanner {
 
 /// The `Host` every request after the capabilities names for a scanner at
 /// `base` with `quirks`: `localhost`, or its address with its port written
-/// -- the scheme's where `base` names none -- or none, where `ureq`'s own
-/// is the one, or `base` is no address `ureq` could ask.
+/// -- the scheme's where `base` names none -- or none, where the client's
+/// own is the one, or `base` is no address the client could ask.
 fn named_host(base: &str, quirks: Quirks) -> Option<String> {
     if quirks.localhost_as_host {
         return Some("localhost".to_owned());
@@ -433,19 +420,19 @@ fn named_host(base: &str, quirks: Quirks) -> Option<String> {
     if !quirks.port_in_host {
         return None;
     }
-    let uri: ureq::http::Uri = base.parse().ok()?;
-    let scheme_port = if uri.scheme_str() == Some("https") {
+    let address = atomos_https::Address::read(base).ok()?;
+    let scheme_port = if address.scheme() == Some("https") {
         443
     } else {
         80
     };
-    let port = uri.port_u16().unwrap_or(scheme_port);
-    Some(format!("{}:{port}", uri.host()?))
+    let port = address.port().unwrap_or(scheme_port);
+    Some(format!("{}:{port}", address.host()?))
 }
 
 /// `request`, naming `host` as its `Host` where one is given -- in place of
-/// the one `ureq` writes.
-fn named<B>(request: ureq::RequestBuilder<B>, host: Option<&str>) -> ureq::RequestBuilder<B> {
+/// the one the client writes.
+fn named(request: Request, host: Option<&str>) -> Request {
     match host {
         Some(host) => request.header("Host", host),
         None => request,
@@ -473,19 +460,14 @@ fn retried<T>(
 
 /// The page `response` holds, copied into `sink` through a buffer of
 /// [`COPIED`] bytes.
-fn copied(
-    response: &mut ureq::http::Response<ureq::Body>,
-    sink: &mut dyn Write,
-) -> Result<Page, Error> {
+fn copied(response: &mut Response, sink: &mut dyn Write) -> Result<Page, Error> {
     let format = response
-        .headers()
-        .get("content-type")
-        .and_then(|value| value.to_str().ok())
+        .header("content-type")
         .and_then(|value| value.split(';').next())
         .map(|media| media.trim().to_ascii_lowercase())
         .filter(|media| !media.is_empty())
         .unwrap_or_else(|| "application/octet-stream".to_owned());
-    let mut reader = response.body_mut().as_reader();
+    let mut reader = response.reader(u64::MAX);
     let mut buffer = vec![0; COPIED];
     let mut bytes = 0;
     loop {
@@ -502,10 +484,10 @@ fn copied(
 
 /// What a failure to read an answer's body is: one longer than its limit,
 /// one cut short, or a connection that failed.
-fn received(error: ureq::Error) -> Error {
+fn received(error: atomos_https::Error) -> Error {
     match error {
-        ureq::Error::BodyExceedsLimit(_) => Error::Oversized,
-        ureq::Error::Io(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
+        atomos_https::Error::BodyTooLong => Error::Oversized,
+        atomos_https::Error::Io(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
             Error::Truncated
         }
         error => Error::Unreachable(error),
@@ -520,14 +502,17 @@ mod tests {
     #[test]
     fn a_body_that_could_not_be_read_is_said_by_why() {
         assert!(matches!(
-            received(ureq::Error::BodyExceedsLimit(1)),
+            received(atomos_https::Error::BodyTooLong),
             Error::Oversized
         ));
         let cut = std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "Peer disconnected");
-        assert!(matches!(received(ureq::Error::Io(cut)), Error::Truncated));
+        assert!(matches!(
+            received(atomos_https::Error::Io(cut)),
+            Error::Truncated
+        ));
         let reset = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset");
         assert!(matches!(
-            received(ureq::Error::Io(reset)),
+            received(atomos_https::Error::Io(reset)),
             Error::Unreachable(_)
         ));
     }
@@ -561,7 +546,7 @@ mod tests {
             ("http://[2001:db8::7]/eSCL", port, Some("[2001:db8::7]:80")),
             // Where both say so, localhost wins, as sane-airscan's choice.
             ("https://192.0.2.7/eSCL", both, Some("localhost")),
-            // No address ureq could ask, which it refuses as it is.
+            // No address the client could ask, which it refuses as it is.
             ("no address", port, None),
             ("/eSCL", port, None),
         ] {

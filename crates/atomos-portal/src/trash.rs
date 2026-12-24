@@ -288,7 +288,7 @@ fn escaped(path: &OsStr) -> String {
             text.push(char::from(byte));
         } else {
             text.push('%');
-            text.push_str(&hex::encode_upper([byte]));
+            text.push_str(&atomos_hexadecimal::encode_upper([byte]));
         }
     }
     text
@@ -344,7 +344,7 @@ mod tests {
             let mut rest = text.as_bytes();
             while let Some((&byte, after)) = rest.split_first() {
                 if byte == b'%' {
-                    unescaped.extend(hex::decode(&after[..2]).expect("two digits"));
+                    unescaped.extend(atomos_hexadecimal::decode_either_case::<[u8; 1]>(&after[..2]).expect("two digits"));
                     rest = &after[2..];
                 } else {
                     unescaped.push(byte);

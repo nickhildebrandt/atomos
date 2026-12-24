@@ -802,12 +802,7 @@ impl Machine {
             source,
         })?;
         text.strip_suffix('\n')
-            .filter(|digits| {
-                digits
-                    .bytes()
-                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-            })
-            .and_then(|digits| hex::decode(digits).ok()?.try_into().ok())
+            .and_then(|digits| atomos_hexadecimal::decode(digits).ok())
             .ok_or(Error::Unrooted { path })
     }
 

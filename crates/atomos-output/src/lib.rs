@@ -157,9 +157,7 @@ impl Output {
     /// nobody, and is not an error -- a test starts several commands in one
     /// process.
     pub fn listen(&self) {
-        use tracing_subscriber::layer::SubscriberExt as _;
-        let subscriber = tracing_subscriber::registry().with(log::Log::new(self.clone()));
-        let _ = tracing::subscriber::set_global_default(subscriber);
+        let _ = tracing::subscriber::set_global_default(log::Log::new(self.clone()));
     }
 
     /// A route, under a title that says what the command does to what:
@@ -473,8 +471,6 @@ mod tests {
     //! What a command shows, read back as a log file would have it.
 
     use std::sync::{Arc, Mutex, PoisonError};
-
-    use tracing_subscriber::layer::SubscriberExt as _;
 
     use crate::{Ended, Outcome, Output, Summary};
 
@@ -1084,8 +1080,7 @@ mod tests {
     /// Run `log` with the display listening, and answer what it said.
     fn heard(verbose: bool, log: impl FnOnce()) -> String {
         let (output, kept) = Output::kept(verbose);
-        let subscriber = tracing_subscriber::registry().with(crate::log::Log::new(output));
-        tracing::subscriber::with_default(subscriber, log);
+        tracing::subscriber::with_default(crate::log::Log::new(output), log);
         said(&kept)
     }
 
@@ -1135,6 +1130,22 @@ mod tests {
     }
 
     #[test]
+    fn a_line_inside_a_span_is_heard_as_any_other_and_a_span_is_no_line() {
+        let text = heard(false, || {
+            let span = tracing::warn_span!("a step", package = tracing::field::Empty);
+            let other = tracing::warn_span!("another step");
+            span.follows_from(&other);
+            span.record("package", "apt");
+            {
+                let _inside = span.enter();
+                tracing::warn!("from inside");
+            }
+            tracing::error!("after it");
+        });
+        assert_eq!(text, "note: from inside\nerror: after it\n");
+    }
+
+    #[test]
     fn what_others_log_below_a_warning_is_heard_only_with_verbose() {
         let text = heard(false, || {
             tracing::info!(target: "elsewhere", "theirs");
@@ -1150,9 +1161,7 @@ mod tests {
         // answer open, and the display it is logged to is asked again. Both
         // are held alive here, whatever other tests run beside it.
         let (wanting, wanted) = Output::kept(true);
-        let wanting = tracing::Dispatch::new(
-            tracing_subscriber::registry().with(crate::log::Log::new(wanting)),
-        );
+        let wanting = tracing::Dispatch::new(crate::log::Log::new(wanting));
         let text = heard(false, || {
             tracing::info!(target: "elsewhere", "theirs, asked again");
             tracing::warn!(target: "elsewhere", "theirs, warned of");

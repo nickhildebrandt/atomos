@@ -308,8 +308,7 @@ impl Store {
             .map(String::from_utf8_lossy)
             .with_context(|| format!("{} carries no command line", uki.display()))?;
         let root_hash = atomos_image::verity::named(&cmdline, &verity)
-            .and_then(|held| hex::decode(held.root_hash()).ok())
-            .and_then(|root| <[u8; 32]>::try_from(root).ok())
+            .and_then(|held| atomos_hexadecimal::decode::<[u8; 32]>(held.root_hash()).ok())
             .with_context(|| {
                 format!(
                     "the command line of {} names no system {} holds",
@@ -451,9 +450,8 @@ fn held(path: &Path) -> Result<Held> {
     let digest = std::fs::File::open(path)
         .and_then(|mut file| atomos_engine::manifest::digest_of(&mut file))
         .with_context(reading)?;
-    let sha256 = hex::decode(digest)
+    let sha256 = atomos_hexadecimal::decode::<[u8; 32]>(digest)
         .ok()
-        .and_then(|digest| <[u8; 32]>::try_from(digest).ok())
         .with_context(reading)?;
     Ok(Held { bytes, sha256 })
 }

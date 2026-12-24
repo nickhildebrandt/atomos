@@ -118,7 +118,7 @@ fn the_version_that_runs_is_proven_by_its_manifest_naming_the_system_that_booted
 fn a_record_of_the_system_that_booted_that_does_not_read_is_said_and_proves_nothing() {
     let machine = Machine::new(None);
     let record = atomos_init::slot::ROOT_HASH;
-    let running = hex::encode(common::RUNNING_ROOT);
+    let running = atomos_hexadecimal::encode(common::RUNNING_ROOT);
     // Not one root hash as atomos-init writes it: refused, not guessed.
     for written in [
         String::new(),
@@ -419,8 +419,8 @@ fn an_older_uki_started_under_a_version_s_name_beside_its_manifest_starts_anothe
             &other,
             Unproven::OtherSystem { version, booted, named }
                 if version == RUNNING
-                    && *booted == hex::encode(older)
-                    && *named == hex::encode(common::RUNNING_ROOT)
+                    && *booted == atomos_hexadecimal::encode(older)
+                    && *named == atomos_hexadecimal::encode(common::RUNNING_ROOT)
         ),
         "{other:?}"
     );
@@ -430,8 +430,8 @@ fn an_older_uki_started_under_a_version_s_name_beside_its_manifest_starts_anothe
             "the system started as {RUNNING} is verified against the root hash {}, and the \
              manifest signed for {RUNNING} names {}: another version's UKI under the name of \
              {RUNNING} (decision 0078)",
-            hex::encode(older),
-            hex::encode(common::RUNNING_ROOT)
+            atomos_hexadecimal::encode(older),
+            atomos_hexadecimal::encode(common::RUNNING_ROOT)
         )
     );
     assert!(!other.absent());
@@ -571,8 +571,8 @@ fn an_installation_holds_a_build_s_manifest_to_the_uki_it_copies_it_beside() {
         matches!(
             &*system,
             Unproven::OtherSystem { booted, named, .. }
-                if *booted == hex::encode(common::RUNNING_ROOT)
-                    && *named == hex::encode([0x33; 32])
+                if *booted == atomos_hexadecimal::encode(common::RUNNING_ROOT)
+                    && *named == atomos_hexadecimal::encode([0x33; 32])
         ),
         "{system:?}"
     );

@@ -145,7 +145,7 @@ fn read(mut file: std::fs::File, path: PathBuf) -> Result<Key, Error> {
 fn made(directory: &Path, path: PathBuf) -> Result<Key, Error> {
     let mut key = Key::default();
     random::private(key.expose_secret_mut())?;
-    let own = hex::encode(random::public_array::<8>()?);
+    let own = atomos_hexadecimal::encode(random::public_array::<8>()?);
     let writing = directory.join(format!("{WRITING}-{own}"));
     // A file of this start's own, made new: never one an earlier start, or
     // anyone, left there.

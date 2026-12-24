@@ -75,7 +75,7 @@ pub fn random_passphrase() -> Result<SecretBox<str>, Error> {
     let mut bytes = SecretBox::new(Box::new([0u8; 32]));
     random::private(bytes.expose_secret_mut())?;
     Ok(SecretBox::new(
-        hex::encode(bytes.expose_secret()).into_boxed_str(),
+        atomos_hexadecimal::encode(bytes.expose_secret()).into_boxed_str(),
     ))
 }
 

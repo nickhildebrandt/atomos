@@ -9,9 +9,9 @@ rust-version.workspace = true
 description = "The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests"
 
 [dependencies]
-# A card's hardware address said as its six octets in hexadecimal: the one
-# encoder of the workspace's (decision 0053).
-hex = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

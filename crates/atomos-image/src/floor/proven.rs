@@ -209,7 +209,7 @@ pub fn read(public: &str, policy: &[u8], value: Option<&[u8]>) -> Result<Found, 
         bytes: policy.len(),
     })?;
     let found = super::named_of(public, INDEX).ok_or(Error::Unnamed)?;
-    if found == hex::encode(name(policy, true)) {
+    if found == atomos_hexadecimal::encode(name(policy, true)) {
         let value = value.unwrap_or_default();
         let bytes: [u8; SIZE] = value
             .try_into()
@@ -218,7 +218,7 @@ pub fn read(public: &str, policy: &[u8], value: Option<&[u8]>) -> Result<Found, 
             count: u64::from_be_bytes(bytes),
         }));
     }
-    if found == hex::encode(name(policy, false)) {
+    if found == atomos_hexadecimal::encode(name(policy, false)) {
         return Ok(Found::Unwritten);
     }
     let shaped = super::field_of(public, INDEX, "attributes", "value")
@@ -230,7 +230,7 @@ pub fn read(public: &str, policy: &[u8], value: Option<&[u8]>) -> Result<Found, 
     }
     Err(Error::Foreign {
         found,
-        expected: hex::encode(name(policy, true)),
+        expected: atomos_hexadecimal::encode(name(policy, true)),
     })
 }
 
@@ -344,8 +344,8 @@ mod tests {
             "{INDEX:#x}:\n  name: {}\n  hash algorithm:\n    friendly: sha256\n    value: \
              0xB\n  attributes:\n    friendly: policywrite|authread|no_da|written\n    value: \
              {attributes:#x}\n  size: 8\n  authorization policy: {}\n",
-            hex::encode(named),
-            hex::encode_upper(POLICY)
+            atomos_hexadecimal::encode(named),
+            atomos_hexadecimal::encode_upper(POLICY)
         )
     }
 
@@ -365,11 +365,11 @@ mod tests {
         // The Names swtpm 0.7 gave it, defined under POLICY and written,
         // and before it was written.
         assert_eq!(
-            hex::encode(name(&POLICY, true)),
+            atomos_hexadecimal::encode(name(&POLICY, true)),
             "000b991b7d4b137000992fd2f43079591bcea5a3f4f3ca43cba1b33ba8f56e953641"
         );
         assert_eq!(
-            hex::encode(name(&POLICY, false)),
+            atomos_hexadecimal::encode(name(&POLICY, false)),
             "000b8f661d2514352792e887b46016d2a1c60845563fb292c53016746d096d253314"
         );
     }
@@ -417,8 +417,8 @@ mod tests {
         else {
             panic!("read");
         };
-        assert_eq!(found, hex::encode(super::super::name()));
-        assert_eq!(expected, hex::encode(name(&POLICY, true)));
+        assert_eq!(found, atomos_hexadecimal::encode(super::super::name()));
+        assert_eq!(expected, atomos_hexadecimal::encode(name(&POLICY, true)));
         // Written by its authorization value, as the record was before the
         // review: anybody's to write lower, so refused.
         let open = said(&[0; 34], 0x2204_0004);

@@ -192,7 +192,7 @@ fn run() -> Result<Infallible, Error> {
         }
         Source::Asked { .. } => None,
     };
-    let agent = agent();
+    let client = client();
     let mut record = Record::default();
     let kept = Kept {
         source: &settings.source,
@@ -200,10 +200,10 @@ fn run() -> Result<Infallible, Error> {
     };
     loop {
         record.looked(
-            learn(&settings.source, &agent),
+            learn(&settings.source, &client),
             kept,
             Instant::now(),
-            &mut |address| keeper.keep(&settings.domain, address, &agent),
+            &mut |address| keeper.keep(&settings.domain, address, &client),
             &mut Journald,
         );
         let until_retry = record
@@ -366,7 +366,7 @@ impl Record {
 }
 
 /// The address now, where there is one.
-fn learn(source: &Source, agent: &ureq::Agent) -> Result<Option<Ipv4Addr>, Error> {
+fn learn(source: &Source, client: &atomos_https::Client) -> Result<Option<Ipv4Addr>, Error> {
     match source {
         Source::Interface(name) => address::of_interface(name)
             .map(|found| {
@@ -380,7 +380,7 @@ fn learn(source: &Source, agent: &ureq::Agent) -> Result<Option<Ipv4Addr>, Error
                 name: name.clone(),
                 why,
             }),
-        Source::Asked { url, .. } => Ok(Some(address::asked(agent, url)?)),
+        Source::Asked { url, .. } => Ok(Some(address::asked(client, url)?)),
     }
 }
 
@@ -400,12 +400,15 @@ fn secret(directory: Option<&std::path::Path>) -> Result<SecretString, Error> {
 /// An HTTP client with the machine's own trust store, over OpenSSL (Q-237),
 /// and over HTTPS alone: a provider that redirects to plain HTTP would be
 /// handed the account's password in the clear.
-fn agent() -> ureq::Agent {
-    atomos_https::agent(
-        ureq::Agent::config_builder()
-            .timeout_global(Some(PATIENCE))
-            .https_only(true),
-    )
+fn client() -> atomos_https::Client {
+    atomos_https::Client::new(atomos_https::Configuration {
+        https_only: true,
+        timeouts: atomos_https::Timeouts {
+            whole: Some(PATIENCE),
+            ..atomos_https::Timeouts::default()
+        },
+        ..atomos_https::Configuration::default()
+    })
 }
 
 /// How the record is kept.
@@ -447,14 +450,14 @@ impl Keeper {
         &mut self,
         domain: &str,
         address: Ipv4Addr,
-        agent: &ureq::Agent,
+        client: &atomos_https::Client,
     ) -> Result<Outcome, Error> {
         match self {
             Self::Dyndns2 {
                 server,
                 account: (user, password),
             } => dyndns2::send(
-                agent,
+                client,
                 server,
                 (user, password.expose_secret()),
                 domain,
@@ -506,7 +509,7 @@ mod tests {
     use atomos_dyndns::settings::Source;
     use atomos_journal::Priority;
 
-    use super::{Error, Journal, Kept, RETRY, Record, SPACING, secret};
+    use super::{Error, Journal, Kept, RETRY, Record, SPACING, client, secret};
 
     /// The lines said, each with its priority's digits in front.
     #[derive(Default)]
@@ -727,5 +730,20 @@ mod tests {
             ]
         );
         assert_eq!((record.address, asked.get()), (None, 0));
+    }
+
+    #[test]
+    fn the_provider_is_asked_over_https_alone() {
+        // A plain address is refused before anything is sent: a redirect
+        // to one would hand the provider's password over in the clear.
+        let refused = client()
+            .get("http://127.0.0.1:9/nic/update")
+            .call()
+            .expect_err("plain HTTP");
+        assert!(
+            matches!(refused, atomos_https::Error::HttpsRequired),
+            "{}",
+            atomos_error::said(&refused)
+        );
     }
 }

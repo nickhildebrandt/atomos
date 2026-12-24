@@ -524,7 +524,7 @@ impl<D: Discovery> Service<D> {
     /// on the journal where it is the device's failure.
     fn refusal(&self, id: &str, error: &client::Error) -> Refusal {
         match error {
-            client::Error::Unreachable(source) => match atomos_https::device_refusal(source) {
+            client::Error::Unreachable(source) => match source.device_refusal() {
                 Some(tls::Error::Unconfirmed { presented, .. }) => {
                     Refusal::KeyUnconfirmed(id.to_owned(), Shown::of(presented))
                 }
@@ -814,8 +814,8 @@ impl<D: Discovery> Service<D> {
 
 /// The eSCL client of `scanner`, taking it by `key`.
 fn by_key(scanner: &Scanner, key: Option<Fingerprint>) -> client::Scanner {
-    let agent = atomos_https::agent_for_device(ureq::Agent::config_builder(), key);
-    client::Scanner::new(agent, &scanner.base())
+    let https = atomos_https::Client::for_device(atomos_https::Configuration::default(), key);
+    client::Scanner::new(https, &scanner.base())
 }
 
 /// The setting `unsupported` names, as the interface writes it.
@@ -1170,7 +1170,7 @@ mod tests {
         let id = "uuid:s";
         for (error, refusal) in [
             (
-                Error::Unreachable(ureq::Error::ConnectionFailed),
+                Error::Unreachable(atomos_https::Error::ConnectionFailed),
                 Refusal::Unreachable(id.to_owned()),
             ),
             (Error::Truncated, Refusal::Unreachable(id.to_owned())),

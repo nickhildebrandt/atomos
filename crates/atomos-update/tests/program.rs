@@ -22,22 +22,27 @@ use common::published::{Published, identity};
 use common::{Closed, Left, Machine, NEWER, RUNNING, Update, running_manifest, today};
 
 /// The machine with its update address at `published`, and the context a
-/// run on it has: an agent that trusts `identity`'s certificate alone.
+/// run on it has: a client that trusts `identity`'s certificate alone.
 fn context(machine: &Machine, published: &Published, identity: &str) -> Context {
     machine.write(
         atomos_update::settings::FILE,
         format!("project office\nmachine gw\nfrom {}\n", published.url()),
     );
-    let agent = atomos_https::agent_trusting_only(
-        ureq::Agent::config_builder()
-            .https_only(true)
-            .timeout_global(Some(Timeout::Answer.duration())),
+    let client = atomos_https::Client::trusting_only(
+        atomos_https::Configuration {
+            https_only: true,
+            timeouts: atomos_https::Timeouts {
+                whole: Some(Timeout::Answer.duration()),
+                ..atomos_https::Timeouts::default()
+            },
+            ..atomos_https::Configuration::default()
+        },
         identity,
     )
     .expect("the certificate trusted");
     Context {
         root: machine.root().to_path_buf(),
-        agent,
+        client,
         today: today(),
         idle: Timeout::Answer.duration(),
         credentials: None,
@@ -299,7 +304,7 @@ fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
     let machine = Machine::new(None);
     let context = Context {
         root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
+        client: atomos_update::fetch::client(),
         today: today(),
         idle: Timeout::Answer.duration(),
         credentials: None,
@@ -475,7 +480,7 @@ fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
     let machine = Machine::new(None);
     let context = Context {
         root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
+        client: atomos_update::fetch::client(),
         today: today(),
         idle: Timeout::Answer.duration(),
         credentials: None,
@@ -532,7 +537,7 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     let machine = Machine::new(None);
     let context = Context {
         root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
+        client: atomos_update::fetch::client(),
         today: today(),
         idle: Timeout::Answer.duration(),
         credentials: None,
@@ -663,7 +668,7 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
     let machine = Machine::new(None);
     let context = Context {
         root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
+        client: atomos_update::fetch::client(),
         today: today(),
         idle: Timeout::Answer.duration(),
         credentials: None,
@@ -793,7 +798,7 @@ fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes_and_re
     let machine = Machine::new(None);
     let context = Context {
         root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
+        client: atomos_update::fetch::client(),
         today: today(),
         idle: Timeout::Answer.duration(),
         credentials: None,
@@ -1134,7 +1139,8 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     let statement = publish(&adding);
     assert_eq!(ran(&context, &["newer"]), 1, "blocked");
     let approval = |key| approval_of(&running, (statement, later, &adding), key);
-    let named = format!("published/gw/approval.{}", hex::encode(statement));
+    let written = atomos_hexadecimal::encode(statement);
+    let named = format!("published/gw/approval.{written}");
     machine.write(&named, approval(&machine.key));
     assert_eq!(
         ran(&context, &["newer"]),
@@ -1146,7 +1152,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     let (status, shown) = answered(&context, &["brake"]);
     assert_eq!(status, 0);
     assert!(
-        shown.contains(&format!("`atomos approve {}`", hex::encode(statement))),
+        shown.contains(&format!("`atomos approve {written}`")),
         "{shown}"
     );
     assert!(

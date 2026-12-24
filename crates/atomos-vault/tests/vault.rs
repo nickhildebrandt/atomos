@@ -729,7 +729,7 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
     assert_eq!(seen(&vault, "wlan_office"), b"the wireless passphrase");
     assert_eq!(seen(&vault, "pppoe-isp"), b"hunter2");
     assert_eq!(
-        hex::encode(vault.pool_key("tank").expect("a key").expose_secret()),
+        atomos_hexadecimal::encode(vault.pool_key("tank").expect("a key").expose_secret()),
         keys["pool tank"]
     );
     let runtime = Runtime::open(
@@ -750,7 +750,10 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
         &phrase(KNOWN),
     )
     .expect("it opens");
-    assert_eq!(hex::encode(early.expose_secret()), keys["early"]);
+    assert_eq!(
+        atomos_hexadecimal::encode(early.expose_secret()),
+        keys["early"]
+    );
 }
 
 #[test]

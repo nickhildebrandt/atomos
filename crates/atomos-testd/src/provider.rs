@@ -29,8 +29,6 @@ use atomos_dns::message::{
 use atomos_dns::name::Name;
 use atomos_dns::tsig::{self, BADKEY, BADSIG, BADTIME, Signature, Signed};
 
-use crate::dns::unhex;
-
 /// What the provider holds to, as `atomos test` hands it: the domain, the
 /// update it takes and how, and where it is asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,7 +157,9 @@ impl Terms {
                         authorization: authorization.to_owned(),
                     });
                 }
-                ["rfc2136", zone, key, secret, primary] if unhex(secret).is_some() => {
+                ["rfc2136", zone, key, secret, primary]
+                    if atomos_hexadecimal::decode::<Vec<u8>>(secret).is_ok() =>
+                {
                     update = Some(Update::Rfc2136 {
                         zone: named("zone", zone)?,
                         key: named("key's name", key)?,
@@ -665,9 +665,11 @@ fn signing(
 /// HMAC-SHA256 of `data` with the key `secret`, hex: the policy's MAC. None
 /// where the secret is not hex, or the MAC is refused.
 fn mac(secret: &str, data: &[u8]) -> Option<Vec<u8>> {
-    atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&unhex(secret)?))
-        .and_then(|key| key.sign(data))
-        .ok()
+    atomos_cryptography::mac::Key::new(&atomos_secret::bytes(
+        &atomos_hexadecimal::decode::<Vec<u8>>(secret).ok()?,
+    ))
+    .and_then(|key| key.sign(data))
+    .ok()
 }
 
 #[cfg(test)]
@@ -761,9 +763,14 @@ mod tests {
         // secret is given.
         assert_eq!(
             mac("4a656665", b"what do ya want for nothing?"),
-            crate::dns::unhex("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
+            atomos_hexadecimal::decode(
+                "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+            )
+            .ok()
         );
         assert_eq!(mac("not hex", b""), None);
+        // A sign is no digit: a secret of `+f+f` is no key.
+        assert_eq!(mac("+f+f", b""), None);
     }
 
     #[test]

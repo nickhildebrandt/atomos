@@ -11,7 +11,9 @@ description = "The composition model's vocabulary and record (decision 0264, and
 [dependencies]
 atomos-cryptography = { workspace = true }
 atomos-graph = { workspace = true }
-hex = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -14,14 +14,16 @@ use std::time::Duration;
 
 use tracing::field::{Field, Visit};
 use tracing::level_filters::LevelFilter;
+use tracing::span::{Attributes, Id, Record};
 use tracing::subscriber::Interest;
 use tracing::{Event, Level, Metadata, Subscriber};
-use tracing_subscriber::layer::{Context, Layer};
 
 use crate::Output;
 use crate::look::{self, Look};
 
-/// The display, as what hears the log.
+/// The display, as what hears the log: the process's subscriber itself.
+/// It lays out lines and keeps no spans -- a line inside a span is heard as
+/// any other, and a span is no line -- so it needs no registry of them.
 pub(crate) struct Log {
     output: Output,
 }
@@ -45,7 +47,7 @@ impl Log {
     }
 }
 
-impl<S: Subscriber> Layer<S> for Log {
+impl Subscriber for Log {
     fn register_callsite(&self, metadata: &'static Metadata<'static>) -> Interest {
         if self.wanted(metadata) {
             Interest::always()
@@ -54,7 +56,7 @@ impl<S: Subscriber> Layer<S> for Log {
         }
     }
 
-    fn enabled(&self, metadata: &Metadata<'_>, _: Context<'_, S>) -> bool {
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
         self.wanted(metadata)
     }
 
@@ -66,13 +68,26 @@ impl<S: Subscriber> Layer<S> for Log {
         })
     }
 
-    fn on_event(&self, event: &Event<'_>, _: Context<'_, S>) {
+    /// Every span the same identity: none is kept, so none is told apart.
+    fn new_span(&self, _: &Attributes<'_>) -> Id {
+        Id::from_u64(1)
+    }
+
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+
+    fn event(&self, event: &Event<'_>) {
         let mut text = Text::default();
         event.record(&mut text);
         let metadata = event.metadata();
         self.output
             .logged(*metadata.level(), metadata.target(), &text.finished());
     }
+
+    fn enter(&self, _: &Id) {}
+
+    fn exit(&self, _: &Id) {}
 }
 
 /// A line's message and its other fields, as text.

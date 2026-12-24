@@ -162,7 +162,7 @@ impl Keyring {
             .certificates
             .iter()
             .map(|certificate| certificate.primary.pin)
-            .find(|held| hex::encode(held).eq_ignore_ascii_case(pin));
+            .find(|held| atomos_hexadecimal::encode(held).eq_ignore_ascii_case(pin));
         if let Some(held) = held {
             self.anchored.push(held);
         }
@@ -175,7 +175,7 @@ impl Keyring {
     pub fn fingerprints(&self) -> Vec<String> {
         self.certificates
             .iter()
-            .map(|certificate| hex::encode_upper(certificate.primary.fingerprint))
+            .map(|certificate| atomos_hexadecimal::encode_upper(certificate.primary.fingerprint))
             .collect()
     }
 
@@ -185,7 +185,7 @@ impl Keyring {
     pub fn pins(&self) -> Vec<String> {
         self.certificates
             .iter()
-            .map(|certificate| hex::encode(certificate.primary.pin))
+            .map(|certificate| atomos_hexadecimal::encode(certificate.primary.pin))
             .collect()
     }
 

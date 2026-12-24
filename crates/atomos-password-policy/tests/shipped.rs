@@ -57,7 +57,7 @@ fn record() -> Vec<Line> {
 
 /// The SHA-256 of `bytes`, in hex.
 fn digest(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(bytes))
 }
 
 #[test]

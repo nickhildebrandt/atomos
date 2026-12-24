@@ -1287,11 +1287,13 @@ mod tests {
         let project = directory.join("atomos.project.yaml");
         let staged = format!(".atomos-edit.{id}.joined.atomos.project.yaml");
         std::fs::write(directory.join(&staged), after).expect("written");
-        let digest = |text: &str| hex::encode(atomos_cryptography::digest::sha256(text.as_bytes()));
+        let digest = |text: &str| {
+            atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(text.as_bytes()))
+        };
         let text = format!(
             "atomos edit journal 2\n{} {} {} {}\n",
-            hex::encode(project.as_os_str().as_encoded_bytes()),
-            hex::encode(&staged),
+            atomos_hexadecimal::encode(project.as_os_str().as_encoded_bytes()),
+            atomos_hexadecimal::encode(&staged),
             digest(before),
             digest(after),
         );

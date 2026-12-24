@@ -66,6 +66,14 @@ crates/atomos-https/src/tcp.rs	Duration::from_secs(1)	what ureq makes of a timeo
 crates/atomos-https/src/tcp.rs	Duration::from_secs(10)	the time to connect the shares are computed from, which no connection waits
 crates/atomos-https/src/tcp.rs	Duration::from_secs(2)	the least the last of four addresses is left of three seconds, which no connection waits
 crates/atomos-https/src/tcp.rs	Duration::from_secs(3)	the time to connect the shares are made of, which no connection waits
+crates/atomos-https/src/client.rs	Duration::from_secs(1)	a configuration's value the client is checked to be given
+crates/atomos-https/src/client.rs	Duration::from_secs(2)	a configuration's value the client is checked to be given
+crates/atomos-https/src/client.rs	Duration::from_secs(3)	a configuration's value the client is checked to be given
+crates/atomos-https/src/client.rs	Duration::from_secs(4)	a configuration's value the client is checked to be given
+crates/atomos-https/src/client.rs	Duration::from_secs(5)	a configuration's value the client is checked to be given
+crates/atomos-https/src/client.rs	Duration::from_secs(6)	a configuration's value the client is checked to be given
+crates/atomos-https/src/client.rs	Duration::from_secs(7)	a configuration's value the client is checked to be given
+crates/atomos-https/tests/client.rs	Duration::from_millis(50)	the bound under test of each step a request ends, which a silent server outlasts
 crates/atomos-keyring/tests/runtime.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-keyring/tests/runtime.rs	Duration::from_hours(365 * 24)	how much earlier one authority was made than the other, so that it ends first
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(500)	the bound under test: how long the daemon waits for PAM's next step, which a module sleeping three seconds outlasts

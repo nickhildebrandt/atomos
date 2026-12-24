@@ -540,7 +540,10 @@ mod tests {
                 directory.to_owned(),
                 Accounts::read("user:x:1000:1000::/:/bin/sh\nother:x:2000:2000::/:/bin/sh\n"),
             ),
-            Fetcher::new(atomos_https::agent(configuration()), "https://localhost:1"),
+            Fetcher::new(
+                atomos_https::Client::new(configuration()),
+                "https://localhost:1",
+            ),
             Arc::new(move || {
                 counting.fetch_add(1, Ordering::SeqCst);
                 1_000

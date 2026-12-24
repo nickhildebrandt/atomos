@@ -25,21 +25,21 @@ atomos-cryptography = { workspace = true }
 atomos-engine = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The one HTTPS client the feeds are fetched over.
 atomos-https = { workspace = true }
 # NVD's and FIRST's feeds are gzip files, and Debian's tracker is served
 # gzip-encoded: Debian's zlib, as every other reader of a compressed file in
 # atomos takes it.
 flate2 = { workspace = true }
-# A digest written as hexadecimal (decision 0053).
-hex = { workspace = true }
 # The moment a feed's content is of, as each publisher writes it: RFC 3339
 # at any offset and to any fraction of a second, and HTTP's date.
 jiff = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-ureq = { workspace = true }
 
 [dev-dependencies]
 # The publisher of the feeds the tests fetch from, on the loopback over TLS

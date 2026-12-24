@@ -139,6 +139,42 @@ pub fn set_socket_reuseaddr(socket: impl AsFd, reuse: bool) -> Result<(), Errno>
     )
 }
 
+/// `setsockopt(SO_BROADCAST)`: whether a datagram socket may send to a
+/// broadcast address -- the limited one, `255.255.255.255`, or a subnet's.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_socket_broadcast(socket: impl AsFd, broadcast: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_BROADCAST,
+        &flag(broadcast),
+    )
+}
+
+/// `setsockopt(SO_BINDTOIFINDEX)`: the network card, by its index, a socket
+/// alone hears by and sends by -- `SO_BINDTODEVICE` by the card's index
+/// rather than its name (socket(7), Linux 5.0); nought for every card. A
+/// limited broadcast then leaves by that card, never by the default
+/// route's, and what arrives by another is not heard.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for an index beyond an `int`; [`Errno::PERM`] for a
+/// socket already bound to a card, where the caller lacks `CAP_NET_RAW` in
+/// its network namespace; what the kernel answered.
+pub fn set_socket_bindtoifindex(socket: impl AsFd, index: u32) -> Result<(), Errno> {
+    let index = libc::c_int::try_from(index).map_err(|_| Errno::INVAL)?;
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_BINDTOIFINDEX,
+        &index,
+    )
+}
+
 /// `setsockopt(SO_RCVBUF)`: the most the socket's receive queue holds,
 /// asked: the kernel keeps twice it, room for its own bookkeeping, held to
 /// `net.core.rmem_max` for a process without `CAP_NET_ADMIN`.
@@ -523,6 +559,62 @@ mod tests {
     use crate::event::{PollFd, PollFlags};
     use crate::net::{AddressFamily, RecvFlags, SocketType};
     use crate::time::Timespec;
+
+    #[test]
+    fn a_broadcast_is_refused_until_the_socket_is_told_it_may_send_one() {
+        let socket =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("a socket");
+        let kept = || -> libc::c_int {
+            crate::raw::net::getsockopt(
+                std::os::fd::AsFd::as_fd(&socket),
+                libc::SOL_SOCKET,
+                libc::SO_BROADCAST,
+            )
+            .expect("read back")
+        };
+        let sent = || {
+            UdpSocket::from(socket.try_clone().expect("a second descriptor"))
+                .send_to(b"", SocketAddrV4::new(Ipv4Addr::BROADCAST, 9))
+                .map_err(|error| error.raw_os_error())
+        };
+        // Bound to the loopback card, the socket finds its route to the
+        // limited broadcast address on lo whatever the routing table holds;
+        // the kernel then refuses the datagram for want of SO_BROADCAST, and
+        // nothing could leave the machine even if it were sent.
+        let loopback = crate::net::netdevice::name_to_index(&socket, "lo").expect("lo");
+        super::set_socket_bindtoifindex(&socket, loopback).expect("bound to lo");
+        assert_eq!(kept(), 0);
+        assert_eq!(sent(), Err(Some(libc::EACCES)));
+        super::set_socket_broadcast(&socket, true).expect("set");
+        assert_eq!(kept(), 1);
+        super::set_socket_broadcast(&socket, false).expect("set");
+        assert_eq!(kept(), 0);
+        assert_eq!(sent(), Err(Some(libc::EACCES)));
+    }
+
+    #[test]
+    fn a_socket_is_bound_to_a_card_by_its_index() {
+        let socket =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("a socket");
+        let loopback = crate::net::netdevice::name_to_index(&socket, "lo").expect("lo");
+        let bound = || -> libc::c_int {
+            crate::raw::net::getsockopt(
+                std::os::fd::AsFd::as_fd(&socket),
+                libc::SOL_SOCKET,
+                libc::SO_BINDTOIFINDEX,
+            )
+            .expect("read back")
+        };
+        assert_eq!(bound(), 0);
+        assert_eq!(
+            super::set_socket_bindtoifindex(&socket, u32::MAX),
+            Err(Errno::INVAL)
+        );
+        // A socket not yet bound to a card is bound without CAP_NET_RAW
+        // (Linux 5.7), as the test daemon's server binds its own.
+        super::set_socket_bindtoifindex(&socket, loopback).expect("bound to lo");
+        assert_eq!(u32::try_from(bound()), Ok(loopback));
+    }
 
     #[test]
     fn a_receive_queue_is_kept_at_twice_what_is_asked() {

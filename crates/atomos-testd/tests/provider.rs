@@ -251,14 +251,20 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
         ]
     });
     let authority = atomos_engine::world::authority().expect("the world's authority");
-    let agent = atomos_https::agent_trusting_only(
-        ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration())),
+    let client = atomos_https::Client::trusting_only(
+        atomos_https::Configuration {
+            timeouts: atomos_https::Timeouts {
+                whole: Some(Timeout::Answer.duration()),
+                ..atomos_https::Timeouts::default()
+            },
+            ..atomos_https::Configuration::default()
+        },
         &authority,
     )
     .expect("the world's authority trusted");
     let server = format!("https://127.0.0.1:{port}/nic/update");
     let kept = |password: &str, domain: &str, address: Ipv4Addr| {
-        dyndns2::send(&agent, &server, ("office", password), domain, address)
+        dyndns2::send(&client, &server, ("office", password), domain, address)
     };
     assert_eq!(
         kept("pass:word", DOMAIN, Ipv4Addr::new(203, 0, 113, 7)).map_err(|error| error.to_string()),
@@ -282,7 +288,7 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
     assert_eq!(record(at), "203.0.113.7\n");
     // And where the machine asks for its address: the one it asked from.
     assert_eq!(
-        address::asked(&agent, &format!("https://127.0.0.1:{port}/"))
+        address::asked(&client, &format!("https://127.0.0.1:{port}/"))
             .map_err(|error| error.to_string()),
         Ok(Ipv4Addr::LOCALHOST)
     );

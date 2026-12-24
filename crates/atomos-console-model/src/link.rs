@@ -215,7 +215,7 @@ fn escaped(bytes: &[u8]) -> String {
         } else {
             // In the upper case RFC 3986 section 2.1 asks.
             path.push('%');
-            path.push_str(&hex::encode_upper([*byte]));
+            path.push_str(&atomos_hexadecimal::encode_upper([*byte]));
         }
     }
     path

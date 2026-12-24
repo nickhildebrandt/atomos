@@ -130,7 +130,7 @@ pub enum Error {
     Unnamed(#[source] atomos_syscall_process::Errno),
     /// No client could be made to show the certificate with.
     #[error("no client to ship with")]
-    Unagented(#[source] tls::Error),
+    NoClient(#[source] tls::Error),
 }
 
 /// Where the program finds what its unit gives it.
@@ -172,14 +172,14 @@ pub trait Receiver {
 #[derive(Debug)]
 pub struct Https {
     /// What sends.
-    pub agent: ureq::Agent,
+    pub client: atomos_https::Client,
     /// Where the logs go.
     pub url: String,
 }
 
 impl Receiver for Https {
     fn sent(&mut self, body: &[u8], now: u64) -> Outcome {
-        shipping::sent(&self.agent, &self.url, body, now)
+        shipping::sent(&self.client, &self.url, body, now)
     }
 }
 
@@ -766,17 +766,17 @@ pub fn watched(directory: &Path, out: &mut dyn Write) -> Option<Watch> {
         .ok()
 }
 
-/// The shipper `context` names, sending with the agent `agent` makes of
+/// The shipper `context` names, sending with the client `client_of` makes of
 /// the certificate it shows; or why not, said.
 ///
 /// # Errors
 ///
-/// Where it could not start: [`Error`] -- [`Error::Unagented`] where `agent`
+/// Where it could not start: [`Error`] -- [`Error::NoClient`] where `client_of`
 /// made none -- said to `out` as well.
 pub fn shipper(
     context: &Context,
     out: &mut dyn Write,
-    agent: impl FnOnce(&tls::Certified) -> Result<ureq::Agent, tls::Error>,
+    client_of: impl FnOnce(&tls::Certified) -> Result<atomos_https::Client, tls::Error>,
 ) -> Result<(Shipper<Https>, PathBuf), Error> {
     let refused = |out: &mut dyn Write, error: Error| {
         say(out, Priority::Error, said(&error));
@@ -784,7 +784,7 @@ pub fn shipper(
     };
     let (settings, certified, machine, kept) =
         started(context).map_err(|error| refused(out, error))?;
-    let agent = agent(&certified).map_err(|error| refused(out, Error::Unagented(error)))?;
+    let client = client_of(&certified).map_err(|error| refused(out, Error::NoClient(error)))?;
     let directory = Path::new(&settings.journal).join(&machine.id);
     say(
         out,
@@ -807,7 +807,7 @@ pub fn shipper(
     );
     let mut shipper = Shipper::new(
         Https {
-            agent,
+            client,
             url: settings.logs(),
         },
         machine,
@@ -828,7 +828,7 @@ pub fn ship_journal(
     rounds: Option<u64>,
 ) -> std::process::ExitCode {
     let Ok((mut shipper, directory)) = shipper(context, out, |certified| {
-        atomos_https::agent_presenting(shipping::configuration(), certified)
+        atomos_https::Client::presenting(shipping::configuration(), certified)
     }) else {
         return std::process::ExitCode::FAILURE;
     };
@@ -1616,7 +1616,7 @@ mod tests {
         assert_eq!(kept, temporary.path().join("state/cursor"));
         let mut out = Vec::new();
         let (shipper, directory) = shipper(&context, &mut out, |certified| {
-            atomos_https::agent_presenting(crate::shipping::configuration(), certified)
+            atomos_https::Client::presenting(crate::shipping::configuration(), certified)
         })
         .expect("a shipper");
         assert_eq!(shipper.receiver.url, "https://localhost:1/v1/logs");
@@ -1727,7 +1727,7 @@ mod tests {
     #[test]
     fn the_https_receiver_sends_where_it_is_told() {
         let https = Https {
-            agent: atomos_https::agent(crate::shipping::configuration()),
+            client: atomos_https::Client::new(crate::shipping::configuration()),
             url: "https://127.0.0.1:1/v1/logs".to_owned(),
         };
         let mut https = https;

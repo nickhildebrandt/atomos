@@ -187,7 +187,7 @@ fn shown_by(scanner: &Scanner, others: &Value) -> Value {
     let der = atomos_cryptography::base64::decode(&body).expect("the certificate's DER");
     let digits: Vec<String> = atomos_cryptography::digest::sha256(&der)
         .iter()
-        .map(|byte| hex::encode_upper([*byte]))
+        .map(|byte| atomos_hexadecimal::encode_upper([*byte]))
         .collect();
     let mut shown = others.clone();
     shown["fingerprint"] = json!(fingerprint.to_string());

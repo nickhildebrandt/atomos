@@ -755,8 +755,9 @@ fn held_by_its_record(image: &Path, format: &str, bytes: &[u8]) {
         .iter_mut()
         .find(|output| output["format"] == format)
         .unwrap_or_else(|| panic!("the record names its {format}"));
-    output["sha256"] =
-        serde_json::Value::String(hex::encode(atomos_cryptography::digest::sha256(bytes)));
+    output["sha256"] = serde_json::Value::String(atomos_hexadecimal::encode(
+        atomos_cryptography::digest::sha256(bytes),
+    ));
     output["bytes"] = serde_json::Value::from(bytes.len());
     std::fs::write(&record_at, record.to_string()).expect("the record");
 }
@@ -827,7 +828,7 @@ fn signed_for(at: &Path, version: &str, fitted: &[u8]) -> String {
     .expect("a record");
     let root_hash = record["image"]["root_hash"]
         .as_str()
-        .and_then(|hash| hex::decode(hash).ok()?.try_into().ok())
+        .and_then(|hash| atomos_hexadecimal::decode(hash).ok())
         .expect("the record names the root hash");
     let manifest = atomos_update::proof::of_a_build(
         SIGNED_FOR,

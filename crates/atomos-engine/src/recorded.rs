@@ -193,7 +193,7 @@ impl Recorded {
                 archive.source
             )));
         };
-        let state = unhex(written).ok_or_else(|| {
+        let state: [u8; 32] = atomos_hexadecimal::decode(written).map_err(|_| {
             Refusal(format!(
                 "the record's state of the archive, `{written}`, is no SHA-256"
             ))
@@ -376,13 +376,6 @@ fn said(package: &Package) -> String {
         package.architecture,
         package.sha256.as_deref().unwrap_or("named by no index")
     )
-}
-
-/// A SHA-256 written in hex, as bytes.
-fn unhex(text: &str) -> Option<[u8; 32]> {
-    let mut bytes = [0u8; 32];
-    hex::decode_to_slice(text, &mut bytes).ok()?;
-    Some(bytes)
 }
 
 /// Whether the tree a build's steps made holds what its record names, for a
@@ -617,7 +610,7 @@ mod tests {
     use atomos_modulekit::step::Step as Planned;
     use atomos_oci::fetch::Wanted;
 
-    use super::{ATOMOS, Origin, Recorded, Refusal, Step, Taken, unhex, warning};
+    use super::{ATOMOS, Origin, Recorded, Refusal, Step, Taken, warning};
     use crate::keys::Key;
     use crate::manifest::{Archive, Package, Variable};
     use crate::plan::{self, Plan};
@@ -675,7 +668,7 @@ mod tests {
             archive: Some(Archive {
                 source: "Debian's archive".to_owned(),
                 answered: true,
-                state: Some(hex::encode(state_of(&releases))),
+                state: Some(atomos_hexadecimal::encode(state_of(&releases))),
                 as_of: None,
                 epoch: Some(1_795_252_544),
                 releases,
@@ -1011,6 +1004,18 @@ mod tests {
                 "the record's state of the archive, `abc`, is no SHA-256".to_owned()
             ))
         );
+        // The record writes its digests in lower case, and a digest has
+        // that one spelling.
+        let upper = "AB".repeat(32);
+        let spelt = read(&written(|value| {
+            value["archive"]["state"] = upper.as_str().into();
+        }));
+        assert_eq!(
+            spelt,
+            Err(Refusal(format!(
+                "the record's state of the archive, `{upper}`, is no SHA-256"
+            )))
+        );
         let bare = read(&written(|value| {
             value["archive"]["releases"] = serde_json::json!([]);
         }));
@@ -1019,19 +1024,6 @@ mod tests {
             value["archive"]["releases"][0]["date"] = 1.into();
         }));
         assert!(changed.is_err_and(|refused| refused.0.contains("changed after it was written")),);
-    }
-
-    #[test]
-    fn a_state_is_read_as_sixty_four_hex_digits_and_nothing_else() {
-        assert_eq!(unhex(&"ab".repeat(32)), Some([0xab; 32]));
-        for wrong in [
-            "ab".repeat(31),
-            "zz".repeat(32),
-            "\u{e9}".repeat(32),
-            "+1".repeat(32),
-        ] {
-            assert_eq!(unhex(&wrong), None, "{wrong}");
-        }
     }
 
     #[test]

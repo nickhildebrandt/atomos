@@ -9,9 +9,9 @@ rust-version.workspace = true
 description = "The Console's model, without a screen: GNOME Console's titles, working directories, links, process status, zoom, paste, search and command line ported, each read as the untrusted text it is, and the host service's interface named"
 
 [dependencies]
-# A link's bytes escaped as RFC 3986's upper-case hexadecimal (decision
-# 0053).
-hex = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

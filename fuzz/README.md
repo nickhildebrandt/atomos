@@ -221,6 +221,7 @@ parser boundary):
 | `read_hardware_interrupts` | `/proc/interrupts` as the hardware harness's `power` claim reads it (decision 0263): the processors' header and each line's per-processor counts, summed | The kernel's `/proc/interrupts` |
 | `read_sound_cards` | ALSA's `/proc/asound/cards` as the hardware harness's `sound` claim reads it (decision 0263): each card's line, `N [id]: driver - name`, and its long name under it; what reads is written again as ALSA writes it and reads back with the same cards. Seeds: the test laptop's one card, and none | The kernel's ALSA |
 | `read_qr_code` | A camera's frame as luminance, every QR code in it located, sampled, corrected and decoded by `atomos-qr` (decision 0265) | A code in front of the Camera, which anyone can print |
+| `decode_hexadecimal` | Text read as hexadecimal by `atomos-hexadecimal`, strictly in lower case and in either case, into a vector and an array of four bytes: bytes or a refusal at its offset, and what is read written back as read (decision 0053, amended 2026-12-24) | A kernel command line, a record on disk, a peer on the bus |
 
 The vault's file is read as far as no key is needed (`read_vault`, through `Vault::names`): a vault whose header parses goes on to derive a key with a gibibyte of memory, which no fuzzer can do millions of times an hour, and its sealed parts are held by property tests inside its own crate. So are the test daemon's readers
 — the claims file and the JSON it is asked in and reads `nft` with — which run

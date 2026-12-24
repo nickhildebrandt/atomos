@@ -341,7 +341,7 @@ fn digests_in(directory: &Path) -> std::collections::BTreeMap<String, String> {
             let bytes = std::fs::read(directory.join(&name)).expect("the file");
             (
                 name,
-                hex::encode(atomos_cryptography::digest::sha256(&bytes)),
+                atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(&bytes)),
             )
         })
         .collect()

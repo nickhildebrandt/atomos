@@ -566,7 +566,10 @@ impl Composition {
                     lines.push(format!("{at}\tprovenance\t{}", ranks.join(" ")));
                 }
                 if let Some(digest) = attributes.sha256 {
-                    lines.push(format!("{at}\tsha256\t{}", hex::encode(digest)));
+                    lines.push(format!(
+                        "{at}\tsha256\t{}",
+                        atomos_hexadecimal::encode(digest)
+                    ));
                 }
                 lines
             })
@@ -927,22 +930,12 @@ fn attribute(
         2 => entry.provenance = value.split(' ').map(ranked).collect::<Result<_, _>>()?,
         _ => {
             entry.sha256 = Some(
-                digest(value)
-                    .ok_or_else(|| refused("a digest is not 64 lower-case hexadecimal digits"))?,
+                atomos_hexadecimal::decode(value)
+                    .map_err(|_| refused("a digest is not 64 lower-case hexadecimal digits"))?,
             );
         }
     }
     Ok(())
-}
-
-/// A SHA-256 from 64 lower-case hexadecimal digits.
-fn digest(text: &str) -> Option<[u8; 32]> {
-    if text.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        return None;
-    }
-    let mut digest = [0; 32];
-    hex::decode_to_slice(text, &mut digest).ok()?;
-    Some(digest)
 }
 
 #[cfg(test)]
@@ -1258,7 +1251,7 @@ mod tests {
     fn the_digest_is_the_sha256_of_the_record() {
         // Oracle: sha256sum(1) over the record's text, computed apart.
         assert_eq!(
-            hex::encode(built(sample()).digest()),
+            atomos_hexadecimal::encode(built(sample()).digest()),
             "44b338a530f9cd21f91cfce3c0129ebc96a1e9f46c9adb3f3d11a8c703ae8a60"
         );
     }

@@ -26,12 +26,12 @@
 //! address's fails at once for each, costing nothing. The last failure is
 //! said.
 //!
-//! A proxy is taken only where the agent was handed one
-//! ([`crate::agent_through`]) for the scheme of the address asked for, and
+//! A proxy is taken only where the client was handed one
+//! ([`crate::Client::through`]) for the scheme of the address asked for, and
 //! it takes the host on the port asked for -- decided for each connection,
 //! a redirect's included ([`crate::Proxies::taking`]): the connection is
-//! made to it, its own address asked of the resolver the agent was given.
-//! The agent's resolver looks up no name a proxy takes ([`Through`]): the
+//! made to it, its own address asked of the resolver the client was given.
+//! The client's resolver looks up no name a proxy takes ([`Through`]): the
 //! proxy resolves it. For an `https` address a tunnel to the target is
 //! opened through the proxy (`CONNECT`, [`crate::Proxy`]) before anything
 //! else is said, and TLS is made with the target inside it. For a
@@ -39,7 +39,7 @@
 //! is rewritten for it as it is sent: its line in absolute form, the
 //! proxy's credentials after it ([`Forwarding`]); a `407` it answers is its
 //! own, and ends the request. One `ureq` was told of -- one a request set,
-//! since [`crate::agent`] gives every agent none, the environment's
+//! since [`crate::Client`] is made with none, the environment's
 //! `HTTPS_PROXY` among them -- is refused, never connected to in the
 //! target's place.
 //!
@@ -69,8 +69,8 @@ pub(crate) struct TcpConnector {
     pub(crate) through: Option<Through>,
 }
 
-/// The proxies an agent is handed, and the resolver it was given. As the
-/// agent's resolver it answers no addresses for a name a proxy takes --
+/// The proxies a client is handed, and the resolver it was given. As the
+/// client's resolver it answers no addresses for a name a proxy takes --
 /// `ureq` looks a name up before the TCP step is asked, wherever its own
 /// configuration names no proxy, which atomos's never does -- so that a
 /// network whose machines resolve their own names alone reaches every

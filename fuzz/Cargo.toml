@@ -99,6 +99,9 @@ atomos-error = { path = "../crates/atomos-error" }
 # A machine's hardware as its kernel says it and the record of it
 # (`read_hardware`), and what an image needs of it (`read_requirements`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
+# Bytes read as hexadecimal, strictly and in either case
+# (`decode_hexadecimal`).
+atomos-hexadecimal = { path = "../crates/atomos-hexadecimal" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
@@ -1467,3 +1470,7 @@ path = "targets/read_qr_code.rs"
 [[bin]]
 name = "read_key_chord"
 path = "targets/read_key_chord.rs"
+
+[[bin]]
+name = "decode_hexadecimal"
+path = "targets/decode_hexadecimal.rs"

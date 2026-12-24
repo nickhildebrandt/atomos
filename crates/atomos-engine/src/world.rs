@@ -220,7 +220,7 @@ fn signed_with(
             "{} {} {TTL} {}",
             absolute(&record.owner),
             record.kind,
-            hex::encode(&data)
+            atomos_hexadecimal::encode(&data)
         );
         let _ = writeln!(
             master,
@@ -452,7 +452,7 @@ fn anchored(dnskey: &[u8]) -> String {
     format!(
         "server:\n    trust-anchor: \". DS {} {ALGORITHM} 2 {}\"\n",
         key_tag(dnskey),
-        hex::encode(digest)
+        atomos_hexadecimal::encode(digest)
     )
 }
 
@@ -746,7 +746,7 @@ pub fn provided(
             let line = format!(
                 "rfc2136\t{zone}\t{}\t{}\t{host}\n",
                 keeper.account.trim_end_matches('.').to_ascii_lowercase(),
-                hex::encode(&key)
+                atomos_hexadecimal::encode(&key)
             );
             serve("update", (host, port));
             line
@@ -967,7 +967,7 @@ mod tests {
         let pem = authority().expect("certified");
         assert_eq!(authority().expect("again"), pem);
         let certificate = openssl::x509::X509::from_pem(pem.as_bytes()).expect("a certificate");
-        let digest = hex::encode(
+        let digest = atomos_hexadecimal::encode(
             certificate
                 .digest(openssl::hash::MessageDigest::sha256())
                 .expect("its digest"),
@@ -1199,13 +1199,13 @@ mod tests {
             served.iter().any(|line| *line
                 == format!(
                     "{BOGUS}. {A} 3600 {}",
-                    hex::encode(atomos_config::expectations::world::FORGED.1)
+                    atomos_hexadecimal::encode(atomos_config::expectations::world::FORGED.1)
                 )),
             "{}",
             world.zone
         );
         // Its NSEC's signature is the honest one, as it is in the zone file.
-        let honest_nsec = hex::encode(
+        let honest_nsec = atomos_hexadecimal::encode(
             world
                 .master
                 .lines()

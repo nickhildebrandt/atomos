@@ -528,7 +528,7 @@ pub(super) fn fitted_for_a_test(
     let directory = root.join(atomos_engine::store::TESTS);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
-    let digest = hex::encode(atomos_engine::keys::digest(shipped));
+    let digest = atomos_hexadecimal::encode(atomos_engine::keys::digest(shipped));
     // Named by the daemon too: a newer daemon is a different test image.
     let daemon = testd.named();
     let stood_in = if setup { "-setup" } else { "" };
@@ -1553,8 +1553,8 @@ mod tests {
         // eight bytes of it.
         let name = format!(
             "{}-{}.efi",
-            hex::encode(atomos_engine::keys::digest(shipped)),
-            hex::encode(&atomos_engine::keys::digest(testd)[..8])
+            atomos_hexadecimal::encode(atomos_engine::keys::digest(shipped)),
+            atomos_hexadecimal::encode(&atomos_engine::keys::digest(testd)[..8])
         );
         std::fs::create_dir_all(root.join("tests")).expect("a place");
         std::fs::write(root.join("tests").join(&name), b"made before").expect("kept");

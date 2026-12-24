@@ -116,7 +116,7 @@ mod tests {
     use super::{SigningKey, Unread};
 
     fn hex(digits: &str) -> Vec<u8> {
-        hex::decode(digits).expect("hexadecimal")
+        atomos_hexadecimal::decode(digits).expect("hexadecimal")
     }
 
     #[test]

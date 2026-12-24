@@ -97,7 +97,7 @@ impl Report {
             self.machine,
             self.version,
             if self.proven { "yes" } else { "no" },
-            hex::encode(self.root_hash),
+            atomos_hexadecimal::encode(self.root_hash),
             self.boot.word(),
         );
         let _ = writeln!(
@@ -189,7 +189,7 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
         "root-hash",
         "the root hash, `root-hash <64 hexadecimal digits>`",
     )?;
-    let root_hash = crate::manifest::sha256(root_hash).ok_or(refused)?;
+    let root_hash = atomos_hexadecimal::decode(root_hash).map_err(|_| refused)?;
     let (boot, refused) = line(
         7,
         "boot",

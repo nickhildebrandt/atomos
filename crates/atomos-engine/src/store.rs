@@ -945,7 +945,7 @@ fn named(fields: &[&[u8]]) -> String {
         hasher.update(&(field.len() as u64).to_le_bytes());
         hasher.update(field);
     }
-    hex::encode(hasher.finish())
+    atomos_hexadecimal::encode(hasher.finish())
 }
 
 /// A digest as the store spells a key: hexadecimal, without the algorithm.

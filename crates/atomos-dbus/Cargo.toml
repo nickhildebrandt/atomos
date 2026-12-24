@@ -9,15 +9,15 @@ rust-version.workspace = true
 description = "The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150)"
 
 [dependencies]
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The connection's socket, its descriptors sent and received beside the
 # bytes (SCM_RIGHTS), and the waits on it (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # A message's flags, as atomos-syscall's calls take theirs.
 bitflags = { workspace = true }
-# A GUID, SASL's data and an address's escaped bytes, written and read as
-# hexadecimal (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
