@@ -44,7 +44,7 @@ pub(crate) fn application_tests() -> Vec<Test> {
 }
 
 /// The windows of the application.
-fn windows(application: &adw::Application) -> Vec<Window> {
+pub(super) fn windows(application: &adw::Application) -> Vec<Window> {
     application
         .windows()
         .into_iter()

@@ -13,10 +13,12 @@ app's Help opens, and **the browser** it opens in, offline.
   which no person starts by name: under `/usr/lib/atomos` those a unit
   runs (`atomos-compositor`, the broker that wakes the machine,
   `atomos-wake`, the Clocks' alarm service, `atomos-clocks-alarms`, the
-  Secret Service, `atomos-secret-service`, and the grant of realtime
-  scheduling, `atomos-realtime`), under `/usr/libexec/atomos`
-  the helpers apps start (Files's thumbnailer, `atomos-files-thumbnailer`,
-  and the Archive Manager's archive reader, `atomos-archive-reader`), each
+  Secret Service, `atomos-secret-service`, the grant of realtime
+  scheduling, `atomos-realtime`, the search service, `atomos-search`, and
+  the feed of a home's changes, `atomos-search-feed`), under
+  `/usr/libexec/atomos` the helpers apps start (Files's thumbnailer,
+  `atomos-files-thumbnailer`, and the Archive Manager's archive reader,
+  `atomos-archive-reader`), each
   app at
   `/usr/bin/<app>`, the apps' desktop entries with every language's
   translations, their icons in the hicolor theme, their message
@@ -251,6 +253,31 @@ app's Help opens, and **the browser** it opens in, offline.
     ordinary scheduling, cheeps every 250 ms; unheard for 750 ms, every
     thread granted is demoted to `SCHED_OTHER` and grants are refused for
     5 minutes, said as a warning in its journal.
+- **The person's search of their files' names** ([decision 0205](../decisions/0205-the-central-search-s-names-index.md), roadmap M22.48):
+  - *The search service*, `atomos-search serve`: a user unit,
+    `/usr/lib/systemd/user/atomos-search.service`, of the session's
+    infrastructure, owning `de.ts13.atomos.Search` on the person's session
+    bus, started with the graphical session and by that name, opening local
+    sockets alone (`RestrictAddressFamilies=AF_UNIX`), and a named case of
+    the unprivileged baseline's (`person::Exception::NamesIndex`):
+    `RestrictSUIDSGID=` lifted, which systemd enforces by answering every
+    `openat2(2)` `ENOSYS` -- the call the walk opens each directory beneath
+    the home with -- harmless for a unit of the person's, whose set-user-ID
+    file grants the person's own rights alone, under `NoNewPrivileges=yes`;
+    its hidden entry,
+    `de.ts13.atomos.Search.desktop`, declares it the shell's provider of the
+    overview's file results (`Implements=org.gnome.Shell.SearchProvider2`),
+    under Files' name and icon.
+  - *The feed of a home's changes*, `atomos-search-feed`: an instance of
+    `atomos-search-feed@.service` for each connection to
+    `/run/atomos-search-feed/de.ts13.atomos.SearchFeed` (`Accept=yes`), which every person may connect
+    to (`0666`; the feed judges the caller by `SO_PEERCRED`) and none more
+    than twice at once (`MaxConnectionsPerSource=2`, counted per user for a
+    local socket since systemd 256), 64 at once in all; an account of its
+    own, `atomos-search-feed`, whose one capability is `CAP_SYS_ADMIN`,
+    reaching no network, with fanotify's two calls beyond `@system-service`,
+    `/home` read-only rather than hidden, and `RestrictSUIDSGID=` lifted for
+    `openat2(2)`.
 
 ### What stands in for what is not built yet
 
@@ -315,12 +342,14 @@ What it takes from elsewhere:
 [`apt`](apt.md) installs the packages, the alarm service's libraries and
 bus and the Secret Service's among them; [`system-file`](system-file.md)
 writes `mimeapps.list`, the PAM service, the environment, the person's
-units and the alarm service's and the Secret Service's units and files; [`systemd-unit`](systemd-unit.md) writes the session's unit
-under the baseline, and the broker's service and socket;
+units and the alarm service's, the Secret Service's and the search
+service's units and files; [`systemd-unit`](systemd-unit.md) writes the session's unit
+under the baseline, the broker's service and socket, and the feed's;
 [`memory`](memory.md), which the desktop needs on its machine and which
 comes first ([`atomos module show desktop`](../cli.md#atomos-module-verb)),
 installs what opens a login session in logind. The
-desktop's programs -- the alarms' two and the Secret Service among them --
+desktop's programs -- the alarms' two, the Secret Service and the search's
+two among them --
 and the manual are laid
 by the build itself as it lays atomos's programs, after every module, and
 need no module.
@@ -423,6 +452,29 @@ makes itself undumpable at its start: no core of its memory is written,
 and no other process of the person's may trace it. What it protects, and
 what not yet -- the stand-in key beside the store until the login daemon
 hands the session's key over -- is decision 0242's.
+
+**The feed of a home's changes** runs under the whole baseline but three
+directives, its case `Exception::ChangeFeed`: an account of its own,
+`atomos-search-feed`, never root, whose one capability is `CAP_SYS_ADMIN`,
+ambient and bounding, which alone may mark a whole file system
+(`FAN_MARK_FILESYSTEM`) and which it gives up once the mark is made;
+`fanotify_init` and `fanotify_mark` allowed beyond `@system-service`
+(systemd puts both in `@privileged`); `ProtectHome=read-only` instead of
+`yes`, so that it opens each home's mount point where the mount table names
+it and writes none; and `RestrictSUIDSGID=` lifted, whose seccomp rule
+answers `openat2(2)` -- which it opens them with, beneath a directory and
+following no link -- `ENOSYS` as a whole. A user of the moment would carry
+that rule whatever its unit said (`DynamicUser=` implies it), hence the
+account. The lift is harmless because the feed writes nowhere:
+`ProtectSystem=strict`, no writable path and no directory of its own, and
+`NoNewPrivileges=yes` -- which its unit's test holds. No network
+(`PrivateNetwork=yes`, `RestrictAddressFamilies=none`: it opens no socket,
+its connection is handed to it); 32 MiB -- its own few MiB and the kernel's
+queue of its group's events, at most 16384 -- and one task.
+
+**The search service** runs as the person, under all an unprivileged
+service manager may lay on it, and opens local sockets alone
+(`RestrictAddressFamilies=AF_UNIX`): the session bus and the feed's socket.
 
 **The alarm service** runs as the person, as their session's other
 services do, with no new privileges, no realtime scheduling, no set-user
