@@ -2249,6 +2249,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-pipewire"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "bitflags",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-places"
 version = "0.1.0"
 dependencies = [

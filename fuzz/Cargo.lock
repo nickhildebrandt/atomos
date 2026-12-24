@@ -819,6 +819,7 @@ dependencies = [
  "atomos-pgwire",
  "atomos-picture",
  "atomos-picture-loader",
+ "atomos-pipewire",
  "atomos-places",
  "atomos-png",
  "atomos-polkit-agent-model",
@@ -1447,6 +1448,16 @@ dependencies = [
  "moxcms",
  "png",
  "zune-jpeg",
+]
+
+[[package]]
+name = "atomos-pipewire"
+version = "0.1.0"
+dependencies = [
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "bitflags",
+ "thiserror",
 ]
 
 [[package]]
