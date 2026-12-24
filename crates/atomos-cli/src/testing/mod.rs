@@ -1147,10 +1147,11 @@ fn carried(path: &Path) -> Result<Carried, Error> {
     let (floor, nvme) = stood_in
         .floor
         .map_or((0, 0), |floor| (floor.memory, floor.nvme));
-    let memory = plan::memory_recorded(
+    // Raised to the floor its world holds the machine to, where that is
+    // more (Q-513).
+    let memory = plan::memory(
         image.uki.len() as u64,
-        floor,
-        needs.as_ref().map(|needs| needs.minimum.memory),
+        plan::at_least(needs.as_ref().map(|needs| needs.minimum.memory), floor),
     );
     let (on_radios, on_wires): (Vec<_>, Vec<_>) = bindings.into_iter().partition(|binding| {
         stood_in
@@ -2293,13 +2294,54 @@ mod tests {
         // Its command line names its slot, whose system is read from beside
         // it; and a disk, which carries its own slots, is handed no system
         // beside it (decision 0061).
-        assert_eq!(carried.memory, super::plan::memory(uki.len() as u64, 0));
+        // Booted in the minimum its build's record says, every part it
+        // carries counted (Q-289, decision 0099) -- a record that asks half a gibibyte more than
+        // the system alone needs, all of it; held to no floor, and given no
+        // NVMe disk.
+        let recorded = carried
+            .system
+            .as_ref()
+            .and_then(crate::slot::Slot::minimum)
+            .expect("its record's minimum");
+        assert_eq!(
+            carried.memory,
+            super::plan::memory(uki.len() as u64, recorded)
+        );
         assert_eq!(carried.nvme, 0);
         assert_eq!(
             carried
                 .floored(directory.path(), "image", "image")
                 .expect("nothing"),
             None
+        );
+        let system = super::plan::memory(uki.len() as u64, 0).get();
+        let mut more = crate::slot::tests::a_record(
+            "image",
+            crate::slot::tests::RECORDED,
+            (&crate::slot::tests::stub(), &verity),
+            Vec::new(),
+        );
+        let asked = atomos_hardware::requirements::Level {
+            memory: (system + 512) << 20,
+            ..more.requirements.minimum.clone()
+        };
+        more.requirements = atomos_hardware::requirements::Requirements::new(&asked, &asked);
+        std::fs::write(directory.path().join("image.manifest.json"), more.json()).expect("written");
+        assert_eq!(
+            super::carried(&path).expect("carried").memory.get(),
+            system + 512
+        );
+        // A record that says no minimum is of an older build: refused, with
+        // what to do, never booted in a figure guessed for it.
+        std::fs::write(
+            directory.path().join("image.manifest.json"),
+            br#"{"version": "20261209T0130Z"}"#,
+        )
+        .expect("written");
+        let said = format!("{:#}", super::carried(&path).err().expect("refused"));
+        assert!(
+            said.contains("says no minimum its image needs (decision 0099): build it again"),
+            "{said}"
         );
         assert_eq!(
             carried

@@ -1376,7 +1376,7 @@ pub enum GroupAccess {
     Connect,
 }
 
-/// How much of the machine a service may use.
+/// How much of the machine a service may use, and what of it is counted.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Limits {
     /// A hard ceiling on memory, as systemd writes it: `512M`, `2G`.
@@ -1400,6 +1400,14 @@ pub struct Limits {
     /// page swapped out or a dump written would leave on a device root
     /// reads.
     pub unswapped: bool,
+    /// Whether what it reads from and writes to block devices is counted
+    /// (`IOAccounting=`): said, beside its processor time and its memory
+    /// peak, in the line systemd logs as it stops -- which systemd logs
+    /// where a run read or wrote more than a mebibyte, however little it
+    /// held. For a service that writes a device, so that each run says
+    /// what it wrote and held at most, on a console that ends with it
+    /// (measurement 0240).
+    pub io_counted: bool,
 }
 
 impl Service {
@@ -2049,6 +2057,9 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
     }
     if limits.unswapped {
         let _ = writeln!(out, "MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0");
+    }
+    if limits.io_counted {
+        let _ = writeln!(out, "IOAccounting=yes");
     }
 }
 
