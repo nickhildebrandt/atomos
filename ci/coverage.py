@@ -253,6 +253,10 @@ JUDGED = [
      [("FAIL", "the list allows 2 (lines 2): lower it")]),
     ([HOST, REACHED], "", "", f"{X}\ta/qemu::t\t1\twhy\tvaries: timing\n", "machines", "",
      [("NOTE", "the list allows 1: lower it")]),
+    # The host's tests short of the gaps, or of a file on no list, said
+    # with the lines, as a run that varies is read from its log alone.
+    ([HOST], f"{X}\t0\n", "", "", "host", "", [("FAIL", "has 1 uncovered lines, 0 allowed (lines 2)")]),
+    ([HOST], "", "", "", "host", "", [("FAIL", "has 1 uncovered lines, and is on no list (lines 2)")]),
     # Short by as many as it allows, said with which.
     ([HOST, UNREACHED], "", "", LISTED, "machines", "", [("NOTE", "has the 1 uncovered lines with the machines' "
                                                          "tests the list allows (lines 2)")]),
@@ -576,14 +580,16 @@ def judged(lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, wri
         if name not in uncovered:
             says(f"FAIL\tthe gap {name} is no file the run measured: take it out")
         elif uncovered[name] > int(allowed):
-            says(f"FAIL\t{name} has {uncovered[name]} uncovered lines, {allowed} allowed: cover them")
+            says(f"FAIL\t{name} has {uncovered[name]} uncovered lines, {allowed} allowed "
+                 f"(lines {ranges(which[name])}): cover them")
         elif uncovered[name] < int(allowed):
             word = "NOTE" if varies or ran == "machines" else "FAIL"
             says(f"{word}\t{name} has {uncovered[name]} uncovered lines, the list allows {allowed}: lower it"
                  + (" where the host's tests reach as many" if ran == "machines" else ""))
     for name, count in sorted(uncovered.items()):
         if count and name not in gaps and name not in exceptions and name not in machines:
-            says(f"FAIL\t{name} has {count} uncovered lines, and is on no list: cover them")
+            says(f"FAIL\t{name} has {count} uncovered lines, and is on no list "
+                 f"(lines {ranges(which[name])}): cover them")
     excepted = set(exceptions) | (set(machines) if ran == "host" else set())
     missing = sum(count for name, count in uncovered.items() if name not in excepted)
     files = [name for name in uncovered if name not in excepted]

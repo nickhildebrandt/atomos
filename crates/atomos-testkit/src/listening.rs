@@ -51,8 +51,9 @@
 //! is the server's own, never one that started it: `unshare` without
 //! `--fork`, and a shell that `exec`s the server, leave the server in the
 //! process the test started (atomos-testd's Unbound); behind `--fork` the
-//! server is a child of that process (`/proc/<pid>/task/<tid>/children`),
-//! and that child is the process to name.
+//! server is a child of that process, which names it as its parent
+//! ([`crate::processes::descendants`]), and that child is the process to
+//! name.
 //!
 //! **What a candidate is.** A number, and no more: nothing trusts one until
 //! the kernel says whose it is. It is drawn at random from the ports the
