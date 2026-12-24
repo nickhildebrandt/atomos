@@ -26,7 +26,7 @@ Six things, and each needs the one before it to be finished:
 
 | | What it holds |
 | --- | --- |
-| Data area | File contents, in 128 KiB blocks, each compressed on its own ([Q-024](../QUESTIONS.md)) |
+| Data area | File contents, in 64 KiB blocks, each compressed on its own ([Q-024](../QUESTIONS.md), [measurement 0196](../measurements/0196-the-system-read-from-its-slot.md)) |
 | Fragments | The tails of files, several packed into one block |
 | Inode table | One record per distinct thing, in a metadata stream |
 | Directory table | The names, in a metadata stream |
