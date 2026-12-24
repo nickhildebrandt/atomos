@@ -213,6 +213,7 @@ pub const CHANGE_RULES: &[ChangeRule] = &[
     crate::quarantine::PROOF,
     crate::quarantine::SECURITY,
     crate::documents::TECHNOLOGY_LOOKED,
+    crate::budgets::BASE,
 ];
 
 /// What [`check_history`] found, and the introductions it let stand.
