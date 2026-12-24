@@ -103,6 +103,16 @@ const PERCPU_ARRAY: u32 = 6;
 /// `BPF_MAP_TYPE_LRU_HASH`: least recently used first out.
 const LRU_HASH: u32 = 9;
 
+/// The most networks the program protects on one machine: each has an
+/// entry in [`INTERFACES`] and a record of every budget in [`PORTS`], which
+/// are sized for this many -- tables a flood can neither grow nor evict
+/// from. A machine whose networks would take more places in them -- a
+/// port, or each card of a bond, with its VLAN -- is refused by `atomos
+/// validate`, and by the build once a settings file's bonds are bound
+/// (`atomos_config::ingress::room`, naming the places and this limit),
+/// never left to the kernel's refusal of the entry past it at boot.
+pub const NETWORKS: u32 = 256;
+
 /// Each network the program protects, by where its frames arrive -- the
 /// port's index and the VLAN's number, nought for a network that arrives
 /// untagged -- to the bits of its protections and its number: written by
@@ -112,7 +122,7 @@ pub const INTERFACES: Map = Map {
     kind: HASH,
     key: 8,
     value: 8,
-    entries: 256,
+    entries: NETWORKS,
 };
 
 /// Each budget's emission interval and burst tolerance, in nanoseconds.
@@ -169,7 +179,7 @@ pub const MULTICASTERS: Map = Map {
 };
 
 /// Each network's arrival time of each budget, by the network's number and
-/// the budget's: a record of every budget for each of at most 256
+/// the budget's: a record of every budget for each of at most [`NETWORKS`]
 /// networks, kept for as long as the program is loaded -- never one
 /// evicted, which would reset its budget.
 pub const PORTS: Map = Map {
@@ -177,7 +187,7 @@ pub const PORTS: Map = Map {
     kind: HASH,
     key: 8,
     value: 8,
-    entries: 256 * BUDGETS,
+    entries: NETWORKS * BUDGETS,
 };
 
 /// The machine's arrival time of each budget.

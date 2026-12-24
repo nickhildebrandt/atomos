@@ -29,7 +29,7 @@ pub(crate) const SESSION: u16 = 0x0001;
 const MAGIC: [u8; 4] = *b"ATOM";
 
 /// The name it gives itself in a CHAP challenge.
-const NAME: &[u8] = b"atomos-test";
+const NAME: &[u8; 11] = b"atomos-test";
 
 /// LCP's Authentication-Protocol and Magic-Number options' types.
 const AUTHENTICATION: u8 = 3;
@@ -317,7 +317,7 @@ impl Provider {
             naked
                 .into_iter()
                 .find(|option| option.kind == AUTHENTICATION)
-                .map(|option| Method::of(option.value))
+                .map(|option| Method::of(option.value.slice()))
         }) else {
             self.saw("LCP Configure-Nak without the method".to_owned());
             return Vec::new();
@@ -445,10 +445,7 @@ impl Provider {
         let mut value = [0_u8; 16];
         // A challenge nobody could have known: a provider's are random.
         atomos_cryptography::random::public(&mut value).ok()?;
-        let data = chap::write(chap::Exchange {
-            value: &value,
-            name: NAME,
-        });
+        let data = chap::write(chap::Value::fixed(&value), chap::Name::fixed(NAME));
         let id = self.take();
         let frame = self.control(source, protocol::CHAP, chap::code::CHALLENGE, id, &data);
         self.challenge = Some((id, value));
@@ -460,9 +457,8 @@ impl Provider {
     /// password it was told, and out with anything else -- or with PAP at all
     /// where CHAP was asked for.
     fn pap(&mut self, source: [u8; 6], id: u8, data: &[u8]) -> Vec<Out> {
-        let pap::Request { account, password } = pap::read(data).unwrap_or(pap::Request {
-            account: b"",
-            password: b"",
+        let (account, password) = pap::read(data).map_or((&b""[..], &b""[..]), |request| {
+            (request.account.slice(), request.password.slice())
         });
         if matches!(self.proof, Proof::Pap | Proof::PapAlone)
             && account == self.account.as_slice()
@@ -481,7 +477,7 @@ impl Provider {
             protocol::PAP,
             pap::code::NAK,
             id,
-            &pap::write_message(b"wrong"),
+            &pap::write_message(pap::Field::fixed(b"wrong")),
         ))]
     }
 
@@ -489,9 +485,8 @@ impl Provider {
     /// account's and the MD5 of the identifier, the password and the
     /// challenge -- as RFC 1994 hashes them -- and out with anything else.
     fn chap(&mut self, source: [u8; 6], id: u8, data: &[u8]) -> Vec<Out> {
-        let chap::Exchange { value, name } = chap::read(data).unwrap_or(chap::Exchange {
-            value: b"",
-            name: b"",
+        let (value, name) = chap::read(data).map_or((&b""[..], &b""[..]), |exchange| {
+            (exchange.value.slice(), exchange.name)
         });
         let right = self
             .challenge
@@ -519,7 +514,10 @@ impl Provider {
     /// In: said so as `protocol` says it, and our IPCP request with it.
     fn accepted(&mut self, source: [u8; 6], protocol: u16, id: u8) -> Vec<Out> {
         let (code, message) = if protocol == protocol::PAP {
-            (pap::code::ACK, pap::write_message(b"welcome"))
+            (
+                pap::code::ACK,
+                pap::write_message(pap::Field::fixed(b"welcome")),
+            )
         } else {
             (chap::code::SUCCESS, b"welcome".to_vec())
         };
@@ -545,7 +543,7 @@ impl Provider {
                     continue;
                 }
             };
-            if option.value != wanted.octets() {
+            if option.value.slice() != wanted.octets() {
                 wrong.extend(ip_option(option.kind, wanted));
             }
         }
@@ -595,13 +593,13 @@ fn lcp_code(payload: &[u8]) -> Option<u8> {
 /// Our LCP request: how the machine is to prove who it is, and a magic
 /// number.
 fn lcp_request(proof: Proof) -> Vec<u8> {
-    let mut data = options::write(AUTHENTICATION, &method(proof).value());
-    data.extend(options::write(MAGIC_NUMBER, &MAGIC));
+    let mut data = options::write(AUTHENTICATION, method(proof).value().borrowed());
+    data.extend(options::write(MAGIC_NUMBER, options::Value::fixed(&MAGIC)));
     data
 }
 
 fn ip_option(kind: u8, address: Ipv4Addr) -> Vec<u8> {
-    options::write(kind, &address.octets())
+    options::write(kind, options::Value::fixed(&address.octets()))
 }
 
 fn discovery_frame(to: [u8; 6], code: Code, session: u16, answer: &[Tag<'_>]) -> Vec<u8> {
@@ -708,14 +706,17 @@ mod tests {
     }
 
     fn option(kind: u8, value: &[u8]) -> Vec<u8> {
-        codec_options::write(kind, value)
+        codec_options::write(
+            kind,
+            codec_options::Value::new(value).expect("an option's value"),
+        )
     }
 
     fn options(data: &[u8]) -> Vec<(u8, &[u8])> {
         codec_options::read(data)
             .unwrap_or_default()
             .into_iter()
-            .map(|option| (option.kind, option.value))
+            .map(|option| (option.kind, option.value.slice()))
             .collect()
     }
 

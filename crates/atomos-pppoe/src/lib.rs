@@ -11,6 +11,9 @@
 //!   [`ethernet`] frame, PPPoE's [`discovery`] and [`session`] stages, and
 //!   [`ppp`]'s packets, the control packets of LCP and the network control
 //!   protocols, their options, PAP's and CHAP's.
+//! - **The [`bounded`] fields** every writer takes: bytes held to what the
+//!   field's length can say, checked once where they are made, so that no
+//!   writer of the codec can be handed a length it cannot write.
 //! - **The [`negotiation`] automaton** of RFC 1661 section 4, which LCP,
 //!   IPCP and IPv6CP each run, its timers events and its packets actions.
 //!
@@ -26,6 +29,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod bounded;
 pub mod discovery;
 pub mod ethernet;
 pub mod header;
