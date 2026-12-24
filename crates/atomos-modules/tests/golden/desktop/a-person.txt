@@ -375,6 +375,7 @@ Restart=on-failure
 WatchdogSec=120s
 User=ada
 Group=ada
+OOMPolicy=kill
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-session-manager/bus
 RuntimeDirectory=atomos-session-manager
 
@@ -743,7 +744,7 @@ Wants=atomos-consoles.service
 After=atomos-consoles.service
 == /etc/systemd/system/sockets.target.wants/atomos-search-feed.socket  link to ../atomos-search-feed.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-wake.socket  link to ../atomos-wake.socket, 0777, 0:0
-== /etc/systemd/system/user-36398-session.slice.d/30-atomos-person.conf  file, 0644, 0:0
+== /etc/systemd/system/user-36398-session.slice.d/30-atomos-seat-account.conf  file, 0644, 0:0
 # Written by atomos: what everything in user-36398-session.slice holds of the memory.
 # Changes here are replaced on the next build; change the configuration instead.
 # ada's session slice, the shell's parts': held as their account, within
@@ -753,10 +754,10 @@ After=atomos-consoles.service
 MemoryMax=60%
 MemorySwapMax=15%
 MemoryLow=30%
-== /etc/systemd/system/user-36398.slice.d/30-atomos-person.conf  file, 0644, 0:0
+== /etc/systemd/system/user-36398.slice.d/30-atomos-seat-account.conf  file, 0644, 0:0
 # Written by atomos: what everything in user-36398.slice holds of the memory.
 # Changes here are replaced on the next build; change the configuration instead.
-# ada, the desktop session's person: their account holds 60% of the
+# ada, an account the seat session runs its programs as, holds 60% of the
 # memory and 15% more in swap, 30% of it protected, as every login together
 # may, rather than an account's own (Q-229, measurement 0193).
 [Slice]

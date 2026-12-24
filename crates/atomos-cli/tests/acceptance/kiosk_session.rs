@@ -37,7 +37,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_qemu::machine::{self, Display};
-use atomos_testkit::qemu::{Machine, NETWORK_CARD, booted_from, card, described, plain};
+use atomos_testkit::qemu::{Machine, NETWORK_CARD, asked, booted_from, card, described, plain};
 use atomos_testkit::timed::kernel_time;
 use atomos_testkit::timeout::Timeout;
 
@@ -126,9 +126,9 @@ pub(crate) struct OneProgram {
     /// The machine, kept running while the value lives.
     pub(crate) machine: Machine,
     /// The port its SSH is reached at.
-    port: u16,
+    pub(crate) port: u16,
     /// root's key.
-    root: PathBuf,
+    pub(crate) root: PathBuf,
     /// When the machine was powered on.
     powered_on: Instant,
 }
@@ -147,7 +147,14 @@ impl OneProgram {
 /// said, and started from its disk with a screen -- its console watched from
 /// power-on, before anything else is asked of it.
 pub(crate) fn a_kiosk_of_one_program(at: &Path) -> OneProgram {
-    let file = lobby_kiosk_reached_as_root(at, &configuration());
+    a_kiosk_of(at, &configuration())
+}
+
+/// The kiosk whose machine's file is `configuration`, of the lobby
+/// example's project ([`lobby_kiosk_reached_as_root`]), in `at`, as
+/// [`a_kiosk_of_one_program`] builds and starts it.
+pub(crate) fn a_kiosk_of(at: &Path, configuration: &str) -> OneProgram {
+    let file = lobby_kiosk_reached_as_root(at, configuration);
     let image = build_for_with_its_compositor(
         at,
         file.to_str().expect("a path that is text"),
@@ -168,6 +175,7 @@ pub(crate) fn a_kiosk_of_one_program(at: &Path) -> OneProgram {
                 disks: vec![booted_from(&disk)],
                 cards: vec![card(NETWORK_CARD, None, network)],
                 display: Display::Vga,
+                ports: vec![asked(at)],
                 ..described(at)
             },
         )
@@ -371,16 +379,21 @@ pub(crate) fn nothing_but_the_program(kiosk: &OneProgram, now: &Running) {
         "the compositor's socket, and no other"
     );
     let said = kiosk.as_root(&format!(
-        "echo \"$(awk '/^PPid:/ {{ print $2 }}' /proc/{0}/status)\" \"$(cat /proc/{0}/cgroup)\"",
+        "echo \"$(awk '/^PPid:/ {{ print $2 }}' /proc/{0}/status)\" \"$(id -u kiosk)\" \
+         \"$(cat /proc/{0}/cgroup)\"",
         now.program
     ));
-    let (parent, group) = said
-        .split_once(' ')
-        .unwrap_or_else(|| panic!("the program's parent and group: {said}"));
+    let [parent, uid, group] = said.splitn(3, ' ').collect::<Vec<_>>()[..] else {
+        panic!("the program's parent, account and group: {said}");
+    };
     assert_eq!(parent, "1", "the program is the service manager's child");
-    assert!(
-        group.ends_with(&format!("/{PROGRAM_UNIT}")),
-        "the program in its own unit: {group}"
+    // Its own unit, in its account's slice under the logins' (Q-229,
+    // measurement 0193, D-20261223-0720-3): what the seat shows is held
+    // with the logins.
+    assert_eq!(
+        group,
+        format!("0::/user.slice/user-{uid}.slice/{PROGRAM_UNIT}"),
+        "the program in its own unit, in its account's slice"
     );
     // A second client -- root's, which the socket's mode does not keep out
     // -- is refused while the program is connected, and the program is

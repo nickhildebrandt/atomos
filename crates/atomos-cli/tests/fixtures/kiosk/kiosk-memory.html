@@ -1,0 +1,109 @@
+<!doctype html>
+<!--
+  What the kiosk's memory test serves, and reads back off the guest's screen
+  (Q-229, measurement 0193).
+
+  One colour, which is the answer. Dark blue once the script runs. `h` holds
+  HOLD_MIB mebibytes in pieces of 64, each written whole with a xorshift
+  sequence that no compressor shrinks -- what a heavy page holds -- and turns
+  orange once all of it is held, magenta if the browser refused a piece. `r`
+  then turns the page green at once: it still answers. `g` turns it grey and
+  goes on holding piece after piece without end, until the kernel kills what
+  holds them -- or turns magenta, if the browser refused a piece first.
+
+  Each colour is shown with its state's name in small white letters at the
+  top left, a new line each time, which the browser times as it times any
+  element marked `elementtiming`: once the frame that first shows it is on
+  the screen -- presented, the compositor's page flip done -- the browser
+  tells the page, and the page fetches the state's name from the server it
+  came from. That request is what the test waits for, before it looks at the
+  screen once.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>atomos kiosk memory</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #808080; cursor: none; }
+  p { position: fixed; left: 4px; top: 4px; margin: 0; font: 12px sans-serif; color: #ffffff; }
+</style>
+</head>
+<body>
+<script>
+  const READY = "#203080", HOLDING = "#c06020", REFUSED = "#ff00ff";
+  const ANSWERED = "#20a040", GROWING = "#606060";
+  const PIECE = 64 * 1024 * 1024;
+  const held = [];
+  let state = 0x9e3779b9;
+  // Every state's line, once it is on the screen: its name asked of the
+  // server, which serves an empty file of each name.
+  new PerformanceObserver((shown) => {
+    for (const entry of shown.getEntries()) {
+      fetch(entry.identifier, { cache: "no-store" }).catch(() => {});
+    }
+  }).observe({ type: "element", buffered: true });
+  let line = null;
+  // `colour` shown, and a new line of its state's `name` with it, which no
+  // frame has shown before.
+  const show = (colour, name) => {
+    const shown = document.createElement("p");
+    shown.setAttribute("elementtiming", name);
+    shown.textContent = name;
+    if (line) {
+      line.replaceWith(shown);
+    } else {
+      document.body.append(shown);
+    }
+    line = shown;
+    document.body.style.background = colour;
+  };
+  // A piece written whole, every word of it from the sequence: no page of
+  // it is empty, and none compresses.
+  const piece = () => {
+    const words = new Uint32Array(PIECE / 4);
+    let x = state;
+    for (let i = 0; i < words.length; i++) {
+      x ^= x << 13;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      words[i] = x;
+    }
+    state = x;
+    return words;
+  };
+  const hold = (pieces, done, name) => {
+    try {
+      for (let i = 0; i < pieces; i++) {
+        held.push(piece());
+      }
+    } catch (refused) {
+      show(REFUSED, "refused");
+      return;
+    }
+    show(done, name);
+  };
+  // Without end, a piece at a time, each turn of the loop given back to the
+  // browser so that it draws and answers between them.
+  const grow = () => {
+    try {
+      held.push(piece());
+    } catch (refused) {
+      show(REFUSED, "refused");
+      return;
+    }
+    setTimeout(grow, 0);
+  };
+  show(READY, "ready");
+  addEventListener("keydown", (key) => {
+    if (key.code === "KeyH") {
+      hold(Math.ceil(HOLD_MIB / 64), HOLDING, "holding");
+    } else if (key.code === "KeyR") {
+      show(ANSWERED, "answered");
+    } else if (key.code === "KeyG") {
+      show(GROWING, "growing");
+      setTimeout(grow, 0);
+    }
+  });
+</script>
+</body>
+</html>

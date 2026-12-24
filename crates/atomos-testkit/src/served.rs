@@ -12,15 +12,20 @@
 //! answered 404. The directory is read when a request comes, so a file put
 //! there after the server started -- a page whose address had to be known
 //! first -- is served too. It stops when it is dropped.
+//!
+//! What was fetched is a page's word too: a page that fetches a file once
+//! something happened says so, and a test waits for that fetch as it is
+//! answered ([`Served::next_of`]), told by the server's thread, never asked
+//! again.
 
 use std::fs::File;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 
@@ -34,9 +39,16 @@ const THE_HOST: &str = "10.0.2.2";
 pub struct Served {
     address: SocketAddr,
     stop: Arc<AtomicBool>,
-    /// Every file fetched whole, by name, in the order it was.
-    fetched: Arc<Mutex<Vec<String>>>,
+    fetched: Arc<Fetched>,
     thread: Option<JoinHandle<()>>,
+}
+
+/// Every file fetched whole, by name, in the order it was, and the word to
+/// whoever waits for the next.
+#[derive(Debug, Default)]
+struct Fetched {
+    names: Mutex<Vec<String>>,
+    arrived: Condvar,
 }
 
 impl Served {
@@ -51,7 +63,7 @@ impl Served {
         let address = listener.local_addr().expect("the port it was given");
         let directory = directory.to_owned();
         let stop = Arc::new(AtomicBool::new(false));
-        let fetched = Arc::new(Mutex::new(Vec::new()));
+        let fetched = Arc::new(Fetched::default());
         let thread = std::thread::spawn({
             let stop = Arc::clone(&stop);
             let fetched = Arc::clone(&fetched);
@@ -89,8 +101,55 @@ impl Served {
     #[must_use]
     pub fn fetched(&self, name: &str) -> usize {
         self.fetched
+            .names
             .lock()
             .map_or(0, |fetched| fetched.iter().filter(|&n| n == name).count())
+    }
+
+    /// How many files were fetched whole so far, of any name: where a wait
+    /// for the next one begins ([`Self::next_of`]).
+    #[must_use]
+    pub fn fetches(&self) -> usize {
+        self.fetched.names.lock().map_or(0, |fetched| fetched.len())
+    }
+
+    /// The name of the first file fetched whole after the first `since`
+    /// fetches that is one of `names`, waited for within `patience`: told
+    /// by the server's thread as it answers each, never asked again. None
+    /// where none was fetched within it.
+    #[must_use]
+    pub fn next_of(&self, since: usize, names: &[&str], patience: Duration) -> Option<String> {
+        let deadline = Instant::now() + patience;
+        let mut fetched = self
+            .fetched
+            .names
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        // Whether the patience is spent: the fetches are looked at once
+        // more, then none has come.
+        let mut spent = false;
+        loop {
+            if let Some(name) = fetched
+                .iter()
+                .skip(since)
+                .find(|fetched| names.contains(&fetched.as_str()))
+            {
+                return Some(name.clone());
+            }
+            if spent {
+                return None;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            // A server thread that panicked holding the names left them
+            // whole: each is pushed in one step.
+            let waited;
+            (fetched, waited) = self
+                .fetched
+                .arrived
+                .wait_timeout(fetched, left)
+                .unwrap_or_else(PoisonError::into_inner);
+            spent = waited.timed_out();
+        }
     }
 
     /// Where it is served on the host, for a test of the server itself.
@@ -112,7 +171,7 @@ impl Drop for Served {
 }
 
 /// Each of `connections` answered from `directory`, a file fetched whole
-/// noted in `fetched`, for as long as they come. One that could not be
+/// noted in `fetched` and told to whoever waits, for as long as they come. One that could not be
 /// accepted is waited out by `pause`, as [`atomos_journal::accepting`] has
 /// it, rather than asked again at once -- a process out of descriptors would
 /// otherwise spin at a whole core -- and is not said: the harness prints
@@ -122,7 +181,7 @@ impl Drop for Served {
 fn serving(
     connections: impl IntoIterator<Item = Result<TcpStream, std::io::Error>>,
     directory: &Path,
-    fetched: &Mutex<Vec<String>>,
+    fetched: &Fetched,
     pause: impl FnMut(Duration),
 ) {
     atomos_journal::accepting::serve(
@@ -130,9 +189,10 @@ fn serving(
         "the served directory",
         |connection| {
             if let Ok(Some(name)) = answer(connection, directory)
-                && let Ok(mut fetched) = fetched.lock()
+                && let Ok(mut names) = fetched.names.lock()
             {
-                fetched.push(name);
+                names.push(name);
+                fetched.arrived.notify_all();
             }
         },
         pause,
@@ -208,8 +268,10 @@ fn answer(mut connection: TcpStream, directory: &Path) -> Result<Option<String>,
 mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::TcpStream;
+    use std::time::{Duration, Instant};
 
-    use super::{Served, serving};
+    use super::{Fetched, Served, serving};
+    use crate::timeout::Timeout;
 
     fn asked(served: &Served, request: &str) -> Vec<u8> {
         let mut connection = TcpStream::connect(served.address()).expect("the server is there");
@@ -285,6 +347,63 @@ mod tests {
         drop(served);
     }
 
+    /// Verifies: STD-TEST-12. Technique: state-transition. Oracle:
+    /// observation.
+    ///
+    /// A wait for a page's word is woken by the fetch it waits for: a file
+    /// fetched before the wait began, and one of another name, are passed
+    /// over, and the one waited for, fetched while the wait goes on, ends
+    /// it -- long before its patience, which is never spent. A wait with no
+    /// patience answers what was fetched already, or nothing.
+    #[test]
+    fn a_wait_for_a_fetch_is_woken_by_the_fetch_it_waits_for_and_by_no_other() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-served-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        for name in ["ready", "other", "answered"] {
+            std::fs::write(temporary.path().join(name), b"").expect("the file");
+        }
+        let served = Served::start(temporary.path());
+        assert_eq!(served.fetches(), 0);
+        asked(&served, "GET /ready HTTP/1.1\r\n\r\n");
+        let since = served.fetches();
+        assert_eq!(since, 1);
+        // Fetched before the wait began, and its patience none: nothing.
+        assert_eq!(
+            served.next_of(since, &["ready", "answered"], Duration::ZERO),
+            None
+        );
+        // A HEAD fetches nothing whole, and a file of no such name is no
+        // fetch.
+        asked(&served, "HEAD /answered HTTP/1.1\r\n\r\n");
+        asked(&served, "GET /missing HTTP/1.1\r\n\r\n");
+        assert_eq!(served.fetches(), 1);
+        let patience = Timeout::Answer.duration();
+        let waited = Instant::now();
+        let woken = std::thread::scope(|scope| {
+            let waiting = scope.spawn(|| served.next_of(since, &["ready", "answered"], patience));
+            asked(&served, "GET /other HTTP/1.1\r\n\r\n");
+            asked(&served, "GET /answered HTTP/1.1\r\n\r\n");
+            waiting.join().expect("the wait ends")
+        });
+        assert_eq!(woken.as_deref(), Some("answered"));
+        assert!(waited.elapsed() < patience, "{:?}", waited.elapsed());
+        assert_eq!(served.fetches(), 3);
+        // Asked again from the same place, the same fetch answers at once;
+        // from after it, nothing has come.
+        assert_eq!(
+            served
+                .next_of(since, &["answered"], Duration::ZERO)
+                .as_deref(),
+            Some("answered")
+        );
+        assert_eq!(
+            served.next_of(3, &["ready", "answered"], Duration::ZERO),
+            None
+        );
+    }
+
     #[test]
     fn a_connection_not_accepted_is_waited_out_and_the_next_answered() {
         // Out of descriptors twice, then a request for a file, then out of
@@ -304,7 +423,7 @@ mod tests {
             .expect("the request goes out");
         let (accepted, _) = listener.accept().expect("the guest's connection");
         let out_of_descriptors = || Err(std::io::Error::from_raw_os_error(24));
-        let fetched = std::sync::Mutex::new(Vec::new());
+        let fetched = Fetched::default();
         let mut paused = Vec::new();
         serving(
             vec![
@@ -318,7 +437,10 @@ mod tests {
             |pause| paused.push(pause.as_millis()),
         );
         assert_eq!(paused, [10, 20, 10]);
-        assert_eq!(*fetched.lock().expect("held by nobody else"), ["page.html"]);
+        assert_eq!(
+            *fetched.names.lock().expect("held by nobody else"),
+            ["page.html"]
+        );
         let mut answer = Vec::new();
         guest
             .read_to_end(&mut answer)

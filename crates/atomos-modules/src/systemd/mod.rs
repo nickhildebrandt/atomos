@@ -359,6 +359,10 @@ pub struct Service {
     /// Whose PID namespace a service account's processes run in
     /// ([`Pids`]). Root's is its case's (`Root::shares_processes`).
     pub pids: Pids,
+    /// The slice of the system's manager its control group is in
+    /// (`Slice=`, [`Slice`]): its layer's, the slice of the account it runs
+    /// as, or that account's session slice.
+    pub slice: Slice,
     /// The exit status a run ends with that refused what it was handed and
     /// said so, or whose wait ran out on what is the world's doing and not
     /// the machine's -- `atomos-time wait`'s 3, a clock no server set within
@@ -395,12 +399,6 @@ pub struct Service {
     pub succeeding: Succeeding,
     /// Whether it mounts a filesystem ([`Mounting`]).
     pub mounting: Mounting,
-    /// The slice of the system's manager it runs in (`Slice=`), where it is
-    /// not its layer's ([`Service::layer`]): a unit of a person's session
-    /// below their account's slice, and a program of a person's session in
-    /// that person's session slice (`atomos_peer::unit::session_slice`,
-    /// decision D-20261223-0720-3).
-    pub slice: Option<String>,
     /// How much the kernel weighs it, in thousandths of the bound met, when
     /// it picks what to kill for memory (`OOMScoreAdjust=`, `oom_score_adj`
     /// of proc(5)): `None` leaves it the system manager's own, 0; a person's
@@ -533,6 +531,38 @@ pub enum Pids {
     /// and the reason said in its unit as
     /// [`atomos_config::accounts::MACHINE_PIDS`], as root's cases say theirs.
     Callers(&'static str),
+}
+
+/// The slice a service's control group is in ([`Service::slice`]): what the
+/// kernel counts its memory with, and what bounds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Slice {
+    /// Its layer's ([`Service::layer`]): the base's or the workload's
+    /// (decision 0152), among the machine's services.
+    Layer,
+    /// The slice of the account of this id that it runs as,
+    /// `user-<uid>.slice` under `user.slice` (`systemd.special(7)`): a
+    /// program a seat session runs as its account -- a kiosk's -- or a
+    /// unit of a person's session run by the system manager -- the session
+    /// manager's --, which is that account's work, counted and bounded with
+    /// everything else of it, as a person's programs live in the person's
+    /// user slice (D-20261223-0720-3). Where that bound kills a process of it, the
+    /// kernel kills every other process of it in the same act
+    /// (`OOMPolicy=kill`, the unit's `memory.oom.group`): a program of many
+    /// processes -- a browser's -- otherwise allocates on with its remains
+    /// while the killed one's memory is still being given back, and the
+    /// bound, which every login shares, kills again among the others' -- a
+    /// service manager first, by its `OOMScoreAdjust=100`. Only for a
+    /// service of a fixed account, and never beside a session, whose leader
+    /// logind moves into a scope of its own.
+    Account(u32),
+    /// The session slice of the account of this id,
+    /// `user-<uid>-session.slice` inside that account's own slice
+    /// (`atomos_peer::unit::session_slice`): a program of a person's
+    /// session the system's manager starts as the person -- the shell's
+    /// parts -- held as the person's work with the rest of it
+    /// (D-20261223-0720-3, D-20261223-0822).
+    Session(u32),
 }
 
 /// How often a service may be started ([`Service::starts`]).
@@ -1563,6 +1593,7 @@ impl Service {
             own_run: None,
             dev: DevSeen::AsItsDevicesAllow,
             pids: Pids::Machine,
+            slice: Slice::Layer,
             refused_status: None,
             start_patience: None,
             starts: Starts::Limited,
@@ -1571,7 +1602,6 @@ impl Service {
             failing: Failing::Said,
             succeeding: Succeeding::Said,
             mounting: Mounting::Never,
-            slice: None,
             oom_score_adjust: None,
             persons_own: None,
         }
@@ -1928,6 +1958,22 @@ fn commands(out: &mut String, service: &Service) {
     }
 }
 
+/// The slice `service` runs in ([`Slice`]): its layer's, the account's
+/// own beside the person's session, or the account's session slice.
+fn its_slice(out: &mut String, service: &Service) {
+    match service.slice {
+        Slice::Layer => {
+            let _ = writeln!(out, "Slice={}", service.layer.slice());
+        }
+        Slice::Account(uid) => {
+            let _ = writeln!(out, "Slice=user-{uid}.slice");
+        }
+        Slice::Session(uid) => {
+            let _ = writeln!(out, "Slice={}", atomos_peer::unit::session_slice(uid));
+        }
+    }
+}
+
 /// How the service is started again ([`Service::restart`]), and what a
 /// failure for good starts.
 fn restarts(out: &mut String, service: &Service) {
@@ -1960,8 +2006,7 @@ fn restarts(out: &mut String, service: &Service) {
 fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
     let _ = writeln!(out, "Type={}", service.kind.directive());
-    let slice = service.slice.as_deref().unwrap_or(service.layer.slice());
-    let _ = writeln!(out, "Slice={slice}");
+    its_slice(out, service);
     streams(out, service);
     if matches!(service.kind, Kind::Standing | Kind::Held) {
         let _ = writeln!(out, "RemainAfterExit=yes");
@@ -2000,6 +2045,9 @@ fn what_it_does(out: &mut String, service: &Service) {
     who(out, service);
     if let Some(weight) = service.oom_score_adjust {
         let _ = writeln!(out, "OOMScoreAdjust={weight}");
+    }
+    if matches!(service.slice, Slice::Account(_)) {
+        let _ = writeln!(out, "OOMPolicy=kill");
     }
     if !service.groups.is_empty() {
         let _ = writeln!(out, "SupplementaryGroups={}", service.groups.join(" "));

@@ -668,6 +668,55 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
 }
 
 #[test]
+fn a_kiosk_s_page_holds_what_its_seat_session_may_and_meets_its_bound() {
+    // Q-229 on a kiosk (measurement 0193, amended 2026-12-24): a kiosk is a
+    // seat session as a desktop session is, with one memory model for both.
+    // The browser runs in its own unit in the kiosk's account's slice under
+    // `user.slice` (D-20261223-0720-3); a page that holds more than a
+    // quarter of the memory -- what every login of a machine without a seat
+    // session holds together at most -- holds it, nothing is killed, and it
+    // answers a key; and a page that holds without end is killed at
+    // the seat session's bound, among the browser's processes alone, the
+    // compositor and every service that must survive untouched -- and every
+    // claim of the machine holds again.
+    use acceptance::kiosk_memory::{
+        a_kiosk_of_a_heavy_page, a_page_that_grows_without_end_meets_the_seat_session_s_bound,
+        the_page_holds_more_than_a_quarter_and_answers, the_page_runs_in_its_account_s_slice,
+    };
+    let at = workspace();
+    let mut page = a_kiosk_of_a_heavy_page(&at);
+    let said = plain(
+        &page
+            .kiosk
+            .machine
+            .until(&["TESTD summary"], Timeout::Boot.duration()),
+    );
+    it_handed_over(&said);
+    for claim in [
+        "memory:logins/bounded",
+        "memory:logins/swap",
+        "memory:logins/protected",
+        "memory:services/guaranteed",
+        "memory:services/survivors",
+        "memory:seat/kiosk",
+    ] {
+        assert!(
+            reported(&said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{}",
+            tail(&said)
+        );
+    }
+    every_claim_it_makes_about_itself(&said, &[], 40);
+    the_page_runs_in_its_account_s_slice(&page);
+    the_page_holds_more_than_a_quarter_and_answers(&page);
+    a_page_that_grows_without_end_meets_the_seat_session_s_bound(&page);
+    let again = plain(&page.kiosk.machine.ask_again(Timeout::Scenario.duration()));
+    every_claim_it_makes_about_itself(&again, &[], 40);
+}
+
+#[test]
 fn a_session_s_processes_live_in_logind_s_scope() {
     // DQ-3: a system service with `User=` and `PAMName=` -- the kiosk, whose
     // `pam_systemd` opens a logind session for it. Where its processes live

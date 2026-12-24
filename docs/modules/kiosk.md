@@ -187,6 +187,25 @@ The session:
   device at all, and the card's render node where `hardware` names a card —
   what the program draws with on the card — never the card's primary node,
   the console or the input.
+- **What it may hold of the memory is a seat session's**
+  ([`memory`](memory.md), Q-229, measurement 0193 as amended 2026-12-24): the
+  kiosk is the machine's work, as a desktop session is, with one memory model
+  for both. The program's unit -- the page's browser, or the application --
+  runs in its account's slice, `Slice=user-<uid>.slice` by the id the plan
+  gives the account, under `user.slice`, as a person's programs live in the
+  person's user slice (D-20261223-0720-3), never among the services, where it
+  was held by nothing and the services were kept nothing; where the bound
+  kills a process of it, the kernel kills all of it at once
+  (`OOMPolicy=kill`), so no second kill takes another account's process while
+  the first one's memory is given back. There every login together, the
+  kiosk's program among them, holds three fifths of the memory and three
+  twentieths more in swap, protected from the machine's background work up to
+  three tenths; the account's slice holds as much, not an account's quarter --
+  a step of this module's lays it once the account is made, by the memory
+  module's one function for it; and the services are guaranteed 8 % and each
+  that must survive its working set. A program on the console is its session's
+  leader instead, in the session's scope in the same slice, and holds a
+  login's fifth.
 - **What it keeps is in memory of its own**: its state directory,
   `/var/lib/atomos-kiosk` — the browser's profile and cache, its `HOME` — is a
   tmpfs of a tenth of the memory, mounted at boot before the kiosk starts
@@ -401,32 +420,35 @@ in-memory image with a stand-in for the sandbox:
 | The program's unit starts the browser — not Debian's wrapper, and without the time from Google — as the account, in the compositor's account's group, the first of a PID namespace of its own, bound to the compositor's unit and after it, told the compositor's socket, `simple`, started again with the same backoff and no start limit, with the browser's case, the page last; no session, console, input or card, no runtime directory of its own, the render node granted under the closed device policy only with a graphics driver, never the card's primary node, no `/dev` of its own taken away and handed back; never `--no-sandbox`, no `GALLIUM_DRIVER` | The program apart from the compositor |
 | The administrator's key and the blanking reach the compositor's command line as written, the duration in seconds, and each is an input of the step, so that a change of either is a change of the plan | What leads out, and how long the screen is lit |
 | A step without its inputs is refused | Nothing is guessed |
+| The kiosk's account is held to what every login together may by a step of its own, after the account is made, over the slice of the id the plan gives it; the program's unit is in that slice and killed whole where its bound kills; a kiosk whose account the plan has no id for, and a step whose id is no number, refused | A kiosk is a seat session, with the desktop's memory model (Q-229, measurement 0193 as amended 2026-12-24) |
 | The policy refuses every address but the page's origin, as this host and not its subdomains, and the allowed ones, lowered | Where a page may go (Q-113) |
 | An application in the compositor runs in the program's unit as the account, told the compositor's socket, with none of a browser's exceptions, Mesa's software renderer the interpreting one, no policy, no `chromium` installed | Any application |
 | An application on the console is the command alone, `simple`, its output the console's, a `tty` session, started again with the same backoff, no compositor installed and no unit beside it | With or without a display |
 | An application on the console whose program `packages` brings hands the package facility no name of its own, none empty, and its step says each file it writes; and, planned and run whatever the locale, the display, the page and the configuration's own packages, every dpkg hand-over is exactly one step's declaration, the kiosk's among them (a property test) | The step runs no dpkg where it installs nothing (stage 3, 2026-12-13); a run installs what its step declared (`apt::Request::declared`) |
 
-The unit writer's own tests (`crates/atomos-modules/tests/systemd.rs`) hold the
-browser's case to its three differences and one system call, with every other
-directive where it was, the session to its console, its device and its
-socket families, and a restart that persists to its waits and no start
-limit; a session that cannot be said — a dynamic user, a PAM name that is not
-one, a console that is not one — is refused. A session whose group connects to
-its socket says `RuntimeDirectoryMode=0750` once, and never for a user of the
+The unit writer's own tests (`crates/atomos-modules/tests/systemd.rs`) hold
+the browser's case to its three differences and one system call, with every
+other directive where it was, the session to its console, its device and its
+socket families, and a restart that persists to its waits and no start limit;
+a session that cannot be said — a dynamic user, a PAM name that is not one, a
+console that is not one — is refused. A session whose group connects to its
+socket says `RuntimeDirectoryMode=0750` once, and never for a user of the
 moment; a unit asked for its own processes says `PrivatePIDs=yes`, once for
-root, and nothing where it is not asked. The engine's audit test
+root, and nothing where it is not asked; a unit in its account's slice says
+`Slice=user-<uid>.slice` once and `OOMPolicy=kill`, and one beside a session
+or of no fixed account is refused. The engine's audit test
 (`crates/atomos-engine/tests/audit.rs`) refuses the kiosk's unit beside a
 desktop's session or any other unit that opens a session on a console, and
 passes it beside the account's service manager and a getty. The compositor's
-own tests (`crates/atomos-compositor/tests`) hold the kiosk profile itself: one
-socket, one client at a time and a second refused, full screen, the keys, the
-administrator's chord, the blanking, the program leaving and connecting again,
-the socket opened to its group alone (mode 0660), and `WATCHDOG=1` every half
-of the watchdog's time, never as late as the whole. The chord's grammar and
-the blanking's longest time are `atomos-kiosk-options`'s alone, read by the
-configuration and by the compositor's command line alike; its tests and its
-fuzz target, `read_key_chord`, hold that a chord written reads back as itself
-and nothing else is read.
+own tests (`crates/atomos-compositor/tests`) hold the kiosk profile itself:
+one socket, one client at a time and a second refused, full screen, the keys,
+the administrator's chord, the blanking, the program leaving and connecting
+again, the socket opened to its group alone (mode 0660), and `WATCHDOG=1`
+every half of the watchdog's time, never as late as the whole. The chord's
+grammar and the blanking's longest time are `atomos-kiosk-options`'s alone,
+read by the configuration and by the compositor's command line alike; its
+tests and its fuzz target, `read_key_chord`, hold that a chord written reads
+back as itself and nothing else is read.
 
 **Derived claims**, asked on the running machine:
 
@@ -477,6 +499,21 @@ a TPM (`swtpm`), a screen -- and reads the screen with QEMU's `screendump`:
 The same test reads the build's record of every installed package and finds no
 X server and no Weston in it, and the compositor's packages.
 
+`a_kiosk_s_page_holds_what_its_seat_session_may_and_meets_its_bound` builds a
+kiosk of a page of its own, in Chromium, with root reachable over SSH to read
+the memory, on the test machine of 4 GiB (Q-229, measurement 0193 as amended
+2026-12-24): the memory claims of a seat session answered, `memory:seat/kiosk`
+among them; every process of the browser's unit in the kiosk account's slice;
+a page that holds 1.25 GiB written with a sequence that does not compress --
+more than a quarter of the memory -- holds it in the browser's group, nothing
+killed for it on the console or by any group, and answers a key, how soon said
+for the record; a page that then holds without end is killed whole at the seat
+session's bound, every kill inside `user.slice` and among the browser's
+processes until the page is shown again, `system.slice`'s `oom_kill`
+unchanged, the compositor and logind, the journal, NetworkManager and the time service's two
+the processes they were; and every claim holds again. Everything the kernel
+says of the memory around each step is printed under `READ memory` lines.
+
 `a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out` builds the
 minimal image — a kiosk of `foot`, a terminal that speaks Wayland alone, told
 a background colour nothing else on the screen has, running a command that
@@ -489,8 +526,9 @@ prints nothing, with `administrator_key: Ctrl+Alt+F12` and `blank_after:
   or the notifications' runs, the one Wayland socket is the compositor's,
   `/run/atomos-kiosk/wayland-0`, and a second client on it -- root's `foot`
   -- is refused and the compositor says so, the program unchanged; the
-  program is the main process of its own unit and the service manager's
-  child; every claim the machine makes held, `kiosk:apart`,
+  program is the main process of its own unit, in its account's slice
+  (`0::/user.slice/user-<uid>.slice/atomos-kiosk-program.service`), and the
+  service manager's child; every claim the machine makes held, `kiosk:apart`,
   `kiosk:watched`, `kiosk:administrator-key` and `kiosk:blank-after` among
   them;
 - **no key leads out**: `Ctrl+Alt+F2`, `Ctrl+Alt+F3`, `Alt+Tab`,

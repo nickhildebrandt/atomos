@@ -30,27 +30,30 @@
 //! with the login: what fills one is told the disk is full, and nobody else
 //! is.
 //!
-//! **Where a desktop session makes the person's session the machine's
-//! work**, a quarter starved it -- the compositor, the session's services
-//! and every app run as logins do, in `user.slice` -- so there every login
-//! together holds all but the services' floor: three fifths in memory and
-//! three twentieths more in swap, a quarter left for the kernel and the
-//! services, which are guaranteed what they run in, while the logins are
-//! protected against the machine's own background work. Each login still
-//! holds a fifth, none of it in swap, and each account a quarter -- its
-//! logins and its own service manager together -- but the desktop session's
-//! person, whose account holds what every login together may, protected as
-//! they are -- which the desktop module lays, once the person's account is
-//! made, as its id names its slice (`desktop::held`). The services that
-//! must survive -- logind, the journal, the network, the clock and the
-//! consoles -- are each guaranteed what they run in
-//! ([`atomos_config::memory`], measurement 0193).
+//! **Where a seat session makes what the machine shows its work** -- a
+//! desktop session or a kiosk ([`SeatSession`]) -- a quarter starved it:
+//! the compositor, the session's services and every app run as logins do, in
+//! `user.slice`, and a kiosk's page or program in its account's slice there.
+//! So there every login together holds all but the services' floor: three
+//! fifths in memory and three twentieths more in swap, a quarter left for
+//! the kernel and the services, which are guaranteed what they run in, while
+//! the logins are protected against the machine's own background work. Each
+//! login still holds a fifth, none of it in swap, and each account a quarter
+//! -- its logins and its own service manager together -- but each account the
+//! seat session runs its programs as, which holds what every login together
+//! may, protected as they are: laid, once the account is made, as its id
+//! names its slice, by the module of the session's block (`held_step`,
+//! `held`). The services that must survive -- logind, the journal, the
+//! network, the clock and the consoles -- are each guaranteed what they run
+//! in ([`atomos_config::memory`], measurement 0193).
 
 use std::fmt::Write as _;
 
 use atomos_config::memory::{SURVIVORS, Shares};
-use atomos_config::schema::{Config, at};
+use atomos_config::schema::Config;
+use atomos_config::seat::SeatSession;
 use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
@@ -183,7 +186,7 @@ fn bound(build: &mut Build<'_>, shares: Shares) -> Result<(), Error> {
     } else {
         vec![
             format!(
-                "Every login together, a desktop session's person among them, holds {}% of",
+                "Every login together, a seat session's account among them, holds {}% of",
                 shares.logins
             ),
             format!(
@@ -325,6 +328,154 @@ fn lines(said: &[String]) -> Vec<&str> {
     said.iter().map(String::as_str).collect()
 }
 
+/// The input that marks a seat session's account's step among its module's
+/// ([`holds`]), and what it says there.
+const PART: (&str, &str) = ("part", "seat account");
+
+/// The input of a seat session's account's step that names the account.
+const ACCOUNT: &str = "account";
+
+/// The input of the same step carrying the id the plan gives the account
+/// (Q-125), which its drop-in is declared by.
+const UID: &str = "uid";
+
+/// The input of the same step that marks a desktop session's, whose
+/// person's session slice is held with the account ([`session_drop_in`]).
+const SESSION: (&str, &str) = ("session slice", "held");
+
+/// The drop-in over the slice of the account of id `uid`.
+fn held_drop_in(uid: u32) -> String {
+    format!("/etc/systemd/system/user-{uid}.slice.d/30-atomos-seat-account.conf")
+}
+
+/// The drop-in over the session slice of the account of id `uid`, where a
+/// desktop session's shell's parts run (`atomos_peer::unit::session_slice`).
+fn session_drop_in(uid: u32) -> String {
+    format!(
+        "/etc/systemd/system/{}.d/30-atomos-seat-account.conf",
+        atomos_peer::unit::session_slice(uid)
+    )
+}
+
+/// The step of `module`, the module of the seat session `seat`'s block,
+/// that holds `account` -- an account the session runs its programs as, of
+/// the id `uid` the plan gives it -- to what every login together may hold,
+/// `shares` ([`held`]).
+///
+/// A step of its own, and the session's module's, not this module's: the
+/// account's slice is named by its id, which the image has once the account
+/// is made, and this module's step comes before the packages that come
+/// before every account.
+pub(crate) fn held_step(
+    module: ModuleId,
+    (account, uid): (&str, u32),
+    seat: SeatSession<'_>,
+    shares: Shares,
+) -> Step {
+    let step = Step::new(
+        module,
+        format!("Hold {account}'s account to what the logins of a seat session may hold"),
+        crate::limits::WRITES,
+    )
+    .reads(Place::path(crate::account::PASSWD))
+    .writes(Place::path(held_drop_in(uid)))
+    .declared(seat.block(), seat.declared())
+    .with(PART.0, PART.1)
+    .with(ACCOUNT, account.to_owned())
+    .with(UID, uid.to_string())
+    .with(SHARES, shares.to_string());
+    // A desktop session's person runs the shell's parts in their session
+    // slice, which is held with the account.
+    match seat {
+        SeatSession::Desktop(_) => step
+            .writes(Place::path(session_drop_in(uid)))
+            .with(SESSION.0, SESSION.1),
+        SeatSession::Kiosk(_) => step,
+    }
+}
+
+/// Whether `step` is a [`held_step`].
+pub(crate) fn holds(step: &Step) -> bool {
+    step.inputs.get(PART.0).map(String::as_str) == Some(PART.1)
+}
+
+/// The account a [`held_step`] of `module` names held to what every login
+/// together may, as the step says: by its id as the image has it, which
+/// must be the one the plan declared the drop-in -- and the units that run
+/// in its slice -- by.
+pub(crate) fn held(build: &mut Build<'_>, module: ModuleId, step: &Step) -> Result<(), Error> {
+    let account = step.inputs.get(ACCOUNT);
+    let shares = step.inputs.get(SHARES).and_then(|said| Shares::said(said));
+    let planned = step.inputs.get(UID).and_then(|uid| uid.parse::<u32>().ok());
+    let (Some(account), Some(shares), Some(planned)) = (account, shares, planned) else {
+        return Err(Error::Unsupported {
+            module,
+            problem: "a seat session's account's step without the account, the shares and its \
+                      id, which the planner does not produce"
+                .to_owned(),
+        });
+    };
+    let uid = crate::account::uid(build.image, account).ok_or_else(|| Error::Unsupported {
+        module,
+        problem: format!(
+            "a seat session for {account:?}, and the image has no such account: the account \
+             is made before its bound"
+        ),
+    })?;
+    if uid != planned {
+        return Err(Error::Unsupported {
+            module,
+            problem: format!(
+                "{account:?} has the id {uid} in the image, and the plan bound the slice of \
+                 {planned}: an account the image already had holds the id the name leads to. \
+                 Give the account another name"
+            ),
+        });
+    }
+    let because = [
+        format!(
+            "{account}, an account the seat session runs its programs as, holds {}% of the",
+            shares.logins
+        ),
+        format!(
+            "memory and {}% more in swap, {}% of it protected, as every login together",
+            shares.logins_swapped, shares.logins_protected
+        ),
+        "may, rather than an account's own (Q-229, measurement 0193).".to_owned(),
+    ];
+    let mut bound = |unit: &str, because: &[&str]| {
+        systemd::bound(
+            build.image,
+            &Bounded {
+                unit,
+                name: "30-atomos-seat-account",
+                because,
+                limit: Some(shares.logins),
+                swap_limit: Some(shares.logins_swapped),
+                protection: Some(Protection::BestEffort(Amount::Share(
+                    shares.logins_protected,
+                ))),
+            },
+        )
+    };
+    bound(&format!("user-{uid}.slice"), &lines(&because))?;
+    if step.inputs.get(SESSION.0).map(String::as_str) != Some(SESSION.1) {
+        return Ok(());
+    }
+    // The session slice, the shell's parts', is a slice of the account by
+    // its name too, `user-<uid>-session.slice`, which an account's own
+    // bound over `user-.slice` reaches by its prefix: held as the account,
+    // within it, the parts share the person's budget with the apps rather
+    // than a quarter of their own, none of it in swap (measurement 0193,
+    // amendment of 2026-12-24).
+    let session = [
+        format!("{account}'s session slice, the shell's parts': held as their account, within"),
+        "it, rather than to an account's own share, which reaches it by the".to_owned(),
+        "prefix of its name (Q-229, measurement 0193).".to_owned(),
+    ];
+    bound(&atomos_peer::unit::session_slice(uid), &lines(&session))
+}
+
 /// The module.
 #[derive(Debug)]
 pub struct Memory;
@@ -341,7 +492,7 @@ impl Module for Memory {
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // Not a field: a machine whose memory fills with what it wrote and
         // stops is not one this project builds (§11b). What its logins may
-        // hold follows from whether it has a desktop session.
+        // hold follows from whether it has a seat session.
         let step = apt::installing(
             Step::new(
                 ID,
@@ -351,8 +502,8 @@ impl Module for Memory {
             [PACKAGE, SESSIONS],
         )
         .with(SHARES, Shares::of(config).to_string());
-        Ok(vec![match &config.desktop {
-            Some(desktop) => step.declared("desktop", at(desktop)),
+        Ok(vec![match SeatSession::of(config) {
+            Some(seat) => step.declared(seat.block(), seat.declared()),
             None => step,
         }])
     }

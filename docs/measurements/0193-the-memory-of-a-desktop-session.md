@@ -234,6 +234,8 @@ after.
   is its floor, not its bound, and the 8 % of the slice stands behind it.
 - **The kiosk** runs Chromium in its login's scope, held to a fifth, none of
   it in swap -- a machine whose work is its seat too. Not measured here.
+  *(Amended 2026-12-24: it ran among the services, held by nothing; see the
+  amendment of that day.)*
 
 ## Amendment of 2026-12-23: one slice between two readouts, and a manager's late notice
 
@@ -299,7 +301,7 @@ first run of the shell's memory through a session (atomos-build14,
 2026-12-24) met that bound at its two hundredth opening of the overview:
 the kernel killed the top bar, `oom_memcg` the session slice, and its unit
 started it again. The session slice now has a drop-in of its own,
-`user-<uid>-session.slice.d/30-atomos-person.conf`, the account's three
+`user-<uid>-session.slice.d/30-atomos-seat-account.conf`, the account's three
 shares again; drop-ins sort by their file's name across the directories, so
 it comes after the account's quarter, `20-atomos-account.conf`, and wins. The desktop's QEMU
 test reads both slices' `memory.max`, `memory.swap.max` and `memory.low`
@@ -543,3 +545,95 @@ M22.423 finds beside the compositor's anonymous memory there. The cause
 still open, the session-idle row takes the table's rule over the largest
 run, 770 MiB; the median of these three runs and the nine of the
 amendment before is 636.7 MiB.
+
+## Amendment of 2026-12-24: a kiosk is a seat session
+
+**Where the kiosk's program ran.** A graphical kiosk's compositor is the
+session logind knows, in `session-c1.scope` of the compositor's account; the
+program -- Chromium, or an application -- runs in a unit of its own with no
+session, and so ran in `system.slice`, among the services: held by no bound,
+and its memory, not the logins', was what the services' bound-free slice
+lost to it. A kiosk on the console runs its program as its session's
+leader, in the session's scope, held to a login's fifth. The line above was
+wrong for the first.
+
+**What decides.** A machine with a seat session -- a desktop session or a
+kiosk (Q-465: what its configuration holds) -- has the one memory model this
+measurement found, derived from that one fact
+(`atomos_config::seat::SeatSession`), not from two fields: every login
+together three fifths and three twentieths more in swap, protected up to
+three tenths; the services 8 % and each survivor its working set; the
+account the seat session runs its programs as -- a desktop session's person,
+a kiosk's `user` -- what every login together may
+(`user-<uid>.slice.d/30-atomos-seat-account.conf`, the memory module's one
+step for it, which the desktop and the kiosk module each place). The kiosk's
+program now runs in that account's slice (`Slice=user-<uid>.slice`), as a
+person's programs live in the person's user slice (D-20261223-0720-3), and
+the claim `memory:seat/<account>` is made of either.
+
+**A page that needs more than a quarter.** On the kiosk test machine
+(`MemTotal` 3,975,348 kB, the software rasteriser), a page written
+with a sequence that does not compress, held in pieces of 64 MiB:
+
+| | The page ready | The page holding 1,280 MiB |
+| --- | --- | --- |
+| the browser's unit, `atomos-kiosk-program.service` | 506 MiB | 1,795 MiB, 46 % of the memory |
+| the kiosk's account, `user-763.slice` | 506 MiB, `max` 2,329 MiB | 1,795 MiB |
+| the compositor's account, `user-298.slice` | 190 MiB, `max` 971 MiB | 190 MiB |
+| `user.slice` | 708 MiB, `max` 2,329 MiB, `low` 1,165 MiB | 1,998 MiB |
+| `system.slice` | 157 MiB, `min` 311 MiB | 157 MiB |
+| kills | -- | none, `oom_kill` 0 in every group |
+
+The page held it in 1.3 s and answered a key in 0.50 s (0.39 s in the run
+before), every process of the browser in its unit
+(`0::/user.slice/user-763.slice/atomos-kiosk-program.service`). Held to the
+quarter a machine without a seat session keeps its logins and each account
+to, it would have been killed at 971 MiB.
+
+**A page that holds without end.** The page then took a piece of 64 MiB
+after another, written as the first, until the kernel killed:
+
+| | Before | After it was killed |
+| --- | --- | --- |
+| `user.slice` | 2,005 MiB | peak 2,329 MiB, its bound; swap peak 582 MiB, its bound; one OOM, `oom_kill` 3, `oom_group_kill` 1 |
+| the kiosk's account | 1,795 MiB | peak 2,207 MiB; the three kills its own |
+| the compositor's account | 202 MiB | 137 MiB: file pages reclaimed, nothing killed |
+| `system.slice` | 157 MiB | 155 MiB, no `oom_kill` |
+
+The kernel met `user.slice`'s bound (`oom_memcg=/user.slice`), chose the
+renderer that held the page (2.2 GiB, `oom_score_adj` 300), and killed the
+browser's every process with it; systemd started the unit again and the
+page was shown anew. The compositor, logind, the journal, NetworkManager and
+chrony kept their processes, and every claim of the machine held again
+(`a_kiosk_s_page_holds_what_its_seat_session_may_and_meets_its_bound`,
+atomos-kioskmemory-qemu-20261224T020249-3733041).
+
+**Why the browser is killed whole.** The first run killed the renderer
+alone (`OOMPolicy=stop`, systemd's default). 0.24 s later the browser's
+main process allocated again while the renderer's memory was still being
+given back: `user.slice` still at its bound (`anon` 1.2 GiB in no task the
+kernel listed), and the only processes under it the browser's main process
+(`oom_score_adj` 0), the compositor (0) and two service managers -- the
+compositor's account's and root's, whose SSH login the test reads through
+(`OOMScoreAdjust=100`, systemd's own for `user@.service`). The kernel killed
+root's manager (atomos-kioskmemory-qemu-20261224T012106-936355, serial
+console 37.84 and 38.33 s); without that login it would have been the
+compositor's account's. A program of many processes leaves remains that
+allocate on, and the bound every login shares then weighs the other
+accounts' processes. The unit of a seat session's program in its account's
+slice is therefore killed whole (`OOMPolicy=kill`, the unit's
+`memory.oom.group`): the run above counted one OOM and one group kill, its
+three kills the account's own, and the run before it
+(atomos-kioskmemory-qemu-20261224T014632-2575636) logged one kill, "Tasks in
+/user.slice/user-763.slice/atomos-kiosk-program.service are going to be
+killed due to memory.oom.group set", and no other.
+
+**Still open.** The seat account holds what every login together may, so the
+bound that kills is `user.slice`'s, not the account's own, and the kernel
+picks among every account under it; the group kill keeps the second pick
+from happening, not the first from weighing the compositor -- which it did
+not choose here, its score a small part of the renderer's. The kiosk on the
+console keeps a login's fifth: its program is its session's leader in the
+session's scope, whose drop-in holds every login to a fifth, and Debian's
+`pam_systemd` sets no swap bound a scope of its own would need. Both are
+roadmap M22.286's open part, the text kiosk with M22.182's mechanism.

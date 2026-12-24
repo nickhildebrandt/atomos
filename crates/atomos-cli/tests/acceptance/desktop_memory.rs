@@ -74,7 +74,7 @@ pub(crate) fn readout(port: u16, root: &Path, when: &str) -> String {
         "for f in /proc/meminfo /proc/pressure/memory /sys/block/zram0/mm_stat; do echo \"== $f\"; \
          cat \"$f\"; done; cd /sys/fs/cgroup || exit 1; for g in system.slice user.slice \
          user.slice/user-*.slice user.slice/user-*.slice/session-*.scope \
-         user.slice/user-*.slice/user@*.service user.slice/user-*.slice/user@*.service/*.slice \
+         user.slice/user-*.slice/*.service user.slice/user-*.slice/user@*.service/*.slice \
          system.slice/*.service system.slice/*.slice system.slice/*.slice/*.service; do [ -d \"$g\" ] || continue; printf '== %s id=%s' \"$g\" \"$(stat -c %i \"$g\")\"; for f in \
          {COUNTED}; do printf ' %s=' \"${{f#memory.}}\"; tr '\\n ' ',:' < \"$g/$f\"; done; echo; \
          grep -E '^(anon|file|shmem|kernel|swapcached|pgscan|pgsteal|pgmajfault)(_[a-z]+)? ' \
@@ -276,7 +276,7 @@ pub(crate) fn cgroup_number(readout: &str, group: &str, name: &str) -> u64 {
 
 /// The count of `event` in `memory.events` of control group `group`, which
 /// the readout writes `low:0,high:0,...`.
-fn event(readout: &str, group: &str, event: &str) -> u64 {
+pub(crate) fn event(readout: &str, group: &str, event: &str) -> u64 {
     let line = cgroup_line(readout, group);
     let events = line
         .split_whitespace()
@@ -308,7 +308,7 @@ fn one_group(before: &str, after: &str, group: &str) {
 
 /// The count of `event` of control group `group` in readouts `before` and
 /// `after`, of the one group ([`one_group`]).
-fn events_between(before: &str, after: &str, group: &str, name: &str) -> (u64, u64) {
+pub(crate) fn events_between(before: &str, after: &str, group: &str, name: &str) -> (u64, u64) {
     one_group(before, after, group);
     (event(before, group, name), event(after, group, name))
 }
@@ -410,7 +410,7 @@ fn the_session_s_processes(port: u16, key: &Path, root: &Path, units: &[String])
 /// kill ended -- the kernel writes its account of the memory first, line by
 /// line, and the kill's own line last -- so what the machine said when the
 /// login came back may not hold it yet.
-fn kills_since(machine: &Machine, before: usize) -> Vec<String> {
+pub(crate) fn kills_since(machine: &Machine, before: usize) -> Vec<String> {
     let read = || -> Vec<String> {
         plain(&machine.said())
             .lines()
@@ -462,7 +462,7 @@ pub(crate) fn nothing_was_killed_for_memory(machine: &Machine, port: u16, root: 
 }
 
 /// How many lines the machine has said.
-fn lines_said(machine: &Machine) -> usize {
+pub(crate) fn lines_said(machine: &Machine) -> usize {
     plain(&machine.said()).lines().count()
 }
 

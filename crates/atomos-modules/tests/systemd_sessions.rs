@@ -316,16 +316,6 @@ fn a_unit_shown_the_person_s_bus_has_its_socket_alone_of_the_runtime_directory()
 }
 
 #[test]
-fn a_unit_of_a_person_s_session_runs_in_the_slice_it_names() {
-    let unit = unit_of(&Service {
-        slice: Some("user-1000.slice".to_owned()),
-        user: User::Fixed("ada".to_owned()),
-        ..plain()
-    });
-    assert_eq!(directives(&unit)["Slice"], "user-1000.slice");
-}
-
-#[test]
 fn what_is_on_the_screen_is_started_again_whatever_ended_it_and_never_given_up() {
     // A kiosk's units (M22.15): started again after any end, each wait
     // longer than the last up to its longest, with no start limit -- unlike
@@ -473,7 +463,7 @@ const PLACES: [HomePlace; 3] = [
 fn of_the_person_s_session() -> Service {
     let mut service = Service {
         user: User::Fixed("ada".to_owned()),
-        slice: Some("user-1000-session.slice".to_owned()),
+        slice: systemd::Slice::Session(1000),
         oom_score_adjust: Some(0),
         persons_own: Some(PersonsOwn {
             uid: 1000,
@@ -503,6 +493,9 @@ fn a_program_of_a_person_s_session_sees_their_runtime_and_settings_below_its_own
     let unit = unit_of(&of_the_person_s_session());
     let rendered = directives(&unit);
     assert_eq!(rendered["Slice"], "user-1000-session.slice");
+    // Weighed, not killed whole: the session slice's parts are started
+    // again one by one by the session's unit.
+    assert!(!unit.contains("OOMPolicy="), "{unit}");
     assert_eq!(rendered["OOMScoreAdjust"], "0");
     assert!(
         !unit_of(&plain()).contains("OOMScoreAdjust="),
@@ -544,8 +537,11 @@ fn a_program_of_a_person_s_session_sees_their_runtime_and_settings_below_its_own
 /// what it is to be.
 #[test]
 fn a_program_of_a_person_s_session_is_refused_where_it_could_be_said_two_ways() {
+    // In its layer's slice, since a slice of the account's is refused for a
+    // user of the moment first (`a_slice_of_an_account_s_is_refused_where_it_would_say_nothing_or_nobody_s`).
     let mut dynamic = of_the_person_s_session();
     dynamic.user = User::Dynamic;
+    dynamic.slice = systemd::Slice::Layer;
     let mut none = of_the_person_s_session();
     none.directories.runtime.clear();
     let mut two = of_the_person_s_session();
@@ -578,5 +574,87 @@ fn a_program_of_a_person_s_session_is_refused_where_it_could_be_said_two_ways() 
             "{}",
             atomos_error::said(&error)
         );
+    }
+}
+
+#[test]
+fn a_seat_session_s_program_runs_in_its_account_s_slice() {
+    // A kiosk's program (Q-229, measurement 0193, D-20261223-0720-3): its
+    // control group in the slice of the account it runs as, under
+    // `user.slice`, which the account's and every login's bounds hold --
+    // said once, and a service in its layer's slice is said in that.
+    let program = Service {
+        user: User::Fixed("kiosk".to_owned()),
+        slice: systemd::Slice::Account(36_398),
+        ..plain()
+    };
+    let unit = unit_of(&program);
+    assert_eq!(directives(&unit)["Slice"], "user-36398.slice");
+    // Killed whole where its account's bound kills a piece of it.
+    assert_eq!(directives(&unit)["OOMPolicy"], "kill");
+    assert_eq!(unit.matches("Slice=").count(), 1, "{unit}");
+    let services = unit_of(&Service {
+        slice: systemd::Slice::Layer,
+        ..program
+    });
+    assert_eq!(
+        directives(&services)["Slice"],
+        "workload.slice",
+        "{services}"
+    );
+    assert_eq!(services.matches("Slice=").count(), 1, "{services}");
+    assert_eq!(services.matches("OOMPolicy=").count(), 0, "{services}");
+}
+
+#[test]
+fn a_slice_of_an_account_s_is_refused_where_it_would_say_nothing_or_nobody_s() {
+    // Positive by construction: the slice is said only of a service of a
+    // fixed account with no session -- logind moves a session's leader into
+    // a scope of its own, and a user of the moment or root is no account's.
+    for (service, why) in [
+        (
+            Service {
+                slice: systemd::Slice::Account(36_398),
+                ..on_the_screen()
+            },
+            "user-36398.slice would say nothing of a service with a login session",
+        ),
+        (
+            Service {
+                slice: systemd::Slice::Account(36_398),
+                user: User::Dynamic,
+                ..plain()
+            },
+            "user-36398.slice is an account's, and the service runs as no fixed account",
+        ),
+        (
+            Service {
+                slice: systemd::Slice::Account(0),
+                user: User::Root(systemd::Root::Storage),
+                kind: systemd::Kind::Oneshot,
+                ..plain()
+            },
+            "user-0.slice is an account's, and the service runs as no fixed account",
+        ),
+        (
+            Service {
+                slice: systemd::Slice::Session(36_398),
+                user: User::Dynamic,
+                ..plain()
+            },
+            "user-36398-session.slice is an account's, and the service runs as no fixed account",
+        ),
+        (
+            Service {
+                slice: systemd::Slice::Session(36_398),
+                ..on_the_screen()
+            },
+            "user-36398-session.slice would say nothing of a service with a login session",
+        ),
+    ] {
+        let said = systemd::install(&mut Rootfs::new(), atomos_modules::systemd::ID, &service)
+            .expect_err(why)
+            .to_string();
+        assert!(said.contains(why), "{said}");
     }
 }

@@ -8,6 +8,7 @@
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in_sections};
 use crate::memory::{SURVIVORS, Shares};
 use crate::schema::Config;
+use crate::seat::SeatSession;
 
 /// The device the generator makes.
 const DEVICE: &str = "/dev/zram0";
@@ -95,39 +96,34 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
     ];
-    // What follows from the desktop session is said to: the logins' bounds
-    // and what is kept, there.
-    let from = || {
-        config.desktop.as_ref().map_or_else(
-            || Origin::defaulted("memory"),
-            |desktop| Origin::placed("desktop", desktop),
-        )
-    };
+    // What follows from the seat session is said to: the logins' bounds and
+    // what is kept, there.
+    let seat = SeatSession::of(config);
+    let from = || seat.map_or_else(|| Origin::defaulted("memory"), SeatSession::origin);
     let shares = Shares::of(config);
     out.extend(logins(shares, &from));
     out.extend(services(shares, from()));
     out.extend(survivors(shares, from()));
-    out.extend(persons(config, shares));
+    out.extend(
+        seat.into_iter()
+            .flat_map(|seat| accounts(config, seat, shares)),
+    );
     out
 }
 
-/// What the desktop session's people's accounts hold, each by the id the
-/// plan gives the account (Q-125): what every login together may, in memory
-/// and in swap, and as much protected -- not an account's own quarter.
-/// Asked of systemd, which reads the slice's drop-ins whether or not the
-/// person is signed in -- the kernel has the slice only while they are --
-/// and, where the kernel has it, the kernel's own values the same.
-fn persons(config: &Config, shares: Shares) -> Vec<Expectation> {
-    let Some(desktop) = &config.desktop else {
-        return Vec::new();
-    };
+/// What the accounts the seat session runs its programs as hold, each by
+/// the id the plan gives the account (Q-125): what every login together
+/// may, in memory and in swap, and as much protected -- not an account's
+/// own quarter. Asked of systemd, which reads the slice's drop-ins whether
+/// or not anything of the account runs -- the kernel has the slice only
+/// while something does -- and, where the kernel has it, the kernel's own
+/// values the same.
+fn accounts(config: &Config, seat: SeatSession<'_>, shares: Shares) -> Vec<Expectation> {
     let planned = crate::accounts::planned(&config.users);
-    desktop
-        .value
-        .users
-        .iter()
-        .filter_map(|person| {
-            let uid = planned.get(&person.value)?;
+    seat.accounts()
+        .into_iter()
+        .filter_map(|account| {
+            let uid = planned.get(&account.value)?;
             let unit = format!("user-{uid}.slice");
             let slice = format!("{SLICE}/{unit}");
             Some(Expectation {
@@ -141,9 +137,9 @@ fn persons(config: &Config, shares: Shares) -> Vec<Expectation> {
                         shares.logins
                     ),
                 },
-                id: format!("memory:desktop/{}", person.value),
+                id: format!("memory:seat/{}", account.value),
                 level: Level::Three,
-                origin: Origin::placed("desktop.users", person),
+                origin: Origin::placed(seat.accounts_field(), account),
                 check: Check::CommandSucceeds {
                     argv: shell(&format!(
                         "max=$(systemctl show --value -p MemoryMax {unit}) && [ \"$max\" != \
@@ -253,7 +249,7 @@ fn is_share(whole: u8) -> String {
 }
 
 /// What the services are guaranteed (Q-229, measurement 0193), where
-/// anything is: on a machine with a desktop session.
+/// anything is: on a machine with a seat session.
 fn services(shares: Shares, origin: Origin) -> Option<Expectation> {
     let guaranteed = shares.services_guaranteed;
     (guaranteed > 0).then(|| Expectation {
@@ -278,7 +274,7 @@ fn services(shares: Shares, origin: Origin) -> Option<Expectation> {
 
 /// What every login has (Q-229), each asked from inside one: a session that
 /// `su` opens, through Debian's own session, as every login's is.
-/// `from` is what the logins' bounds follow from: the desktop session, where
+/// `from` is what the logins' bounds follow from: the seat session, where
 /// there is one.
 fn logins(shares: Shares, from: &impl Fn() -> Origin) -> Vec<Expectation> {
     let claim = |id: &str, breaks: String, mends: String, script: String| Expectation {
