@@ -1416,8 +1416,11 @@ foundation, roadmap M21.1 to M21.3 --
   without duplicate address detection, a failed one a conflict; a changed
   route replaced in one write; a delete answered "not there" looked for
   again; `promote_secondaries` set per link by the reconciler, no sysctl
-  file relied on; a card not there waited for while udev may name it, then
-  said at `crit` where a served network is on it (Q-517); the watchdog
+  file relied on; a card not there said at `crit` where a served network
+  is on it (Q-517) -- **amended 2026-12-23** (netcardevents, the owner's
+  rule against makeshift): said at the first look, the cards heard from
+  udev's events from before it, with no wait on udev's queue and no
+  grace --; the watchdog
   answered without a pass; a `veth` a card only in a container; bond
   members' `.link` files by `PermanentMACAddress=`; `options bonding
   max_bonds=0`, so that loading the module makes no `bond0`. Adoption that

@@ -20,14 +20,28 @@
 //! write is. A departure keeps nothing from being ready, and makes no
 //! retry.
 //!
-//! **A card not there.** At boot a card udev has not probed or named yet
-//! looks as one that is not there: while udev's queue of events
-//! (`/run/udev/queue`) is not empty, and for [`CARD_GRACE`] after it
-//! empties -- [`UDEV_BOUND`] at most --, a card not there is waited for,
-//! and the service is not ready. After that it is the hardware's fault
-//! (Q-517): said at `crit` where the card carries a network the machine
-//! serves, at `notice` where not, and it keeps nothing else from being
-//! ready (research section 4.13, O2): every other link is kept as declared.
+//! **Cards by their events.** The service hears udev's events of network
+//! cards from before its first look at the kernel's links
+//! ([`Announcements`]): a card udev adds, renames or removes after that
+//! look is announced, and the kernel's links are read again -- the event a
+//! hint, the kernel's links the truth. Its unit is to start once systemd
+//! has told udev of every device the kernel found (ordered after
+//! `systemd-udev-trigger.service`, roadmap M21.3's units), which is when
+//! coldplug counts as over: a card the plan names that the first look does
+//! not find is not there, and no timer looks for it -- the hardware's
+//! fault (Q-499, Q-517), said once, at `crit` where the card carries a
+//! network the machine serves, at `notice` where not, and keeping nothing
+//! else from being ready (research section 4.13, O2): every other link is
+//! kept as declared. The trigger's end does not wait for udev to have
+//! handled what it told it, so a card whose driver udev loads, or whose
+//! name udev gives, after the first look is said not there then, and its
+//! coming said when its event brings it; it is made as declared then.
+//! That false absence is why no image carries the service yet: the plan
+//! is to carry each card's identity, and absence to be judged by the
+//! hardware's own enumeration (roadmap M21.3, the coordinator's ruling of
+//! 2026-12-23). A message of root's on udev's group the reader refuses is
+//! a reason to look all the same, and each kind of refusal is warned of
+//! once.
 //!
 //! A pass that did not converge is made again after a second, then after
 //! twice as long each time, a minute at most, or sooner where the kernel
@@ -57,17 +71,18 @@
 //! one connection: a subscriber that falls behind is cut off, never waited
 //! for.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fmt::Display;
-use std::os::fd::OwnedFd;
-use std::path::{Path, PathBuf};
+use std::os::fd::{AsFd, OwnedFd};
+use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
 use atomos_network_plan::{OrderedPlan, Plan};
-use atomos_syscall::event::PollFd;
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::net::netlink::udev::{self, Action, Heard, Refusal};
 use atomos_varlink::message::Reply;
 use serde_json::{Map, Value};
 
@@ -92,9 +107,6 @@ pub const PLAN: &str = "/etc/atomos/network-plan.json";
 /// `detect_container`, `/run/systemd/container`).
 pub const CONTAINER: &str = "/run/systemd/container";
 
-/// What exists while udev has events to handle (`udev_queue_is_empty`).
-pub const UDEV_QUEUE: &str = "/run/udev/queue";
-
 /// The model's socket, `de.ts13.atomos.NetworkManager` (research section 4.7),
 /// in the service's runtime directory.
 pub const SOCKET: &str =
@@ -103,14 +115,8 @@ pub const SOCKET: &str =
 /// The machine's accounts.
 pub const PASSWD: &str = "/etc/passwd";
 
-/// How long after udev's queue empties a card not there is waited for: a
-/// driver that loads its firmware after the probe registers its card a
-/// moment after its event.
-pub const CARD_GRACE: Duration = Duration::from_secs(10);
-
-/// How long at most a card not there is waited for from the service's
-/// start, udev's queue empty or not.
-pub const UDEV_BOUND: Duration = Duration::from_mins(2);
+/// The subsystem of a network card's events.
+pub const NET: &str = "net";
 
 /// How long after a pass that did not converge the next is made, at first.
 const FIRST_RETRY: Duration = Duration::from_secs(1);
@@ -118,12 +124,14 @@ const FIRST_RETRY: Duration = Duration::from_secs(1);
 /// How long at most.
 const LAST_RETRY: Duration = Duration::from_mins(1);
 
-/// How the service waits: for the kernel's announcements, for what its
-/// socket's connections send, and for time to pass.
+/// How the service waits: for the kernel's announcements -- its own, and
+/// udev's of the cards --, for what its socket's connections send, and for
+/// time to pass.
 pub trait Waiting {
-    /// Waits until the kernel announces something, one of `watched` is
-    /// ready, or `longest` has passed where it says a time; says whether
-    /// the kernel announced anything, every announcement read.
+    /// Waits until the kernel announces something, or udev a card, one of
+    /// `watched` is ready, or `longest` has passed where it says a time;
+    /// says whether a reason to look at the kernel came, every announcement
+    /// read.
     ///
     /// # Errors
     ///
@@ -133,6 +141,10 @@ pub trait Waiting {
     /// The links the kernel announced administratively down since the
     /// last call, by index.
     fn downs(&mut self) -> BTreeSet<u32>;
+    /// What the waits since the last call found to warn of, in words: a
+    /// message of root's on udev's group that could not be read, each
+    /// refusal once.
+    fn notes(&mut self) -> Vec<String>;
 
     /// The monotonic time now.
     fn now(&self) -> Instant;
@@ -141,13 +153,109 @@ pub trait Waiting {
     fn wall(&self) -> u64;
 }
 
-impl Waiting for Socket {
+/// The kernel's announcements the service waits for: route netlink's of
+/// the links, addresses, routes and rules, and udev's events of the
+/// network cards it has handled.
+#[derive(Debug)]
+pub struct Announcements {
+    kernel: Socket,
+    cards: OwnedFd,
+    heard: CardEvents,
+}
+
+impl Announcements {
+    /// Route netlink's announcements of `groups` and udev's events of the
+    /// network cards, both heard from now on.
+    ///
+    /// # Errors
+    ///
+    /// Where either socket cannot be made.
+    pub fn open(groups: u32) -> Result<Self, Error> {
+        let kernel = Socket::announcements(groups)?;
+        let cards = udev::open(NET).map_err(|error| Error::Cards(error.into()))?;
+        Ok(Self {
+            kernel,
+            cards,
+            heard: CardEvents::default(),
+        })
+    }
+}
+
+/// Whether what a read of udev's group `heard` is a reason to read the
+/// kernel's links again: a network card added, renamed or removed; events
+/// lost, one of which may have been such; or a message of root's that
+/// could not be read, which may have been such too.
+#[must_use]
+pub fn is_card_change(heard: &Heard<'_>) -> bool {
+    match heard {
+        Heard::Event(event) => {
+            event.subsystem() == NET.as_bytes()
+                && matches!(event.action(), Action::Add | Action::Move | Action::Remove)
+        }
+        Heard::Lost | Heard::Refused(_) => true,
+        Heard::Foreign(_) => false,
+    }
+}
+
+/// udev's events of the cards as the service hears them: each refusal of a
+/// message of root's -- udev's form departing from what the reader takes
+/// -- noted once, to be warned of (the owner's rules: diagnostics
+/// everywhere, a departure detected and said).
+#[derive(Debug, Default)]
+pub struct CardEvents {
+    refused: HashSet<Refusal>,
+    notes: Vec<String>,
+}
+
+impl CardEvents {
+    /// Whether `heard` is a reason to read the kernel's links again
+    /// ([`is_card_change`]); a refusal not noted before noted.
+    pub fn heard(&mut self, heard: &Heard<'_>) -> bool {
+        if let Heard::Refused(refusal) = heard
+            && self.refused.insert(*refusal)
+        {
+            self.notes.push(format!(
+                "a message of udev's of the cards cannot be read, so the links are read again: {}",
+                said(refusal)
+            ));
+        }
+        is_card_change(heard)
+    }
+
+    /// Whether the events `socket` has queued say a card changed: every one
+    /// of them read.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Cards`], where the socket cannot be read.
+    pub fn read(&mut self, socket: impl AsFd) -> Result<bool, Error> {
+        let mut changed = false;
+        udev::for_each_queued(socket, |heard| changed |= self.heard(heard))
+            .map_err(|error| Error::Cards(error.into()))?;
+        Ok(changed)
+    }
+
+    /// What was noted since the last call.
+    pub fn notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notes)
+    }
+}
+
+impl Waiting for Announcements {
     fn wait(&mut self, watched: &[PollFd<'_>], longest: Option<Duration>) -> Result<bool, Error> {
-        Socket::wait(self, watched, longest)
+        let mut beside = vec![PollFd::new(&self.cards, PollFlags::IN)];
+        beside.extend_from_slice(watched);
+        let announced = self.kernel.wait(&beside, longest)?;
+        let changed = self.heard.read(&self.cards)?;
+        Ok(announced || changed)
+    }
+
+    fn notes(&mut self) -> Vec<String> {
+        self.heard.notes()
     }
 
     fn downs(&mut self) -> BTreeSet<u32> {
-        Socket::downs(self)
+        Socket::downs(&mut self.kernel)
     }
 
     fn now(&self) -> Instant {
@@ -158,53 +266,6 @@ impl Waiting for Socket {
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_secs())
-    }
-}
-
-/// Whether udev has named every card it will.
-pub trait Coldplug {
-    /// Whether a card not there now is one the hardware has not brought,
-    /// rather than one udev has not named yet.
-    fn over(&mut self) -> bool;
-}
-
-/// udev, as the machine has it: its queue, and the service's start.
-#[derive(Debug)]
-pub struct Udev {
-    queue: PathBuf,
-    started: Instant,
-    emptied: Option<Instant>,
-    grace: Duration,
-    bound: Duration,
-}
-
-impl Udev {
-    /// udev with its queue at `queue`, from now: coldplug is over `grace`
-    /// after the queue is seen empty, or `bound` after now.
-    #[must_use]
-    pub fn new(queue: &Path, grace: Duration, bound: Duration) -> Self {
-        Self {
-            queue: queue.to_owned(),
-            started: Instant::now(),
-            emptied: None,
-            grace,
-            bound,
-        }
-    }
-}
-
-impl Coldplug for Udev {
-    fn over(&mut self) -> bool {
-        let now = Instant::now();
-        if now.duration_since(self.started) >= self.bound {
-            return true;
-        }
-        if self.queue.exists() {
-            self.emptied = None;
-            return false;
-        }
-        let emptied = *self.emptied.get_or_insert(now);
-        now.duration_since(emptied) >= self.grace
     }
 }
 
@@ -279,54 +340,44 @@ impl Said {
         self.departures = pass.departures.len();
     }
 
-    /// The cards not there, said where new: once coldplug is over, each at
-    /// `crit` where it carries a network the machine serves (Q-517), at
-    /// `notice` where not; before, as waited for.
-    fn missing(
-        &mut self,
-        missing: &[Missing],
-        over: bool,
-        journal: &mut dyn atomos_journal::Journal,
-    ) {
-        let said = missing
+    /// The cards not there, said where new -- each at `crit` where it
+    /// carries a network the machine serves (Q-517), at `notice` where not
+    /// --, and each said not there before that came, at `notice`.
+    fn missing(&mut self, missing: &[Missing], journal: &mut dyn atomos_journal::Journal) {
+        let names = missing
             .iter()
-            .map(|card| {
-                if !over {
-                    (
-                        Priority::Info,
-                        format!("waiting for udev to name the card {}", card.name),
-                    )
-                } else if card.served {
-                    (
-                        Priority::Critical,
-                        format!(
-                            "the card {} is not there, and a network the machine serves is \
-                             on it: the hardware brought no card of that name",
-                            card.name
-                        ),
-                    )
-                } else {
-                    (
-                        Priority::Notice,
-                        format!("not there: the card {}", card.name),
-                    )
-                }
-            })
-            .collect::<Vec<_>>();
-        let words = said
-            .iter()
-            .map(|(_, words)| words.clone())
+            .map(|card| card.name.to_string())
             .collect::<BTreeSet<_>>();
-        for (priority, line) in &said {
-            if !self.missing.contains(line) {
-                say(journal, *priority, line);
+        for card in missing {
+            if self.missing.contains(&card.name.to_string()) {
+                continue;
+            }
+            if card.served {
+                say(
+                    journal,
+                    Priority::Critical,
+                    format!(
+                        "the card {} is not there, and a network the machine serves is on it: \
+                         the hardware brought no card of that name",
+                        card.name
+                    ),
+                );
+            } else {
+                say(
+                    journal,
+                    Priority::Notice,
+                    format!("not there: the card {}", card.name),
+                );
             }
         }
-        self.missing = words;
+        for name in self.missing.difference(&names) {
+            say(journal, Priority::Notice, format!("the card {name} came"));
+        }
+        self.missing = names;
     }
 
     /// The status line of where the network stands: told where it changed.
-    fn status(&mut self, converged: bool, awaited: bool) -> Option<String> {
+    fn status(&mut self, converged: bool) -> Option<String> {
         let not_there = self.absent.len() + self.missing.len();
         let mut but = Vec::new();
         if not_there > 0 {
@@ -340,9 +391,7 @@ impl Said {
             };
             but.push(format!("{} {noun} by another's hand", self.departures));
         }
-        let status = if awaited {
-            format!("waiting for udev to name {} cards", self.missing.len())
-        } else if converged && but.is_empty() {
+        let status = if converged && but.is_empty() {
             "the kernel holds the network plan".to_owned()
         } else if converged {
             format!(
@@ -402,8 +451,7 @@ impl Keeper for Store {
 }
 
 /// What the service runs on: the kernel, the waiting for its announcements
-/// and its socket, systemd, udev's coldplug, the socket, and where the
-/// model is kept.
+/// and its socket, systemd, the socket, and where the model is kept.
 pub struct Surroundings<'a> {
     /// The kernel.
     pub kernel: &'a mut dyn Kernel,
@@ -411,8 +459,6 @@ pub struct Surroundings<'a> {
     pub waiting: &'a mut dyn Waiting,
     /// systemd.
     pub supervisor: &'a mut dyn Supervisor,
-    /// udev's coldplug.
-    pub coldplug: &'a mut dyn Coldplug,
     /// The model's socket.
     pub server: &'a mut Server,
     /// Where the model is kept.
@@ -609,28 +655,22 @@ impl Looping {
         journal: &mut dyn atomos_journal::Journal,
     ) {
         self.said.pass(pass, journal);
-        let over = pass.missing.is_empty() || around.coldplug.over();
-        self.said.missing(&pass.missing, over, journal);
-        let (converged, awaited) = (pass.converged, !over);
-        self.retry = if converged || awaited {
+        self.said.missing(&pass.missing, journal);
+        let converged = pass.converged;
+        self.retry = if converged {
             FIRST_RETRY
         } else if self.look == Some(CauseKind::Retry) {
             (self.retry * 2).min(LAST_RETRY)
         } else {
             self.retry
         };
-        // Cards udev may still name are looked for every second.
-        self.retry_at = if awaited {
-            Some(now + FIRST_RETRY)
-        } else {
-            (!converged).then_some(now + self.retry)
-        };
+        self.retry_at = (!converged).then_some(now + self.retry);
         let mut state = Vec::new();
-        if converged && !awaited && !self.ready {
+        if converged && !self.ready {
             self.ready = true;
             state.push("READY=1".to_owned());
         }
-        if let Some(status) = self.said.status(converged, awaited) {
+        if let Some(status) = self.said.status(converged) {
             state.push(format!("STATUS={status}"));
         }
         if !state.is_empty() {
@@ -751,6 +791,9 @@ pub fn run(
             );
             return 1;
         }
+        for words in around.waiting.notes() {
+            say(journal, Priority::Warning, words);
+        }
     }
 }
 
@@ -761,8 +804,6 @@ pub struct Places<'a> {
     pub plan: &'a Path,
     /// What exists where the machine runs in a container.
     pub container: &'a Path,
-    /// What exists while udev has events to handle.
-    pub udev_queue: &'a Path,
     /// The model's socket.
     pub socket: &'a Path,
     /// The accounts, for the scope table.
@@ -777,17 +818,16 @@ pub struct Places<'a> {
 }
 
 impl Places<'static> {
-    /// The machine's own: [`PLAN`], [`CONTAINER`], [`UDEV_QUEUE`],
-    /// [`SOCKET`], [`PASSWD`] and [`DEVICES`]; and no profiles' directory, as the plan
-    /// does not say yet whether persons sit at the machine (roadmap
-    /// M21.31: the plan's word for a desktop session comes with the
-    /// desktop's interface).
+    /// The machine's own: [`PLAN`], [`CONTAINER`], [`SOCKET`], [`PASSWD`]
+    /// and [`DEVICES`]; and no profiles' directory, as the plan does not
+    /// say yet whether persons sit at the machine (roadmap M21.31: the
+    /// plan's word for a desktop session comes with the desktop's
+    /// interface).
     #[must_use]
     pub fn machine() -> Self {
         Self {
             plan: Path::new(PLAN),
             container: Path::new(CONTAINER),
-            udev_queue: Path::new(UDEV_QUEUE),
             socket: Path::new(SOCKET),
             passwd: Path::new(PASSWD),
             devices: Path::new(DEVICES),
@@ -918,13 +958,13 @@ fn started(
     }
 }
 
-/// The service on the machine: the announcements heard from before the
-/// plan at `places` is read and the first pass made, so that none is
-/// missed; the model's socket bound; the model a restart kept, of
-/// `inherited` -- the descriptors systemd handed in, by their names --
-/// taken up where it reads, a new lineage begun where none is;
-/// and [`run`] on the kernel, udev's coldplug waited for as [`Coldplug`]
-/// says. 1 where the kernel cannot be reached, the plan read, the socket
+/// The service on the machine: the kernel's announcements and udev's
+/// events of the cards heard from before the plan at `places` is read and
+/// the first pass made, so that none is missed; the model's socket bound;
+/// the model a restart kept, of `inherited` -- the descriptors systemd
+/// handed in, by their names -- taken up where it reads, a new lineage
+/// begun where none is; and [`run`] on the kernel. 1 where the
+/// kernel or udev's group cannot be reached, the plan read, the socket
 /// bound or a lineage drawn.
 pub fn serve(
     places: Places<'_>,
@@ -933,7 +973,7 @@ pub fn serve(
     journal: &mut dyn atomos_journal::Journal,
     rounds: Option<u64>,
 ) -> u8 {
-    let sockets = Socket::announcements(GROUPS)
+    let sockets = Announcements::open(GROUPS)
         .and_then(|announcements| Ok((announcements, Rtnetlink::new(places.devices)?)));
     let (mut announcements, mut kernel) = match sockets {
         Ok(sockets) => sockets,
@@ -996,7 +1036,6 @@ pub fn serve(
             kernel: &mut kernel,
             waiting: &mut announcements,
             supervisor,
-            coldplug: &mut Udev::new(places.udev_queue, CARD_GRACE, UDEV_BOUND),
             server: &mut server,
             keeper,
             profiles: store.as_ref(),

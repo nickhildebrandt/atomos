@@ -81,6 +81,8 @@
 //! that speaks HTTP is a configuration: [`http`] -- but for the IPP
 //! printer's ([`ipp`]), which reads a request's body in chunks, as no
 //! reader of [`http`]'s may until atomos-http reads chunks (decision 0336).
+//! And the message udev sends of a device it has handled, as a test sends
+//! it: [`udev`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -135,6 +137,7 @@ pub mod timeout;
 pub mod told;
 pub mod tpm;
 pub mod transcript;
+pub mod udev;
 pub mod variants;
 pub mod watched;
 pub mod wire;

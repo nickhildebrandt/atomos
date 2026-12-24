@@ -5,7 +5,8 @@ of 2026-12-18: Smithay as atomos's own trimmed fork in the monorepo, Mutter
 and gnome-shell ported on top, no X11 session) · **Amended by:** [decision
 0157](0157-kernel-mode-setting-through-atomos-syscall.md), the `drm` crate
 replaced by atomos-syscall's KMS calls, and on 2026-12-21 hot plug heard
-from udev's monitor group (below);
+from udev's monitor group (below); 2026-12-23, its reader shared, in
+atomos-syscall (below);
 [0149](0149-the-event-loop-adopted-from-calloop.md) · **Paragraphs:** §3,
 §4, §5, §11 · [the porting record](../desktop/ports/compositor.md) ·
 **amended 2026-12-20** by [decision
@@ -352,10 +353,11 @@ libudev's monitor does:
 The hash is libudev's `string_hash32`: `drm`'s `0x16664179`,
 `power_supply`'s `0xb1acbcca` and `input`'s `0xc1a28470`, read from the
 program libudev 1.7.10 itself attaches (`SO_GET_FILTER`), are held in the
-unit tests. The header is read by `atomos_compositor::kms::udev::read`,
-fuzzed as `read_udev_event`; a test counts the wakeups of an event loop on
-a filtered socket -- a hundred battery messages and the kernel's own form
-wake it never, a card's hot plug once.
+unit tests. The header is read by `atomos_syscall::net::netlink::udev`
+(moved there on 2026-12-23, below), fuzzed as `read_udev_event`; a test
+counts the wakeups of an event loop on a filtered socket -- a hundred
+battery messages and the kernel's own form wake it never, a card's hot
+plug once.
 
 **Caveats.** libudev's message is systemd's format, not the kernel's
 interface: systemd keeps it for every libudev and `GUdev` reader, and a
@@ -364,3 +366,26 @@ read again only when the session comes back to the front. Without udev
 running no hot plug is heard at all, as with Mutter. The socket needs
 `AF_NETLINK` where the compositor's unit narrows its address families
 (roadmap M22.9's row).
+
+## Amendment of 2026-12-23: one reader of udev's group, in atomos-syscall
+
+The Network Manager hears the network cards udev handles on the same
+group (roadmap M21.3, the owner's rule of 2026-12-23 against makeshift),
+and two readers of one format are one too many. So the socket, the
+filter, the reading of libudev's message and the sender's check are
+`atomos_syscall::net::netlink::udev`, parameterised by the subsystem
+(`drm` here, `net` there). Its code is atomos's own -- the compositor's
+reader ported no GNOME file, and its `ATTRIBUTION.md` names none for it
+-- and is published there under Apache-2.0 by its author, rewritten to
+that crate's terms, so that decision 0103's direction holds: nothing of
+Mutter's or GNOME's reaches an Apache-2.0 crate. The compositor keeps
+what a hot plug means to it -- a `change` of its card with `HOTPLUG=1`
+-- in `kms::udev`. A message of root's the reader refuses is taken as a
+hot plug that may have been, and each kind of refusal is said once at
+`warning`, so that udev's form departing from the reader's is seen and
+never silences the hot plug. Two things are
+now read as libudev reads them where the compositor's own reader was
+laxer: a field that is no `KEY=VALUE` refuses the message, as do a
+missing `ACTION`, `DEVPATH`, `SUBSYSTEM` or `SEQNUM` (libudev's
+`device_new_from_nulstr` and `device_verify`); and a value is bytes, not
+text that must be UTF-8.

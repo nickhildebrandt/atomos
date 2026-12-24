@@ -335,11 +335,12 @@ atomos-settings = { path = "../crates/atomos-settings" }
 atomos-settingsd = { path = "../crates/atomos-settingsd" }
 # A directory's entries as getdents64(2) writes them, a socket's address as
 # the kernel writes it, the events a read of a DRM device returns, a
-# plane's formats with their modifiers, and fanotify(7)'s events
-# (`read_directory_entries`, `read_socket_address`, `read_drm_events`,
-# `read_format_modifiers`, `read_fanotify_events`); the kernel's
-# announcements of its devices (`read_kernel_uevent`); and the memory files
-# and sends of the client `drive_compositor` drives.
+# plane's formats with their modifiers, fanotify(7)'s events and udev's
+# events on its netlink group (`read_directory_entries`,
+# `read_socket_address`, `read_drm_events`, `read_format_modifiers`,
+# `read_fanotify_events`, `read_udev_event`); the kernel's announcements of
+# its devices (`read_kernel_uevent`); and the memory files and sends of the
+# client `drive_compositor` drives.
 atomos-syscall = { path = "../crates/atomos-syscall" }
 atomos-template = { path = "../crates/atomos-template" }
 # The world file the prober is handed, as both its readers read it
@@ -484,11 +485,10 @@ atomos-graphics = { path = "../crates/atomos-graphics" }
 # feature).
 atomos-wayland = { path = "../crates/atomos-wayland", features = ["harness"] }
 # The machine's keyboard layout, its input devices' keys, the theme's
-# pointer image, a monitor's EDID, udev's events and the firmware's logo,
-# as the compositor reads them (`read_keyboard_layout`,
-# `read_key_capabilities`, `read_cursor`, `read_edid`, `read_udev_event`,
-# `decode_firmware_logo`); and the compositor's desktop, driven by a
-# client's requests (`drive_compositor`).
+# pointer image, a monitor's EDID and the firmware's logo, as the
+# compositor reads them (`read_keyboard_layout`, `read_key_capabilities`,
+# `read_cursor`, `read_edid`, `decode_firmware_logo`); and the
+# compositor's desktop, driven by a client's requests (`drive_compositor`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
 # A Wayland protocol's XML, read and generated as the protocols' checked-in
 # code is (`read_wayland_protocol`, roadmap M22.74).

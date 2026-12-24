@@ -76,6 +76,9 @@ pub enum Error {
     /// A dump the kernel changed while it was read, again and again.
     #[error(transparent)]
     Interrupted(#[from] Interrupted),
+    /// udev's socket of the cards' events could not be made or read.
+    #[error("udev's socket of the cards' events failed")]
+    Cards(#[source] io::Error),
 }
 
 impl Error {
