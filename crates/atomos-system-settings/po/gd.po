@@ -99,8 +99,8 @@ msgstr ""
 msgid "System"
 msgstr "Siostam"
 
-msgid "Language and time settings, system information"
-msgstr ""
+msgid "View information about your system"
+msgstr "Seall fiosrachadh mun t-siostam agad"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr ""
@@ -108,8 +108,8 @@ msgstr ""
 msgid "Date & Time"
 msgstr "Ceann-là ⁊ an t-àm"
 
-msgid "Change the date and time, including time zone"
-msgstr "Atharraich an ceann-là ’s an t-àm, a’ gabhail a-steach na roinne-tìde"
+msgid "Time zone and clock settings"
+msgstr ""
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Location;gleoc;cleoc;roinn-tìde;ionad;àite;"
@@ -117,8 +117,8 @@ msgstr "Clock;Timezone;Location;gleoc;cleoc;roinn-tìde;ionad;àite;"
 msgid "Users"
 msgstr "Cleachdaichean"
 
-msgid "Add or remove users and change your password"
-msgstr "Cuir cleachdaichean ris no thoir air falbh feadhainn is atharraich am facal-faire agad"
+msgid "Your Account"
+msgstr ""
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr ""
@@ -126,8 +126,8 @@ msgstr ""
 msgid "About"
 msgstr "Mu dhèidhinn"
 
-msgid "View information about your system"
-msgstr "Seall fiosrachadh mun t-siostam agad"
+msgid "Hardware details and software versions"
+msgstr ""
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -233,19 +233,10 @@ msgstr "Dh’fhàillig an ceangal"
 msgid "_Date &amp; Time"
 msgstr ""
 
-msgid "Time zone and clock settings"
-msgstr ""
-
 msgid "_Users"
 msgstr ""
 
-msgid "Add and remove accounts, change password"
-msgstr ""
-
 msgid "_About"
-msgstr ""
-
-msgid "Hardware details and software versions"
 msgstr ""
 
 msgid "Software Information"

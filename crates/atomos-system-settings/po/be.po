@@ -92,8 +92,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "Сістэма"
 
-msgid "Language and time settings, system information"
-msgstr "Налады мовы і часу, інфармацыя пра сістэму"
+msgid "View information about your system"
+msgstr "Прагляд інфармацыі аб сістэме"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;прылада;сістэма;інфармацыя;звесткі;хост;імя хоста;назва вузла;памяць;працэсар;версія;праграмнае;забеспячэнне;ПЗ;аперацыйная;сістэма;АС;мадэль;мова;рэгіён;рэгіянальныя;краіна;фарматы;даты;лікаў;адзінкі;вымярэння;гадзіннік;часавы;пояс;месцазнаходжанне;аддалены;працоўны;стол;"
@@ -101,8 +101,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "Дата і час"
 
-msgid "Change the date and time, including time zone"
-msgstr "Змяненне даты і часу, у тым ліку часавага пояса"
+msgid "Time zone and clock settings"
+msgstr "Часавы пояс і налады гадзінніка"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Гадзіннік;Часавы пояс;Месцазнаходжанне;Месца;"
@@ -110,8 +110,8 @@ msgstr "Clock;Timezone;Гадзіннік;Часавы пояс;Месцазна
 msgid "Users"
 msgstr "Карыстальнікі"
 
-msgid "Add or remove users and change your password"
-msgstr "Дадаванне або выдаленне карыстальнікаў і змяненне пароля"
+msgid "Your Account"
+msgstr "Ваш уліковы запіс"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;Уваход;Сеанс;Імя;Адбітак;Адбіткі пальцаў;Аватар;Лагатып;Выява;Відарыс;Твар;Вобраз;Пароль;Бацькоўскі кантроль;Абмежаванне;Абмежаванні;Абмежаваць;Выкарыстання;Выкарыстанне;Дзіцячы;Дзеці;"
@@ -119,8 +119,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "Інфармацыя"
 
-msgid "View information about your system"
-msgstr "Прагляд інфармацыі аб сістэме"
+msgid "Hardware details and software versions"
+msgstr "Звесткі пра абсталяванне і версіі праграмнага забеспячэння"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;прылада;сістэма;інфармацыя;хост;імя хоста;назва вузла;памяць;працэсар;версія;па змаўчанні;прадвызначаны;прыкладанне;праграма;пераважны;аўдыя; відэа;дыск;здымны;носьбіт;аўтазапуск;"
@@ -224,20 +224,11 @@ msgstr "Не ўдалося злучыцца"
 msgid "_Date &amp; Time"
 msgstr "_Дата і час"
 
-msgid "Time zone and clock settings"
-msgstr "Часавы пояс і налады гадзінніка"
-
 msgid "_Users"
 msgstr "_Карыстальнікі"
 
-msgid "Add and remove accounts, change password"
-msgstr "Дадаванне або выдаленне ўліковых запісаў, змяненне пароля"
-
 msgid "_About"
 msgstr "_Інфармацыя"
-
-msgid "Hardware details and software versions"
-msgstr "Звесткі пра абсталяванне і версіі праграмнага забеспячэння"
 
 msgid "Software Information"
 msgstr "Звесткі аб праграмным забеспячэнні"

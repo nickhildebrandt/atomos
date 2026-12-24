@@ -93,8 +93,9 @@ msgstr ""
 msgid "System"
 msgstr "Sistema"
 
-msgid "Language and time settings, system information"
-msgstr ""
+#, fuzzy
+msgid "View information about your system"
+msgstr "Vider detalliat information pri files e fólderes"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr ""
@@ -102,9 +103,8 @@ msgstr ""
 msgid "Date & Time"
 msgstr "Date e hora"
 
-#, fuzzy
-msgid "Change the date and time, including time zone"
-msgstr "Cambiar li zone horari del sistema"
+msgid "Time zone and clock settings"
+msgstr ""
 
 #, fuzzy
 msgid "Clock;Timezone;Location;"
@@ -113,8 +113,8 @@ msgstr "Horloge"
 msgid "Users"
 msgstr "Usatores"
 
-msgid "Add or remove users and change your password"
-msgstr ""
+msgid "Your Account"
+msgstr "Vor conto"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr ""
@@ -122,9 +122,8 @@ msgstr ""
 msgid "About"
 msgstr "Pri"
 
-#, fuzzy
-msgid "View information about your system"
-msgstr "Vider detalliat information pri files e fólderes"
+msgid "Hardware details and software versions"
+msgstr ""
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -229,19 +228,10 @@ msgstr "Conexion ne successat"
 msgid "_Date &amp; Time"
 msgstr ""
 
-msgid "Time zone and clock settings"
-msgstr ""
-
 msgid "_Users"
 msgstr ""
 
-msgid "Add and remove accounts, change password"
-msgstr ""
-
 msgid "_About"
-msgstr ""
-
-msgid "Hardware details and software versions"
 msgstr ""
 
 msgid "Software Information"
