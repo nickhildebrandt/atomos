@@ -160,6 +160,32 @@ The modules and programs carry no debugging information (`strip
 0087](../measurements/0087-openzfs-built-in-the-sandbox.md)). Debian's own ZFS packages
 are named as conflicts.
 
+## Known defects of the pinned release
+
+Read for OpenZFS **2.4.5** on 2026-12-24, from its open issues and the
+commits on its master not in the release (the study zfscheck, F1 and F14),
+and measured on the pooled machine ([measurement
+0250](../measurements/0250-openzfs-s-open-defects-on-a-pooled-machine.md)).
+OpenZFS's security advisories, which 0054 has atomos watch, name none of
+them: they are ordinary issues. The list is read again for every new pin,
+before it is pinned -- a test holds the release this list says it was read
+for to `zfs::VERSION` -- and a defect leaves it only with the
+release that carries its fix. Only what corrupts data or ends the kernel
+under what atomos's configuration allows is listed; atomos never patches
+OpenZFS, and avoids a defect only by a parameter OpenZFS documents.
+
+| Issue | What meets it | Met on atomos | What atomos does |
+| --- | --- | --- | --- |
+| [#19235](https://github.com/openzfs/zfs/issues/19235) | Many writers at once rewriting small files of an encrypted dataset in place: a write ends with `EIO` and the pool keeps a permanent error, or the kernel ends with a NULL dereference in `arc_release` (reported on 2.4.4 and on Debian's 2.3.9 under 6.12) | Yes: every dataset is encrypted (Q-585), and any program with several writers meets it | No parameter avoids it: the check that fails is unconditional. Its load did not meet it in 32 minutes on eight processors (measurement 0250). Watched; its pull request, #19927, is open |
+| [#19643](https://github.com/openzfs/zfs/issues/19643) | Blocks of an encrypted dataset decrypted under AES-GCM's AVX2 code with VAES, which 2.4.0 brought and `icp_gcm_impl=fastest` takes on every processor with VAES: the kernel ends in `gcm_decrypt_final` (two reports on 2.4.4, after days of nightly backups) | Yes, on processors with VAES (Intel since Ice Lake, AMD since Zen 3) | Not avoided: `icp_gcm_impl=avx` keeps the bulk routine off VAES at about the cost of `avx2-vaes` (measurement 0250), but the reported crash site, `gcm_decrypt_final_avx`, is the same function under `avx`, so no parameter is shown to avoid it, and atomos keeps `fastest` (the coordinator, 2026-12-24: `avx` is not set while it is not shown to avoid the defect). Its load did not meet it in 33 minutes under `avx2-vaes` and 31 under `avx`. Watched |
+| [#19739](https://github.com/openzfs/zfs/issues/19739) | Writers at once into the blocks of a file cloned in the same transaction group: `cp` clones by default (coreutils 9), as does `copy_file_range`; a list of dirty records is corrupted, the kernel ends with `list_add double add` | Yes: block cloning is always on (Q-510) | Its load did not meet it in 110 minutes, with transaction groups of 5 s and of 60 s (measurement 0250). The one parameter that avoids it, `zfs_bclone_enabled=0`, turns cloning off, which Q-510 rules out: the owner's question. The change is ready, not made: one line of atomos-init's module options and a claim reading the parameter (roadmap M19.60) |
+| [#20257](https://github.com/openzfs/zfs/issues/20257) | A Direct I/O write acknowledged by `fsync` is lost at a power failure where the pool has a separate log device | No: no pool has a log device (planned only, M19.18) | Nothing yet, as no layout has a log device: M19.18, which builds them, is to name it beside the log device (written into its row, not built) |
+| [#19936](https://github.com/openzfs/zfs/pull/19936) | A disk cleared (`zpool clear`) while a dRAID pool rebuilds onto its distributed spare loses data; fixed in 2.3.10 and staged for 2.4.6, not in 2.4.5 | No: no pool is dRAID -- a pool is one disk or a mirror; dRAID is planned (M19.18) | Nothing yet, as no layout is dRAID: M19.18, which builds them, is to offer dRAID only on a pin that carries the fix (written into its row, not built) |
+| [#20000](https://github.com/openzfs/zfs/pull/20000) | The copies on a dRAID distributed spare, once damaged, are not recovered from the pool's redundancy; fixed in 2.3.10 and staged for 2.4.6, not in 2.4.5 | No: as #19936 | As #19936 |
+| [#20324](https://github.com/openzfs/zfs/pull/20324) | libnvpair reads past a string pair with no value bytes, in a label it unpacks; fixed in 2.3.10, not in 2.4.5 | Barely: `zed` unpacks the label of a disk that appears; atomos's own reader of labels is Rust, and an import reads only the listed members | Watched; 0054's patch releases bring it |
+| [#12614](https://github.com/openzfs/zfs/issues/12614) | A raw receive under a root whose key was changed with `zfs change-key -i` overwrites the replica's master key; fixed on master, not in 2.4.5 | Only by `change-key -i` | Nothing yet: the stability rules (M19.34, not built) are to refuse it until the pin carries the fix |
+| [#19601](https://github.com/openzfs/zfs/issues/19601) | Raw incrementals omit the blocks `zfs rewrite -P` rewrote; fixed on master, not in 2.4.5 | Only by `zfs rewrite -P` | Nothing yet: the stability rules (M19.34, not built) are to refuse it until the pin carries the fix |
+
 ## Declared ports
 
 None.

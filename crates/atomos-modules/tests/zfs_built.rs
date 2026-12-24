@@ -359,7 +359,7 @@ fn installed_by_dpkg(image: &Rootfs, kernel: &str) -> (String, String) {
         "/usr/include/libzfs/libzfs.h",
         "/usr/share/man/man8/zpool.8",
         "/usr/share/man/man7/zfsprops.7",
-        "/usr/share/zfs/compatibility.d/openzfs-2.2",
+        "/usr/share/zfs/compatibility.d/openzfs-2.4",
         "/usr/libexec/zfs/zpool.d/smart",
         "/usr/libexec/zfs/zpool_influxdb",
         "/etc/default/zfs",
