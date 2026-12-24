@@ -839,29 +839,6 @@ const PACKAGES_GROUPS: &[&str] = &[
     "tss",
 ];
 
-/// Every machine of every example, as `example` names one: its project's
-/// directory and its file.
-fn every_example_machine() -> Vec<String> {
-    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    let mut machines = Vec::new();
-    for project in std::fs::read_dir(&examples).expect("the examples are read") {
-        let project = project.expect("an example").path();
-        let Ok(files) = std::fs::read_dir(&project) else {
-            continue;
-        };
-        for file in files {
-            let name = file.expect("a file").file_name();
-            let name = name.to_string_lossy();
-            if name.ends_with(".atomos.yaml") {
-                let directory = project.file_name().expect("named").to_string_lossy();
-                machines.push(format!("{directory}/{name}"));
-            }
-        }
-    }
-    machines.sort();
-    machines
-}
-
 /// Verifies: STD-SEC-32, STD-SEC-34 (CONTRIBUTING §12b, §12e). Requirement:
 /// no unit atomos writes is left without an exposure ceiling unnoticed --
 /// the half of `hardening:exposure/every_unit_held` the build already
@@ -873,7 +850,7 @@ fn every_example_machine() -> Vec<String> {
 /// run as shipped for its reason, or a debt row of `UNHELD`.
 #[test]
 fn every_unit_an_example_s_modules_write_is_held_by_its_ceiling_or_a_debt_row() {
-    let machines = every_example_machine();
+    let machines = common::every_example_machine();
     assert!(machines.len() >= 9, "{machines:?}");
     let mut unheld = Vec::new();
     for machine in &machines {
@@ -913,7 +890,7 @@ fn every_unit_an_example_s_modules_write_is_held_by_its_ceiling_or_a_debt_row() 
 /// so that a module that forgets the order is caught by its own tests.
 #[test]
 fn every_unit_an_example_s_modules_write_is_ordered_after_what_gives_it_a_credential() {
-    for machine in &every_example_machine() {
+    for machine in &common::every_example_machine() {
         let (_, image) = common::example_in(machine, with_the_packages_groups());
         atomos_engine::audit::every_credential_after_its_giver(&image)
             .unwrap_or_else(|error| panic!("{machine}: {}", atomos_error::said(&error)));

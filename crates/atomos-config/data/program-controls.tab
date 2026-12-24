@@ -1,75 +1,30 @@
-# The controls of the program behaviour catalogue (roadmap M3.165 point 5,
-# roadmap M3.165): which control of state each program takes -- `clock`,
-# `netfilter`, `link@`, `resolver-configuration`, `device@watchdog`, ... --
-# one row each, written by hand and held by atomos-conformance's catalogue
-# rule (CONTRIBUTING section 13) to what program-behaviour.tab observed, one
-# way: every attempt the table holds has its row here, and a row that says
+# The controls of the program behaviour catalogue (roadmap M3.165 point 5):
+# which control of state each program of the packages atomos's example
+# images install takes -- `clock`, `netfilter`, `link@`,
+# `resolver-configuration`, `device@watchdog`, ... -- one row each, written
+# by hand and held by atomos-conformance's catalogue rule (CONTRIBUTING
+# section 13) to what program-behaviour.tab observed, both
+# ways: every attempt the table holds has its row here, and a row that says
 # `observed` has its attempt there. A row
 # whose attempt no namespace can show says `unobservable: `, why, and where
 # the control is written down. A control ending in `@` is one whose instance
 # (an interface) comes from the program's configuration.
 # package	program	control	evidence
 # The controls the observation showed: each row's attempt is in the table.
-arno-iptables-firewall	arno-iptables-firewall.service	netfilter	observed
-blockdomains	blockdomains.service	netfilter	observed
-busybox-syslogd	busybox-syslogd.service	journal	observed
-charon-systemd	strongswan.service	link@	observed
 chrony	chrony.service	clock	observed
 chrony	chronyd-restricted.service	clock	observed
-connman	connman.service	link@	observed
-connman	connman.service	netfilter	observed
-crowdsec-firewall-bouncer	crowdsec-firewall-bouncer.service	netfilter	observed
-debian-edu-config	debian-edu-update-netblock.service	netfilter	observed
-dnssec-trigger	dnssec-triggerd.service	resolver-configuration	observed
-fake-hwclock	fake-hwclock-load.service	clock	observed
-ferm	ferm.service	netfilter	observed
-firewalld	firewalld.service	netfilter	observed
-ifupdown	networking.service	link@	observed
-incus-base	incus.service	netfilter	observed
-inetutils-syslogd	inetutils-syslogd.service	journal	observed
-iwd	iwd.service	device@rfkill	observed
-lxc	lxc-net.service	link@	observed
-lxc	lxc-net.service	netfilter	observed
-netscript-2.4	netscript.service	link@	observed
 network-manager	NetworkManager.service	device@rfkill	observed
 network-manager	NetworkManager.service	link@	observed
 nftables	nftables.service	netfilter	observed
-ntpd-rs	ntpd-rs.service	clock	observed
-ntpsec	ntpsec.service	clock	observed
-openiked	openiked.service	link@	observed
-openntpd	openntpd.service	clock	observed
-opensnitch	opensnitch.service	netfilter	observed
-pmacct	uacctd.service	netfilter	observed
-pyroman	pyroman.service	netfilter	observed
-resolvconf	resolvconf-pull-resolved.service	resolver-configuration	observed
-resolvconf	resolvconf.service	resolver-configuration	observed
-rng-tools5	rngd.service	device@tpm	observed
-rsyslog	rsyslog.service	journal	observed
-rtpengine-daemon	rtpengine-daemon.service	netfilter	observed
-shorewall	shorewall.service	netfilter	observed
-shorewall6	shorewall6.service	netfilter	observed
-syslog-ng-core	syslog-ng.service	journal	observed
 systemd	systemd-journald.service	journal	observed
 systemd	systemd-rfkill.service	device@rfkill	observed
-systemd-resolved	systemd-resolved.service	resolver-configuration	observed
-tpm2-abrmd	tpm2-abrmd.service	device@tpm	observed
-trousers	tcsd.service	device@tpm	observed
-ulogd2	ulogd2.service	netfilter	observed
-urfkill	dbus-system:org.freedesktop.URfkill.service	device@rfkill	observed
-urfkill	urfkill.service	device@rfkill	observed
 # The controls no namespace shows, each with why and where it is written.
-dhcpcd	dhcpcd.service	link@	unobservable: it configures an interface's addresses and routes once a DHCP server answered, and the namespace reaches none: dhcpcd(8)
-dhcpcd	dhcpcd.service	resolver-configuration	unobservable: it writes the resolver's configuration, through resolvconf where installed, once a lease names servers: dhcpcd-run-hooks(8)
-iwd	iwd.service	wireless-supplicant@	unobservable: it manages every wireless interface the kernel shows, and the namespace shows none; its nl80211 commands are generic netlink, which strace does not decode: iwd(8)
-power-profiles-daemon	power-profiles-daemon.service	power	unobservable: it writes the platform profile and the processors' energy preference under /sys, for drivers the namespace does not have: power-profiles-daemon(8)
-powertop	powertop.service	power	unobservable: --auto-tune writes power settings under /sys, which the namespace mounts read-only and the trace does not record: powertop(8)
+ppp	ppp@.service	link@	unobservable: a template whose instance is the peer it dials (`pppd call %i`); pppd makes the ppp interface and sets its addresses and routes once the peer answers, and the namespace reaches none: pppd(8)
 systemd	systemd-networkd.service	link@	unobservable: it configures the links a .network file matches, and the package ships none that matches the namespace's: systemd.network(5)
-systemd-timesyncd	systemd-timesyncd.service	clock	unobservable: it adjusts the clock only once an NTP server answered, and the namespace reaches none: systemd-timesyncd.service(8)
-tlp	tlp.service	power	unobservable: its power settings are writes under /sys, which the namespace mounts read-only and the trace does not record: tlp(8)
-tuned	tuned.service	power	unobservable: its profiles write power settings under /sys, which the namespace mounts read-only and the trace does not record: tuned(8)
-ufw	ufw.service	netfilter	unobservable: the packaged /etc/ufw/ufw.conf says ENABLED=no; enabled, it loads its rules through iptables at its start: ufw(8)
-watchdog	watchdog.service	device@watchdog	unobservable: the packaged /etc/watchdog.conf names no watchdog-device, and the namespace has none; one named, it holds it open while it runs: watchdog.conf(5)
-watchdog	wd_keepalive.service	device@watchdog	unobservable: as watchdog.service; it ended saying no watchdog device is configured: wd_keepalive(8)
+unbound	unbound-resolvconf.service	resolver-configuration	unobservable: its condition asks for /sbin/resolvconf, which no example image installs; where it is installed, it hands the local Unbound to resolvconf as the machine's resolver: unbound(8), the unit's unbound-helper resolvconf_start
+wireguard-tools	wg-quick@.service	link@	unobservable: a template whose instance names its configuration, /etc/wireguard/%i.conf; it adds that WireGuard interface with its addresses and routes: wg-quick(8)
+wireguard-tools	wg-quick@.service	netfilter	unobservable: a template, as above; where a peer's AllowedIPs take the default route it adds netfilter rules of its own beside its policy routing: wg-quick(8)
 wpasupplicant	wpa_supplicant-nl80211@.service	wireless-supplicant@	unobservable: a template whose instance is the interface it takes, by nl80211: wpa_supplicant(8)
+wpasupplicant	wpa_supplicant-wired@.service	wired-supplicant@	unobservable: a template whose instance is the wired interface it authenticates on by IEEE 802.1X (EAPOL), which begins only when an authenticator answers, and the namespace has none: wpa_supplicant(8)
 wpasupplicant	wpa_supplicant.service	wireless-supplicant@	unobservable: it takes an interface when a client asks over D-Bus (CreateInterface), and its nl80211 commands are generic netlink, which strace does not decode: wpa_supplicant(8)
 wpasupplicant	wpa_supplicant@.service	wireless-supplicant@	unobservable: a template whose instance is the interface it takes: wpa_supplicant(8)
