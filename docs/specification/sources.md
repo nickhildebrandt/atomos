@@ -1214,6 +1214,7 @@ entered by the block that adds it.
 | M3.133 | - | in force | REQ-CI-485, REQ-CI-572 |
 | M3.134 | - | in force | owed: MODULE |
 | M3.151 | - | in force | owed: TEST, CONFIG |
+| M3.228 | - | in force | REQ-CI-624 |
 | M4.1 | - | in force | REQ-SIGN-1, REQ-SIGN-40; owed: DEP |
 | M4.2 | - | in force | owed: DEP |
 | M4.3 | 2026-12-22 | in force | owed: SCAN |

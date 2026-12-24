@@ -22,11 +22,11 @@ fn the_task_reaches_the_move_and_refuses_a_command_it_does_not_take() {
     for (words, said) in [
         (
             &["restructure"][..],
-            "restructure takes plan, apply, compare or paths, not \"\"",
+            "restructure takes plan, apply, compare, paths or carry, not \"\"",
         ),
         (
             &["restructure", "undo"],
-            "restructure takes plan, apply, compare or paths, not \"undo\"",
+            "restructure takes plan, apply, compare, paths or carry, not \"undo\"",
         ),
     ] {
         let output = Run::new(XTASK)

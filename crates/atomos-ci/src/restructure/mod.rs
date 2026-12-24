@@ -13,9 +13,9 @@
 //! ([`text`]). What the move must not change is checked on the trees
 //! themselves ([`verify`]: V1 to V4 and V13) and on what they build
 //! ([`compare`]: V5, V6 and V11), the research's checks (`repo-structure.md`
-//! §6.3). A branch begun before the move is carried by the same transforms:
-//! `apply --into` over the branch and over its base, and the difference of
-//! the two applied onto the moved tree.
+//! §6.3). A branch begun before the move is carried by the same transforms
+//! ([`carry`]): the move of each of its commits, less the move of its base,
+//! laid onto the move's commit.
 //!
 //! - `cargo xtask restructure plan [--structure] [--tests]` -- the map, the
 //!   modules left and the checks, on the checkout, which nothing changes;
@@ -23,19 +23,24 @@
 //!   written into the checkout, which must hold exactly its index, or into a
 //!   new directory, the checkout left as it is; nothing is written unless
 //!   every check of the trees holds;
-//! - `compare <before> <after>` -- V5, V6 and V11 between two checkouts;
+//! - `compare <before> <after> [V5] [V6] [V11]` -- V5, V6 and V11 between
+//!   two checkouts, or those named;
 //! - `paths <file>...` -- the files named, outside the repository,
 //!   rewritten by the move's maps as the move rewrites its own: the
-//!   coordination's briefs, tables and runners.
+//!   coordination's briefs, tables and runners;
+//! - `carry <branch> --onto <move> [--structure] [--tests]` -- a branch
+//!   rebased onto the move's parent carried onto the move's commit, written
+//!   to `refs/carried/<branch>`.
 //!
 //! Both steps are taken where neither is named. The program is temporary:
 //! it goes once no branch begun before the move is left, by the day its
 //! row of `ci/temporary-code.tsv` says, which the lists' rule C-LISTS-1
 //! holds (roadmap M3.251).
 //!
-//! Exit: 0 every check held, 1 one failed or a file could not be read or
-//! written, 3 usage.
+//! Exit: 0 every check held, 1 one failed, a file could not be read or
+//! written, or a branch could not be carried, 3 usage.
 
+pub mod carry;
 pub mod compare;
 pub mod lexer;
 pub mod map;
@@ -134,17 +139,19 @@ pub enum Command {
     Plan(Steps),
     /// The transform written: into the checkout, or into a new directory.
     Apply(Steps, Option<PathBuf>),
-    /// V5, V6 and V11 between two checkouts.
-    Compare(PathBuf, PathBuf),
+    /// V5, V6 and V11 between two checkouts, or those named.
+    Compare(PathBuf, PathBuf, Vec<&'static str>),
     /// Files outside the repository rewritten by the move's maps.
     Paths(Vec<PathBuf>),
+    /// A branch carried over the move.
+    Carry(carry::Request),
 }
 
 /// What is wrong with a command line.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Usage {
     /// No command, or one `restructure` does not have.
-    #[error("restructure takes plan, apply, compare or paths, not {0:?}")]
+    #[error("restructure takes plan, apply, compare, paths or carry, not {0:?}")]
     Command(String),
     /// An argument the command does not take.
     #[error("{command} does not take {argument:?}")]
@@ -209,15 +216,59 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Usage> {
             Ok(Command::Apply(steps, into))
         }
         "compare" => match rest {
-            [before, after] => Ok(Command::Compare(before.into(), after.into())),
+            [before, after, only @ ..] => {
+                let only = only
+                    .iter()
+                    .map(|name| {
+                        compare::CHECKS
+                            .into_iter()
+                            .find(|check| check == name)
+                            .ok_or_else(|| Usage::Argument {
+                                command: "compare",
+                                argument: name.clone(),
+                            })
+                    })
+                    .collect::<Result<_, _>>()?;
+                Ok(Command::Compare(before.into(), after.into(), only))
+            }
             _ => Err(Usage::Missing(
                 "compare names the checkout before and the one after",
             )),
         },
         "paths" if !rest.is_empty() => Ok(Command::Paths(rest.iter().map(PathBuf::from).collect())),
         "paths" => Err(Usage::Missing("paths names the files to rewrite")),
+        "carry" => carry_command(rest, steps),
         other => Err(Usage::Command(other.to_owned())),
     }
+}
+
+/// The command line of `carry`, `rest` after its word: the branch, the
+/// move's commit after `--onto`, and the steps the move made, read by
+/// `steps` as `plan` reads them.
+fn carry_command(
+    rest: &[String],
+    steps: impl Fn(&'static str, &[String]) -> Result<(Steps, Option<PathBuf>), Usage>,
+) -> Result<Command, Usage> {
+    let missing =
+        Usage::Missing("carry names a branch and the move's commit: carry <branch> --onto <move>");
+    let (branch, rest) = rest.split_first().ok_or_else(|| missing.clone())?;
+    if branch.starts_with('-') {
+        return Err(missing);
+    }
+    let at = rest.iter().position(|argument| argument == "--onto");
+    let onto = at.and_then(|at| rest.get(at + 1)).ok_or(missing)?;
+    let others: Vec<String> = rest
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| at.is_none_or(|at| *index != at && *index != at + 1))
+        .map(|(_, argument)| argument.clone())
+        .collect();
+    let (steps, _) = steps("carry", &others)?;
+    Ok(Command::Carry(carry::Request {
+        branch: branch.clone(),
+        onto: onto.clone(),
+        steps,
+    }))
 }
 
 /// Why a command could not be carried out.
@@ -253,6 +304,9 @@ pub enum Error {
     /// A file to rewrite could not be read or written.
     #[error("{} could not be read or written", .0.display())]
     File(PathBuf, #[source] std::io::Error),
+    /// A branch could not be carried over the move.
+    #[error("the branch could not be carried over the move")]
+    Carry(#[from] carry::Error),
 }
 
 /// `cargo xtask restructure`, with `arguments` after it: what the process
@@ -319,7 +373,7 @@ pub fn carried_out(command: &Command, here: &Path, output: &Output) -> Result<bo
             formatted(&written)?;
             Ok(true)
         }
-        Command::Compare(before, after) => Ok(compare::compared(before, after, output)),
+        Command::Compare(before, after, only) => Ok(compare::compared(before, after, only, output)),
         Command::Paths(files) => {
             let root = workspace(here)?;
             let restructured = restructured(
@@ -338,6 +392,27 @@ pub fn carried_out(command: &Command, here: &Path, output: &Output) -> Result<bo
             }
             for file in files {
                 rewritten_outside(&restructured, file)?;
+            }
+            Ok(true)
+        }
+        Command::Carry(request) => {
+            let root = crate::repository::root_of(here, crate::repository::Git::Alone(None))
+                .map_err(carry::Error::Repository)?;
+            let scratch = crate::repository::scratch(&|name| std::env::var_os(name))
+                .ok_or(crate::repository::Error::Placeless)?;
+            let carried = carry::carried(&root, request, &scratch, output)?;
+            output.note(&format!(
+                "{} carried: {} commit(s), {} is {}",
+                request.branch,
+                carried.commits.len(),
+                carried.reference,
+                carried.head
+            ));
+            if let Some(worktree) = &carried.staged {
+                output.note(&format!(
+                    "its last commit is the work staged in {}, to be taken back into the index",
+                    worktree.display()
+                ));
             }
             Ok(true)
         }
@@ -475,7 +550,7 @@ pub(crate) mod tests {
 
     use atomos_output::Output;
 
-    use super::{Command, Error, Steps, Usage, carried_out, exited, read_command};
+    use super::{Command, Error, Steps, Usage, carried_out, carry, exited, read_command};
 
     /// The files of a workspace of three members, each declaring its place,
     /// one renamed, with a lock, tests inline, a leaf folder and a dead
@@ -783,7 +858,18 @@ pub(crate) mod tests {
         );
         assert_eq!(
             read(&["compare", "a", "b"]),
-            Ok(Command::Compare("a".into(), "b".into()))
+            Ok(Command::Compare("a".into(), "b".into(), Vec::new()))
+        );
+        assert_eq!(
+            read(&["compare", "a", "b", "V6", "V5"]),
+            Ok(Command::Compare("a".into(), "b".into(), vec!["V6", "V5"]))
+        );
+        assert_eq!(
+            read(&["compare", "a", "b", "V7"]),
+            Err(Usage::Argument {
+                command: "compare",
+                argument: "V7".to_owned()
+            })
         );
         assert_eq!(read(&["paths", "a"]), Ok(Command::Paths(vec!["a".into()])));
         assert_eq!(read(&[]), Err(Usage::Command(String::new())));
@@ -822,6 +908,60 @@ pub(crate) mod tests {
             exit(exited(Err(Error::Failed), &output)),
             exit(ExitCode::FAILURE)
         );
+    }
+
+    /// Verifies: REQ-CI-624. Technique: partition. Oracle: specification.
+    /// The carry's command line: the branch, the move's commit after
+    /// `--onto` and the steps, and each line it refuses.
+    #[test]
+    fn the_carry_s_command_line_is_read() {
+        let read = |line: &[&str]| {
+            read_command(
+                &line
+                    .iter()
+                    .map(|word| (*word).to_owned())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let carry = |branch: &str, onto: &str, steps: Steps| {
+            Ok(Command::Carry(carry::Request {
+                branch: branch.to_owned(),
+                onto: onto.to_owned(),
+                steps,
+            }))
+        };
+        assert_eq!(read(&["carry", "b", "--onto", "m"]), carry("b", "m", BOTH));
+        assert_eq!(
+            read(&["carry", "b", "--tests", "--onto", "m"]),
+            carry(
+                "b",
+                "m",
+                Steps {
+                    structure: false,
+                    tests: true
+                }
+            )
+        );
+        for missing in [
+            &["carry"][..],
+            &["carry", "--onto", "m"],
+            &["carry", "b"],
+            &["carry", "b", "--onto"],
+        ] {
+            assert!(
+                matches!(read(missing), Err(Usage::Missing(_))),
+                "{missing:?}"
+            );
+        }
+        for refused in [
+            &["carry", "b", "--onto", "m", "--into", "x"][..],
+            &["carry", "b", "--onto", "m", "--onto", "n"],
+        ] {
+            assert!(
+                matches!(read(refused), Err(Usage::Argument { .. })),
+                "{refused:?}"
+            );
+        }
     }
 
     /// Verifies: REQ-CI-597. Technique: partition. Oracle: specification.
