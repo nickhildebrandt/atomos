@@ -14,7 +14,7 @@ mod common;
 use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::net::Ipv4Addr;
-use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{SocketAddr, UnixDatagram};
 
@@ -29,6 +29,7 @@ use atomos_network_manager::snapshot::{
 };
 use atomos_network_manager::transaction::Layers;
 use atomos_syscall::fs::{SealFlags, fcntl_add_seals, fcntl_get_seals};
+use atomos_syscall::io::Inheritance;
 use atomos_syscall::net::{RecvFlags, recvmsg};
 
 use common::{lineage, name, prefix};
@@ -513,7 +514,7 @@ fn a_kept_model_that_cannot_be_read_is_refused() {
     assert!(matches!(error, Error::Unread(_)));
     assert_eq!(error.to_string(), "it could not be read");
     // One longer than is taken up.
-    let memfd = atomos_syscall::fs::memfd_create(c"long", atomos_syscall::fs::MemfdFlags::CLOEXEC)
+    let memfd = atomos_syscall::fs::memfd_create(c"long", atomos_syscall::fs::MemfdFlags::empty())
         .expect("a memfd");
     let file = File::from(memfd);
     file.set_len(LONGEST + 1).expect("grown");
@@ -751,93 +752,26 @@ fn a_notification_socket_that_cannot_be_reached_keeps_nothing() {
     assert!(Store::at(Some(long), Some(&[])).store(b"one").is_err());
 }
 
+/// Technique: partition (taken; refused); oracle: CONTRIBUTING §6a and
+/// [`Store::at`]'s contract -- what systemd handed is passed on whole, and
+/// a hand-over that could not be taken is said and is unknown, never none.
 #[test]
-fn descriptors_handed_to_another_process_or_uncounted_are_none() {
-    let ours = i32::try_from(std::process::id()).expect("a pid");
-    let theirs = (ours + 1).to_string();
-    assert!(
-        inherited(None, Some("1"), Some("model-a"), ours).is_some_and(|handed| handed.is_empty())
+fn what_systemd_handed_is_passed_on_and_a_refusal_is_said_and_unknown() {
+    let kept = memfd_of(&Kept::of(&whole(3)));
+    let mut journal = Vec::new();
+    let handed =
+        inherited(Ok(vec![("model-a".to_owned(), kept)]), &mut journal).expect("what was taken");
+    assert_eq!(
+        handed
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["model-a"]
     );
-    assert!(
-        inherited(Some(&theirs), Some("1"), Some("model-a"), ours)
-            .is_some_and(|handed| handed.is_empty())
+    assert_eq!(String::from_utf8_lossy(&journal), "", "nothing is said");
+    assert!(inherited(Err(Inheritance::Taken), &mut journal).is_none());
+    assert_eq!(
+        String::from_utf8_lossy(&journal),
+        "<4>atomos-network-manager: what systemd handed it could not be taken, and what it keeps is not known: the process took what it was handed already\n"
     );
-    let pid = ours.to_string();
-    assert!(
-        inherited(Some(&pid), None, Some("model-a"), ours).is_some_and(|handed| handed.is_empty())
-    );
-    assert!(
-        inherited(Some(&pid), Some("one"), Some("model-a"), ours)
-            .is_some_and(|handed| handed.is_empty())
-    );
-}
-
-/// Set in the child [`a_child_handed_two_kept_models_says_what_it_took_up`] runs as.
-const CHILD: &str = "ATOMOS_NETWORK_MANAGER_INHERITED_CHILD";
-
-/// In the child the test below starts, with two kept models at 3 and 4 as
-/// systemd hands them: says what it was handed and what it took up.
-#[test]
-fn a_child_handed_two_kept_models_says_what_it_took_up() {
-    if std::env::var_os(CHILD).is_none() {
-        return;
-    }
-    let pid = std::env::var("LISTEN_PID").ok();
-    let names = std::env::var("LISTEN_FDNAMES").ok();
-    let ours = i32::try_from(std::process::id()).expect("a pid");
-    // More than were handed: none taken, and the call may be made again.
-    let none = inherited(pid.as_deref(), Some("64"), names.as_deref(), ours);
-    println!(
-        "too many: {}",
-        none.map_or("unknown".to_owned(), |none| none.len().to_string())
-    );
-    let handed = inherited(
-        pid.as_deref(),
-        std::env::var("LISTEN_FDS").ok().as_deref(),
-        names.as_deref(),
-        ours,
-    )
-    .expect("taken");
-    let words: Vec<String> = handed
-        .iter()
-        .map(|(name, descriptor)| format!("{name}@{}", descriptor.as_raw_fd()))
-        .collect();
-    println!("handed: {}", words.join(" "));
-    let taken = taken_up(handed).expect("taken up").expect("a model");
-    println!("taken up: {}", taken.model.generation);
-}
-
-#[test]
-fn descriptors_systemd_handed_in_are_taken_by_their_names() {
-    let older = memfd_of(&Kept::of(&whole(3)));
-    let newer = memfd_of(&Kept::of(&whole(4)));
-    let parent = std::process::id();
-    let at = |descriptor: &OwnedFd| format!("/proc/{parent}/fd/{}", descriptor.as_fd().as_raw_fd());
-    // The shell puts them at 3 and 4, not closed at the program's start,
-    // as systemd does, and is the process the program then is.
-    let output = atomos_testkit::run::command("sh")
-        .arg("-c")
-        .arg(
-            "LISTEN_PID=$$; export LISTEN_PID; exec \"$0\" --exact a_child_handed_two_kept_models_says_what_it_took_up --nocapture \
-             --test-threads=1 3<\"$1\" 4<\"$2\"",
-        )
-        .arg(std::env::current_exe().expect("the test program"))
-        .arg(at(&older))
-        .arg(at(&newer))
-        .env(CHILD, "1")
-        .env("LISTEN_FDS", "2")
-        .env("LISTEN_FDNAMES", "model-a")
-        .output()
-        .expect("the child");
-    let said = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        output.status.success(),
-        "{said}{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    // The second is named by no name systemd said: not the model's, and
-    // the first is taken up.
-    assert!(said.contains("too many: unknown\n"), "{said}");
-    assert!(said.contains("handed: model-a@3 @4\n"), "{said}");
-    assert!(said.contains("taken up: 3\n"), "{said}");
 }

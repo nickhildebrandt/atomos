@@ -51,11 +51,9 @@ impl Watch {
     /// Watches the wall clock and the zone for `clock`, ticking every
     /// minute.
     pub(crate) fn start(clock: &super::Clock) -> Result<Self, Error> {
-        let timer = atomos_syscall::time::timerfd_create(
-            TimerfdClockId::Realtime,
-            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
-        )
-        .map_err(refused)?;
+        let timer =
+            atomos_syscall::time::timerfd_create(TimerfdClockId::Realtime, TimerfdFlags::NONBLOCK)
+                .map_err(refused)?;
         let weak = clock.downgrade();
         // The source reads its own descriptor of the timer, which it owns and
         // closes with itself; the watch keeps the other to set the timer.
@@ -265,11 +263,9 @@ pub(crate) struct Deadline {
 impl Deadline {
     /// A timer for `at`, the time since boot, calling `then` when it comes.
     pub(crate) fn new(at: Duration, then: Box<dyn Fn()>) -> Result<Self, Error> {
-        let timer = atomos_syscall::time::timerfd_create(
-            TimerfdClockId::Boottime,
-            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
-        )
-        .map_err(refused)?;
+        let timer =
+            atomos_syscall::time::timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::NONBLOCK)
+                .map_err(refused)?;
         let setting = Itimerspec {
             it_interval: Timespec {
                 tv_sec: 0,

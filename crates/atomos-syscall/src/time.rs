@@ -153,8 +153,6 @@ bitflags! {
     pub struct TimerfdFlags: u32 {
         /// `TFD_NONBLOCK`: a read waits for nothing.
         const NONBLOCK = libc::TFD_NONBLOCK as u32;
-        /// `TFD_CLOEXEC`: closed when the process executes a program.
-        const CLOEXEC = libc::TFD_CLOEXEC as u32;
     }
 }
 
@@ -213,7 +211,8 @@ const fn clockid(clock: ClockId) -> libc::clockid_t {
     }
 }
 
-/// `timerfd_create(2)`: a timer on a descriptor, readable once it expired.
+/// `timerfd_create(2)`: a timer on a descriptor, readable once it expired,
+/// closed when the process executes a program, whatever `flags` say (`TFD_CLOEXEC`).
 ///
 /// # Errors
 ///
@@ -226,7 +225,7 @@ pub fn timerfd_create(clock: TimerfdClockId, flags: TimerfdFlags) -> Result<Owne
         TimerfdClockId::Boottime => libc::CLOCK_BOOTTIME,
         TimerfdClockId::BoottimeAlarm => libc::CLOCK_BOOTTIME_ALARM,
     };
-    raw::time::timerfd_create(clock, flags.bits().cast_signed())
+    raw::time::timerfd_create(clock, flags.bits().cast_signed() | libc::TFD_CLOEXEC)
 }
 
 /// `timerfd_settime(2)`: a timer set, or disarmed by a value of nought.
@@ -451,50 +450,13 @@ mod tests {
     }
 
     #[test]
-    fn only_the_wall_clock_is_set_and_only_by_the_initial_namespace() {
-        let now = super::clock_gettime(ClockId::Realtime).expect("read");
-        for clock in [ClockId::Monotonic, ClockId::Boottime] {
-            assert_eq!(super::clock_settime(clock, now), Err(Errno::INVAL));
-        }
-        let spent = super::clock_gettime(ClockId::ProcessProfiling).expect("read");
-        assert_eq!(
-            super::clock_settime(ClockId::ProcessProfiling, spent),
-            Err(Errno::PERM)
-        );
-        let wrong = Timespec {
-            tv_sec: now.tv_sec,
-            tv_nsec: 1_000_000_000,
-        };
-        assert_eq!(
-            super::clock_settime(ClockId::Realtime, wrong),
-            Err(Errno::INVAL)
-        );
-        // Root of a user namespace of its own, with `CAP_SYS_TIME` there,
-        // a process may still not set the machine's clock -- to the time it
-        // already says, were it allowed.
-        let status = crate::raw::process::forked(|| {
-            crate::thread::in_namespaces()
-                && crate::thread::capabilities().is_ok_and(|held| {
-                    held.effective
-                        .contains(crate::thread::CapabilitySet::SYS_TIME)
-                })
-                && super::clock_gettime(ClockId::Realtime).is_ok_and(|now| {
-                    super::clock_settime(ClockId::Realtime, now) == Err(Errno::PERM)
-                })
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
     fn a_timer_s_descriptor_is_readable_once_it_expired() {
         for clock in [
             TimerfdClockId::Realtime,
             TimerfdClockId::Monotonic,
             TimerfdClockId::Boottime,
         ] {
-            let timer =
-                super::timerfd_create(clock, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC)
-                    .expect("made");
+            let timer = super::timerfd_create(clock, TimerfdFlags::NONBLOCK).expect("made");
             let mut expiries = [0_u8; 8];
             assert_eq!(crate::io::read(&timer, &mut expiries), Err(Errno::AGAIN));
             let once = Itimerspec {
@@ -522,7 +484,7 @@ mod tests {
     #[test]
     fn a_moment_of_the_clock_is_set_and_nanoseconds_out_of_range_refused() {
         let timer =
-            super::timerfd_create(TimerfdClockId::Realtime, TimerfdFlags::CLOEXEC).expect("made");
+            super::timerfd_create(TimerfdClockId::Realtime, TimerfdFlags::empty()).expect("made");
         let past = Itimerspec {
             it_interval: Timespec {
                 tv_sec: 0,
@@ -560,10 +522,7 @@ mod tests {
         // The tests run without CAP_WAKE_ALARM, as every atomos program but
         // the wake broker does: the kernel refuses the clock. Where a run
         // holds it -- root in a test machine -- the timer is made and set.
-        match super::timerfd_create(
-            TimerfdClockId::BoottimeAlarm,
-            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
-        ) {
+        match super::timerfd_create(TimerfdClockId::BoottimeAlarm, TimerfdFlags::NONBLOCK) {
             Err(errno) => assert_eq!(errno, Errno::PERM),
             Ok(timer) => {
                 let now = super::clock_gettime(ClockId::Boottime).expect("read");
@@ -590,7 +549,7 @@ mod tests {
             kernel::CLOCK_BOOTTIME_ALARM
         );
         assert_eq!(TimerfdFlags::NONBLOCK.bits(), kernel::O_NONBLOCK);
-        assert_eq!(TimerfdFlags::CLOEXEC.bits(), kernel::O_CLOEXEC);
+        assert_eq!(libc::TFD_CLOEXEC.cast_unsigned(), kernel::O_CLOEXEC);
         assert_eq!(TimerfdTimerFlags::ABSTIME.bits(), 1);
         assert_eq!(TimerfdTimerFlags::CANCEL_ON_SET.bits(), 2);
         assert_eq!(

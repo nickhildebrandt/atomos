@@ -361,13 +361,9 @@ fn text_of(name: &str, whole: &Path, from: &str) -> Result<String, Error> {
         because,
     };
     let failed = |error: std::io::Error| unreadable(error.to_string());
-    let file = atomos_syscall::fs::open(
-        whole,
-        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-    .map(std::fs::File::from)
-    .map_err(|error| failed(error.into()))?;
+    let file = atomos_syscall::fs::open(whole, OFlags::RDONLY | OFlags::NONBLOCK, Mode::empty())
+        .map(std::fs::File::from)
+        .map_err(|error| failed(error.into()))?;
     let is_a_file = file.metadata().map_err(failed)?.is_file();
     if !is_a_file {
         return Err(unreadable(

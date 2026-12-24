@@ -54,7 +54,7 @@ impl Lock {
     pub fn taken(path: &Path) -> Result<Option<Self>, std::io::Error> {
         let file = atomos_syscall::fs::open(
             path,
-            OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW,
             Mode::from_raw_mode(0o644),
         )
         .map(File::from)?;
@@ -80,7 +80,7 @@ impl Lock {
         loop {
             let file = atomos_syscall::fs::open(
                 path,
-                OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW,
                 Mode::from_raw_mode(0o644),
             )
             .map(File::from)?;

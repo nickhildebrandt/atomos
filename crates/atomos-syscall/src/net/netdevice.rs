@@ -107,7 +107,6 @@ mod tests {
 
     use super::InterfaceFlags;
     use crate::net::{AddressFamily, SocketType};
-    use crate::process::{Resource, Rlimit};
 
     #[test]
     fn the_loopback_is_the_first_card_and_another_name_none() {
@@ -147,44 +146,6 @@ mod tests {
             let name = card.name.to_str().expect("a name of text");
             assert_eq!(super::name_to_index(&socket, name), Ok(card.index));
         }
-    }
-
-    #[test]
-    fn a_namespace_of_its_own_lists_its_own_loopback_alone_and_down() {
-        // A child in user and network namespaces of its own: its loopback is
-        // the namespace's, made down, and no card of the machine's is there.
-        let status = crate::raw::process::forked(|| {
-            if !(crate::thread::in_namespaces()
-                && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok())
-            {
-                return false;
-            }
-            let socket =
-                crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
-            let listed = super::interfaces().expect("listed");
-            listed.len() == 1
-                && listed[0].index == 1
-                && super::interface_flags(&socket, &listed[0].name) == Ok(InterfaceFlags::LOOPBACK)
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
-    fn no_list_is_made_where_no_descriptor_may_be_opened() {
-        // The C library asks the kernel over a socket of its own, which a
-        // process allowed no descriptor cannot open.
-        let status = crate::raw::process::forked(|| {
-            let Ok(limit) = crate::process::getrlimit(Resource::Nofile) else {
-                return false;
-            };
-            let none = Rlimit {
-                current: Some(0),
-                ..limit
-            };
-            crate::process::setrlimit(Resource::Nofile, none).is_ok()
-                && super::interfaces() == Err(Errno::MFILE)
-        });
-        assert_eq!(status, 0);
     }
 
     #[test]

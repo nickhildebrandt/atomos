@@ -64,10 +64,7 @@ pub fn sent(channel: &UnixDatagram, answer: &Answer) -> Result<(), io::Error> {
 ///
 /// What the kernel answered.
 pub fn sealed(pixels: &[u8]) -> Result<File, io::Error> {
-    let mut memory = File::from(memfd_create(
-        NAME,
-        MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
-    )?);
+    let mut memory = File::from(memfd_create(NAME, MemfdFlags::ALLOW_SEALING)?);
     memory.write_all(pixels)?;
     fcntl_add_seals(&memory, SEALS)?;
     Ok(memory)

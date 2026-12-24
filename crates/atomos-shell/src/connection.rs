@@ -3,8 +3,9 @@
 //! The component's end of `atomos_shell_v1`, the compositor's private
 //! protocol (`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`,
 //! its code generated and checked in), on the socket the compositor
-//! connected for it and handed on at descriptor 3, the first after the
-//! standard streams, which `ATOMOS_SHELL_SOCKET=3` says.
+//! connected for it and handed on by its number, which
+//! `ATOMOS_SHELL_SOCKET` says: taken with what else the process was handed
+//! at its start ([`taken`]).
 //!
 //! The socket is watched on GLib's main loop: what arrives is read and
 //! dispatched there, each event held by the engine's
@@ -33,28 +34,17 @@ use wayland_client::{Connection, Dispatch, EventQueue, Proxy as _, QueueHandle};
 /// The variable the compositor names the socket's number in.
 pub const VARIABLE: &str = "ATOMOS_SHELL_SOCKET";
 
-/// The one number the variable may name: where `atomos-syscall`'s
-/// `take_inherited` takes the first descriptor a process inherited, and
-/// where the compositor places the socket.
-pub const NUMBER: &str = "3";
-
 /// The protocol's version the component speaks.
 const VERSION: u32 = 1;
 
 /// Why the socket could not be taken or spoken on.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The variable named another number than [`NUMBER`], or none.
-    #[error("{VARIABLE}={value:?} names no descriptor the compositor hands on: it is {NUMBER}")]
-    Number {
-        /// What it said.
-        value: String,
-    },
-    /// The descriptor could not be taken.
-    #[error("the descriptor {NUMBER} could not be taken")]
-    Taken(#[source] std::io::Error),
-    /// The descriptor is no socket of the Unix domain.
-    #[error("the descriptor {NUMBER} is no Unix socket")]
+    /// What the process was handed could not be taken.
+    #[error("the compositor's socket could not be taken")]
+    Taken(#[source] atomos_syscall::io::Inheritance),
+    /// The socket is no socket of the Unix domain.
+    #[error("the socket {VARIABLE} names is no Unix socket")]
     Socket,
     /// The socket could not be made a connection.
     #[error("the compositor's socket could not be connected")]
@@ -70,39 +60,37 @@ pub enum Error {
     Broken(#[source] atomos_shell_model::desktop::Error),
 }
 
-/// The socket the variable's `value` names, taken by `take_inherited`:
-/// the descriptor becomes this process's, closed on `exec` so that no app
-/// it launches inherits it, and is checked to be a Unix socket. Called
-/// once, before GTK opens anything.
+/// The socket [`VARIABLE`] names, of what the process was handed at its
+/// start -- `atomos_syscall::io::take_inherited`, asked for [`VARIABLE`]
+/// first in the program, before GTK opens anything --: the descriptor is
+/// this process's, closed on `exec` so that no app it launches inherits
+/// it, and is checked to be a Unix socket. None where the variable names
+/// none: the window tests, on the harness's headless display.
 ///
 /// # Errors
 ///
-/// [`Error::Number`], [`Error::Taken`] or [`Error::Socket`].
-pub fn taken(value: &str) -> Result<UnixStream, Error> {
-    if value != NUMBER {
-        return Err(Error::Number {
-            value: value.to_owned(),
-        });
+/// [`Error::Taken`] or [`Error::Socket`].
+pub fn taken(
+    handed: Result<atomos_syscall::io::Inherited, atomos_syscall::io::Inheritance>,
+) -> Option<Result<UnixStream, Error>> {
+    match handed {
+        Ok(mut handed) => handed.named(VARIABLE).map(socket),
+        Err(error) => Some(Err(Error::Taken(error))),
     }
-    let descriptors =
-        atomos_syscall::io::take_inherited(1).map_err(|errno| Error::Taken(errno.into()))?;
-    socket(descriptors)
 }
 
-/// The one descriptor taken, where it is a socket of the Unix domain.
+/// `descriptor`, where it is a socket of the Unix domain.
 ///
 /// # Errors
 ///
-/// [`Error::Socket`] for any other descriptor, or for none or more.
-pub fn socket(descriptors: Vec<OwnedFd>) -> Result<UnixStream, Error> {
-    match <[OwnedFd; 1]>::try_from(descriptors) {
-        Ok([descriptor])
-            if atomos_syscall::net::sockopt::socket_domain(&descriptor)
-                .is_ok_and(|family| family == atomos_syscall::net::AddressFamily::UNIX) =>
-        {
-            Ok(UnixStream::from(descriptor))
-        }
-        _ => Err(Error::Socket),
+/// [`Error::Socket`] for any other descriptor, which is closed.
+pub fn socket(descriptor: OwnedFd) -> Result<UnixStream, Error> {
+    if atomos_syscall::net::sockopt::socket_domain(&descriptor)
+        .is_ok_and(|family| family == atomos_syscall::net::AddressFamily::UNIX)
+    {
+        Ok(UnixStream::from(descriptor))
+    } else {
+        Err(Error::Socket)
     }
 }
 

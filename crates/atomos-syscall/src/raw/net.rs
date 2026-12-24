@@ -27,7 +27,7 @@ fn length_of<T>() -> Result<libc::socklen_t, Errno> {
 
 /// `socket(2)`.
 pub(crate) fn socket(family: i32, kind: i32, protocol: i32) -> Result<OwnedFd, Errno> {
-    // SAFETY: integers only; SC-5 for what it returns.
+    // SAFETY: SC-16; SC-5 for what it returns.
     owned(unsafe { libc::socket(family, kind, protocol) })
 }
 
@@ -194,9 +194,11 @@ pub(crate) fn sendmsg(
     counted(unsafe { libc::sendmsg(socket.as_raw_fd(), &raw const message, flags) })
 }
 
-/// `recvmsg(2)` into `buffer`, with `MSG_CMSG_CLOEXEC`: how many bytes
-/// came, at most the buffer's length, every descriptor an `SCM_RIGHTS`
-/// message of the control data brought, owned, and the message's flags.
+/// `recvmsg(2)` into `buffer`, with `MSG_CMSG_CLOEXEC`: the count the kernel
+/// returned -- more than the buffer's length with `MSG_TRUNC` on a datagram
+/// it cut, clamped by the caller before it indexes (SC-3) --, every
+/// descriptor an `SCM_RIGHTS` message of the control data brought, owned,
+/// the message's flags, and the sender an `SCM_CREDENTIALS` message names.
 pub(crate) fn recvmsg(
     socket: BorrowedFd<'_>,
     buffer: &mut [u8],
@@ -212,7 +214,8 @@ pub(crate) fn recvmsg(
     message.msg_iovlen = 1;
     message.msg_control = control.as_mut_ptr().cast();
     message.msg_controllen = control.len();
-    // SAFETY: SC-2; SC-3 -- the one `iovec` is the buffer and its length;
+    // SAFETY: SC-2; SC-3 -- the one `iovec` is the buffer and its length,
+    // the count returned clamped by the caller (`net::message::recvmsg`);
     // SC-4 -- a `msghdr` of this frame, its name null (not asked for), its
     // control data a buffer of this frame and its length, which the kernel
     // writes no further than and sets to what it wrote (clamped below);
@@ -225,23 +228,20 @@ pub(crate) fn recvmsg(
         )
     })?;
     let written = message.msg_controllen.min(control.len());
-    let descriptors = crate::net::message::rights_in(&control[..written])
+    let read = crate::net::message::ControlMessages::of(&control[..written]);
+    let descriptors = read
+        .numbers
         .into_iter()
         .map(|number| {
             // SAFETY: SC-10 -- a number of an `SCM_RIGHTS` message the
             // kernel wrote into this call's control data: a descriptor it
             // installed for this call, which nothing else owns, owned here
-            // once, as `rights_in` lists each number it read once.
+            // once, as `ControlMessages::of` lists each number it read
+            // once.
             unsafe { OwnedFd::from_raw_fd(number) }
         })
         .collect();
-    let credentials = crate::net::message::credentials_in(&control[..written]);
-    Ok((
-        received.min(buffer.len()),
-        descriptors,
-        message.msg_flags,
-        credentials,
-    ))
+    Ok((received, descriptors, message.msg_flags, read.credentials))
 }
 
 /// `setsockopt(SO_ATTACH_FILTER)` of `program`, a classic BPF program.
@@ -283,6 +283,7 @@ pub(crate) fn attach_filter(
 pub(crate) unsafe trait OptionValue: Zeroable {}
 
 // SAFETY: SC-4 -- `int`, the type of SO_REUSEADDR, SO_REUSEPORT,
+// SO_RCVBUF, SO_SNDBUF, SO_PASSCRED, SO_TYPE, SO_ACCEPTCONN, SO_PEERPIDFD,
 // IPV6_V6ONLY, SO_DOMAIN, IP_MULTICAST_TTL, IPV6_MULTICAST_IF and
 // IPV6_MULTICAST_HOPS, the options `net::sockopt` reads and sets as one.
 unsafe impl OptionValue for libc::c_int {}

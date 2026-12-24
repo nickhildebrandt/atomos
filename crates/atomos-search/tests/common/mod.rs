@@ -17,7 +17,6 @@ use std::thread::JoinHandle;
 
 use atomos_search_feed::client::Feed;
 use atomos_search_feed::{EVENTS, Error, REPORTS};
-use atomos_syscall::fs::OFlags;
 use atomos_syscall::fs::fanotify::{self, InitFlags, MarkFlags};
 
 /// The file or directory at `path`, opened for reading.
@@ -35,11 +34,7 @@ pub(crate) struct Relayed {
 /// A group as the service's that marks `directories`, not yet relayed: what
 /// happens in them is queued in the kernel alone.
 pub(crate) fn group(directories: &[&Path]) -> Arc<OwnedFd> {
-    let group = fanotify::init(
-        InitFlags::CLOEXEC | InitFlags::NONBLOCK | REPORTS,
-        OFlags::RDONLY | OFlags::CLOEXEC,
-    )
-    .expect("a group");
+    let group = fanotify::init(InitFlags::NONBLOCK | REPORTS).expect("a group");
     for directory in directories {
         fanotify::mark(&group, MarkFlags::ADD, EVENTS, opened(directory)).expect("marked");
     }

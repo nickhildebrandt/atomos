@@ -31,7 +31,9 @@ of CONDITIONS a round, in turn:
   either -- the sandbox's `newuidmap`, a /proc entry root's, an access
   control list of another user's -- or the machine's own interfaces is
   named in MACHINE_BOUND's list, and runs that row on the machine's
-  network (a whole binary, `*`) or not at all (a test of libtest's).
+  network (a whole binary, `*`) or not at all (a test of libtest's, or of
+  a `harness = false` binary that takes libtest's `--list` and `--skip`,
+  as libtest-mimic's do).
 
 Every binary of a round runs beside others, `--jobs` at a time, in an order
 drawn from `--seed` and the round's number: the load of the others is part

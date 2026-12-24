@@ -17,6 +17,7 @@ use bitflags::bitflags;
 use crate::fs::Mode;
 use crate::path::Argument;
 use crate::raw;
+use crate::raw::thread::IntegerOption;
 
 /// A user's ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -97,10 +98,6 @@ pub enum Resource {
     /// `RLIMIT_CPU`: the seconds of processor time it may use; the soft
     /// limit reached sends `SIGXCPU`, the hard one [`Signal::KILL`].
     ProcessorTime,
-    /// `RLIMIT_RTTIME`: the microseconds of processor time a thread under a
-    /// realtime policy may use without a call that blocks; past the soft
-    /// limit the kernel sends `SIGXCPU`, past the hard one [`Signal::KILL`].
-    RealtimeTime,
 }
 
 impl Resource {
@@ -112,7 +109,6 @@ impl Resource {
             Self::FileSize => libc::RLIMIT_FSIZE,
             Self::Core => libc::RLIMIT_CORE,
             Self::ProcessorTime => libc::RLIMIT_CPU,
-            Self::RealtimeTime => libc::RLIMIT_RTTIME,
         }
     }
 }
@@ -305,7 +301,7 @@ fn ended(code: i32, status: i32) -> Result<ChildStatus, Errno> {
 /// What the kernel answered, which for this question is nothing it is known
 /// to answer.
 pub fn dumpable() -> Result<bool, Errno> {
-    raw::thread::prctl(libc::PR_GET_DUMPABLE, 0).map(|set| set == 1)
+    raw::thread::prctl(IntegerOption::Dumpable).map(|set| set == 1)
 }
 
 /// `prctl(PR_SET_DUMPABLE)`: whether the process may be dumped, and traced
@@ -317,7 +313,7 @@ pub fn dumpable() -> Result<bool, Errno> {
 ///
 /// What the kernel answered.
 pub fn set_dumpable(dumpable: bool) -> Result<(), Errno> {
-    raw::thread::prctl(libc::PR_SET_DUMPABLE, u64::from(dumpable)).map(drop)
+    raw::thread::prctl(IntegerOption::SetDumpable(dumpable)).map(drop)
 }
 
 /// `umask(2)`: the mask of the permissions new files are made without set;
@@ -623,11 +619,9 @@ mod tests {
 
     use super::{
         ChildStatus, Pid, PidfdFlags, Resource, Rlimit, Scheduling, SchedulingPolicy, Signal,
-        SignalSet, pidfd_ended, sched_getaffinity, sched_getscheduler, sched_setaffinity,
-        sched_setscheduler, set_nice, waitid_pidfd, waitid_pidfd_stopped,
+        pidfd_ended, sched_getaffinity, sched_getscheduler, sched_setaffinity, sched_setscheduler,
+        set_nice, waitid_pidfd, waitid_pidfd_stopped,
     };
-    use crate::fs::Mode;
-    use crate::raw::process::forked;
     use crate::spawn::pidfd_spawn;
 
     #[test]
@@ -704,58 +698,11 @@ mod tests {
     }
 
     #[test]
-    fn the_mask_is_set_and_the_one_before_handed_back() {
-        // In a child: the mask is the process's, and the test's threads
-        // make files.
-        let status = forked(|| {
-            let before = super::umask(Mode::from_raw_mode(0o027));
-            super::umask(before).as_raw_mode() == 0o027
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
-    fn a_session_of_its_own_is_had_once() {
-        let status = forked(|| {
-            let session = super::setsid();
-            session.map(|pid| pid.as_raw_nonzero().get().cast_unsigned()) == Ok(std::process::id())
-                && super::setsid() == Err(Errno::PERM)
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
-    fn a_limit_is_read_lowered_and_raised_again() {
-        let status = forked(|| {
-            let limit = super::getrlimit(Resource::Nofile).expect("read");
-            let lowered = Rlimit {
-                current: Some(64),
-                maximum: limit.maximum,
-            };
-            super::setrlimit(Resource::Nofile, lowered).is_ok()
-                && super::getrlimit(Resource::Nofile).expect("read") == lowered
-                && super::prlimit(None, Resource::Nofile, limit) == Ok(lowered)
-                && super::getrlimit(Resource::Nofile).expect("read") == limit
-                // A soft limit above the hard one is refused.
-                && super::setrlimit(
-                    Resource::Nofile,
-                    Rlimit { current: None, maximum: limit.maximum },
-                ) == Err(Errno::INVAL)
-        });
-        assert_eq!(status, 0);
-        let child = atomos_testkit::run::command("/bin/sleep")
-            .arg("60")
-            .spawn()
-            .expect("started");
-        let pid = Pid::from_child(child.id()).expect("a child's ID");
-        let limit = super::getrlimit(Resource::Nofile).expect("read");
-        assert_eq!(
-            super::prlimit(Some(pid), Resource::Nofile, limit).map(|_| ()),
-            Ok(())
-        );
-        let mut child = child;
-        child.kill().expect("killed");
-        child.wait().expect("waited");
+    fn a_limit_of_none_is_read_as_none() {
+        // Technique: boundary (`RLIM64_INFINITY` beside a number); oracle:
+        // getrlimit(2) -- `RLIM_INFINITY` is no limit. Set and read back in
+        // a process of its own: the `processes` target's
+        // a_limit_is_read_lowered_and_raised_again.
         assert_eq!(
             Rlimit::of(libc::rlimit64 {
                 rlim_cur: libc::RLIM64_INFINITY,
@@ -765,40 +712,6 @@ mod tests {
                 current: None,
                 maximum: Some(7)
             }
-        );
-    }
-
-    #[test]
-    fn the_working_directory_is_changed_in_a_process_of_its_own() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let path = directory.path().to_path_buf();
-        let status = forked(|| {
-            super::chdir(&path).is_ok()
-                && std::env::current_dir().is_ok_and(|now| now == path)
-                && super::chdir("/nonexistent/atomos") == Err(Errno::NOENT)
-        });
-        assert_eq!(status, 0);
-    }
-
-    /// `execv` runs a program with every argument of the vector it was handed,
-    /// and says a program that is not there.
-    ///
-    /// Verifies: SC-9
-    #[test]
-    fn a_program_is_become_and_a_missing_one_said() {
-        let status = forked(|| {
-            let _ = super::execv(c"/bin/true", &[c"true"]);
-            false
-        });
-        assert_eq!(status, 0, "/bin/true ran and ended well");
-        let status = forked(|| {
-            let _ = super::execv(c"/bin/sh", &[c"sh", c"-c", c"exit 7"]);
-            false
-        });
-        assert_eq!(libc::WEXITSTATUS(status), 7, "its arguments reached it");
-        assert_eq!(
-            super::execv(c"/nonexistent/atomos", &[c"atomos"]),
-            Errno::NOENT
         );
     }
 
@@ -922,30 +835,6 @@ mod tests {
     }
 
     #[test]
-    fn a_process_made_undumpable_says_so_and_its_proc_entry_is_root_s() {
-        use linux_raw_sys::prctl as kernel;
-        assert_eq!(
-            libc::PR_GET_DUMPABLE.cast_unsigned(),
-            kernel::PR_GET_DUMPABLE
-        );
-        assert_eq!(
-            libc::PR_SET_DUMPABLE.cast_unsigned(),
-            kernel::PR_SET_DUMPABLE
-        );
-        let status = forked(|| {
-            super::dumpable() == Ok(true)
-                && super::set_dumpable(false).is_ok()
-                && super::dumpable() == Ok(false)
-                // Its own /proc entry is root's now.
-                && std::fs::metadata("/proc/self/fd").is_ok_and(|status| {
-                    use std::os::unix::fs::MetadataExt as _;
-                    status.uid() == 0
-                })
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
     fn a_wait_s_code_says_how_a_child_ended_and_a_stop_is_no_end() {
         // Every end the kernel says, without a dump needing to be written:
         // where a child is dumped is the machine's, its limit and its
@@ -967,7 +856,11 @@ mod tests {
     }
 
     #[test]
-    fn the_limits_of_memory_a_file_a_dump_and_processor_time_are_lowered() {
+    fn every_resource_is_the_kernel_s_number() {
+        // Technique: partition (each resource); oracle: the kernel's
+        // `RLIMIT_*` numbers. Each lowered in a process of its own: the
+        // `processes` target's
+        // the_limits_of_memory_a_file_a_dump_and_processor_time_are_lowered.
         use linux_raw_sys::general as kernel;
         for (resource, number) in [
             (Resource::AddressSpace, kernel::RLIMIT_AS),
@@ -978,26 +871,6 @@ mod tests {
         ] {
             assert_eq!(resource.raw(), number, "{resource:?}");
         }
-        // A file's limit lowered, not to nought: an instrumented child
-        // writes its coverage counters as it ends, and nought would end it
-        // by `SIGXFSZ` there. atomos-confinement's breakers show nought.
-        let status = forked(|| {
-            [
-                (Resource::AddressSpace, 1 << 40),
-                (Resource::FileSize, 1 << 40),
-                (Resource::Core, 0),
-                (Resource::ProcessorTime, 3600),
-            ]
-            .into_iter()
-            .all(|(resource, bytes)| {
-                let limit = Rlimit {
-                    current: Some(bytes),
-                    maximum: Some(bytes),
-                };
-                super::setrlimit(resource, limit).is_ok() && super::getrlimit(resource) == Ok(limit)
-            })
-        });
-        assert_eq!(status, 0);
     }
 
     #[test]
@@ -1024,30 +897,6 @@ mod tests {
         assert_eq!(pidfd_ended(&process), Ok(true), "a reaped process");
     }
 
-    #[test]
-    fn a_blocked_signal_waits_for_sigwait() {
-        // In a child of its own, whose one thread blocks SIGTERM, signals
-        // itself and takes the signal: the test process's other threads
-        // never see it.
-        let status = forked(|| {
-            let set = SignalSet::of(&[Signal::TERM, Signal::INT]).expect("a set");
-            super::block_signals(&set).expect("blocked");
-            let pid = Pid::from_raw(std::process::id().cast_signed()).expect("ours");
-            atomos_syscall_process::process::kill_process(pid, Signal::TERM).expect("signalled");
-            super::sigwait(&set) == Ok(Signal::TERM)
-        });
-        assert_eq!(status, 0);
-        assert_eq!(
-            SignalSet::of(&[Signal::from_raw(0)]).map(drop),
-            Err(Errno::INVAL),
-            "0 is no signal"
-        );
-        assert_eq!(
-            format!("{:?}", SignalSet::of(&[]).expect("empty")),
-            "SignalSet { .. }"
-        );
-        assert_eq!(Signal::INT.as_raw(), libc::SIGINT);
-    }
     /// What `asked` answers on a thread of its own, handed that thread's
     /// ID: the test harness's thread is left as it was scheduled.
     fn on_a_thread<T: Send + 'static>(asked: impl FnOnce(Pid) -> T + Send + 'static) -> T {
@@ -1232,32 +1081,5 @@ mod tests {
             ended
         });
         assert!(ended, "the end is said");
-    }
-
-    #[test]
-    fn a_realtime_time_limit_is_set_and_read_back() {
-        let status = forked(|| {
-            let limit = super::getrlimit(Resource::RealtimeTime).expect("read");
-            let lowered = Rlimit {
-                current: Some(200_000),
-                maximum: Some(200_000),
-            };
-            super::setrlimit(Resource::RealtimeTime, lowered).is_ok()
-                && super::getrlimit(Resource::RealtimeTime) == Ok(lowered)
-                && std::fs::read_to_string("/proc/self/limits").is_ok_and(|limits| {
-                    limits.lines().any(|line| {
-                        line.starts_with("Max realtime timeout")
-                            && line.split_whitespace().nth(3) == Some("200000")
-                            && line.split_whitespace().nth(4) == Some("200000")
-                    })
-                })
-                // The hard limit raised again is refused to a process
-                // without CAP_SYS_RESOURCE, and taken by one with it.
-                && matches!(
-                    super::setrlimit(Resource::RealtimeTime, limit),
-                    Ok(()) | Err(Errno::PERM)
-                )
-        });
-        assert_eq!(status, 0);
     }
 }

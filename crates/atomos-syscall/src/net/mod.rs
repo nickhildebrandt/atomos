@@ -27,8 +27,11 @@ use bitflags::bitflags;
 use crate::raw;
 
 pub(crate) use address::LONGEST;
-pub use address::{SocketAddrAlg, SocketAddrAny, SocketAddrLink, SocketAddrUnix, SocketAddress};
-pub use message::{MAX_DESCRIPTORS, Received, SendFlags, recvmsg, sendmsg, sendmsg_to};
+pub(crate) use address::SocketAddrAlg;
+pub use address::{SocketAddrAny, SocketAddrLink, SocketAddrUnix, SocketAddress};
+pub use message::{
+    ControlMessages, MAX_DESCRIPTORS, Received, SendFlags, recvmsg, sendmsg, sendmsg_to,
+};
 
 /// A socket's address family, `AF_*`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -45,8 +48,8 @@ impl AddressFamily {
     pub const NETLINK: Self = Self::of(libc::AF_NETLINK);
     /// `AF_PACKET`: frames of a network card.
     pub const PACKET: Self = Self::of(libc::AF_PACKET);
-    /// `AF_ALG`: the kernel's crypto API.
-    pub const ALG: Self = Self::of(libc::AF_ALG);
+    /// `AF_ALG`: the kernel's crypto API, which `alg` alone opens.
+    pub(crate) const ALG: Self = Self::of(libc::AF_ALG);
 
     /// The family of the C library's number.
     #[expect(
@@ -177,8 +180,7 @@ impl Waiting {
 ///
 /// # Errors
 ///
-/// What the kernel answered: [`Errno::from_raw_os_error`] of
-/// `EAFNOSUPPORT` for a family it has not, [`Errno::PERM`] for a raw socket
+/// What the kernel answered: `EAFNOSUPPORT` for a family it has not, [`Errno::PERM`] for a raw socket
 /// without `CAP_NET_RAW`.
 pub fn socket(
     family: AddressFamily,
@@ -215,7 +217,7 @@ pub fn socketpair(
 ///
 /// # Errors
 ///
-/// What the kernel answered: [`Errno::from_raw_os_error`] of `EADDRINUSE`
+/// What the kernel answered: [`Errno::ADDRINUSE`]
 /// for one taken.
 pub fn bind(socket: impl AsFd, address: &impl SocketAddress) -> Result<(), Errno> {
     raw::net::bind(socket.as_fd(), address.encoded().bytes())
@@ -289,8 +291,11 @@ pub fn sendto(
 }
 
 /// `recv(2)`: what came, up to the buffer's length: how many bytes were
-/// put in the buffer, and how many came -- more than the buffer with
-/// [`RecvFlags::TRUNC`] on a datagram it cut.
+/// put in the buffer, and the count the kernel returned, its full length --
+/// with [`RecvFlags::TRUNC`], on a datagram or a record socket, the whole
+/// datagram's or record's, more than the buffer where it cut it; otherwise
+/// the first. [`recvmsg`]'s [`Received`] says the same pair as `length`
+/// and `full_length`.
 ///
 /// # Errors
 ///
@@ -336,8 +341,7 @@ mod tests {
 
     use super::netlink::SocketAddrNetlink;
     use super::{
-        AddressFamily, RecvFlags, SocketAddrAlg, SocketAddrLink, SocketAddrUnix, SocketType, eth,
-        ipproto,
+        AddressFamily, RecvFlags, SocketAddrAlg, SocketAddrUnix, SocketType, eth, ipproto,
     };
 
     #[test]
@@ -424,6 +428,30 @@ mod tests {
         );
     }
 
+    /// Technique: differential -- rustix 1.1.7's own test,
+    /// `net_recv_uninit_trunc` (`tests/net/recv_trunc.rs`), ported to
+    /// [`super::recv`]. Oracle: rustix 1.1.7's recorded result:
+    /// "Hello, World!!!" into five bytes gives "Hello" and 15 with
+    /// `MSG_TRUNC`, "Hello" and 5 without.
+    #[test]
+    fn rustix_s_recv_trunc_case_gives_rustix_s_values() {
+        let (sender, receiver) = std::os::unix::net::UnixDatagram::pair().expect("a pair");
+        let request = b"Hello, World!!!";
+        let mut response = [0_u8; 5];
+        sender.send(request).expect("sent");
+        assert_eq!(
+            super::recv(&receiver, &mut response, RecvFlags::TRUNC),
+            Ok((5, 15))
+        );
+        assert_eq!(&response, b"Hello");
+        sender.send(request).expect("sent");
+        assert_eq!(
+            super::recv(&receiver, &mut response, RecvFlags::empty()),
+            Ok((5, 5))
+        );
+        assert_eq!(&response, b"Hello");
+    }
+
     #[test]
     fn a_stream_is_listened_for_connected_to_and_accepted() {
         let listener = super::socket(AddressFamily::INET6, SocketType::STREAM, None).expect("made");
@@ -448,7 +476,7 @@ mod tests {
                 &unlistened,
                 &SocketAddrV4::new(Ipv4Addr::LOCALHOST, at.port())
             ),
-            Err(Errno::from_raw_os_error(libc::ECONNREFUSED))
+            Err(Errno::CONNREFUSED)
         );
     }
 
@@ -475,7 +503,7 @@ mod tests {
                 &again,
                 &SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("short")
             ),
-            Err(Errno::from_raw_os_error(libc::EADDRINUSE))
+            Err(Errno::ADDRINUSE)
         );
         assert_eq!(
             super::getsockname(&named).expect("its address").family(),
@@ -554,55 +582,6 @@ mod tests {
         super::connect(&client, &at).expect("connected");
         let accepted = super::accept(&listener).expect("accepted");
         assert!(closed(&client) && closed(&accepted));
-    }
-
-    #[test]
-    fn a_raw_socket_is_refused_without_its_capability() {
-        let status = crate::raw::process::forked(|| {
-            crate::thread::without_capabilities()
-                && super::socket(AddressFamily::INET, SocketType::RAW, Some(ipproto::RAW)).map(drop)
-                    == Err(Errno::PERM)
-                && super::socket(AddressFamily::PACKET, SocketType::DGRAM, Some(eth::IP)).map(drop)
-                    == Err(Errno::PERM)
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
-    fn a_packet_socket_in_a_network_of_its_own_hears_its_loopback() {
-        let status = crate::raw::process::forked(|| {
-            crate::thread::in_namespaces()
-                && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok()
-                && super::socket(AddressFamily::PACKET, SocketType::RAW, Some(eth::ALL)).is_ok_and(
-                    |socket| {
-                        let mut frame = [0_u8; 64];
-                        super::recvfrom(&socket, &mut frame, RecvFlags::DONTWAIT)
-                            .map(|(_, _, from)| from)
-                            == Err(Errno::AGAIN)
-                    },
-                )
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
-    fn a_packet_socket_is_bound_to_a_card_by_its_link_address_and_sends_on_it() {
-        let status = crate::raw::process::forked(|| {
-            let frame = [0_u8; 60];
-            crate::thread::in_namespaces()
-                && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok()
-                && super::socket(AddressFamily::PACKET, SocketType::RAW, Some(eth::PPP_DISC))
-                    .is_ok_and(|socket| {
-                        // The loopback, the first card, is down in a new
-                        // network: bound to it, a frame sent finds it so.
-                        let card = SocketAddrLink::new(eth::PPP_DISC, 1, [0; 6]);
-                        let none = SocketAddrLink::new(eth::PPP_SES, 999, [0; 6]);
-                        super::bind(&socket, &none) == Err(Errno::NODEV)
-                            && super::bind(&socket, &card).is_ok()
-                            && super::sendto(&socket, &frame, &card) == Err(Errno::NETDOWN)
-                    })
-        });
-        assert_eq!(status, 0);
     }
 
     #[test]

@@ -66,8 +66,7 @@ pub const WAYLAND_SOCKET_NUMBER: RawFd = 4;
 pub const SHELL_SOCKET: &str = "ATOMOS_SHELL_SOCKET";
 
 /// The number the private protocol's connection is at in a component: the
-/// first after the standard streams, where `atomos-syscall`'s
-/// `take_inherited` takes what a process inherited.
+/// first after the standard streams.
 pub const SHELL_SOCKET_NUMBER: RawFd = 3;
 
 /// The variables of the compositor's own environment a component is

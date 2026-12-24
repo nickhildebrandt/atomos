@@ -18,7 +18,8 @@ process of its own (R22.38), each with one undecorated GTK 4 toplevel under
 the application identifier `de.ts13.atomos.Shell` (`NON_UNIQUE`). The
 compositor starts each by `pidfd_spawn` with two sockets and nothing else
 of its own: the private protocol's at descriptor 3 (`ATOMOS_SHELL_SOCKET=3`,
-taken by `atomos-syscall`'s `take_inherited` before GTK opens anything,
+taken by `atomos-syscall`'s `take_inherited`, first in the program and on
+its one thread, before GTK opens anything,
 `crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`) and GTK's at 4
 (`WAYLAND_SOCKET=4`); the private protocol tells the
 desktop -- windows, focus, workspaces, slots, the overview's and the
@@ -60,8 +61,10 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
   desktop that is not so.
 - Window 0 is ignored, a slot of an unknown window is ignored, an empty
   slot removes it; strings are cut at a character boundary.
-- The socket is taken by `atomos_syscall::io::take_inherited`, before GTK
-  opens anything, checked to be a Unix socket, and closed on `exec`. The
+- The socket is taken by `atomos_syscall::io::take_inherited`, as the
+  socket `ATOMOS_SHELL_SOCKET` names, first in the program, before GTK
+  opens anything, checked to be a Unix socket, and closed on `exec`;
+  `WAYLAND_SOCKET` stays for libwayland, which takes it in GTK's start. The
   shell starts no process, so no app can inherit it (section 3a).
 
 ## 3. Windows

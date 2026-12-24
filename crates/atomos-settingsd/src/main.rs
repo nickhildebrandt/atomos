@@ -9,9 +9,13 @@
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::notify::{Supervisor as _, Systemd};
-use atomos_settingsd::program::{Daemon, Pace, Places, say};
+use atomos_settingsd::program::{COMPOSITOR_SOCKET, Daemon, Error, Pace, Places, say};
 
 fn main() -> std::process::ExitCode {
+    // What the compositor handed, first, on the process's one thread,
+    // before any library runs (`take_inherited`): its connection.
+    let compositor = atomos_syscall::io::take_inherited(&[COMPOSITOR_SOCKET])
+        .map(|mut handed| handed.named(COMPOSITOR_SOCKET));
     // Which atomos made it, its one argument `--version` (decision 0068).
     let words: Vec<String> = std::env::args().skip(1).collect();
     if atomos_version::asked(&words) {
@@ -19,8 +23,12 @@ fn main() -> std::process::ExitCode {
         return std::process::ExitCode::SUCCESS;
     }
     let journal = &mut std::io::stderr().lock();
-    let places = Places::of(atomos_syscall::process::getuid().as_raw(), |name| {
-        std::env::var(name).ok()
+    let places = compositor.map_err(Error::Handed).and_then(|compositor| {
+        Places::of(
+            atomos_syscall::process::getuid().as_raw(),
+            |name| std::env::var(name).ok(),
+            compositor,
+        )
     });
     let mut daemon = match places.and_then(|places| Daemon::start(places, Pace::MACHINE, journal)) {
         Ok(daemon) => daemon,

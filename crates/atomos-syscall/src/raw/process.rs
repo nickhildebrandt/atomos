@@ -40,7 +40,7 @@ pub(crate) fn getegid() -> u32 {
 
 /// `pidfd_open(2)`, through `syscall(2)`.
 pub(crate) fn pidfd_open(pid: i32, flags: u32) -> Result<OwnedFd, Errno> {
-    // SAFETY: integers only; SC-5 for what it returns.
+    // SAFETY: SC-16; SC-5 for what it returns.
     owned_long(unsafe { libc::syscall(libc::SYS_pidfd_open, pid, flags) })
 }
 
@@ -247,56 +247,3 @@ pub(crate) fn sigwait(set: &libc::sigset_t) -> Result<i32, Errno> {
     returned(unsafe { libc::sigwait(set, &raw mut signal) })?;
     Ok(signal)
 }
-
-/// A test's child: `child` run in a process forked from this one, which
-/// ends by `exit(3)` -- so that what it ran is counted where coverage is
-/// measured -- with 0 where `child` answered true; the status `waitpid(2)`
-/// read.
-///
-/// A fork of a process with threads holds only the thread that forked:
-/// the child does what one thread may, and ends. A lock another thread of
-/// the test binary held at the fork -- the allocator's, standard error's --
-/// stays held in the child, which would then wait for ever: the child is
-/// waited for [`FORKED_WITHIN`] at most, then killed, and the test fails
-/// saying so.
-#[cfg(test)]
-pub(crate) fn forked(child: impl FnOnce() -> bool) -> libc::c_int {
-    // SAFETY: SC-16 -- fork(2) takes nothing; in the child only this
-    // thread runs, and it runs `child` and exits without returning into the
-    // test.
-    let pid = unsafe { libc::fork() };
-    if pid == 0 {
-        let passed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(child));
-        std::process::exit(i32::from(!matches!(passed, Ok(true))));
-    }
-    assert!(pid > 0, "fork: {}", Errno::last());
-    let deadline = std::time::Instant::now() + FORKED_WITHIN;
-    let mut status = 0;
-    loop {
-        // SAFETY: SC-4 -- the child just forked, and a status the call
-        // writes; not waiting, so that the deadline is kept.
-        let waited = unsafe { libc::waitpid(pid, &raw mut status, libc::WNOHANG) };
-        if waited == pid {
-            return status;
-        }
-        assert_eq!(waited, 0, "waitpid: {}", Errno::last());
-        if std::time::Instant::now() >= deadline {
-            // SAFETY: SC-16, SC-4 -- a child of this process, not yet
-            // reaped, so its ID is still its own; then reaped, its status
-            // written into ours.
-            unsafe {
-                libc::kill(pid, libc::SIGKILL);
-                libc::waitpid(pid, &raw mut status, 0);
-            }
-            panic!(
-                "the forked child did not end within {FORKED_WITHIN:?}: a lock held at the fork?"
-            );
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-}
-
-/// How long [`forked`] waits for its child: what the slowest child does --
-/// a namespace made and a file system mounted -- takes milliseconds.
-#[cfg(test)]
-const FORKED_WITHIN: std::time::Duration = std::time::Duration::from_secs(120);

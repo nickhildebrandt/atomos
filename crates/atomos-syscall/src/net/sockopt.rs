@@ -36,8 +36,16 @@ impl Timeout {
     }
 }
 
-/// The process at the other end of a Unix socket, as it was when it
-/// connected (`SO_PEERCRED`).
+/// The process at the other end of a Unix socket: as it was when it
+/// connected (`SO_PEERCRED`, [`socket_peercred`]), or as it sent a message
+/// (`SCM_CREDENTIALS`, [`super::Received::credentials`]).
+///
+/// Its user and group are the kernel's mapping of the process's into the
+/// reader's user namespace (`from_kuid_munged`, `from_kgid_munged`): a
+/// user or a group the namespace does not map is said as the overflow user
+/// or group (`/proc/sys/kernel/overflowuid` and `overflowgid`,
+/// `proc_sys_kernel(5)`), and cannot be told from a process that is that
+/// user or in that group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct UCred {
     /// Its ID, where it is in the reader's PID namespace; `None` where it
@@ -45,9 +53,13 @@ pub struct UCred {
     /// runs in a namespace of its own (`PrivatePIDs=`) --, which the kernel
     /// says as process nought.
     pub pid: Option<Pid>,
-    /// Its effective user.
+    /// Its user: for `SO_PEERCRED` its effective one; for
+    /// `SCM_CREDENTIALS` the one it named -- its real, effective or saved
+    /// user, or any with `CAP_SETUID` -- or its real one where it named
+    /// none (unix(7)).
     pub uid: Uid,
-    /// Its effective group.
+    /// Its group, as its user: the effective one, or the one it named, or
+    /// its real one.
     pub gid: Gid,
 }
 
@@ -208,23 +220,6 @@ pub fn set_socket_bind_device(socket: impl AsFd, name: &str) -> Result<(), Errno
     )
 }
 
-/// `getsockopt(SO_BINDTODEVICE)`: the name of the network card a socket is
-/// bound to, empty for none.
-///
-/// # Errors
-///
-/// What the kernel answered.
-pub fn socket_bind_device(socket: impl AsFd) -> Result<String, Errno> {
-    let value: [libc::c_char; libc::IFNAMSIZ] =
-        raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_BINDTODEVICE)?;
-    let bytes: Vec<u8> = value
-        .iter()
-        .map(|byte| byte.to_ne_bytes()[0])
-        .take_while(|byte| *byte != 0)
-        .collect();
-    String::from_utf8(bytes).map_err(|_| Errno::INVAL)
-}
-
 /// `setsockopt(IPV6_V6ONLY)`: whether an IPv6 socket takes IPv6 alone,
 /// not IPv4 mapped into it.
 ///
@@ -283,18 +278,6 @@ pub fn set_ip_multicast_ttl(socket: impl AsFd, ttl: u32) -> Result<(), Errno> {
     )
 }
 
-/// `getsockopt(IP_MULTICAST_TTL)`: the time to live of an IPv4 socket's
-/// multicast.
-///
-/// # Errors
-///
-/// What the kernel answered.
-pub fn ip_multicast_ttl(socket: impl AsFd) -> Result<u32, Errno> {
-    let ttl: libc::c_int =
-        raw::net::getsockopt(socket.as_fd(), libc::IPPROTO_IP, libc::IP_MULTICAST_TTL)?;
-    u32::try_from(ttl).map_err(|_| Errno::INVAL)
-}
-
 /// `setsockopt(IPV6_MULTICAST_IF)`: the network card an IPv6 socket's
 /// multicast leaves by, by its index; nought for the one the routes pick.
 ///
@@ -312,18 +295,6 @@ pub fn set_ipv6_multicast_if(socket: impl AsFd, index: u32) -> Result<(), Errno>
     )
 }
 
-/// `getsockopt(IPV6_MULTICAST_IF)`: the index of the network card an IPv6
-/// socket's multicast leaves by; nought for the one the routes pick.
-///
-/// # Errors
-///
-/// What the kernel answered.
-pub fn ipv6_multicast_if(socket: impl AsFd) -> Result<u32, Errno> {
-    let index: libc::c_int =
-        raw::net::getsockopt(socket.as_fd(), libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_IF)?;
-    u32::try_from(index).map_err(|_| Errno::INVAL)
-}
-
 /// `setsockopt(IPV6_MULTICAST_HOPS)`: the hop limit of an IPv6 socket's
 /// multicast.
 ///
@@ -338,21 +309,6 @@ pub fn set_ipv6_multicast_hops(socket: impl AsFd, hops: u32) -> Result<(), Errno
         libc::IPV6_MULTICAST_HOPS,
         &hops,
     )
-}
-
-/// `getsockopt(IPV6_MULTICAST_HOPS)`: the hop limit of an IPv6 socket's
-/// multicast.
-///
-/// # Errors
-///
-/// What the kernel answered.
-pub fn ipv6_multicast_hops(socket: impl AsFd) -> Result<u32, Errno> {
-    let hops: libc::c_int = raw::net::getsockopt(
-        socket.as_fd(),
-        libc::IPPROTO_IPV6,
-        libc::IPV6_MULTICAST_HOPS,
-    )?;
-    u32::try_from(hops).map_err(|_| Errno::INVAL)
 }
 
 /// `getsockopt(SO_DOMAIN)`: the socket's address family.
@@ -534,10 +490,13 @@ fn peergroups(socket: impl AsFd, guess: usize) -> Result<Vec<Gid>, Errno> {
     }
 }
 
-/// What `SO_PEERCRED` answered, read: a socket with no peer the kernel says
-/// as user and group -1 (`cred_to_ucred`), which no process holds -- one
-/// whose user the reader's user namespace does not map is said as the
-/// overflow user instead.
+/// What `SO_PEERCRED` answered, or an `SCM_CREDENTIALS` message says,
+/// read: a socket with no peer the kernel says as user and group -1
+/// (`cred_to_ucred`), which no process holds, and which is refused; the
+/// kernel never writes -1 in a message (`from_kuid_munged`), and it is
+/// refused there alike. A user the reader's user namespace does not map is
+/// said in both as the overflow user (`overflowuid`, `proc_sys_kernel(5)`),
+/// and kept.
 pub(super) fn credentials(peer: libc::ucred) -> Result<UCred, Errno> {
     if peer.uid == u32::MAX {
         return Err(Errno::INVAL);
@@ -575,6 +534,20 @@ mod tests {
     use crate::event::{PollFd, PollFlags};
     use crate::net::{AddressFamily, RecvFlags, SocketType};
     use crate::time::Timespec;
+
+    /// `getsockopt(SO_BINDTODEVICE)`: the name of the network card a
+    /// socket is bound to, empty for none -- what the tests read back of
+    /// [`super::set_socket_bind_device`]; no program asks it.
+    fn socket_bind_device(socket: impl std::os::fd::AsFd) -> Result<String, Errno> {
+        let value: [libc::c_char; libc::IFNAMSIZ] =
+            crate::raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_BINDTODEVICE)?;
+        let bytes: Vec<u8> = value
+            .iter()
+            .map(|byte| byte.to_ne_bytes()[0])
+            .take_while(|byte| *byte != 0)
+            .collect();
+        String::from_utf8(bytes).map_err(|_| Errno::INVAL)
+    }
 
     #[test]
     fn a_receive_queue_is_kept_at_twice_what_is_asked() {
@@ -725,10 +698,7 @@ mod tests {
         assert_eq!(crate::net::bind(&both, &mapped), Ok(()));
         let four = crate::net::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
         // An IPv4 socket has no IPv6 option.
-        assert_eq!(
-            super::set_ipv6_v6only(&four, true),
-            Err(Errno::from_raw_os_error(libc::ENOPROTOOPT))
-        );
+        assert_eq!(super::set_ipv6_v6only(&four, true), Err(Errno::NOPROTOOPT));
         assert_eq!(super::socket_domain(&socket), Ok(AddressFamily::INET6));
     }
 
@@ -755,10 +725,7 @@ mod tests {
             Err(Errno::INVAL)
         );
         let pipe = std::io::pipe().expect("a pipe").0;
-        assert_eq!(
-            super::socket_peercred(&pipe).map(drop),
-            Err(Errno::from_raw_os_error(libc::ENOTSOCK))
-        );
+        assert_eq!(super::socket_peercred(&pipe).map(drop), Err(Errno::NOTSOCK));
     }
 
     #[test]
@@ -930,26 +897,6 @@ mod tests {
     }
 
     #[test]
-    fn a_peer_outside_the_reader_s_pid_namespace_is_still_its_user() {
-        // A child in user and PID namespaces of its own reads a socket whose
-        // peer, its parent, is in a PID namespace it cannot see.
-        let status = crate::raw::process::forked(|| {
-            let (ours, _theirs) = UnixStream::pair().expect("a pair");
-            if !(crate::thread::in_namespaces()
-                && crate::thread::unshare(crate::thread::UnshareFlags::NEWPID).is_ok())
-            {
-                return false;
-            }
-            crate::raw::process::forked(|| {
-                super::socket_peercred(&ours).is_ok_and(|peer| {
-                    peer.pid.is_none() && peer.uid.is_root() && peer.gid.as_raw() == 0
-                })
-            }) == 0
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
     fn what_the_kernel_says_of_no_peer_is_refused_and_of_an_unseen_one_kept() {
         let said = |pid, uid, gid| super::credentials(libc::ucred { pid, uid, gid });
         assert_eq!(said(0, u32::MAX, u32::MAX).map(drop), Err(Errno::INVAL));
@@ -983,7 +930,10 @@ mod tests {
             crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
         super::set_ip_multicast_if(&sender, 1, Ipv4Addr::LOCALHOST).expect("the loopback");
         super::set_ip_multicast_ttl(&sender, 255).expect("set");
-        assert_eq!(super::ip_multicast_ttl(&sender), Ok(255));
+        assert_eq!(
+            read(&sender, libc::IPPROTO_IP, libc::IP_MULTICAST_TTL),
+            Ok(255)
+        );
         let sender = UdpSocket::from(sender);
         sender
             .send_to(b"asked", (group, port))
@@ -1009,7 +959,7 @@ mod tests {
         );
         assert_eq!(
             super::set_ip_multicast_if(&sender, ABSENT, Ipv4Addr::UNSPECIFIED),
-            Err(Errno::from_raw_os_error(libc::EADDRNOTAVAIL))
+            Err(Errno::ADDRNOTAVAIL)
         );
         assert_eq!(
             super::set_ip_multicast_if(&sender, u32::MAX, Ipv4Addr::UNSPECIFIED),
@@ -1030,7 +980,7 @@ mod tests {
         // refused before the kernel is asked.
         let socket =
             crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
-        assert_eq!(super::socket_bind_device(&socket), Ok(String::new()));
+        assert_eq!(socket_bind_device(&socket), Ok(String::new()));
         assert_eq!(
             super::set_socket_bind_device(&socket, "atomos-absent0"),
             Err(Errno::NODEV)
@@ -1045,18 +995,19 @@ mod tests {
             Err(Errno::INVAL)
         );
         super::set_socket_bind_device(&socket, "lo").expect("bound to the loopback");
-        assert_eq!(super::socket_bind_device(&socket), Ok("lo".to_owned()));
+        assert_eq!(socket_bind_device(&socket), Ok("lo".to_owned()));
     }
 
     #[test]
-    fn an_ipv6_multicast_s_card_and_hop_limit_are_set_and_read_back() {
+    fn an_ipv6_multicast_s_card_and_hop_limit_are_set_as_the_kernel_reads_them() {
         let socket =
             crate::net::socket(AddressFamily::INET6, SocketType::DGRAM, None).expect("made");
-        assert_eq!(super::ipv6_multicast_if(&socket), Ok(0), "the routes'");
+        let card = || read(&socket, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_IF);
+        assert_eq!(card(), Ok(0), "the routes'");
         super::set_ipv6_multicast_if(&socket, 1).expect("the loopback");
-        assert_eq!(super::ipv6_multicast_if(&socket), Ok(1));
+        assert_eq!(card(), Ok(1));
         super::set_ipv6_multicast_if(&socket, 0).expect("the routes'");
-        assert_eq!(super::ipv6_multicast_if(&socket), Ok(0));
+        assert_eq!(card(), Ok(0));
         assert_eq!(
             super::set_ipv6_multicast_if(&socket, ABSENT),
             Err(Errno::NODEV)
@@ -1065,9 +1016,10 @@ mod tests {
             super::set_ipv6_multicast_if(&socket, u32::MAX),
             Err(Errno::INVAL)
         );
-        assert_eq!(super::ipv6_multicast_hops(&socket), Ok(1), "the default");
+        let hops = || read(&socket, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_HOPS);
+        assert_eq!(hops(), Ok(1), "the default");
         super::set_ipv6_multicast_hops(&socket, 255).expect("set");
-        assert_eq!(super::ipv6_multicast_hops(&socket), Ok(255));
+        assert_eq!(hops(), Ok(255));
         assert_eq!(
             super::set_ipv6_multicast_hops(&socket, 256),
             Err(Errno::INVAL)
@@ -1076,12 +1028,13 @@ mod tests {
             super::set_ipv6_multicast_hops(&socket, u32::MAX),
             Err(Errno::INVAL)
         );
-        // An IPv4 socket has no IPv6 option to read.
-        let four = crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
-        assert_eq!(super::ipv6_multicast_if(&four), Err(Errno::OPNOTSUPP));
-        assert_eq!(super::ipv6_multicast_hops(&four), Err(Errno::OPNOTSUPP));
-        let six = crate::net::socket(AddressFamily::INET6, SocketType::DGRAM, None).expect("made");
-        assert_eq!(super::ip_multicast_ttl(&six).map(drop), Ok(()));
+    }
+
+    /// An option of `level` and `name` of `socket`, an `int`, as the kernel
+    /// says it: what a set option is read back by, the oracle of the
+    /// setters' tests (getsockopt(2)).
+    fn read(socket: impl std::os::fd::AsFd, level: i32, name: i32) -> Result<i32, Errno> {
+        crate::raw::net::getsockopt::<libc::c_int>(socket.as_fd(), level, name)
     }
 
     #[test]
@@ -1112,7 +1065,7 @@ mod tests {
             super::super::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("made");
         assert_eq!(super::socket_type(&datagrams), Ok(SocketType::DGRAM));
         let pipe = std::io::pipe().expect("a pipe").0;
-        let not_a_socket = Errno::from_raw_os_error(libc::ENOTSOCK);
+        let not_a_socket = Errno::NOTSOCK;
         assert_eq!(super::socket_type(&pipe), Err(not_a_socket));
         assert_eq!(super::socket_is_listening(&pipe), Err(not_a_socket));
     }

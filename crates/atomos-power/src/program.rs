@@ -248,11 +248,9 @@ impl Kernel {
     ///
     /// [`Error::Timer`], where the kernel makes no timer.
     pub fn over(announcements: OwnedFd) -> Result<Self, Error> {
-        let timer = atomos_syscall::time::timerfd_create(
-            TimerfdClockId::Boottime,
-            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
-        )
-        .map_err(Error::Timer)?;
+        let timer =
+            atomos_syscall::time::timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::NONBLOCK)
+                .map_err(Error::Timer)?;
         Ok(Self {
             announcements,
             timer,

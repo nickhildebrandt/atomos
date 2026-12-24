@@ -173,7 +173,7 @@ mod tests {
         // 32, `MAX_LINKS`: past every protocol the kernel numbers.
         assert_eq!(
             super::socket(crate::net::Protocol::of(32), Waiting::Blocks).map(drop),
-            Err(Errno::from_raw_os_error(libc::EPROTONOSUPPORT))
+            Err(Errno::PROTONOSUPPORT)
         );
     }
 }

@@ -268,7 +268,7 @@ mod tests {
         };
         assert_eq!(
             landlock_create_ruleset(nothing).map(drop),
-            Err(Errno::from_raw_os_error(libc::ENOMSG))
+            Err(Errno::NOMSG)
         );
         let file = std::fs::File::open("/dev/null").expect("opened");
         let refused = std::thread::spawn(move || {
@@ -277,6 +277,6 @@ mod tests {
         })
         .join()
         .expect("the thread ended");
-        assert_eq!(refused, Err(Errno::from_raw_os_error(libc::EBADFD)));
+        assert_eq!(refused, Err(Errno::BADFD));
     }
 }
