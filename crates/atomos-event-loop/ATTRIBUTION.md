@@ -8,8 +8,9 @@ This crate, atomos's event loop, is adopted code: the part of
 **calloop** 0.14.5 (repository <https://github.com/Smithay/calloop>,
 crates.io's `calloop-0.14.5.crate`, SHA-256
 `43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e`) that the
-compositor, atomos-wayland and atomos-reactor use, taken in, restructured and cut down, as
-decision 0149 records. calloop is named here as the origin only; the code is
+programs waiting on it use -- the compositor, its Wayland frontend
+atomos-wayland, atomos-notifications, atomos-reflect and atomos-reactor --
+taken in, restructured and cut down, as decision 0149 records. calloop is named here as the origin only; the code is
 atomos's own, held to atomos's whole standard, and compatible with nothing
 upstream. Upstream is watched: the CI driver (`cargo xtask adopted`) fails
 the `deps` stage where an advisory names the version followed, and a newer
@@ -74,19 +75,38 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 
 ## Files
 
-- `calloop:src/error.rs` -> `src/error.rs` -- one error type, its kinds atomos's own; no `InsertError`: a refused source is dropped
+- `calloop:src/error.rs` -> `src/error.rs` -- one error type, its kinds atomos's own, a source's own error its cause; no `InsertError`: a refused source is dropped
 - `calloop:src/lib.rs` -> `src/lib.rs` -- the crate's description; its sources re-exported at the root
-- `calloop:src/list.rs` -> `src/event_loop.rs` -- the places of the sources and their generations, a vacant place taken from a list rather than searched for
-- `calloop:src/loop_logic.rs` -> `src/event_loop.rs` -- `EventLoop` and `LoopHandle`; no idle callbacks, no `LoopSignal`, no `run`, no futures, no logging; every failure returned rather than logged
+- `calloop:src/list.rs` -> `src/event_loop.rs` -- the places of the sources and their generations, a place retired once its generations are spent, so that no token names a later source; a vacant place taken from a list rather than searched for
+- `calloop:src/loop_logic.rs` -> `src/event_loop.rs` -- `EventLoop` and `LoopHandle`; a failed dispatch ends the loop, and a loop dropped drops its sources; no idle callbacks, no `LoopSignal`, no `run`, no futures, no logging; every failure returned rather than logged
 - `calloop:src/loop_logic.rs` -> `src/token.rs` -- its token types
 - `calloop:src/sources/channel.rs` -> `src/channel.rs` -- a standard channel whose sends ping the loop; always bounded, a send into a full channel refused and its value handed back rather than waited for; at most the bound handed over at one dispatch
-- `calloop:src/sources/generic.rs` -> `src/generic.rs` -- no interest or mode to choose: a descriptor is read, and paused by leaving the epoll set
-- `calloop:src/sources/mod.rs` -> `src/source.rs` -- `EventSource` without metadata, an error type or the extra lifecycle events; `PostAction` without `Disable`
+- `calloop:src/sources/generic.rs` -> `src/generic.rs` -- no interest or mode to choose: a descriptor is read, and paused by leaving the epoll set; its callback's error type a parameter
+- `calloop:src/sources/mod.rs` -> `src/source.rs` -- `EventSource` with its own error type, without metadata or the extra lifecycle events; `PostAction` without `Disable`
 - `calloop:src/sources/ping.rs` -> `src/ping.rs` -- the eventfd counted up by a ping and by the last handle's end, told apart by its lowest bit; on the `Generic` source; no pipe or IOCP backend
 - `calloop:src/sources/ping/eventfd.rs` -> `src/ping.rs` -- made over atomos-syscall's eventfd
-- `calloop:src/sources/signals.rs` -> `src/signals.rs` -- the signals as atomos-syscall's `Signal`; on atomos-syscall's signalfd rather than nix's; the mask restored where the signalfd cannot be made
+- `calloop:src/sources/signals.rs` -> `src/signals.rs` -- the signals as atomos-syscall's `Signal`; on atomos-syscall's signalfd rather than nix's; made only in a process of one thread; the mask restored exactly where the signalfd cannot be made, and never lifted after, so that a signal pending as the source is dropped is not acted on
 - `calloop:src/sources/timer.rs` -> `src/timer.rs` -- `Timer` from a duration; `TimeoutAction` without `ToInstant`; the heap's counter 64 bits wide
 - `calloop:src/sys.rs` -> `src/poll.rs` -- the epoll instance and the timers' heap; read interest alone, level-triggered; the timer descriptor stays in the epoll set and is armed only when the end of a wait changes, so a dispatch of a ready descriptor makes two calls where calloop's made five (measurement 0137)
 - `calloop:src/sys.rs` -> `src/token.rs` -- its token types
 - `calloop:src/token.rs` -> `src/token.rs` -- the token laid out on 64 bits on every target; the exhaustion of a registration's parts an error, not a panic
 - own -> `src/duplex.rs` -- a connected socket read and written by its holder, after `src/sources/generic.rs`'s shape, whose end changes the interest in room to write at once (decision 0381)
+
+## Upstream's tests
+
+The 25 of calloop's own tests that apply to what was taken are in
+`tests/upstream.rs`, each naming the file and the test it follows:
+`src/sources/ping.rs` (`ping`, `ping_closed`, `ping_removed`,
+`ping_fired_and_removed`, `ping_multiple_senders`); `src/sources/timer.rs`
+(`simple_timer`, `immediate_timer`, `high_precision_timer`, `cancel_timer`,
+`repeating_timer`, `no_overflow`); `src/sources/generic.rs`
+(`dispatch_unix`, `register_deregister_unix`, `duplicate_insert`);
+`src/sources/channel.rs` (`basic_sync_channel`, `test_more_than_1024`);
+`src/loop_logic.rs` (`insert_bad_source`, `invalid_token`,
+`insert_source_no_interest`, `disarm_rearm`, `multiple_tokens`,
+`change_interests`, `non_static_data`, `reuse`); and `src/token.rs`
+(`overflow_subid`). Where the adopted API differs -- a source pausing itself
+where upstream disables it, a bound on every channel, an error for a
+panic -- each test says what it holds instead. Not taken: the tests of what was not
+(`simple_timer_instant` of `ToInstant`, the executor's, the transient
+sources', the unbounded channel's, the pipe and IOCP pings').
