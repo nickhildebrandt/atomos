@@ -1344,6 +1344,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn git_s_answers_are_parsed_or_refused_never_panicking(bytes in proptest::collection::vec(any::<u8>(), 0..300)) {
             let _ = batch(&bytes);

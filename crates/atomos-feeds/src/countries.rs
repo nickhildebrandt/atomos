@@ -389,6 +389,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_text_is_read_or_refused_and_never_ends_the_reader(text in any::<String>()) {
             if let Ok(table) = read(&text) {

@@ -326,6 +326,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn folding_twice_is_folding_once(text in any::<String>()) {
             let once = folded(&text);

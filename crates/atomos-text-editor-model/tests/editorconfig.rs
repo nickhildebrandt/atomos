@@ -793,6 +793,7 @@ fn paths() -> impl Strategy<Value = String> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Whatever the text, it is read into a file or refused with an
     /// error, never a panic, and what is read holds to the bounds.
     #[test]

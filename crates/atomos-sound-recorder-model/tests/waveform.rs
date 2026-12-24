@@ -78,6 +78,7 @@ fn the_recorder_keeps_what_its_width_shows() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_bar_is_inside_the_widget(
         peaks in proptest::collection::vec(floats::within(-1.0_f32..2.0), 0..300),

@@ -200,6 +200,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_are_handed_over_whole_or_refused_for_a_nul(
             bytes in prop::collection::vec(any::<u8>(), 0..ON_THE_STACK * 2)

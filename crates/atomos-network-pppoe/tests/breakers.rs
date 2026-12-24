@@ -916,6 +916,7 @@ mod properties {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Events of every kind in any order, a concentrator's answers
         /// among them that carry a session through LCP, the method and
         /// IPCP: never a panic; the password only in a PAP request, and

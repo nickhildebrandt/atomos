@@ -1004,6 +1004,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn no_page_whatever_it_holds_makes_the_reader_fail_other_than_by_saying_so(
             text in any::<String>()

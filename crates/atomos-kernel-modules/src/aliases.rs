@@ -390,6 +390,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_text_without_wildcards_matches_itself_and_a_star_matches_anything(
             text in "[a-zA-Z0-9:-]{0,40}",

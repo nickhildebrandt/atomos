@@ -715,6 +715,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_body_is_read_or_refused(tag in any::<u8>(), body in proptest::collection::vec(any::<u8>(), 0..48)) {
             let _ = read(tag, &body);

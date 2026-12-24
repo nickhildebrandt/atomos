@@ -209,6 +209,7 @@ fn service(name: &str, ports: &[Port], from: &[&str]) -> String {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_declared_port_by_every_reaching_network_is_on_the_surface_exactly_once(
         services in proptest::collection::vec(

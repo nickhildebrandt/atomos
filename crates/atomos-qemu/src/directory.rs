@@ -358,6 +358,7 @@ pub(crate) mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_name_below_its_directory_is_the_socket_s_path_after_it(
             parts in prop::collection::vec("[a-z0-9.,=: -]{1,12}", 1..4),

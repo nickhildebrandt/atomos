@@ -267,6 +267,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn cards_written_as_alsa_writes_them_read_back(
             cards in proptest::collection::vec(("[a-zA-Z0-9]{1,15}", "[a-z-]{1,12}", "[A-Za-z0-9][A-Za-z0-9 -]{0,19}"), 0..4)

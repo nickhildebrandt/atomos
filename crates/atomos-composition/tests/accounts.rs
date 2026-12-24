@@ -80,6 +80,7 @@ fn the_reader_holds_every_name_of_both_tables_and_nothing_else() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_name_of_both_tables_has_a_provider_that_meets_a_need_on_it(
         at in any::<prop::sample::Index>(),

@@ -370,6 +370,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn distances_are_a_metric_on_the_whole_sphere(
             places in proptest::array::uniform3((any_latitude(), any_longitude())),

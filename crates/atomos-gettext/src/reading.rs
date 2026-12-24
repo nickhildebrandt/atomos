@@ -685,6 +685,7 @@ msgstr ""
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn arbitrary_bytes_never_panic_the_reader(written in proptest::collection::vec(any::<u8>(), 0..256)) {
             let _ = read(&written);

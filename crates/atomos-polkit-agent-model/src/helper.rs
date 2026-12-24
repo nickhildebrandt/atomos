@@ -489,6 +489,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_message_escaped_as_the_helper_does_reads_back_whole(
             message in proptest::collection::vec(1_u8..=255, 0..600),

@@ -60,6 +60,7 @@ fn item() -> impl Strategy<Value = Item> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_item_written_reads_back_the_same(written in proptest::collection::vec(item(), 0..4)) {
         let mut unique = written.clone();

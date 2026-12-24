@@ -529,6 +529,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_pull_is_the_same_whatever_order_either_list_comes_in(
             (length, fork, held, extra) in holding(),

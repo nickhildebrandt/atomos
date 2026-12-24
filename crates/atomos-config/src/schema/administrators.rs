@@ -2087,7 +2087,7 @@ mod tests {
         proptest! {
             // Each case makes two keys and signs twice: a few dozen show the
             // boundary as well as the tier's count would, at a fraction of it.
-            #![proptest_config(ProptestConfig::with_cases(48))]
+            #![proptest_config(atomos_testkit::properties::with_cases(48))]
 
             #[test]
             fn a_renewal_holds_exactly_on_the_days_the_key_before_renews_on(

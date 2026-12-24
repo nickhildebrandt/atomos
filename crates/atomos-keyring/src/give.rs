@@ -347,6 +347,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// The name is the asker's to choose: whatever it is, it is read as a
         /// unit and a credential or not at all, and what is read is in it.
         #[test]

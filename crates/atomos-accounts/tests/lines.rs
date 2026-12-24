@@ -14,6 +14,7 @@ fn field() -> impl Strategy<Value = String> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_passwd_entry_written_from_fields_reads_back_to_them(
         name in field(),

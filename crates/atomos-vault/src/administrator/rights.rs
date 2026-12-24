@@ -512,6 +512,7 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn what_is_held_somewhere_is_granted_there_and_full_is_everything(
                 written in grants(),

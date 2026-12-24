@@ -1214,6 +1214,7 @@ mod tests {
     // Property tests: the form, the length and the invisible characters
     // against the specification; the trailers against the change they name.
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_subject_of_the_form_is_a_conventional_commit(
             kind in proptest::sample::select(TYPES),

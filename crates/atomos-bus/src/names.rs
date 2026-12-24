@@ -470,6 +470,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_requests_and_releases_keep_each_queue_whole(
             steps in proptest::collection::vec(

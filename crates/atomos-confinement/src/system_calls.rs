@@ -683,6 +683,7 @@ io_uring_setup  # a faster read
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_written_list_reads_back_as_itself(
             picked in prop::collection::vec((0..375_usize, any::<bool>()), 0..40),

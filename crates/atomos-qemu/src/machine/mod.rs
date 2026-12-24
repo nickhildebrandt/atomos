@@ -2581,6 +2581,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn slots_never_collide_and_a_bound_device_is_never_displaced(
             bound in proptest::collection::btree_set(FIRST_SLOT..=LAST_SLOT, 0..8),

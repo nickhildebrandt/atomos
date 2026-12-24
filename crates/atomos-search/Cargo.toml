@@ -39,6 +39,9 @@ thiserror = { workspace = true }
 atomos-error = { workspace = true }
 # The mount table the namespaced test's feed service judges its home by.
 atomos-mounts = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # The tests the namespaced target lists and runs, with libtest's
 # arguments and output (decision 0104).
 libtest-mimic = { workspace = true }

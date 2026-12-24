@@ -101,6 +101,7 @@ fn every_zone_named_for_a_city_of_the_table_finds_that_city() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn no_city_is_nearer_than_the_one_found(
         latitude in floats::within(-90.0_f64..=90.0),

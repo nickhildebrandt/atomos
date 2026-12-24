@@ -268,6 +268,7 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn a_claim_written_the_way_the_specification_says_reads_back_as_itself(
                 id in field(),

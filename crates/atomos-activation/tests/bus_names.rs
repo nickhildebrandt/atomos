@@ -356,6 +356,7 @@ fn a_type_s_app_is_its_default_where_activatable_else_the_first_that_is() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn valid_names_round_trip_through_bus_name(name in valid_name()) {
         prop_assert!(gio::dbus_is_name(&name));

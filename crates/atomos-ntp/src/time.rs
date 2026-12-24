@@ -605,6 +605,7 @@ pub(crate) mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn seconds_survive_the_fixed_point_within_its_resolution(seconds in floats::within(-1.0e9..1.0e9f64)) {
             let back = NtpDuration::from_seconds(seconds).to_seconds();

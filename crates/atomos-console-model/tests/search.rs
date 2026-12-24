@@ -41,6 +41,7 @@ fn empty_text_searches_for_nothing() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Removing the escapes gives the text back: nothing is lost or added.
     #[test]
     fn the_pattern_is_the_text_escaped(text in "\\PC{1,40}") {

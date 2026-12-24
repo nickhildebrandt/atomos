@@ -440,6 +440,7 @@ fn the_one_message_of_the_calculations_is_upstreams() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// The sum-of-the-years'-digits shares of every period of a life add
     /// up to the depreciable cost, exactly.
     #[test]

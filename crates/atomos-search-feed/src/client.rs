@@ -166,6 +166,7 @@ mod tests {
     use crate::{BATCH, Error};
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn frames_written_are_read_back_however_the_bytes_come(
             frames in vec(vec(any::<u8>(), 0..64), 0..8),

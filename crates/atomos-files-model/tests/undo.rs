@@ -1013,6 +1013,7 @@ fn every_label_is_upstream_s_counted_as_upstream_counts() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_copy_or_move_undone_then_redone_is_as_it_was(tree in small_tree(false), moving in any::<bool>()) {
         let root = scratch();

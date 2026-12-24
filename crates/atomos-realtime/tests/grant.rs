@@ -405,6 +405,7 @@ fn the_bounds_are_realtime_kit_s() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_priority_is_granted_exactly_within_the_bounds(asked in any::<u32>()) {
         prop_assert_eq!(grant::bounded(asked).is_ok(), (1..=20).contains(&asked));

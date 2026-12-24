@@ -86,6 +86,7 @@ fn chords() -> impl Strategy<Value = Chord> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_chord_reads_back_as_itself(chord in chords()) {
         prop_assert_eq!(Chord::read(&chord.to_string()), Ok(chord));

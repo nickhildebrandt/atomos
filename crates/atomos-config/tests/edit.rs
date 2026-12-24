@@ -1153,6 +1153,7 @@ fn written_values() -> Vec<String> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn an_operation_on_a_generated_file_reads_as_intended_or_is_refused(
         text in mapping(0, 2),

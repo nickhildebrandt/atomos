@@ -324,6 +324,7 @@ fn an_entry(fields: &Fields) -> Sorted<'_> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn names_are_in_a_total_order(a in a_sortable_name(), b in a_sortable_name(), c in a_sortable_name()) {
         prop_assert_eq!(compare_names(&a, &b), compare_names(&b, &a).reverse());

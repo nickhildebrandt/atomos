@@ -1013,6 +1013,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         // Differential against the Python's own expressions, over paths
         // of every form the rule reads -- invoked, an attribute, derived,
         // imported plain and in a group -- on lines after any number of

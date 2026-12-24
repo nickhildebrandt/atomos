@@ -968,6 +968,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_run_is_never_failed_for_being_quicker_than_its_level(
             times in proptest::collection::vec(floats::within(1.0f64..10_000.0), FEWEST..30),

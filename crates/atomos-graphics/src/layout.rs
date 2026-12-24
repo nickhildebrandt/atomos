@@ -589,6 +589,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_linear_plane_taken_holds_every_byte_of_its_rows(
             width in 1u32..=u32::MAX,

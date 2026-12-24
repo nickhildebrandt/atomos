@@ -642,6 +642,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn what_is_written_is_read_back_whatever_its_fields_hold(
             index in 0..Kind::ALL.len(),

@@ -187,6 +187,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_entry_of_a_line_is_said_or_counted_once(
             gaps in proptest::collection::vec(0u64..2_000, 1..600),

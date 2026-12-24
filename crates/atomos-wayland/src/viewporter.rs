@@ -543,6 +543,7 @@ mod tests {
         use crate::viewporter::FIXED_ONE;
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn a_source_lies_within_its_buffer_exactly_when_its_far_edges_do(
                 x in 0..=i32::MAX,

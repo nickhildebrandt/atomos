@@ -1298,6 +1298,7 @@ proptest::proptest! {
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_table_of_either_sector_size_is_read_back_as_it_was_written(
         large in proptest::bool::ANY,

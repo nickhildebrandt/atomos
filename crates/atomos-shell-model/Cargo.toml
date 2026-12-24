@@ -25,6 +25,9 @@ atomos-error = { workspace = true }
 # The settings daemon's backlight, the oracle of the brightness slider's
 # property: a percent shown is asked back without a drift.
 atomos-settingsd = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

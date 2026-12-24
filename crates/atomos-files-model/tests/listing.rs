@@ -409,7 +409,7 @@ fn one_entry_is_read_with_its_folders_list() {
 
 proptest! {
     // Each case makes a folder on disk; a few dozen show the law.
-    #![proptest_config(ProptestConfig::with_cases(24))]
+    #![proptest_config(atomos_testkit::properties::with_cases(24))]
 
     #[test]
     fn a_listing_is_the_same_whatever_order_its_entries_were_made_in(

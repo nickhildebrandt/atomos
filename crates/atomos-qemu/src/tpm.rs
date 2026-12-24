@@ -673,6 +673,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn whatever_a_tpm_is_called_it_lives_in_its_directory_and_swtpm_is_told_no_path(
             name in "[^/,\u{0}]{1,40}"

@@ -175,6 +175,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_call_is_answered_once_or_owed_once(
             steps in proptest::collection::vec((1_u64..4, 1_u32..4, 1_u64..4, 0_u8..3), 0..80),

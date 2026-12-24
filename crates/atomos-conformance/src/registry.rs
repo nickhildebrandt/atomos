@@ -303,6 +303,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-592. Technique: property-based. Oracle:
         /// specification: every id built from the topic form's parts is
         /// taken, and the same with its ordinal padded is not.

@@ -25,6 +25,9 @@ atomos-error = { workspace = true }
 # (`tests/kernel.rs`): the socket is atomos-syscall's (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Frames written and read back, and any bytes read without a panic (§7).
 proptest = { workspace = true }
 

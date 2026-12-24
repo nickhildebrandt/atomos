@@ -141,6 +141,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever `/etc/passwd` holds, a directory it names is a single
         /// name below the cache directory, and named for its number alone.
         #[test]

@@ -162,6 +162,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_frame_written_is_read_back(tag in any::<u8>(), body in proptest::collection::vec(any::<u8>(), 0..64)) {
             let written = write(tag, &body);

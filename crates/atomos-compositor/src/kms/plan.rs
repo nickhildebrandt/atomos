@@ -946,6 +946,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_crtc_and_plane_shows_one_head_at_most_and_each_head_can_be_on_its_crtc(
             masks in prop::collection::vec((any::<bool>(), 0_u32..16, any::<bool>()), 0..6),

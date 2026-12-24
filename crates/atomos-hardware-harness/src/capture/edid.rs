@@ -264,6 +264,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever reads as an EDID scrubs to one that reads again, as
         /// long, its base block summing to nought, with no serial left.
         #[test]

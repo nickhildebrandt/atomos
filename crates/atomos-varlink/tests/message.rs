@@ -7,9 +7,7 @@
 
 use atomos_varlink::message::{Call, Message, Reply, read};
 use proptest::collection::{btree_map, vec};
-use proptest::prelude::{
-    Just, ProptestConfig, Strategy, any, prop_assert_eq, prop_oneof, proptest,
-};
+use proptest::prelude::{Just, Strategy, any, prop_assert_eq, prop_oneof, proptest};
 use serde_json::{Map, Number, Value};
 
 /// A JSON value, nested a little.
@@ -70,7 +68,7 @@ fn replies() -> impl Strategy<Value = Reply> {
 proptest! {
     // A message is read and written in microseconds: more cases than the
     // tier's, for the reader every caller of every service goes through.
-    #![proptest_config(ProptestConfig::with_cases(512))]
+    #![proptest_config(atomos_testkit::properties::with_cases(512))]
 
     #[test]
     fn a_call_written_reads_back_as_itself(call in calls()) {

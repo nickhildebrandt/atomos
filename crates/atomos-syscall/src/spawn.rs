@@ -195,6 +195,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_child_s_table_is_the_map_and_nothing_else(
             (open, map) in prop::collection::btree_set(0..40_i32, 1..12).prop_flat_map(|open| {

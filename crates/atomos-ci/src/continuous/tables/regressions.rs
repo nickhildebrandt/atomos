@@ -214,6 +214,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property (round trip): any row the table can hold reads as
         /// itself once written.
         #[test]

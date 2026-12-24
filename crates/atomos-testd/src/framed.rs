@@ -205,6 +205,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_message_written_is_read_back_whole_however_the_stream_trickles(
             messages in proptest::collection::vec(

@@ -40,6 +40,7 @@ fn the_big_number_is_written_as_upstream_writes_it() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn no_number_is_written_with_a_negative_zero(value in floats::within(-1000.0..1000.0_f64), decimals in 0..3_usize) {
         let text = written(value, decimals, ',');

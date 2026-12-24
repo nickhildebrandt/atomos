@@ -109,7 +109,8 @@ fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
             },
         },
     )
-    .expect("run");
+    .expect("run")
+    .done;
     let log = std::fs::read_to_string(directory.join("docbuild-doctests.log")).expect("its log");
     (
         done.iter().map(|done: &Done| done.outcome.word()).collect(),

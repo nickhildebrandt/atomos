@@ -424,7 +424,7 @@ pub(crate) fn beyond_the_link(claims: &str, impairment: Impairment) -> BTreeMap<
 mod tests {
     use std::time::{Duration, Instant};
 
-    use proptest::prelude::{ProptestConfig, prop_assert, prop_assert_eq, proptest};
+    use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{Conditions, Counted, Impairment, Line, MILLION, SplitMix64, beyond_the_link};
 
@@ -446,7 +446,7 @@ mod tests {
     proptest! {
         // Each case draws 40,000 frames: the binomial bound below is tight
         // enough to tell 1 % from 0.9 % or 1.1 % only over that many.
-        #![proptest_config(ProptestConfig::with_cases(64))]
+        #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
         /// Loss (3GPP's packet error loss rate): over a stream
         /// of any spacing and any seed, the share of frames delivered lies

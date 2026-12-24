@@ -502,6 +502,7 @@ fn any_message() -> impl Strategy<Value = Message> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_dhcp_message_written_reads_back_as_itself(written in any_message()) {
         prop_assert_eq!(message::read(&written.bytes()), Ok(written));

@@ -710,6 +710,7 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn a_buffer_taken_lies_inside_its_pool(
                 offset in number(),

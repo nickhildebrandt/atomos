@@ -509,6 +509,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Technique: property over generated answers. Oracle: the
         /// invariant that a line is one line, and says what it was written
         /// from.

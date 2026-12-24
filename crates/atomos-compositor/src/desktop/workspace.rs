@@ -194,6 +194,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn settled_workspaces_end_in_one_empty_and_keep_every_window_s(
             count in 2_usize..10,

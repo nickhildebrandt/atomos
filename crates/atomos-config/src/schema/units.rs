@@ -1060,6 +1060,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Round trip, the reader as the oracle: what `of_bytes` writes for
         /// any size a file can write reads back as that size, written the
         /// same -- and in the largest unit, so its count is a whole number

@@ -1233,6 +1233,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn what_a_prune_takes_and_a_chain_pushes_is_the_same_in_every_order(
             (kept, listed) in proptest::collection::btree_map(0_u16..64, 0_usize..3, 1..12)

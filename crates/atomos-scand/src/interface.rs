@@ -565,6 +565,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_call_of_any_bytes_is_read_into_a_request_or_refused(input in proptest::collection::vec(any::<u8>(), 0..512)) {
             let _ = read(&input);

@@ -36,7 +36,7 @@ proptest! {
     // Fewer than the tier's count: each case makes a store of its own on
     // disk and writes, damages and reads its entries there, where other
     // properties stay in memory.
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
     /// What is put under a key is what is got back, byte for byte, and a key
     /// never put is a miss.
@@ -227,7 +227,7 @@ fn laid(root: &Path, drawn: &[Drawn]) -> Vec<(String, PathBuf, u64, std::time::S
 proptest! {
     // Fewer than the tier's count: each case lays a cache of its own on
     // disk and collects it there.
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
     /// Without a cap, a collection takes exactly what no root reaches; with
     /// one, it then takes what is reached, longest unused first, until the

@@ -567,6 +567,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// A time made from any second OpenSSL holds is that second: its
         /// difference from the epoch, in days and seconds, adds back up to
         /// it.

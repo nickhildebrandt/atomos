@@ -7,6 +7,7 @@ use atomos_location::lookup::{Answer, read};
 use proptest::prelude::{prop_assert, proptest};
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_bytes_are_an_answer_or_refused(body in proptest::collection::vec(proptest::num::u8::ANY, 0..256)) {
         let _ = read(&body);

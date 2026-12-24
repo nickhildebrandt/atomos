@@ -184,6 +184,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_limit_the_kernel_writes_reads_back(
             soft in proptest::option::of(any::<u64>()),

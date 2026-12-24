@@ -572,6 +572,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_html_whatever_it_holds_is_read_without_a_panic(html in any::<String>()) {
             let _ = page(&html);

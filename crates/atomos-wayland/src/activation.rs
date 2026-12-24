@@ -421,6 +421,7 @@ mod tests {
         use super::super::Token;
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn a_token_reads_back_as_its_text(text in "\\PC{0,40}") {
                 if let Some(token) = Token::read(&text) {

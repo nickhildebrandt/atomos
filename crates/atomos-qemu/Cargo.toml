@@ -21,6 +21,9 @@ thiserror = { workspace = true }
 # An error a test reports, said with every cause under it
 # (§5d rule 39).
 atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Stores of any variables, read back as they were laid out.
 proptest = { workspace = true }
 # A directory of a test's own, for a TPM's state and socket.

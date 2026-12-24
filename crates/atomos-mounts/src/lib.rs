@@ -357,6 +357,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_place_and_a_source_escaped_as_the_kernel_escapes_them_read_back_whole(
             place in proptest::collection::vec(any::<u8>(), 1..64),

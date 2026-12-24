@@ -10,6 +10,7 @@ use atomos_giac::{DEEPEST_INPUT, EQUATION_WORDS, Input, LONGEST_INPUT, Refusal, 
 use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_text_is_an_input_of_its_bytes_or_refused_with_why(text in any::<String>()) {
         match Input::new(&text) {
