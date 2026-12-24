@@ -904,6 +904,7 @@ pub(crate) mod tests {
         session: true,
         needs: &[],
         carried: true,
+        tested_on_machines: false,
         profile: "release",
     };
 
