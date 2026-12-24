@@ -233,6 +233,7 @@ fn attempt(what: &str, confined: bool) -> ! {
         layers::confine(&Confinement {
             limits: LIMITS,
             system_calls: &list,
+            beneath: &[],
         });
         eprintln!("{CONFINED}");
     }
