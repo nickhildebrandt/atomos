@@ -236,8 +236,10 @@ impl Socket {
             RecvFlags::PEEK | RecvFlags::TRUNC,
         )
         .map_err(failed)?;
+        // Grown zeroed as it is allocated, not zero by zero as
+        // `Vec::resize` writes them: what it held is read again whole.
         if size > self.buffer.len() {
-            self.buffer.resize(size, 0);
+            self.buffer = vec![0; size];
         }
         let (size, _) =
             atomos_syscall::net::recv(&self.fd, &mut self.buffer[..], RecvFlags::empty())
