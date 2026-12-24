@@ -12,10 +12,12 @@
 //! directory anybody with the person's account may write; the results by
 //! the stages it runs. Whatever they are, a result line is judged with one
 //! of the judge's verdicts or refused by its line, and the replay says only
-//! what moved a level or failed and its count.
+//! what moved a level or failed and its count. Judged again with each
+//! test's record saying its phases (roadmap M0.268), held to the history
+//! itself, the verdicts are the same: a phase changes the words alone.
 
 use atomos_ci::history::rows;
-use atomos_ci::judge::{Time, judge, replay};
+use atomos_ci::judge::{Phases, Recorded, Time, judge, replay};
 
 /// The verdicts the judge gives a line of results.
 const VERDICTS: [&str; 6] = ["new", "ok", "high", "slow", "moved", "failed"];
@@ -31,7 +33,7 @@ fn exercise(data: &[u8]) {
     };
     let history = rows(&String::from_utf8_lossy(history));
     let results = String::from_utf8_lossy(results);
-    if let Ok(answer) = judge(&history, TIER, &results) {
+    if let Ok(answer) = judge(&history, TIER, &results, None) {
         assert_eq!(
             answer.matches('\n').count(),
             results.lines().count(),
@@ -41,6 +43,31 @@ fn exercise(data: &[u8]) {
             let verdict = line.split('\t').nth(1).expect("a verdict after the test");
             assert!(VERDICTS.contains(&verdict), "{verdict:?} is no verdict");
         }
+        let phases = Phases {
+            history: history.clone(),
+            of: results
+                .lines()
+                .filter_map(|line| line.split_whitespace().next())
+                .map(|test| {
+                    (
+                        test.to_owned(),
+                        Recorded::Phases(vec![("build".to_owned(), 1.0)]),
+                    )
+                })
+                .collect(),
+        };
+        let said = judge(&history, TIER, &results, Some(&phases)).expect("judged as before");
+        let verdicts = |answer: &str| -> Vec<String> {
+            answer
+                .lines()
+                .map(|line| line.split('\t').take(3).collect::<Vec<_>>().join("\t"))
+                .collect()
+        };
+        assert_eq!(
+            verdicts(&said),
+            verdicts(&answer),
+            "a phase changes no verdict"
+        );
     }
     for time in [Time::Wall, Time::Processor] {
         let replayed = replay(&history, TIER, time);

@@ -256,7 +256,7 @@ pub(crate) fn planned<'a>(
         path,
         route.add_timed(
             format!("Update lock list {}", path.display()),
-            atomos_output::Timed::phase("record"),
+            atomos_output::timeline::Timed::phase("record"),
         ),
     ))
 }

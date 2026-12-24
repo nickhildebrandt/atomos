@@ -223,8 +223,8 @@ fn atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts
     // Each medium then starts a machine, presented in its own sectors: the
     // 512 one the laptop, the first, which starts when nobody chooses; the
     // 4096 one the desk, chosen.
-    let parts = Parts::fetched();
     let at = workspace();
+    let parts = Parts::fetched();
     let uki = medium_guest_image(&parts);
     let disk = vm_disk(&at, &uki, Vec::new());
     let (small, large) = (at.join("small.raw"), at.join("large.raw"));
@@ -614,8 +614,8 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     // keeps it -- read back there, first in the boot order, naming the disk
     // by the path OVMF's own entry for it names it by (decision 0102), and
     // starting atomos from the disk when the guest starts again.
-    let parts = Parts::fetched();
     let at = workspace();
+    let parts = Parts::fetched();
     let uki = beside_guest_image(&parts);
     let booted = vm_disk(&at, &uki, Vec::new());
     let disk = at.join("disk.raw");

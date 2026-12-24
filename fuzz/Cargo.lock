@@ -258,6 +258,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-output",
+ "atomos-secret-patterns",
  "atomos-syscall-process",
  "atomos-toolchain-file",
  "jiff",
@@ -784,6 +785,7 @@ dependencies = [
  "atomos-search",
  "atomos-search-feed",
  "atomos-secret",
+ "atomos-secret-patterns",
  "atomos-secret-service",
  "atomos-settings",
  "atomos-settingsd",
@@ -1688,6 +1690,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-secret-patterns"
+version = "0.1.0"
+dependencies = [
+ "regex",
+]
+
+[[package]]
 name = "atomos-secret-service"
 version = "0.1.0"
 dependencies = [
@@ -1864,8 +1873,10 @@ dependencies = [
  "atomos-journal",
  "atomos-namespace",
  "atomos-netlink",
+ "atomos-output",
  "atomos-qemu",
  "atomos-secret",
+ "atomos-secret-patterns",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",

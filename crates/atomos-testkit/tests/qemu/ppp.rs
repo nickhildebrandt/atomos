@@ -83,8 +83,8 @@ fn refused(errno: Errno) -> String {
 /// Verifies: REQ-SYSCALL-4. Technique: scenario, partition. Oracle: observation.
 #[test]
 fn the_kernel_s_ppp_carries_a_pppoe_session_s_channel_through_a_unit_and_refuses_what_it_must() {
-    let parts = Parts::fetched();
     let at = workspace();
+    let parts = Parts::fetched();
     let disk = vm_disk(&at, &ppp_guest_image(&parts), Vec::new());
     let mut machine = Machine::start(
         &super::firmware(&at),

@@ -338,8 +338,8 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
     // its last, and once marked good it counts none. Put on trial again
     // with its slot taken away, Setup's start stops before the give-back,
     // and says the try stays counted.
-    let parts = Parts::fetched();
     let at = workspace();
+    let parts = Parts::fetched();
     let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");
     let (archive, line, system, written) =
         the_shipped_init_starting(&parts, &root_probing_the_count(&parts));

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Verifies: REQ-CI-26. Technique: property. Oracle: invariant.
-//! A file as the secrets stage reads it (`atomos_conformance::secret_scan`,
+//! A file as the secrets stage reads it (`atomos_secret_patterns`,
 //! decision 0059): its bytes decoded as UTF-16 by a byte-order mark, as
 //! UTF-8, or byte by byte, and scanned for a private key's armour, a
 //! recovery key whose checksum holds, a service's token and a value given
@@ -12,7 +12,7 @@
 //! them; and every row the list keeps is a path and sixteen hexadecimal
 //! digits.
 
-use atomos_conformance::secret_scan::{Suspect, allowed_rows, decoded, fingerprint_input, scan};
+use atomos_secret_patterns::{Suspect, allowed_rows, decoded, fingerprint_input, scan};
 
 /// The paths a file is scanned at: a source, where only a literal's value
 /// counts, a configuration and a vault, each read its own way.

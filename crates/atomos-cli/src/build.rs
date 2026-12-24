@@ -16,7 +16,8 @@ use atomos_cache::usage::Reference;
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::upstream::Asked;
-use atomos_output::{Output, Route, Summary, Timed, size};
+use atomos_output::timeline::Timed;
+use atomos_output::{Output, Route, Summary, size};
 
 use crate::cache::Caching;
 use crate::program::{Inputs, Wanted, Where};

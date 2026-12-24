@@ -172,6 +172,7 @@ members = [
     "crates/atomos-openraster",
     "crates/atomos-xml",
     "crates/atomos-secret",
+    "crates/atomos-secret-patterns",
     "crates/atomos-dns",
     "crates/atomos-unbound-control",
     "crates/atomos-hardware-harness",
@@ -335,8 +336,8 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 quick-xml = "0.41.0"
 quote = "1.0.47"
 # The patterns of the repository's rules that read text, not Rust: the
-# shapes of a secret's token, a commit message's form (atomos-conformance,
-# decision 0200), in place of Python's and grep's expressions, the same
+# shapes of a secret's token (atomos-secret-patterns), a commit message's
+# form (atomos-conformance, decision 0200), in place of Python's and grep's expressions, the same
 # expressions under the same engine's guarantee of linear time.
 regex = "1.13.2"
 roff = "1.1.1"
@@ -521,6 +522,7 @@ atomos-revision = { path = "crates/atomos-revision", version = "0.1.0" }
 atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
 atomos-scand = { path = "crates/atomos-scand", version = "0.1.0" }
 atomos-secret = { path = "crates/atomos-secret", version = "0.1.0" }
+atomos-secret-patterns = { path = "crates/atomos-secret-patterns", version = "0.1.0" }
 atomos-settings = { path = "crates/atomos-settings", version = "0.1.0" }
 atomos-settingsd = { path = "crates/atomos-settingsd", version = "0.1.0" }
 atomos-shell-interface = { path = "crates/atomos-shell-interface", version = "0.1.0" }

@@ -3721,6 +3721,19 @@ it.
 $ ATOMOS_TIMINGS=gw.trace.json atomos build gw.atomos.yaml
 ```
 
+### Its machines' consoles
+
+`ATOMOS_TEST_CONSOLES=<directory>` has `atomos test` keep its machines'
+consoles there: every serial log of a run -- the machine under test's, the
+prober's, a neighbour's under `beside/` -- copied into `<directory>/<run>` at
+its path in the run, passed or failed, before a passed run's directory is
+taken away. It is how a caller keeps what the machines said where the run
+keeps nothing: the test harness names a directory of its workspace, and its
+record of the test takes the consoles from there
+([where a QEMU test's time went](ci.md#where-a-qemu-tests-time-went)). Without it nothing
+is copied; an empty value names no directory, and a console that cannot be
+copied fails the test.
+
 ## Which atomos it is
 
 `atomos --version`, or `-V`, says the exact atomos it is: the workspace's
