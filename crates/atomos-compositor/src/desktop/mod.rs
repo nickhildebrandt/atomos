@@ -295,6 +295,9 @@ pub struct Desktop {
     callbacks: Vec<WlCallback>,
     held: HashMap<Option<ClientId>, usize>,
     damaged: bool,
+    /// The surfaces destroyed that showed a picture, since they were last
+    /// taken ([`Desktop::take_pictures_gone`]).
+    pictures_gone: usize,
     rows: Vec<u8>,
     said: Vec<(Priority, String)>,
     /// The windows by their surfaces, most recently focused first: Mutter's
@@ -504,6 +507,7 @@ impl Desktop {
             callbacks: Vec::new(),
             held: HashMap::new(),
             damaged: true,
+            pictures_gone: 0,
             rows: Vec::new(),
             said,
             recent: Vec::new(),
@@ -607,6 +611,13 @@ impl Desktop {
     #[must_use]
     pub const fn is_damaged(&self) -> bool {
         self.damaged
+    }
+
+    /// How many surfaces that showed a picture were destroyed since the
+    /// last call, of every role -- their pictures go from the screen with
+    /// the next frame.
+    pub fn take_pictures_gone(&mut self) -> usize {
+        std::mem::take(&mut self.pictures_gone)
     }
 
     /// Takes the screen as changed at the next frame, as when the session
@@ -1725,6 +1736,7 @@ impl CompositorHandler for Desktop {
             }
             // Its pixels go, and its subsurfaces' with it from the tree.
             self.damaged |= content.texture.is_some() || content.layout.tree.len() > 1;
+            self.pictures_gone += usize::from(content.texture.is_some());
         }
     }
 }
