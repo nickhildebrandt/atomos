@@ -239,6 +239,11 @@ atomos-dns = { path = "../crates/atomos-dns" }
 # What the dynamic DNS client reads from servers somebody else runs: a
 # zone's primary's answers (`read_dns_answer`), and a dyndns2 provider's
 # answer and an address service's body (`read_dyndns_answer`).
+
+# The kernel's FUSE requests as the document store reads and its views
+# answer them, and a call to the store (`read_document_store_input`,
+# decision 0334).
+atomos-document-store = { path = "../crates/atomos-document-store" }
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
 # What a server reads of its cluster's etcd (`read_etcd_answers`): its
 # members, its metrics, a lease and a transaction's answer.
@@ -2791,6 +2796,10 @@ path = "targets/read_search_usage.rs"
 [[bin]]
 name = "read_portal_input"
 path = "targets/read_portal_input.rs"
+
+[[bin]]
+name = "read_document_store_input"
+path = "targets/read_document_store_input.rs"
 
 [[bin]]
 name = "read_polkit_helper"

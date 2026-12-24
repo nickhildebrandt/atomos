@@ -1988,6 +1988,12 @@ and [decision 0227](docs/decisions/0227-the-portal-front-end-is-atomos-s-own.md)
 which made the portal front end atomos's own, `atomos-portal`: one program
 on the person's bus that tells each caller by the unit it runs in, and
 serves the person's settings without GLib;
+and [decision 0334](docs/decisions/0334-the-document-store.md), which
+made the document store a program of its own beside it,
+`atomos-document-store`: a file a confined app was given seen in a FUSE
+view of that app's alone, mounted with no privilege and handed to the
+app's sandbox helper, so that a file system that hangs stalls the views
+and never a portal;
 and the owner's shell layout of 2026-12-20 with Q-641 of 2026-12-21, which
 made the desktop shell's top bar, overview and window switcher processes of their
 own the compositor starts -- a model and a program, as every app of the
@@ -2491,6 +2497,7 @@ can test.
 | `atomos-bus-launch` | The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller, judges each connection by its unit before its `Hello` is answered and starts a person's activatable names as the person's units of the system's manager (decision 0228); its work is `atomos-bus`'s `launcher` |
 | `atomos-bus-policy` | The D-Bus bus's policy, one library its two sides share: dbus-daemon's configuration language read by one reader, compiled by one compiler into one typed policy per bus of its kind, and its wire form -- which the bus judges every name owned and every message sent and received by, and the image's build and the modules compile what they ship and write with (decision 0228) |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
+| `atomos-document-store` | atomos's own document store (decision 0334): org.freedesktop.portal.Documents on the person's session bus, each file a confined app was given seen in a FUSE file system of that app's alone, mounted by the store in a user namespace of its own with no setuid fusermount3 |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers, of the Network Manager's engines and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind; and what multicast DNS sent on a link is held to (RFC 6762), which the traffic classification and the reflector ask alike |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
@@ -2649,7 +2656,7 @@ inherited from the workspace, each by the crate it is:
 - `atomos-init`, `atomos-pools`, `atomos-pools-model`, `atomos-connection-table`,
   `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-ingress-definition`, `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
-  `atomos-portal`, `atomos-settingsd`,
+  `atomos-portal`, `atomos-document-store`, `atomos-settingsd`,
   `atomos-scand`, `atomos-escl`, `atomos-ipp`, `atomos-printd`, `atomos-mdns`,
   `atomos-reflect`, `atomos-usb`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
@@ -3055,6 +3062,17 @@ inherited from the workspace, each by the crate it is:
   `atomos-journal` and `atomos-version`, as every program of atomos does.
   It holds no TPM device and no credential of the cluster: those are the
   issuer's (decision 0374, Q-497).
+- `atomos-document-store` depends on `atomos-dbus`, the session's bus it
+  serves on and asks who a caller is, on `atomos-peer`, which reads the
+  unit a caller's pidfd runs in, on `atomos-syscall` and
+  `atomos-syscall-process`, whose descriptors, `openat2`, user namespace
+  and `fsopen`/`fsmount` reach a document's file and mount an app's view
+  and whose error number a FUSE reply carries, on `atomos-error`, which
+  says an error whole, and on `atomos-journal` and `atomos-version`, as
+  every program of atomos does; of the libraries, on `bitflags` for its
+  permissions (decision 0334). It runs on the target, a service of the
+  person's beside the portal front end, links no GLib and no libfuse, and
+  holds no capability outside a user namespace of its own.
 - `atomos-forecasts` depends on `atomos-https`, over which it asks MET
   Norway, and `atomos-http-agent`, the policy, bounded read and failures it
   asks with (decision 0405), on `atomos-forecasts-interface`, the interface
@@ -6208,7 +6226,7 @@ it.
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, compliance, config, confinement,
-    cryptography, db, desktop-entry, dns, dyndns, engine, escl, etcd, hardware, image, init,
+    cryptography, db, desktop-entry, dns, document-store, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, oscal, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, text, trusted-list, unbound-control, uri, diagram. A crate with a small surface keeps its modules private behind the root: cbor, cyclonedx-form, http, https, jinja,
     layout, mime, network-pppoe, output, provider-simulator, resample, semantics, settings, statistics, template, terminal-input, terminal-text, uri, view. A crate may
