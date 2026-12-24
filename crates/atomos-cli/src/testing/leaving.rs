@@ -66,17 +66,11 @@ fn selected<'a>(
         .collect();
     let mut left = BTreeMap::new();
     for selector in selectors {
-        let family = selector.ends_with(':') || selector.ends_with('/');
+        let family = atomos_test_world::selection::begins_ids(selector);
         let matched: Vec<&str> = ids
             .iter()
             .copied()
-            .filter(|id| {
-                if family {
-                    id.starts_with(selector)
-                } else {
-                    *id == selector
-                }
-            })
+            .filter(|id| atomos_test_world::selection::names(selector, id))
             .collect();
         if matched.is_empty() {
             return Err(format!(

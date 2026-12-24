@@ -76,7 +76,7 @@ fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_o
         format!("@cert-authority bounded {}\n", authority.trim_end()),
     )
     .expect("the authority trusted, and nothing else");
-    let (first, key, bare) = started_and_asked(&at, "first", &kept, &known);
+    let (first, key, bare) = started_and_asked(&at, "first", &kept, &known, &[]);
     assert!(
         bare.contains("Host key verification failed") && !bare.contains(TAKEN),
         "a key nobody certified, refused by a client that trusts the authority alone:\n{bare}"
@@ -92,7 +92,7 @@ fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_o
     // which the machine is updated to, its ESP and so its sealed key kept.
     vouched_for(&at, &key);
     rebuilt_keeping_the_esp(&at, &build);
-    let (second, again, taken) = started_and_asked(&at, "certified", &kept, &known);
+    let (second, again, taken) = started_and_asked(&at, "certified", &kept, &known, &[]);
     assert_eq!(again, key, "the machine kept its key across the update");
     assert!(taken.contains(TAKEN), "{taken}");
     assert!(
@@ -103,7 +103,8 @@ fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_o
 
     // Another TPM: a new key, which the image's certificate is not of --
     // refused, as a machine answering with a planted or foreign key is.
-    let (elsewhere, rekeyed, foreign) = started_and_asked(&at, "elsewhere", &other, &known);
+    let (elsewhere, rekeyed, foreign) =
+        started_and_asked(&at, "elsewhere", &other, &known, ANOTHER_KEY);
     assert_ne!(rekeyed, key, "another TPM opened the key");
     assert!(
         foreign.contains("Host key verification failed") && !foreign.contains(TAKEN),
@@ -119,7 +120,7 @@ fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_o
     // the key it replaced revoked by the admission.
     vouched_for(&at, &rekeyed);
     rebuilt_keeping_the_esp(&at, &build);
-    let (third, still, retaken) = started_and_asked(&at, "re-keyed", &other, &known);
+    let (third, still, retaken) = started_and_asked(&at, "re-keyed", &other, &known, &[]);
     assert_eq!(still, rekeyed);
     assert!(retaken.contains(TAKEN), "{retaken}");
     assert!(
@@ -151,7 +152,7 @@ fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_o
         &[],
     );
     assert!(said.contains("SSH host authority trusted"), "{said}");
-    let (_, _, revoked) = started_and_asked(&at, "revoked", &other, &known);
+    let (_, _, revoked) = started_and_asked(&at, "revoked", &other, &known, &[]);
     assert!(
         revoked.contains("was revoked") && revoked.contains("Host key verification failed"),
         "{revoked}"
@@ -227,11 +228,24 @@ fn rebuilt_keeping_the_esp(at: &Path, build: &dyn Fn()) {
     );
 }
 
+/// What a boot on another TPM says fails where it boots, as its daemon is
+/// told (`atomos.failing`): the key it had, and the certificate the image
+/// carries of it -- asked and said, and never waited for, as nothing in the
+/// boot makes the key it had come back.
+const ANOTHER_KEY: &[&str] = &["ssh:host_key_sealed", "ssh:host_certified"];
+
 /// The machine built in `at` started as `name` on the TPM whose directory is
-/// `tpm`: what it said on its console, the Ed25519 host key it showed a
-/// client, and what `ssh -v` said connecting as `bounded` with `known` as
-/// its one `known_hosts`, `StrictHostKeyChecking yes`.
-fn started_and_asked(at: &Path, name: &str, tpm: &Path, known: &Path) -> (String, String, String) {
+/// `tpm`, its daemon told that the claims `failing` names fail there: what
+/// it said on its console, the Ed25519 host key it showed a client, and
+/// what `ssh -v` said connecting as `bounded` with `known` as its one
+/// `known_hosts`, `StrictHostKeyChecking yes`.
+fn started_and_asked(
+    at: &Path,
+    name: &str,
+    tpm: &Path,
+    known: &Path,
+    failing: &[&str],
+) -> (String, String, String) {
     let workspace = tpm.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the machine");
     let (mut machine, port) = with_ssh_forwarded(|network| {
@@ -244,6 +258,7 @@ fn started_and_asked(at: &Path, name: &str, tpm: &Path, known: &Path) -> (String
                 cards: vec![card("52:54:00:00:04:05", Some(0x10), network)],
                 tpm: Some(atomos_qemu::tpm::Tpm::named(tpm, "tpm").expect("a name")),
                 directory: tpm.to_path_buf(),
+                credentials: atomos_testkit::qemu::failing(failing).into_iter().collect(),
                 ..described(&workspace)
             },
         )
@@ -253,6 +268,7 @@ fn started_and_asked(at: &Path, name: &str, tpm: &Path, known: &Path) -> (String
         Timeout::Boot.duration(),
     ));
     it_handed_over(&said);
+    acceptance::booted::failed_as_told(&said, failing);
     let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());
     let connected = atomos_testkit::run::command("ssh")
         .args(["-v", "-F", "none", "-o", "BatchMode=yes"])
