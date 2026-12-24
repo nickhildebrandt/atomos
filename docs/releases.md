@@ -3,13 +3,17 @@
 A release of atomos is made by stage 3 on the release VM, `atomos-build4`, a
 build VM reserved for the release lane, on a day on which every stage of the
 release tier passed there (no stage failed, and no known defect was met; a
-stage's own skips do not hold it). It is signed on the test laptop, whose
-TPM holds the release key and never lets it leave: the laptop signs a
-release's `SHA256SUMS` and `CHECKS.txt` only where an independent rebuild on
-the router's VM made the same bytes, and both builders' provenance names the
-commit
+stage's own skips do not hold it). A release is built once: the release VM
+packages the programs stage 3 built and tested, compiling nothing, and
+no second build is a condition of the signature (the owner, 2026-12-24,
+D-20261224-0010). It is signed with the release key, a file whose
+security the owner looks after (Nick, 2026-12-23 06:52,
+D-20261223-0652-2): the signer signs a release's
+`SHA256SUMS` and `CHECKS.txt` only where the build's provenance names the
+commit and the stage-3 run that tested it, and names exactly the listed
+artefacts
 ([decision 0115](decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md);
-[how](ci.md#a-release-signed-only-where-an-independent-rebuild-agrees)).
+[how](ci.md#a-release-built-once-and-signed-as-tested)).
 No release is signed until the release set is a root of the epoch
 generator (decision 0159's gap, the coordinator's of 2026-12-22). The
 owner moved the releases there on 2026-12-18 (~19:10,
@@ -26,27 +30,26 @@ release page stands since the move is not decided yet.
 | `atomos_<debian-version>_amd64.deb` | The Debian package ([decision 0069](decisions/0069-a-debian-package-for-debian-13.md)), for Debian 13 (trixie), amd64: the command line in `/usr/lib/atomos`, `/usr/bin/atomos` a link to it, and beside it the programs atomos puts into the images it builds (`atomos-init`, `atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-testd`, `atomos-update`, `atomos-feeds`, `atomos-ingress`, `atomos-trial-generator`, `atomos-connection-table`, `atomos-reflect`, `atomos-time`); its manual pages and completion scripts; the atomos Manual's HTML with its offline search, in `/usr/share/atomos/manual` and opened from `/usr/share/doc/atomos/html`, which `atomos` lays into every image with a desktop session, where each app's Help opens it; the atomos Desktop in `/usr/lib/atomos/desktop`, a tree rooted as an image is -- the compositor, the kit's apps, their desktop entries, message catalogues, icons and compiled settings schemas -- which `atomos` lays into every image with a desktop session, every file of it mode 644 so that the package depends on none of the desktop's libraries, which are the image's; the list of the crates each of those programs is built from in `/usr/lib/atomos/crates`, which `atomos` names beneath each program in every image's bill of materials; and `/usr/share/doc/atomos/copyright`, Debian's machine-readable copyright file: atomos's licence, the holders and licence texts of every crate the programs and the desktop's are built from, as each crate ships them, and of what mdBook builds into the manual's pages, its own front end, the scripts it bundles and Font Awesome's icons. `<debian-version>` is the release's version with its first hyphen a tilde, so that a nightly sorts before its release, and the revision 1: `0.1.0~nightly.20261213-1` |
 | `atomos-<version>.cdx.json` | The bill of materials of the package, CycloneDX 1.7 ([decision 0046](decisions/0046-cyclonedx-only.md)) |
 | `INSTALL.txt` | The checks and the installation below, for that release, each command ready to type |
-| `SHA256SUMS` | The SHA-256 of every artefact both builders made to the same bytes, as both wrote it |
-| `CHECKS.txt` | What the signature attests, written by the signer from the two builders' statements and `SHA256SUMS` alone, the same bytes from the same inputs: the commit and the version, both builders -- the release VM, which packaged the programs a named stage-3 run tested, and the rebuild -- each builder's statement by its file's name and SHA-256, and the artefacts both made |
-| `provenance.<host>.json` | Each builder's statement of how it built, two of them: an in-toto statement with SLSA's provenance, v1 -- the commit, the version, the lock list's hash, the toolchain, the surroundings, the builder and, for the release VM, the stage-3 run. Unsigned: `CHECKS.txt` names each by its SHA-256 |
+| `SHA256SUMS` | The SHA-256 of every artefact of the release's one build, as the build wrote it |
+| `CHECKS.txt` | What the signature attests, written by the signer from the build's statement and `SHA256SUMS` alone, the same bytes from the same inputs: the commit and the version, the build -- the release VM, which packaged the programs a named stage-3 run tested -- and that run, its statement by its file's name and SHA-256, and the artefacts |
+| `provenance.<host>.json` | The build's statement of how it built: an in-toto statement with SLSA's provenance, v1 -- the commit, the version, the lock list's hash, the toolchain, the surroundings, the builder and the stage-3 run. Unsigned: `CHECKS.txt` names it by its SHA-256 |
 | `SHA256SUMS.ed25519.sig`, `CHECKS.txt.ed25519.sig` | `SHA256SUMS` and `CHECKS.txt`, each signed with the release key's Ed25519 half |
 | `SHA256SUMS.mldsa87.sig`, `CHECKS.txt.mldsa87.sig` | `SHA256SUMS` and `CHECKS.txt`, each signed with the release key's ML-DSA-87 half |
 
 The version is the workspace's, a nightly pre-release of it named for the
 day its commit was made, in UTC: `0.1.0-nightly.20261213`. The commit's
-day, not the day of the build, so that two builders of the same commit on
-either side of midnight make the same release.
+day, not the day of the build, so that a build of the same commit on
+either side of midnight makes the same release.
 
-The list the release key signs is the one both builders wrote to the same
-bytes: an artefact one builder alone made, or made otherwise, is in no
-signed list (decision 0115, §3). What differs between two builders by
-design -- when and where each built, the run that tested it -- is said in
-each builder's own statement, which the signer checks rather than
-compares. The signer writes `CHECKS.txt` from the two statements and the
-agreed list, and signs it with `SHA256SUMS`; the statements themselves are
-published beside them unsigned, each named in `CHECKS.txt` by its SHA-256,
-so the signature covers them too. Where anything in the statements
-disagrees or is missing, nothing is written and nothing signed
+The list the release key signs is the one the release's build wrote, of
+the programs stage 3 tested. What is no artefact -- when and where it was
+built, the run that tested it -- is said in the build's statement, which
+the signer checks against the list and the commit. The signer writes
+`CHECKS.txt` from the statement and the list, and signs it with
+`SHA256SUMS`; the statement itself is published beside them unsigned,
+named in `CHECKS.txt` by its SHA-256, so the signature covers it too.
+Where anything in the statement is wrong or missing, nothing is written
+and nothing signed
 ([decision 0115, Built](decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md#built);
 the coordinator's ruling of 2026-12-22).
 
@@ -74,9 +77,10 @@ decade; ML-DSA-87 (FIPS 204) is one a quantum computer is not known to
 break. A release is only as good as the weaker of what checks it, so a
 user takes it only where both hold.
 
-Both private halves were made on the test laptop and sealed to its TPM;
-they open for one unit of the laptop alone, the one that signs a release's
-list of sums, and were never on a disk in plaintext. The public halves are
+Both private halves are a file the owner keeps (Nick, 2026-12-23 06:52,
+D-20261223-0652-2), no hardware token and no security module: systemd
+opens them as encrypted credentials for one unit alone, the one that signs
+a release's list of sums. The public halves are
 [release-key-ed25519.pem](release-key-ed25519.pem) and
 [release-key-mldsa87.pem](release-key-mldsa87.pem), and the release page
 serves the same files. Their fingerprints, the SHA-256 of each key's DER
