@@ -1547,6 +1547,66 @@ nothing, and nothing the machine mounts or makes a pool on is found on it.
 Every machine of the project booted beside the image is given its floor
 the same way.
 
+### A person's scanners
+
+A machine with a desktop session finds the scanners of its person's network
+by DNS-SD and speaks eSCL over TLS to them ([decision
+0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md),
+roadmap M22.96), and its acceptance stands them up itself, behind the
+machine: a network namespace at the far end of a virtual wire whose near
+end is the machine's own card, made by the test with `ip`, and in it
+`serve-scanners <card> <address>/<prefix>[:held]...`, run there by `ip netns
+exec`. Each scanner named puts its address on the card, speaks eSCL over TLS
+at port 443 under a key of its own -- the scanner of
+`atomos-escl-simulator`, which the scan service's own tests are held to --
+with a UUID, a name and a page of its own, 512 KiB long, and scans one job
+at a time: a new job is refused (503) while another is neither done nor
+cancelled, as a device left busy by a client that went without telling it
+to stop. One named `:held` holds each page in flight after its first 64
+KiB, a page to cancel or to lose the network under. Every query is heard on
+the mDNS port, joined to the group on the card, and each scanner answers it
+as a device of its own does: from port 5353 of its own address, after a
+delay of its own between 20 and 120 ms (RFC 6762 section 6), about itself
+alone -- its instance of `_uscans._tcp`, its service, text and address
+records beside the pointer, so that a browse has nothing left to ask, and
+gathers ten answers as on a network of ten devices. A legacy unicast query
+-- the service's browse, from a port of its own -- is answered to its source
+with its identifier and questions echoed and no record kept longer than ten
+seconds (RFC 6762 section 6.7), a querier's on port 5353 at the group.
+
+What it says is one JSON object a line, each with `at`, the microseconds of
+the machine's monotonic clock -- the clock systemd says its units' moments
+in: each scanner as it stands (address, UUID, name, its key's fingerprints
+as a person compares them, its page's length and SHA-256), the responder
+listening once the group is joined and every scanner's socket made -- the
+moment a test may ask --, every request each scanner hears, every query
+heard and each scanner's answer to it (from where, to where, after which
+delay), and each order done. Its orders come a line at a time on its standard
+input: `move <scanner> <address>/<prefix>` moves a scanner, as a device that
+took another lease -- the new address put on the card, the old one taken
+off, its key, UUID and jobs kept, its answers from the new address saying
+it --
+and `link down` and `link up` set the card down and up, with `asked`, the
+moment before. It ends with its input.
+
+`ask-scanner <socket> [--more] [--close-after <bytes>] <method>
+[<parameters>]` is the app: one call of `de.ts13.atomos.Scanner` at the service's
+socket, made over Varlink as an app makes it, and every reply said as it
+comes, `at` beside it and `took` since the call. A reply that hands a page
+over names its descriptor: the page is read from it to its end and said by
+its length and SHA-256 -- or, with `--close-after`, to that many bytes,
+and the connection then closed as an app ends a scan by going, the moment
+said first (`closing`). systemd's `varlinkctl` takes no descriptor a reply
+hands over, which is why the daemon is this client. An error reply is said
+as any other; the program fails only where no conversation could be had.
+
+The parts that decide -- the arguments and orders read, the records,
+answers and delays of the responder, the client's conversation and its
+pages -- are
+covered by the daemon's tests, the answers read back by the browse's own
+reader; the machine's own part -- the card changed, the sockets bound on a
+booted machine -- by the acceptance that runs it.
+
 ## What reading the system costs
 
 A measurement asks the daemon what reading the system from its slot costs

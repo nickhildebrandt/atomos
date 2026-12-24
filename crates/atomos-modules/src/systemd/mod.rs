@@ -90,7 +90,7 @@ pub use record::placed_by_the_builder;
 pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier, unconfigured};
 pub use serving::Serving;
 pub use session::{PersonBus, RENDER_NODES, Screen, Session};
-pub use sockets::Listening;
+pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};
 pub use timers::{Deadline, Timer, Watch, deadline, timer, watch, written_by_deadline};
 pub use user::run_as;
@@ -1939,20 +1939,7 @@ fn left_out(service: &Service, directive: &str) -> Option<&'static str> {
 /// The part of `[Service]` this project decided, and the caller did not.
 fn what_was_decided(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n# Decided by atomos, not by the service (§12).");
-    // A network namespace of its own for one that reaches no network, and
-    // for one that reaches local sockets alone: a socket bound to a path is
-    // reached across it, as a database's is.
-    if matches!(service.network, Network::None | Network::Unix) {
-        let _ = writeln!(out, "PrivateNetwork=yes");
-    }
-    // And no address at all, for one that opens no socket of IP's: said
-    // where systemd scores it, and held by the kernel for every socket the
-    // service opens itself. Not for one socket activation hands it, which
-    // the socket unit's own list governs (systemd.resource-control(5)).
-    if !service.network.reaches_ip() {
-        let _ = writeln!(out, "IPAddressDeny=any");
-    }
-    let _ = writeln!(out, "RestrictAddressFamilies={}", families(service));
+    reaching::reach(out, service);
     serving::what_it_may_be_sent(out, service);
 
     // Sorted and deduplicated: a granted capability is reviewed, and the same

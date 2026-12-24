@@ -22,7 +22,10 @@
 //! and to be the provider the machine keeps its domain with, as
 //! `serve-update` and, behind socat's TLS, `serve-provider` ([`provider`]); and to be the server of a page the
 //! project's tests ask the machine for, behind socat's TLS again, as
-//! `serve-page` ([`page`]). On a machine that joins a WLAN it stands
+//! `serve-page` ([`page`]). To be the scanners of a person's network, it
+//! stands them up behind the machine, published by multicast DNS, as
+//! `serve-scanners`, and asks the machine's scan service about them as an
+//! app does, as `ask-scanner` ([`scanners`]). On a machine that joins a WLAN it stands
 //! for the access point, as `air`: a simulated radio of its own, bridged to
 //! the prober's wire ([`radios`]). A TLS server of the machine's it audits
 //! from there as `audit-tls` ([`tls`]), and holds a certificate to its
@@ -64,6 +67,7 @@ mod probe;
 mod provider;
 mod radios;
 mod read_cost;
+mod scanners;
 mod settling;
 mod systemd;
 mod tls;
@@ -247,6 +251,17 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         Some("ask-time") => asking_the_time(rest),
         // A clock of the machine's asked over NTS, as a device asks it.
         Some("ask-nts") => exited("ask-nts", nts::ask(rest)),
+        // A person's network scanners, stood up where the test's namespace
+        // is, and the machine's scan service asked about them as an app
+        // asks it (roadmap M22.96).
+        Some("serve-scanners") => exited(
+            "serve-scanners",
+            scanners::serve(rest, std::io::stdin().lock()),
+        ),
+        Some("ask-scanner") => exited(
+            "ask-scanner",
+            scanners::asking::ask(rest, &mut std::io::stdout().lock()),
+        ),
         // What a claim's script reads the journal by: read whole, and a line
         // waited for (`journal`).
         Some("journal-cursor") => journal::cursor_verb(rest),
@@ -849,6 +864,8 @@ mod tests {
             "xdp-stopped",
             "horizon",
             "read-cost",
+            "serve-scanners",
+            "ask-scanner",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),

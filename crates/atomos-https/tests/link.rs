@@ -2,17 +2,19 @@
 
 //! HTTP over the links of IPP over USB (decision 0305, roadmap M22.95;
 //! SC-7, SC-8, SC-16), against the IPP-over-USB simulator of
-//! `atomos_testkit::ippusb`: a request a free link, a response abandoned
-//! read to its end or its link reset before the link carries another, the
-//! `Connection` header the device needs, a device gone said as gone.
+//! `atomos_device_simulator::usb`, the eSCL simulator
+//! (`atomos_escl_simulator`) on it: a request a free link, a response
+//! abandoned read to its end or its link reset before the link carries
+//! another, the `Connection` header the device needs, a device gone said
+//! as gone.
 
 use std::io::Read as _;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use atomos_device_simulator::usb::{Bus, Interface, PACKET, UsbFaults};
+use atomos_escl_simulator::{Device, Faults, Scanner};
 use atomos_https::{DRAINED_WITHIN, Link, Links, MADE_READY_WITHIN, agent_over, device_gone};
-use atomos_testkit::escl::{Device, Faults, Scanner};
-use atomos_testkit::ippusb::{self, Bus, Interface, PACKET, UsbFaults};
 use atomos_testkit::timeout::Timeout;
 use atomos_usb::ippusb::channel::Channel;
 
@@ -53,7 +55,8 @@ fn standing_on(
     usb: UsbFaults,
     connection: Option<&'static str>,
 ) -> (Scanner, Arc<Bus>, ureq::Agent) {
-    let (scanner, bus, interfaces) = ippusb::start(device, faults, count, usb);
+    let (bus, interfaces) = Bus::attached(count, usb);
+    let scanner = Scanner::over_usb(device, faults, &bus);
     let links: Vec<Box<dyn Link>> = interfaces
         .into_iter()
         .map(|interface| {
@@ -204,13 +207,13 @@ fn a_page_abandoned_half_read_is_drained_and_its_link_carries_the_next_request()
 #[test]
 fn a_page_abandoned_when_its_links_go_is_drained_before_they_are_gone() {
     let page = vec![0xa5_u8; 300_000];
-    let (scanner, bus, interfaces) = ippusb::start(
+    let (bus, interfaces) = Bus::attached(1, UsbFaults::default());
+    let scanner = Scanner::over_usb(
         Device::lide_400()
             .with_pages(1, &page, "image/jpeg")
             .chunked(),
         Faults::default(),
-        1,
-        UsbFaults::default(),
+        &bus,
     );
     let over = |interface: &Interface| {
         let link = Box::new(Simulated(Channel::new(

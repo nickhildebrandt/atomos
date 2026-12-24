@@ -7,55 +7,68 @@
 mod common;
 
 use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_modules::systemd::{self, Listening, Service};
+use atomos_modules::systemd::{self, Framing, Listening, Service};
 
 use common::units::{plain, unit_of};
 
-/// [`plain`], started by a socket of records at `path` with `mode`.
-fn listening_at(path: &str, mode: u32) -> Service {
+/// [`plain`], started by a socket at `path` with `mode`, framed as
+/// `framing` says.
+fn listening_at(path: &str, mode: u32, framing: Framing) -> Service {
     Service {
         listening: Some(Listening {
             path: path.to_owned(),
             mode,
             owner: None,
+            framing,
         }),
         ..plain()
     }
 }
 
+/// Requirement: a service its socket starts is handed that socket, which
+/// listens framed as the service's protocol is spoken. Technique:
+/// equivalence partitioning over the framings, records and a stream.
+/// Oracle: systemd.socket(5) -- `ListenSequentialPacket=` makes a
+/// `SOCK_SEQPACKET` socket, `ListenStream=` a `SOCK_STREAM` one -- and
+/// systemd.exec(5)'s `StandardInput=socket`.
 #[test]
 fn a_service_started_by_its_socket_is_handed_it_and_its_socket_is_enabled() {
-    let mut rootfs = Rootfs::new();
-    let service = listening_at("/run/thing/socket", 0o666);
-    systemd::install(&mut rootfs, &service).expect("installed");
-    let unit = unit_of(&service);
-    for line in [
-        "Requires=thing.socket\n",
-        "After=thing.socket\n",
-        "StandardInput=socket\nStandardOutput=journal\nStandardError=journal\n",
+    for (framing, directive) in [
+        (Framing::Records, "ListenSequentialPacket"),
+        (Framing::Stream, "ListenStream"),
     ] {
-        assert!(unit.contains(line), "{line:?} in {unit}");
-    }
-    let Some(Content::File(socket)) = rootfs
-        .entries()
-        .get("etc/systemd/system/thing.socket")
-        .map(|entry| entry.content.clone())
-    else {
-        panic!("no socket unit");
-    };
-    let socket = String::from_utf8(socket).expect("text");
-    assert!(
-        socket.ends_with(
-            "[Socket]\nListenSequentialPacket=/run/thing/socket\nSocketMode=0666\n\
-             DirectoryMode=0755\nAccept=no\n\n[Install]\nWantedBy=sockets.target\n"
-        ),
-        "{socket}"
-    );
-    assert!(
-        rootfs
+        let mut rootfs = Rootfs::new();
+        let service = listening_at("/run/thing/socket", 0o666, framing);
+        systemd::install(&mut rootfs, &service).expect("installed");
+        let unit = unit_of(&service);
+        for line in [
+            "Requires=thing.socket\n",
+            "After=thing.socket\n",
+            "StandardInput=socket\nStandardOutput=journal\nStandardError=journal\n",
+        ] {
+            assert!(unit.contains(line), "{line:?} in {unit}");
+        }
+        let Some(Content::File(socket)) = rootfs
             .entries()
-            .contains_key("etc/systemd/system/sockets.target.wants/thing.socket")
-    );
+            .get("etc/systemd/system/thing.socket")
+            .map(|entry| entry.content.clone())
+        else {
+            panic!("no socket unit");
+        };
+        let socket = String::from_utf8(socket).expect("text");
+        assert!(
+            socket.ends_with(&format!(
+                "[Socket]\n{directive}=/run/thing/socket\nSocketMode=0666\n\
+                 DirectoryMode=0755\nAccept=no\n\n[Install]\nWantedBy=sockets.target\n"
+            )),
+            "{framing:?}: {socket}"
+        );
+        assert!(
+            rootfs
+                .entries()
+                .contains_key("etc/systemd/system/sockets.target.wants/thing.socket")
+        );
+    }
 }
 
 #[test]
@@ -64,7 +77,7 @@ fn a_socket_one_account_alone_may_reach_is_that_account_s_file() {
     // (decision 0207): the socket's file is that account's, and no other's
     // to open.
     let mut rootfs = Rootfs::new();
-    let mut service = listening_at("/run/thing/steer", 0o600);
+    let mut service = listening_at("/run/thing/steer", 0o600, Framing::Records);
     if let Some(listening) = service.listening.as_mut() {
         listening.owner = Some("atomos-thing".to_owned());
     }
@@ -91,7 +104,7 @@ fn a_socket_one_account_alone_may_reach_is_that_account_s_file() {
         ("Thing", "\"Thing\" is no account a socket is given to"),
         ("a thing", "\"a thing\" is no account a socket is given to"),
     ] {
-        let mut refused = listening_at("/run/thing/steer", 0o600);
+        let mut refused = listening_at("/run/thing/steer", 0o600, Framing::Records);
         if let Some(listening) = refused.listening.as_mut() {
             listening.owner = Some(owner.to_owned());
         }
@@ -107,14 +120,14 @@ fn a_service_started_by_its_socket_whose_errors_reach_the_console_says_so_once()
         (
             Service {
                 standard_error: systemd::Output::JournalAndConsole,
-                ..listening_at("/run/thing/socket", 0o666)
+                ..listening_at("/run/thing/socket", 0o666, Framing::Records)
             },
             "a word that has to leave it",
         ),
         (
             Service {
                 failing: systemd::Failing::Halts,
-                ..listening_at("/run/thing/socket", 0o666)
+                ..listening_at("/run/thing/socket", 0o666, Framing::Records)
             },
             "the reason it halts",
         ),
@@ -144,9 +157,12 @@ fn a_socket_a_unit_cannot_listen_on_as_given_is_refused() {
         ("/run/../etc/thing", 0o666, "is not a path under /run"),
         ("/run/thing", 0o1777, "1777 is not a socket's mode"),
     ] {
-        let refused = systemd::install(&mut Rootfs::new(), &listening_at(path, mode))
-            .expect_err("refused")
-            .to_string();
+        let refused = systemd::install(
+            &mut Rootfs::new(),
+            &listening_at(path, mode, Framing::Records),
+        )
+        .expect_err("refused")
+        .to_string();
         assert!(refused.contains(said), "{path:?}: {refused}");
     }
 }
@@ -161,8 +177,11 @@ fn a_socket_that_cannot_be_written_or_enabled_says_which() {
             atomos_modulekit::rootfs::Owner::ROOT,
         )
         .expect("a directory");
-    let error = systemd::install(&mut occupied, &listening_at("/run/thing", 0o666))
-        .expect_err("not written");
+    let error = systemd::install(
+        &mut occupied,
+        &listening_at("/run/thing", 0o666, Framing::Records),
+    )
+    .expect_err("not written");
     assert!(
         atomos_error::said(&error).contains("thing.socket"),
         "{}",
@@ -172,8 +191,11 @@ fn a_socket_that_cannot_be_written_or_enabled_says_which() {
     blocked
         .write("/etc/systemd/system/sockets.target.wants", b"", 0o644)
         .expect("a file");
-    let error = systemd::install(&mut blocked, &listening_at("/run/thing", 0o666))
-        .expect_err("not enabled");
+    let error = systemd::install(
+        &mut blocked,
+        &listening_at("/run/thing", 0o666, Framing::Records),
+    )
+    .expect_err("not enabled");
     assert!(
         atomos_error::said(&error).contains("enabling thing.socket for sockets.target"),
         "{}",

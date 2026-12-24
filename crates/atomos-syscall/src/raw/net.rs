@@ -323,9 +323,11 @@ pub(crate) fn attach_filter(
 pub(crate) unsafe trait OptionValue: Zeroable {}
 
 // SAFETY: SC-4 -- `int`, the type of SO_REUSEADDR, SO_REUSEPORT,
-// SO_BROADCAST, IPV6_V6ONLY, SO_DOMAIN, IP_MULTICAST_TTL, IPV6_MULTICAST_IF,
-// IPV6_MULTICAST_HOPS and SO_TIMESTAMPNS, the options `net::sockopt` reads
-// and sets as one, and of SO_LOCK_FILTER, which `net::filter` sets.
+// SO_BROADCAST, SO_KEEPALIVE, IPV6_V6ONLY, SO_DOMAIN, IP_MULTICAST_TTL,
+// IPV6_MULTICAST_IF, IPV6_MULTICAST_HOPS, SO_TIMESTAMPNS, TCP_KEEPIDLE and
+// TCP_KEEPINTVL, and the `unsigned int` of TCP_USER_TIMEOUT, of an `int`'s
+// size: the options `net::sockopt` reads and sets as one; and of
+// SO_LOCK_FILTER, which `net::filter` sets.
 unsafe impl OptionValue for libc::c_int {}
 // SAFETY: SC-4 -- `struct timeval`, the type of SO_RCVTIMEO and
 // SO_SNDTIMEO.

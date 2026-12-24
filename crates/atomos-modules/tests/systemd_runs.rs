@@ -9,12 +9,15 @@
 
 mod common;
 
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
     self, Accepting, Address, Answers, Command, Deadline, DevSeen, Device, Directories,
     GroupAccess, Kind, Limits, Network, Patience, Pids, Recovery, Restart, Root, Service, Shown,
     Starts, Stopped, SystemCalls, User,
 };
+use atomos_scand::found::{Group, Prefix};
 
 use common::units::{plain, unit_of};
 
@@ -570,6 +573,8 @@ fn a_secret_s_memory_leaves_it_nowhere_and_a_unit_without_ip_reaches_no_address(
         (Network::Internet, false),
         (Network::Link, false),
         (Network::Ipv4, false),
+        // Every address but those it is allowed, which the next test holds.
+        (LOCAL, true),
     ] {
         let unit = unit_of(&plain().reaching(network));
         let expected: &[&str] = if denied { &["any"] } else { &[] };
@@ -584,6 +589,87 @@ fn a_secret_s_memory_leaves_it_nowhere_and_a_unit_without_ip_reaches_no_address(
             .contains("PrivateNetwork=yes\nIPAddressDeny=any\nRestrictAddressFamilies="),
         "said beside the namespace"
     );
+}
+
+/// A reach of the local networks as the scan service's: two networks, one
+/// of each family, and the two multicast DNS groups.
+const LOCAL: Network = Network::Local {
+    networks: &[
+        Prefix::new(IpAddr::V4(Ipv4Addr::new(192, 168, 0, 0)), 16),
+        Prefix::new(IpAddr::V6(Ipv6Addr::new(0xfc00, 0, 0, 0, 0, 0, 0, 0)), 7),
+    ],
+    groups: MDNS_GROUPS,
+};
+
+/// The two multicast DNS groups (RFC 6762 section 3).
+const MDNS_GROUPS: &[Group] = &[
+    Group::new(IpAddr::V4(Ipv4Addr::new(224, 0, 0, 251))),
+    Group::new(IpAddr::V6(Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0xfb))),
+];
+
+/// Requirement: a service held to the local networks reaches their
+/// addresses and its multicast groups over IP, and no other address
+/// (decision 0224, SC-18). Technique: one representative of the partition,
+/// read for every directive that decides what it reaches. Oracle:
+/// systemd.resource-control(5) -- `IPAddressAllow=` takes precedence over
+/// `IPAddressDeny=`, which `any` makes every other address -- and
+/// systemd.exec(5)'s `RestrictAddressFamilies=` and `PrivateNetwork=`.
+#[test]
+fn a_service_held_to_the_local_networks_reaches_their_addresses_and_its_groups_alone() {
+    let unit = unit_of(&plain().reaching(LOCAL));
+    assert_eq!(values_of(&unit, "IPAddressDeny"), ["any"], "{unit}");
+    assert_eq!(
+        values_of(&unit, "IPAddressAllow"),
+        ["192.168.0.0/16 fc00::/7 224.0.0.251 ff02::fb"],
+        "{unit}"
+    );
+    assert_eq!(
+        values_of(&unit, "RestrictAddressFamilies"),
+        ["AF_UNIX AF_INET AF_INET6"],
+        "{unit}"
+    );
+    // The machine's own network namespace: the networks are its cards'.
+    assert_eq!(values_of(&unit, "PrivateNetwork"), Vec::<&str>::new());
+    // A reach of the internet allows every address: no list at all.
+    let internet = unit_of(&plain().reaching(Network::Internet));
+    assert_eq!(values_of(&internet, "IPAddressAllow"), Vec::<&str>::new());
+}
+
+/// Requirement: a reach of the local networks is written as systemd reads
+/// it, or refused with nothing written. Technique: boundary -- a prefix of
+/// each family's full length and of one bit, and a list of no network.
+/// Oracle: systemd.resource-control(5) -- an address with an optional
+/// prefix length, `IPAddressAllow=` emptied by an empty list. A prefix or
+/// a group systemd would read otherwise is never made: `Prefix` and
+/// `Group` refuse one as they are constructed, which atomos-scand's tests
+/// hold.
+#[test]
+fn a_reach_of_the_local_networks_systemd_would_read_otherwise_is_refused() {
+    let held = |networks: &'static [Prefix], groups: &'static [Group]| {
+        plain().reaching(Network::Local { networks, groups })
+    };
+    // Each boundary that holds, written as it is.
+    for (networks, groups, said) in [
+        (
+            vec![
+                Prefix::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)), 32),
+                Prefix::new(IpAddr::V6(Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1)), 128),
+                Prefix::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 1),
+            ],
+            vec![Group::new(IpAddr::V4(Ipv4Addr::new(239, 255, 255, 250)))],
+            "10.0.0.1/32 fe80::1/128 ::/1 239.255.255.250",
+        ),
+        (
+            vec![Prefix::new(IpAddr::V4(Ipv4Addr::new(128, 0, 0, 0)), 1)],
+            vec![],
+            "128.0.0.0/1",
+        ),
+    ] {
+        let unit = unit_of(&held(networks.leak(), groups.leak()));
+        assert_eq!(values_of(&unit, "IPAddressAllow"), [said], "{unit}");
+    }
+    let nothing = refused(&held(&[], MDNS_GROUPS));
+    assert!(nothing.contains("names none"), "{nothing}");
 }
 
 // --- its start, its stop, and what follows -------------------------------

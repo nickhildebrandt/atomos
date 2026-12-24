@@ -158,6 +158,55 @@ fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_sta
     );
 }
 
+/// Requirement: a desktop machine with a pool that runs the scan service
+/// (`atomos_config::schema::desktop::scans`) keeps the scanners' keys a
+/// person confirmed in a dataset of its own on it, mounted at the scan
+/// service's state directory, with room of its own, its root the service's
+/// account's from every start; one that does not -- while the Desktop root
+/// does not take the service, until its reach is held to the scanners
+/// found -- keeps none of it (decision 0094, decision 0224, roadmap M22.261
+/// and M22.130). Technique: one case, a desktop on a pool of three datasets.
+/// Oracle: the state model's place, `atomos_config::state::SCANNER_KEYS`,
+/// which the image's audit holds the unit to -- `StateDirectory=atomos-scand`
+/// of the account `atomos-scand`, systemd's own mode 0755 -- and
+/// tmpfiles.d(5)'s `d` line and systemd.mount(5)'s `What=` and `Where=`.
+#[test]
+fn a_desktop_on_a_pool_keeps_the_scanners_keys_in_a_dataset_where_it_runs_the_scan_service() {
+    use atomos_config::state::SCANNER_KEYS;
+
+    let source = format!(
+        "{INSTALLED}users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+         desktop:\n  users: [ada]\n"
+    );
+    let runs = atomos_config::schema::desktop::scans(&common::alone(&source));
+    let image = build(&source, &Recording::default());
+    let owned = "d /var/lib/atomos-scand 0755 atomos-scand atomos-scand -\n";
+    assert_eq!(owned_as(&SCANNER_KEYS), owned);
+    let owners = text(&image, atomos_modules::storage::OWNERS);
+    assert_eq!(owners.contains(owned), runs, "{owners}");
+    let mount = format!(
+        "/etc/systemd/system/{}.mount",
+        atomos_config::schema::mounts::escaped_path(SCANNER_KEYS.path)
+    );
+    assert_eq!(image.exists(&mount), runs);
+    // Its room of its own: 16 MiB, set at every start.
+    let room = image
+        .entries()
+        .keys()
+        .filter(|path| path.starts_with("etc/systemd/system/") && path.ends_with(".service"))
+        .map(|path| text(&image, &format!("/{path}")))
+        .find(|unit| unit.contains("reserve system/atomos-journal"))
+        .expect("the unit that sets the room datasets keep");
+    assert_eq!(
+        room.contains("reserve system/atomos-scand 16777216;"),
+        runs,
+        "{room}"
+    );
+    // And every unit keeps what it keeps as the model writes it.
+    atomos_engine::audit::every_state_is_classified(&image)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
 #[test]
 #[ignore = "an oracle: needs systemd-tmpfiles, and the mechanism stage runs it"]
 fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
