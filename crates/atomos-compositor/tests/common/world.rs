@@ -26,6 +26,7 @@ use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::lock_record::Record;
 use atomos_compositor::paint::{self, View};
 use atomos_compositor::session::{Screen, Seat, Session};
+use atomos_compositor::shell::HandedRole;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
@@ -927,7 +928,11 @@ fn connect<S: Screen>(
 ) -> (Connection, EventQueue<Told>) {
     let (client, server) = UnixStream::pair().expect("a socket pair");
     match role {
-        Some(role) => session.insert_shell_client(server, role, None),
+        Some(role) => session.insert_shell_client(
+            server,
+            HandedRole::of(role).expect("a role the compositor hands"),
+            None,
+        ),
         None => session.insert_client(server),
     }
     .expect("the client served");

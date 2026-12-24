@@ -23,6 +23,13 @@
 //! the connection: a peer is never read without bound. At most
 //! [`MAX_DESCRIPTORS`] descriptors wait at once. A connection told to take
 //! no descriptors refuses any, and is ended -- their copies closed.
+//!
+//! **Descriptors the kernel cut** (`MSG_CTRUNC`: the process could open no
+//! more) end the connection, unless it was told to mark them
+//! ([`Descriptors::Marked`]): then the message they came with is read
+//! marked ([`Received::cut`]), with what of them was handed over, and the
+//! connection goes on -- for a peer whose messages each stand alone, so
+//! that the exhaustion costs the one message, not every later one.
 
 use std::collections::VecDeque;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
@@ -46,6 +53,9 @@ pub enum Descriptors {
     Refused,
     /// It takes them.
     Taken,
+    /// It takes them, and marks the message whose descriptors the kernel
+    /// cut rather than ending.
+    Marked,
 }
 
 /// What a read found.
@@ -66,6 +76,9 @@ pub struct Received {
     pub message: Message,
     /// Its descriptors, in the order they were sent.
     pub descriptors: Vec<OwnedFd>,
+    /// Whether the kernel cut descriptors that came with it: only on a
+    /// connection that marks them ([`Descriptors::Marked`]).
+    pub cut: bool,
 }
 
 /// Why a connection failed: each ends it.
@@ -127,8 +140,9 @@ pub struct Connection {
     /// The bytes read and not yet taken as messages.
     framer: Framer,
     /// The descriptors waiting, each with the place in the stream of the
-    /// first byte of the message they came with.
-    waiting: VecDeque<(u64, Vec<OwnedFd>)>,
+    /// first byte of the message they came with, and whether the kernel cut
+    /// some of them.
+    waiting: VecDeque<(u64, Vec<OwnedFd>, bool)>,
     output: VecDeque<Outgoing>,
     queued: usize,
 }
@@ -164,7 +178,7 @@ impl Connection {
             Err(error) => return Err(Error::Socket(error)),
             Ok(received) => received,
         };
-        if received.descriptors_cut {
+        if received.descriptors_cut && self.descriptors_taken != Descriptors::Marked {
             return Err(Error::DescriptorsCut);
         }
         if !received.descriptors.is_empty() && self.descriptors_taken == Descriptors::Refused {
@@ -181,17 +195,18 @@ impl Connection {
         // The place of the last message that begins in this read: its
         // descriptors' message.
         let begins = self.framer.push(&chunk[..length])?;
-        if !received.descriptors.is_empty() {
+        if !received.descriptors.is_empty() || received.descriptors_cut {
             let place = begins.ok_or(Error::Misplaced)?;
             let held: usize = self
                 .waiting
                 .iter()
-                .map(|(_, descriptors)| descriptors.len())
+                .map(|(_, descriptors, _)| descriptors.len())
                 .sum();
             if held + received.descriptors.len() > MAX_DESCRIPTORS {
                 return Err(Error::TooManyDescriptors);
             }
-            self.waiting.push_back((place, received.descriptors));
+            self.waiting
+                .push_back((place, received.descriptors, received.descriptors_cut));
         }
         Ok(Filled::Read)
     }
@@ -208,17 +223,20 @@ impl Connection {
         };
         let message = message::read(&framed.message).map_err(Error::Message)?;
         let mut descriptors = Vec::new();
+        let mut cut = false;
         if self
             .waiting
             .front()
-            .is_some_and(|(place, _)| *place == framed.place)
-            && let Some((_, theirs)) = self.waiting.pop_front()
+            .is_some_and(|(place, _, _)| *place == framed.place)
+            && let Some((_, theirs, theirs_cut)) = self.waiting.pop_front()
         {
             descriptors = theirs;
+            cut = theirs_cut;
         }
         Ok(Some(Received {
             message,
             descriptors,
+            cut,
         }))
     }
 

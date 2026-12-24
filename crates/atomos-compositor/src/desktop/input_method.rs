@@ -26,7 +26,8 @@
 //!   over: every key goes straight to the field's client, as on a plain
 //!   keyboard. fcitx5 switches to a plain keyboard for a password field of
 //!   its own accord; here the compositor decides, so no input method can do
-//!   otherwise.
+//!   otherwise. Every field of the protected dialog's role is withheld
+//!   so, whatever it says of itself (roadmap M22.227).
 //! - **Keys go to the input method** only while it is active and holds the
 //!   keyboard; the compositor's own bindings come first, as they do before
 //!   any client. A key's release goes where its press went -- to the
@@ -40,10 +41,12 @@
 //!   it is told every key it took went up.
 
 use atomos_journal::Priority;
+use atomos_wayland::access;
 use atomos_wayland::input_method::InputMethodHandler;
 use atomos_wayland::seat::Modifiers;
 use atomos_wayland::text_input::{Sent, TextInputData, TextInputHandler};
 use atomos_wayland::virtual_keyboard::VirtualKeyboardHandler;
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ZwpTextInputV3;
 use wayland_server::Resource;
 
@@ -66,7 +69,8 @@ impl Desktop {
     fn relay_field(&mut self) {
         let field = self.text_input.active().and_then(|input| {
             let text = input.data::<TextInputData>()?.current();
-            (!text.is_sensitive()).then_some((input, text))
+            let withheld = text.is_sensitive() || is_prompt_field(&input);
+            (!withheld).then_some((input, text))
         });
         match field {
             Some((input, text)) if self.serving.as_ref() == Some(&input) => {
@@ -156,6 +160,17 @@ impl Desktop {
     }
 }
 
+/// Whether `input` is a field of the protected dialog's: withheld from the
+/// input method whatever it says of itself, so that neither the input
+/// method nor a virtual keyboard ever reads or types into the Prompt role
+/// (decision 0222's withholding of sensitive fields, extended to the whole
+/// role by roadmap M22.227).
+fn is_prompt_field(input: &ZwpTextInputV3) -> bool {
+    input
+        .client()
+        .is_some_and(|client| access::role_of(&client) == Some(ShellRole::Prompt))
+}
+
 impl TextInputHandler for Desktop {
     fn text_input_committed(&mut self, _text_input: &ZwpTextInputV3) {
         self.relay_field();
@@ -197,13 +212,16 @@ impl InputMethodHandler for Desktop {
 /// method -- it is active for a field that is not sensitive, and holds the
 /// keyboard -- which is when it types back what it does not take. Never
 /// into a password field, never into a client with no field enabled, never
-/// while it let the keyboard go. A release goes through always, where the
-/// client holds the key: it never heard a key go down that does not come
-/// up.
+/// while it let the keyboard go. A release goes through, where the client
+/// holds the key: it never heard a key go down that does not come up; but
+/// never while a question of the protected dialog shows, which hears no
+/// key of a virtual keyboard's, a release neither (roadmap M22.227).
 impl VirtualKeyboardHandler for Desktop {
     fn virtual_key(&mut self, time: u32, key: u32, pressed: bool) {
         if !pressed {
-            self.release_to_client(time, key);
+            if !self.is_prompting() {
+                self.release_to_client(time, key);
+            }
         } else if self.keys_to_input_method() {
             self.key_to_client(time, key, true);
         }

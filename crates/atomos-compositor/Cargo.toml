@@ -81,6 +81,10 @@ atomos-syscall-process = { workspace = true }
 # The person's service manager asked what a caller's unit is, and to end
 # the graphical session, through the one client of systemd's manager.
 atomos-systemd-client = { workspace = true }
+# The login daemon's connection as the session's leader, Varlink (decision
+# 0136): the protected dialog's connections received beside its events,
+# close-on-exec, and the session's presence told (roadmap M22.227).
+atomos-varlink = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }
@@ -92,6 +96,8 @@ atomos-wayland-protocols = { features = ["server"], workspace = true }
 # libinput, through its udev backend: keyboards, mice and touchpads, each
 # device opened through logind.
 input = { workspace = true }
+# A Varlink message's parameters, a JSON object (decision 0136).
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 wayland-server = { workspace = true }
 # The pointer's own image where no client sets one: an X cursor of the
