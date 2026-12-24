@@ -7,9 +7,14 @@
 //!
 //! - [`message`]: one message, a call or a reply, read ([`message::read`],
 //!   held to what the protocol defines) and written.
+//! - [`framer`]: the stream cut into its messages at their NULs, with no
+//!   input or output of its own -- each message bounded, what is held
+//!   ahead of its being taken bounded, and each message's place in the
+//!   stream -- for every reader of a Varlink stream, on a socket of its
+//!   own or on another's main loop.
 //! - [`connection`]: a connection that does not wait: messages cut from
-//!   the bytes that came, each with its descriptors, and messages sent as
-//!   far as the socket takes them; bounded in what it holds.
+//!   the bytes that came by the framer, each with its descriptors, and
+//!   messages sent as far as the socket takes them.
 //! - [`client`]: a client whose every wait is bounded by its deadline.
 //! - [`service`]: the service interface every service answers,
 //!   `org.varlink.service`, and an [`service::Interface`] a service
@@ -27,5 +32,6 @@
 
 pub mod client;
 pub mod connection;
+pub mod framer;
 pub mod message;
 pub mod service;

@@ -2,7 +2,7 @@
 
 //! Where the public address comes from: the public network's interface, as
 //! the kernel announces each change of it -- or, behind somebody else's NAT,
-//! an HTTPS service that answers with the address alone.
+//! an HTTPS service that answers with the address alone ([`crate::service`]).
 //!
 //! The interface is asked over a route netlink socket (rtnetlink(7)): a dump
 //! of its IPv4 addresses, and the kernel's announcements of every address
@@ -26,35 +26,6 @@ use atomos_syscall::net::{RecvFlags, Waiting};
 use netlink_packet_core::NLM_F_DUMP;
 use netlink_packet_route::address::AddressMessage;
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
-
-/// Why the address could not be had from where it is asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It could not be asked.
-    #[error("asking {url}: {why}")]
-    Unasked {
-        /// Where.
-        url: String,
-        /// What the client said.
-        why: ureq::Error,
-    },
-    /// The answer could not be read.
-    #[error("reading what {url} answered: {why}")]
-    Unread {
-        /// Where.
-        url: String,
-        /// What the client said.
-        why: ureq::Error,
-    },
-    /// The answer is no address.
-    #[error("{url} answered {body:?}, which is no IPv4 address")]
-    NotAddress {
-        /// Where.
-        url: String,
-        /// What it answered, trimmed.
-        body: String,
-    },
-}
 
 /// `RTMGRP_IPV4_IFADDR`: the announcements of IPv4 addresses.
 const IPV4_ADDRESSES: u32 = 0x10;
@@ -252,35 +223,6 @@ pub fn private(address: Ipv4Addr) -> bool {
         || address.is_link_local()
         || first == 0
         || (first == 100 && (64..128).contains(&second))
-}
-
-/// What `url` says the address is: the body, the address alone.
-///
-/// # Errors
-///
-/// [`Error`]: what went wrong asking, or a body that is no address.
-pub fn asked(agent: &ureq::Agent, url: &str) -> Result<Ipv4Addr, Error> {
-    let mut answer = agent
-        .get(url)
-        .header("User-Agent", crate::USER_AGENT)
-        .call()
-        .map_err(|why| Error::Unasked {
-            url: url.to_owned(),
-            why,
-        })?;
-    let body = answer
-        .body_mut()
-        .with_config()
-        .limit(1024)
-        .read_to_string()
-        .map_err(|why| Error::Unread {
-            url: url.to_owned(),
-            why,
-        })?;
-    body.trim().parse().map_err(|_| Error::NotAddress {
-        url: url.to_owned(),
-        body: body.trim().to_owned(),
-    })
 }
 
 #[cfg(test)]
