@@ -365,9 +365,11 @@ fn hand(
 }
 
 /// Copy `source` into `target`: a clone sharing its blocks where the
-/// filesystem keeps blocks shared until one side writes (ZFS, Btrfs, XFS),
-/// which costs nothing and leaves the source as it is when the copy is
-/// written to; read through and written out where it cannot.
+/// filesystem keeps blocks shared until one side writes (Btrfs, XFS, and
+/// ZFS where its block cloning is on -- an atomos machine turns it off,
+/// Q-510 as amended), which costs nothing and leaves the source as it is
+/// when the copy is written to; read through and written out where it
+/// cannot.
 fn clone(source: &mut std::fs::File, target: &mut std::fs::File) -> Result<(), std::io::Error> {
     if atomos_syscall::fs::ioctl_ficlone(&*target, &*source).is_err() {
         std::io::Seek::rewind(source)?;
