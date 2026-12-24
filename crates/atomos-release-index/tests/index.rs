@@ -18,7 +18,7 @@ use atomos_release_index::sign::{
 };
 use atomos_release_index::verify::{self, Seen, TIMESTAMP_LARGEST, Unverified};
 use atomos_secret::Key;
-use proptest::prelude::{ProptestConfig, prop_assert, prop_assert_eq, proptest};
+use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
 /// The moment the tests sign at: 2026-12-24 06:00 UTC.
 const NOW: u64 = 1_798_092_000;
@@ -121,23 +121,27 @@ fn a_signed_index_is_taken_through_its_timestamp() {
     assert!(verify::pinned(&index, &trusted, &sha512(index.as_bytes())).is_ok());
 }
 
-/// Requirement: the image's `SOURCE_DATE_EPOCH` is the index's date (Q-277
-/// as amended by decision 0300), the newest release it holds, and an index
-/// signed again for its expiry alone keeps it. Technique: property, and
-/// metamorphic (the same recipes signed again later under the next version
-/// give the same date). Oracle: the maximum of the releases.
-#[test]
-fn the_epoch_is_the_index_s_date_the_newest_release_it_holds() {
+proptest! {
     // Each case signs two indexes with ML-DSA-87 and P-384: a quarter of
     // a tier's cases covers sets of one to eleven releases.
-    proptest!(ProptestConfig::with_cases(64), |(
+    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+
+    /// Requirement: the image's `SOURCE_DATE_EPOCH` is the index's date (Q-277
+    /// as amended by decision 0300), the newest release it holds, and an index
+    /// signed again for its expiry alone keeps it. Technique: property, and
+    /// metamorphic (the same recipes signed again later under the next version
+    /// give the same date). Oracle: the maximum of the releases.
+    #[test]
+    fn the_epoch_is_the_index_s_date_the_newest_release_it_holds(
         released in proptest::collection::vec(0..NOW, 1..12),
         later in 1..INDEX_LIFETIME,
-    )| {
+    ) {
         let mut signer = signer(2);
         let trusted = trusting(&signer);
         let mut kept = kept();
-        let first = request(&released).signed(&mut kept, &mut signer, at(NOW)).expect("signed");
+        let first = request(&released)
+            .signed(&mut kept, &mut signer, at(NOW))
+            .expect("signed");
         let again = request(&released)
             .signed(&mut kept, &mut signer, at(NOW + later))
             .expect("signed again");
@@ -148,16 +152,13 @@ fn the_epoch_is_the_index_s_date_the_newest_release_it_holds() {
         prop_assert_eq!(again.date(), first.date());
         prop_assert_eq!(again.version(), first.version() + 1);
         prop_assert!(again.expires() > first.expires());
-    });
+    }
 }
 
-/// Requirement: an expired index is refused as the newest, and so is an
-/// expired timestamp; a pinned index is taken whatever its expiry, since
-/// an expired index never stops a build. Technique: property over the
-/// reader's clock, boundary value at the expiry's second. Oracle: TUF
-/// §5.4.4 and §5.5.6 -- expired from the expiry on.
-#[test]
-fn an_expired_index_or_timestamp_is_refused_and_a_pinned_index_is_not() {
+/// An index of one release and its timestamp, both signed at [`NOW`] by
+/// the signer of seed 3; that signer, the keys that verify them, and what
+/// the signer kept.
+fn signed_at_now() -> (Composite, Vec<Verifier>, Kept, String, String) {
     let mut signer = signer(3);
     let trusted = trusting(&signer);
     let mut kept = kept();
@@ -167,23 +168,55 @@ fn an_expired_index_or_timestamp_is_refused_and_a_pinned_index_is_not() {
     let stamp = SignTimestamp
         .signed(&mut kept, &mut signer, at(NOW))
         .expect("signed");
-    let pin = sha512(index.as_bytes());
-    // Each case verifies two composite signatures: half a tier's cases
-    // cover the sixty days around both expiries.
-    proptest!(ProptestConfig::with_cases(128), |(after in 0..2 * INDEX_LIFETIME)| {
+    (signer, trusted, kept, index, stamp)
+}
+
+proptest! {
+    // Each case signs an index and a timestamp and verifies two composite
+    // signatures: half a tier's cases cover the sixty days around both
+    // expiries.
+    #![proptest_config(atomos_testkit::properties::with_cases(128))]
+
+    /// Requirement: an expired index is refused as the newest, and so is an
+    /// expired timestamp; a pinned index is taken whatever its expiry, since
+    /// an expired index never stops a build. Technique: property over the
+    /// reader's clock, boundary value at the expiry's second. Oracle: TUF
+    /// §5.4.4 and §5.5.6 -- expired from the expiry on.
+    #[test]
+    fn an_index_or_timestamp_is_refused_from_its_expiry_on_and_a_pin_never(
+        after in 0..2 * INDEX_LIFETIME,
+    ) {
+        let (_, trusted, _, index, stamp) = signed_at_now();
+        let pin = sha512(index.as_bytes());
         let taken = newest(&stamp, &index, &trusted, NOW + after, Seen::default());
         if after < TIMESTAMP_LIFETIME {
             prop_assert!(taken.is_ok(), "{taken:?}");
         } else {
             prop_assert_eq!(
                 taken.expect_err("expired"),
-                Unverified::Expired { what: "timestamp", expires: NOW + TIMESTAMP_LIFETIME, now: NOW + after }
+                Unverified::Expired {
+                    what: "timestamp",
+                    expires: NOW + TIMESTAMP_LIFETIME,
+                    now: NOW + after,
+                }
             );
         }
-        let alone = verify::index(&index, &trusted).and_then(|read| verify::unexpired(read, at(NOW + after)));
+        let alone = verify::index(&index, &trusted)
+            .and_then(|read| verify::unexpired(read, at(NOW + after)));
         prop_assert_eq!(alone.is_ok(), after < INDEX_LIFETIME);
         prop_assert!(verify::pinned(&index, &trusted, &pin).is_ok());
-    });
+    }
+}
+
+/// Requirement: as the property above, at the expiries' seconds: a
+/// timestamp refused from its expiry on, and an index refused by its own
+/// expiry where its timestamp outlives it. Technique: boundary value at
+/// the expiry's second. Oracle: TUF §5.4.4 and §5.5.6 -- expired from the
+/// expiry on.
+#[test]
+fn an_expired_index_or_timestamp_is_refused_and_a_pinned_index_is_not() {
+    let (mut signer, trusted, mut kept, index, stamp) = signed_at_now();
+    let pin = sha512(index.as_bytes());
     // The second the timestamp expires, and the one before.
     assert!(
         newest(

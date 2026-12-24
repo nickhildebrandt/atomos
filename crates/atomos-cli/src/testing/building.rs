@@ -753,7 +753,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        around, consoles_kept, kept_for_a_test, laid_in, over, shared_with, taken, whole, workspace,
+        around, consoles_kept, kept_for_a_test, laid_in, over, shared_with, taken, workspace,
     };
 
     #[test]
