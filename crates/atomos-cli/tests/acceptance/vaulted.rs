@@ -7,15 +7,21 @@
 use std::path::{Path, PathBuf};
 
 use atomos_provider_simulator::{Concentrator, Proof, Terms};
-use atomos_qemu::machine::Card;
-use atomos_testkit::qemu::{card, user_network};
+use atomos_qemu::machine::{Card, Network, StaticAddress};
+use atomos_testkit::qemu::{Machine, card, user_network};
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::{
     FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test_told,
 };
-use super::building::built_answering;
-use super::kept::vault_secret;
-use super::vm::in_its_project;
+use super::building::{built_answering, output, started_from};
+use super::disclosure;
+use super::kept::{machine_id, vault_secret};
+use super::login::output_as;
+use super::vm::{in_its_project, root_logs_in};
+use crate::common::administrator::Acknowledged;
+use crate::common::fixtures::edited;
 
 /// A machine on a wire that joins a WLAN too, with a radio and a sound
 /// card: the drivers module's scenario.
@@ -31,11 +37,47 @@ pub(crate) fn vaulted_card() -> Card {
     card("52:54:00:00:03:01", Some(0x10), user_network())
 }
 
-/// The vaulted machine's office, which nothing but the machine is on: what
-/// its `WireGuard` access beside the wire is asked about is the machine's.
+/// The vaulted machine's office, on QEMU's user network: no other machine
+/// of the test's is on it, but QEMU's own gateway and resolver are -- the
+/// gateway the build host's way out, and its loopback at the gateway's
+/// address, where a forwarded port comes in. What its `WireGuard` access
+/// beside the wire is asked about is answered by the machine, or by QEMU
+/// for the build host, never by a second machine.
 pub(crate) fn vaulted_office() -> Card {
-    card("52:54:00:00:03:02", Some(0x11), user_network())
+    vaulted_office_on(user_network())
 }
+
+/// [`vaulted_office`], plugged into `network`.
+pub(crate) fn vaulted_office_on(network: Network) -> Card {
+    card("52:54:00:00:03:02", Some(0x11), network)
+}
+
+/// Where the vaulted machine stands on its office: the first address of the
+/// range its project gives the office, which the machine provides.
+pub(crate) fn on_its_office() -> StaticAddress {
+    StaticAddress::new(std::net::Ipv4Addr::new(192, 168, 10, 1), 24)
+        .expect("an address QEMU's network can stand beside")
+}
+
+/// The vaulted fixture, as root logs in to it over SSH from its office by the
+/// key its build makes: how the test reads the machine's journal, which the
+/// vault's secrets are searched for in ([`super::disclosure`]). What it
+/// raises is acknowledged by [`ROOT_READS_THE_JOURNAL`].
+pub(crate) fn with_root_over_ssh(fixture: &str) -> String {
+    edited(
+        fixture,
+        "\nacknowledge:\n",
+        "\nssh:\n  reachable_from: [office]\n  users:\n    - user: root\n      keys: [generate]\n\n\
+         acknowledge:\n",
+    )
+}
+
+/// What [`with_root_over_ssh`] raises, and why the vaulted machine's test
+/// builds it anyway.
+pub(crate) const ROOT_READS_THE_JOURNAL: &[Acknowledged] = &[Acknowledged {
+    warning: "root-over-ssh",
+    because: "the test reads the machine's journal as root, by the key its build made",
+}];
 
 /// The provider its PPPoE session dials: the account the fixture names, and
 /// the password the test puts in its vault -- the only ones it lets in, by
@@ -400,4 +442,97 @@ pub(crate) fn the_sensor_is_handed_its_file(at: &Path) {
     let private = std::fs::read_to_string(at.join("keys/wireguard-vpn-sensor-hall"))
         .expect("the device's key");
     assert!(file.contains(&format!("PrivateKey = {}\n", private.trim())));
+}
+
+/// The journal of the vaulted machine's boot, every field of every record as
+/// `journalctl --output=export` writes it, read by root over SSH through
+/// `port` with the key its build made in `at`; then the machine powered
+/// off, its disk as it left it.
+pub(crate) fn its_journal_and_powered_off(at: &Path, machine: &mut Machine, port: u16) -> Vec<u8> {
+    let key = at.join("keys/ssh-root");
+    root_logs_in(machine, port, &key);
+    let journal = output_as(
+        "root",
+        port,
+        &key,
+        "journalctl --boot --no-pager --output=export",
+        Timeout::Start,
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    journal
+}
+
+/// A vault secret reaches only its named consumer (class S, decision 0279,
+/// [`super::disclosure`]): none of the vaulted machine's secrets in `at` --
+/// its vault's entries, its own passphrase `own` and the administrator's --
+/// on its console (`said`), in its boot's journal (`journal`, every field of
+/// every record as `journalctl --output=export` writes it), on the disk it
+/// left behind, powered off, or in the system its image carries; each place
+/// beside its control.
+pub(crate) fn every_secret_reaches_only_its_consumer(
+    at: &Path,
+    own: &str,
+    (said, journal): (&str, &[u8]),
+) {
+    let system = output(at, "root.raw");
+    let secrets = disclosure::of_the_machine(&system, own);
+    // The ID atomos-init said, which it keeps on the ESP: what the machine
+    // itself wrote to its disk.
+    let (id, _) = machine_id(said);
+    disclosure::none_in(
+        "the console",
+        said.as_bytes(),
+        format!("the machine ID is {id}").as_bytes(),
+        &secrets,
+    );
+    // The keyring's record of the moment the password passed to
+    // NetworkManager, the consumer its configuration names.
+    disclosure::none_in(
+        "the boot's journal",
+        journal,
+        b"NetworkManager was given the secret of external, pppoe.password",
+        &secrets,
+    );
+    // The disk the machine wrote -- the overlay over what the build wrote --
+    // read as the machine reads it, whole.
+    let raw = at.join("as-left.raw");
+    ended_well(
+        Run::new("qemu-img")
+            .args(["convert", "-O", "raw"])
+            .args([started_from(at), raw.clone()]),
+    );
+    disclosure::none_on_the_disk("the disk the machine left", &raw, id.as_bytes(), &secrets);
+    std::fs::remove_file(&raw).expect("the raw disk taken away");
+    // Every file of the system, read whole -- its squashfs compresses what
+    // a search of its bytes would not see -- as `unsquashfs` writes them,
+    // after their definitions; the carried vault's line of the PPPoE
+    // password's entry, whose name it keeps in the clear, the control.
+    let every_file = at.join("system.pseudo");
+    ended_well(
+        Run::new("/usr/bin/unsquashfs")
+            .args(["-pf"])
+            .args([&every_file, &system]),
+    );
+    disclosure::none_in(
+        "the system its image carries",
+        std::fs::File::open(&every_file).expect("the system's files, written"),
+        b"\nisp\t",
+        &secrets,
+    );
+    std::fs::remove_file(&every_file).expect("the system's files taken away");
+}
+
+/// `run` run to its end, within a build's time: and ended well.
+fn ended_well(run: Run) {
+    let out = run
+        .timeout(Timeout::Build)
+        .output()
+        .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }

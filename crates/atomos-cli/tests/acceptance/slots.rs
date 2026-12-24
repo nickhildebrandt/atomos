@@ -94,6 +94,7 @@ fn with_the_receiver_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine, u
                     host: port,
                     guest: RECEIVE_PORT,
                 }],
+                address: None,
             }))
         },
         Machine::pid,
