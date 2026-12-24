@@ -360,6 +360,20 @@ client shapes. It is split by what each part needs:
   before it keeps it; the pin is part of the key a result is kept under,
   so a kept result is one the pin admitted. An oracle holds a compile of
   the sources to it, and the claim holds the image's object to it.
+  **Amended 2026-12-24** (netcodestandard, archreview-r46 R46-12): the
+  compiler and the object's digest stand in one record,
+  `xdp::layout::COMPILER` -- the package, its path, its release and the
+  SHA-256 of the object it makes -- which the build's step, the oracle and
+  the claim read alike. The build holds the environment's package to the
+  record's release before it compiles, and the oracle holds the machine's
+  compiler to it, so that a moved compiler is said as one, never as a
+  digest that differs; a move of the compiler (D-20261224-0014) is a
+  change of the record, its digest reviewed against the sources, and of
+  the two cells of `ci/oracles.tsv` that name the oracle groups' program,
+  which a test holds to the record's path, in one commit. The host's
+  package of the compiler, `ci/tools.tsv`'s `clang-19` row (installed for
+  `deps` alone, so a host set up for the mechanism stage alone skips both
+  XDP groups by name), is 04-basesdk's to replace.
 - **IPv4 alone**: the program reads no IPv6 header. Nothing it does applies
   to IPv6, DHCPv6 or router advertisements; the ruleset still decides
   those, and DHCPv6 is not served by atomos.

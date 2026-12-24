@@ -141,9 +141,10 @@ const ROWS: &[Row] = &[
     Row {
         id: "ingress",
         claims: Claimed::Ids(&["ingress:"]),
-        // The object Debian's clang makes as the facility makes it, twice
-        // alike; its maps and its program as the loader asks for them are
-        // atomos-ingress's oracle; and the units scored under their ceilings.
+        // The object the compiler of atomos-ingress's record makes as the
+        // facility makes it, twice alike; its maps and its program as the
+        // loader asks for them are atomos-ingress's oracle; and the units
+        // scored under their ceilings.
         oracle: Tests(&[
             "clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice",
             "systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings",
