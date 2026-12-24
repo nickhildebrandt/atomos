@@ -39,8 +39,10 @@
 //! style by Vale ([`style`]), the doc tests, the fuzz targets' corpora
 //! replayed ([`replay`]), the generated bindings to C libraries held to
 //! their generator ([`binding`]), and the `contract` stage's audit of the one crate that
-//! chooses cryptography ([`cryptography`]) and its job of the toolchain's
-//! currency ([`toolchain`]), each the driver's own program started again
+//! chooses cryptography ([`cryptography`]), its job of the toolchain's
+//! currency ([`toolchain`]) and its judge of the tests of what is on its
+//! way out, which every run leaves out by it ([`obsolete`]), each the
+//! driver's own program started again
 //! for it, `cargo xtask job <stage>/<name>` ([`task`]), so that every job
 //! is a program. Every test target is run by the stages of its suite,
 //! which the stages of the script ask the driver for and the contract
@@ -117,6 +119,7 @@ pub mod kept_cases;
 pub mod listing;
 pub mod machine;
 pub mod model;
+pub mod obsolete;
 pub mod partition;
 pub mod plan;
 pub mod process;

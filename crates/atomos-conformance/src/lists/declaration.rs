@@ -132,14 +132,14 @@ pub(crate) enum Malformed {
 }
 
 /// The keys of a debt's and a grant's columns, in the order they stand.
-pub(super) const DEBT_KEYS: [&str; 3] = ["until", "row", "granted"];
+pub(crate) const DEBT_KEYS: [&str; 3] = ["until", "row", "granted"];
 
 /// The column of a row's reason.
-pub(super) const WHY: &str = "why";
+pub(crate) const WHY: &str = "why";
 
 impl Declaration {
     /// The keys of the optional columns the list declares.
-    pub(super) fn keys(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn keys(&self) -> impl Iterator<Item = &str> {
         self.columns.iter().filter_map(|column| match column {
             Column::Keyed(key) => Some(key.as_str()),
             Column::Named(_) | Column::Figure(_) => None,

@@ -459,6 +459,10 @@ BREAKERS=(
     "check_test_steps|breaker_test_steps_hang_passes|-|a step whose test hung passed"
     "check_test_steps|breaker_test_steps_silence_passes|-|a step the runner said nothing of passed"
     "check_test_steps|breaker_test_steps_bound_misnamed|-|a step the bound ended was not named by the program that had run longest"
+    "check_test_steps|breaker_test_steps_left_out_dropped|-|did not hand its programs the words ci/obsolete.tsv leaves out"
+    "check_left_out_handed|breaker_left_out_flakes_dropped|-|the flakes' plan runs a test ci/obsolete.tsv leaves out"
+    "check_left_out_handed|breaker_left_out_coverage_dropped|-|coverage's measurement runs a test ci/obsolete.tsv leaves out"
+    "check_left_out_handed|breaker_left_out_rows_merged|-|coverage's passes of the tests ci/obsolete.tsv leaves out are not one a row"
     "check_test_steps|breaker_test_steps_interrupt_unpassed|-|an interrupt of the steps' run left a test program running"
     "check_test_steps|breaker_test_steps_nested|-|a batch of test steps begun inside an open one was not refused"
     "check_test_steps|breaker_test_steps_network_shared|-|did not run in a network of its own"
@@ -1962,6 +1966,7 @@ stage_contract() {
         check_modules_leave_the_record \
         check_epoch_unshipped \
         check_test_steps \
+        check_left_out_handed \
         check_side_by_side \
         check_readme \
         check_breaker_list \
@@ -3036,6 +3041,25 @@ toml_strings() {
 # §5d rule 33); with --machine-network first, every one on the machine's --
 # for the tests behind the `network` feature alone, which reach past the
 # machine by design.
+# The words the driver hands every test program of the run by
+# ci/obsolete.tsv (CONTRIBUTING §9): `--skip` and each left-out test's full
+# name, a word a line of ATOMOS_CI_LEFT_OUT, into LEFT_OUT.
+left_out_words() {
+    LEFT_OUT=()
+    [ -z "${ATOMOS_CI_LEFT_OUT:-}" ] || mapfile -t LEFT_OUT <<<"$ATOMOS_CI_LEFT_OUT"
+}
+
+# The words a step hands its programs, the array $1 names -- `--` and what
+# follows it, or nothing -- with the run's left-out words after them.
+handed_with_left_out() {
+    local -n words="$1"
+    left_out_words
+    if [ ${#LEFT_OUT[@]} -gt 0 ]; then
+        [ ${#words[@]} -gt 0 ] || words=(--)
+        words+=("${LEFT_OUT[@]}")
+    fi
+}
+
 test_step_record() {
     local network=own
     if [ "$1" = --machine-network ]; then network=machine; shift; fi
@@ -3058,6 +3082,8 @@ test_step_record() {
         fi
         started+=("$word")
     done
+    # What the run leaves out by ci/obsolete.tsv (CONTRIBUTING §9).
+    handed_with_left_out handed
     prefix="$(printf '%q ' "${started[@]}")"
     if [ ${#handed[@]} -gt 1 ]; then
         printf '%s\0' "${handed[@]:1}" >"$TEST_STEPS/$step.handed"
@@ -3196,6 +3222,52 @@ check_test_steps() {
         "test_step_record and test_steps_run hold every step to the programs cargo starts; mend them, not the case"
 }
 
+# The words the run leaves out by ci/obsolete.tsv (CONTRIBUTING §9), held
+# where the script hands them beyond the test steps (check_test_steps holds
+# those): every line of the flakes' plan carries them after its own
+# arguments; coverage's measurement skips them besides the property tests;
+# and its passes of the left-out tests are one a row, each row's tests
+# together, in the rows' order.
+check_left_out_handed() {
+    ask_breakers check_left_out_handed || return
+    local said
+    said="$(
+        ATOMOS_CI_LEFT_OUT=$'--skip\nplanted::old\n--skip\nplanted::older'
+        ATOMOS_CI_LEFT_OUT_ROWS=$'test a/lib/a/old\tplanted::old\nprogram a/test/b\tplanted::older\nprogram a/test/b\tplanted::oldest'
+        property_tests() { printf 'planted_property\n'; }
+        line="$(flakes_plan_line oracles-1 messages.json - named --ignored only)"
+        [ "$line" = $'oracles-1\tmessages.json\t-\t--ignored only --skip planted::old --skip planted::older\tnamed' ] \
+            || printf 'FAIL\tthe flakes\x27 plan runs a test ci/obsolete.tsv leaves out: %s\n' "$line"
+        coverage_skips
+        [ "${COVERAGE_SKIPS[*]}" = "--skip planted_property --skip planted::old --skip planted::older" ] \
+            || printf 'FAIL\tcoverage\x27s measurement runs a test ci/obsolete.tsv leaves out: %s\n' "${COVERAGE_SKIPS[*]}"
+        rows="$(coverage_left_out_rows)"
+        [ "$rows" = $'test a/lib/a/old\tplanted::old\nprogram a/test/b\tplanted::older\tplanted::oldest' ] \
+            || printf 'FAIL\tcoverage\x27s passes of the tests ci/obsolete.tsv leaves out are not one a row: %s\n' \
+                "$(tr '\n\t' '| ' <<<"$rows")"
+        printf 'NOTE\tthe words ci/obsolete.tsv leaves out are handed the flakes\x27 plan and coverage, its passes one a row\n'
+    )"
+    said_by_planted_cases "the words left out" "check_left_out_handed's planted words" 0 "$said" \
+        "flakes_plan_line, coverage_skips and coverage_left_out_rows hand every program what ci/obsolete.tsv leaves out; mend them, not the case"
+}
+breaker_left_out_flakes_dropped() {
+    flakes_plan_line() {
+        local label="$1" messages="$2" environment="$3" named="$4"
+        shift 4
+        printf '%s\t%s\t%s\t%s\t%s\n' "$label" "$messages" "$environment" "$*" "$named"
+    }
+    check_left_out_handed
+}
+breaker_left_out_coverage_dropped() {
+    left_out_words() { LEFT_OUT=(); }
+    flakes_plan_line() { printf 'oracles-1\tmessages.json\t-\t--ignored only --skip planted::old --skip planted::older\tnamed\n'; }
+    check_left_out_handed
+}
+breaker_left_out_rows_merged() {
+    coverage_left_out_rows() { printf '%s\n' "${ATOMOS_CI_LEFT_OUT_ROWS:-}"; }
+    check_left_out_handed
+}
+
 # check_test_steps's planted steps, laid in `root`, in a subshell of their
 # own: a line `FAIL<tab>why` for each rule they find broken, and a NOTE where
 # none is.
@@ -3269,6 +3341,29 @@ planted_test_steps() {
                 "$(tr '\n' ' ' <"$TEST_STEPS/1.log")"
             wrong=1
         fi
+        test_steps_end
+    fi
+
+    # The words the run leaves out by ci/obsolete.tsv (CONTRIBUTING §9),
+    # after a step's own, recorded and handed its programs; a step of none
+    # of its own handed them alone.
+    if planted_case left-out; then
+        test_steps_begin
+        ATOMOS_CI_LEFT_OUT=$'--skip\nplanted::old' \
+            test_step_record 0 "with its own words" - cargo test plain "$root/program" -- first
+        ATOMOS_CI_LEFT_OUT=$'--skip\nplanted::old' \
+            test_step_record 0 "without words of its own" - cargo test plain "$root/other"
+        test_steps_run
+        for step in 0 1; do
+            local want="first --skip planted::old"
+            [ "$step" -eq 0 ] || want="--skip planted::old"
+            if [ "$(tr '\0' ' ' <"$TEST_STEPS/$step.handed")" != "$want " ] \
+                || ! grep -qxF -- "planted: $want" "$TEST_STEPS/$step.log"; then
+                printf 'FAIL\tthe step "%s" did not hand its programs the words ci/obsolete.tsv leaves out: %s\n' \
+                    "${TEST_STEP_NAMES[step]}" "$(tr '\n' ' ' <"$TEST_STEPS/$step.log")"
+                wrong=1
+            fi
+        done
         test_steps_end
     fi
 
@@ -3517,6 +3612,11 @@ breaker_test_steps_doc_tests() {
 breaker_test_steps_without_cargo() {
     TEST_STEPS_CASES=refused
     cargo_with_runner() { shift; printf '%s\0' "$@"; }
+    check_test_steps
+}
+breaker_test_steps_left_out_dropped() {
+    TEST_STEPS_CASES=left-out
+    handed_with_left_out() { :; }
     check_test_steps
 }
 breaker_test_steps_asked_again() {
@@ -4331,7 +4431,7 @@ stage_flakes() {
         fail "flakes: the tests could not be built"
         return 1
     fi
-    printf 'tests\t%s\t-\t\t-\n' "$out/tests.json" >"$plan"
+    flakes_plan_line tests "$out/tests.json" - - >"$plan"
     local group number=0 words
     oracle_groups
     for group in "${ORACLE_GROUPS[@]}"; do
@@ -4353,8 +4453,8 @@ stage_flakes() {
         # A group that names its tests says so: its targets of harness =
         # false run in the crate's general group alone, as oracle_tests runs
         # them.
-        printf 'oracles-%d\t%s\t%s\t%s\t%s\n' "$number" "$out/oracles-$number.json" "${words:--}" \
-            "${ORACLE_ARGUMENTS[*]}" "$([ "$ORACLE_NAMED" -eq 0 ] && printf -- - || printf named)" >>"$plan"
+        flakes_plan_line "oracles-$number" "$out/oracles-$number.json" "${words:--}" \
+            "$([ "$ORACLE_NAMED" -eq 0 ] && printf -- - || printf named)" "${ORACLE_ARGUMENTS[@]}" >>"$plan"
         note "flakes: oracles-$number is $ORACLE_LABEL"
     done
     # A quarter of the processors' binaries at once, as the hunt ran them:
@@ -4369,6 +4469,20 @@ stage_flakes() {
         action "each test named passes only under some conditions or in some order: run it under the round's conditions (ci/flakes.py --rows), find what it depends on, and mend that -- never a retry or a longer wait. One marked under overload met a bound of the wall clock on a machine the stage overcommitted: a bound of what the program does is counted on its own time (§5d rule 35), never lengthened by a guess"
         return 1
     fi
+}
+
+# A line of the flakes' plan, as ci/flakes.py reads it: the set's label $1,
+# cargo's messages $2, its environment $3 (`-` for none), `named` or `-` $4,
+# and its arguments after them -- with the words the run leaves out by
+# ci/obsolete.tsv (CONTRIBUTING §9) after its own, so that no round runs a
+# test left out.
+flakes_plan_line() {
+    local label="$1" messages="$2" environment="$3" named="$4"
+    shift 4
+    local -a arguments=("$@")
+    left_out_words
+    arguments+=("${LEFT_OUT[@]}")
+    printf '%s\t%s\t%s\t%s\t%s\n' "$label" "$messages" "$environment" "${arguments[*]}" "$named"
 }
 
 # ci/flakes.py run with the arguments given, what it says read: each FAIL
@@ -5363,6 +5477,79 @@ coverage_shares_read() {
     fi
 }
 
+# The words coverage's measurement hands every test program, into
+# COVERAGE_SKIPS: `--skip` and each property test's name, and the words the
+# run leaves out by ci/obsolete.tsv (CONTRIBUTING §9), whose tests run in a
+# pass of their own (coverage_left_out_passes).
+coverage_skips() {
+    COVERAGE_SKIPS=()
+    local name
+    while IFS= read -r name; do
+        [ -n "$name" ] && COVERAGE_SKIPS+=(--skip "$name")
+    done < <(property_tests)
+    left_out_words
+    COVERAGE_SKIPS+=("${LEFT_OUT[@]}")
+}
+
+# The rows of the tests the run leaves out by ci/obsolete.tsv, from
+# ATOMOS_CI_LEFT_OUT_ROWS (a line a test: the row's name, a tab, the test's
+# full name): a line a row, its name, a tab, and its tests' names, a tab
+# between, in the rows' order.
+coverage_left_out_rows() {
+    [ -n "${ATOMOS_CI_LEFT_OUT_ROWS:-}" ] || return 0
+    awk -F '\t' 'NF == 2 && $1 != "" && $2 != "" {
+        if (!($1 in tests)) order[++rows] = $1
+        tests[$1] = tests[$1] "\t" $2
+    }
+    END { for (row = 1; row <= rows; row++) print order[row] tests[order[row]] }' <<<"$ATOMOS_CI_LEFT_OUT_ROWS"
+}
+
+# The tests the run leaves out by ci/obsolete.tsv, each row's run in a pass
+# of its own over the measurement's build $1 (the coordinator's ruling of
+# 2026-12-24, until the tests run in Rust, roadmap M0.87): its verdict
+# tolerated and said, as the row's tests are on their way out; its
+# processes that ended inside a call set apart; its lines exported beside
+# the measurement's $2, and written to $3, a line each `<row>\t<export>`,
+# for ci/coverage.py to join and to name by their row. Fails where a pass
+# cannot be measured or exported.
+coverage_left_out_passes() {
+    local build="$1" lcov="$2" passes="$3" row line number=0 said
+    local -a fields
+    : >"$passes" && : >"$passes.made" || return 1
+    while IFS= read -r line; do
+        IFS=$'\t' read -r -a fields <<<"$line"
+        row="${fields[0]}"
+        number=$((number + 1))
+        said="$(mktemp)" || return 1
+        if ! coverage_measure "the tests ci/obsolete.tsv leaves out by $row" "$REPO_ROOT" "$build" \
+                "$build/left-out-$number" --exact "${fields[@]:1}" >"$said" 2>&1; then
+            note "coverage: the tests ci/obsolete.tsv leaves out by $row failed in their own pass; tolerated while the row lives"
+        fi
+        rm -f -- "$said"
+        printf '%s\n%s\n' "$lcov.left-$number.apart" "$lcov.left-$number" >>"$passes.made"
+        if ! coverage_set_apart "$REPO_ROOT" "$build/left-out-$number" "$lcov.left-$number.apart"; then
+            return 1
+        fi
+        if ! coverage_report "$REPO_ROOT" "$build/left-out-$number" "$lcov.left-$number" "$build" >/dev/null 2>&1; then
+            fail "coverage: the pass of the tests ci/obsolete.tsv leaves out by $row could not be reported"
+            return 1
+        fi
+        printf '%s\t%s\n%s\t%s\n' "$row" "$lcov.left-$number" "$row" "$lcov.left-$number.apart" >>"$passes"
+    done < <(coverage_left_out_rows)
+}
+
+# The files coverage_left_out_passes made for its list of passes $1, each
+# by its name, and the list: removed.
+coverage_left_out_clean() {
+    local made
+    if [ -f "$1.made" ]; then
+        while IFS= read -r made; do
+            rm -f -- "$made"
+        done <"$1.made"
+    fi
+    rm -f -- "$1" "$1.made"
+}
+
 stage_coverage() {
     if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
         # A missing tool is a stage that did not run, not a stage that failed.
@@ -5379,11 +5566,8 @@ stage_coverage() {
     # a gate that passes by chance is no gate. Every line is run by fixed
     # tests; the property tests run in the mechanism stage, and above.
     check_property_names || return
-    local -a without_properties=()
-    local name
-    while IFS= read -r name; do
-        [ -n "$name" ] && without_properties+=(--skip "$name")
-    done < <(property_tests)
+    coverage_skips
+    local -a without_properties=("${COVERAGE_SKIPS[@]}")
 
     # One build and one run of the fixed tests, its lines exported. A test
     # that fails fails the measurement, and is said by name rather than as a
@@ -5448,16 +5632,26 @@ stage_coverage() {
         return
     fi
     reports="$lcov:$lcov.apart"
+    # The tests ci/obsolete.tsv leaves out, each row's in a pass of its own
+    # (CONTRIBUTING §9): what only they reached is no gap while the row
+    # lives, and is said by it.
+    if ! coverage_left_out_passes "$build" "$lcov" "$lcov.passes"; then
+        rm -f "$measured" "$lcov" "$lcov.apart"
+        coverage_left_out_clean "$lcov.passes"
+        return
+    fi
     if [ "$TIER" = release ]; then
         local machines_lcov="$lcov.machines"
-        coverage_machines "$build" "$build/machines" || { rm -f "$measured" "$lcov" "$lcov.apart"; return; }
+        coverage_machines "$build" "$build/machines" || { rm -f "$measured" "$lcov" "$lcov.apart"; coverage_left_out_clean "$lcov.passes"; return; }
         if ! coverage_set_apart "$REPO_ROOT" "$build/machines" "$machines_lcov.apart"; then
             rm -f "$measured" "$lcov" "$lcov.apart" "$machines_lcov.apart"
+            coverage_left_out_clean "$lcov.passes"
             return
         fi
         if ! coverage_report "$REPO_ROOT" "$build/machines" "$machines_lcov" "$build" >>"$measured" 2>&1; then
             coverage_run_failed "$measured" "the machines' coverage could not be reported"
             rm -f "$measured" "$lcov" "$lcov.apart" "$machines_lcov" "$machines_lcov.apart"
+            coverage_left_out_clean "$lcov.passes"
             return
         fi
         reports+=":$machines_lcov:$machines_lcov.apart"
@@ -5472,6 +5666,7 @@ stage_coverage() {
             fail "the coverage build's test program $program lies outside $(rel "$build"): its CARGO_TARGET_TMPDIR was not held to the build's depth (§5d rule 31)"
             action "cargo took its build directory from somewhere other than CARGO_TARGET_DIR in coverage_measure"
             rm -f "$lcov" "$lcov.apart" "$lcov.machines" "$lcov.machines.apart"
+            coverage_left_out_clean "$lcov.passes"
             return
         fi
     done <"$run/programs"
@@ -5486,12 +5681,13 @@ stage_coverage() {
     # in -- a number that only goes down, until the list is empty (M0.8). A
     # core path is on none.
     local said
-    if ! said="$(python3 -I "$REPO_ROOT/ci/coverage.py" "$reports" "$REPO_ROOT" "$COVERAGE_GAPS" \
+    if ! said="$(ATOMOS_COVERAGE_LEFT_OUT="$lcov.passes" python3 -I "$REPO_ROOT/ci/coverage.py" "$reports" "$REPO_ROOT" "$COVERAGE_GAPS" \
         "$COVERAGE_EXCEPTIONS" "$COVERAGE_MACHINES" "$ran" "${ATOMOS_COVERAGE_GAPS:-}" "${CORE_PATHS[@]}")"; then
         # A judging that ended by an error judged nothing, whatever it said.
         fail "ci/coverage.py ended by an error, and the coverage was not judged (§7)"
     fi
     rm -f "$lcov" "$lcov.apart" "$lcov.machines" "$lcov.machines.apart"
+    coverage_left_out_clean "$lcov.passes"
     local kind text
     while IFS=$'\t' read -r kind text; do
         case "$kind" in

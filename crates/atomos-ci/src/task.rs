@@ -418,6 +418,9 @@ pub enum Error {
     /// The run's jobs could not be started, followed or written down.
     #[error("the run could not go on")]
     Run(#[source] std::io::Error),
+    /// What the run leaves out by `ci/obsolete.tsv` could not be said.
+    #[error("what the run leaves out could not be said")]
+    Obsolete(#[from] crate::obsolete::Error),
     /// The directories of the runs before could not be pruned.
     #[error("the runs' directories under {} could not be pruned", path.display())]
     Unpruned {
@@ -1071,6 +1074,10 @@ fn pipeline(
     }
     let opening = opened(root, plan, &mut environment)?;
     environment.extend(snapshots.environment());
+    // What the run leaves out by ci/obsolete.tsv (CONTRIBUTING §9).
+    let named = std::env::var(crate::repository::BASE).ok();
+    let left = crate::obsolete::for_run(&root, &plan, named.as_deref())?;
+    environment.extend(crate::obsolete::environment(&left));
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
     let began = std::time::Instant::now();
     let ran = run::execute(
@@ -1090,6 +1097,7 @@ fn pipeline(
     )
     .map_err(Error::Run)?;
     drop(holder);
+    left_out_said(&directory, &plan, &left)?;
     let took = began.elapsed();
     let commit = short_commit(root);
     // Each stage judged by its runs before this one, then kept.
@@ -1102,8 +1110,27 @@ fn pipeline(
         (&ran.done, &ran.unread),
         output,
         (&said, signal),
-        &directory,
+        (&directory, &left),
     ))
+}
+
+/// What the jobs of `plan` left out, `left`, added to the events of the
+/// run in `directory`: a line each test, for each job that ran tests.
+fn left_out_said(
+    directory: &Path,
+    plan: &Plan,
+    left: &[atomos_conformance::obsolete::Left],
+) -> Result<(), Error> {
+    use std::io::Write as _;
+    let path = directory.join("events.jsonl");
+    let mut events = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .map_err(Error::Run)?;
+    for line in crate::obsolete::events(plan, left) {
+        writeln!(events, "{line}").map_err(Error::Run)?;
+    }
+    Ok(())
 }
 
 /// A file or directory of the repository at `path` that could not be
@@ -1239,9 +1266,9 @@ fn summarised(
     (done, unread): (&[Done], &[String]),
     output: &Output,
     (times, signal): (&times::Said, i32),
-    directory: &Path,
+    (directory, left): (&Path, &[atomos_conformance::obsolete::Left]),
 ) -> ExitCode {
-    let (summary, skipped, quarantined) = summary_of(plan, done);
+    let (summary, skipped, quarantined) = summary_of(plan, done, left);
     output.summary(&summary);
     for note in &times.notes {
         output.note(note);
@@ -1273,8 +1300,13 @@ fn summarised(
 /// The summary of the run of `plan` that came to `done`: a row each job,
 /// then a section of the checks that did not run and one of the tests in
 /// quarantine that failed sometimes, each beside its stage -- and those two
-/// lists, which the run's exit reads.
-fn summary_of(plan: &Plan, done: &[Done]) -> (Summary, Vec<String>, Vec<String>) {
+/// lists, which the run's exit reads -- and the tests `left` out by the
+/// owner's decision, for days, which change no job's outcome.
+fn summary_of(
+    plan: &Plan,
+    done: &[Done],
+    left: &[atomos_conformance::obsolete::Left],
+) -> (Summary, Vec<String>, Vec<String>) {
     let mut summary = Summary::new(if plan.whole {
         format!("The {} tier", plan.tier.word())
     } else {
@@ -1298,6 +1330,8 @@ fn summary_of(plan: &Plan, done: &[Done]) -> (Summary, Vec<String>, Vec<String>)
         format!("{} check(s) did not run", skipped.len()),
         &skipped,
     );
+    // Out by the owner's decision, for days: no job's outcome changed.
+    crate::obsolete::summarise(&mut summary, plan, left);
     let quarantined = said_of(plan, done, |outcome| match outcome {
         Outcome::Quarantined(tests) => Some(tests),
         _ => None,
@@ -1587,6 +1621,8 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
         }
         // Cargo, asked for each workspace's targets, within its bound.
         Work::Suites => crate::suites::run(root, log),
+        // The list judged against the base the run was given, or Git's.
+        Work::Obsolete => crate::obsolete::run(root, log, base),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
@@ -1981,8 +2017,8 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        Command, Error, Misused, NO_BUS, failures_of, fix, fixed, outcome_said, read_command,
-        read_setup, summarised, summary_of,
+        Command, Error, Misused, NO_BUS, failures_of, fix, fixed, left_out_said, outcome_said,
+        read_command, read_setup, summarised, summary_of,
     };
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
@@ -2020,6 +2056,45 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-617. Technique: equivalence partitioning over a
+    /// run's directory, with its events and without. Oracle: specification
+    /// -- each test the run leaves out is a line of its events after the
+    /// jobs' own, for each job that runs tests; a run whose events are gone
+    /// cannot say it, and says so.
+    #[test]
+    fn what_a_run_leaves_out_follows_its_jobs_in_its_events() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let events = directory.path().join("events.jsonl");
+        std::fs::write(&events, "{\"event\":\"ended\"}\n").expect("written");
+        let feature = planned(&Asked {
+            tier: Some(Tier::Feature),
+            ..Asked::default()
+        });
+        let left = [atomos_conformance::obsolete::Left {
+            test: "tests::old_case".to_owned(),
+            program: "a/lib/a".to_owned(),
+            name: "a/lib/a/tests::old_case".to_owned(),
+            decision: "D-20261224-0210".to_owned(),
+            row: "M0.1".to_owned(),
+            until: atomos_conformance::Day::from_unix_days(20_810),
+        }];
+        left_out_said(directory.path(), &feature, &left).expect("said");
+        let said = std::fs::read_to_string(&events).expect("read");
+        let lines: Vec<&str> = said.lines().collect();
+        assert_eq!(lines.len(), 1 + crate::obsolete::leaving(&feature).len());
+        assert_eq!(lines[0], "{\"event\":\"ended\"}");
+        assert!(
+            lines[1..]
+                .iter()
+                .all(|line| line.contains("\"event\":\"left out\"")),
+            "{said}"
+        );
+        assert!(matches!(
+            left_out_said(&directory.path().join("gone"), &feature, &left),
+            Err(Error::Run(_))
+        ));
+    }
+
     #[test]
     fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
         let output = Output::new(false);
@@ -2030,7 +2105,7 @@ mod tests {
         let status = |plan: &plan::Plan, done: &[Done], said: &Said, signal: i32| {
             format!(
                 "{:?}",
-                summarised(plan, (done, &[]), &output, (said, signal), directory)
+                summarised(plan, (done, &[]), &output, (said, signal), (directory, &[]))
             )
         };
         let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
@@ -2069,6 +2144,49 @@ mod tests {
             ..Asked::default()
         });
         assert_eq!(status(&strict, &ended, &quiet, 0), code(1));
+        // What a run leaves out by ci/obsolete.tsv changes no status: each
+        // job's own outcome says it (REQ-CI-617).
+        let feature = planned(&Asked {
+            tier: Some(Tier::Feature),
+            ..Asked::default()
+        });
+        let all_passed: Vec<Done> = feature.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+        let left = [atomos_conformance::obsolete::Left {
+            test: "tests::old_case".to_owned(),
+            program: "a/lib/a".to_owned(),
+            name: "a/lib/a/tests::old_case".to_owned(),
+            decision: "D-20261224-0210".to_owned(),
+            row: "M0.1".to_owned(),
+            until: atomos_conformance::Day::from_unix_days(20_810),
+        }];
+        assert_eq!(
+            format!(
+                "{:?}",
+                summarised(
+                    &feature,
+                    (&all_passed, &[]),
+                    &output,
+                    (&quiet, 0),
+                    (directory, &left)
+                )
+            ),
+            code(0)
+        );
+        let mut one_failed = all_passed;
+        one_failed[0] = done(Outcome::Failed("it ended with status 1".to_owned()));
+        assert_eq!(
+            format!(
+                "{:?}",
+                summarised(
+                    &feature,
+                    (&one_failed, &[]),
+                    &output,
+                    (&quiet, 0),
+                    (directory, &left)
+                )
+            ),
+            code(1)
+        );
     }
 
     /// Verifies: REQ-CI-603, REQ-CI-604. Technique: decision table over a
@@ -2084,7 +2202,13 @@ mod tests {
         let status = |plan: &plan::Plan, done: &[Done]| {
             format!(
                 "{:?}",
-                summarised(plan, (done, &[]), &output, (&Said::default(), 0), directory)
+                summarised(
+                    plan,
+                    (done, &[]),
+                    &output,
+                    (&Said::default(), 0),
+                    (directory, &[])
+                )
             )
         };
         let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
@@ -2138,7 +2262,7 @@ mod tests {
             "a b c: failed 2 of 5 runs".to_owned(),
         ]));
         assert_eq!(failures_of(&whole, &ended, directory), Vec::<String>::new());
-        let (summary, skipped, quarantined) = summary_of(&whole, &ended);
+        let (summary, skipped, quarantined) = summary_of(&whole, &ended, &[]);
         assert_eq!(skipped, [format!("{}: no vale", whole.jobs[1].stage)]);
         assert_eq!(
             quarantined,
@@ -2160,7 +2284,7 @@ mod tests {
             ..Asked::default()
         });
         let passed: Vec<Done> = named.jobs.iter().map(|_| done(Outcome::Passed)).collect();
-        let (summary, skipped, quarantined) = summary_of(&named, &passed);
+        let (summary, skipped, quarantined) = summary_of(&named, &passed, &[]);
         assert!(
             format!("{summary:?}").contains("The stages named"),
             "{summary:?}"
@@ -2189,7 +2313,7 @@ mod tests {
                     (&passed, unread),
                     &output,
                     (&quiet, signal),
-                    directory
+                    (directory, &[])
                 )
             )
         };
