@@ -682,6 +682,42 @@ fn what_no_epoch_can_be_worked_out_of_is_refused_and_named() {
     let refused = Workspace::read(root).expect_err("no lock");
     assert!(said(&refused).ends_with("Cargo.lock: line 1, \"[workspace]\", is a table the lock has no use for, which the reading of what a crate links does not know"), "{}", said(&refused));
 
+    // The members found by a glob, as Cargo finds them: the same five; a
+    // directory the glob finds without a manifest, refused as Cargo
+    // refuses it.
+    std::fs::write(root.join("Cargo.lock"), lock).expect("put back");
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("there");
+    let globbed = manifest.replacen(
+        "members = [\"crates/a\", \"crates/b\", \"crates/c\", \"crates/d\", \
+         \"crates/program\"]",
+        // The resolved features' directory is no member: excluded.
+        "members = [\"crates/*\"]\nexclude = [\"crates/atomos-epoch\"]",
+        1,
+    );
+    assert_ne!(globbed, manifest);
+    std::fs::write(root.join("Cargo.toml"), globbed).expect("written");
+    let workspace = Workspace::read(root).expect("members found by a glob");
+    assert_eq!(
+        workspace.members(),
+        [
+            "crates/a",
+            "crates/b",
+            "crates/c",
+            "crates/d",
+            "crates/program"
+        ]
+        .map(Path::new)
+    );
+    std::fs::create_dir(root.join("crates/empty")).expect("made");
+    let refused = Workspace::read(root).expect_err("a member without a manifest");
+    assert!(
+        said(&refused).contains("cannot be found as Cargo finds them")
+            && said(&refused)
+                .ends_with("crates/empty is a member, by \"crates/*\", and holds no Cargo.toml"),
+        "{}",
+        said(&refused)
+    );
+
     std::fs::remove_file(root.join("Cargo.toml")).expect("removed");
     let refused = Workspace::read(root).expect_err("no manifest");
     assert!(

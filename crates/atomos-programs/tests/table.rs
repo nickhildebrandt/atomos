@@ -195,8 +195,10 @@ fn held_together(declared: Declared) -> Result<Declared, String> {
 /// refusal.
 fn derived(root: &Path) -> Result<BTreeMap<String, Declared>, String> {
     let workspace = read(&root.join("Cargo.toml"));
+    let members = atomos_cargo::members::found(root, &workspace)
+        .map_err(|why| format!("the members: {}", atomos_error::said(&why)))?;
     let mut programs = BTreeMap::new();
-    for member in &workspace.members {
+    for member in &members {
         let directory = root.join(member);
         let manifest = read(&directory.join("Cargo.toml"));
         let package = manifest
@@ -596,6 +598,24 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
     );
     let tool = tempfile_workspace("host = \"tool\"\n", "", true);
     assert_eq!(derived(tool.path()), Ok(BTreeMap::new()));
+    // The members are found as Cargo finds them: a glob that finds a
+    // directory without a manifest is refused as Cargo refuses it.
+    let globbed = tempfile_workspace("host = \"tool\"\n", "", true);
+    std::fs::write(
+        globbed.path().join("Cargo.toml"),
+        "[workspace]\nmembers = [\"crates/*\"]\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(derived(globbed.path()), Ok(BTreeMap::new()));
+    std::fs::create_dir(globbed.path().join("crates/empty"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        derived(globbed.path()),
+        Err(
+            "the members: crates/empty is a member, by \"crates/*\", and holds no Cargo.toml"
+                .to_owned()
+        )
+    );
 }
 
 /// A workspace of one member, `atomos-a`, declaring `declared` in

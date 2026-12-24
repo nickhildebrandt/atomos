@@ -43,7 +43,8 @@ cargo xtask bench --before <checkout> --candidate <checkout> --into <dir>
                                  # builds and tests measured, two versions in turn
 cargo xtask restructure plan                  # the move into the domain folders: its map and checks
 cargo xtask restructure apply --into <dir>    # ... written into a new tree, the checkout left as it is
-cargo xtask restructure compare <before> <after>  # two checkouts' metadata, tests and programs compared
+cargo xtask restructure compare <before> <after> [V5] [V6] [V11]  # two checkouts' metadata, tests and programs compared
+cargo xtask restructure carry <branch> --onto <move>  # a branch begun before the move carried over it
 ```
 
 `--strict` makes a skipped stage a failure. The exit code says the outcome:
@@ -1260,10 +1261,12 @@ crate's folder (V13). `restructure compare` holds what the trees build:
 `cargo metadata` the same through the map (V5); the same sorted list of
 tests, and the same targets failing to list where one cannot run on the
 machine (V6), a target whose tests do not compile failing it, since it
-lists nothing on either side; and the release programs (V11), built
-before the move and after T alone in turn, in one directory with one build
-directory, and after the move, each build's paths remapped to the ones
-before the move. A program built from nothing T changed keeps its bytes,
+lists nothing on either side, and so does a failure of Cargo that names no
+target (a build script, the lock, a manifest), said with Cargo's last
+lines, since it leaves every test unlisted; and the release programs
+(V11), built before the move and after T alone in turn, in one directory
+with one build directory, and after the move, each build's paths
+remapped to the ones before the move. A program built from nothing T changed keeps its bytes,
 or the check fails; what a program is built from is what Cargo lists
 beside it (`<program>.d`: every source of every crate it links, and what
 its build scripts say they read), and T changed a file where it changed
@@ -1288,6 +1291,56 @@ runners -- by the same maps, and only where the move's checks hold. The
 program's own files (`atomos-ci`'s `restructure` module) are never
 rewritten: their paths are its test data, the same before the move and
 after it.
+
+`restructure compare` makes V5, V6 and V11, or those named after the two
+checkouts (`compare <before> <after> V5 V6`: a carried branch's metadata
+and tests without V11's three release builds).
+
+A branch begun before the move is carried over it by the move's own
+transform, never by Git's rename detection, which loses a branch far
+behind (20-37 % similarity measured), leaves a new folder of a moved crate
+behind, and cannot see a leaf module made a folder (decemberplan §3.4
+item 3). `restructure carry <branch> --onto <move>` takes the move's
+commit `M`, whose one parent `P` is the tree it moved, and a branch first
+rebased onto `P` -- ordinary conflicts alone. Each commit `C` of `P..B` is
+carried as `M` with every path where the move of `C` and the move of `P`
+differ taken from the move of `C`, formatted as the move formats its
+tree: where `M` is what the program alone made of `P`, exactly the move
+of `C`. A file the branch changed, made or deleted goes with it, and a
+crate it made goes to the place its manifest declares. Each commit keeps
+its message, author and committer, so that the same carry made twice is
+the same commits; a merge keeps its parents, each carried, a parent from
+before `P` becoming `M` and a parent named twice once. Work a lane holds
+staged is carried as one commit more: the worktree that has the branch
+checked out is read, and where its index differs from its commit, the
+index is the branch's last, work-in-progress commit, with the author and
+committer of the branch's commit, which the lane takes back into its
+index (`git reset --soft HEAD~1`) once its worktree is on the carried
+branch. The result is written to `refs/carried/<branch>`; the
+branch, its worktree and its index stay as they are. The carry refuses,
+saying why and writing no ref, wherever it cannot be exact: a branch that
+does not hold `P`, or holds `M` already; a move's commit of other than
+one parent, or one that is no move of `P` -- a path left where the move
+takes it from; a worktree holding anything beside its index; a tree whose
+move fails one of the checks above or whose map cannot be made -- a new
+crate that declares no place; a path the move's commit changed beyond the
+transform that the branch changes too, each such path said with every
+carry; a submodule; a path that is no UTF-8 or that holds a line's end;
+and a source rustfmt cannot read. A commit is carried only as the move
+makes it, so a commit the move cannot make exact refuses the whole branch
+at that commit, however many come after it: a `Cargo.lock` that Cargo
+would rewrite -- a dependency listed twice or out of order, which the
+move's relocking cannot give back (V3) -- is one. Such a branch is
+squashed past that commit, or the commit mended, and carried again; the
+move's day plan names a carry and `compare <before> <after> V5 V6` for
+every lane. Git is asked of the repository the carry is run in alone, its
+`GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` left out, through the
+CI's one reader of Git (`repository.rs`), which reads a commit's tree in
+Git's own form (`ls-tree -z`), not one `--format` writes, which quotes a
+path outside printable ASCII even with `-z`. Its trees are written in a
+directory of the person's own cache (`$XDG_CACHE_HOME/atomos-ci`), never
+the shared one for temporary files, since Cargo reads its configuration
+from every directory above the one it runs in.
 
 The program is temporary code: `ci/temporary-code.tsv` names its folder
 with its last day, 2027-01-16, fourteen days after the move, by when no

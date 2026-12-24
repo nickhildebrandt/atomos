@@ -43,10 +43,15 @@ pub struct Manifest {
     /// The package each entry of `[workspace.dependencies]` renamed with
     /// `package` is, by the name it is linked under.
     pub packages: BTreeMap<String, String>,
-    /// The directories `[workspace]`'s `members` names, each a crate the
-    /// workspace builds: whose manifests cargo resolves features across
-    /// ([`crate::resolved`]). The root manifest's alone has them.
-    pub members: Vec<PathBuf>,
+    /// `[workspace]`'s `members` as written, each a directory or a pattern
+    /// of them: the crates the workspace builds, whose manifests cargo
+    /// resolves features across ([`crate::resolved`]), found as Cargo finds
+    /// them by [`crate::members::found`]. The root manifest's alone has
+    /// them.
+    pub members: Vec<String>,
+    /// `[workspace]`'s `exclude` as written: directories no pattern of
+    /// `members` takes a member from.
+    pub excluded: Vec<String>,
     /// The package's name, `[package]`'s `name`: none for the workspace's
     /// own manifest.
     pub name: Option<String>,
@@ -116,8 +121,8 @@ enum Table {
 /// `[workspace.dependencies]`, for a `[patch]` or `[replace]` table, for an
 /// entry of `[dependencies]` renamed with `package` or taken by its `path`,
 /// for a `path` or `package` that is no string, for a package's or a
-/// `[[bin]]`'s name that is no string, for `members` that are no list of
-/// strings or that name a pattern, and for a program's fact outside
+/// `[[bin]]`'s name that is no string, for `members` or `exclude` that are
+/// no list of strings, and for a program's fact outside
 /// `[package.metadata.atomos]`, under a dotted key, of another form than a
 /// string, `true`, `false` or an array of strings, or declared twice.
 pub fn read(text: &str) -> Result<Manifest, Error> {
@@ -254,15 +259,12 @@ fn described(
         Table::Members if one("members") => {
             let members =
                 strings(value).ok_or_else(|| refused("members that are no list of strings"))?;
-            if members
-                .iter()
-                .any(|member| member.contains(['*', '?', '[']))
-            {
-                return Err(refused(
-                    "a member named by a pattern, whose manifests no reading can list as cargo does",
-                ));
-            }
-            manifest.members = members.into_iter().map(PathBuf::from).collect();
+            manifest.members = members.into_iter().map(str::to_owned).collect();
+        }
+        Table::Members if one("exclude") => {
+            let excluded =
+                strings(value).ok_or_else(|| refused("an exclude that is no list of strings"))?;
+            manifest.excluded = excluded.into_iter().map(str::to_owned).collect();
         }
         Table::Program => {
             let [fact] = key else {
@@ -403,7 +405,7 @@ mod tests {
             manifest.packages,
             BTreeMap::from([("adw".to_owned(), "libadwaita".to_owned())])
         );
-        assert_eq!(manifest.members, [PathBuf::from("crates/atomos-a")]);
+        assert_eq!(manifest.members, ["crates/atomos-a"]);
         assert_eq!(manifest.package("adw"), "libadwaita");
         assert_eq!(manifest.package("b"), "b");
         assert_eq!(manifest.linked, Vec::<String>::new());
@@ -445,12 +447,10 @@ mod tests {
             ])
         );
         let workspace = read_whole(
-            "[workspace]\nresolver = \"3\"\nmembers = [\n    \"crates/a\",\n    \"crates/b\",\n]\n",
+            "[workspace]\nresolver = \"3\"\nmembers = [\n    \"crates/a\",\n    \"crates/*/atomos-*\",\n]\nexclude = [\"fuzz\"]\n",
         );
-        assert_eq!(
-            workspace.members,
-            [PathBuf::from("crates/a"), PathBuf::from("crates/b")]
-        );
+        assert_eq!(workspace.members, ["crates/a", "crates/*/atomos-*"]);
+        assert_eq!(workspace.excluded, ["fuzz"]);
         assert_eq!(workspace.name, None);
     }
 
@@ -601,9 +601,9 @@ mod tests {
                 "members that are no list of strings",
             ),
             (
-                "[workspace]\nmembers = [\n  \"crates/a\",\n  \"crates/*\",\n]\n",
-                2,
-                "a member named by a pattern, whose manifests no reading can list as cargo does",
+                "[workspace]\nmembers = []\nexclude = \"fuzz\"\n",
+                3,
+                "an exclude that is no list of strings",
             ),
             ("[dependencies]\na = \"open\n", 2, "a string never closed"),
         ] {
