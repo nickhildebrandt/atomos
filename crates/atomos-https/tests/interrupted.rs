@@ -30,6 +30,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::{Client, Server, Uninterrupted};
+use atomos_http::{Limits, Request};
 use atomos_testkit::published::{Document, Published};
 use atomos_testkit::timeout::Timeout;
 
@@ -385,13 +386,11 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
         .accept(uninterrupted(accepted))
         .map_err(|error| format!("the server's handshake: {}", atomos_error::said(&error)))
         .and_then(|mut tls| {
-            let mut asked = Vec::new();
-            let mut byte = [0_u8; 1];
-            while !asked.ends_with(b"\r\n\r\n") {
-                tls.read_exact(&mut byte)
-                    .map_err(|error| format!("the request: {}", atomos_error::said(&error)))?;
-                asked.push(byte[0]);
-            }
+            // The request's head, read by the one reader of HTTP/1.1's
+            // heads.
+            atomos_http::receive::<Request>(&mut tls, &Limits::STANDARD)
+                .map_err(|error| format!("the request: {}", atomos_error::said(&error)))?
+                .ok_or("the request: the connection ended before it")?;
             tls.write_all(
                 b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nfetched",
             )

@@ -1,27 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A device of the local network a test stands up in its own process, as
-//! its HTTP/1.1 server: what the eSCL scanner ([`crate::escl`]) and the
-//! IPP printer ([`crate::ipp`]) share, each answering its own requests by
-//! a function over its own state.
+//! its HTTP/1.1 server: the IPP printer's ([`crate::ipp`]), answering its
+//! requests by a function over its own state.
+//!
+//! It stands apart from the harness's one server ([`crate::http`]), of
+//! which the eSCL scanner is a configuration, because a printer's client
+//! may send a request's body in chunks, which no reader of the harness's
+//! one server reads until atomos-http reads chunks (decision 0336): a
+//! departure from that decision while it stands, its head reader with it,
+//! to be served by [`crate::http`] then.
 //!
 //! The server binds port 0 itself and reads the port it got (§5d rule
 //! 37). Each connection is served by a thread of its own, eight at once
-//! at most -- an answer held in flight must not keep a request on another
-//! connection waiting -- kept open while its client keeps it, closed where
-//! the client asks; every request is answered under one lock, in the order
-//! the requests came, and heard as its method and path and the `Host` it
-//! names. A request naming two hosts is answered 400 by the server itself,
-//! as HTTP has it (RFC 9112 section 3.2), before any device sees it. A
-//! request's body is read by its length or in chunks (RFC 9112 section
-//! 7.1); an answer's is sent once the time the device takes for it passed,
-//! outside the lock, so that its wait holds no other request -- by its
-//! length or in chunks as the device is set to, cut off where the answer
-//! says, or held in flight until the client goes or the device ends the
-//! connection. TLS is atomos-cryptography's [`Server`],
-//! which the device may change for another's while it runs. A silent
-//! device takes each connection and never says a word. Each socket is
-//! read through [`Uninterrupted`] (rule 38). It stops when it is dropped.
+//! at most, kept open while its client keeps it, closed where the client
+//! asks; every request is answered under one lock, in the order the
+//! requests came, and heard as its method and path. A request naming two
+//! hosts is answered 400 by the server itself, as HTTP has it (RFC 9112
+//! section 3.2), before any device sees it. A request's body is read by
+//! its length or in chunks (RFC 9112 section 7.1); an answer's is sent by
+//! its length or in chunks as the device is set to, cut off where the
+//! answer says. TLS is atomos-cryptography's [`Server`], which the device
+//! may change for another's while it runs. A silent device takes each
+//! connection and never says a word. Each socket is read through
+//! [`Uninterrupted`] (rule 38). It stops when it is dropped.
 
 use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -29,7 +31,6 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
 
 use atomos_cryptography::tls::{Fingerprint, Server, Uninterrupted};
 
@@ -54,21 +55,12 @@ pub(crate) struct DeviceState<S> {
     pub(crate) tls: Option<Arc<Server>>,
     /// Every request heard, as its method and path.
     pub(crate) requests: Vec<String>,
-    /// The `Host` each request heard named, in the order of `requests`:
-    /// empty where it named none, joined by `, ` where it named more.
-    pub(crate) hosts: Vec<String>,
-    /// Whether the server waits for its oldest connection to end before it
-    /// serves another.
-    pub(crate) waiting: bool,
     /// Whether answers are sent in chunks.
     pub(crate) chunked: bool,
     /// Whether the device never says a word.
     pub(crate) silent: bool,
-    /// The `Connection` field each request heard named, in the order of
-    /// `requests`: empty where it named none.
-    pub(crate) connection_fields: Vec<String>,
     /// The exchanges open, by number.
-    pub(crate) open: Vec<(u64, Ending)>,
+    pub(crate) open: Vec<(u64, TcpStream)>,
     /// How many exchanges were taken.
     pub(crate) connections: u64,
 }
@@ -81,56 +73,24 @@ impl<S> DeviceState<S> {
             state,
             tls,
             requests: Vec::new(),
-            hosts: Vec::new(),
-            waiting: false,
             chunked: manner.chunked,
             silent: manner.silent,
-            connection_fields: Vec::new(),
             open: Vec::new(),
             connections: 0,
         }
     }
 
-    /// The connection numbered `number` ended, whatever it was doing: an
-    /// answer held in flight on it let go.
-    pub(crate) fn end(&self, number: u64) {
-        for (_, open) in self.open.iter().filter(|(open, _)| *open == number) {
-            open.end();
-        }
-    }
-
-    /// A new exchange's carrier registered as `ending`: its number.
-    pub(crate) fn opened(&mut self, ending: Ending) -> u64 {
+    /// A new connection registered by a second descriptor of it, `ending`:
+    /// its number.
+    fn opened(&mut self, ending: TcpStream) -> u64 {
         self.connections += 1;
         self.open.push((self.connections, ending));
         self.connections
     }
 
     /// The exchange numbered `number` gone.
-    pub(crate) fn closed(&mut self, number: u64) {
+    fn closed(&mut self, number: u64) {
         self.open.retain(|(open, _)| *open != number);
-    }
-}
-
-/// What carries an exchange, as the device ends it: a connection shut
-/// down, or an interface of IPP over USB whose exchange the device ends.
-#[derive(Debug)]
-pub(crate) enum Ending {
-    /// A TCP connection.
-    Socket(TcpStream),
-    /// The interface of that number on a simulated bus.
-    Interface(Arc<crate::ippusb::Bus>, usize),
-}
-
-impl Ending {
-    /// The exchange ended: its read ends.
-    fn end(&self) {
-        match self {
-            Self::Socket(stream) => {
-                let _ = stream.shutdown(Shutdown::Both);
-            }
-            Self::Interface(bus, index) => bus.end_exchange(*index),
-        }
     }
 }
 
@@ -144,8 +104,6 @@ pub(crate) struct Request {
     /// The `Host` it names, each as given: one, as HTTP/1.1 has it, or none
     /// or more, as a client gets it wrong.
     pub(crate) hosts: Vec<String>,
-    /// The `Connection` field it names, where it names one.
-    pub(crate) connection: Option<String>,
     /// Its body, whole.
     pub(crate) body: Vec<u8>,
     /// Whether the client asked the connection closed after it.
@@ -161,17 +119,9 @@ pub(crate) struct Answer {
     pub(crate) format: String,
     /// Its body.
     pub(crate) body: Vec<u8>,
-    /// Its `Location`, where it has one.
-    pub(crate) location: Option<String>,
     /// After how many bytes of its body it is cut off, its connection
     /// closed.
     pub(crate) cut: Option<usize>,
-    /// Whether it is held in flight after its cut: the rest never sent,
-    /// the connection kept until the client goes or the device ends it.
-    pub(crate) paused: bool,
-    /// How long the device takes before it is sent, as a scanner answers
-    /// once its scan is through: waited outside the lock.
-    pub(crate) after: Duration,
 }
 
 impl Answer {
@@ -194,9 +144,9 @@ impl Answer {
     }
 }
 
-/// How a device answers a request on the connection of a number, its
-/// state changed as the device's changes.
-pub(crate) type Answering<S> = fn(&mut DeviceState<S>, &Request, u64) -> Answer;
+/// How a device answers a request, its state changed as the device's
+/// changes.
+pub(crate) type Answering<S> = fn(&mut DeviceState<S>, &Request) -> Answer;
 
 /// A device's running server, until it is dropped, and the key it
 /// presents: every simulated device presents and swaps its key this one
@@ -211,7 +161,6 @@ pub(crate) struct DeviceServer<S> {
     changed: Arc<Condvar>,
     stop: Arc<AtomicBool>,
     serving: Option<JoinHandle<()>>,
-    usb: Option<(Arc<crate::ippusb::Bus>, Vec<JoinHandle<()>>)>,
 }
 
 /// How a device is served.
@@ -264,9 +213,7 @@ impl<S: Send + 'static> DeviceServer<S> {
                     // At most so many at once: the oldest waited for.
                     threads.retain(|thread| !thread.is_finished());
                     if threads.len() == AT_ONCE {
-                        locked(&shared).waiting = true;
                         let _ = threads.remove(0).join();
-                        locked(&shared).waiting = false;
                     }
                     let (shared, changed, stop) =
                         (Arc::clone(&shared), Arc::clone(&changed), Arc::clone(&stop));
@@ -288,52 +235,7 @@ impl<S: Send + 'static> DeviceServer<S> {
             changed,
             stop,
             serving: Some(serving),
-            usb: None,
         }
-    }
-
-    /// `state` served by `answering` in `manner` over IPP over USB: its
-    /// interfaces on `bus`, each by a thread of its own, but those `bus`
-    /// says never answer.
-    pub(crate) fn over_usb(
-        state: S,
-        manner: Manner,
-        answering: Answering<S>,
-        bus: &Arc<crate::ippusb::Bus>,
-    ) -> Self {
-        let shared = Arc::new(Mutex::new(DeviceState::new(state, None, manner)));
-        let changed = Arc::new(Condvar::new());
-        let threads = (0..bus.answering())
-            .map(|index| {
-                let (shared, changed, bus) =
-                    (Arc::clone(&shared), Arc::clone(&changed), Arc::clone(bus));
-                std::thread::spawn(move || {
-                    crate::ippusb::served(&bus, index, (&shared, &changed), answering);
-                })
-            })
-            .collect();
-        Self {
-            port: 0,
-            name: String::new(),
-            pem: String::new(),
-            fingerprint: None,
-            shared,
-            changed,
-            stop: Arc::new(AtomicBool::new(false)),
-            serving: None,
-            usb: Some((Arc::clone(bus), threads)),
-        }
-    }
-
-    /// Whether it is served over IPP over USB.
-    pub(crate) fn is_usb(&self) -> bool {
-        self.usb.is_some()
-    }
-
-    /// The `Connection` field each request heard so far named, in the
-    /// order of [`DeviceServer::requests`]; empty where it named none.
-    pub(crate) fn connection_fields(&self) -> Vec<String> {
-        self.locked().connection_fields.clone()
     }
 
     /// The port it listens on.
@@ -377,13 +279,6 @@ impl<S: Send + 'static> DeviceServer<S> {
         self.locked().requests.clone()
     }
 
-    /// The `Host` each request heard so far named, in the order of
-    /// [`DeviceServer::requests`]; empty where it named none, and each joined by
-    /// `, ` where it named more.
-    pub(crate) fn hosts(&self) -> Vec<String> {
-        self.locked().hosts.clone()
-    }
-
     /// What it shares with its answers, whoever held it last and panicked.
     pub(crate) fn locked(&self) -> MutexGuard<'_, DeviceState<S>> {
         locked(&self.shared)
@@ -407,18 +302,10 @@ impl<S: Send + 'static> DeviceServer<S> {
 impl<S> Drop for DeviceServer<S> {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        if let Some((bus, threads)) = self.usb.take() {
-            bus.stop();
-            for thread in threads {
-                let _ = thread.join();
-            }
-            return;
-        }
-        // A connection the client keeps open, or an answer held in flight,
-        // would hold its thread until its read's bound: ended here, its
-        // read ends.
+        // A connection the client keeps open would hold its thread until
+        // its read's bound: ended here, its read ends.
         for (_, open) in std::mem::take(&mut locked(&self.shared).open) {
-            open.end();
+            let _ = open.shutdown(Shutdown::Both);
         }
         // The listener is waiting for a connection; this is the one it gets.
         let _ = TcpStream::connect(("127.0.0.1", self.port));
@@ -449,7 +336,7 @@ fn connected<S>(
         let clone = stream
             .try_clone()
             .expect("a second descriptor of the connection");
-        let number = held.opened(Ending::Socket(clone));
+        let number = held.opened(clone);
         (held.tls.clone(), number, held.silent)
     };
     // Registered before the stop is looked at, so that a device dropped
@@ -461,25 +348,19 @@ fn connected<S>(
         _ if silent => while matches!(socket.read(&mut [0; 64]), Ok(1..)) {},
         Some(server) => {
             if let Ok(stream) = server.accept(socket) {
-                exchanged(stream, (shared, changed), (number, false), answering);
+                exchanged(stream, (shared, changed), answering);
             }
         }
-        None => exchanged(socket, (shared, changed), (number, false), answering),
+        None => exchanged(socket, (shared, changed), answering),
     }
     locked(shared).closed(number);
 }
 
 /// Each request `stream` brings answered, until one asks the connection
-/// closed, an answer is cut off or held in flight, or there are no more.
-///
-/// An answer held in flight and let go is ended by sending its rest where
-/// `ends_held` -- an interface of IPP over USB, which nobody closes and a
-/// device ends an answer on, as ipp-usb, which drains an interface and
-/// never resets it, needs -- and by the connection's end where not.
-pub(crate) fn exchanged<S>(
+/// closed, an answer is cut off, or there are no more.
+fn exchanged<S>(
     stream: impl Read + Write,
     (shared, changed): Shared<'_, S>,
-    (number, ends_held): (u64, bool),
     answering: Answering<S>,
 ) {
     let mut reader = BufReader::new(stream);
@@ -488,37 +369,19 @@ pub(crate) fn exchanged<S>(
             let mut held = locked(shared);
             held.requests
                 .push(format!("{} {}", request.method, request.path));
-            held.hosts.push(request.hosts.join(", "));
-            held.connection_fields
-                .push(request.connection.clone().unwrap_or_default());
             // Two hosts: which one is meant is no device's guess.
             let answer = if request.hosts.len() > 1 {
                 Answer::bare(400)
             } else {
-                answering(&mut held, &request, number)
+                answering(&mut held, &request)
             };
             (answer, held.chunked)
         };
         changed.notify_all();
-        // The device at its work, outside the lock.
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the fake device's own pacing: the time its answer is set to take, a scan's, which the case asks for"
-        )]
-        std::thread::sleep(answer.after);
         let written = reader
             .get_mut()
             .write_all(&wire(&answer, chunked, request.close))
             .is_ok();
-        if written && answer.paused {
-            // Held until the device ends the connection, the client goes,
-            // or the device is dropped: each ends the connection, or its
-            // read.
-            while matches!(reader.read(&mut [0; 64]), Ok(1..)) {}
-            if ends_held {
-                let _ = reader.get_mut().write_all(&rest(&answer, chunked));
-            }
-        }
         if !written || request.close || answer.cut.is_some() {
             return;
         }
@@ -538,7 +401,6 @@ fn request(stream: &mut impl BufRead) -> Option<Request> {
     let mut length = 0;
     let mut chunked = false;
     let mut hosts = Vec::new();
-    let mut connection = None;
     loop {
         let mut header = String::new();
         if stream.read_line(&mut header).ok()? == 0 || header.trim().is_empty() {
@@ -550,10 +412,7 @@ fn request(stream: &mut impl BufRead) -> Option<Request> {
         let value = value.trim();
         match name.trim().to_ascii_lowercase().as_str() {
             "content-length" => length = value.parse().ok()?,
-            "connection" => {
-                close = value.eq_ignore_ascii_case("close");
-                connection = Some(value.to_owned());
-            }
+            "connection" => close = value.eq_ignore_ascii_case("close"),
             "transfer-encoding" => chunked = value.eq_ignore_ascii_case("chunked"),
             "host" => hosts.push(value.to_owned()),
             _ => {}
@@ -573,7 +432,6 @@ fn request(stream: &mut impl BufRead) -> Option<Request> {
         method,
         path,
         hosts,
-        connection,
         body,
         close,
     })
@@ -629,9 +487,6 @@ fn wire(answer: &Answer, chunked: bool, close: bool) -> Vec<u8> {
     if !answer.format.is_empty() {
         let _ = write!(head, "Content-Type: {}\r\n", answer.format);
     }
-    if let Some(location) = &answer.location {
-        let _ = write!(head, "Location: {location}\r\n");
-    }
     if close {
         head.push_str("Connection: close\r\n");
     }
@@ -652,23 +507,6 @@ fn wire(answer: &Answer, chunked: bool, close: bool) -> Vec<u8> {
     if answer.cut.is_none() {
         out.extend_from_slice(b"0\r\n\r\n");
     }
-    out
-}
-
-/// What `answer`, cut off, did not send of its body: the rest of its bytes,
-/// in chunks and ended where it is `chunked`.
-fn rest(answer: &Answer, chunked: bool) -> Vec<u8> {
-    let left = &answer.body[answer.cut.unwrap_or(usize::MAX).min(answer.body.len())..];
-    if !chunked {
-        return left.to_vec();
-    }
-    let mut out = Vec::new();
-    for chunk in left.chunks(CHUNK) {
-        out.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
-        out.extend_from_slice(chunk);
-        out.extend_from_slice(b"\r\n");
-    }
-    out.extend_from_slice(b"0\r\n\r\n");
     out
 }
 

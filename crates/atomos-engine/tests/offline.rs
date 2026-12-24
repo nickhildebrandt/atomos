@@ -32,9 +32,10 @@ use atomos_engine::{deliver, material, outputs};
 use atomos_modulekit::module::Module;
 use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sources::Sources;
+use atomos_testkit::served::Served;
 
 use common::modules::Writes;
-use common::offline::{GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOT, Seen, Served};
+use common::offline::{GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOT, Seen, fixtures};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -514,7 +515,7 @@ fn installed_the_root_and_the_greeting(built: &Built) {
 // --- the tests ---------------------------------------------------------
 
 fn installs_and_says(work: &Path) {
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     let log = atomos_testkit::heard::listen();
     let outcome = a_whole_build(work, &cache, Building::of(served.root(), lock));
@@ -650,7 +651,7 @@ fn each_by_its_sha256(built: &Built, uki: &[u8]) {
 }
 
 fn from_the_cache(work: &Path) {
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     let first = a_whole_build(work, &cache, Building::of(served.root(), lock.clone()));
     let first = finished(&first);
@@ -697,7 +698,7 @@ fn fresh_from_the_cache(work: &Path) {
     // Oracle: the owner's answer -- every step ran, no download was
     // fetched twice, only the release file asked again -- and §13, the
     // same image from either path.
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     let first = a_whole_build(work, &cache, Building::of(served.root(), lock.clone()));
     let first = finished(&first);
@@ -755,7 +756,7 @@ fn damaged_in_the_cache(work: &Path) {
     // each damaged file fetched exactly once more and whole again on the
     // disk afterwards, every other download not at all, and the image the
     // one the undamaged cache built (§13).
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     let first = a_whole_build(work, &cache, Building::of(served.root(), lock.clone()));
     let first = finished(&first);
@@ -829,7 +830,7 @@ fn served_file(path: &str) -> PathBuf {
 }
 
 fn held_to_its_lock_list(work: &Path) {
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     let kept = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let written = finished(&kept).lock.clone().expect("a lock list");
@@ -852,7 +853,7 @@ fn held_to_its_lock_list(work: &Path) {
 }
 
 fn held_to_too_little(work: &Path) {
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     let kept = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let written = finished(&kept).lock.clone().expect("a lock list");
@@ -887,7 +888,7 @@ fn held_to_too_little(work: &Path) {
 }
 
 fn without_a_rescue_shell(work: &Path) {
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     let outcome = a_whole_build(
         work,
@@ -933,7 +934,7 @@ fn without_a_rescue_shell(work: &Path) {
 
 fn archive_unreachable(work: &Path) {
     let (cache, lock) = empty_cache(work);
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let root = served.root();
     let first = a_whole_build(work, &cache, Building::of(root.clone(), lock.clone()));
     let first = finished(&first);
@@ -960,7 +961,7 @@ fn archive_unreachable(work: &Path) {
 }
 
 fn acknowledged_in_vain(work: &Path) {
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     let outcome = a_whole_build(
         work,
@@ -1001,7 +1002,7 @@ fn acknowledged_in_vain(work: &Path) {
 }
 
 fn unknown_package(work: &Path) {
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     let refused = a_whole_build(
         work,
@@ -1032,7 +1033,7 @@ fn unknown_package(work: &Path) {
 fn cache_unkept(work: &Path) {
     use std::os::unix::fs::PermissionsExt as _;
 
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     // A cache that reads and keeps nothing more: every directory of it.
     let directories: Vec<PathBuf> = walk(&work.join("cache"));
@@ -1088,7 +1089,7 @@ fn archive_never_answered(work: &Path) {
     let (cache, lock) = empty_cache(work);
     // An archive that was there, and is not: nothing answers at its address,
     // and this cache never heard it.
-    let root = Served::start().root();
+    let root = Served::start(&fixtures()).root();
     let refused = a_whole_build(work, &cache, Building::of(root.clone(), lock));
     let Err(error) = refused.built else {
         panic!("a build installed from an archive nobody heard");
@@ -1120,7 +1121,7 @@ fn archive_never_answered(work: &Path) {
 }
 
 fn the_same_root_the_slow_way(work: &Path) {
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let tree = |at: &str, reference: bool| {
         let work = work.join(at);
         let (cache, lock) = empty_cache(&work);
@@ -1199,7 +1200,7 @@ fn command_line(work: &Path) -> String {
 fn where_the_system_is(work: &Path) {
     // Decisions 0061 and 0063: every machine reads its system from its slot,
     // so its UKI names it by its root hash and is smaller than the system.
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     let on_a_disk = work.join("on-a-disk");
     let built = a_whole_build(&on_a_disk, &cache, Building::of(served.root(), lock));
@@ -1238,7 +1239,7 @@ fn where_the_system_is(work: &Path) {
 }
 
 fn a_vault_carried(work: &Path) {
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     let quiet = |vault| Building {
         project: DIALLED,
@@ -1373,7 +1374,7 @@ fn pooled(work: &Path) -> std::collections::BTreeSet<String> {
 }
 
 fn kept_in_bounds(work: &Path) {
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let lock = Lock::default();
     // The package the image installs instead.
     let instead: &'static [&'static str] = &[RESCUE.name];
@@ -1453,7 +1454,7 @@ fn kept_in_bounds(work: &Path) {
 }
 
 fn two_at_once(work: &Path) {
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     // Without the grace: what each build holds is held by its lease alone.
     let strict = Policy {
         grace: std::time::Duration::ZERO,

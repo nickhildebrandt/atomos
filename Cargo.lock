@@ -927,6 +927,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-http",
  "atomos-https",
  "atomos-journal",
  "atomos-netlink",
@@ -961,6 +962,7 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-hardware",
+ "atomos-http",
  "atomos-image",
  "atomos-ingress",
  "atomos-init",
@@ -1132,6 +1134,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-http",
  "atomos-https",
  "atomos-journal",
  "atomos-namespace",
@@ -1301,11 +1304,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-http"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "httparse",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-https"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-http",
  "atomos-secret",
  "atomos-testkit",
  "atomos-usb",
@@ -1503,6 +1517,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-http",
  "atomos-https",
  "atomos-journal",
  "atomos-namespace",
@@ -1673,6 +1688,7 @@ dependencies = [
  "atomos-error",
  "atomos-feeds",
  "atomos-hardware",
+ "atomos-http",
  "atomos-image",
  "atomos-ingress",
  "atomos-init",
@@ -1868,8 +1884,8 @@ dependencies = [
  "atomos-cache",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-http",
  "atomos-https",
- "atomos-journal",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2784,6 +2800,7 @@ dependencies = [
  "atomos-engine",
  "atomos-error",
  "atomos-hardware",
+ "atomos-http",
  "atomos-https",
  "atomos-ingress",
  "atomos-journal",
@@ -2824,6 +2841,7 @@ dependencies = [
  "atomos-engine",
  "atomos-error",
  "atomos-hardware",
+ "atomos-http",
  "atomos-image",
  "atomos-init",
  "atomos-journal",

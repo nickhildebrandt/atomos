@@ -52,12 +52,15 @@ tracing = { workspace = true }
 ureq = { workspace = true }
 
 [dev-dependencies]
-atomos-journal = { workspace = true }
+# A request's head read by the one reader of HTTP/1.1's heads (decision
+# 0336).
+atomos-http = { workspace = true }
 # A lock of the cache's held by a test, as another process holds it (§5d
 # rule 42).
 atomos-syscall-process = { workspace = true }
-# How long a test waits before it fails: the harness's categories (§7);
-# and a port held where nothing listens.
+# How long a test waits before it fails: the harness's categories (§7); a
+# port held where nothing listens; and the loopback server the registry a
+# test stands for is, over TLS with a certificate of its own.
 atomos-testkit = { workspace = true }
 # Property tests of the fetch controller and the range reader (§7).
 proptest = { workspace = true }

@@ -60,6 +60,10 @@
 //! And the one way a property test draws a float from a range, an integer
 //! scaled onto it, never proptest's own sampler, which fails now and then:
 //! [`floats`].
+//! And the one HTTP/1.1 server on the loopback of which every server here
+//! that speaks HTTP is a configuration: [`http`] -- but for the IPP
+//! printer's ([`ipp`]), which reads a request's body in chunks, as no
+//! reader of [`http`]'s may until atomos-http reads chunks (decision 0336).
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -75,6 +79,7 @@ pub mod executable;
 pub mod floats;
 pub mod heard;
 pub mod hosted;
+pub mod http;
 mod http_device;
 pub mod ipp;
 pub mod ippusb;
