@@ -348,6 +348,7 @@ dependencies = [
  "atomos-intake",
  "atomos-output",
  "atomos-secret-patterns",
+ "atomos-synthetic",
  "atomos-syscall-process",
  "atomos-toolchain-file",
  "jiff",
@@ -2239,6 +2240,10 @@ dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "atomos-synthetic"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-syscall"
