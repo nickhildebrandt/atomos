@@ -30,9 +30,10 @@ thiserror = { workspace = true }
 # How long a test waits, and the TLS fixtures several crates' tests share:
 # a root, a server certificate, `openssl s_server` (§5d rule 30).
 atomos-testkit = { workspace = true }
-# Property tests over the server's hello and an HTTP head (§7: every parser
-# boundary); the afl targets are fuzz/targets/read_server_hello.rs and
-# read_https_head.rs.
+# Property tests over the server's hello, an HTTP head and the object seal's
+# frame and layout (§7: every parser boundary); the afl targets are
+# fuzz/targets/read_server_hello.rs, read_https_head.rs and
+# read_sealed_object.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

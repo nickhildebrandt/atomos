@@ -64,6 +64,9 @@ atomos-confinement = { path = "../crates/atomos-confinement" }
 # (`check_conformance`, decision 0200), and over a list of `ci/` against
 # its base (`check_ci_lists`, CONTRIBUTING §10).
 atomos-conformance = { path = "../crates/atomos-conformance" }
+# What a TLS server sends before its first encrypted record
+# (`read_server_hello`), and an object sealed in segments, opened
+# (`read_sealed_object`).
 atomos-cryptography = { path = "../crates/atomos-cryptography" }
 # A JSON schema as the checker of a bill of materials reads it, and a
 # document held to CycloneDX's schema (`read_json_schema`, decision 0119).
@@ -697,6 +700,10 @@ path = "targets/read_manual_page.rs"
 [[bin]]
 name = "read_dns_frames"
 path = "targets/read_dns_frames.rs"
+
+[[bin]]
+name = "read_sealed_object"
+path = "targets/read_sealed_object.rs"
 
 [[bin]]
 name = "read_server_hello"

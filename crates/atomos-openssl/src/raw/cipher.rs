@@ -8,9 +8,11 @@
 //! (`EVP_CIPHER_fetch`): an owned [`Cipher`], borrowed as a [`CipherRef`]
 //! by a cipher context.
 //!
-//! One cipher is fetched, AES-256-GCM-SIV, by a function of its own name.
-//! A cipher of a name the caller chooses is not: ECB or a bare CBC, which
-//! authenticate nothing, would be one argument away (decision 0261).
+//! Two ciphers are fetched, each by a function of its own name, and both
+//! authenticated: AES-256-GCM-SIV, the long-lived seal's, and AES-256-GCM,
+//! the object seal's under a key used once. A cipher of a name the caller
+//! chooses is not: ECB or a bare CBC, which authenticate nothing, would be
+//! one argument away (decision 0261).
 //!
 //! ```compile_fail,E0624
 //! let ecb = atomos_openssl::cipher::Cipher::fetch(c"AES-256-ECB");
@@ -38,15 +40,27 @@ foreign_type_and_impl_send_sync! {
 impl Cipher {
     /// AES-256-GCM-SIV (RFC 8452), the nonce-misuse-resistant AEAD, from
     /// the providers of OpenSSL's default library context, under no
-    /// property query (`EVP_CIPHER_fetch`): the one cipher offered by name.
-    /// No name of a caller's own is fetched, so that no unauthenticated
-    /// mode (ECB, bare CBC) is one argument away.
+    /// property query (`EVP_CIPHER_fetch`). No name of a caller's own is
+    /// fetched, so that no unauthenticated mode (ECB, bare CBC) is one
+    /// argument away.
     ///
     /// # Errors
     ///
     /// Where no provider has the cipher: OpenSSL before 3.2.
     pub fn aes_256_gcm_siv() -> Result<Self, ErrorStack> {
         Self::fetch(c"AES-256-GCM-SIV")
+    }
+
+    /// AES-256-GCM (NIST SP 800-38D), as [`Self::aes_256_gcm_siv`] is
+    /// fetched: the AEAD for a key that seals once, whose nonces never come
+    /// up twice under it (the object seal's, decision 0261 as amended
+    /// 2026-12-24).
+    ///
+    /// # Errors
+    ///
+    /// Where no provider has the cipher.
+    pub fn aes_256_gcm() -> Result<Self, ErrorStack> {
+        Self::fetch(c"AES-256-GCM")
     }
 
     /// The cipher of the name `algorithm`, as [`Self::aes_256_gcm_siv`]
@@ -123,6 +137,12 @@ mod tests {
             format!("{cipher:?}"),
             "CipherRef { key_length: 32, iv_length: 12 }"
         );
+    }
+
+    #[test]
+    fn aes_256_gcm_has_its_key_and_nonce_lengths() {
+        let cipher = Cipher::aes_256_gcm().expect("AES-256-GCM");
+        assert_eq!((cipher.key_length(), cipher.iv_length()), (32, 12));
     }
 
     #[test]

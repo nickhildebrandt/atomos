@@ -112,8 +112,11 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
    `digest::md5_listed` for dpkg's md5sums, item 24), never a signature's.
    **Not offered at all,** by `atomos-cryptography` and by the binding
    beneath it: a block-cipher mode without a MAC as a cipher of its own --
-   the binding fetches one cipher by name, `Cipher::aes_256_gcm_siv`, for
-   the seal, and no name of a caller's own, so ECB or a bare CBC is no
+   the binding fetches ciphers by names of their own alone,
+   `Cipher::aes_256_gcm_siv` for the seal (**Amended 2026-12-24**
+   (objectseal, archreview-r28 R28-10): and `Cipher::aes_256_gcm` for the
+   object seal, STREAM under a key used once, `policy::OBJECT_SEAL`,
+   measurement 0335 -- an AEAD too), and no name of a caller's own, so ECB or a bare CBC is no
    argument away, and AES-256-CBC is reached only by
    `symm::encrypt_pbes2`, PBES2's encryption inside an encrypted PKCS #8
    key, one operation; RSA PKCS #1 v1.5 encryption; MD5 or SHA-1 in a

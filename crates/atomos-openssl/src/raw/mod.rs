@@ -327,7 +327,7 @@ mod tests {
         (
             "EVP_CIPHER_fetch",
             Offered::Standard,
-            "AES-256-GCM-SIV, by the crate's own name alone",
+            "AES-256-GCM-SIV and AES-256-GCM, each by the crate's own name alone",
         ),
         (
             "EVP_KDF_fetch",
@@ -699,7 +699,7 @@ mod tests {
 
     /// The constructors of the core modules, each by the name
     /// [`FIRST_CALL`] gives it, and the call that makes its object.
-    const CONSTRUCTORS: [(&str, fn()); 8] = [
+    const CONSTRUCTORS: [(&str, fn()); 9] = [
         ("MemBio::new", || {
             drop(bio::MemBio::new().expect("a memory BIO"));
         }),
@@ -711,6 +711,9 @@ mod tests {
         }),
         ("Cipher::aes_256_gcm_siv", || {
             drop(cipher::Cipher::aes_256_gcm_siv().expect("AES-256-GCM-SIV"));
+        }),
+        ("Cipher::aes_256_gcm", || {
+            drop(cipher::Cipher::aes_256_gcm().expect("AES-256-GCM"));
         }),
         ("ErrorStack::get", || drop(error::ErrorStack::get())),
         ("hash::hash", || {
