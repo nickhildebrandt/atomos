@@ -13,6 +13,20 @@
 //! the test links the Camera's stream to the camera itself
 //! ([`Daemon::linking`]), as `WirePlumber` does for `target.object`.
 //!
+//! The camera is paced as a camera of a session is, by a clock of its own
+//! and never by its consumer: the daemon's driver drives it, the two in
+//! one node group ([`GROUP`]). In `provide` mode `pipewiresink` drives the
+//! graph itself, a cycle for each frame it sends, and between two frames
+//! it waits for a free buffer of the 16 the link negotiated until a cycle
+//! signals one (1.4.2's `acquire_buffer`). A buffer the Camera still
+//! holds is refused it as busy (`SPA_META_Busy`): the Camera held its
+//! first frame across the ring's first turn, as the viewfinder started,
+//! and the sink, refused, waited for a cycle only its own next frame would
+//! start -- the stream stopped for good (measurement 0246). Driven, the
+//! sink is signalled each cycle and takes the next free buffer.
+//! libcamera's and V4L2's nodes are driven by their device and take no
+//! busy mark into account.
+//!
 //! The runtime directory -- the daemon's socket, its configuration, its
 //! log -- is a shallow one ([`atomos_testkit::shallow`]), never under
 //! `CARGO_TARGET_TMPDIR`: at the coverage stage's depth the socket's path
@@ -34,9 +48,12 @@ pub(crate) const CAMERA: &str = "atomos_test_camera";
 /// The camera's description, its name in the Camera.
 pub(crate) const DESCRIPTION: &str = "PipeWire Test Camera";
 
-/// The daemon's configuration: the native protocol, client nodes and the
-/// adapter around them, links made on request, and a driver that clocks
-/// the graph.
+/// The node group of the camera and the daemon's driver, which so drives
+/// the camera by its own clock ([`daemon_configuration`]).
+const GROUP: &str = "atomos-test-camera";
+
+/// The daemon's configuration but its objects: the native protocol, client
+/// nodes and the adapter around them, links made on request.
 const CONFIGURATION: &str = r"context.properties = { core.daemon = true core.name = pipewire-0 }
 context.spa-libs = {
     support.* = support/libspa-support
@@ -51,11 +68,20 @@ context.modules = [
     { name = libpipewire-module-adapter }
     { name = libpipewire-module-link-factory }
 ]
-context.objects = [
-    { factory = spa-node-factory
-        args = { factory.name = support.node.driver node.name = Dummy-Driver priority.driver = 200000 } }
-]
 ";
+
+/// The daemon's configuration: [`CONFIGURATION`], and a driver that clocks
+/// the graph, of the camera's node group ([`GROUP`]).
+fn daemon_configuration() -> String {
+    format!(
+        "{CONFIGURATION}context.objects = [
+    {{ factory = spa-node-factory
+        args = {{ factory.name = support.node.driver node.name = Dummy-Driver
+            priority.driver = 200000 node.group = {GROUP} }} }}
+]
+"
+    )
+}
 
 /// The daemon, and the camera it carries once [`Daemon::with_camera`] made
 /// it; both end with it.
@@ -78,7 +104,7 @@ impl Daemon {
         let directory = atomos_testkit::shallow::directory("camera-pipewire")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let configuration = directory.path().join("pipewire.conf");
-        std::fs::write(&configuration, CONFIGURATION)
+        std::fs::write(&configuration, daemon_configuration())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let log = std::fs::File::create(directory.path().join("daemon.log"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -145,6 +171,7 @@ impl Daemon {
             .field("media.role", "Camera")
             .field("node.name", CAMERA)
             .field("node.description", DESCRIPTION)
+            .field("node.group", GROUP)
             .build();
         // The sink connects through a copy of the descriptor it is given.
         let sink = gstreamer::ElementFactory::make("pipewiresink")
@@ -174,6 +201,31 @@ impl Daemon {
                 .any(|listed| listed.starts_with(&port))
         });
         self
+    }
+
+    /// The camera's stream stopped, its node kept on the daemon: its
+    /// pipeline is ready, its threads ended, and none of the daemon's
+    /// buffers is held in it once this returns, so that a stream that
+    /// leaves the camera takes its buffers from a sink at rest.
+    /// `pipewiresink` 1.4.2 frees its buffers on the daemon's thread as its
+    /// consumer leaves, under a frame it is sending at that moment, and
+    /// then sends that frame through the freed buffer
+    /// (`gst_pipewire_pool_remove_buffer`, `do_send_buffer`): the test's
+    /// process ended by SIGSEGV (measurement 0246). Paused, the sink would
+    /// still hold the frame it was sending. A camera of a session is a node
+    /// of the daemon (libcamera's, V4L2's), which takes its buffers back on
+    /// its own thread.
+    pub(crate) fn stop_streaming(&self) {
+        let (pipeline, _) = self
+            .camera
+            .as_ref()
+            .unwrap_or_else(|| panic!("the daemon carries a camera"));
+        let changed = pipeline.set_state(gstreamer::State::Ready);
+        assert_eq!(
+            changed,
+            Ok(gstreamer::StateChangeSuccess::Success),
+            "the camera's stream did not stop"
+        );
     }
 
     /// Links the camera to the stream that asks for it, once that stream's

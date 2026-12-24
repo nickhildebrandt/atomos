@@ -7,6 +7,7 @@
 //! written.
 
 use std::path::Path;
+use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_camera::devices::Devices;
@@ -107,6 +108,14 @@ pub(crate) fn capture_tests() -> Vec<Test> {
         Test::new(
             "a_camera_unplugged_while_recording_finishes_the_video",
             unplugged_recording,
+        ),
+        Test::new(
+            "a_camera_that_stops_sending_frames_fails_after_its_bound_and_keeps_its_video",
+            stalled_recording,
+        ),
+        Test::new(
+            "a_camera_given_up_while_its_video_finishes_fails_no_more_when_its_frames_stop",
+            retired_stall,
         ),
         Test::new(
             "a_video_without_a_microphone_is_said_and_leaves_no_file",
@@ -883,6 +892,103 @@ fn unplugged_recording() {
     closed(&window);
 }
 
+/// A camera whose frames stop while it records -- held back at its source,
+/// as a camera that hangs holds them -- fails once its bound passed since
+/// its last frame (`pipeline::stall_bound`): the failure's page shows
+/// instead of a viewfinder that stands still, and the video keeps the
+/// frames it took. The held source neither errs nor ends: the bound is
+/// what ends the wait, which no load makes shorter.
+fn stalled_recording() {
+    let root = scratch("stalled-");
+    let window = opened(places(root.path()), &[FRONT]);
+    let rate = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera shows"))
+        .choice()
+        .rate;
+    started(&window);
+    running(1);
+    // The last frame let pass left the source before it reached the tee,
+    // where the camera's last frame is timed: the failure, a bound after
+    // that, comes no sooner than a bound after it left -- whatever the
+    // load, as the instant is the source's own.
+    let held = provider::held();
+    let stopped = held.last_frame_left();
+    until("the camera that sends no frame fails", || {
+        window.state() == State::Failed
+    });
+    let bound = atomos_camera::pipeline::stall_bound(rate);
+    assert!(
+        stopped.elapsed() >= bound,
+        "failed {:?} after the frames stopped, before its bound of {bound:?}",
+        stopped.elapsed()
+    );
+    assert_eq!(window.page(), "failed");
+    assert!(window.pipeline().is_none());
+    // The camera given up finishes its video with the frames it took: the
+    // gallery's once it is.
+    until("the video is finished", || window.gallery().is_some());
+    let written = files(&root.path().join("Videos"));
+    assert_eq!(
+        window.gallery().map(|capture| capture.path),
+        written.first().cloned()
+    );
+    let (container, codecs, _, length) = discovered(&written[0]);
+    assert_eq!(container, "video/webm");
+    assert_eq!(codecs.len(), 2);
+    assert!(length >= 500, "{length} ms");
+    drop(held);
+    closed(&window);
+}
+
+/// A camera given up while it records -- unplugged, its video finishing
+/// -- fails no more, though its frames stopped: its sound never ends, so
+/// the video finishes only at `pipeline::FINISHING` after the camera was
+/// given up, past the stall's bound since its last frame. The camera
+/// plugged in again meanwhile streams on: a stall said of the camera given
+/// up would fail the window, and stop the camera it shows now.
+fn retired_stall() {
+    let root = scratch("retired-stall-");
+    let devices = Devices {
+        microphone: endless,
+        ..TESTED
+    };
+    let window = opened_with(
+        places(root.path()),
+        &[FRONT],
+        Answers::Granted,
+        devices,
+        &fresh_settings(),
+    );
+    streaming(&window);
+    let rate = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera shows"))
+        .choice()
+        .rate;
+    // The check, were it left, comes due while the video finishes.
+    assert!(atomos_camera::pipeline::stall_bound(rate) <= atomos_camera::pipeline::FINISHING);
+    started(&window);
+    let held = provider::held();
+    provider::plug(&[]);
+    until("no camera is left", || window.state() == State::Absent);
+    provider::plug(&[FRONT]);
+    streaming(&window);
+    let shown = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera plugged in again shows"));
+    toasted(&window, &translated(messages::VIDEO_FAILED));
+    assert!(held.last_frame_left().elapsed() >= atomos_camera::pipeline::FINISHING);
+    assert_eq!(window.state(), State::Viewing);
+    assert!(
+        window
+            .pipeline()
+            .is_some_and(|now| Rc::ptr_eq(&now, &shown))
+    );
+    drop(held);
+    closed(&window);
+}
+
 /// A microphone `GStreamer` cannot make.
 fn missing(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
     gstreamer::ElementFactory::make("atomosnosuchsource").build()
@@ -1013,7 +1119,9 @@ fn refusals() {
     );
     assert!(!pipeline.is_recording());
     // A video stopped before its first frame has nothing to finish: it is
-    // said at once, and leaves no file.
+    // said at once, and leaves no file. The frames are held meanwhile, for
+    // less than the stall's bound (`pipeline::stall_bound`, 5 s here): a
+    // camera held past it fails, which the state says once it is let go.
     let held = provider::held();
     started(&window);
     // While no frame comes, the video's counter stands at nought, however
@@ -1033,7 +1141,13 @@ fn refusals() {
         files(&root.path().join("Videos")),
         Vec::<std::path::PathBuf>::new()
     );
+    let quiet = held.last_frame_left().elapsed();
     drop(held);
+    assert_ne!(
+        window.state(),
+        State::Failed,
+        "the camera's frames were held {quiet:?}, past the stall's bound"
+    );
     started(&window);
     let again = pipeline.record(&root.path().join("again.webm"), microphone(), &video);
     assert!(

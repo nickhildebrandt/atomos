@@ -181,13 +181,17 @@ picture stays on the graphics processor all the way to the screen.
 A picture or video that cannot be saved, such as one whose folder cannot be
 made, is reported at the bottom of the window. A camera that stops working
 shows **Could not play camera stream**; plug it in again or choose another
-camera. Where the system has no camera portal at all, the window says
-**No Camera Portal**: no program can use a camera there, and the window
-shows the camera as soon as the system starts one. Where the portal is
-there and fails, the window says **The camera portal failed**; where the
-Camera runs outside a desktop session, with no session bus to reach a
-portal on, it says **The camera portal could not be reached: there is no
-session bus**.
+camera. That includes a camera that stops sending pictures without an
+error: once it has sent none for five seconds, or for the time of 25 of its
+pictures where that is longer, the window says so rather than showing a
+picture that stands still, and a video being recorded is finished and saved
+with the pictures it took. Where the system has no camera portal at all,
+the window says **No Camera Portal**: no program can use a camera there,
+and the window shows the camera as soon as the system starts one. Where
+the portal is there and fails, the window says
+**The camera portal failed**; where the Camera runs outside a desktop
+session, with no session bus to reach a portal on, it says
+**The camera portal could not be reached: there is no session bus**.
 
 ## Keys
 
