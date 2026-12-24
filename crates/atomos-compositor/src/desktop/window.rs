@@ -28,11 +28,11 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
 
-use super::Desktop;
 use super::overview::Overview;
 use super::place;
 use super::shell::{ShellChange, ShellSurface, WindowNumber, next_number};
 use super::workspace::Workspaces;
+use super::{Changed, Desktop};
 
 /// A side of the work area a window is tiled to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -310,7 +310,7 @@ impl Desktop {
         let size = self.geometry(&surface).size;
         if let Some(part) = self.windows[index].part {
             self.windows[index].location = Some(self.part_place(part, size));
-            self.damaged = true;
+            self.changed = Changed::Places;
             self.follow_work_area();
             return;
         }
@@ -355,7 +355,7 @@ impl Desktop {
                 self.lay_out(index);
             }
         }
-        self.damaged = true;
+        self.changed = Changed::Places;
         if parent.is_none()
             && !self.is_kiosk()
             && place::maximised_at_first(size, work)
@@ -403,7 +403,7 @@ impl Desktop {
             let place = self.part_place(part, self.geometry(&surface).size);
             if self.windows[index].location != Some(place) {
                 self.windows[index].location = Some(place);
-                self.damaged = true;
+                self.changed = Changed::Places;
             }
             self.follow_work_area();
             return;
@@ -417,7 +417,7 @@ impl Desktop {
             let at = *at;
             self.windows[index].location = Some(at);
             self.windows[index].pending = None;
-            self.damaged = true;
+            self.changed = Changed::Places;
         }
         self.resized(index);
         self.tell_window(index);
@@ -497,7 +497,7 @@ impl Desktop {
         }
         self.windows[index].minimised = true;
         self.end_grabs_of(window);
-        self.damaged = true;
+        self.changed = Changed::Places;
         self.pointer.stale = true;
         if self.active.as_ref() == Some(window) {
             self.focus_next_on_workspace(window);
@@ -607,7 +607,7 @@ impl Desktop {
         if target.is_none() {
             window.pending = None;
         }
-        self.damaged = true;
+        self.changed = Changed::Places;
         self.pointer.stale = true;
     }
 
@@ -643,7 +643,7 @@ impl Desktop {
             return;
         }
         self.management.workspaces.show(index);
-        self.damaged = true;
+        self.changed = Changed::Places;
         self.pointer.stale = true;
         let next = self.recent.iter().find(|id| {
             self.index_of(id)
@@ -697,7 +697,7 @@ impl Desktop {
         }
         self.windows[at].workspace = index;
         self.end_grabs_of(window);
-        self.damaged = true;
+        self.changed = Changed::Places;
         self.pointer.stale = true;
         if follow {
             self.activate(window);
@@ -738,7 +738,7 @@ impl Desktop {
         if self.management.told_workspaces.as_ref() != Some(&change) {
             self.management.told_workspaces = Some(change.clone());
             self.record(change);
-            self.damaged = true;
+            self.changed = Changed::Places;
         }
     }
 }

@@ -32,7 +32,7 @@ use atomos_wayland::session_lock::{
 };
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 
-use super::{Desktop, Placed};
+use super::{Changed, Desktop, Placed};
 
 /// What the compositor holds of the session lock beyond the protocol's
 /// state.
@@ -114,7 +114,7 @@ impl Desktop {
     /// A lock surface committed: the screen changes with it.
     pub(super) fn lock_committed(&mut self, surface: &WlSurface) {
         let _ = surface;
-        self.damaged = true;
+        self.changed = Changed::Places;
         self.pointer.stale = true;
         self.focus_keyboard();
     }
@@ -131,7 +131,7 @@ impl Desktop {
         self.end_pointer_grabs();
         self.pressed = None;
         self.management.switcher = None;
-        self.damaged = true;
+        self.changed = Changed::Places;
         self.focus_keyboard();
     }
 }
@@ -154,7 +154,7 @@ impl SessionLockHandler for Desktop {
     fn unlocked(&mut self) {
         self.lock.engaged = false;
         self.lock.awaiting = None;
-        self.damaged = true;
+        self.changed = Changed::Places;
         self.pointer.stale = true;
         self.focus_keyboard();
     }
@@ -163,7 +163,7 @@ impl SessionLockHandler for Desktop {
         // Fail closed: the session stays locked, the solid colour where the
         // surfaces were.
         self.lock.awaiting = None;
-        self.damaged = true;
+        self.changed = Changed::Places;
         self.pointer.stale = true;
         self.focus_keyboard();
     }

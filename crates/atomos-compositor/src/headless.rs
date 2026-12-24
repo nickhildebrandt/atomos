@@ -21,12 +21,12 @@
 //! session did and never on how long the machine took to do it.
 
 use atomos_graphics::{Display, Error, Frame, Offscreen, Rect, Renderer, Size};
-use atomos_wayland::geometry::{Logical, Rectangle};
+use atomos_wayland::output::Scale;
 
 use crate::compose::{Check, Composer, Target};
 use crate::desktop::Desktop;
 use crate::frame_clock::extrapolate_next_interval_boundary;
-use crate::monitor::Scale;
+use crate::paint::View;
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen};
 use crate::time::Clock;
@@ -42,6 +42,7 @@ pub struct Headless {
     target: Kept,
     composer: Composer,
     size: Size,
+    scale: Scale,
     refresh_millihertz: u32,
     clock: Box<dyn Clock>,
     epoch_us: i64,
@@ -51,9 +52,9 @@ pub struct Headless {
 }
 
 impl Headless {
-    /// An output of `size`, refreshing at `refresh_millihertz`, whose
-    /// vertical blanks fall on `clock`, at its time now plus whole
-    /// refreshes.
+    /// An output of `size` pixels shown at `scale`, refreshing at
+    /// `refresh_millihertz`, whose vertical blanks fall on `clock`, at its
+    /// time now plus whole refreshes.
     ///
     /// # Errors
     ///
@@ -61,6 +62,7 @@ impl Headless {
     /// be made on it, or `clock` cannot be read.
     pub fn new(
         size: Size,
+        scale: Scale,
         refresh_millihertz: u32,
         clock: impl Clock + 'static,
     ) -> Result<Self, session::Error> {
@@ -76,6 +78,7 @@ impl Headless {
             },
             composer: Composer::new(size),
             size,
+            scale,
             refresh_millihertz,
             clock: Box::new(clock),
             epoch_us,
@@ -113,7 +116,7 @@ impl Screen for Headless {
         self.clock.now_us()
     }
 
-    /// One head, [`NAME`], of the size and refresh rate chosen.
+    /// One head, [`NAME`], of the size, scale and refresh rate chosen.
     fn heads(&self) -> Vec<Head> {
         vec![Head {
             name: NAME.to_owned(),
@@ -124,7 +127,7 @@ impl Screen for Headless {
             size: self.size,
             refresh_millihertz: self.refresh_millihertz,
             vblank_duration_us: 0,
-            scale: Scale::ONE,
+            scale: self.scale,
             serial: 1,
         }]
     }
@@ -148,7 +151,7 @@ impl Screen for Headless {
         &mut self.renderer
     }
 
-    /// Draws what of `area` of `desktop` changed and waits until the GPU
+    /// Draws what of `desktop` changed on `view` and waits until the GPU
     /// is done, so that the time this takes is the frame's whole cost; it
     /// is shown at the first vertical blank after, and never two frames at
     /// one.
@@ -156,12 +159,12 @@ impl Screen for Headless {
         &mut self,
         _head: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
         interval_us: i64,
     ) -> Result<Rendered, session::Error> {
         if !self
             .composer
-            .compose(&mut self.renderer, &mut self.target, desktop, area)?
+            .compose(&mut self.renderer, &mut self.target, desktop, view)?
         {
             return Ok(Rendered::Unchanged);
         }

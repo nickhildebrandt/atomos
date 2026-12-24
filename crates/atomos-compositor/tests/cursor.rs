@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use atomos_compositor::desktop::Desktop;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
+use atomos_compositor::paint::{self, View};
 use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
 use atomos_compositor::time::{Monotonic, now_us};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -28,10 +29,12 @@ use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Rectangle};
+use atomos_wayland::output::Scale;
+use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_manager_v1;
 use atomos_wayland_protocols::role::ShellRole;
 
 use common::keyboard::us;
-use common::world::{HEIGHT, WIDTH, World, pixel, whole};
+use common::world::{HEIGHT, WIDTH, World, id, pixel, whole};
 
 /// The windows' colours, ARGB, and as the screen reads them back, RGBA.
 const RED: u32 = 0xffff_0000;
@@ -81,12 +84,16 @@ struct Planes {
 
 impl Planes {
     fn new(takes: bool) -> Self {
+        Self::at(takes, Scale::ONE, WIDTH, HEIGHT)
+    }
+
+    /// [`Planes::new`] of a head of `width` x `height` pixels shown at
+    /// `scale`.
+    fn at(takes: bool, scale: Scale, width: u32, height: u32) -> Self {
         Self {
             inner: Headless::new(
-                atomos_graphics::Size {
-                    width: WIDTH,
-                    height: HEIGHT,
-                },
+                atomos_graphics::Size { width, height },
+                scale,
                 60_000,
                 Monotonic,
             )
@@ -124,11 +131,11 @@ impl Screen for Planes {
         &mut self,
         head: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
         interval_us: i64,
     ) -> Result<Rendered, Error> {
         self.drawn += 1;
-        self.inner.render(head, desktop, area, interval_us)
+        self.inner.render(head, desktop, view, interval_us)
     }
 
     fn set_active(&mut self, active: bool) {
@@ -154,19 +161,24 @@ impl Screen for Planes {
     fn place_cursor(
         &mut self,
         desktop: &mut Desktop,
-        areas: &[Rectangle<Logical>],
+        views: &[View],
         input_us: Option<i64>,
-    ) -> bool {
-        self.placed.push((areas.to_vec(), input_us));
+    ) -> Vec<bool> {
+        self.placed
+            .push((views.iter().map(View::area).collect(), input_us));
         if self.takes && !self.given_up && desktop.take_cursor_image_changed() {
             desktop.upload_cursor(self.inner.renderer());
-            self.images.push(
-                desktop
-                    .cursor_image()
-                    .map(|(_, size, _)| (size.width, size.height)),
-            );
+            let pointer = desktop.pointer_position();
+            self.images.push(views.first().and_then(|view| {
+                let shown = desktop.cursor_image(view.scale)?;
+                let on = paint::cursor_on(shown, pointer, view);
+                Some((
+                    i32::try_from(on.destination.width).expect("a width"),
+                    i32::try_from(on.destination.height).expect("a height"),
+                ))
+            }));
         }
-        self.takes && !self.given_up
+        vec![self.takes && !self.given_up; views.len()]
     }
 
     fn cursor_deadline(&self) -> Option<i64> {
@@ -480,6 +492,18 @@ fn a_lock_renews_the_screen_s_buffers_once_and_the_pointer_stays_on_its_planes()
     assert!(world.session.desktop().is_cursor_on_planes());
 }
 
+/// The view of the tests' one head, at scale 1.
+fn the_head() -> View {
+    View {
+        origin: atomos_wayland::geometry::Point::new(0, 0),
+        scale: Scale::ONE,
+        size: atomos_graphics::Size {
+            width: WIDTH,
+            height: HEIGHT,
+        },
+    }
+}
+
 #[test]
 fn the_pointer_s_image_is_had_before_a_pointer_is_used_and_none_while_hidden() {
     // A headless screen, which has no planes: the image a plane would draw
@@ -487,16 +511,33 @@ fn the_pointer_s_image_is_had_before_a_pointer_is_used_and_none_while_hidden() {
     let mut world = World::new(60_000);
     world.pump();
     let desktop = world.session.desktop();
-    assert!(desktop.cursor().is_none(), "no pointer used yet");
-    let (_, size, hotspot) = desktop.cursor_image().expect("the theme's image");
-    assert!(size.width > 0 && size.height > 0);
+    assert!(desktop.cursor(Scale::ONE).is_none(), "no pointer used yet");
+    let had = paint::cursor_on(
+        desktop.cursor_image(Scale::ONE).expect("the theme's image"),
+        desktop.pointer_position(),
+        &the_head(),
+    );
+    let size = (had.destination.width, had.destination.height);
+    assert!(size.0 > 0 && size.1 > 0);
     let (_seat, _keyboard, pointer) = world.seat();
     let _window = world.shown(200, 160, RED);
     world.point(100.0, 100.0);
-    let (_, place) = world.session.desktop().cursor().expect("shown once used");
-    assert_eq!(place.size, size, "the same image, placed");
+    let desktop = world.session.desktop();
+    let place = paint::cursor_on(
+        desktop.cursor(Scale::ONE).expect("shown once used"),
+        desktop.pointer_position(),
+        &the_head(),
+    );
     assert_eq!(
-        (place.location.x + hotspot.x, place.location.y + hotspot.y),
+        (place.destination.width, place.destination.height),
+        size,
+        "the same image, placed"
+    );
+    assert_eq!(
+        (
+            place.destination.x + place.hotspot.0,
+            place.destination.y + place.hotspot.1
+        ),
         (100, 100),
         "its hotspot where the pointer points"
     );
@@ -506,16 +547,25 @@ fn the_pointer_s_image_is_had_before_a_pointer_is_used_and_none_while_hidden() {
     pointer.set_cursor(serial, Some(&cursor), 1, 2);
     world.show(&cursor, 4, 6, GREEN);
     world.pump();
-    let (_, size, hotspot) = world
-        .session
-        .desktop()
-        .cursor_image()
-        .expect("the client's image");
-    assert_eq!((size.width, size.height), (4, 6));
-    assert_eq!((hotspot.x, hotspot.y), (1, 2), "the hotspot the client set");
+    let desktop = world.session.desktop();
+    let client = paint::cursor_on(
+        desktop
+            .cursor_image(Scale::ONE)
+            .expect("the client's image"),
+        desktop.pointer_position(),
+        &the_head(),
+    );
+    assert_eq!(
+        (client.destination.width, client.destination.height),
+        (4, 6)
+    );
+    assert_eq!(client.hotspot, (1, 2), "the hotspot the client set");
     pointer.set_cursor(serial, None, 0, 0);
     world.pump();
-    assert!(world.session.desktop().cursor_image().is_none(), "hidden");
+    assert!(
+        world.session.desktop().cursor_image(Scale::ONE).is_none(),
+        "hidden"
+    );
 }
 
 #[test]
@@ -613,4 +663,68 @@ fn a_move_reads_no_image_and_a_new_image_is_read_alone_between_frames() {
         released + 2,
         "the window's buffer at its frame"
     );
+}
+
+#[test]
+fn a_cursor_surface_on_a_plane_is_told_its_output_and_scale_as_one_drawn_is() {
+    // Requirement: the coordinator's design of 2026-12-24, point 3 -- the
+    // pointer on a plane still follows the outputs: its surface is told
+    // the output it is on and the scale it is preferred, as a pointer
+    // drawn into the frames is, and a move draws no frame for it.
+    // Technique: partition by scale, 1, 1.5 and 2, and by where the
+    // pointer shows, on the planes or in the frames. Oracle: the
+    // protocol's texts -- `wl_surface.enter` of the output, the fractional
+    // scale preferred -- and the frames counted.
+    let (width, height) = (480, 240);
+    for value in [120, 180, 240] {
+        let scale = Scale::from_120ths(value).expect("a scale");
+        for takes in [true, false] {
+            let screen = Planes::at(takes, scale, width, height);
+            let mut world = World::serving(Session::new(screen, us(), None).expect("a session"));
+            settle(&mut world);
+            let manager: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1 =
+                world.bind("wp_fractional_scale_manager_v1", 1);
+            let (_seat, _keyboard, pointer) = world.seat();
+            let _window = world.shown(100, 80, RED);
+            // The output's middle, where the window is laid.
+            let middle = |pixels: u32| f64::from(pixels) * 60.0 / f64::from(value);
+            world.point(middle(width), middle(height));
+            settle(&mut world);
+            let serial = world.told.entered.expect("the pointer entered");
+            let cursor = world.bare();
+            let _fractional = manager.get_fractional_scale(&cursor, &world.handle(), ());
+            pointer.set_cursor(serial, Some(&cursor), 1, 2);
+            world.show(&cursor, 4, 6, GREEN);
+            settle(&mut world);
+            assert_eq!(
+                world.session.desktop().is_cursor_on_planes(),
+                takes,
+                "at {value}"
+            );
+            let drawn = world.session.screen().drawn;
+            moved(&mut world, 1, 10.0, 5.0);
+            let entered = format!("enter {} ", id(&cursor));
+            assert!(
+                world
+                    .told
+                    .surfaces
+                    .iter()
+                    .any(|line| line.starts_with(&entered)),
+                "planes {takes} at {value}: {:?}",
+                world.told.surfaces
+            );
+            assert_eq!(
+                world.told.preferred_scale,
+                Some(value),
+                "planes {takes} at {value}"
+            );
+            if takes {
+                assert_eq!(
+                    world.session.screen().drawn,
+                    drawn,
+                    "no frame for a move on the planes at {value}"
+                );
+            }
+        }
+    }
 }

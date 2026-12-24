@@ -1644,12 +1644,12 @@ impl Screen for Costly {
         &mut self,
         head: usize,
         desktop: &mut atomos_compositor::desktop::Desktop,
-        area: Rectangle<Logical>,
+        view: &atomos_compositor::paint::View,
         interval_us: i64,
     ) -> Result<Rendered, atomos_compositor::session::Error> {
         self.clock
             .advance(self.costs.pop_front().unwrap_or_default());
-        let rendered = self.inner.render(head, desktop, area, interval_us)?;
+        let rendered = self.inner.render(head, desktop, view, interval_us)?;
         if let Rendered::Shown(at_us) = rendered {
             self.shown.push(at_us);
         }
