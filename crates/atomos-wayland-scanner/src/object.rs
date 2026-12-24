@@ -17,7 +17,7 @@ use crate::Error;
 use crate::documentation::documented;
 use crate::messages::sends_fixed;
 use crate::naming::{ident, snake};
-use crate::protocol::{Argument, Kind, Message};
+use crate::protocol::{Argument, Interface, Kind, Message};
 use crate::scope::Scope;
 
 /// The implementations that make an object's type the object: equal, and
@@ -54,6 +54,21 @@ pub(crate) fn identity(name: &Ident) -> TokenStream {
             }
         }
     }
+}
+
+/// What the documentation of the type an object of `interface` is held by
+/// says beside the protocol's description: whose it is, and that the
+/// interface is frozen where the XML says so -- no version after this one
+/// is made.
+pub(crate) fn interface_notes(interface: &Interface, holder: &str) -> Vec<String> {
+    let mut notes = vec![format!(
+        "An object of `{}`, as a {holder} holds it.",
+        interface.name
+    )];
+    if interface.frozen {
+        notes.push("Frozen: no version of the interface after this one is made.".to_owned());
+    }
+    notes
 }
 
 /// The function that says a received message is not what `table` says:
@@ -130,28 +145,25 @@ pub(crate) fn parameter(
             quote!(#name: WEnum::Value(#name)),
         ));
     }
-    if let (Kind::Object | Kind::NewId, Some(interface)) = (argument.kind, &argument.interface) {
-        let object = scope.object(interface, by)?;
-        return Ok(if argument.nullable {
-            (
-                quote!(#name: Option<&#object>),
-                quote!(#name: #name.cloned()),
-            )
-        } else {
-            (quote!(#name: &#object), quote!(#name: #name.clone()))
-        });
-    }
-    let kind = match argument.kind {
-        Kind::Uint => quote!(u32),
-        Kind::Int => quote!(i32),
-        Kind::Fixed => quote!(f64),
-        Kind::String => quote!(String),
-        Kind::Array => quote!(Vec<u8>),
-        Kind::Fd => quote!(BorrowedFd<'_>),
-        Kind::Object => quote!(ObjectId),
-        // An object of any interface, as the wire carries it: the
-        // interface's name, its version and the object.
-        Kind::NewId => quote!((String, u32, ObjectId)),
+    let kind = match (argument.kind, &argument.interface) {
+        (Kind::Object, Some(_)) | (Kind::NewId, _) => {
+            let object = scope.typed(argument, by)?;
+            return Ok(if argument.nullable {
+                (
+                    quote!(#name: Option<&#object>),
+                    quote!(#name: #name.cloned()),
+                )
+            } else {
+                (quote!(#name: &#object), quote!(#name: #name.clone()))
+            });
+        }
+        (Kind::Uint, _) => quote!(u32),
+        (Kind::Int, _) => quote!(i32),
+        (Kind::Fixed, _) => quote!(f64),
+        (Kind::String, _) => scope.wire_string(),
+        (Kind::Array, _) => quote!(Vec<u8>),
+        (Kind::Fd, _) => quote!(BorrowedFd<'_>),
+        (Kind::Object, None) => quote!(ObjectId),
     };
     Ok(if argument.nullable {
         (quote!(#name: Option<#kind>), quote!(#name))

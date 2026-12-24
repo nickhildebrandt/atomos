@@ -11,6 +11,12 @@ use wayland_backend::protocol::ArgumentType;
 use wayland_backend::protocol::Interface;
 use wayland_backend::protocol::MessageDesc;
 
+/// Every table of `wlr_layer_shell_unstable_v1`, in the order its XML defines the interfaces.
+pub static INTERFACES: [&Interface; 2] = [
+    &ZWLR_LAYER_SHELL_V1_INTERFACE,
+    &ZWLR_LAYER_SURFACE_V1_INTERFACE,
+];
+
 /// The table of `zwlr_layer_shell_v1`, which the backend reads its messages by.
 pub static ZWLR_LAYER_SHELL_V1_INTERFACE: Interface = Interface {
     name: "zwlr_layer_shell_v1",

@@ -25,6 +25,7 @@ use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
 use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
+use crate::WireString;
 use crate::input_method::interfaces::ZWP_INPUT_METHOD_V2_INTERFACE;
 use crate::input_method::server::{
 
@@ -44,6 +45,22 @@ pub enum Error {
 impl Error {
     /// Every value, in the protocol's order.
     pub const ALL: [Self; 1] = [Self::Role];
+
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Role => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -167,7 +184,7 @@ pub enum Request {
     /// ```
     CommitString {
         /// `text`.
-        text: String,
+        text: WireString,
     },
     /// pre-edit string
     ///
@@ -199,7 +216,7 @@ pub enum Request {
     /// ```
     SetPreeditString {
         /// `text`.
-        text: String,
+        text: WireString,
         /// `cursor_begin`.
         cursor_begin: i32,
         /// `cursor_end`.
@@ -400,7 +417,7 @@ pub enum Event {
     /// ```
     SurroundingText {
         /// `text`.
-        text: String,
+        text: WireString,
         /// `cursor`.
         cursor: u32,
         /// `anchor`.
@@ -656,9 +673,7 @@ impl Resource for ZwpInputMethodV2 {
                 (
                     2,
                     [
-                        Argument::Str(
-                            Some(Box::new(CString::new(text).map_err(|_| InvalidId)?)),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(text)))),
                         Argument::Uint(cursor),
                         Argument::Uint(anchor),
                     ]
@@ -702,7 +717,7 @@ fn read_commit_string(
     let Some(Argument::Str(Some(text))) = arguments.next() else {
         return None;
     };
-    let text = String::from_utf8_lossy(text.as_bytes()).into_owned();
+    let text = WireString::try_from(*text).ok()?;
     Some(Request::CommitString { text })
 }
 
@@ -717,7 +732,7 @@ fn read_set_preedit_string(
     ) = (arguments.next(), arguments.next(), arguments.next()) else {
         return None;
     };
-    let text = String::from_utf8_lossy(text.as_bytes()).into_owned();
+    let text = WireString::try_from(*text).ok()?;
     Some(Request::SetPreeditString {
         text,
         cursor_begin,
@@ -868,7 +883,7 @@ impl ZwpInputMethodV2 {
     /// input does not support sending surrounding text. If the empty values
     /// get applied, subsequent attempts to change them may have no effect.
     /// ```
-    pub fn surrounding_text(&self, text: String, cursor: u32, anchor: u32) {
+    pub fn surrounding_text(&self, text: WireString, cursor: u32, anchor: u32) {
         let _ = self
             .send_event(Event::SurroundingText {
                 text,

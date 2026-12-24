@@ -40,6 +40,7 @@
 use std::fmt;
 use std::sync::Mutex;
 
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_activation::server::xdg_activation_token_v1::{
@@ -282,7 +283,7 @@ where
             xdg_activation_v1::Request::Activate { token, surface } => {
                 let now_us = state.monotonic_us();
                 // An unknown token is ignored, as the protocol allows.
-                if let Some(data) = state.activation_state().take(&token, now_us) {
+                if let Some(data) = state.activation_state().take(token.as_str(), now_us) {
                     state.activation_requested(data, surface);
                 }
             }
@@ -326,7 +327,8 @@ where
                 requested.serial = Some((Serial::from(serial), seat));
             }
             xdg_activation_token_v1::Request::SetAppId { app_id } => {
-                requested.app_id = (app_id.len() <= quota::APP_ID_BYTES).then_some(app_id);
+                requested.app_id =
+                    (app_id.as_str().len() <= quota::APP_ID_BYTES).then(|| String::from(app_id));
             }
             xdg_activation_token_v1::Request::SetSurface { surface } => {
                 requested.surface = Some(surface);
@@ -351,8 +353,14 @@ where
                     Token::drawn().map(|token| token.to_string())
                 };
                 // Where the machine produced no randomness the client is
-                // answered with no token at all, which reads as none.
-                token.done(answer.unwrap_or_default());
+                // answered with no token at all, which reads as none; so
+                // would it be for a token the wire could not carry, which
+                // 32 hexadecimal digits never are. `done` is always sent.
+                token.done(
+                    answer
+                        .and_then(|answer| WireString::new(&answer).ok())
+                        .unwrap_or_default(),
+                );
             }
             // A token handed out stays valid, as the protocol says.
             xdg_activation_token_v1::Request::Destroy => {}

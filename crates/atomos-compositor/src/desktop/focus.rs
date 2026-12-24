@@ -75,7 +75,7 @@ impl Desktop {
             .filter_map(|id| {
                 let window = &self.windows[self.index_of(id)?];
                 window.location?;
-                Some((id.clone(), window.toplevel.app_id()))
+                Some((id.clone(), window.toplevel.app_id().map(String::from)))
             })
             .collect()
     }

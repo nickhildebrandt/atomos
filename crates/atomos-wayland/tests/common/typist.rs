@@ -87,7 +87,7 @@ impl Typist {
         let serials = Arc::new(SerialCounter::new());
         let seat = SeatState::new::<Self>(
             handle,
-            "seat0",
+            super::wire("seat0"),
             KeymapFile::new(keymap).expect("the keymap's file"),
             REPEAT,
             serials.clone(),

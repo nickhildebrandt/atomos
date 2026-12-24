@@ -657,6 +657,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/pages.rs | critical | CONTRIBUTING §8 | the rule that every page is reached by links; a false pass lets a page fall out of the brain |
 | crates/atomos-conformance/src/panics.rs | critical | CONTRIBUTING §6; REQ-CI-42 | the rule of no unwrap and no expect outside the tests; a false pass lets a panic into the product |
 | crates/atomos-conformance/src/pauses.rs | critical | CONTRIBUTING §5d; REQ-CI-547 | the rule that every pause of a test and poll of a program is a listed debt; a false pass lets a timed wait through |
+| crates/atomos-conformance/src/places.rs | critical | CONTRIBUTING §6 | the rule that a text format's refusal carries its place; a false pass lets a reader refuse without the line and the column |
 | crates/atomos-conformance/src/preconditions.rs | critical | CONTRIBUTING §3 | the rule that no unsafe stands without a test pinning its precondition; a false pass lets unchecked unsafe code through |
 | crates/atomos-conformance/src/processor.rs | critical | CONTRIBUTING §5; REQ-CI-44 | the processor level the workspace builds for; a false pass lets a build for another level through |
 | crates/atomos-conformance/src/quarantine/ | critical | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) §9; Q-643; CONTRIBUTING §7a; REQ-CI-454; REQ-CI-455; REQ-CI-457 | the rules of the quarantine list and its ledger; an entry admitted without its proof or a test of security admitted lets a gate pass that should fail |
@@ -1890,6 +1891,7 @@ at the rates that measurement assumes.
 | crates/atomos-wake/src/wakes.rs | major | REQ-PERM-69 | each person's wake kept apart |
 | crates/atomos-wayland-protocols/ | major | M22.74 | the protocols' code generated and checked in, which the compositor and the shell read clients' messages by |
 | crates/atomos-wayland-scanner/ | minor | M22.74 | a generator run by cargo xtask, never at build time; its output is checked in and reviewed |
+| crates/atomos-wayland-scanner/src/attribution.rs | minor | M22.74 | which enumeration each argument's type is of, the oracle the generated files are held to apart from the generator |
 | crates/atomos-wayland-scanner/src/client.rs | minor | M22.74 | an interface's client side generated |
 | crates/atomos-wayland-scanner/src/documentation.rs | minor | M22.74 | a protocol's prose as Rust documentation |
 | crates/atomos-wayland-scanner/src/enumerations.rs | minor | M22.74 | enumerations generated |
@@ -1903,6 +1905,7 @@ at the rates that measurement assumes.
 | crates/atomos-wayland-scanner/src/reader.rs | minor | M22.74 | the XML read strictly |
 | crates/atomos-wayland-scanner/src/scope.rs | minor | M22.74 | names resolved to paths |
 | crates/atomos-wayland-scanner/src/server.rs | minor | M22.74 | an interface's server side generated |
+| crates/atomos-wayland-scanner/src/tables.rs | minor | M22.74 | what a protocol's tables say, the oracle the generated tables are held to apart from the generator |
 | crates/atomos-wayland-scanner/src/tree.rs | minor | M22.74 | the generated files laid out |
 | crates/atomos-wayland/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md); [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md), amended by [0257](../decisions/0257-the-desktop-s-one-motion.md) | the Wayland protocol the compositor serves to clients outside its trust; a failure ends one client, never the session |
 | crates/atomos-wayland/src/access.rs | critical | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md), amended by [0257](../decisions/0257-the-desktop-s-one-motion.md) | decides which privileged globals a client sees by how it connected, so an error gives any client the lock, the virtual keyboard or the security contexts |

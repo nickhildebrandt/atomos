@@ -52,7 +52,7 @@ impl<S: Screen> World<S> {
             &surface,
             None,
             layer,
-            String::from("test"),
+            super::wire("test"),
             &self.handle(),
             (),
         );
@@ -281,7 +281,7 @@ impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, ()> for Told {
         _handle: &QueueHandle<Self>,
     ) {
         let xdg_activation_token_v1::Event::Done { token } = event;
-        told.tokens.push(token);
+        told.tokens.push(String::from(token));
     }
 }
 

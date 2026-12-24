@@ -26,6 +26,7 @@ use wayland_backend::smallvec::SmallVec;
 use wayland_client::{Connection, Dispatch, DispatchError, Proxy, QueueHandle, Weak};
 use wayland_client::protocol::wl_surface;
 
+use crate::WireString;
 use crate::xdg_activation::client::xdg_activation_token_v1;
 use crate::xdg_activation::interfaces::XDG_ACTIVATION_V1_INTERFACE;
 
@@ -85,7 +86,7 @@ pub enum Request {
     /// ```
     Activate {
         /// the activation token of the initiating client
-        token: String,
+        token: WireString,
         /// the `wl_surface` to activate
         surface: wl_surface::WlSurface,
     },
@@ -284,9 +285,7 @@ impl Proxy for XdgActivationV1 {
                 (
                     2,
                     [
-                        Argument::Str(
-                            Some(Box::new(CString::new(token).map_err(|_| InvalidId)?)),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(token)))),
                         Argument::Object(Proxy::id(&surface)),
                     ]
                         .into_iter()
@@ -360,7 +359,7 @@ impl XdgActivationV1 {
     /// Compositors can ignore unknown activation tokens when an invalid
     /// token is passed.
     /// ```
-    pub fn activate(&self, token: String, surface: &wl_surface::WlSurface) {
+    pub fn activate(&self, token: WireString, surface: &wl_surface::WlSurface) {
         let Some(backend) = self.backend.upgrade() else {
             return;
         };

@@ -11,6 +11,14 @@ use wayland_backend::protocol::ArgumentType;
 use wayland_backend::protocol::Interface;
 use wayland_backend::protocol::MessageDesc;
 
+/// Every table of `wp_primary_selection_unstable_v1`, in the order its XML defines the interfaces.
+pub static INTERFACES: [&Interface; 4] = [
+    &ZWP_PRIMARY_SELECTION_DEVICE_MANAGER_V1_INTERFACE,
+    &ZWP_PRIMARY_SELECTION_DEVICE_V1_INTERFACE,
+    &ZWP_PRIMARY_SELECTION_OFFER_V1_INTERFACE,
+    &ZWP_PRIMARY_SELECTION_SOURCE_V1_INTERFACE,
+];
+
 /// The table of `zwp_primary_selection_device_manager_v1`, which the backend reads its messages by.
 pub static ZWP_PRIMARY_SELECTION_DEVICE_MANAGER_V1_INTERFACE: Interface = Interface {
     name: "zwp_primary_selection_device_manager_v1",

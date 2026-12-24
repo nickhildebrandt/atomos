@@ -126,6 +126,20 @@ impl Kind {
         Self(0x3f)
     }
 
+    /// The flags the interface defines at `version`: each that came
+    /// in at that version or before.
+    #[must_use]
+    pub const fn available(version: u32) -> Self {
+        Self(if version >= 3 { 0x3f } else if version >= 1 { 0xf } else { 0 })
+    }
+
+    /// Whether `value` is a set of flags the interface defines at
+    /// `version`: no bit of a flag that came in later, or of none.
+    #[must_use]
+    pub const fn is_valid(value: u32, version: u32) -> bool {
+        value & !Self::available(version).0 == 0
+    }
+
     /// The flags' bits, as the wire carries them.
     #[must_use]
     pub const fn bits(self) -> u32 {

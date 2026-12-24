@@ -224,7 +224,7 @@ pub(crate) fn offered_types(events: &[Event], offer: &ObjectId) -> Vec<String> {
             Event::PrimaryOffer(id, zwp_primary_selection_offer_v1::Event::Offer { mime_type })
                 if id == offer =>
             {
-                Some(mime_type.clone())
+                Some(String::from(mime_type.clone()))
             }
             _ => None,
         })

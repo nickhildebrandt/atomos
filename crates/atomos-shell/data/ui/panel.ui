@@ -4,8 +4,8 @@
      at the left the Activities button with the workspace indicator, in the
      middle the clock, which opens the date menu, at the right the system
      area: the providers' live items (decision 0262), and the quick
-     settings' button with its indicators -- Do Not Disturb while it is
-     on, and the battery, or the power icon where there is none -- in
+     settings' button with its indicators - Do Not Disturb while it is
+     on, and the battery, or the power icon where there is none - in
      gnome-shell's order (QuickSettings._setupIndicators). -->
 <interface domain="atomos-shell">
   <template class="AtomosShellPanel" parent="GtkWindow">

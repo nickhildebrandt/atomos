@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Motions of their own, which the kit alone gives -- as properties, by a -->
-<!-- breakpoint's setter and by a binding -- and a stack it cannot be given -->
+<!-- Motions of their own, which the kit alone gives - as properties, by a -->
+<!-- breakpoint's setter and by a binding - and a stack it cannot be given -->
 <!-- by name (R20.6 to R20.12). -->
 <interface>
   <object class="GtkRevealer">

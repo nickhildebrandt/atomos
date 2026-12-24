@@ -12,6 +12,33 @@ use wayland_backend::protocol::ArgumentType;
 use wayland_backend::protocol::Interface;
 use wayland_backend::protocol::MessageDesc;
 
+/// Every table of `wayland`, in the order its XML defines the interfaces.
+pub static INTERFACES: [&Interface; 23] = [
+    &WL_DISPLAY_INTERFACE,
+    &WL_REGISTRY_INTERFACE,
+    &WL_CALLBACK_INTERFACE,
+    &WL_COMPOSITOR_INTERFACE,
+    &WL_SHM_POOL_INTERFACE,
+    &WL_SHM_INTERFACE,
+    &WL_BUFFER_INTERFACE,
+    &WL_DATA_OFFER_INTERFACE,
+    &WL_DATA_SOURCE_INTERFACE,
+    &WL_DATA_DEVICE_INTERFACE,
+    &WL_DATA_DEVICE_MANAGER_INTERFACE,
+    &WL_SHELL_INTERFACE,
+    &WL_SHELL_SURFACE_INTERFACE,
+    &WL_SURFACE_INTERFACE,
+    &WL_SEAT_INTERFACE,
+    &WL_POINTER_INTERFACE,
+    &WL_KEYBOARD_INTERFACE,
+    &WL_TOUCH_INTERFACE,
+    &WL_OUTPUT_INTERFACE,
+    &WL_REGION_INTERFACE,
+    &WL_SUBCOMPOSITOR_INTERFACE,
+    &WL_SUBSURFACE_INTERFACE,
+    &WL_FIXES_INTERFACE,
+];
+
 /// The table of `wl_display`, which the backend reads its messages by.
 pub static WL_DISPLAY_INTERFACE: Interface = Interface {
     name: "wl_display",

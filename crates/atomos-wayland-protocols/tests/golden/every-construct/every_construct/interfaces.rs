@@ -12,6 +12,14 @@ use wayland_backend::protocol::ArgumentType;
 use wayland_backend::protocol::Interface;
 use wayland_backend::protocol::MessageDesc;
 
+/// Every table of `every_construct`, in the order its XML defines the interfaces.
+pub static INTERFACES: [&Interface; 4] = [
+    &EC_MANAGER_INTERFACE,
+    &EC_THING_INTERFACE,
+    &EC_EMPTY_INTERFACE,
+    &EC_VAULT_INTERFACE,
+];
+
 /// The table of `ec_manager`, which the backend reads its messages by.
 pub static EC_MANAGER_INTERFACE: Interface = Interface {
     name: "ec_manager",
@@ -54,19 +62,6 @@ pub static EC_MANAGER_INTERFACE: Interface = Interface {
             arg_interfaces: &[],
         },
         MessageDesc {
-            name: "bind_any",
-            signature: &[
-                ArgumentType::Uint,
-                ArgumentType::Str(AllowNull::No),
-                ArgumentType::Uint,
-                ArgumentType::NewId,
-            ],
-            since: 1u32,
-            is_destructor: false,
-            child_interface: None,
-            arg_interfaces: &[],
-        },
-        MessageDesc {
             name: "many",
             signature: &[
                 ArgumentType::Int,
@@ -84,17 +79,17 @@ pub static EC_MANAGER_INTERFACE: Interface = Interface {
             arg_interfaces: &[],
         },
         MessageDesc {
-            name: "old",
-            signature: &[],
-            since: 2u32,
+            name: "move",
+            signature: &[ArgumentType::Uint],
+            since: 1u32,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
         },
         MessageDesc {
-            name: "move",
-            signature: &[ArgumentType::Uint],
-            since: 1u32,
+            name: "old",
+            signature: &[],
+            since: 2u32,
             is_destructor: false,
             child_interface: None,
             arg_interfaces: &[],
@@ -148,18 +143,6 @@ pub static EC_MANAGER_INTERFACE: Interface = Interface {
             arg_interfaces: &[],
         },
         MessageDesc {
-            name: "any_new",
-            signature: &[
-                ArgumentType::Str(AllowNull::No),
-                ArgumentType::Uint,
-                ArgumentType::NewId,
-            ],
-            since: 1u32,
-            is_destructor: false,
-            child_interface: None,
-            arg_interfaces: &[],
-        },
-        MessageDesc {
             name: "done",
             signature: &[],
             since: 2u32,
@@ -185,20 +168,20 @@ pub static EC_THING_INTERFACE: Interface = Interface {
             arg_interfaces: &[],
         },
         MessageDesc {
-            name: "set_size",
-            signature: &[ArgumentType::Int],
-            since: 2u32,
-            is_destructor: false,
-            child_interface: None,
-            arg_interfaces: &[],
-        },
-        MessageDesc {
             name: "spawn",
             signature: &[ArgumentType::NewId, ArgumentType::Object(AllowNull::Yes)],
             since: 1u32,
             is_destructor: false,
             child_interface: Some(&EC_EMPTY_INTERFACE),
             arg_interfaces: &[&EC_THING_INTERFACE],
+        },
+        MessageDesc {
+            name: "set_size",
+            signature: &[ArgumentType::Int],
+            since: 2u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
         },
     ],
     events: &[],
@@ -209,7 +192,16 @@ pub static EC_THING_INTERFACE: Interface = Interface {
 pub static EC_EMPTY_INTERFACE: Interface = Interface {
     name: "ec_empty",
     version: 1u32,
-    requests: &[],
+    requests: &[
+        MessageDesc {
+            name: "destroy",
+            signature: &[],
+            since: 1u32,
+            is_destructor: true,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+    ],
     events: &[],
     c_ptr: None,
 };

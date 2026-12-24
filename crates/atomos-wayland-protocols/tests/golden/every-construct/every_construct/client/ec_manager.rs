@@ -27,6 +27,7 @@ use wayland_backend::smallvec::SmallVec;
 use wayland_client::{Connection, Dispatch, DispatchError, Proxy, QueueHandle, Weak};
 use wayland_client::protocol::{wl_output, wl_surface};
 
+use crate::WireString;
 use crate::every_construct::client::ec_thing;
 use crate::every_construct::interfaces::EC_MANAGER_INTERFACE;
 
@@ -43,6 +44,27 @@ pub enum Error {
 impl Error {
     /// Every value, in the protocol's order.
     pub const ALL: [Self; 2] = [Self::Invalid, Self::Other];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Invalid => 1,
+            Self::Other => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -105,6 +127,20 @@ impl Flags {
     #[must_use]
     pub const fn all() -> Self {
         Self(0x4_0007)
+    }
+
+    /// The flags the interface defines at `version`: each that came
+    /// in at that version or before.
+    #[must_use]
+    pub const fn available(version: u32) -> Self {
+        Self(if version >= 2 { 0x4_0007 } else { 0 })
+    }
+
+    /// Whether `value` is a set of flags the interface defines at
+    /// `version`: no bit of a flag that came in later, or of none.
+    #[must_use]
+    pub const fn is_valid(value: u32, version: u32) -> bool {
+        value & !Self::available(version).0 == 0
     }
 
     /// The flags' bits, as the wire carries them.
@@ -204,6 +240,28 @@ pub enum Kind {
 impl Kind {
     /// Every value, in the protocol's order.
     pub const ALL: [Self; 3] = [Self::Move, Self::Type, Self::Kind90];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Move => 1,
+            Self::Type => 1,
+            Self::Kind90 => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Kind {
@@ -239,28 +297,22 @@ pub const REQUEST_SEND_BYTES_SINCE: u32 = 1;
 pub const REQUEST_SEND_BYTES_OPCODE: u16 = 2;
 
 /// The first version of the interface with this request.
-pub const REQUEST_BIND_ANY_SINCE: u32 = 1;
-
-/// This request's opcode on the wire.
-pub const REQUEST_BIND_ANY_OPCODE: u16 = 3;
-
-/// The first version of the interface with this request.
 pub const REQUEST_MANY_SINCE: u32 = 1;
 
 /// This request's opcode on the wire.
-pub const REQUEST_MANY_OPCODE: u16 = 4;
+pub const REQUEST_MANY_OPCODE: u16 = 3;
+
+/// The first version of the interface with this request.
+pub const REQUEST_MOVE_SINCE: u32 = 1;
+
+/// This request's opcode on the wire.
+pub const REQUEST_MOVE_OPCODE: u16 = 4;
 
 /// The first version of the interface with this request.
 pub const REQUEST_OLD_SINCE: u32 = 2;
 
 /// This request's opcode on the wire.
 pub const REQUEST_OLD_OPCODE: u16 = 5;
-
-/// The first version of the interface with this request.
-pub const REQUEST_MOVE_SINCE: u32 = 1;
-
-/// This request's opcode on the wire.
-pub const REQUEST_MOVE_OPCODE: u16 = 6;
 
 /// The first version of the interface with this event.
 pub const EVENT_THING_MADE_SINCE: u32 = 1;
@@ -287,16 +339,10 @@ pub const EVENT_TEXTS_SINCE: u32 = 1;
 pub const EVENT_TEXTS_OPCODE: u16 = 3;
 
 /// The first version of the interface with this event.
-pub const EVENT_ANY_NEW_SINCE: u32 = 1;
-
-/// This event's opcode on the wire.
-pub const EVENT_ANY_NEW_OPCODE: u16 = 4;
-
-/// The first version of the interface with this event.
 pub const EVENT_DONE_SINCE: u32 = 2;
 
 /// This event's opcode on the wire.
-pub const EVENT_DONE_OPCODE: u16 = 5;
+pub const EVENT_DONE_OPCODE: u16 = 4;
 
 /// What the client asks of the object.
 #[derive(Debug)]
@@ -316,9 +362,9 @@ pub enum Request<'a> {
         /// `flags`.
         flags: WEnum<Flags>,
         /// a name, or none
-        name: Option<String>,
+        name: Option<WireString>,
         /// a title
-        title: String,
+        title: WireString,
         /// The `wl_surface`.
         surface: Option<wl_surface::WlSurface>,
         /// The `wl_output`.
@@ -332,13 +378,6 @@ pub enum Request<'a> {
         data: Vec<u8>,
         /// `file`.
         file: BorrowedFd<'a>,
-    },
-    /// `bind_any`
-    BindAny {
-        /// `name`.
-        name: u32,
-        /// `id`.
-        id: (&'static Interface, u32),
     },
     /// `many`
     Many {
@@ -359,17 +398,17 @@ pub enum Request<'a> {
         /// `eighth`.
         eighth: u32,
     },
+    /// `move`
+    Move {
+        /// a keyword as a name
+        type_: u32,
+    },
     /// `old`
     ///
     /// Since version 2 of the interface.
     ///
     /// Deprecated from version 3 of the interface on.
     Old,
-    /// `move`
-    Move {
-        /// a keyword as a name
-        type_: u32,
-    },
 }
 
 impl Request<'_> {
@@ -380,10 +419,9 @@ impl Request<'_> {
             Self::Destroy => 0,
             Self::CreateThing { .. } => 1,
             Self::SendBytes { .. } => 2,
-            Self::BindAny { .. } => 3,
-            Self::Many { .. } => 4,
+            Self::Many { .. } => 3,
+            Self::Move { .. } => 4,
             Self::Old => 5,
-            Self::Move { .. } => 6,
         }
     }
 }
@@ -417,20 +455,15 @@ pub enum Event {
     /// `texts`
     Texts {
         /// `maybe`.
-        maybe: Option<String>,
+        maybe: Option<WireString>,
         /// `text`.
-        text: String,
+        text: WireString,
         /// `data`.
         data: Vec<u8>,
         /// `scale`.
         scale: f64,
         /// `flags`.
         flags: WEnum<Flags>,
-    },
-    /// `any_new`
-    AnyNew {
-        /// `id`.
-        id: (String, u32, ObjectId),
     },
     /// `done`
     ///
@@ -447,8 +480,7 @@ impl Event {
             Self::File { .. } => 1,
             Self::AnyObject { .. } => 2,
             Self::Texts { .. } => 3,
-            Self::AnyNew { .. } => 4,
-            Self::Done => 5,
+            Self::Done => 4,
         }
     }
 }
@@ -590,8 +622,7 @@ impl Proxy for EcManager {
             1 => read_file(arguments),
             2 => read_any_object(connection, arguments),
             3 => read_texts(arguments),
-            4 => read_any_new(arguments),
-            5 => Some(Event::Done),
+            4 => Some(Event::Done),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -618,17 +649,8 @@ impl Proxy for EcManager {
                         Argument::NewId(ObjectId::null()),
                         Argument::Int(u32::from(size).cast_signed()),
                         Argument::Uint(u32::from(flags)),
-                        Argument::Str(
-                            name
-                                .map(|text| Ok::<
-                                    _,
-                                    InvalidId,
-                                >(Box::new(CString::new(text).map_err(|_| InvalidId)?)))
-                                .transpose()?,
-                        ),
-                        Argument::Str(
-                            Some(Box::new(CString::new(title).map_err(|_| InvalidId)?)),
-                        ),
+                        Argument::Str(name.map(|text| Box::new(CString::from(text)))),
+                        Argument::Str(Some(Box::new(CString::from(title)))),
                         Argument::Object(
                             surface
                                 .map_or_else(ObjectId::null, |object| Proxy::id(&object)),
@@ -653,24 +675,6 @@ impl Proxy for EcManager {
                     None,
                 )
             }
-            Request::BindAny { name, id } => {
-                (
-                    3,
-                    [
-                        Argument::Uint(name),
-                        Argument::Str(
-                            Some(
-                                Box::new(CString::new(id.0.name).map_err(|_| InvalidId)?),
-                            ),
-                        ),
-                        Argument::Uint(id.1),
-                        Argument::NewId(ObjectId::null()),
-                    ]
-                        .into_iter()
-                        .collect(),
-                    Some((id.0, id.1)),
-                )
-            }
             Request::Many {
                 first,
                 second,
@@ -682,7 +686,7 @@ impl Proxy for EcManager {
                 eighth,
             } => {
                 (
-                    4,
+                    3,
                     [
                         Argument::Int(first),
                         Argument::Int(second),
@@ -698,10 +702,10 @@ impl Proxy for EcManager {
                     None,
                 )
             }
-            Request::Old => (5, SmallVec::new(), None),
             Request::Move { type_ } => {
-                (6, [Argument::Uint(type_)].into_iter().collect(), None)
+                (4, [Argument::Uint(type_)].into_iter().collect(), None)
             }
+            Request::Old => (5, SmallVec::new(), None),
         };
         Ok((
             Message {
@@ -787,8 +791,11 @@ fn read_texts(
     ) else {
         return None;
     };
-    let maybe = maybe.map(|text| String::from_utf8_lossy(text.as_bytes()).into_owned());
-    let text = String::from_utf8_lossy(text.as_bytes()).into_owned();
+    let maybe = match maybe {
+        Some(text) => Some(WireString::try_from(*text).ok()?),
+        None => None,
+    };
+    let text = WireString::try_from(*text).ok()?;
     let data = *data;
     let scale = f64::from(scale) / 256.0;
     let flags = WEnum::from(flags);
@@ -799,25 +806,6 @@ fn read_texts(
         scale,
         flags,
     })
-}
-
-/// `any_new`, read from its arguments; none where they are not what its table says.
-fn read_any_new(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Event> {
-    let (
-        Some(Argument::Str(Some(id_interface))),
-        Some(Argument::Uint(id_version)),
-        Some(Argument::NewId(id)),
-    ) = (arguments.next(), arguments.next(), arguments.next()) else {
-        return None;
-    };
-    let id = (
-        String::from_utf8_lossy(id_interface.as_bytes()).into_owned(),
-        id_version,
-        id,
-    );
-    Some(Event::AnyNew { id })
 }
 
 impl EcManager {
@@ -846,8 +834,8 @@ impl EcManager {
         &self,
         size: ec_thing::Size,
         flags: Flags,
-        name: Option<String>,
-        title: String,
+        name: Option<WireString>,
+        title: WireString,
         surface: Option<&wl_surface::WlSurface>,
         output: &wl_output::WlOutput,
         scale: f64,
@@ -876,22 +864,6 @@ impl EcManager {
         };
         let connection = Connection::from_backend(backend);
         let _ = connection.send_request(self, Request::SendBytes { data, file }, None);
-    }
-
-    /// Sends `bind_any`.
-    pub fn bind_any<
-        I: Proxy + 'static,
-        U: Send + Sync + 'static,
-        D: Dispatch<I, U> + 'static,
-    >(&self, name: u32, version: u32, queue: &QueueHandle<D>, data: U) -> I {
-        self.send_constructor(
-                Request::BindAny {
-                    name,
-                    id: (I::interface(), version),
-                },
-                queue.make_data::<I, U>(data),
-            )
-            .unwrap_or_else(|_| Proxy::inert(self.backend.clone()))
     }
 
     /// Sends `many`.
@@ -931,15 +903,6 @@ impl EcManager {
             );
     }
 
-    /// Sends `old`.
-    pub fn old(&self) {
-        let Some(backend) = self.backend.upgrade() else {
-            return;
-        };
-        let connection = Connection::from_backend(backend);
-        let _ = connection.send_request(self, Request::Old, None);
-    }
-
     /// Sends `move`.
     pub fn move_(&self, type_: u32) {
         let Some(backend) = self.backend.upgrade() else {
@@ -947,6 +910,15 @@ impl EcManager {
         };
         let connection = Connection::from_backend(backend);
         let _ = connection.send_request(self, Request::Move { type_ }, None);
+    }
+
+    /// Sends `old`.
+    pub fn old(&self) {
+        let Some(backend) = self.backend.upgrade() else {
+            return;
+        };
+        let connection = Connection::from_backend(backend);
+        let _ = connection.send_request(self, Request::Old, None);
     }
 }
 

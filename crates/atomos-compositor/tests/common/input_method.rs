@@ -193,7 +193,7 @@ impl Dispatch<ZwpInputMethodV2, ()> for Stub {
                 Some(Told::Deactivated)
             }
             zwp_input_method_v2::Event::SurroundingText { text, .. } => {
-                Some(Told::Surrounding(text))
+                Some(Told::Surrounding(String::from(text)))
             }
             zwp_input_method_v2::Event::ContentType { purpose, .. } => {
                 Some(Told::Purpose(u32::from(purpose)))
@@ -238,7 +238,7 @@ impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for Stub {
                 let _sent = state.told.send(Told::Key(key, pressed));
                 if key == J {
                     if pressed && let Some(method) = &state.input_method {
-                        method.commit_string(JAPANESE.to_owned());
+                        method.commit_string(super::wire(JAPANESE));
                         method.commit(state.dones);
                     }
                 } else if let Some(keyboard) = &state.keyboard {

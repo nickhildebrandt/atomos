@@ -11,6 +11,12 @@ use wayland_backend::protocol::ArgumentType;
 use wayland_backend::protocol::Interface;
 use wayland_backend::protocol::MessageDesc;
 
+/// Every table of `viewporter`, in the order its XML defines the interfaces.
+pub static INTERFACES: [&Interface; 2] = [
+    &WP_VIEWPORTER_INTERFACE,
+    &WP_VIEWPORT_INTERFACE,
+];
+
 /// The table of `wp_viewporter`, which the backend reads its messages by.
 pub static WP_VIEWPORTER_INTERFACE: Interface = Interface {
     name: "wp_viewporter",

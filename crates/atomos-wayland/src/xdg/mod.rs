@@ -35,6 +35,7 @@ mod wm_base;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_popup::{self, XdgPopup};
 use atomos_wayland_protocols::xdg_shell::server::xdg_surface::{self, XdgSurface};
@@ -244,8 +245,8 @@ pub(crate) enum Kind {
 #[derive(Debug)]
 pub(crate) struct ToplevelState {
     pub(crate) resource: Option<XdgToplevel>,
-    pub(crate) title: Option<String>,
-    pub(crate) app_id: Option<String>,
+    pub(crate) title: Option<WireString>,
+    pub(crate) app_id: Option<WireString>,
     pub(crate) parent: Option<WlSurface>,
     /// What the next configure will say.
     pub(crate) pending: ToplevelConfigure,
@@ -368,35 +369,6 @@ pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
     }
 }
 
-/// Each state of `xdg_toplevel` and the version it came with, as
-/// xdg-shell.xml says it.
-const STATES_SINCE: [(xdg_toplevel::State, u32); 13] = [
-    (xdg_toplevel::State::Maximized, 1),
-    (xdg_toplevel::State::Fullscreen, 1),
-    (xdg_toplevel::State::Resizing, 1),
-    (xdg_toplevel::State::Activated, 1),
-    (xdg_toplevel::State::TiledLeft, 2),
-    (xdg_toplevel::State::TiledRight, 2),
-    (xdg_toplevel::State::TiledTop, 2),
-    (xdg_toplevel::State::TiledBottom, 2),
-    (xdg_toplevel::State::Suspended, 6),
-    (xdg_toplevel::State::ConstrainedLeft, 7),
-    (xdg_toplevel::State::ConstrainedRight, 7),
-    (xdg_toplevel::State::ConstrainedTop, 7),
-    (xdg_toplevel::State::ConstrainedBottom, 7),
-];
-
-/// The version of `xdg_toplevel` a window's state came with: a state is
-/// told only to a window bound at that version or later, which libwayland
-/// would otherwise end. A state of a newer protocol than the table's comes
-/// with a later version still, and is never told.
-fn state_since(state: xdg_toplevel::State) -> u32 {
-    STATES_SINCE
-        .iter()
-        .find(|(known, _)| *known == state)
-        .map_or(u32::MAX, |(_, since)| *since)
-}
-
 /// A window, as the compositor holds it: a handle; a clone is the same
 /// window.
 #[derive(Debug, Clone)]
@@ -421,13 +393,13 @@ impl ToplevelSurface {
 
     /// Its title, cut to [`quota::TITLE_BYTES`].
     #[must_use]
-    pub fn title(&self) -> Option<String> {
+    pub fn title(&self) -> Option<WireString> {
         self.with_state(|state| state.title.clone()).flatten()
     }
 
     /// Its application id.
     #[must_use]
-    pub fn app_id(&self) -> Option<String> {
+    pub fn app_id(&self) -> Option<WireString> {
         self.with_state(|state| state.app_id.clone()).flatten()
     }
 
@@ -451,7 +423,7 @@ impl ToplevelSurface {
             toplevel
                 .resource
                 .as_ref()
-                .is_some_and(|resource| resource.version() >= state_since(state))
+                .is_some_and(|resource| resource.version() >= state.since())
         }) == Some(true)
     }
 
@@ -503,7 +475,7 @@ impl ToplevelSurface {
         let states = configure
             .states
             .iter()
-            .filter(|state| resource.version() >= state_since(**state))
+            .filter(|state| resource.version() >= state.since())
             .flat_map(|state| (*state as u32).to_ne_bytes())
             .collect();
         resource.configure(size.width, size.height, states);
@@ -746,7 +718,7 @@ mod tests {
     use wayland_server::{Display, DisplayHandle, Resource};
 
     use crate::serial::SerialCounter;
-    use crate::xdg::{Kind, PopupSurface, RoleInner, RoleState, ToplevelSurface, state_since};
+    use crate::xdg::{Kind, PopupSurface, RoleInner, RoleState, ToplevelSurface};
 
     /// A role state of no role yet, over objects no client holds: what a
     /// handle of the wrong kind would find.
@@ -795,24 +767,12 @@ mod tests {
 
     #[test]
     fn each_window_state_is_told_from_the_version_it_came_with() {
-        let since: Vec<u32> = [
-            xdg_toplevel::State::Maximized,
-            xdg_toplevel::State::Fullscreen,
-            xdg_toplevel::State::Resizing,
-            xdg_toplevel::State::Activated,
-            xdg_toplevel::State::TiledLeft,
-            xdg_toplevel::State::TiledRight,
-            xdg_toplevel::State::TiledTop,
-            xdg_toplevel::State::TiledBottom,
-            xdg_toplevel::State::Suspended,
-            xdg_toplevel::State::ConstrainedLeft,
-            xdg_toplevel::State::ConstrainedRight,
-            xdg_toplevel::State::ConstrainedTop,
-            xdg_toplevel::State::ConstrainedBottom,
-        ]
-        .into_iter()
-        .map(state_since)
-        .collect();
+        // Oracle: xdg-shell.xml's `since` of each state, in its order; the
+        // filter of `configure` reads the generated `since` alone.
+        let since: Vec<u32> = xdg_toplevel::State::ALL
+            .into_iter()
+            .map(xdg_toplevel::State::since)
+            .collect();
         assert_eq!(since, [1, 1, 1, 1, 2, 2, 2, 2, 6, 7, 7, 7, 7]);
     }
 }

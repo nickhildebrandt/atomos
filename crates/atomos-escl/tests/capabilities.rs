@@ -408,7 +408,10 @@ fn what_a_document_must_hold_and_does_not_is_refused_and_named() {
     ));
     assert!(matches!(
         refused("<!DOCTYPE a><a/>"),
-        Malformed::Document(atomos_xml::Error::Declared)
+        Malformed::Document(atomos_xml::Error {
+            why: atomos_xml::Invalid::Declared,
+            ..
+        })
     ));
 }
 
@@ -437,7 +440,10 @@ fn every_refusal_says_what_it_refuses() {
     let syntax = refused("<a></b>");
     let said = [
         (
-            Malformed::Document(atomos_xml::Error::Roots),
+            Malformed::Document(atomos_xml::Error {
+                at: atomos_yaml::Location::new(1, 5, 4),
+                why: atomos_xml::Invalid::Roots,
+            }),
             "a document the XML reader refuses",
         ),
         (
@@ -467,7 +473,8 @@ fn every_refusal_says_what_it_refuses() {
     let whole = atomos_error::said(&syntax);
     assert!(
         whole.starts_with(
-            "a document the XML reader refuses: the document is no well-formed XML at byte "
+            "a document the XML reader refuses: the XML document, at line 1, column 4: the \
+             document is no well-formed XML: "
         ),
         "its cause said: {whole}"
     );

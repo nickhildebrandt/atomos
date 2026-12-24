@@ -44,6 +44,7 @@
 use std::os::fd::BorrowedFd;
 use std::sync::{Mutex, Weak};
 
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
@@ -99,7 +100,7 @@ pub(crate) trait Protocol: 'static {
     fn offers(source: &Self::Source, mime_type: &str) -> bool;
 
     /// `source` asked to write its data as `mime_type` to `fd`.
-    fn send(source: &Self::Source, mime_type: String, fd: BorrowedFd<'_>);
+    fn send(source: &Self::Source, mime_type: WireString, fd: BorrowedFd<'_>);
 
     /// The seat's selection of this protocol.
     fn of(selections: &mut Selections) -> &mut Selection<Self>
@@ -386,10 +387,10 @@ pub(crate) fn seat_of(client: &Client, handle: &DisplayHandle, seat: &WlSeat) ->
 pub(crate) fn forward<P: Protocol>(
     live: bool,
     source: &P::Source,
-    mime_type: String,
+    mime_type: WireString,
     fd: BorrowedFd<'_>,
 ) {
-    if live && P::offers(source, &mime_type) {
+    if live && P::offers(source, mime_type.as_str()) {
         P::send(source, mime_type, fd);
     }
 }
@@ -419,7 +420,7 @@ pub(crate) fn may_be_offered(client: &wayland_server::Client) -> bool {
 #[derive(Debug, Default)]
 pub(crate) struct Offered {
     /// The mime types, in the order they were offered, each once.
-    pub(crate) mime_types: Vec<String>,
+    pub(crate) mime_types: Vec<WireString>,
     /// The seat the source was made a selection or a drag of.
     pub(crate) seat: Option<Weak<Mutex<Inner>>>,
 }
@@ -435,15 +436,15 @@ impl Offered {
         &mut self,
         client: &Client,
         handle: &DisplayHandle,
-        mime_type: String,
+        mime_type: WireString,
     ) -> bool {
-        if mime_type.len() > quota::MIME_TYPE_BYTES {
+        if mime_type.as_str().len() > quota::MIME_TYPE_BYTES {
             malformed(
                 client,
                 handle,
                 &format!(
                     "a mime type of {} bytes is longer than any type, {} at the most",
-                    mime_type.len(),
+                    mime_type.as_str().len(),
                     quota::MIME_TYPE_BYTES
                 ),
             );
@@ -467,6 +468,8 @@ impl Offered {
     /// Whether `mime_type` is one the source offered: what a `receive` may
     /// ask it for.
     pub(crate) fn holds(&self, mime_type: &str) -> bool {
-        self.mime_types.iter().any(|held| held == mime_type)
+        self.mime_types
+            .iter()
+            .any(|held| held.as_str() == mime_type)
     }
 }

@@ -371,8 +371,8 @@
           </object>
         </child>
         <child type="overlay">
-          <!-- A launch that failed, said where the person asked for it --
-               and so said without the session bus as well -- above the
+          <!-- A launch that failed, said where the person asked for it -
+               and so said without the session bus as well - above the
                dash, over the windows' area rather than in it. -->
           <object class="GtkLabel" id="launch_failure">
             <property name="visible">false</property>

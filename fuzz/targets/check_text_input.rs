@@ -13,10 +13,12 @@
 //!
 //! The input is read as two little-endian `i32`s, the offsets, then the
 //! text, its invalid UTF-8 replaced as the wire's string would have been
-//! refused; an input that is shorter reads zeros for the offsets.
+//! refused; an input that is shorter reads zeros for the offsets. A text
+//! holding a NUL is none the wire delivers, and is not checked.
 
 use atomos_wayland::quota::{INPUT_METHOD_TEXT_BYTES, SURROUNDING_TEXT_BYTES};
 use atomos_wayland::text_input::{Preedit, Surrounding};
+use atomos_wayland_protocols::WireString;
 
 /// The bytes the offsets are read from.
 const OFFSETS: usize = 8;
@@ -29,8 +31,11 @@ fn exercise(data: &[u8]) {
     let first = i32::from_le_bytes([offsets[0], offsets[1], offsets[2], offsets[3]]);
     let second = i32::from_le_bytes([offsets[4], offsets[5], offsets[6], offsets[7]]);
     let text = String::from_utf8_lossy(&data[taken..]).into_owned();
+    let Ok(told) = WireString::new(&text) else {
+        return;
+    };
     let inside = |at: i32| usize::try_from(at).is_ok_and(|at| text.is_char_boundary(at));
-    match Surrounding::checked(text.clone(), first, second) {
+    match Surrounding::checked(told.clone(), first, second) {
         Some(kept) => {
             assert_eq!(kept.text(), text);
             assert!(kept.text().len() <= SURROUNDING_TEXT_BYTES);
@@ -42,7 +47,7 @@ fn exercise(data: &[u8]) {
         }
         None => assert!(text.len() > SURROUNDING_TEXT_BYTES || !(inside(first) && inside(second))),
     }
-    let preedit = Preedit::checked(text.clone(), first, second);
+    let preedit = Preedit::checked(told, first, second);
     assert!(preedit.text().len() <= INPUT_METHOD_TEXT_BYTES);
     assert!(text.starts_with(preedit.text()));
     let shown = |at: i32| usize::try_from(at).is_ok_and(|at| preedit.text().is_char_boundary(at));

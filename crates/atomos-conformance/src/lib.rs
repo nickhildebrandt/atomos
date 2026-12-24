@@ -67,6 +67,7 @@ pub mod owners;
 mod pages;
 mod panics;
 mod pauses;
+mod places;
 mod preconditions;
 mod processor;
 pub mod quarantine;
@@ -296,21 +297,21 @@ pub struct Rule {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
-    /// program, every YAML file beneath a place of the YAML differential,
-    /// no secret printed, the desktop's one motion, the specification of
-    /// requirements, no conflict's marker,
-    /// an index's id naming one row, the bench's accepted slowdowns, no
-    /// `unwrap` or `expect` outside the tests, an error's form, how a test
-    /// is written, the inventory of the tests held to the tables and lists
-    /// that name it, one public path an item, no file longer than the limit
-    /// and no path of the test build's directory but those listed, the
-    /// macros held to their list, generated code in its one directory, the
-    /// suppressions' reasons, the attributes and macros that hide nothing,
-    /// the modules' and items' docs, the names of §5d rules 14 to 19, the
-    /// helpers written once, the hardening of the units atomos writes, and
-    /// the rules of the licence headers, the processor level, the language,
-    /// the data's places and the desktop's apps, a float drawn in a property
-    /// test the one way, and a window test's waits through the kit.
+    /// program, every YAML file beneath a place of the YAML differential, no
+    /// secret printed, the desktop's one motion, the specification of
+    /// requirements, no conflict's marker, an index's id naming one row, a text
+    /// format's refusal naming its place, the bench's accepted slowdowns, no
+    /// `unwrap` or `expect` outside the tests, an error's form, how a test is
+    /// written, the inventory of the tests held to the tables and lists that
+    /// name it, one public path an item, no file longer than the limit and no
+    /// path of the test build's directory but those listed, the macros held to
+    /// their list, generated code in its one directory, the suppressions'
+    /// reasons, the attributes and macros that hide nothing, the modules' and
+    /// items' docs, the names of §5d rules 14 to 19, the helpers written once,
+    /// the hardening of the units atomos writes, and the rules of the licence
+    /// headers, the processor level, the language, the data's places and the
+    /// desktop's apps, a float drawn in a property test the one way, and a
+    /// window test's waits through the kit.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -340,6 +341,7 @@ pub const RULES: &[Rule] = &[
     window_waits::RULE,
     markers::RULE,
     records::RULE,
+    places::RULE,
     catalogue::RULE,
     accepted::RULE,
     surfaces::RULE,
@@ -526,6 +528,7 @@ mod tests {
                 "\u{a7}5d rule 44 deadlines",
                 "\u{a7}9",
                 "\u{a7}8 records",
+                "\u{a7}6 places",
                 "\u{a7}13",
                 "\u{a7}10",
                 "\u{a7}5d rule 11",
@@ -831,6 +834,9 @@ mod tests {
             // The gtk-rs macros' list, which R6.5 finds absent otherwise,
             // and the macros' list, which rule 46 does.
             tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
+            // The text formats' readers, which the place rule finds absent
+            // otherwise.
+            tree.insert("ci/text-readers.tsv", "# No reader.\n");
             // The oracle groups, which §5d rule 33 finds absent otherwise.
             tree.insert("ci/oracles.tsv", "");
             // The core's list, which the core's rule finds absent otherwise.

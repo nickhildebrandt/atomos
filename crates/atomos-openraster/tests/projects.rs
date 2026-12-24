@@ -33,6 +33,38 @@ fn refusal(bytes: &[u8]) -> String {
     refusal_with(bytes, &Limits::default())
 }
 
+/// The line and the column, from one, of the first start tag of the XML
+/// `text` that `picked` takes, asked of each with how many start tags came
+/// before it and how deep it is, the root at one: what a refusal of that
+/// element names, counted here from the text alone.
+fn tag_place(text: &[u8], picked: impl Fn(usize, usize) -> bool) -> (usize, usize) {
+    let text = std::str::from_utf8(text).expect("UTF-8");
+    let (mut count, mut depth) = (0, 0);
+    let mut at = 0;
+    while let Some(found) = text[at..].find('<') {
+        at += found;
+        let rest = &text[at + 1..];
+        if rest.starts_with(|first: char| first.is_ascii_alphabetic()) {
+            depth += 1;
+            if picked(count, depth) {
+                let before = &text[..at];
+                let line = before.matches('\n').count() + 1;
+                let start = before.rfind('\n').map_or(0, |newline| newline + 1);
+                return (line, before[start..].chars().count() + 1);
+            }
+            count += 1;
+            let end = rest.find('>').expect("the tag's end");
+            if rest[..end].ends_with('/') {
+                depth -= 1;
+            }
+        } else if rest.starts_with('/') {
+            depth -= 1;
+        }
+        at += 1;
+    }
+    panic!("no such tag");
+}
+
 /// An archive of `entries`, each its name, its bytes and whether it is
 /// deflated, in that order, with no times.
 fn archive(entries: &[(&str, &[u8], bool)]) -> Vec<u8> {
@@ -461,9 +493,15 @@ fn each_bound_of_the_reader_is_held_and_named() {
         .len(),
         0
     );
+    // Refused at the first element three deep.
+    let (line, column) = tag_place(&entry(&bytes, "stack.xml"), |_, depth| depth == 3);
     assert_eq!(
         with(&|limits| limits.depth = 2),
-        "the project's layer stack is refused: the layer stack is no XML the reader takes: the document nests its elements deeper than the 2 levels it may"
+        format!(
+            "the project's layer stack is refused: the layer stack is no XML the reader takes: \
+             the XML document, at line {line}, column {column}: the document nests its elements \
+             deeper than the 2 levels it may"
+        )
     );
     let wide = replaced(&bytes, "data/3.png", Some(&picture(65, 1, |_, _| [0; 4])));
     assert_eq!(
@@ -576,6 +614,8 @@ fn each_bound_of_the_documents_is_held_and_named() {
         "<stack ",
         &format!("{}<stack ", "<filter/>".repeat(20)),
     );
+    // Refused at the 23rd element, the first past the bound.
+    let (line, column) = tag_place(&entry(&crowded, "stack.xml"), |before, _| before == 22);
     assert_eq!(
         refusal_with(
             &crowded,
@@ -584,7 +624,11 @@ fn each_bound_of_the_documents_is_held_and_named() {
                 ..Limits::default()
             }
         ),
-        "the project's layer stack is refused: the layer stack is no XML the reader takes: the document holds more than the 22 elements it may"
+        format!(
+            "the project's layer stack is refused: the layer stack is no XML the reader takes: \
+             the XML document, at line {line}, column {column}: the document holds more than the \
+             22 elements it may"
+        )
     );
 }
 

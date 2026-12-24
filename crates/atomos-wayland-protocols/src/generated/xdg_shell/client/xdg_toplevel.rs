@@ -26,6 +26,7 @@ use wayland_backend::smallvec::SmallVec;
 use wayland_client::{Connection, DispatchError, Proxy, Weak};
 use wayland_client::protocol::{wl_output, wl_seat};
 
+use crate::WireString;
 use crate::xdg_shell::interfaces::XDG_TOPLEVEL_INTERFACE;
 
 /// The values of `error`.
@@ -47,6 +48,28 @@ impl Error {
         Self::InvalidParent,
         Self::InvalidSize,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::InvalidResizeEdge => 1,
+            Self::InvalidParent => 1,
+            Self::InvalidSize => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -105,6 +128,34 @@ impl ResizeEdge {
         Self::TopRight,
         Self::BottomRight,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::None => 1,
+            Self::Top => 1,
+            Self::Bottom => 1,
+            Self::Left => 1,
+            Self::TopLeft => 1,
+            Self::BottomLeft => 1,
+            Self::Right => 1,
+            Self::TopRight => 1,
+            Self::BottomRight => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for ResizeEdge {
@@ -293,6 +344,38 @@ impl State {
         Self::ConstrainedTop,
         Self::ConstrainedBottom,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Maximized => 1,
+            Self::Fullscreen => 1,
+            Self::Resizing => 1,
+            Self::Activated => 1,
+            Self::TiledLeft => 2,
+            Self::TiledRight => 2,
+            Self::TiledTop => 2,
+            Self::TiledBottom => 2,
+            Self::Suspended => 6,
+            Self::ConstrainedLeft => 7,
+            Self::ConstrainedRight => 7,
+            Self::ConstrainedTop => 7,
+            Self::ConstrainedBottom => 7,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for State {
@@ -333,6 +416,29 @@ impl WmCapabilities {
         Self::Fullscreen,
         Self::Minimize,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::WindowMenu => 5,
+            Self::Maximize => 5,
+            Self::Fullscreen => 5,
+            Self::Minimize => 5,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for WmCapabilities {
@@ -510,7 +616,7 @@ pub enum Request {
     /// ```
     SetTitle {
         /// title of the surface
-        title: String,
+        title: WireString,
     },
     /// set application ID
     ///
@@ -541,7 +647,7 @@ pub enum Request {
     /// ```
     SetAppId {
         /// application identifier surface belongs to
-        app_id: String,
+        app_id: WireString,
     },
     /// show the window menu
     ///
@@ -1174,11 +1280,7 @@ impl Proxy for XdgToplevel {
             Request::SetTitle { title } => {
                 (
                     2,
-                    [
-                        Argument::Str(
-                            Some(Box::new(CString::new(title).map_err(|_| InvalidId)?)),
-                        ),
-                    ]
+                    [Argument::Str(Some(Box::new(CString::from(title))))]
                         .into_iter()
                         .collect(),
                     None,
@@ -1187,11 +1289,7 @@ impl Proxy for XdgToplevel {
             Request::SetAppId { app_id } => {
                 (
                     3,
-                    [
-                        Argument::Str(
-                            Some(Box::new(CString::new(app_id).map_err(|_| InvalidId)?)),
-                        ),
-                    ]
+                    [Argument::Str(Some(Box::new(CString::from(app_id))))]
                         .into_iter()
                         .collect(),
                     None,
@@ -1390,7 +1488,7 @@ impl XdgToplevel {
     ///
     /// The string must be encoded in UTF-8.
     /// ```
-    pub fn set_title(&self, title: String) {
+    pub fn set_title(&self, title: WireString) {
         let Some(backend) = self.backend.upgrade() else {
             return;
         };
@@ -1425,7 +1523,7 @@ impl XdgToplevel {
     ///
     /// [0] https://standards.freedesktop.org/desktop-entry-spec/
     /// ```
-    pub fn set_app_id(&self, app_id: String) {
+    pub fn set_app_id(&self, app_id: WireString) {
         let Some(backend) = self.backend.upgrade() else {
             return;
         };

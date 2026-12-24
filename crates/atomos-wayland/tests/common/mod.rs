@@ -25,6 +25,7 @@ use std::sync::Arc;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_wayland::access::{Access, ClientAccess};
 use atomos_wayland::compositor;
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 use atomos_wayland_protocols::xdg_shell::client::xdg_popup::XdgPopup;
@@ -51,6 +52,11 @@ use wayland_server::{Client, Display, DisplayHandle, Resource};
 
 use client::{Event, Heard};
 use server::{Kept, Served, Server};
+
+/// `text` as a message sends it: a test's text, which holds no NUL.
+pub(crate) fn wire(text: &str) -> WireString {
+    WireString::new(text).expect("no NUL")
+}
 
 /// Rounds of the pump: enough for a request, its answer, and a request made
 /// in answer to that.

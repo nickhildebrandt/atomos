@@ -19,3 +19,10 @@ pub(crate) mod screen;
 pub(crate) mod shell;
 pub(crate) mod transfer;
 pub(crate) mod world;
+
+use atomos_wayland_protocols::WireString;
+
+/// `text` as a message sends it: a test's text, which holds no NUL.
+pub(crate) fn wire(text: &str) -> WireString {
+    WireString::new(text).expect("no NUL")
+}

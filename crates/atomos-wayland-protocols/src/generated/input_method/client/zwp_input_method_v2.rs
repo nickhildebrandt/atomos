@@ -26,6 +26,7 @@ use wayland_backend::smallvec::SmallVec;
 use wayland_client::{Connection, Dispatch, DispatchError, Proxy, QueueHandle, Weak};
 use wayland_client::protocol::wl_surface;
 
+use crate::WireString;
 use crate::input_method::client::{
 
     zwp_input_method_keyboard_grab_v2, zwp_input_popup_surface_v2,
@@ -44,6 +45,22 @@ pub enum Error {
 impl Error {
     /// Every value, in the protocol's order.
     pub const ALL: [Self; 1] = [Self::Role];
+
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Role => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -167,7 +184,7 @@ pub enum Request {
     /// ```
     CommitString {
         /// `text`.
-        text: String,
+        text: WireString,
     },
     /// pre-edit string
     ///
@@ -199,7 +216,7 @@ pub enum Request {
     /// ```
     SetPreeditString {
         /// `text`.
-        text: String,
+        text: WireString,
         /// `cursor_begin`.
         cursor_begin: i32,
         /// `cursor_end`.
@@ -395,7 +412,7 @@ pub enum Event {
     /// ```
     SurroundingText {
         /// `text`.
-        text: String,
+        text: WireString,
         /// `cursor`.
         cursor: u32,
         /// `anchor`.
@@ -669,11 +686,7 @@ impl Proxy for ZwpInputMethodV2 {
             Request::CommitString { text } => {
                 (
                     0,
-                    [
-                        Argument::Str(
-                            Some(Box::new(CString::new(text).map_err(|_| InvalidId)?)),
-                        ),
-                    ]
+                    [Argument::Str(Some(Box::new(CString::from(text))))]
                         .into_iter()
                         .collect(),
                     None,
@@ -683,9 +696,7 @@ impl Proxy for ZwpInputMethodV2 {
                 (
                     1,
                     [
-                        Argument::Str(
-                            Some(Box::new(CString::new(text).map_err(|_| InvalidId)?)),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(text)))),
                         Argument::Int(cursor_begin),
                         Argument::Int(cursor_end),
                     ]
@@ -755,7 +766,7 @@ fn read_surrounding_text(
     ) = (arguments.next(), arguments.next(), arguments.next()) else {
         return None;
     };
-    let text = String::from_utf8_lossy(text.as_bytes()).into_owned();
+    let text = WireString::try_from(*text).ok()?;
     Some(Event::SurroundingText {
         text,
         cursor,
@@ -811,7 +822,7 @@ impl ZwpInputMethodV2 {
     ///
     /// The initial value of text is an empty string.
     /// ```
-    pub fn commit_string(&self, text: String) {
+    pub fn commit_string(&self, text: WireString) {
         let Some(backend) = self.backend.upgrade() else {
             return;
         };
@@ -847,7 +858,12 @@ impl ZwpInputMethodV2 {
     /// The initial value of text is an empty string. The initial value of
     /// cursor_begin, and cursor_end are both 0.
     /// ```
-    pub fn set_preedit_string(&self, text: String, cursor_begin: i32, cursor_end: i32) {
+    pub fn set_preedit_string(
+        &self,
+        text: WireString,
+        cursor_begin: i32,
+        cursor_end: i32,
+    ) {
         let Some(backend) = self.backend.upgrade() else {
             return;
         };

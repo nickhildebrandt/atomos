@@ -78,7 +78,7 @@ fn new_layered<S: Served>(world: &mut World<S>, shell: &ZwlrLayerShellV1) -> Lay
         &surface,
         None,
         zwlr_layer_shell_v1::Layer::Top,
-        "panel".to_owned(),
+        common::wire("panel"),
         &world.queue(),
         (),
     );
@@ -201,7 +201,7 @@ fn a_bar_is_made_configured_acknowledged_and_shown() {
         &surface,
         Some(&output),
         zwlr_layer_shell_v1::Layer::Top,
-        "panel".to_owned(),
+        common::wire("panel"),
         &world.queue(),
         (),
     );
@@ -552,7 +552,7 @@ fn a_surface_of_another_role_or_one_with_a_buffer_is_refused() {
         &window.surface,
         None,
         zwlr_layer_shell_v1::Layer::Top,
-        String::new(),
+        common::wire(""),
         &world.queue(),
         (),
     );
@@ -567,7 +567,7 @@ fn a_surface_of_another_role_or_one_with_a_buffer_is_refused() {
         &child,
         None,
         zwlr_layer_shell_v1::Layer::Top,
-        String::new(),
+        common::wire(""),
         &world.queue(),
         (),
     );
@@ -581,7 +581,7 @@ fn a_surface_of_another_role_or_one_with_a_buffer_is_refused() {
         &layered.surface,
         None,
         zwlr_layer_shell_v1::Layer::Top,
-        String::new(),
+        common::wire(""),
         &world.queue(),
         (),
     );
@@ -597,7 +597,7 @@ fn a_surface_of_another_role_or_one_with_a_buffer_is_refused() {
         &surface,
         None,
         zwlr_layer_shell_v1::Layer::Top,
-        String::new(),
+        common::wire(""),
         &world.queue(),
         (),
     );
@@ -613,7 +613,7 @@ fn a_long_namespace_is_cut() {
         &surface,
         None,
         zwlr_layer_shell_v1::Layer::Background,
-        "n".repeat(quota::LAYER_NAMESPACE_BYTES + 10),
+        common::wire(&"n".repeat(quota::LAYER_NAMESPACE_BYTES + 10)),
         &world.queue(),
         (),
     );
@@ -680,7 +680,7 @@ fn a_destroyed_layer_surface_is_told_and_its_surface_may_be_one_again() {
         &layered.surface,
         None,
         zwlr_layer_shell_v1::Layer::Top,
-        String::new(),
+        common::wire(""),
         &world.queue(),
         (),
     );

@@ -23,6 +23,7 @@ use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
 use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
+use crate::WireString;
 use crate::security_context::interfaces::WP_SECURITY_CONTEXT_V1_INTERFACE;
 
 /// The values of `error`.
@@ -44,6 +45,28 @@ impl Error {
         Self::AlreadySet,
         Self::InvalidMetadata,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::AlreadyUsed => 1,
+            Self::AlreadySet => 1,
+            Self::InvalidMetadata => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -115,7 +138,7 @@ pub enum Request {
     /// ```
     SetSandboxEngine {
         /// the sandbox engine name
-        name: String,
+        name: WireString,
     },
     /// set the application ID
     ///
@@ -136,7 +159,7 @@ pub enum Request {
     /// ```
     SetAppId {
         /// the application ID
-        app_id: String,
+        app_id: WireString,
     },
     /// set the instance ID
     ///
@@ -155,7 +178,7 @@ pub enum Request {
     /// ```
     SetInstanceId {
         /// the instance ID
-        instance_id: String,
+        instance_id: WireString,
     },
     /// register the security context
     ///
@@ -355,7 +378,7 @@ fn read_set_sandbox_engine(
     let Some(Argument::Str(Some(name))) = arguments.next() else {
         return None;
     };
-    let name = String::from_utf8_lossy(name.as_bytes()).into_owned();
+    let name = WireString::try_from(*name).ok()?;
     Some(Request::SetSandboxEngine { name })
 }
 
@@ -366,7 +389,7 @@ fn read_set_app_id(
     let Some(Argument::Str(Some(app_id))) = arguments.next() else {
         return None;
     };
-    let app_id = String::from_utf8_lossy(app_id.as_bytes()).into_owned();
+    let app_id = WireString::try_from(*app_id).ok()?;
     Some(Request::SetAppId { app_id })
 }
 
@@ -377,7 +400,7 @@ fn read_set_instance_id(
     let Some(Argument::Str(Some(instance_id))) = arguments.next() else {
         return None;
     };
-    let instance_id = String::from_utf8_lossy(instance_id.as_bytes()).into_owned();
+    let instance_id = WireString::try_from(*instance_id).ok()?;
     Some(Request::SetInstanceId {
         instance_id,
     })

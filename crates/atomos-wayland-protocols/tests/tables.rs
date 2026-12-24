@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tables the crate compiles, held to the XML they are generated from,
+//! apart from the generator (roadmap M22.74): every table each protocol's
+//! `interfaces::INTERFACES` lists, as `wayland-backend` reads it at run
+//! time, is what `atomos_wayland_scanner::tables::expected` works out from
+//! the reader's model of the pinned XML, capped and chosen as its pin says
+//! -- names, opcodes in order, signatures with their nullability, the
+//! versions messages came in, destructors, and the interfaces of the
+//! objects made and named; and the interface versions. This stands beside
+//! the contract stage's byte-for-byte check, which holds the files to the
+//! generator, not the generator to the XML. The enumeration each argument
+//! is typed by, which no table holds, is held the same way: every side file
+//! the crate holds, read back from its text, types by the enumerations the
+//! model says (`atomos_wayland_scanner::attribution`).
+
+use std::path::Path;
+
+use atomos_wayland_protocols as protocols;
+use atomos_wayland_scanner::tables::{Entry, Null, Table, Wire, expected};
+use atomos_wayland_scanner::{Side, Source, attribution, pins};
+use wayland_backend::protocol::{
+    ANONYMOUS_INTERFACE, AllowNull, ArgumentType, Interface, MessageDesc, same_interface,
+};
+
+/// Each protocol's module and the tables it compiles.
+const COMPILED: &[(&str, &[&Interface])] = &[
+    ("wayland", &protocols::wayland::interfaces::INTERFACES),
+    ("xdg_shell", &protocols::xdg_shell::interfaces::INTERFACES),
+    (
+        "ext_idle_notify",
+        &protocols::ext_idle_notify::interfaces::INTERFACES,
+    ),
+    (
+        "linux_dmabuf",
+        &protocols::linux_dmabuf::interfaces::INTERFACES,
+    ),
+    (
+        "atomos_shell",
+        &protocols::atomos_shell::interfaces::INTERFACES,
+    ),
+    ("text_input", &protocols::text_input::interfaces::INTERFACES),
+    (
+        "input_method",
+        &protocols::input_method::interfaces::INTERFACES,
+    ),
+    (
+        "virtual_keyboard",
+        &protocols::virtual_keyboard::interfaces::INTERFACES,
+    ),
+    ("viewporter", &protocols::viewporter::interfaces::INTERFACES),
+    (
+        "presentation_time",
+        &protocols::presentation_time::interfaces::INTERFACES,
+    ),
+    (
+        "fractional_scale",
+        &protocols::fractional_scale::interfaces::INTERFACES,
+    ),
+    (
+        "xdg_activation",
+        &protocols::xdg_activation::interfaces::INTERFACES,
+    ),
+    (
+        "ext_session_lock",
+        &protocols::ext_session_lock::interfaces::INTERFACES,
+    ),
+    (
+        "security_context",
+        &protocols::security_context::interfaces::INTERFACES,
+    ),
+    (
+        "wlr_layer_shell",
+        &protocols::wlr_layer_shell::interfaces::INTERFACES,
+    ),
+    (
+        "primary_selection",
+        &protocols::primary_selection::interfaces::INTERFACES,
+    ),
+];
+
+/// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
+fn read(interface: &Interface) -> Table {
+    Table {
+        name: interface.name.to_owned(),
+        version: interface.version,
+        requests: interface.requests.iter().map(entry).collect(),
+        events: interface.events.iter().map(entry).collect(),
+    }
+}
+
+fn entry(description: &MessageDesc) -> Entry {
+    let null = |null: AllowNull| match null {
+        AllowNull::Yes => Null::Yes,
+        AllowNull::No => Null::No,
+    };
+    Entry {
+        name: description.name.to_owned(),
+        signature: description
+            .signature
+            .iter()
+            .map(|argument| match *argument {
+                ArgumentType::Int => Wire::Int,
+                ArgumentType::Uint => Wire::Uint,
+                ArgumentType::Fixed => Wire::Fixed,
+                ArgumentType::Str(allow) => Wire::Str(null(allow)),
+                ArgumentType::Object(allow) => Wire::Object(null(allow)),
+                ArgumentType::NewId => Wire::NewId,
+                ArgumentType::Array => Wire::Array,
+                ArgumentType::Fd => Wire::Fd,
+            })
+            .collect(),
+        since: description.since,
+        destructor: description.is_destructor,
+        child: description
+            .child_interface
+            .map(|child| child.name.to_owned()),
+        objects: description
+            .arg_interfaces
+            .iter()
+            .map(|object| {
+                (!same_interface(object, &ANONYMOUS_INTERFACE)).then(|| object.name.to_owned())
+            })
+            .collect(),
+    }
+}
+
+/// Each pinned protocol, read, capped and chosen as its pin says.
+fn sources() -> Vec<Source> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(root.join(pins::PINS)).expect("the pins read");
+    let pinned = pins::read(&text, pins::PINS)
+        .unwrap_or_else(|error| panic!("pins: {}", atomos_error::said(&error)));
+    pins::sources(&pinned, &root.join(pins::PROTOCOLS))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// Verifies: M22.74 (the tables are the XML's). Technique: exhaustive over
+/// the pinned protocols. Oracle: the reader's model of each pinned XML,
+/// capped and chosen as its pin says, through `tables::expected`.
+#[test]
+fn every_compiled_table_is_what_its_pinned_xml_says() {
+    let sources = sources();
+    let modules: Vec<&str> = sources
+        .iter()
+        .map(|source| source.module.as_str())
+        .collect();
+    assert_eq!(
+        modules,
+        COMPILED
+            .iter()
+            .map(|(module, _)| *module)
+            .collect::<Vec<_>>(),
+        "every pinned protocol's tables, in the pins' order"
+    );
+    let (mut interfaces, mut messages) = (0, 0);
+    for (source, (module, compiled)) in sources.iter().zip(COMPILED) {
+        let compiled: Vec<Table> = compiled.iter().map(|table| read(table)).collect();
+        let wanted = expected(&source.protocol);
+        assert_eq!(compiled.len(), wanted.len(), "{module}'s interfaces");
+        for (compiled, wanted) in compiled.iter().zip(&wanted) {
+            assert_eq!(compiled, wanted, "{module}");
+        }
+        interfaces += compiled.len();
+        messages += compiled
+            .iter()
+            .map(|table| table.requests.len() + table.events.len())
+            .sum::<usize>();
+    }
+    // The counts archreview-r33 found by an independent reader: 15
+    // protocols; 57 interfaces; 321 messages of the 327 the XML holds, the
+    // six left out by text_input's cap at version 1. Line K's
+    // primary_selection adds one protocol of 4 interfaces and 14 messages
+    // (`grep -c` of `<interface` and of `<request|<event` in its XML).
+    assert_eq!((sources.len(), interfaces, messages), (16, 61, 335));
+}
+
+/// Verifies: M22.74 (the enumerations arguments are typed by are the
+/// XML's). Technique: exhaustive over the side files of the pinned
+/// protocols. Oracle: the reader's model of each pinned XML, through
+/// `attribution::expected`.
+#[test]
+fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/generated");
+    let (mut files, mut typed) = (0, 0);
+    for source in sources() {
+        for (side, word) in [(Side::Server, "server"), (Side::Client, "client")] {
+            let chosen = source.interfaces.get(&side);
+            for interface in &source.protocol.interfaces {
+                let path = directory
+                    .join(&source.module)
+                    .join(word)
+                    .join(format!("{}.rs", interface.name));
+                let generates = source.sides.contains(&side)
+                    && chosen.is_none_or(|chosen| chosen.contains(&interface.name));
+                assert_eq!(path.exists(), generates, "{}", path.display());
+                if !generates {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).expect("the side file reads");
+                let read = attribution::generated(&text, &interface.name).unwrap_or_else(|error| {
+                    panic!("{}: {}", path.display(), atomos_error::said(&error))
+                });
+                assert_eq!(
+                    read,
+                    attribution::expected(interface, side),
+                    "{}",
+                    path.display()
+                );
+                files += 1;
+                typed += read.len();
+            }
+        }
+    }
+    // Counted apart from the reader, by grep over the side files
+    // (`src/generated/*/{server,client}/*.rs` but `mod.rs`): 94 files; 66
+    // fields typed `WEnum<..>` and 40 parameters of an enumeration's type,
+    // each sent as `WEnum::Value(..)`.
+    assert_eq!((files, typed), (94, 106));
+}

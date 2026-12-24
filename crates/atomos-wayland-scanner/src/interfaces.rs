@@ -7,7 +7,8 @@
 //! Each interface's table: what `wayland-backend` reads and checks every
 //! message by -- its name, its version, and for each request and event its
 //! signature, the version it came in, whether it destroys the object, the
-//! interface of the object it makes and of each object it names.
+//! interface of the object it makes and of each object it names -- and the
+//! list of them all, `INTERFACES`.
 //!
 //! The tables are the same for a server and a client. wayland-scanner adds
 //! to each a table for libwayland's C library, through a raw pointer; the
@@ -23,13 +24,32 @@ use crate::protocol::{Interface, Kind, Message, Protocol};
 use crate::scope::Index;
 use crate::{Error, Source};
 
-/// The tables of every interface of `source`'s protocol.
+/// The tables of every interface of `source`'s protocol, and the list of
+/// them all, `INTERFACES`, in the XML's order: what walks every table at
+/// run time -- a test holding each to the XML -- names them by it.
 pub(crate) fn generated(index: &Index<'_>, source: &Source) -> Result<TokenStream, Error> {
     let mut tables = Vec::new();
     for interface in &source.protocol.interfaces {
         tables.push(table(index, &source.protocol, interface)?);
     }
-    Ok(quote!(#(#tables)*))
+    let constants = source
+        .protocol
+        .interfaces
+        .iter()
+        .map(|interface| ident(&format!("{}_INTERFACE", upper(&interface.name))));
+    let count = proc_macro2::Literal::usize_unsuffixed(source.protocol.interfaces.len());
+    // A doc attribute written here, after a space as `outer` writes one,
+    // so that the static's doc stands beside it in this source.
+    let documentation = format!(
+        " Every table of `{}`, in the order its XML defines the interfaces.",
+        source.protocol.name
+    );
+    Ok(quote! {
+        #[doc = #documentation]
+        pub static INTERFACES: [&Interface; #count] = [#(&#constants),*];
+
+        #(#tables)*
+    })
 }
 
 fn table(

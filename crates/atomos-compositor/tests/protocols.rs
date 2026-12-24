@@ -316,14 +316,14 @@ fn a_token_for_the_focused_client_s_last_press_activates_another_window() {
     for serial in [None, Some(pressed.wrapping_add(1))] {
         let refused = token(&mut world, serial);
         assert_ne!(refused, "");
-        activation.activate(refused, &first.surface);
+        activation.activate(common::wire(&refused), &first.surface);
         world.pump();
         world.pump();
         assert_eq!(active(&world), Some(id(&second.surface)), "{serial:?}");
     }
     // Granted: the first window raised and focused.
     let granted = token(&mut world, Some(pressed));
-    activation.activate(granted.clone(), &first.surface);
+    activation.activate(common::wire(&granted), &first.surface);
     world.until_session(
         |session| {
             session
@@ -334,7 +334,7 @@ fn a_token_for_the_focused_client_s_last_press_activates_another_window() {
         "the first window activated",
     );
     // Used once: handed back again, it does nothing.
-    activation.activate(granted, &second.surface);
+    activation.activate(common::wire(&granted), &second.surface);
     world.pump();
     world.pump();
     assert_eq!(active(&world), Some(id(&first.surface)));
@@ -343,7 +343,7 @@ fn a_token_for_the_focused_client_s_last_press_activates_another_window() {
     let pressed = world.told.pressed.expect("the key told");
     let granted = token(&mut world, Some(pressed));
     let bare = world.bare();
-    activation.activate(granted, &bare);
+    activation.activate(common::wire(&granted), &bare);
     world.pump();
     world.pump();
     assert_eq!(active(&world), Some(id(&first.surface)));
@@ -364,7 +364,7 @@ fn a_shell_component_is_granted_a_token_but_nothing_is_raised_over_the_lock() {
     });
     // Handed to the window's own client, as `XDG_ACTIVATION_TOKEN`.
     let activation: xdg_activation_v1::XdgActivationV1 = world.bind("xdg_activation_v1", 1);
-    activation.activate(token, &first.surface);
+    activation.activate(common::wire(&token), &first.surface);
     world.until_session(
         |session| {
             session
@@ -387,7 +387,7 @@ fn a_shell_component_is_granted_a_token_but_nothing_is_raised_over_the_lock() {
         let _lock = world.lock();
         world.until_session(|session| session.desktop().is_locked(), "the lock");
     });
-    activation.activate(token, &second.surface);
+    activation.activate(common::wire(&token), &second.surface);
     world.pump();
     world.pump();
     assert_eq!(active(&world), Some(id(&first.surface)));
@@ -411,7 +411,7 @@ fn a_sandbox_s_socket_the_loop_refuses_is_given_up_and_the_others_still_served()
             let context =
                 manager.create_listener(listener.as_fd(), close_read.as_fd(), &world.handle(), ());
             if let Some(app) = app {
-                context.set_app_id(String::from(app));
+                context.set_app_id(common::wire(app));
             }
             context.commit();
             world.pump();
@@ -475,9 +475,9 @@ fn a_launcher_s_security_context_serves_sandboxed_clients_until_it_hangs_up() {
             world.bind("wp_security_context_manager_v1", 1);
         let context =
             manager.create_listener(listener.as_fd(), close_read.as_fd(), &world.handle(), ());
-        context.set_sandbox_engine(String::from("de.ts13.atomos.sandbox"));
-        context.set_app_id(String::from("org.example.App"));
-        context.set_instance_id(String::from("1"));
+        context.set_sandbox_engine(common::wire("de.ts13.atomos.sandbox"));
+        context.set_app_id(common::wire("org.example.App"));
+        context.set_instance_id(common::wire("1"));
         context.commit();
         world.pump();
     });

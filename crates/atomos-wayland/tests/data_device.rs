@@ -49,7 +49,7 @@ fn kept(
     world: &World,
     source: &WlDataSource,
 ) -> (
-    Vec<String>,
+    Vec<atomos_wayland_protocols::WireString>,
     Option<atomos_wayland_protocols::wayland::server::wl_data_device_manager::DndAction>,
 ) {
     let source: atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource =
@@ -128,9 +128,9 @@ fn a_source_keeps_each_mime_type_offered_once_up_to_the_longest_a_type_can_be() 
         kept(&world, &source),
         (
             vec![
-                "text/plain".to_owned(),
-                "text/plain;charset=utf-8".to_owned(),
-                longest
+                common::wire("text/plain"),
+                common::wire("text/plain;charset=utf-8"),
+                common::wire(&longest)
             ],
             None
         )

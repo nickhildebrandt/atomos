@@ -6,9 +6,6 @@
 
 //! `wayland`'s server side: a module for each interface.
 
-/// global registry object
-pub mod wl_registry;
-
 /// callback object
 pub mod wl_callback;
 
@@ -36,12 +33,6 @@ pub mod wl_data_device;
 /// data transfer interface
 pub mod wl_data_device_manager;
 
-/// create desktop-style surfaces
-pub mod wl_shell;
-
-/// desktop-style metadata interface
-pub mod wl_shell_surface;
-
 /// an onscreen surface
 pub mod wl_surface;
 
@@ -68,6 +59,3 @@ pub mod wl_subcompositor;
 
 /// sub-surface interface to a `wl_surface`
 pub mod wl_subsurface;
-
-/// wayland protocol fixes
-pub mod wl_fixes;

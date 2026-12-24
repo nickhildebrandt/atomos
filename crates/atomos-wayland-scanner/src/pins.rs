@@ -21,16 +21,23 @@
 //!     upstream: wayland
 //!     path: protocol/wayland.xml
 //!     sha256: cc860987...
+//!     interfaces:
+//!       server: [wl_callback, wl_compositor, ...]
 //! ```
+//!
+//! A side's `interfaces` are those it is generated for, where not all: the
+//! core protocol's server side lists what the compositor serves, and leaves
+//! out what `wayland-backend` serves itself (`wl_display`, `wl_registry`)
+//! and what no compositor of atomos serves.
 //!
 //! A protocol may name the `version` it is generated at: every interface's
 //! version is capped to it, and each request, event, enumeration and value
 //! newer than it is left out, so that the code is exactly the version a
 //! compositor serves -- a server chooses its version, and a message it
 //! never serves is no arm of a `match` it must answer. The messages left
-//! out are the last of each interface, as a protocol adds them, so the
-//! opcodes of the rest are their own; XML that adds a message before one
-//! it keeps is refused.
+//! out are the last of each interface -- the reader holds an interface's
+//! messages to one order of `since`, as libwayland's scanner asks -- so the
+//! opcodes of the rest are their own.
 //!
 //! A release is a freedesktop.org project's release tarball,
 //! `<project>-<version>.tar.xz`: its SHA-256, and the pin of each primary
@@ -41,10 +48,14 @@
 //! its path is that file. [`read`] refuses pins that are not all of this,
 //! [`sources`] XML that is not the file pinned, and [`written`] writes
 //! pins as [`read`] reads them, for the update that pins a new release.
+//! A refusal of a pin names the file, and the line and column of the value
+//! refused, as atomos-yaml read them.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_yaml::{Location, Spanned};
 use serde::Deserialize;
 
 use crate::protocol::Protocol;
@@ -61,8 +72,7 @@ pub const PROTOCOLS: &str = "protocols";
 pub const GENERATED: &str = "src/generated";
 
 /// The protocols generated, and the releases they come from.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pins {
     /// The upstream releases.
     pub releases: Vec<Release>,
@@ -71,8 +81,7 @@ pub struct Pins {
 }
 
 /// One upstream release, its tarball pinned.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Release {
     /// The freedesktop.org project: `wayland-protocols`.
     pub project: String,
@@ -95,15 +104,13 @@ impl Release {
 }
 
 /// One protocol: its XML pinned, and what is generated of it.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pinned {
     /// The module its code is in: `xdg_shell`.
     pub module: String,
     /// The sides generated.
     pub sides: Vec<Side>,
     /// The release it comes from; none for a protocol of atomos's own.
-    #[serde(default)]
     pub upstream: Option<String>,
     /// Where its XML is in the release's tarball; for one of atomos's own,
     /// its file.
@@ -111,15 +118,17 @@ pub struct Pinned {
     /// The SHA-256 of its XML.
     pub sha256: String,
     /// The version it is generated at; none for the XML's own.
-    #[serde(default)]
     pub version: Option<u32>,
+    /// For a side generated for some of the protocol's interfaces, those
+    /// interfaces, by name; a side not here is generated for all.
+    pub interfaces: BTreeMap<Side, Vec<String>>,
 }
 
 impl Pinned {
     /// Its XML's file name in `protocols/`: the path's last part.
     #[must_use]
     pub fn file(&self) -> &str {
-        self.path.rsplit('/').next().unwrap_or(&self.path)
+        last_part(&self.path)
     }
 }
 
@@ -127,8 +136,64 @@ impl Pinned {
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The pins are not atomos's YAML, or not the pins' shape.
-    #[error("the pins are not read")]
-    Malformed(#[source] atomos_yaml::Error),
+    #[error("{file} is not read as the pins")]
+    Malformed {
+        /// The pins' file.
+        file: String,
+        /// Why, and where: boxed, as a refusal of YAML is large and
+        /// every other is small.
+        #[source]
+        cause: Box<atomos_yaml::Error>,
+    },
+    /// A pin is refused: the file, the line and the column of its value,
+    /// then why.
+    #[error("{file}:{}:{}", at.line(), at.column())]
+    Pin {
+        /// The pins' file.
+        file: String,
+        /// Where the value refused is written.
+        at: Location,
+        /// Why.
+        #[source]
+        why: Invalid,
+    },
+    /// A file is not read.
+    #[error("{path} is not read")]
+    Unread {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        cause: std::io::Error,
+    },
+    /// A file is not UTF-8, as the pins and every protocol's XML are.
+    #[error("{path} is not UTF-8")]
+    Encoding {
+        /// The file.
+        path: PathBuf,
+    },
+    /// A protocol's XML is not the file pinned.
+    #[error("{path} has the SHA-256 {found}, and the pins name {pinned}")]
+    Changed {
+        /// The file.
+        path: PathBuf,
+        /// The SHA-256 pinned.
+        pinned: String,
+        /// The SHA-256 found.
+        found: String,
+    },
+    /// A protocol's XML is refused by the reader, which names the file,
+    /// the line and the column.
+    #[error(transparent)]
+    Refused(Box<Refused>),
+    /// The protocols' code is not generated.
+    #[error("the code is not generated")]
+    Ungenerated(#[source] crate::Error),
+}
+
+/// Why a pin is refused: what [`Error::Pin`] says after the place.
+#[derive(Debug, thiserror::Error)]
+pub enum Invalid {
     /// A value is not one its field takes.
     #[error("{field} {value:?} is no {takes}")]
     Value {
@@ -159,179 +224,338 @@ pub enum Error {
     /// `wayland-client`'s own, which hands out its display and registry.
     #[error("the core protocol's client side is wayland-client's own, and never generated")]
     CoreClient,
-    /// A file is not read.
-    #[error("{path} is not read")]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// A protocol's XML is not the file pinned.
-    #[error("{path} has the SHA-256 {found}, and the pins name {pinned}")]
-    Changed {
-        /// The file.
-        path: PathBuf,
-        /// The SHA-256 pinned.
-        pinned: String,
-        /// The SHA-256 found.
-        found: String,
-    },
-    /// A protocol's XML is refused by the reader.
-    #[error("{path} is no protocol")]
-    Refused {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        cause: Refused,
-    },
-    /// The protocols' code is not generated.
-    #[error("the code is not generated")]
-    Ungenerated(#[source] crate::Error),
-    /// A protocol capped at a version adds a message newer than it before
-    /// one it keeps: leaving it out would change the kept one's opcode.
-    #[error(
-        "{path}: {interface}.{message} is newer than version {version} and comes before \
-         a message of it, so the protocol cannot be capped there"
-    )]
-    Uncapped {
-        /// The file.
-        path: PathBuf,
-        /// The interface.
-        interface: String,
-        /// The newer message.
-        message: String,
-        /// The version pinned.
-        version: u32,
+    /// Interfaces are listed for a side that is not generated.
+    #[error("interfaces are listed for the {side} side, which is not generated", side = side.word())]
+    Unchosen {
+        /// The side.
+        side: Side,
     },
 }
 
-/// The pins in `text`.
+/// The pins as written: each value with where it is, for a refusal to
+/// name.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Written {
+    releases: Vec<WrittenRelease>,
+    protocols: Vec<WrittenPinned>,
+}
+
+/// A release as written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenRelease {
+    project: Spanned<String>,
+    version: Spanned<String>,
+    sha256: Spanned<String>,
+    signers: Spanned<Vec<Spanned<String>>>,
+}
+
+/// A protocol's pin as written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenPinned {
+    module: Spanned<String>,
+    sides: Spanned<Vec<Spanned<Side>>>,
+    #[serde(default)]
+    upstream: Option<Spanned<String>>,
+    path: Spanned<String>,
+    sha256: Spanned<String>,
+    #[serde(default)]
+    version: Option<Spanned<u32>>,
+    #[serde(default)]
+    interfaces: Option<WrittenInterfaces>,
+}
+
+/// A protocol's interfaces as written, by side.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenInterfaces {
+    #[serde(default)]
+    server: Option<Spanned<Vec<Spanned<String>>>>,
+    #[serde(default)]
+    client: Option<Spanned<Vec<Spanned<String>>>>,
+}
+
+/// The pins in `text`, the text of `file`.
 ///
 /// # Errors
 ///
-/// [`Error::Malformed`] for text that is not the pins' YAML; a value that
-/// is not one its field takes, a name given twice, a protocol from a
-/// release not pinned, or the core protocol's client side, each its own
-/// [`Error`].
-pub fn read(text: &str) -> Result<Pins, Error> {
-    let pins: Pins = atomos_yaml::read(text).map_err(Error::Malformed)?;
-    for (at, release) in pins.releases.iter().enumerate() {
-        check("project", &release.project, "project name", is_project)?;
-        check("version", &release.version, "release version", is_version)?;
-        check("sha256", &release.sha256, "SHA-256", is_sha256)?;
-        if release.signers.is_empty() {
-            return Err(Error::Value {
-                field: "signers",
-                value: String::new(),
-                takes: "list of one key or more",
-            });
-        }
-        for signer in &release.signers {
-            check("signers", signer, "key pin", is_sha256)?;
-        }
-        once("signers", &release.signers)?;
-        if pins.releases[..at]
-            .iter()
-            .any(|earlier| earlier.project == release.project)
-        {
-            return Err(twice("project", &release.project));
+/// [`Error::Malformed`] for text that is not the pins' YAML; [`Error::Pin`]
+/// for a value that is not one its field takes, a name given twice, a
+/// protocol from a release not pinned, the core protocol's client side, or
+/// interfaces listed for a side not generated, at the value's line and
+/// column.
+pub fn read(text: &str, file: &str) -> Result<Pins, Error> {
+    let written: Written = atomos_yaml::read(text).map_err(|cause| Error::Malformed {
+        file: file.to_owned(),
+        cause: Box::new(cause),
+    })?;
+    let checker = Checker { file };
+    let releases = checker.releases(written.releases)?;
+    let mut protocols: Vec<Pinned> = Vec::new();
+    for pinned in written.protocols {
+        let pinned = checker.pinned(pinned, &releases, &protocols)?;
+        protocols.push(pinned);
+    }
+    Ok(Pins {
+        releases,
+        protocols,
+    })
+}
+
+/// The checks of the pins of one file, each refusal at its value's place.
+struct Checker<'a> {
+    file: &'a str,
+}
+
+impl Checker<'_> {
+    fn refused(&self, at: Location, why: Invalid) -> Error {
+        Error::Pin {
+            file: self.file.to_owned(),
+            at,
+            why,
         }
     }
-    for (at, pinned) in pins.protocols.iter().enumerate() {
-        check("module", &pinned.module, "module name", is_module)?;
-        check("sha256", &pinned.sha256, "SHA-256", is_sha256)?;
+
+    fn check(
+        &self,
+        field: &'static str,
+        value: &Spanned<String>,
+        takes: &'static str,
+        valid: fn(&str) -> bool,
+    ) -> Result<(), Error> {
+        if valid(&value.value) {
+            Ok(())
+        } else {
+            Err(self.value(field, value, takes))
+        }
+    }
+
+    fn value(&self, field: &'static str, value: &Spanned<String>, takes: &'static str) -> Error {
+        self.refused(
+            value.defined,
+            Invalid::Value {
+                field,
+                value: value.value.clone(),
+                takes,
+            },
+        )
+    }
+
+    fn twice(&self, field: &'static str, value: &Spanned<String>) -> Error {
+        self.refused(
+            value.defined,
+            Invalid::Twice {
+                field,
+                value: value.value.clone(),
+            },
+        )
+    }
+
+    /// The values of `values`, each held to `valid` and given once; the
+    /// list not empty where `one` says what it takes.
+    fn list(
+        &self,
+        field: &'static str,
+        values: &Spanned<Vec<Spanned<String>>>,
+        takes: &'static str,
+        valid: fn(&str) -> bool,
+        one: &'static str,
+    ) -> Result<Vec<String>, Error> {
+        if values.value.is_empty() {
+            return Err(self.refused(
+                values.defined,
+                Invalid::Value {
+                    field,
+                    value: String::new(),
+                    takes: one,
+                },
+            ));
+        }
+        let mut out: Vec<String> = Vec::with_capacity(values.value.len());
+        for value in &values.value {
+            self.check(field, value, takes, valid)?;
+            if out.contains(&value.value) {
+                return Err(self.twice(field, value));
+            }
+            out.push(value.value.clone());
+        }
+        Ok(out)
+    }
+
+    fn releases(&self, written: Vec<WrittenRelease>) -> Result<Vec<Release>, Error> {
+        let mut releases: Vec<Release> = Vec::new();
+        for release in written {
+            self.check("project", &release.project, "project name", is_project)?;
+            self.check("version", &release.version, "release version", is_version)?;
+            self.check("sha256", &release.sha256, "SHA-256", is_sha256)?;
+            let signers = self.list(
+                "signers",
+                &release.signers,
+                "key pin",
+                is_sha256,
+                "list of one key or more",
+            )?;
+            if releases
+                .iter()
+                .any(|earlier| earlier.project == release.project.value)
+            {
+                return Err(self.twice("project", &release.project));
+            }
+            releases.push(Release {
+                project: release.project.value,
+                version: release.version.value,
+                sha256: release.sha256.value,
+                signers,
+            });
+        }
+        Ok(releases)
+    }
+
+    /// `pinned`, checked, after the pins `earlier`.
+    fn pinned(
+        &self,
+        pinned: WrittenPinned,
+        releases: &[Release],
+        earlier: &[Pinned],
+    ) -> Result<Pinned, Error> {
+        self.check("module", &pinned.module, "module name", is_module)?;
+        self.check("sha256", &pinned.sha256, "SHA-256", is_sha256)?;
         let takes = if pinned.upstream.is_some() {
-            check("path", &pinned.path, "path in a tarball", is_path)?;
+            self.check("path", &pinned.path, "path in a tarball", is_path)?;
             "path in a tarball, to an XML file"
         } else {
-            check("path", &pinned.path, "file name", is_name)?;
+            self.check("path", &pinned.path, "file name", is_name)?;
             "file name of an XML file"
         };
-        if Path::new(pinned.file())
+        if Path::new(last_part(&pinned.path.value))
             .extension()
             .is_none_or(|extension| extension != "xml")
         {
-            return Err(Error::Value {
-                field: "path",
-                value: pinned.path.clone(),
-                takes,
-            });
+            return Err(self.value("path", &pinned.path, takes));
         }
-        if pinned.sides.is_empty() {
-            return Err(Error::Value {
-                field: "sides",
-                value: String::new(),
-                takes: "list of one side or both",
-            });
+        if earlier
+            .iter()
+            .any(|other| other.module == pinned.module.value)
+        {
+            return Err(self.twice("module", &pinned.module));
         }
-        let sides: Vec<&str> = pinned.sides.iter().map(|side| side.word()).collect();
-        once("sides", &sides)?;
-        if pinned.version == Some(0) {
-            return Err(Error::Value {
-                field: "version",
-                value: "0".to_owned(),
-                takes: "protocol version, 1 or more",
-            });
+        if earlier
+            .iter()
+            .any(|other| other.file() == last_part(&pinned.path.value))
+        {
+            return Err(self.refused(
+                pinned.path.defined,
+                Invalid::Twice {
+                    field: "path",
+                    value: last_part(&pinned.path.value).to_owned(),
+                },
+            ));
         }
-        if pinned.module == CORE && pinned.sides.contains(&Side::Client) {
-            return Err(Error::CoreClient);
+        let sides = self.sides(&pinned)?;
+        if let Some(version) = &pinned.version
+            && version.value == 0
+        {
+            return Err(self.refused(
+                version.defined,
+                Invalid::Value {
+                    field: "version",
+                    value: "0".to_owned(),
+                    takes: "protocol version, 1 or more",
+                },
+            ));
         }
         if let Some(release) = &pinned.upstream
-            && !pins.releases.iter().any(|known| &known.project == release)
+            && !releases.iter().any(|known| known.project == release.value)
         {
-            return Err(Error::Unreleased {
-                module: pinned.module.clone(),
-                release: release.clone(),
-            });
+            return Err(self.refused(
+                release.defined,
+                Invalid::Unreleased {
+                    module: pinned.module.value.clone(),
+                    release: release.value.clone(),
+                },
+            ));
         }
-        let earlier = &pins.protocols[..at];
-        if earlier.iter().any(|other| other.module == pinned.module) {
-            return Err(twice("module", &pinned.module));
+        let mut interfaces = BTreeMap::new();
+        let chosen = pinned.interfaces.map(|written| {
+            [
+                (Side::Server, written.server),
+                (Side::Client, written.client),
+            ]
+        });
+        for (side, listed) in chosen.into_iter().flatten() {
+            let Some(listed) = listed else {
+                continue;
+            };
+            if !sides.contains(&side) {
+                return Err(self.refused(listed.defined, Invalid::Unchosen { side }));
+            }
+            let names = self.list(
+                "interfaces",
+                &listed,
+                "interface name",
+                is_interface,
+                "list of one interface or more",
+            )?;
+            interfaces.insert(side, names);
         }
-        if earlier.iter().any(|other| other.file() == pinned.file()) {
-            return Err(twice("path", pinned.file()));
-        }
-    }
-    Ok(pins)
-}
-
-fn check(
-    field: &'static str,
-    value: &str,
-    takes: &'static str,
-    valid: fn(&str) -> bool,
-) -> Result<(), Error> {
-    if valid(value) {
-        Ok(())
-    } else {
-        Err(Error::Value {
-            field,
-            value: value.to_owned(),
-            takes,
+        Ok(Pinned {
+            module: pinned.module.value,
+            sides,
+            upstream: pinned.upstream.map(|release| release.value),
+            path: pinned.path.value,
+            sha256: pinned.sha256.value,
+            version: pinned.version.map(|version| version.value),
+            interfaces,
         })
     }
-}
 
-fn twice(field: &'static str, value: &str) -> Error {
-    Error::Twice {
-        field,
-        value: value.to_owned(),
-    }
-}
-
-fn once<T: AsRef<str>>(field: &'static str, values: &[T]) -> Result<(), Error> {
-    for (at, value) in values.iter().enumerate() {
-        if values[..at]
-            .iter()
-            .any(|earlier| earlier.as_ref() == value.as_ref())
-        {
-            return Err(twice(field, value.as_ref()));
+    /// The sides of `pinned`: one or both, each once, never the core
+    /// protocol's client.
+    fn sides(&self, pinned: &WrittenPinned) -> Result<Vec<Side>, Error> {
+        if pinned.sides.value.is_empty() {
+            return Err(self.refused(
+                pinned.sides.defined,
+                Invalid::Value {
+                    field: "sides",
+                    value: String::new(),
+                    takes: "list of one side or both",
+                },
+            ));
         }
+        let mut sides: Vec<Side> = Vec::new();
+        for side in &pinned.sides.value {
+            if sides.contains(&side.value) {
+                return Err(self.refused(
+                    side.defined,
+                    Invalid::Twice {
+                        field: "sides",
+                        value: side.value.word().to_owned(),
+                    },
+                ));
+            }
+            if pinned.module.value == CORE && side.value == Side::Client {
+                return Err(self.refused(side.defined, Invalid::CoreClient));
+            }
+            sides.push(side.value);
+        }
+        Ok(sides)
     }
-    Ok(())
+}
+
+/// A path's last part: its file's name.
+fn last_part(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+/// An interface's name: lower-case letters, digits and underscores, from a
+/// letter, as every protocol names one.
+fn is_interface(value: &str) -> bool {
+    value.starts_with(|first: char| first.is_ascii_lowercase())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
 /// A freedesktop.org project's name, as its tarballs are named: lower-case
@@ -416,6 +640,13 @@ pub fn written(pins: &Pins) -> String {
         if let Some(version) = pinned.version {
             let _ = writeln!(text, "    version: {version}");
         }
+        if !pinned.interfaces.is_empty() {
+            text.push_str("    interfaces:\n");
+            for (side, listed) in &pinned.interfaces {
+                let names: Vec<String> = listed.iter().map(|name| scalar(name)).collect();
+                let _ = writeln!(text, "      {}: [{}]", side.word(), names.join(", "));
+            }
+        }
     }
     text
 }
@@ -468,59 +699,39 @@ pub fn sources(pins: &Pins, protocols: &Path) -> Result<Vec<Source>, Error> {
 ///
 /// # Errors
 ///
-/// [`Error::Value`] for XML that is not UTF-8, [`Error::Refused`] for XML
+/// [`Error::Encoding`] for XML that is not UTF-8, [`Error::Refused`] for XML
 /// that is no protocol -- the reader's bound past for one read by
 /// [`bounded`].
 pub fn source(pinned: &Pinned, path: &Path, bytes: Vec<u8>) -> Result<Source, Error> {
-    let text = String::from_utf8(bytes).map_err(|_| Error::Value {
-        field: "path",
-        value: pinned.path.clone(),
-        takes: "XML file in UTF-8",
-    })?;
-    let mut protocol = read_protocol(&text).map_err(|cause| Error::Refused {
+    let text = String::from_utf8(bytes).map_err(|_| Error::Encoding {
         path: path.to_path_buf(),
-        cause,
     })?;
+    let mut protocol = read_protocol(&text, &path.to_string_lossy())
+        .map_err(|refused| Error::Refused(Box::new(refused)))?;
     if let Some(version) = pinned.version {
-        protocol = capped(protocol, version, path)?;
+        protocol = capped(protocol, version);
     }
     Ok(Source {
         module: pinned.module.clone(),
         file: format!("{PROTOCOLS}/{}", pinned.file()),
         protocol,
         sides: pinned.sides.clone(),
+        interfaces: pinned.interfaces.clone(),
     })
 }
 
-/// `protocol`, read from `path`, as version `version` speaks it: each
-/// interface's version capped to it, and its requests, events,
-/// enumerations and values newer than it left out.
-///
-/// # Errors
-///
-/// [`Error::Uncapped`] for a message newer than `version` before one that
-/// is not.
-fn capped(mut protocol: Protocol, version: u32, path: &Path) -> Result<Protocol, Error> {
+/// `protocol` as version `version` speaks it: each interface's version
+/// capped to it, and its requests, events, enumerations and values newer
+/// than it left out. The reader holds each interface's messages to one
+/// order of `since`, so the messages left out are the last of their
+/// interface, and every kept one keeps its opcode.
+fn capped(mut protocol: Protocol, version: u32) -> Protocol {
     for interface in &mut protocol.interfaces {
         interface.version = interface.version.min(version);
-        for messages in [&mut interface.requests, &mut interface.events] {
-            let kept = messages
-                .iter()
-                .position(|message| message.since > version)
-                .unwrap_or(messages.len());
-            if messages[kept..]
-                .iter()
-                .any(|message| message.since <= version)
-            {
-                return Err(Error::Uncapped {
-                    path: path.to_path_buf(),
-                    interface: interface.name.clone(),
-                    message: messages[kept].name.clone(),
-                    version,
-                });
-            }
-            messages.truncate(kept);
-        }
+        interface
+            .requests
+            .retain(|message| message.since <= version);
+        interface.events.retain(|message| message.since <= version);
         interface
             .enumerations
             .retain(|enumeration| enumeration.since <= version);
@@ -528,7 +739,7 @@ fn capped(mut protocol: Protocol, version: u32, path: &Path) -> Result<Protocol,
             enumeration.entries.retain(|entry| entry.since <= version);
         }
     }
-    Ok(protocol)
+    protocol
 }
 
 /// The file at `path`, read up to one byte past the reader's bound: a file
@@ -562,12 +773,8 @@ pub fn bounded(path: &Path) -> Result<Vec<u8>, Error> {
 pub fn regenerated(root: &Path) -> Result<Tree, Error> {
     let path = root.join(PINS);
     let bytes = bounded(&path)?;
-    let text = String::from_utf8(bytes).map_err(|_| Error::Value {
-        field: "pins",
-        value: PINS.to_owned(),
-        takes: "UTF-8 text",
-    })?;
-    let pins = read(&text)?;
+    let text = String::from_utf8(bytes).map_err(|_| Error::Encoding { path: path.clone() })?;
+    let pins = read(&text, &path.to_string_lossy())?;
     let sources = sources(&pins, &root.join(PROTOCOLS))?;
     crate::generate(&sources).map_err(Error::Ungenerated)
 }

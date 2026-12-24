@@ -11,6 +11,12 @@ use wayland_backend::protocol::ArgumentType;
 use wayland_backend::protocol::Interface;
 use wayland_backend::protocol::MessageDesc;
 
+/// Every table of `presentation_time`, in the order its XML defines the interfaces.
+pub static INTERFACES: [&Interface; 2] = [
+    &WP_PRESENTATION_INTERFACE,
+    &WP_PRESENTATION_FEEDBACK_INTERFACE,
+];
+
 /// The table of `wp_presentation`, which the backend reads its messages by.
 pub static WP_PRESENTATION_INTERFACE: Interface = Interface {
     name: "wp_presentation",

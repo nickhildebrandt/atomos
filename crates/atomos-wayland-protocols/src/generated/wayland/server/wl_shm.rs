@@ -53,6 +53,28 @@ impl Error {
         Self::InvalidStride,
         Self::InvalidFd,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::InvalidFormat => 3,
+            Self::InvalidStride => 3,
+            Self::InvalidFd => 3,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -539,6 +561,173 @@ impl Format {
         Self::Y8,
         Self::Xyyy2101010,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Argb8888 => 1,
+            Self::Xrgb8888 => 1,
+            Self::C8 => 1,
+            Self::Rgb332 => 1,
+            Self::Bgr233 => 1,
+            Self::Xrgb4444 => 1,
+            Self::Xbgr4444 => 1,
+            Self::Rgbx4444 => 1,
+            Self::Bgrx4444 => 1,
+            Self::Argb4444 => 1,
+            Self::Abgr4444 => 1,
+            Self::Rgba4444 => 1,
+            Self::Bgra4444 => 1,
+            Self::Xrgb1555 => 1,
+            Self::Xbgr1555 => 1,
+            Self::Rgbx5551 => 1,
+            Self::Bgrx5551 => 1,
+            Self::Argb1555 => 1,
+            Self::Abgr1555 => 1,
+            Self::Rgba5551 => 1,
+            Self::Bgra5551 => 1,
+            Self::Rgb565 => 1,
+            Self::Bgr565 => 1,
+            Self::Rgb888 => 1,
+            Self::Bgr888 => 1,
+            Self::Xbgr8888 => 1,
+            Self::Rgbx8888 => 1,
+            Self::Bgrx8888 => 1,
+            Self::Abgr8888 => 1,
+            Self::Rgba8888 => 1,
+            Self::Bgra8888 => 1,
+            Self::Xrgb2101010 => 1,
+            Self::Xbgr2101010 => 1,
+            Self::Rgbx1010102 => 1,
+            Self::Bgrx1010102 => 1,
+            Self::Argb2101010 => 1,
+            Self::Abgr2101010 => 1,
+            Self::Rgba1010102 => 1,
+            Self::Bgra1010102 => 1,
+            Self::Yuyv => 1,
+            Self::Yvyu => 1,
+            Self::Uyvy => 1,
+            Self::Vyuy => 1,
+            Self::Ayuv => 1,
+            Self::Nv12 => 1,
+            Self::Nv21 => 1,
+            Self::Nv16 => 1,
+            Self::Nv61 => 1,
+            Self::Yuv410 => 1,
+            Self::Yvu410 => 1,
+            Self::Yuv411 => 1,
+            Self::Yvu411 => 1,
+            Self::Yuv420 => 1,
+            Self::Yvu420 => 1,
+            Self::Yuv422 => 1,
+            Self::Yvu422 => 1,
+            Self::Yuv444 => 1,
+            Self::Yvu444 => 1,
+            Self::R8 => 1,
+            Self::R16 => 1,
+            Self::Rg88 => 1,
+            Self::Gr88 => 1,
+            Self::Rg1616 => 1,
+            Self::Gr1616 => 1,
+            Self::Xrgb16161616f => 1,
+            Self::Xbgr16161616f => 1,
+            Self::Argb16161616f => 1,
+            Self::Abgr16161616f => 1,
+            Self::Xyuv8888 => 1,
+            Self::Vuy888 => 1,
+            Self::Vuy101010 => 1,
+            Self::Y210 => 1,
+            Self::Y212 => 1,
+            Self::Y216 => 1,
+            Self::Y410 => 1,
+            Self::Y412 => 1,
+            Self::Y416 => 1,
+            Self::Xvyu2101010 => 1,
+            Self::Xvyu1216161616 => 1,
+            Self::Xvyu16161616 => 1,
+            Self::Y0l0 => 1,
+            Self::X0l0 => 1,
+            Self::Y0l2 => 1,
+            Self::X0l2 => 1,
+            Self::Yuv4208bit => 1,
+            Self::Yuv42010bit => 1,
+            Self::Xrgb8888A8 => 1,
+            Self::Xbgr8888A8 => 1,
+            Self::Rgbx8888A8 => 1,
+            Self::Bgrx8888A8 => 1,
+            Self::Rgb888A8 => 1,
+            Self::Bgr888A8 => 1,
+            Self::Rgb565A8 => 1,
+            Self::Bgr565A8 => 1,
+            Self::Nv24 => 1,
+            Self::Nv42 => 1,
+            Self::P210 => 1,
+            Self::P010 => 1,
+            Self::P012 => 1,
+            Self::P016 => 1,
+            Self::Axbxgxrx106106106106 => 1,
+            Self::Nv15 => 1,
+            Self::Q410 => 1,
+            Self::Q401 => 1,
+            Self::Xrgb16161616 => 1,
+            Self::Xbgr16161616 => 1,
+            Self::Argb16161616 => 1,
+            Self::Abgr16161616 => 1,
+            Self::C1 => 1,
+            Self::C2 => 1,
+            Self::C4 => 1,
+            Self::D1 => 1,
+            Self::D2 => 1,
+            Self::D4 => 1,
+            Self::D8 => 1,
+            Self::R1 => 1,
+            Self::R2 => 1,
+            Self::R4 => 1,
+            Self::R10 => 1,
+            Self::R12 => 1,
+            Self::Avuy8888 => 1,
+            Self::Xvuy8888 => 1,
+            Self::P030 => 1,
+            Self::Rgb161616 => 1,
+            Self::Bgr161616 => 1,
+            Self::R16f => 1,
+            Self::Gr1616f => 1,
+            Self::Bgr161616f => 1,
+            Self::R32f => 1,
+            Self::Gr3232f => 1,
+            Self::Bgr323232f => 1,
+            Self::Abgr32323232f => 1,
+            Self::Nv20 => 1,
+            Self::Nv30 => 1,
+            Self::S010 => 1,
+            Self::S210 => 1,
+            Self::S410 => 1,
+            Self::S012 => 1,
+            Self::S212 => 1,
+            Self::S412 => 1,
+            Self::S016 => 1,
+            Self::S216 => 1,
+            Self::S416 => 1,
+            Self::Xvuy2101010 => 1,
+            Self::P230 => 1,
+            Self::T430 => 1,
+            Self::Y8 => 1,
+            Self::Xyyy2101010 => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Format {

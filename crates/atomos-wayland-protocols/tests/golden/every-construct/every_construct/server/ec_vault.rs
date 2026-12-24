@@ -25,6 +25,7 @@ use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
 use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
+use crate::WireString;
 use crate::every_construct::interfaces::EC_VAULT_INTERFACE;
 
 /// The first version of the interface with this request.
@@ -72,18 +73,18 @@ pub enum Request {
     /// `unlock`
     Unlock {
         /// `password`.
-        password: String,
+        password: WireString,
         /// `attempts`.
         attempts: u32,
         /// key material
         key: Vec<u8>,
         /// a name, no secret
-        key_name: String,
+        key_name: WireString,
     },
     /// `hand_over`
     HandOver {
         /// `token`.
-        token: String,
+        token: WireString,
         /// `file`.
         file: OwnedFd,
     },
@@ -130,9 +131,9 @@ pub enum Event {
     /// `granted`
     Granted {
         /// `token`.
-        token: String,
+        token: WireString,
         /// names a request
-        handle_token: String,
+        handle_token: WireString,
         /// `tokens`.
         tokens: Vec<u8>,
         /// `public_key`.
@@ -145,7 +146,7 @@ pub enum Event {
         /// `attempts_left`.
         attempts_left: u32,
         /// `reason`.
-        reason: String,
+        reason: WireString,
     },
     /// `closed`
     Closed,
@@ -320,14 +321,8 @@ impl Resource for EcVault {
                 (
                     0,
                     [
-                        Argument::Str(
-                            Some(Box::new(CString::new(token).map_err(|_| InvalidId)?)),
-                        ),
-                        Argument::Str(
-                            Some(
-                                Box::new(CString::new(handle_token).map_err(|_| InvalidId)?),
-                            ),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(token)))),
+                        Argument::Str(Some(Box::new(CString::from(handle_token)))),
                         Argument::Array(Box::new(tokens)),
                         Argument::Array(Box::new(public_key)),
                         Argument::Array(Box::new(keys)),
@@ -341,9 +336,7 @@ impl Resource for EcVault {
                     1,
                     [
                         Argument::Uint(attempts_left),
-                        Argument::Str(
-                            Some(Box::new(CString::new(reason).map_err(|_| InvalidId)?)),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(reason)))),
                     ]
                         .into_iter()
                         .collect(),
@@ -378,9 +371,9 @@ fn read_unlock(
     ) = (arguments.next(), arguments.next(), arguments.next(), arguments.next()) else {
         return None;
     };
-    let password = String::from_utf8_lossy(password.as_bytes()).into_owned();
+    let password = WireString::try_from(*password).ok()?;
     let key = *key;
-    let key_name = String::from_utf8_lossy(key_name.as_bytes()).into_owned();
+    let key_name = WireString::try_from(*key_name).ok()?;
     Some(Request::Unlock {
         password,
         attempts,
@@ -399,7 +392,7 @@ fn read_hand_over(
     ) else {
         return None;
     };
-    let token = String::from_utf8_lossy(token.as_bytes()).into_owned();
+    let token = WireString::try_from(*token).ok()?;
     Some(Request::HandOver { token, file })
 }
 
@@ -407,8 +400,8 @@ impl EcVault {
     /// Sends `granted`.
     pub fn granted(
         &self,
-        token: String,
-        handle_token: String,
+        token: WireString,
+        handle_token: WireString,
         tokens: Vec<u8>,
         public_key: Vec<u8>,
         keys: Vec<u8>,
@@ -424,7 +417,7 @@ impl EcVault {
     }
 
     /// Sends `refused`.
-    pub fn refused(&self, attempts_left: u32, reason: String) {
+    pub fn refused(&self, attempts_left: u32, reason: WireString) {
         let _ = self
             .send_event(Event::Refused {
                 attempts_left,

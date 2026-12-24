@@ -33,6 +33,7 @@
 //! and the code regenerated: what changed is the repository's diff,
 //! reviewed as any other.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -300,36 +301,40 @@ pub(crate) const EVERY_CONSTRUCT: &str = "tests/fixtures/every-construct/every-c
 pub(crate) const EVERY_CONSTRUCT_CODE: &str = "tests/golden/every-construct";
 
 /// The code of the tests' protocol of every construct, both sides, made
-/// with the core protocol's server side, which it names -- its own files
-/// alone -- from the XML of the protocols' crate at `root`.
+/// with the core protocol's server side as its pin chooses it, which it
+/// names -- its own files alone -- from the pins and the XML of the
+/// protocols' crate at `root`.
 ///
 /// # Errors
 ///
-/// [`Error::Pins`] for XML not read or refused, and code not generated.
+/// [`Error::File`] for pins not read; [`Error::Pins`] for pins or XML
+/// refused, and code not generated.
 pub(crate) fn every_construct(root: &Path) -> Result<Tree, Error> {
-    let source = |relative: &str, module: &str, sides: Vec<Side>| -> Result<Source, Error> {
-        let path = root.join(relative);
-        let text = String::from_utf8(pins::bounded(&path)?).map_err(|_| pins::Error::Value {
-            field: "protocol",
-            value: relative.to_owned(),
-            takes: "UTF-8 text",
-        })?;
-        let protocol = read(&text).map_err(|cause| pins::Error::Refused { path, cause })?;
-        Ok(Source {
-            module: module.to_owned(),
-            file: relative.to_owned(),
-            protocol,
-            sides,
+    let path = root.join(pins::PINS);
+    let text = std::fs::read_to_string(&path).map_err(failed("reading", &path))?;
+    let pinned = pins::read(&text, pins::PINS)?;
+    let protocols = root.join(pins::PROTOCOLS);
+    let mut sources = pinned
+        .protocols
+        .iter()
+        .filter(|pinned| pinned.module == "wayland")
+        .map(|core| {
+            let path = protocols.join(core.file());
+            pins::source(core, &path, pins::bounded(&path)?)
         })
-    };
-    let sources = [
-        source("protocols/wayland.xml", "wayland", vec![Side::Server])?,
-        source(
-            EVERY_CONSTRUCT,
-            "every_construct",
-            vec![Side::Server, Side::Client],
-        )?,
-    ];
+        .collect::<Result<Vec<Source>, pins::Error>>()?;
+    let path = root.join(EVERY_CONSTRUCT);
+    let text = String::from_utf8(pins::bounded(&path)?)
+        .map_err(|_| pins::Error::Encoding { path: path.clone() })?;
+    let protocol =
+        read(&text, EVERY_CONSTRUCT).map_err(|refused| pins::Error::Refused(Box::new(refused)))?;
+    sources.push(Source {
+        module: "every_construct".to_owned(),
+        file: EVERY_CONSTRUCT.to_owned(),
+        protocol,
+        sides: vec![Side::Server, Side::Client],
+        interfaces: BTreeMap::new(),
+    });
     Ok(generate(&sources)
         .map_err(pins::Error::Ungenerated)?
         .into_iter()
@@ -429,7 +434,7 @@ pub(crate) fn update(
 ) -> Result<Vec<Updated>, Error> {
     let path = root.join(pins::PINS);
     let text = std::fs::read_to_string(&path).map_err(failed("reading", &path))?;
-    let mut pins = pins::read(&text)?;
+    let mut pins = pins::read(&text, &path.to_string_lossy())?;
     let mut updated = Vec::new();
     let mut files = Vec::new();
     for at in 0..pins.releases.len() {
@@ -506,7 +511,7 @@ pub(crate) fn update(
 /// `pins` as they are written and read back: what the update writes held
 /// to every rule the reader holds a file to.
 fn re_read(pins: &Pins) -> Result<Pins, Error> {
-    Ok(pins::read(&pins::written(pins))?)
+    Ok(pins::read(&pins::written(pins), pins::PINS)?)
 }
 
 /// What `url` answers, at most `most` bytes.
@@ -594,11 +599,13 @@ pub(crate) mod tests {
     }
 
     /// A protocol of atomos's own, which no release brings.
-    const OWN: &str = "<protocol name=\"own\"><interface name=\"own\" version=\"1\"/></protocol>";
+    const OWN: &str = "<protocol name=\"own\"><interface name=\"own\" version=\"1\">\
+                       <request name=\"ping\"/></interface></protocol>";
 
     /// The tests' own protocol of every construct, as small as a protocol
-    /// is: one interface.
-    const EVERY: &str = "<protocol name=\"every_construct\"><interface name=\"ec_empty\" version=\"1\"/></protocol>";
+    /// is: one interface of one request.
+    const EVERY: &str = "<protocol name=\"every_construct\"><interface name=\"ec_empty\" version=\"1\">\
+                         <request name=\"ping\"/></interface></protocol>";
 
     /// A protocols' crate at `root`: `wayland` pinned from the tests' own
     /// release of `version`, a protocol of atomos's own beside it, the
@@ -804,8 +811,9 @@ pub(crate) mod tests {
 
     /// The code of the tests' protocol of every construct: its own files
     /// alone, both sides, none of the core protocol's it is made with; and
-    /// XML that is not text, not a protocol, or not there, refused
-    /// (partition: made, not UTF-8, refused by the reader, missing).
+    /// XML that is not text, not a protocol, or not there, refused, the core
+    /// protocol's as its own (partition: made, not UTF-8, refused by the
+    /// reader, missing, the core protocol missing).
     #[test]
     fn the_code_of_every_construct_is_its_own_files_and_bad_xml_is_refused() {
         let root = directory();
@@ -829,7 +837,7 @@ pub(crate) mod tests {
         let refused = super::every_construct(root);
         assert!(
             matches!(&refused, Err(Error::Pins(error))
-                if matches!(**error, pins::Error::Value { field: "protocol", .. })),
+                if matches!(**error, pins::Error::Encoding { .. })),
             "{refused:?}"
         );
         std::fs::write(&every, "<protocol/>").expect("written");
@@ -842,6 +850,15 @@ pub(crate) mod tests {
         std::fs::remove_file(&every).expect("removed");
         let missing = super::every_construct(root);
         assert!(matches!(missing, Err(Error::Pins(_))), "{missing:?}");
+        // The core protocol it is made with not there: refused as it is
+        // read, before its own XML is looked for.
+        std::fs::remove_file(root.join(pins::PROTOCOLS).join("wayland.xml")).expect("removed");
+        let unread = super::every_construct(root);
+        assert!(
+            matches!(&unread, Err(Error::Pins(error))
+                if matches!(**error, pins::Error::Unread { .. })),
+            "{unread:?}"
+        );
     }
 
     #[test]
@@ -912,7 +929,7 @@ pub(crate) mod tests {
         let xml = std::fs::read(root.join("protocols/wayland.xml")).expect("written");
         assert!(String::from_utf8_lossy(&xml).contains(r#"version="2""#));
         let text = std::fs::read_to_string(root.join(pins::PINS)).expect("written");
-        let read = pins::read(&text).expect("the pins read");
+        let read = pins::read(&text, pins::PINS).expect("the pins read");
         assert_eq!(read.releases[0].version, "9.1.0");
         assert_eq!(
             read.releases[0].sha256,
@@ -1052,7 +1069,7 @@ pub(crate) mod tests {
         // XML past the reader's bound: refused, never cut short.
         assert!(matches!(
             refused(unchanged, &release(r#"[{"tag_name": "9.4.0"}]"#)),
-            Error::Pins(refusal) if matches!(*refusal, pins::Error::Refused { .. })
+            Error::Pins(refusal) if matches!(*refusal, pins::Error::Refused(_))
         ));
         // XML that reads, and code that would not generate from it.
         assert!(matches!(
@@ -1115,8 +1132,11 @@ pub(crate) mod tests {
         );
         let xml = std::fs::read(protocols.join("wlr-tiny.xml")).expect("written");
         assert!(String::from_utf8_lossy(&xml).contains(r#"version="2""#));
-        let read = pins::read(&std::fs::read_to_string(root.join(pins::PINS)).expect("written"))
-            .expect("the pins read");
+        let read = pins::read(
+            &std::fs::read_to_string(root.join(pins::PINS)).expect("written"),
+            pins::PINS,
+        )
+        .expect("the pins read");
         assert_eq!(
             read.releases[0].sha256,
             pins::sha256(&fixture("wlroots-9.1.0.tar.gz"))

@@ -17,7 +17,7 @@ use atomos_wayland_scanner::pins;
 fn the_pins_are_written_as_the_update_writes_them() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(pins::PINS);
     let text = std::fs::read_to_string(path).expect("the pins read");
-    let read =
-        pins::read(&text).unwrap_or_else(|error| panic!("pins: {}", atomos_error::said(&error)));
+    let read = pins::read(&text, pins::PINS)
+        .unwrap_or_else(|error| panic!("pins: {}", atomos_error::said(&error)));
     assert_eq!(pins::written(&read), text);
 }
