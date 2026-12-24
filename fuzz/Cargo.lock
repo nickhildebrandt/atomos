@@ -601,6 +601,7 @@ dependencies = [
  "atomos-pulseaudio",
  "atomos-qemu",
  "atomos-qr",
+ "atomos-recovery",
  "atomos-replication",
  "atomos-revision",
  "atomos-scan",
@@ -1190,6 +1191,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-recovery"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-secret",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-replication"
 version = "0.1.0"
 dependencies = [
@@ -1515,6 +1525,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-recovery",
  "atomos-secret",
  "hex",
  "openssl",

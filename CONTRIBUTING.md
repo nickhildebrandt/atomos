@@ -794,7 +794,15 @@ questions, records and a transaction signature's framing -- one leaf,
 `atomos-dns`, in place of the six readers multicast DNS, the dynamic DNS
 client, the threat feeds, DHCP's option 119, the test world and the test
 daemon each kept, so that every message the machine reads is held to RFC
-1035's and RFC 9267's bounds by one reader.
+1035's and RFC 9267's bounds by one reader;
+and the owner's order of 2026-12-24 (D-20261224-0138), which made every
+recovery code atomos makes -- the project's recovery key, a person's
+recovery code, the release root -- one engine, `atomos-recovery`: one
+format, one word list per language, one reader, one ceremony, each code
+opening only its own thing, in place of the project's key's own encoding
+in the vault and of every code a later block would have worded by itself
+([decision 0060](docs/decisions/0060-the-administrators-keys.md), as
+amended that day).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -959,6 +967,7 @@ can test.
 | `atomos-microphones` | The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default |
 | `atomos-qr` | QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr) |
 | `atomos-cargo-configuration` | The workspace's one reader of Cargo's configuration, `.cargo/config.toml`: the keys the repository's configuration may hold, each read strictly and every other line refused, for the CI's deps stage and the image programs' build |
+| `atomos-recovery` | The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1629,7 +1638,13 @@ inherited from the workspace, each by the crate it is:
   throttle writes the one file its caller gives it. It is the one judge of
   a password, which `atomos-login`,
   `atomos-config` and `atomos-cli` ask, and every place a password is set
-  asks it too (decision 0270). `atomos-search` depends on `atomos-matching`, on
+  asks it too (decision 0270). `atomos-recovery` depends on
+  `atomos-cryptography`, whose HKDF derives a code's keys and whose
+  private generator draws a code, and on `atomos-secret`, whose box holds
+  it, and on nothing else of this project: it reads, writes, shows and
+  records nothing itself, and every program that makes, shows or reads a
+  recovery code -- `atomos-vault` and `atomos-cli` for the project's key
+  today -- asks it. `atomos-search` depends on `atomos-matching`, on
   `atomos-syscall` for the walk and the changes, and on
   `atomos-search-feed`, whose library is the feed's protocol, the client
   side; no app depends on it -- an app is a provider the shell asks over

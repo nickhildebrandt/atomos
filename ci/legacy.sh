@@ -1393,8 +1393,10 @@ check_dependency_direction() {
         # And a directory taken away whole, as the oracles' tree is (§5d
         # rule 41): a leaf. And the journal's shipper, whose certificate the
         # build issues anew from the days before its end it warns of
-        # (decision 0122).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy"
+        # (decision 0122). And the recovery engine, whose ceremony makes the
+        # project's recovery key and whose presentation shows its words
+        # (decision 0060, amended 2026-12-24).
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-recovery"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -1519,8 +1521,10 @@ check_dependency_direction() {
         # zone server and the world's resolver.
         "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
         # And an error made text, said with every cause under it (§5d rule
-        # 39): a leaf both sides reach.
-        "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
+        # 39): a leaf both sides reach. And the recovery engine, whose words
+        # the project's recovery key is written in, read from and derived
+        # by (decision 0060 as amended 2026-12-24).
+        "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret atomos-recovery"
         # The keyring holds the open vault (Q-115): the vault's own reader, and
         # nothing from the build side; and NetworkManager and systemd asked
         # over D-Bus through atomos's own client (decision 0150); and which
@@ -1831,6 +1835,11 @@ check_dependency_direction() {
         # The one reader of Cargo's configuration: a leaf, which the image
         # programs' build and the CI's deps stage both read with.
         "atomos-cargo-configuration:"
+        # The one engine for every recovery code (D-20261224-0138, decision
+        # 0060 as amended 2026-12-24): a leaf on the cryptography crate,
+        # whose HKDF and private generator it asks, and the secret's box;
+        # it reads, writes and shows nothing itself.
+        "atomos-recovery: atomos-cryptography atomos-secret"
         # What every program says to --version (decision 0068): a leaf, so
         # that every program may say it; its build script alone reads the
         # revision the tooling states, through atomos-revision -- only ever a
