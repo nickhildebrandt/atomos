@@ -153,7 +153,8 @@ fn a_single_file_type_holds_one_file_and_nothing_else() {
             &Limits::default(),
             &Control::new(),
         )
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .additions;
         let result = writing::create(
             &root.path().join("x.gz"),
             gzip,
@@ -208,7 +209,8 @@ fn added_files_join_the_archive_and_replace_their_namesakes() {
             &Limits::default(),
             &Control::new(),
         )
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .additions;
         writing::add(
             &opened(&path),
             &additions,
@@ -256,7 +258,8 @@ fn an_archive_is_never_added_to_itself() {
         &Limits::default(),
         &Control::new(),
     )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
+    .additions;
     let result = writing::add(
         &opened(&path),
         &additions,
@@ -275,7 +278,11 @@ fn deleted_entries_and_folders_leave_the_rest() {
         let archive = opened(&path);
         let positions = archive
             .listing
-            .contents(&[entry_path("project/src"), entry_path("project/big.bin")]);
+            .contents(
+                &[entry_path("project/src"), entry_path("project/big.bin")],
+                &Control::new(),
+            )
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
         writing::delete(&archive, &positions, Level::Normal, &Utc, &Control::new())
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         let left = entry_names(&path);
@@ -438,7 +445,10 @@ fn a_changed_archive_keeps_its_permission_bits() {
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let archive = opened(&path);
-    let positions = archive.listing.contents(&[entry_path("project/big.bin")]);
+    let positions = archive
+        .listing
+        .contents(&[entry_path("project/big.bin")], &Control::new())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     writing::delete(&archive, &positions, Level::Normal, &Utc, &Control::new())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(common::mode(&path), 0o600);
@@ -508,7 +518,10 @@ fn extraction_keeps_or_flattens_folders_and_strips_the_folder_one_is_in() {
     let root = scratch();
     let path = project_archive(root.path(), ".tar");
     let archive = opened(&path);
-    let chosen = archive.listing.contents(&[entry_path("project/notes")]);
+    let chosen = archive
+        .listing
+        .contents(&[entry_path("project/notes")], &Control::new())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     for (keep_structure, base, expected) in [
         (true, "project", vec!["notes", "notes/today.txt"]),
         (
@@ -863,7 +876,8 @@ fn names_keep_their_bytes_and_their_separators() {
         &Limits::default(),
         &Control::new(),
     )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
+    .additions;
     let result = writing::create(
         &root.path().join("odd.zip"),
         ZIP,

@@ -115,7 +115,10 @@ fn a_folder_one_may_not_write_into_fails_every_kind_of_entry() {
         // Only the file: no folder entry made first.
         if *name == "file.zip" {
             let archive = opened(&path);
-            request.positions = archive.listing.contents(&[entry_path("ro/sub/a.txt")]);
+            request.positions = archive
+                .listing
+                .contents(&[entry_path("ro/sub/a.txt")], &Control::new())
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
         }
         let result = extract(&path, &out, &request);
         assert!(
@@ -153,7 +156,10 @@ fn a_folder_one_may_not_look_into_is_said_before_and_during_extraction() {
             "{mode:o}: {looked:?}"
         );
         let request = Request {
-            positions: archive.listing.contents(&[entry_path("locked/a.txt")]),
+            positions: archive
+                .listing
+                .contents(&[entry_path("locked/a.txt")], &Control::new())
+                .unwrap_or_else(|error| panic!("{}", said(&error))),
             ..everything()
         };
         let result = extraction::extract(&archive, &request, &destination, &Utc, &Control::new());
@@ -1045,6 +1051,7 @@ fn files_to_add_that_cannot_be_named_or_read_are_said() {
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let gathered = |paths: &[PathBuf], limits: &Limits| {
         sources::gathered(paths, &EntryPath::root(), limits, &Control::new())
+            .map(|found| found.additions)
     };
     let folder = vec![root.path().join("folder")];
     let found =
@@ -1115,11 +1122,13 @@ fn a_file_that_changed_or_went_after_it_was_chosen_is_said() {
         &Limits::default(),
         &Control::new(),
     )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
+    .additions;
     fs::write(root.path().join("data"), "longer now")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     fs::remove_file(root.path().join("gone")).unwrap_or_else(|error| panic!("{}", said(&error)));
-    for (one, format) in [(&additions[..1], TAR), (&additions[1..], ZIP)] {
+    // The one of another size changed; the one gone cannot be read.
+    for (one, format, changed) in [(&additions[..1], TAR, true), (&additions[1..], ZIP, false)] {
         let result = writing::create(
             &root.path().join("new"),
             format,
@@ -1128,7 +1137,14 @@ fn a_file_that_changed_or_went_after_it_was_chosen_is_said() {
             &Utc,
             &Control::new(),
         );
-        assert!(matches!(result, Err(Error::Source { .. })), "{result:?}");
+        assert!(
+            if changed {
+                matches!(result, Err(Error::Changed { .. }))
+            } else {
+                matches!(result, Err(Error::Source { .. }))
+            },
+            "{result:?}"
+        );
     }
     let single = Format {
         container: Container::Single,
@@ -1142,7 +1158,41 @@ fn a_file_that_changed_or_went_after_it_was_chosen_is_said() {
         &Utc,
         &Control::new(),
     );
-    assert!(matches!(result, Err(Error::Source { .. })), "{result:?}");
+    assert!(matches!(result, Err(Error::Changed { .. })), "{result:?}");
+}
+
+/// Requirement: a file is read only where it is still the very file
+/// gathered: another file put in its place, of the same size, is refused
+/// as changed (technique: state transition; oracle: the device and inode
+/// gathered, `Addition::identity`).
+#[test]
+fn a_file_replaced_by_another_of_its_size_is_said_as_changed() {
+    let root = scratch();
+    lay_out(root.path(), &[("data", "x"), ("other", "y")]);
+    let additions = sources::gathered(
+        &[root.path().join("data")],
+        &EntryPath::root(),
+        &Limits::default(),
+        &Control::new(),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
+    .additions;
+    fs::rename(root.path().join("other"), root.path().join("data"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    for format in [TAR, ZIP] {
+        let result = writing::create(
+            &root.path().join("new"),
+            format,
+            Level::Normal,
+            &additions,
+            &Utc,
+            &Control::new(),
+        );
+        match result {
+            Err(Error::Changed { path }) => assert_eq!(path, root.path().join("data")),
+            other => panic!("not refused: {other:?}"),
+        }
+    }
 }
 
 #[test]
@@ -1156,7 +1206,8 @@ fn a_new_archive_where_none_may_be_written_is_said() {
         &Limits::default(),
         &Control::new(),
     )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
+    .additions;
     for target in [root.path().join("ro/new.tar"), root.path().join("taken")] {
         let result = writing::create(
             &target,
@@ -1199,7 +1250,8 @@ fn two_files_of_one_name_cannot_both_be_in_a_zip_archive() {
             &Limits::default(),
             &Control::new(),
         )
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .additions;
         let result = writing::create(
             &root.path().join("x.zip"),
             ZIP,
@@ -1227,7 +1279,8 @@ fn an_archive_gone_before_a_change_is_said() {
         &Limits::default(),
         &Control::new(),
     )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
+    .additions;
     let result = writing::add(&archive, &additions, Level::Normal, &Utc, &Control::new());
     assert!(matches!(result, Err(Error::Open { .. })), "{result:?}");
 }
@@ -1297,7 +1350,8 @@ fn hard_links_to_a_file_replaced_link_the_new_file() {
         &Limits::default(),
         &Control::new(),
     )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
+    .additions;
     writing::add(
         &opened(&path),
         &additions,

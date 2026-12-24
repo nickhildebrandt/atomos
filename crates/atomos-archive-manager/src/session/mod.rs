@@ -474,7 +474,10 @@ impl Session {
     #[must_use]
     pub fn positions(&self, paths: &[EntryPath]) -> Vec<usize> {
         self.archive()
-            .map_or_default(|archive| archive.listing.contents(paths))
+            // A control nobody cancels: the listing's only refusal is a
+            // cancel, so there is no error to lose.
+            .and_then(|archive| archive.listing.contents(paths, &Control::new()).ok())
+            .unwrap_or_default()
     }
 }
 
