@@ -283,6 +283,9 @@ pub struct Elements {
 /// grammar, or comes twice where it may come once.
 pub fn read(input: &[u8]) -> Result<Elements, Error> {
     let mut elements = Elements::default();
+    // The RSN extension element's first octet: unique, as every element
+    // read here is but WPA's first version's marker.
+    let mut extension: Option<u8> = None;
     let mut at = 0;
     while at < input.len() {
         let id = input[at];
@@ -309,13 +312,14 @@ pub fn read(input: &[u8]) -> Result<Elements, Error> {
                     element: "RSN extension element",
                     why: "it has no field",
                 })?;
-                elements.hash_to_element = first & HASH_TO_ELEMENT != 0;
+                once(&mut extension, *first, "RSN extension element")?;
             }
             VENDOR => vendor(body, &mut elements)?,
             _ => {}
         }
         at += 2 + length;
     }
+    elements.hash_to_element = extension.is_some_and(|first| first & HASH_TO_ELEMENT != 0);
     Ok(elements)
 }
 
@@ -728,6 +732,24 @@ mod tests {
         let mut twice = owe.to_vec();
         twice.extend(owe);
         assert_eq!(read(&twice), Err(Error::Twice("OWE transition element")));
+        // Requirement: the RSN extension element is unique in a beacon
+        // (IEEE 802.11-2020 section 9.4.2.241), and an announcement that
+        // repeats it is refused whole as the module says, whatever either
+        // copy says. Technique: partition (the copies agreeing, and each
+        // order of disagreeing on hash-to-element); oracle: specification.
+        for (first, second) in [(0x20, 0x20), (0x20, 0x00), (0x00, 0x20)] {
+            let mut twice = rsn(&[8], 0);
+            twice.extend([244, 1, first, 244, 1, second]);
+            assert_eq!(
+                read(&twice),
+                Err(Error::Twice("RSN extension element")),
+                "{first:#04x} then {second:#04x}"
+            );
+        }
+        assert_eq!(
+            Error::Twice("RSN extension element").to_string(),
+            "the RSN extension element comes twice"
+        );
     }
 
     #[test]

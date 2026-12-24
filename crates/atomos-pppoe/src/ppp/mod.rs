@@ -139,16 +139,17 @@ impl Method {
 
     /// The option's value that names it.
     #[must_use]
-    pub fn value(self) -> Vec<u8> {
-        let chap = protocol::CHAP.to_be_bytes();
+    pub fn value(self) -> options::Value<Vec<u8>> {
+        let [high, low] = protocol::CHAP.to_be_bytes();
+        let chap = |algorithm| options::Value::fixed(&[high, low, algorithm]).to_vec();
         match self {
-            Self::Pap => protocol::PAP.to_be_bytes().to_vec(),
-            Self::Eap => protocol::EAP.to_be_bytes().to_vec(),
-            Self::Other(other) => other.to_be_bytes().to_vec(),
-            Self::ChapMd5 => [&chap[..], &[0x05]].concat(),
-            Self::MsChapV1 => [&chap[..], &[0x80]].concat(),
-            Self::MsChapV2 => [&chap[..], &[0x81]].concat(),
-            Self::Chap(algorithm) => [&chap[..], &[algorithm]].concat(),
+            Self::Pap => options::Value::fixed(&protocol::PAP.to_be_bytes()).to_vec(),
+            Self::Eap => options::Value::fixed(&protocol::EAP.to_be_bytes()).to_vec(),
+            Self::Other(other) => options::Value::fixed(&other.to_be_bytes()).to_vec(),
+            Self::ChapMd5 => chap(0x05),
+            Self::MsChapV1 => chap(0x80),
+            Self::MsChapV2 => chap(0x81),
+            Self::Chap(algorithm) => chap(algorithm),
         }
     }
 }
@@ -220,7 +221,7 @@ mod tests {
             (Method::Other(0xc025), &[0xc0, 0x25], "the protocol 0xc025"),
         ] {
             assert_eq!(Method::of(value), Some(method), "{said}");
-            assert_eq!(method.value(), value, "{said}");
+            assert_eq!(method.value().bytes(), value, "{said}");
             assert_eq!(method.to_string(), said);
         }
         // A third byte after another protocol than CHAP's is that protocol.
