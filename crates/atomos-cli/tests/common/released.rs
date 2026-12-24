@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The programs a release puts beside `atomos`, as the one table of them
-//! derives them; which of them each command the tests run is handed, by
-//! `--program`; and the tests' `atomos`, alone in a directory of its own.
+//! The programs a release puts beside `atomos`; the option every command
+//! that builds an image is told where they are with; and the tests'
+//! `atomos`, alone in a directory of its own.
 
 use std::path::Path;
 
 /// Every program a release puts beside `atomos` -- the Debian package's
 /// `/usr/lib/atomos/` -- by its name, as the one table of programs derives
-/// them ([`atomos_programs::beside`], decision 0264). The tests hand every
-/// one to every command they run that takes it ([`COMMANDS`]), so that none
-/// looks beside the tests' own `atomos` -- which finds nothing there
-/// ([`alone`]): the tests' `atomos` is a debug build in `target/debug`, where
-/// the effect stage builds nothing, and whose neighbours, where an earlier
-/// build left some, are not the programs a release ships (2026-12-17).
-/// `tests/released.rs` holds them to the package's assets and to the command
-/// line's grammar.
-pub(crate) fn programs() -> Vec<&'static str> {
+/// them ([`atomos_programs::beside`], decision 0264): what an installed
+/// `atomos` finds beside itself. `tests/released.rs` holds them to the
+/// package's assets.
+pub(crate) fn beside() -> Vec<&'static str> {
     atomos_programs::beside()
         .into_iter()
         .map(|program| program.name)
@@ -31,69 +26,20 @@ pub(crate) fn programs() -> Vec<&'static str> {
 pub(crate) const LAY: &str = "cargo build --release --workspace --bins && \
                               . ci/release-flags.sh && release_lay \"$PWD\" target";
 
-/// A command the tests run that takes the programs of [`programs`] by
-/// `--program`, and the one of them it is not handed with the rest.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Taking {
-    /// The command, as `atomos <command>`.
-    pub(crate) command: &'static str,
-    /// The program it is not handed, by its name, and why, where there is
-    /// one.
-    pub(crate) apart: Option<(&'static str, Apart)>,
-}
-
-/// Why a command is not handed a program with the rest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Apart {
-    /// The command's `--program` refuses it: what it does needs no such
-    /// program.
-    NotTaken,
-    /// The command takes it, for one case alone, and the test that asks for
-    /// that case hands it itself.
-    HandedByItsTest,
-}
-
-/// Each command the tests run that takes the programs, the one table of
-/// them: [`every_program`] hands each what this says, and `tests/released.rs`
-/// holds it to the command line's grammar.
-pub(crate) const COMMANDS: [Taking; 4] = [
-    // The daemon a build lays over its image for a test of its own, which a
-    // build takes with `--test` alone.
-    Taking {
-        command: "build",
-        apart: Some((atomos_programs::TESTD.name, Apart::HandedByItsTest)),
-    },
-    Taking {
-        command: "test",
-        apart: None,
-    },
-    // A machine installed, or pushed a version, is one that ships: no test's
-    // daemon is laid over it.
-    Taking {
-        command: "install",
-        apart: Some((atomos_programs::TESTD.name, Apart::NotTaken)),
-    },
-    Taking {
-        command: "publish",
-        apart: Some((atomos_programs::TESTD.name, Apart::NotTaken)),
-    },
-];
-
-/// The programs of [`programs`] `atomos <command>` is handed, each by its
-/// name: every one but what [`COMMANDS`] keeps apart.
-///
-/// # Panics
-///
-/// A command [`COMMANDS`] does not name: nothing is filtered by guesswork.
-pub(crate) fn every_program(command: &str) -> Vec<&'static str> {
-    let taking = COMMANDS
-        .iter()
-        .find(|taking| taking.command == command)
-        .unwrap_or_else(|| panic!("atomos {command} is no command of COMMANDS"));
-    programs()
-        .into_iter()
-        .filter(|program| taking.apart.is_none_or(|(apart, _)| apart != *program))
-        .collect()
+/// `--programs <DIRECTORY>`, the directory the effect stage builds the
+/// programs a release ships in and lays its lists beside them
+/// ([`atomos_testkit::measured::programs`]): what every command the tests
+/// run that builds an image is handed, so that none looks beside the tests'
+/// own `atomos` -- which finds nothing there ([`alone`]): the tests'
+/// `atomos` is a debug build in `target/debug`, where the effect stage
+/// builds nothing, and whose neighbours, where an earlier build left some,
+/// are not the programs a release ships (2026-12-17). Each command reads of
+/// it what its machines carry.
+pub(crate) fn programs() -> [std::ffi::OsString; 2] {
+    [
+        "--programs".into(),
+        atomos_testkit::measured::programs().into_os_string(),
+    ]
 }
 
 /// The tests' `atomos`, copied alone into a directory of its own: where it

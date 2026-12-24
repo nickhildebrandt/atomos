@@ -39,7 +39,8 @@
 //! depend on where the checkout lies, for a test's sockets reached by their
 //! paths and the paths a test reads back whole: [`shallow`].
 //! And a run of the acceptance tests [`measured`] for coverage, each
-//! machine's programs counting onto a share of its own.
+//! machine's programs counting onto a share of its own. And a directory of
+//! atomos's programs a test hands `--programs`, each a link: [`programs`].
 //! And the Wayland [`wire`] spoken by hand, as a hostile client speaks it.
 //! And the builds a test runs weighed below the test and its machines, and the
 //! load a timed bound met: [`contention`]; and a point of a boot, its time
@@ -84,6 +85,7 @@ pub mod peers;
 mod polled;
 pub mod prefaced;
 pub mod processes;
+pub mod programs;
 pub mod published;
 pub mod qemu;
 pub mod received;

@@ -49,8 +49,7 @@ use super::atomos_test::shared_with_every_test;
 use super::booted::{reported, tail};
 use super::building::{
     Starting, around, around_in, built_as, db_certificate, enrolled_firmware, every_machine_keyed,
-    every_program, installer_written, machine_keys, output, shipped, signed_as_built, signing_keys,
-    the_keys_of,
+    installer_written, machine_keys, output, shipped, signed_as_built, signing_keys, the_keys_of,
 };
 use super::kept::vault_secret;
 use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_installed, atomos_typed};
@@ -296,7 +295,7 @@ impl Publishing {
             .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
             .arg("publish")
             .arg(machine)
-            .args(every_program("publish"))
+            .args(crate::common::released::programs())
             .arg("--image")
             .arg(image)
             .args(["--at", "127.0.0.1", "--port", &port.to_string()])
@@ -2216,7 +2215,7 @@ pub(crate) fn installed_beside_another_system(at: &Path) -> (PathBuf, PathBuf, V
     ];
     let cache = at.join("cache");
     arguments.extend(["--cache".as_ref(), cache.as_os_str()]);
-    let programs = every_program("install");
+    let programs = crate::common::released::programs();
     arguments.extend(programs.iter().map(std::ffi::OsString::as_os_str));
     let said = atomos_installed(&arguments);
     assert!(said.contains("Installed"), "{said}");

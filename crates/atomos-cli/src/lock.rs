@@ -464,8 +464,6 @@ fn raise(
     let Pins::Update {
         config,
         programs,
-        manual,
-        desktop,
         cache,
         cache_size,
     } = what;
@@ -477,7 +475,6 @@ fn raise(
     if places.len() > 1 {
         crate::derived::for_the_project(&places, &asking, output)?;
     }
-    let programs = crate::program::given(programs)?;
     let root = crate::program::cache_root(cache.as_ref())?;
     let images = images_of(&root, &project, &places)?;
     // One hold on the cache for every machine raised, and one collection
@@ -497,9 +494,7 @@ fn raise(
                 (
                     &Where {
                         output: Some(&named),
-                        programs,
-                        manual: manual.as_ref(),
-                        desktop: desktop.as_ref(),
+                        programs: crate::shipped::Directory::of(programs),
                         cache: Some(&root),
                         cache_size: *cache_size,
                         keys: None,
@@ -1195,9 +1190,7 @@ mod tests {
     fn updating(at: &Path, cache: &str) -> Pins {
         Pins::Update {
             config: Some(at.to_path_buf()),
-            programs: Vec::new(),
-            manual: None,
-            desktop: None,
+            programs: crate::command_line::arguments::Programs::default(),
             cache: Some(at.join(cache)),
             cache_size: None,
         }
