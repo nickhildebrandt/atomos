@@ -488,10 +488,7 @@ mod tests {
             segment: Some(1),
             ecn: Ecn::NotCapable,
         };
-        assert_eq!(
-            super::sendmmsg(&sender, &[outgoing]),
-            Err(Errno::from_raw_os_error(libc::EINVAL))
-        );
+        assert_eq!(super::sendmmsg(&sender, &[outgoing]), Err(Errno::INVAL));
     }
 
     #[test]

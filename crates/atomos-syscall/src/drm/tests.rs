@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The tests of the DRM requests: their layouts against the kernel's
-//! UAPI, their answers read from fakes, and the requests made of a vkms
-//! card where one is loaded.
-
-#![cfg(test)]
+//! The tests of DRM's calls: their layouts against the kernel's UAPI,
+//! their lists, values and events, and each call on vkms in a guest.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -15,10 +12,12 @@ use atomos_syscall_process::Errno;
 use proptest::prelude::{any, prop, proptest};
 
 use super::{
-    ATTEMPTS, Buffer, ConnectorId, CrtcId, CrtcMask, EVENT_HEADER, Encoder, EncoderId,
-    FLIP_COMPLETE, Flip, FramebufferId, Mode, Resources, VBLANK_EVENT, connector_of, encoder_of,
-    framebuffer_of, resources,
+    ATTEMPTS, Buffer, ConnectorId, CrtcId, CrtcMask, EVENT_HEADER, EVENT_LENGTH_AT, EVENT_TYPE_AT,
+    Encoder, EncoderId, FLIP_COMPLETE, Flip, FramebufferId, MICROSECONDS_AT, Mode, Resources,
+    SECONDS_AT, SEQUENCE_AT, USER_DATA_AT, VBLANK_EVENT, connector_of, encoder_of, framebuffer_of,
+    resources,
 };
+use crate::malformed::{Malformed, Unreadable};
 use crate::raw::drm::{
     ADD_FRAMEBUFFER, ATOMIC, Atomic, CLOSE_FRAMEBUFFER, CREATE_BLOB, CREATE_DUMB, CardResources,
     CloseFramebuffer, CreateBlob, CreateDumb, DESTROY_BLOB, DESTROY_DUMB, DestroyBlob, DestroyDumb,
@@ -141,12 +140,13 @@ mod kernel {
     use super::{
         ADD_FRAMEBUFFER, ATOMIC, Atomic, BTreeMap, CLOSE_FRAMEBUFFER, CREATE_BLOB, CREATE_DUMB,
         CardResources, CloseFramebuffer, CreateBlob, CreateDumb, DESTROY_BLOB, DESTROY_DUMB,
-        DestroyBlob, DestroyDumb, EVENT_HEADER, EVENTS_HEADER, FLIP_COMPLETE, FramebufferCommand,
-        GEM_CLOSE, GET_BLOB, GET_CONNECTOR, GET_ENCODER, GET_OBJECT_PROPERTIES, GET_PLANE,
-        GET_PLANE_RESOURCES, GET_PROPERTY, GET_RESOURCES, GemClose, GetBlob, GetConnector,
-        GetEncoder, GetObjectProperties, GetPlane, GetPlaneResources, GetProperty, HEADER,
-        ModeInfo, PRIME_FD_TO_HANDLE, PrimeHandle, PropertyEnum, REMOVE_FRAMEBUFFER,
-        SET_CLIENT_CAP, SetClientCap, VBLANK_EVENT, defined, holds, layout, offset_of, read_write,
+        DestroyBlob, DestroyDumb, EVENT_HEADER, EVENT_LENGTH_AT, EVENT_TYPE_AT, EVENTS_HEADER,
+        FLIP_COMPLETE, FramebufferCommand, GEM_CLOSE, GET_BLOB, GET_CONNECTOR, GET_ENCODER,
+        GET_OBJECT_PROPERTIES, GET_PLANE, GET_PLANE_RESOURCES, GET_PROPERTY, GET_RESOURCES,
+        GemClose, GetBlob, GetConnector, GetEncoder, GetObjectProperties, GetPlane,
+        GetPlaneResources, GetProperty, HEADER, MICROSECONDS_AT, ModeInfo, PRIME_FD_TO_HANDLE,
+        PrimeHandle, PropertyEnum, REMOVE_FRAMEBUFFER, SECONDS_AT, SEQUENCE_AT, SET_CLIENT_CAP,
+        SetClientCap, USER_DATA_AT, VBLANK_EVENT, defined, holds, layout, offset_of, read_write,
         size_of, size_of_val, uncommented, write,
     };
     use crate::raw::drm::{CRTC_GET_SEQUENCE, CrtcGetSequence, GET_CAP, GetCap};
@@ -665,8 +665,9 @@ mod kernel {
     fn the_events_are_read_at_the_kernel_s_offsets() {
         // `Flip::read` reads `struct drm_event` and `struct
         // drm_event_vblank` by their offsets: the type at 0, the length
-        // at 4, the seconds at 16, the microseconds at 20 and the CRTC
-        // at 28, of 32 bytes.
+        // at 4, the commit's number at 8, the seconds at 16, the
+        // microseconds at 20, the sequence at 24 and the CRTC at 28, of
+        // 32 bytes.
         let events = uncommented(EVENTS_HEADER);
         let offsets = |name| {
             let (fields, size, _) = layout(&events, name);
@@ -676,18 +677,28 @@ mod kernel {
         let (header, size) = offsets("drm_event");
         assert_eq!(
             (header["type"], header["length"], size),
-            (0, 4, EVENT_HEADER)
+            (EVENT_TYPE_AT, EVENT_LENGTH_AT, EVENT_HEADER)
         );
         let (flip, size) = offsets("drm_event_vblank");
         assert_eq!(
             (
                 flip["base"],
+                flip["user_data"],
                 flip["tv_sec"],
                 flip["tv_usec"],
+                flip["sequence"],
                 flip["crtc_id"],
                 size
             ),
-            (0, 16, 20, 28, VBLANK_EVENT)
+            (
+                0,
+                USER_DATA_AT,
+                SECONDS_AT,
+                MICROSECONDS_AT,
+                SEQUENCE_AT,
+                28,
+                VBLANK_EVENT
+            )
         );
     }
 }
@@ -1123,7 +1134,7 @@ fn event(kind: u32, length: u32, seconds: u32, microseconds: u32, crtc: u32) -> 
 }
 
 mod events {
-    use super::{Errno, FLIP_COMPLETE, Flip, event};
+    use super::{EVENT_HEADER, FLIP_COMPLETE, Flip, Malformed, event};
 
     #[test]
     fn a_flip_s_event_says_its_time_its_sequence_and_its_commit_s_number() {
@@ -1172,29 +1183,59 @@ mod events {
         assert_eq!(Flip::read(&[]), Ok(Vec::new()));
     }
 
+    /// Technique: partition (a header cut, an event cut, a flip
+    /// shorter than its structure, bytes after the last event) and
+    /// boundary (every length a flip's event is cut to; the lengths
+    /// under the header's). Oracle: specification -- the kernel's
+    /// include/uapi/drm/drm.h: `struct drm_event` of 8 bytes says the
+    /// length of the whole event, and a `DRM_EVENT_FLIP_COMPLETE`
+    /// event is a `struct drm_event_vblank` of 32.
     #[test]
     fn an_event_cut_short_or_of_a_length_that_is_none_is_refused() {
         let whole = event(FLIP_COMPLETE, 32, 1, 0, 61);
-        for (bytes, what) in [
-            (whole[..5].to_vec(), "a header cut short"),
-            (whole[..31].to_vec(), "a flip cut short"),
-            (
-                event(FLIP_COMPLETE, 24, 1, 0, 61),
-                "a flip shorter than its event",
-            ),
-            (
-                [whole.clone(), whole[..3].to_vec()].concat(),
-                "bytes after the last",
-            ),
-        ] {
-            assert_eq!(Flip::read(&bytes), Err(Errno::INVAL), "{what}");
+        for cut in 1..whole.len() {
+            let expected = if cut < EVENT_HEADER {
+                Malformed::Header {
+                    at: 0,
+                    header: EVENT_HEADER,
+                    left: cut,
+                }
+            } else {
+                Malformed::Cut {
+                    at: 0,
+                    said: whole.len(),
+                    left: cut,
+                }
+            };
+            assert_eq!(Flip::read(&whole[..cut]), Err(expected), "{cut}");
         }
+        assert_eq!(
+            Flip::read(&event(FLIP_COMPLETE, 24, 1, 0, 61)),
+            Err(Malformed::Record { at: 0, length: 24 }),
+            "a flip shorter than its structure"
+        );
+        assert_eq!(
+            Flip::read(&[whole.clone(), whole[..3].to_vec()].concat()),
+            Err(Malformed::Header {
+                at: 32,
+                header: EVENT_HEADER,
+                left: 3
+            }),
+            "bytes after the last"
+        );
         // A length shorter than the header that says it -- zero among
         // them, which would never move on.
         for length in [0_u32, 4, 7] {
             let mut short = event(0x01, 32, 0, 0, 0);
             short[4..8].copy_from_slice(&length.to_ne_bytes());
-            assert_eq!(Flip::read(&short), Err(Errno::INVAL), "{length}");
+            assert_eq!(
+                Flip::read(&short),
+                Err(Malformed::Record {
+                    at: 0,
+                    length: usize::try_from(length).expect("small")
+                }),
+                "{length}"
+            );
         }
     }
 }
@@ -1241,7 +1282,7 @@ mod calls {
 
     use super::{
         Buffer, ConnectorId, CrtcId, EncoderId, Errno, FLIP_COMPLETE, File, Flip, FramebufferId,
-        Mode, UnixStream, event, mode,
+        Malformed, Mode, UnixStream, Unreadable, event, mode,
     };
     use crate::drm::{
         AtomicRequest, BlobId, ClientCapability, Commit, PlaneId, PropertyId, add_framebuffer,
@@ -1431,7 +1472,30 @@ mod calls {
             .write(true)
             .open("/dev/null")
             .expect("/dev/null");
-        assert_eq!(Flip::read_from(&written), Err(Errno::BADF));
+        assert_eq!(
+            Flip::read_from(&written),
+            Err(Unreadable::Kernel(Errno::BADF))
+        );
+    }
+
+    /// Technique: partition (a read that gives bytes which are no
+    /// events). Oracle: specification -- include/uapi/drm/drm.h: a
+    /// `DRM_EVENT_FLIP_COMPLETE` event is a `struct drm_event_vblank`
+    /// of 32 bytes, so one cut after 20 is no event, and is told as the
+    /// bytes' fault, not as an error number the kernel never answered.
+    #[test]
+    fn a_read_of_a_cut_event_is_refused_as_malformed() {
+        let (mut kernel, card) = UnixStream::pair().expect("a pair");
+        let whole = event(FLIP_COMPLETE, 32, 1, 2, 61);
+        kernel.write_all(&whole[..20]).expect("written");
+        assert_eq!(
+            Flip::read_from(&card),
+            Err(Unreadable::Malformed(Malformed::Cut {
+                at: 0,
+                said: 32,
+                left: 20
+            }))
+        );
     }
 }
 

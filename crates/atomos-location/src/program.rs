@@ -123,18 +123,6 @@ impl Places {
     }
 }
 
-/// The one socket systemd handed the process, where `pid` (`LISTEN_PID`)
-/// is the process's own, `ours`, and `count` (`LISTEN_FDS`) names one.
-#[must_use]
-pub fn handed(pid: Option<&str>, count: Option<&str>, ours: u32) -> Option<UnixListener> {
-    if pid? != ours.to_string() {
-        return None;
-    }
-    let count: usize = count?.parse().ok()?;
-    let mut handed = atomos_syscall::io::take_inherited(count).ok()?;
-    (handed.len() == 1).then(|| UnixListener::from(handed.remove(0)))
-}
-
 /// Why a keyed service has no key to be asked with. Never said with what
 /// the credential holds.
 #[derive(Debug, thiserror::Error)]

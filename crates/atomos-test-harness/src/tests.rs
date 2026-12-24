@@ -367,6 +367,7 @@ fn a_run_exits_101_where_a_test_failed() {
 #[test]
 fn a_failure_says_what_it_was_given() {
     assert_eq!(Failed::from("a text").message, "a text");
+    assert_eq!(Failed::from("a text").message(), "a text");
     assert_eq!(Failed::from(String::from("owned")).message, "owned");
     assert_eq!(
         Failed::from(format_args!("{} of {}", 1, 2)).message,
