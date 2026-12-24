@@ -1508,10 +1508,11 @@ mod tests {
     use super::dependencies::ROOT;
     use super::{
         ALPHA_MANIFEST, BEGIN, CLIPPY, DENY, END, EVASIONS, FUZZ_MANIFEST, Fixed, GRANTED,
-        GROUP_LIFTS, Kind, LAUNCHER, LAUNCHER_SHELL, LAUNCHER_STARTS, MACHINE, MACHINE_SHELL,
-        MACHINE_STARTS, PASSING_CLIPPY, PASSING_DENY, PASSING_TABLE, ROOT_MANIFEST, RULE,
-        STARTING_CLIPPY, STARTING_TABLE, SUPERVISOR, SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE,
-        clippy_entries, deny_entries, fixed, read, written,
+        GROUP_LIFTS, Kind, LAUNCHER, LAUNCHER_SHELL, LAUNCHER_STARTS, LEDGER, LEDGER_CLIPPY,
+        LEDGER_TABLE, MACHINE, MACHINE_SHELL, MACHINE_STARTS, PASSING_CLIPPY, PASSING_DENY,
+        PASSING_TABLE, PAUSES, ROOT_MANIFEST, RULE, STARTING_CLIPPY, STARTING_TABLE, SUPERVISOR,
+        SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, WAITING, clippy_entries, deny_entries, fixed,
+        read, written,
     };
     use crate::Tree;
 
@@ -1814,6 +1815,25 @@ mod tests {
             [
                 "ci/owners.tsv:4: grants crates/atomos-alpha/src/run.rs, which is not there: take \
               it off the row"
+            ]
+        );
+        // A free function a ledger's row grants, its file lifting the lint
+        // but naming it nowhere: said at the ledger's row that grants it.
+        assert_eq!(
+            said(&[
+                (TABLE, LEDGER_TABLE),
+                (CLIPPY, LEDGER_CLIPPY),
+                (DENY, PASSING_DENY),
+                ("crates/atomos-alpha/src/run.rs", GRANTED),
+                (LEDGER, PAUSES),
+                (
+                    WAITING,
+                    "fn settled() {\n    #[expect(clippy::disallowed_methods, reason = \"debt (ci/pauses.tsv): the kernel says nothing\")]\n    drop(1);\n}\n",
+                ),
+            ]),
+            [
+                "ci/pauses.tsv:3: grants crates/atomos-alpha/src/wait.rs std::thread::sleep, and its \
+              lifts of clippy::disallowed_methods name it nowhere: take the grant off"
             ]
         );
     }

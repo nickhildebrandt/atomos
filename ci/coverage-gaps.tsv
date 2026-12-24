@@ -9,7 +9,7 @@
 # at the row's end (C-LISTS-2).
 # kind: exceptions
 # columns:	path	#lines	[varies:]	[open:]
-crates/atomos-cli/src/build.rs	109
+crates/atomos-cli/src/build.rs	89
 crates/atomos-cli/src/device.rs	72
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	79
@@ -17,7 +17,7 @@ crates/atomos-cli/src/machine.rs	15
 crates/atomos-cli/src/material.rs	7
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
-crates/atomos-cli/src/program.rs	51
+crates/atomos-cli/src/program.rs	48
 crates/atomos-cli/src/reading.rs	9
 crates/atomos-cli/src/testing/booting.rs	385
 crates/atomos-cli/src/testing/breaking.rs	174
@@ -104,7 +104,7 @@ crates/atomos-syscall/src/raw/usb.rs	3	open: M22.260, the count of bytes a bulk 
 crates/atomos-testd/src/answer/mod.rs	60
 crates/atomos-testd/src/answer/running.rs	1
 crates/atomos-testd/src/asked.rs	27
-crates/atomos-testd/src/breaking.rs	31
+crates/atomos-testd/src/breaking.rs	29
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
 crates/atomos-testd/src/full.rs	15
@@ -129,7 +129,7 @@ crates/atomos-testd/src/radios.rs	139
 crates/atomos-testd/src/tls.rs	14
 crates/atomos-testd/src/tunnels.rs	27
 crates/atomos-testkit/src/pairwise.rs	1
-crates/atomos-testkit/src/qemu/mod.rs	100
+crates/atomos-testkit/src/qemu/mod.rs	96
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-tui/src/lib.rs	29
