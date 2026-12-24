@@ -2133,21 +2133,25 @@ fn record_in(at: &Path) -> Option<Vec<u8>> {
 /// The F2 breaker of the review of 2026-12-16 (decision 0094, amended
 /// 2026-12-23): a machine of `at` taking an update, as [`updated_from`]
 /// makes it from a version of [`OLDER`] days before on its disk, whose
-/// TPM's counter is counted thirty-one days past it -- ahead of the clock --
-/// with the record beside it taken away. The version on the disk, older
-/// than its own moment admits it by, is held closed; the update, a version
-/// of today, is not locked out.
+/// TPM's counter is counted thirty-one days past today -- ahead of the
+/// clock -- with the record beside it taken away. The version on the disk,
+/// older than its own moment admits it by, is held closed; the update, a
+/// version of today, is not locked out.
 pub(crate) fn with_the_record_taken_away(at: &Path) -> Updated {
+    let [today, ..] = versions();
     let update = updated_from(
         at,
         (Update::AsBuilt, [false, false]),
         (
-            &days_before(&versions()[0], OLDER),
+            &days_before(&today, OLDER),
             Size::Bytes512,
             Laying::ByTheTest,
         ),
     );
-    minimum_kept(at, &days_before(&update.before, -31));
+    // Counted from today, not from the version on the disk: thirty-one
+    // days past one `OLDER` days old is today, which the clock does not
+    // run behind, and the minimum would be enforced.
+    minimum_kept(at, &days_before(&today, -31));
     record_written_elsewhere(at, &update.before);
     record_taken_away(at);
     update
