@@ -631,3 +631,4 @@ crates/atomos-time/tests/serve.rs	Duration::from_millis(250)	how often the serve
 crates/atomos-time/tests/stopped.rs	Duration::from_millis(500)	the claim: the round ended no sooner than the word to stop, sent after half a second
 crates/atomos-ntp/src/system.rs	Duration::from_micros(15)	RFC 5905's PHI, the constant's value the test holds it to
 crates/atomos-arguments/tests/budgets.rs	Duration::from_micros(20)	the budget of one reading of a command line, its thread's own time at the median of the rounds the test measures and holds to it (§5d rule 45)
+crates/atomos-pipewire/tests/connection.rs	Duration::from_millis(200)	the bound under test, which a daemon that never answers outlasts
