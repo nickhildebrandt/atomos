@@ -457,3 +457,60 @@ owner's word.
   made, or a trace that lost events, leaves the resume unsplit and says
   why. The trace's lines are read by `atomos-frametrace`'s one reader of
   tracefs's format (`line`), which the frame trace reads by too.
+
+
+## Amended 2026-12-24: the desktop at rest and its attack surface, read alike on atomos and GNOME, and a comparison
+
+The owner's order of 2026-12-24 (roadmap [M22.353](../planning/roadmap.md),
+[measurement 0337](../measurements/0337-gnome-48-on-the-test-laptop.md)):
+GNOME is measured once on the test laptop, and atomos is held against it.
+**One harness reads both desktops**, so the claims that compare read
+nothing a desktop says about itself -- only the kernel's files -- and run
+unchanged on GNOME's system, copied into its `/run` as on atomos's.
+
+**Three claims more:**
+
+| Claim | Asks | Requirements |
+| --- | --- | --- |
+| `idle-lit` | one pointer motion through uinput -- the person's last touch, so that every run starts alike -- and ten seconds for it to settle; the backlight (the firmware's, else the platform's, else a raw one) at 500 per mille; then the session alone for ten minutes, the display looked at once a minute by the DRM core's own account of its atomic state (debugfs `dri/<n>/state`, a CRTC `active=1`, which every atomic driver writes, whichever compositor drives it); a run the display blanked in at any look, or whose backlight the desktop changed, is `invalid` | SP-11, SP-20, SP-22, M22.353, M22.33, 0263 |
+| `idle-blanked` | the same touch; the desktop's own blanking waited for (at most 10 min), then ten minutes; `unmet` where it does not blank, `invalid` where a look sees the panel lit again | SP-11, SP-20, SP-22, M22.353, M22.33, 0263 |
+| `attack-surface` | the processes with a person's rights, the sockets listening by whether they answer the loopback or the network (never an address), the Unix sockets accepting, and each partition's processes under seccomp, `NoNewPrivs`, their own mount or user namespace (counted only where both links were read), and with capabilities | M22.353, M22.33, 0263 |
+
+Both idle claims read the `power` claim's measures -- RAPL, the battery
+where it discharges, the interrupts -- through its one reading of start and
+end, and are `invalid` where the kernel's count of suspends moved during
+the run. They read the processor time of the control groups (`cpu.stat`'s
+`usage_usec`, which counts a process that started and ended within the run
+too; the kernel's threads by their own times), each thread's voluntary
+context switches as its wakeups, and every process's proportional set
+size, by **partition**: the session -- a person's slice,
+`/user.slice/user-<uid>.slice` for a user id from 1000 to 60513 (decision
+0122) -- the system, a greeter's and root's logins among it, and the
+kernel's threads; the harness's own control group is in none, so that what
+measures is not measured. The processes are read outside RAPL's window, so
+that reading them costs no measured power. One accounting module does it
+(`accounting`), for every claim that needs it. The harness knows GNOME's
+compositor (`gnome-shell`) beside atomos's, so that the injector's wait
+for a compositor to open its device and the record's naming of the
+desktop hold on both.
+
+**The comparison is the controller's**: `cargo xtask hardware compare
+--reference <trend> --candidate <trend> [--again <trend>]` reads two
+trends -- GNOME's frozen, atomos's -- and compares each figure of its
+table (the harness's `data/figures`) by the bench's statistic, never a
+second one (`bench::statistics`, which gains the same estimate on a
+count's own scale): better, equal within noise, worse or undecided, by
+measurement 0337's rule -- the candidate's two trends of the day (A B A)
+compared together, the least change the figure's floor or how far the two
+are apart, and a figure undecided where they drifted apart beyond the
+floor or are too few runs to tell, unless it is worse, which no drift
+excuses. A figure one trend lacks, or with more
+than 60 runs a side, is said not comparable; a trend that mixes images is
+refused (65). It ends 1 where a figure is worse.
+
+The controller does not look at a resting machine while it is measured:
+an idle claim's unit is looked at first once its window has passed however
+late it began -- the touch's settling, a blanked run's longest wait for
+blanking, its rest and a minute -- then once a minute, for ten minutes
+more; the harness's `data/bounds` holds the idle claims' times the
+controller sizes this by, as it holds the command line's bounds.

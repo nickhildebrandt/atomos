@@ -83,11 +83,17 @@ pub enum Claim {
     /// The trial started once and the machine fell back to the version it
     /// ran: the second half, after the restart.
     Rollback,
+    /// What the desktop spends at rest with its display lit.
+    IdleLit,
+    /// What the desktop spends at rest after it blanked its display.
+    IdleBlanked,
+    /// The idle desktop's attack surface, counted.
+    AttackSurface,
 }
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 18] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -103,6 +109,9 @@ impl Claim {
         Self::Wifi,
         Self::RollbackTrial,
         Self::Rollback,
+        Self::IdleLit,
+        Self::IdleBlanked,
+        Self::AttackSurface,
     ];
 
     /// The word the claim is asked by.
@@ -124,6 +133,9 @@ impl Claim {
             Self::Wifi => "wifi",
             Self::RollbackTrial => "rollback-trial",
             Self::Rollback => "rollback",
+            Self::IdleLit => "idle-lit",
+            Self::IdleBlanked => "idle-blanked",
+            Self::AttackSurface => "attack-surface",
         }
     }
 }
@@ -137,7 +149,7 @@ impl Claim {
     pub const fn headline(self) -> &'static [&'static str] {
         match self {
             Self::Suspend => &["resume-max"],
-            Self::Power => &["package-power"],
+            Self::Power | Self::IdleLit | Self::IdleBlanked => &["package-power"],
             Self::Thermal => &["hottest"],
             Self::Gpu => &["render-engine-grown", "render-cycles-grown"],
             Self::Renderer => &["shader-cache-lines"],
@@ -148,6 +160,7 @@ impl Claim {
             Self::Sound | Self::RollbackTrial => &[],
             Self::Wifi => &["associated-by-sae"],
             Self::Rollback => &["tries-done"],
+            Self::AttackSurface => &["person-processes"],
         }
     }
 }
@@ -639,6 +652,16 @@ mod tests {
         assert_eq!(bound("most-seconds"), Some(super::MOST_SECONDS));
         assert_eq!(bound("most-samples"), Some(super::MOST_SAMPLES));
         assert_eq!(bound("least-sleep"), Some(super::LEAST_SLEEP));
+        assert_eq!(bound("idle-seconds"), Some(crate::claims::idle::SECONDS));
+        let seconds = |duration: std::time::Duration| u32::try_from(duration.as_secs()).ok();
+        assert_eq!(
+            bound("idle-blanking"),
+            seconds(crate::claims::idle::BLANKING)
+        );
+        assert_eq!(
+            bound("idle-settling"),
+            seconds(crate::claims::idle::SETTLING)
+        );
     }
 
     fn record(verdict: Verdict) -> Record {

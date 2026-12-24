@@ -52,11 +52,16 @@
 //! check passed, pulled into the developer's private archive and taken
 //! away on the machine.
 //!
+//! `compare` holds one desktop's trend against another's ([`compare`]):
+//! atomos against GNOME's frozen records, figure by figure, by the rule
+//! measurement 0337 fixed before the first run.
+//!
 //! Exit: 0 the claim held or was recorded, 1 it failed, 2 it was unmet --
 //! a skip, as the CI's 2 is -- 3 a usage error, and 75 (`EX_TEMPFAIL`) the
 //! machine could not be reached or the measure was invalid: run it again.
 
 pub mod capture;
+pub mod compare;
 pub mod record;
 pub mod remote;
 
@@ -97,18 +102,28 @@ commands:
                      pulled into the private archive (--archive, or the machine's state:
                      a directory of yours alone, never inside a Git repository) as a file
                      of mode 0600, and taken away on the machine
+  compare --reference <trend> --candidate <trend> [--again <trend>]
+                     one desktop's records held against another's -- atomos against
+                     GNOME's frozen ones -- figure by figure: the Hodges-Lehmann estimate
+                     and its exact 99 % interval against each figure's least change
+                     (raised to the candidate's own noise, from a second trend of its
+                     image, --again): better, equal within noise, worse or undecided;
+                     a figure one trend lacks is said not comparable
   help               this
 
 claims: suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency,
-        overview, window-switcher, lid, camera, sound, wifi, and rollback, which judges
-        a trial reboot --rollback left on the machine and takes it away
+        overview, window-switcher, lid, camera, sound, wifi, idle-lit, idle-blanked,
+        attack-surface, and rollback, which judges a trial reboot --rollback left on
+        the machine and takes it away
 topics: firmware, display, frames (--samples: each latency claim's motions,
         --cycles: each animation's runs), input, power
 the trend: --trend, or $XDG_STATE_HOME/atomos/hardware/<host>/trend.jsonl
 the captures: --archive, or $XDG_STATE_HOME/atomos/hardware/<host>/captures/
 
 exit: 0 held or recorded, 1 failed, 2 unmet (a skip), 3 usage,
-      75 the machine unreachable or the measure invalid: run again
+      75 the machine unreachable or the measure invalid: run again;
+      compare: 0 no figure worse, 1 a figure worse, 65 a trend of mixed images,
+      74 a trend unreadable
 ";
 
 /// A usage error's status, as every task of the driver's.
@@ -119,7 +134,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 14] = [
+pub const CLAIMS: [&str; 17] = [
     "suspend",
     "power",
     "thermal",
@@ -134,6 +149,9 @@ pub const CLAIMS: [&str; 14] = [
     "sound",
     "wifi",
     "rollback",
+    "idle-lit",
+    "idle-blanked",
+    "attack-surface",
 ];
 
 /// The claim whose sleep is held to [`LEAST_SLEEP`].
@@ -176,6 +194,30 @@ const ROLLBACK: &str = "rollback";
 
 /// How often a rebooting machine is looked for.
 const POLL: Duration = Duration::from_secs(2);
+
+/// The claims that measure a machine left alone, whose looks would be
+/// measured with it: the first waits until the rest has passed however
+/// late it began, and the later ones come once a [`RESTING_POLL`]
+/// (measurement 0337).
+const RESTING: [&str; 2] = ["idle-lit", "idle-blanked"];
+
+/// How often a resting claim's unit is looked at once its rest has passed.
+const RESTING_POLL: Duration = Duration::from_mins(1);
+
+/// How long a resting claim's unit is given past its first look.
+const RESTING_GRACE: Duration = Duration::from_mins(10);
+
+/// The idle claims' rest where none is given, in seconds: the harness's
+/// `data/bounds`, as a test holds it.
+pub const IDLE_SECONDS: u32 = 600;
+
+/// The longest the idle claims wait for a desktop's own blanking, in
+/// seconds: the harness's `data/bounds`.
+pub const IDLE_BLANKING: u32 = 600;
+
+/// How long a lit idle claim lets its touch settle, in seconds: the
+/// harness's `data/bounds`.
+pub const IDLE_SETTLING: u32 = 10;
 
 /// How long a look for a rebooting machine may take to connect.
 const LOOK: Duration = Duration::from_secs(5);
@@ -300,13 +342,15 @@ pub enum Task {
     Reboot(Reboot),
     /// A topic captured.
     Capture(capture::Capture),
+    /// Two trends compared.
+    Compare(compare::Comparison),
 }
 
 /// Why a command line does not read: a usage error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// No command.
-    #[error("hardware names no command (run, reboot, capture or help)")]
+    #[error("hardware names no command (run, reboot, capture, compare or help)")]
     NoCommand,
     /// A command that is none.
     #[error("unknown hardware command: {0}")]
@@ -347,7 +391,7 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi or rollback)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi, rollback, idle-lit, idle-blanked or attack-surface)"
     )]
     Claim(String),
     /// A topic the harness does not capture.
@@ -463,6 +507,7 @@ pub fn read(arguments: &[String]) -> Result<Task, Error> {
         "run" => read_run(rest).map(Task::Run),
         "reboot" => read_reboot(rest).map(Task::Reboot),
         "capture" => capture::read(rest).map(Task::Capture),
+        "compare" => compare::read(rest).map(Task::Compare),
         other => Err(Error::Command(other.to_owned())),
     }
 }
@@ -853,12 +898,61 @@ fn cleared(remote: &Remote, unit: &str, files: [&str; 2]) -> Result<(), Fault> {
     tolerated(remote, &["rm", "-f", "--", files[0], files[1]])
 }
 
-/// The unit of `remote` looked at with fresh connections until it ended,
-/// within `within` of `started`: the program's own status. A machine that
-/// does not answer -- asleep, its link coming back -- is looked at again;
-/// one that answers with another host key is not the machine.
-fn waited(remote: &Remote, unit: &str, started: Instant, within: Duration) -> Result<i32, Fault> {
+/// How a claim's unit is looked at: first after `quiet`, then every
+/// `every`, until `within` of its start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Looks {
+    quiet: Duration,
+    every: Duration,
+    within: Duration,
+}
+
+/// The looks at the unit of `label` -- a claim or a topic -- run with
+/// `numbers` and given `within` where said. A resting claim's first comes
+/// once its rest has passed however late it began -- after the touch's
+/// settling, a blanked run's longest wait for blanking, its rest and a
+/// [`RESTING_POLL`] for its start and its readings -- then one a minute,
+/// and its time is that and [`RESTING_GRACE`]; every other's at once and every
+/// [`POLL`], in what its numbers size.
+fn looks(label: &str, numbers: &Numbers, within: Option<Duration>) -> Looks {
+    if RESTING.contains(&label) {
+        let blanking = if label == "idle-blanked" {
+            IDLE_BLANKING
+        } else {
+            0
+        };
+        let rest = numbers.seconds.unwrap_or(IDLE_SECONDS);
+        let quiet = Duration::from_secs(u64::from(rest) + u64::from(IDLE_SETTLING + blanking))
+            + RESTING_POLL;
+        Looks {
+            quiet,
+            every: RESTING_POLL,
+            within: within.unwrap_or(quiet + RESTING_GRACE),
+        }
+    } else {
+        Looks {
+            quiet: Duration::ZERO,
+            every: POLL,
+            within: within.unwrap_or_else(|| numbers.within()),
+        }
+    }
+}
+
+/// The unit of `remote` looked at with fresh connections as `looks` say
+/// until it ended: the program's own status. A machine that does not
+/// answer -- asleep, its link coming back -- is looked at again; one that
+/// answers with another host key is not the machine.
+fn waited(remote: &Remote, unit: &str, started: Instant, looks: Looks) -> Result<i32, Fault> {
+    // A resting claim's machine is first looked at once its rest has
+    // passed, since a look over ssh would wake what the claim measures at
+    // rest; every other's at once.
+    let mut pause = looks.quiet;
     loop {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the remote unit's end over ssh every POLL; the event would be one ssh session waiting on the unit (systemctl --wait), started again only where the machine was lost"
+        )]
+        std::thread::sleep(pause);
         let show = [
             "systemctl",
             "show",
@@ -874,17 +968,13 @@ fn waited(remote: &Remote, unit: &str, started: Instant, within: Duration) -> Re
             Err(fault) if lost(&fault) => {}
             Err(fault) => return Err(fault),
         }
-        if started.elapsed() >= within {
+        if started.elapsed() >= looks.within {
             return Err(Fault::Overdue {
                 unit: unit.to_owned(),
-                within,
+                within: looks.within,
             });
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/polls.tsv): a poll of the remote unit's end over ssh every POLL; the event would be one ssh session waiting on the unit (systemctl --wait), started again only where the machine was lost"
-        )]
-        std::thread::sleep(POLL);
+        pause = looks.every;
     }
 }
 
@@ -959,8 +1049,7 @@ fn asked_of(
     words.extend(options.iter().map(String::as_str));
     let started = Instant::now();
     step(remote, CONNECT, &words, None, STEP)?;
-    let within = within.unwrap_or_else(|| numbers.within());
-    let status = match waited(remote, &unit, started, within) {
+    let status = match waited(remote, &unit, started, looks(label, numbers, within)) {
         Ok(status) => status,
         Err(fault) => {
             // A unit overdue is stopped where the machine still answers;
@@ -1417,6 +1506,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
         Ok(Task::Run(run)) => ran(&run, &output),
         Ok(Task::Reboot(reboot)) => rebooted(&reboot, &output),
         Ok(Task::Capture(capture)) => capture::made(&capture, &output),
+        Ok(Task::Compare(comparison)) => compare::made(&comparison, &output),
         Err(error) => {
             output.error(&atomos_error::said(&error));
             output.relayed(USAGE);
@@ -1750,6 +1840,81 @@ mod tests {
         assert_eq!(bound("most-seconds"), Some(super::MOST_SECONDS));
         assert_eq!(bound("most-samples"), Some(super::MOST_SAMPLES));
         assert_eq!(bound("least-sleep"), Some(super::LEAST_SLEEP));
+        assert_eq!(bound("idle-seconds"), Some(super::IDLE_SECONDS));
+        assert_eq!(bound("idle-blanking"), Some(super::IDLE_BLANKING));
+        assert_eq!(bound("idle-settling"), Some(super::IDLE_SETTLING));
+    }
+
+    /// Technique: equivalence classes. Oracle: measurement 0337 -- no look
+    /// at a resting machine while it rests, and its time its longest wait
+    /// for blanking with its rest.
+    #[test]
+    fn a_resting_claim_is_looked_at_after_its_rest_and_once_a_minute() {
+        use super::{
+            IDLE_BLANKING, IDLE_SECONDS, IDLE_SETTLING, Looks, POLL, RESTING_GRACE, RESTING_POLL,
+            looks,
+        };
+        let seconds = |count: u32| Duration::from_secs(u64::from(count));
+        let lit = seconds(IDLE_SECONDS + IDLE_SETTLING) + RESTING_POLL;
+        assert_eq!(
+            looks("idle-lit", &Numbers::default(), None),
+            Looks {
+                quiet: lit,
+                every: RESTING_POLL,
+                within: lit + RESTING_GRACE,
+            }
+        );
+        // A blanked run waits for blanking first: no look before the
+        // longest wait and its rest have passed.
+        let blanked = lit + seconds(IDLE_BLANKING);
+        assert_eq!(
+            looks("idle-blanked", &Numbers::default(), None).quiet,
+            blanked
+        );
+        let short = Numbers {
+            seconds: Some(1),
+            ..Numbers::default()
+        };
+        let given = RESTING_GRACE;
+        assert_eq!(
+            looks("idle-lit", &short, Some(given)),
+            Looks {
+                quiet: seconds(1 + IDLE_SETTLING) + RESTING_POLL,
+                every: RESTING_POLL,
+                within: given,
+            }
+        );
+        assert_eq!(
+            looks("power", &short, None),
+            Looks {
+                quiet: Duration::ZERO,
+                every: POLL,
+                within: short.within(),
+            }
+        );
+    }
+
+    #[test]
+    fn compare_is_read_and_made_through_the_command() {
+        assert_eq!(
+            read(&words("compare --reference g.jsonl --candidate a.jsonl")),
+            Ok(Task::Compare(super::compare::Comparison {
+                reference: PathBuf::from("g.jsonl"),
+                candidate: PathBuf::from("a.jsonl"),
+                again: None,
+            }))
+        );
+        let directory = tempfile::tempdir().expect("a directory");
+        let missing = directory.path().join("none.jsonl");
+        let line = format!(
+            "compare --reference {} --candidate {}",
+            missing.display(),
+            missing.display()
+        );
+        assert_eq!(
+            format!("{:?}", super::main(&words(&line))),
+            format!("{:?}", std::process::ExitCode::from(super::compare::UNREAD))
+        );
     }
 
     #[test]

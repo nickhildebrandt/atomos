@@ -17,7 +17,8 @@
 //! knows, or captures a topic it knows -- the claims' numbers given to
 //! `frames` alone, which runs claims -- of a machine SSH cannot take for an
 //! option, or reboots one for a reason that is not blank and restores
-//! runtime files under `/run/` alone, or is a usage error; `schedule`'s
+//! runtime files under `/run/` alone, or compares two trends it names, or
+//! is a usage error; `schedule`'s
 //! runs a job of the definition, the advisories' refresh alone given a
 //! checkout that is no option or a lock and a Rust release; `continuous`'s
 //! records a campaign only for a target's name and a revision; and
@@ -173,6 +174,19 @@ fn exercise(data: &[u8]) {
             assert!(
                 !capture.remote.destination.starts_with('-'),
                 "no machine SSH takes for an option"
+            );
+        }
+        Ok(hardware::Task::Compare(comparison)) => {
+            assert!(
+                [
+                    Some(&comparison.reference),
+                    Some(&comparison.candidate),
+                    comparison.again.as_ref()
+                ]
+                .into_iter()
+                .flatten()
+                .all(|trend| !trend.as_os_str().is_empty()),
+                "a comparison names its trends"
             );
         }
         Ok(hardware::Task::Help) | Err(_) => {}
