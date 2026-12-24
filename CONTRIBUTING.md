@@ -1091,9 +1091,10 @@ terms; and [decision 0131](docs/decisions/0131-multiprecision-adopted-from-rug.m
 which adopted rug as a crate of atomos's own, the one place atomos talks to
 GNU GMP, MPFR and MPC, its `unsafe` held to one module (§3); and [decision
 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md) of the same day,
-which made tar and ZIP atomos's own: one reader and writer of each, a leaf
-every reader of an archive reaches, in place of two crates and three
-implementations of atomos's own; and [decision
+which made tar and ZIP atomos's own: one reader and writer of each --
+since 2026-12-24 the readers a crate of their own, `atomos-archive-read`,
+apart from the writers' leaf -- that every reader of an archive reaches, in
+place of two crates and three implementations of atomos's own; and [decision
 0150](docs/decisions/0150-atomos-dbus.md), which made D-Bus as atomos speaks
 it -- the codec the bus broker and every client share, fuzzed once, and the
 synchronous client of every program that links no GLib -- a leaf of its own
@@ -1442,7 +1443,8 @@ can test.
 | `atomos-picture` | A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read |
 | `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
 | `atomos-colour` | ICC profiles read and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; no type of the engine in its interface |
-| `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries |
+| `atomos-archive` | The archive formats atomos writes itself, tar as ustar with pax where it must and ZIP with ZIP64, byte for byte the same from the same entries; and what a reader and a writer of either share |
+| `atomos-archive-read` | The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, and ZIP with ZIP64 read from its central directory, each under one set of bounds against hostile input |
 | `atomos-debian` | Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure |
 | `atomos-archive-decoder` | Each compression a stream is read in, decoded by Debian's libraries -- gzip, zlib and raw deflate, xz and lzma, Zstandard, bzip2 -- within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short; and nothing that encodes one |
 | `atomos-archive-encoder` | Each compression a stream is written in, encoded by Debian's libraries -- gzip, bzip2, xz, lzma and Zstandard -- and nothing that decodes one |
@@ -1987,8 +1989,10 @@ inherited from the workspace, each by the crate it is:
   0254 §2): the PDF engine, the drawing kit and the image editor each
   make a list, and each draws it the same way.
 - `atomos-pdf-lab` depends on `atomos-oci`, whose one fetch scheduler
-  fetches every corpus file, on `atomos-archive`, which reads a file out
-  of the ZIP or tar archive that holds it, on `atomos-cryptography`, whose
+  fetches every corpus file, on `atomos-archive-read`, which reads a file
+  out of the ZIP or tar archive that holds it, on `atomos-archive`, for a
+  tar member's kind and a ZIP entry's, on `atomos-archive-decoder`, which
+  unpacks a tar archive packed with gzip, on `atomos-cryptography`, whose
   SHA-256 pins each file, and on `atomos-error`. It is never shipped: the
   PDF engine's tests and the workspace's tasks (`atomos-manual-build`)
   depend on it, and no engine it measures against is linked or called by
@@ -2225,8 +2229,8 @@ inherited from the workspace, each by the crate it is:
   it and whose name for the scan's entries in the store it takes, on
   `atomos-cryptography`, whose SHA-256
   pins each feed (decision 0074), on `atomos-error`, whose one form it
-  says a feed's errors in (§5d rule 39), on `atomos-archive`, whose ZIP
-  reader reads OSV's archive, on `atomos-output`, whose one envelope of
+  says a feed's errors in (§5d rule 39), on `atomos-archive-read`, whose
+  ZIP reader reads OSV's archive, on `atomos-output`, whose one envelope of
   every `--json` answer its report is written in, and on
   `atomos-security-documents`, whose readers read the image's bill and
   OSV's records, and on `atomos-intake`, the one upstream watch's intake
@@ -2255,15 +2259,29 @@ inherited from the workspace, each by the crate it is:
   CI's driver builds while `atomos-syscall` does not (decision 0200); a
   crate that names one of its items depends on it and names it there (§5d
   rule 11).
-- `atomos-archive` depends on `atomos-archive-decoder` alone, which
-  inflates a ZIP entry's deflate. It is tar and ZIP,
-  read and written ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)):
-  the layer reader (`atomos-oci`), the package reader and writer
-  (`atomos-engine`, `atomos-modules`), the scan's OSV archive
-  (`atomos-scan`) and the Archive Manager's reader reach the one reader of
-  each under one set of bounds, and a name it hands over becomes a path
-  only in the crate that writes it -- the refusal of `..` and of a link
-  that leads out stays there.
+- `atomos-archive` depends on nothing of this project. It is tar and ZIP
+  written, and what a reader and a writer of either share -- a member's
+  kind, an entry's method and time, the record an entry is copied by, the
+  formats' layouts ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)).
+  The package writer (`atomos-modules`), the Archive Manager's engine, the
+  image editor's project file (`atomos-openraster`), the hardware
+  harness's captures, the harness's published feeds (`atomos-testkit`) and
+  every test that makes an archive write by it; and every reader depends
+  on it for what both sides share -- `atomos-archive-read` itself, the
+  package reader (`atomos-engine`), the layer reader (`atomos-oci`), the
+  manual's build (`atomos-manual-build`) and the Archive Manager's reader
+  (`atomos-archive-reader`), for a member's kind and an entry's method.
+- `atomos-archive-read` depends on `atomos-archive`, for what both share,
+  and on `atomos-archive-decoder`, which inflates a ZIP entry's deflate. It
+  is tar and ZIP read (decision 0135 as amended 2026-12-24): the
+  layer reader (`atomos-oci`), the package reader (`atomos-engine`), the
+  scan's OSV archive (`atomos-scan`) and the Archive Manager's reader
+  reach the one reader of each under one set of bounds, and a name it
+  hands over becomes a path only in the crate that writes it -- the refusal
+  of `..` and of a link that leads out stays there. It is a crate of its
+  own so that one that writes archives and must parse none, the Archive
+  Manager's engine, depends on the writers alone and cannot name a reader
+  (REQ-SEC-25): its row of the direction table does not name this crate.
 - `atomos-debian` depends on nothing of this project, and of the libraries
   on `thiserror` alone. It is Debian's own formats, read once ([decision
   0273](docs/decisions/0273-debian-s-formats-read-once.md)): a control
@@ -2547,10 +2565,11 @@ inherited from the workspace, each by the crate it is:
   merges them into each app's desktop entry (decision 0105), and on
   `atomos-jinja`, the template engine the website's pages are rendered with
   (decision 0030, §8b), and on `atomos-wayland-scanner` and
-  `atomos-archive`, by which it generates the Wayland protocols' code and
-  takes a release's XML out of its tarball (roadmap M22.74), and on
-  `atomos-pdf-lab`, whose survey writes the PDF corpus's table and whose
-  store it fills (decision 0254 section 8); nothing
+  `atomos-archive-read`, by which it generates the Wayland protocols' code
+  and takes a release's XML out of its tarball (roadmap M22.74), with
+  `atomos-archive` for a member's kind, and on `atomos-pdf-lab`, whose
+  survey writes the PDF corpus's table and whose store it fills (decision
+  0254 section 8); nothing
   depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
 - `atomos-cyclonedx` depends on nothing of this project, and nothing
@@ -2641,7 +2660,8 @@ inherited from the workspace, each by the crate it is:
   search of the desktop matches what is typed (decision 0205), the
   Calculator's on `atomos-multiprecision`
   too, whose numbers it counts with, the Archive Manager's on
-  `atomos-archive`, the formats it reads and writes (decision 0135), and
+  `atomos-archive`, the formats' writers it writes by and never their
+  readers (decision 0135, REQ-SEC-25), and
   the Clocks' and the Weather's on `atomos-places`, the one table of
   places they both show (decision 0206), the System Monitor's and the
   polkit agent's on `atomos-accounts`, the one reader of the account
@@ -3290,7 +3310,7 @@ and a test of it to compare every row with the source (class T).
     crate that owns them. A foreign type in a public signature is re-exported
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
-    only what `lib.rs` defines: accounts, archive, config, confinement,
+    only what `lib.rs` defines: accounts, archive, archive-read, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, modulekit, modules, netlink,
     oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, jinja,

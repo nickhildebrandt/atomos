@@ -107,6 +107,7 @@ members = [
     "crates/atomos-confinement",
     "crates/atomos-syscall",
     "crates/atomos-archive",
+    "crates/atomos-archive-read",
     "crates/atomos-dhcp",
     "crates/atomos-text-editor-model",
     "crates/atomos-text-editor",
@@ -435,6 +436,7 @@ zune-jpeg = "0.5.17"
 # reference from.
 atomos-activation = { path = "crates/atomos-activation", version = "0.1.0" }
 atomos-archive = { path = "crates/atomos-archive", version = "0.1.0" }
+atomos-archive-read = { path = "crates/atomos-archive-read", version = "0.1.0" }
 atomos-brake = { path = "crates/atomos-brake", version = "0.1.0" }
 atomos-budget = { path = "crates/atomos-budget", version = "0.1.0" }
 atomos-bus = { path = "crates/atomos-bus", version = "0.1.0" }

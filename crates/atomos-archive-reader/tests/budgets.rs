@@ -75,7 +75,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use atomos_archive::tar::Reader;
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::destination::Destination;
 use atomos_archive_manager_model::entry::{Entry, EntryKind};
@@ -85,6 +84,7 @@ use atomos_archive_manager_model::listing::Listing;
 use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading;
 use atomos_archive_manager_model::time::{Modified, Utc};
+use atomos_archive_read::tar::Reader;
 use atomos_archive_reader::decoding;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::process::Pid;

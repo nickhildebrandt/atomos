@@ -280,7 +280,7 @@ fn workspace(at: &Path, locked: bool) -> std::path::PathBuf {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/programs");
     let root = at.join("workspace");
     let archive = std::fs::File::open(fixtures.join("workspace.tar")).expect("the work tree");
-    let mut tar = atomos_archive::tar::Reader::new(archive);
+    let mut tar = atomos_archive_read::tar::Reader::new(archive);
     while let Some(member) = tar.next_member().expect("a member") {
         let path = root.join(String::from_utf8(member.name).expect("a name"));
         match member.kind {

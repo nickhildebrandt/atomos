@@ -141,7 +141,7 @@ dependencies = [
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
- "atomos-archive-decoder",
+ "atomos-archive-read",
  "atomos-error",
  "atomos-testkit",
  "flate2",
@@ -204,6 +204,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-encoder",
+ "atomos-archive-read",
  "atomos-confinement",
  "atomos-error",
  "atomos-matching",
@@ -216,12 +217,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-archive-read"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive",
+ "atomos-archive-decoder",
+ "atomos-error",
+ "atomos-testkit",
+ "flate2",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-archive-reader"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-manager-model",
+ "atomos-archive-read",
  "atomos-confinement",
  "atomos-error",
  "atomos-syscall",
@@ -1044,6 +1060,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-read",
  "atomos-brake",
  "atomos-cache",
  "atomos-cargo",
@@ -1387,6 +1404,7 @@ name = "atomos-hardware-harness"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-read",
  "atomos-dbus",
  "atomos-error",
  "atomos-frametrace",
@@ -1717,6 +1735,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-read",
  "atomos-cli",
  "atomos-config",
  "atomos-cryptography",
@@ -2030,6 +2049,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-read",
  "atomos-cache",
  "atomos-cryptography",
  "atomos-error",
@@ -2055,6 +2075,7 @@ name = "atomos-openraster"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-read",
  "atomos-cryptography",
  "atomos-error",
  "atomos-png",
@@ -2151,6 +2172,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-read",
  "atomos-cryptography",
  "atomos-error",
  "atomos-oci",
@@ -2631,6 +2653,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-read",
  "atomos-cache",
  "atomos-catalogue",
  "atomos-config",

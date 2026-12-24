@@ -28,9 +28,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 
-use atomos_archive::limits::Limits;
-use atomos_archive::tar;
+use atomos_archive::tar::Kind as TarKind;
 use atomos_archive_decoder::{Decoder, Gzip, PRESET_MEMORY};
+use atomos_archive_read::limits::Limits;
+use atomos_archive_read::tar;
 
 /// The prefix that marks a deletion.
 const WHITEOUT: &str = ".wh.";
@@ -324,14 +325,12 @@ fn entries(bytes: impl Read) -> Result<Vec<Entry>, Error> {
         // or a GNU long link over the header's hundred bytes: a longer target
         // written there is cut short.
         let kind = match member.kind {
-            tar::Kind::Directory => Kind::Directory,
-            tar::Kind::Symlink => Kind::Symlink(text(&member.link, "link's target")?),
-            tar::Kind::HardLink => {
-                Kind::HardLink(normalise(&text(&member.link, "link's target")?)?)
-            }
+            TarKind::Directory => Kind::Directory,
+            TarKind::Symlink => Kind::Symlink(text(&member.link, "link's target")?),
+            TarKind::HardLink => Kind::HardLink(normalise(&text(&member.link, "link's target")?)?),
             // A sparse file is refused with the kinds below: its holes would
             // be zeros the ceiling never counted.
-            tar::Kind::Regular if !member.sparse => Kind::File(archive.contents(u64::MAX)?),
+            TarKind::Regular if !member.sparse => Kind::File(archive.contents(u64::MAX)?),
             // A PAX header for one entry never arrives here: the reader applies
             // it to the entry that follows and hands that one over. A global
             // one does arrive, and is refused by name.
@@ -427,12 +426,12 @@ fn whiteout(path: &str) -> Option<Entry> {
 }
 
 /// What a kind of member is, for a message a person reads.
-fn said(kind: tar::Kind) -> &'static str {
+fn said(kind: TarKind) -> &'static str {
     match kind {
-        tar::Kind::BlockDevice => "block device",
-        tar::Kind::CharacterDevice => "character device",
-        tar::Kind::Fifo => "named pipe",
-        tar::Kind::GlobalHeader => {
+        TarKind::BlockDevice => "block device",
+        TarKind::CharacterDevice => "character device",
+        TarKind::Fifo => "named pipe",
+        TarKind::GlobalHeader => {
             "global PAX header, whose defaults reach every entry after it, which a layer does \
              not take"
         }

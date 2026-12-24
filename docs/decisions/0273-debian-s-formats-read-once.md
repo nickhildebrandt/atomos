@@ -109,6 +109,12 @@ engine until it moves to `atomos-archive` with tar and ZIP (decision 0135,
 the codecowners block), and the decoders of a member with it. The
 resolver and its graph stay the engine's (M3.111, M15.61).
 
+> **2026-12-24** (archivesplit, roadmap M12.90): the readers of tar and ZIP
+> are `atomos-archive-read`'s now, a crate apart from the writers
+> (decision 0135 as amended that day), and the readers of further formats
+> go there too (the coordinator's filesintake, 2026-12-24, for the
+> Archive Manager's tier 2, `ar` among them: roadmap M12.30).
+
 The engine, the modules, the configuration, the scan and the CI's driver
 use it from this decision on. The scan still links the engine, for the
 moment a record writes and the store's name for its entries; the manual

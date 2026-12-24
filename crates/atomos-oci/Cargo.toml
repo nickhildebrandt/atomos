@@ -9,14 +9,17 @@ rust-version.workspace = true
 description = "Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14). No image starts from a base image (Q-375, Q-400)"
 
 [dependencies]
-# A layer's tar, read one member at a time: atomos's own reader of ustar,
-# pax and GNU's tar (decision 0135), which every crate that meets a tar
-# reads with.
+# A member's kind, as atomos's own tar names it, and the tar writer the
+# tests make layers with (decision 0135).
 atomos-archive = { workspace = true }
 # Layers arrive as gzip-compressed tar, decoded by the one bounded decoder
 # (roadmap M4.80): Debian's zlib, which every tool on the machine trusts,
 # held to the layer's ceiling and refused past it.
 atomos-archive-decoder = { workspace = true }
+# A layer's tar, read one member at a time: atomos's own reader of ustar,
+# pax and GNU's tar (decision 0135), which every crate that meets a tar
+# reads with.
+atomos-archive-read = { workspace = true }
 # A file the fetch scheduler writes into a place of the cache arrives under
 # the cache's own lock, which a collection takes part in: one holder of a
 # file's names, the scheduler or the collection, never both.

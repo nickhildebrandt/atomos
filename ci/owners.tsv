@@ -239,6 +239,16 @@ crate	libgit2-sys	-	-	no Git library in atomos's own code: its history is atomos
 # 0039).
 crate	sha1dc	-	-	a SHA-1 beside OpenSSL's, the one library for hashes (§4, decision 0068)
 crate	zlib-rs	-	-	a zlib beside Debian's, which atomos links (decision 0039, decision 0068)
+# The four compressions' libraries, each its encoder and its decoder in one
+# crate (decision 0114, amended 2026-12-24; roadmap M12.90): a decoder
+# parses whatever bytes it is handed, so only the crates named may link
+# one directly. The Archive Manager's engine writes its compressions
+# through atomos-archive-encoder and is named by none, so it can no more
+# gain a decoder than a reader of an archive (REQ-SEC-25).
+crate	bzip2	atomos-archive-decoder,atomos-archive-encoder,atomos-archive-reader	-	a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114)
+crate	flate2	atomos-archive,atomos-archive-decoder,atomos-archive-encoder,atomos-archive-read,atomos-archive-reader,atomos-document-scanner-model,atomos-engine,atomos-feeds,atomos-forecasts,atomos-image-viewer-model,atomos-manual-build,atomos-oci,atomos-pdf-lab,atomos-pdf-syntax,atomos-scan,atomos-testkit,png	-	a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114)
+crate	liblzma	atomos-archive-decoder,atomos-archive-encoder,atomos-engine,atomos-kernel-modules,atomos-modules,atomos-node,atomos-testkit	-	a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114)
+crate	zstd	atomos-archive-decoder,atomos-archive-encoder,atomos-archive-reader,atomos-image,atomos-node	-	a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114)
 # One crate a single crate wraps (decision 0156, amended 2026-12-22):
 # zeroize, whose volatile writes atomos-secret's box is built on. No other
 # crate can depend on it, so none can hold a secret in zeroize's own

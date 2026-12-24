@@ -832,7 +832,7 @@ fn a_feed_that_does_not_read_is_said_to_by_its_name() {
     // An archive whose first record, deflated, is not what it says: a byte
     // of its data changed, where its directory says its data starts.
     let mut altered = archive.clone();
-    let first = atomos_archive::zip::read(
+    let first = atomos_archive_read::zip::read(
         &mut std::io::Cursor::new(&archive),
         &atomos_scan::feeds::osv::bounds(),
     )

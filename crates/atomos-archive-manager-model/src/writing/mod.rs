@@ -660,9 +660,11 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut input =
             File::open(&target).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let archive =
-            atomos_archive::zip::read(&mut input, &atomos_archive::limits::Limits::default())
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let archive = atomos_archive_read::zip::read(
+            &mut input,
+            &atomos_archive_read::limits::Limits::default(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let again = archive
             .entries
             .iter()

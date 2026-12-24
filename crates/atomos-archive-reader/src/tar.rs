@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! tar archives, plain or compressed: listed and read by atomos's own tar
-//! reader (`atomos_archive::tar`, decision 0135), which reads pax's and
+//! reader (`atomos_archive_read::tar`, decision 0135), which reads pax's and
 //! GNU's long names and sparse files, through the decoder of their
 //! compression.
 
 use std::io::BufReader;
 
-use atomos_archive::tar::{Error, Kind, Member as TarMember, Reader};
+use atomos_archive::tar::Kind;
 use atomos_archive_manager_model::format::Compression;
 use atomos_archive_manager_model::protocol::{Answer, Failure, Member, MemberKind, Named};
 use atomos_archive_manager_model::time::Modified;
+use atomos_archive_read::tar::{Error, Member as TarMember, Reader};
 
 use crate::channel::{Channel, Decoded};
 use crate::decoding;
@@ -21,14 +22,14 @@ use crate::serve::{Read, Source, Step};
 /// entry's alone; nor are sizes, their total, or a compression's ratio:
 /// the engine refuses, before a byte is written, what the destination
 /// cannot hold, and stops a stream that says more than its header did.
-pub(crate) fn bounds(entries: u64) -> atomos_archive::limits::Limits {
-    atomos_archive::limits::Limits {
+pub(crate) fn bounds(entries: u64) -> atomos_archive_read::limits::Limits {
+    atomos_archive_read::limits::Limits {
         entries: usize::try_from(entries).unwrap_or(usize::MAX),
         name_bytes: usize::MAX,
         entry_bytes: u64::MAX,
         expanded_bytes: u64::MAX,
         ratio: u64::MAX,
-        ..atomos_archive::limits::Limits::default()
+        ..atomos_archive_read::limits::Limits::default()
     }
 }
 

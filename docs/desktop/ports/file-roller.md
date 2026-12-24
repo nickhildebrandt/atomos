@@ -97,9 +97,12 @@ on every machine (F21), read and written in the program's own process:
   what the bytes cannot: raw LZMA, which has no magic number, and an empty tar
   archive, whose first block is its end.
 - **Tar** is written as ustar, with a pax header where ustar cannot hold a
-  member (long names and link targets of any length), and read in every
-  format `atomos-archive` reads (v7, ustar, GNU, pax with its extended
-  headers, sparse files; decision 0135). Hard links, symbolic links, folders and
+  member (long names and link targets of any length), by
+  `atomos-archive`'s writer, and read by the reader in every format
+  `atomos-archive-read` reads (v7, ustar, GNU, pax with its extended
+  headers, sparse files; decision 0135). The engine depends on the
+  writers' crate alone, never on the readers' (decision 0135 as amended
+  2026-12-24, REQ-SEC-25). Hard links, symbolic links, folders and
   modification times are kept; owners are not (F6).
 - **ZIP** names are UTF-8 where the flag says so, else CP437 (APPNOTE
   Appendix D), the Info-ZIP Unicode Path field preferred where present (F29);
@@ -431,7 +434,7 @@ Upstream has no other tests. The port adds:
 | Dropped | Why |
 |---|---|
 | The archiver programs (`fr-command-*`, `fr-process.c`) | R22.16 and §3: an app runs no program. The formats they served are D2. |
-| Encryption and passwords | Decided by the owner (Q6 of 2026-12-20, Q-537): ZIP's AES and ZipCrypto are read only and never written; encrypted archives are written as 7z AES-256 alone. Until the formats' read exceptions in `atomos-cryptography` and the sandboxed reader arrive (M12.29), `atomos-archive` lists an encrypted ZIP entry with its encryption and refuses its data. D3. |
+| Encryption and passwords | Decided by the owner (Q6 of 2026-12-20, Q-537): ZIP's AES and ZipCrypto are read only and never written; encrypted archives are written as 7z AES-256 alone. Until the formats' read exceptions in `atomos-cryptography` and the sandboxed reader arrive (M12.29), `atomos-archive-read` lists an encrypted ZIP entry with its encryption and refuses its data. D3. |
 | Volumes | written only by 7-Zip and RAR programs. D4. |
 | The D-Bus service `org.gnome.ArchiveManager1` and its test | R14.2's GDBus amendment is pending; Nautilus, its client, is not on the atomos Desktop. |
 | The Nautilus extension | no Nautilus. |

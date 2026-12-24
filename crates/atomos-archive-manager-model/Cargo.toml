@@ -37,6 +37,10 @@ atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# What the engine wrote, read back by atomos's own ZIP reader (decision
+# 0135) in its tests alone: a development dependency is in no build, and
+# the engine's own code cannot name it (REQ-SEC-25).
+atomos-archive-read = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept

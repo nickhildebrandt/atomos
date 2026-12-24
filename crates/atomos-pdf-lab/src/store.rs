@@ -269,7 +269,7 @@ impl Store {
 /// (roadmap M4.80): as much as `limits` let its members' data expand to,
 /// beside their headers and metadata; a stream that decodes past it is
 /// refused at the byte past it, never read on.
-pub(crate) fn unpacking(limits: &atomos_archive::limits::Limits) -> Bounds {
+pub(crate) fn unpacking(limits: &atomos_archive_read::limits::Limits) -> Bounds {
     let headers = u64::try_from(limits.entries)
         .unwrap_or(u64::MAX)
         .saturating_mul(3 * 512);
@@ -315,10 +315,10 @@ fn member(url: &str, archive: &[u8], entry: &Entry) -> Result<Vec<u8>, Error> {
         member: name.clone(),
         why,
     };
-    let limits = atomos_archive::limits::Limits::default();
+    let limits = atomos_archive_read::limits::Limits::default();
     if Packing::of(url) == Some(Packing::Zip) {
         let mut input = Cursor::new(archive);
-        let read = atomos_archive::zip::read(&mut input, &limits)
+        let read = atomos_archive_read::zip::read(&mut input, &limits)
             .map_err(|error| refused(atomos_error::said(&error)))?;
         let found = read
             .entries
@@ -330,7 +330,7 @@ fn member(url: &str, archive: &[u8], entry: &Entry) -> Result<Vec<u8>, Error> {
             .map_err(|error| refused(atomos_error::said(&error)));
     }
     if Packing::of(url) == Some(Packing::TarGz) {
-        let mut reader = atomos_archive::tar::Reader::bounded(
+        let mut reader = atomos_archive_read::tar::Reader::bounded(
             Decoder::new(Gzip, Cursor::new(archive), unpacking(&limits)),
             limits,
         );

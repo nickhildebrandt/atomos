@@ -35,7 +35,7 @@ use std::collections::BTreeSet;
 use std::io::{Read, Seek};
 use std::time::SystemTime;
 
-use atomos_archive::zip;
+use atomos_archive_read::zip;
 use atomos_security_documents::osv::{self, Record};
 
 /// What a scan takes of an archive for one ecosystem.
@@ -139,7 +139,8 @@ mod tests {
     use std::io::Cursor;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    use atomos_archive::zip::{self, Header, Writer};
+    use atomos_archive::zip::{Header, Writer};
+    use atomos_archive_read::zip;
     use proptest::prelude::{any, proptest};
     use serde_json::{Value, json};
 

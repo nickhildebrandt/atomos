@@ -1,0 +1,36 @@
+[package]
+name = "atomos-archive-read"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, and ZIP with ZIP64 read from its central directory, each under one set of bounds against hostile input"
+
+[dependencies]
+# A member's kind, an entry's method, encryption, system and time, the
+# record an entry is copied by and the formats' layouts: what a reader and
+# a writer share (decision 0135).
+atomos-archive = { workspace = true }
+# Deflate, ZIP's method 8, read by the one bounded decoder (roadmap M4.80),
+# held to the size the directory names.
+atomos-archive-decoder = { workspace = true }
+# The CRC-32 every ZIP entry is held to, through Debian's zlib (decision
+# 0039).
+flate2 = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# GNU tar, bsdtar and Info-ZIP's zip, pinned and laid over the machine's
+# in a namespace of the oracle test's own (decision 0077).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

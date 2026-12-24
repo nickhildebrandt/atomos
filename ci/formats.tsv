@@ -53,8 +53,10 @@ a picture's metadata	atomos-image-viewer-model	reads and writes	-	read_picture_m
 OpenRaster	atomos-openraster	reads and writes	-	read_openraster,read_openraster_png,read_openraster_stack,read_openraster_svg	decision 0248: the project file is OpenRaster with atomos's namespace
 XML	atomos-xml	reads	quick-xml	read_xml	foreign: wayland-scanner	decision 0248 item 8: one XML reader
 Xcursor	atomos-compositor	reads	xcursor	read_cursor	decision 0116: the Adwaita cursor read by the xcursor crate
-tar	atomos-archive	reads and writes	-	read_tar	decision 0135: tar and ZIP are atomos's own
-ZIP	atomos-archive	reads and writes	-	read_zip	decision 0135: tar and ZIP are atomos's own
+tar	atomos-archive-read	reads	-	read_tar	decision 0135 as amended 2026-12-24: tar and ZIP are atomos's own, read by the readers' crate
+tar written	atomos-archive	writes	-	-	decision 0135 as amended 2026-12-24: tar and ZIP are atomos's own, written by the writers' crate
+ZIP	atomos-archive-read	reads	-	read_zip	decision 0135 as amended 2026-12-24: tar and ZIP are atomos's own, read by the readers' crate
+ZIP written	atomos-archive	writes	-	-	decision 0135 as amended 2026-12-24: tar and ZIP are atomos's own, written by the writers' crate
 Debian's formats	atomos-debian	reads and writes	-	read_control_paragraphs,read_deb_members,read_dpkg_status,read_packages_index,read_relations,read_release_file,read_versions	decision 0273: Debian's formats read once
 DNS messages	atomos-dns	reads and writes	-	read_dns_message,read_dns_name,read_dns_answer	decision 0271: DNS's wire format read once
 D-Bus messages	atomos-dbus	reads and writes	-	read_dbus_message,read_dbus_values,read_dbus_address,read_dbus_authentication,read_dbus_names,read_dbus_match_rule	decision 0150: atomos's own D-Bus

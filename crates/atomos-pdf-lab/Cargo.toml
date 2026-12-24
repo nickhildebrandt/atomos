@@ -9,12 +9,15 @@ rust-version.workspace = true
 description = "The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256, and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; never shipped"
 
 [dependencies]
-# A ZIP or tar archive that holds a corpus file, read under atomos's own
-# bounds (decisions 0114, 0135).
+# A tar member's kind and a ZIP entry's, as both sides of the formats
+# name them (decision 0135).
 atomos-archive = { workspace = true }
 # A tar archive packed with gzip, unpacked by the one bounded decoder
 # (roadmap M4.80), on the system's zlib (decision 0039).
 atomos-archive-decoder = { workspace = true }
+# A ZIP or tar archive that holds a corpus file, read under atomos's own
+# bounds (decisions 0114, 0135).
+atomos-archive-read = { workspace = true }
 # SHA-256, every file's pin (decision 0074).
 atomos-cryptography = { workspace = true }
 # Why a file could not be fetched, said with its causes in one line.

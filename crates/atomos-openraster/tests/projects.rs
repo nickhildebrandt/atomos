@@ -11,7 +11,8 @@ use std::borrow::Cow;
 use std::io::{Cursor, Read as _};
 use std::path::PathBuf;
 
-use atomos_archive::zip::{self, Header, Method, Writer};
+use atomos_archive::zip::{Header, Method, Writer};
+use atomos_archive_read::zip;
 use atomos_openraster::limits::Limits;
 use atomos_openraster::stack::{Node, Properties};
 use atomos_openraster::{Error, Loaded, Notice, Project, read, write};
@@ -109,7 +110,7 @@ fn entry(bytes: &[u8], name: &str) -> Vec<u8> {
 fn entries(bytes: &[u8]) -> Vec<(String, Vec<u8>, bool)> {
     let listed = zip::read(
         &mut Cursor::new(bytes),
-        &atomos_archive::limits::Limits::default(),
+        &atomos_archive_read::limits::Limits::default(),
     )
     .expect("an archive");
     listed
@@ -235,7 +236,7 @@ fn the_file_is_laid_out_as_the_specification_and_shared_mime_info_ask() {
     assert_eq!(names, expected);
     let listed = zip::read(
         &mut Cursor::new(&bytes),
-        &atomos_archive::limits::Limits::default(),
+        &atomos_archive_read::limits::Limits::default(),
     )
     .expect("an archive");
     assert!(listed.entries.iter().all(|entry| entry.mtime.is_none()));
@@ -391,7 +392,7 @@ fn an_entry_compressed_by_another_method_is_refused() {
     let bytes = written(&project());
     let listed = zip::read(
         &mut Cursor::new(&bytes),
-        &atomos_archive::limits::Limits::default(),
+        &atomos_archive_read::limits::Limits::default(),
     )
     .expect("an archive");
     let entry = listed
@@ -432,7 +433,7 @@ fn an_entry_that_says_it_expands_past_deflates_ratio_is_refused() {
     let bytes = archive(&listed);
     let entry = zip::read(
         &mut Cursor::new(&bytes),
-        &atomos_archive::limits::Limits::default(),
+        &atomos_archive_read::limits::Limits::default(),
     )
     .expect("an archive")
     .entries
@@ -456,7 +457,7 @@ fn an_entry_that_says_it_expands_past_deflates_ratio_is_refused() {
         changed[record + 24..record + 28].copy_from_slice(&size);
         refusal(&changed)
     };
-    let ratio = atomos_archive::limits::DEFLATE_RATIO;
+    let ratio = atomos_archive_read::limits::DEFLATE_RATIO;
     assert_eq!(
         said(entry.compressed * ratio + 1),
         format!(
