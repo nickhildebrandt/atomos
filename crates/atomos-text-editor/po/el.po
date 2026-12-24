@@ -279,15 +279,6 @@ msgstr "Ταίριασμα μόνο με ολόκληρη _λέξη"
 msgid "Clear Entry"
 msgstr "Εκκαθάριση εισόδου"
 
-msgid "Open a Document"
-msgstr "Άνοιγμα εγγράφου"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Δημιουργήστε ένα νέο έγγραφο (Ctrl+N) ή ανοίξτε ένα υπάρχον (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Νέο κενό αρχείο"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Κυρίως μενού"
 
 msgid "Document Properties"
 msgstr "Ιδιότητες εγγράφου"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Άνοιγμα εγγράφου"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Δημιουργήστε ένα νέο έγγραφο (Ctrl+N) ή ανοίξτε ένα υπάρχον (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Νέο κενό αρχείο"
 
 msgid "_New Window"
 msgstr "_Νέο παράθυρο"

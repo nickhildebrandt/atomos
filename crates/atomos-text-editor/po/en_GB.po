@@ -279,15 +279,6 @@ msgstr "Match Whole _Word Only"
 msgid "Clear Entry"
 msgstr "Clear Entry"
 
-msgid "Open a Document"
-msgstr "Open a Document"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_New Empty File"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Main Menu"
 
 msgid "Document Properties"
 msgstr "Document Properties"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Open a Document"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_New Empty File"
 
 msgid "_New Window"
 msgstr "_New Window"

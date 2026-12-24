@@ -13,6 +13,7 @@
 //! | A disclosure: a bar or a row's detail shown | slide from its edge, or a crossfade in place | 250 ms, GTK's ease-out cubic | `gtk::Revealer`, its duration never changed |
 //! | A dialog | libadwaita's | libadwaita's | `adw::Dialog` |
 //! | [`opening`]: a popover opened -- the top bar's date menu and quick settings | fade in as it opens; closed at once | [`DURATION`], libadwaita's `ease` | [`opening`] on the popover |
+//! | A utility pane shown or hidden, beside the content, over it or as a bottom sheet | slide from its edge | libadwaita's spring | `crate::utility_pane::UtilityPane`, its split view and bottom sheet as libadwaita moves them |
 //! | A tab for another | none | none | `adw::TabView`, as libadwaita has it |
 //! | [`Reload`]: the same view showing new data (another folder), as it arrives | fade in | [`DURATION`], libadwaita's `ease` | [`Reload::play`] |
 //! | [`FadeOut`]: what goes -- a passing label, a flash's white | fade out | [`DURATION`], libadwaita's `ease` | [`FadeOut::play`] |
