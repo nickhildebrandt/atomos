@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Files on a headless display: its window over a folder, as a person and
-//! a screen reader meet it; the places walked, the views, the search, every
-//! operation run and undone, the trash, the starred files, the files opened
-//! with their apps, the thumbnails, the settings, the translations, the
-//! command line and the actions the person's search service activates.
+//! a screen reader meet it; the places walked, the views, the grid's layout
+//! at every width, the search, every operation run and undone, the trash,
+//! the starred files, the files opened with their apps, the thumbnails, the
+//! settings, the translations, the command line and the actions the
+//! person's search service activates.
 //!
 //! The reference pictures and the accessibility trees are under
 //! `tests/golden/<topic>/`; `ATOMOS_BLESS=1` writes them anew. Every folder
@@ -42,6 +43,8 @@ mod browsing;
 mod drawn;
 #[path = "window/file_actions.rs"]
 mod file_actions;
+#[path = "window/grid.rs"]
+mod grid;
 #[path = "window/operations.rs"]
 mod operations;
 
@@ -57,6 +60,7 @@ fn main() -> ExitCode {
     }
     let mut tests = application::first_tests();
     tests.extend(drawn::drawn_tests());
+    tests.extend(grid::grid_tests());
     tests.extend(browsing::browsing_tests());
     tests.extend(operations::operation_tests());
     tests.extend(application::application_tests());
