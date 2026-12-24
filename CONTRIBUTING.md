@@ -1114,11 +1114,11 @@ can test.
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
-| `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed |
+| `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
-| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, and the features cargo resolves in each build root as the CI's driver writes them down -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate and the CI's driver both read with |
+| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate, the CI's driver and the recipes read with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
@@ -1494,8 +1494,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-recipe` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 pins a release and keys a recipe,
   `atomos-hardware`, whose one baseline every recipe is compiled for
-  (decision 0301), and `atomos-yaml`, which reads a recipe as the
-  configuration is read. It
+  (decision 0301), `atomos-yaml`, which reads a recipe as the
+  configuration is read, and `atomos-cargo`, the one reader of what
+  `cargo tree` answers, a cargo recipe's effective features. It
   is a format of its own, read, planned and keyed, and knows nothing of
   builds: the engine runs a plan, and holds a fetched release to the
   recipe's source with the one verification of a release on its own
@@ -1935,7 +1936,9 @@ inherited from the workspace, each by the crate it is:
   take it as a build dependency.
 - `atomos-cargo` depends on nothing of this project: the workspace's one
   reader of a manifest and of a `Cargo.lock`, the one reader and writer of
-  the resolved features, and FNV-1a (§5d rule 28) -- what the cache epochs
+  the resolved features and the one reader of `cargo tree`'s answer they
+  are made of, which a cargo recipe's effective features are read with
+  too, and FNV-1a (§5d rule 28) -- what the cache epochs
   read the workspace with, and what the CI's driver, shipping nothing,
   reads a fold's locks with (`cargo xtask fold locks`, [decision
   0252](docs/decisions/0252-folding-a-batch-three-way.md)) and writes the
@@ -8868,6 +8871,42 @@ when apt left:
     - **The result is kept** under a key of the recipe's code, its source,
       and every package of the environment -- not the archive's whole state
       -- so a second build with the same inputs builds nothing.
+    - **What a recipe asks is what its build took, and every switch says
+      why** (brief recipeeffective; `atomos_recipe::effective`,
+      `atomos_recipe::reason`). A recipe's switch states its reason -- a
+      decision, a roadmap row, a measurement, an upstream constraint with
+      its citation, or an open departure from a decision, which the recipe
+      never decides -- or the recipe does not parse. Once a build is
+      configured, its plan holds the build system's own record of what it
+      took (the kernel's `.config`, meson's options, autoconf's
+      `config.log`, OpenSSL's `configdata.pm --options`, CMake's cache,
+      cargo's resolved features) to every switch the recipe asks, and keeps
+      what it read as the recipe's effective switches, a typed field of the
+      plan (`plan::Record`): a switch taken otherwise is to fail the build,
+      named with its requested and its effective value, as the kernel's
+      `merge_config.sh` does in its strict mode. The plan says the step;
+      it runs once the facility runs plans (roadmap M24.4, the one build
+      path) -- until then the check is held by the tests of `atomos-recipe`
+      over records real builds wrote, and a fuzz target for each record's
+      reader. So that the record holds every choice, none is the build
+      host's: meson runs with `-Dauto_features=disabled`, which no recipe
+      sets itself, autotools with `--enable-option-checking=fatal` and its
+      `auto` and `check` defaults that reach what is built written as
+      switches. Every switch is held: an autotools switch whose package
+      keeps its result in no conditional or definition of its own is held
+      to its line of the summary `configure` logs last, so that none the
+      build ignores passes. And the hold step reads the configuration's log
+      of its checks (`atomos_recipe::checks`): a run-check whose program did
+      not run -- the loader refused a library it loads, as it refuses one
+      laid `noexec` -- fails, naming the check, its status and the library,
+      whose input is then declared one the build runs.
+    - **Clang compiles a recipe, unless it says why GCC** (D-20261224-0014,
+      D-20261224-0016; `atomos_recipe::compiler`). The default is never
+      written; a recipe that the project prefers built by GCC -- glibc,
+      until its release supports Clang -- says `compiler: {gcc: <reason>}`,
+      with a reason of a switch's kinds, or it does not parse. The plan
+      names the compiler (`CC`, `CXX`, the kernel's `LLVM=1`), so the key
+      holds it; the reason is in neither.
 
     And for atomos's own image programs (decision 0045, M2.2,
     `atomos_engine::programs`), the clean build decision 0056 names: the

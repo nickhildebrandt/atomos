@@ -22,13 +22,19 @@
 //!   cadence class the intake (M24.9) decides by;
 //! - **its `build`** ([`system`]): the build system's kind, the kind the
 //!   key, with its switches, each a typed value with where the release's own
-//!   build file says it (`file:line@tag`);
+//!   build file says it (`file:line@tag`) and why it is set ([`reason`]);
 //! - **its `profile`** changes ([`profile`]): departures from the one build
 //!   profile, each with its measurement, and the upstream's constraints,
 //!   each with its citation -- nothing else changes how it is compiled;
 //! - **its `check`**: the release's own tests, or none with the reason;
 //! - **its `outputs`** ([`outputs`]): every file, link and directory it
 //!   installs, with modes and owners.
+//!
+//! Beside what it installs, a recipe's build has one more output, which no
+//! recipe declares since its kind says it: its **effective switches**
+//! ([`effective`]): what the build system's own record says it took, read,
+//! held to every switch the recipe asks -- the build fails where one
+//! differs -- and kept in [`plan::SWITCHES`], never shipped.
 //!
 //! What a recipe does not say is the line's ([`Line`]): the processor's
 //! level, which is one value for all of atomos
@@ -74,10 +80,14 @@
 
 #![forbid(unsafe_code)]
 
+pub mod checks;
+pub mod compiler;
+pub mod effective;
 pub mod line;
 pub mod outputs;
 pub mod plan;
 pub mod profile;
+pub mod reason;
 pub mod source;
 pub mod system;
 pub mod value;
@@ -87,6 +97,7 @@ use atomos_cryptography::digest::Framed;
 use atomos_hardware::level::Level;
 use serde::Deserialize;
 
+use self::compiler::Compiler;
 use self::outputs::{Kind, Outputs};
 use self::profile::{BuildProfile, Changes, Language};
 use self::source::Source;
@@ -112,6 +123,8 @@ pub struct Recipe {
     pub watch: Watch,
     /// How it builds.
     pub build: Build,
+    /// Its C and C++ compiler: Clang, unless it says why GCC.
+    pub compiler: Compiler,
     /// What it changes of the line's build profile.
     pub profile: Changes,
     /// How the release's own tests run.
@@ -140,6 +153,8 @@ struct RawRecipe {
     source: Source,
     watch: Watch,
     build: Build,
+    #[serde(default)]
+    compiler: Compiler,
     #[serde(default)]
     profile: Changes,
     check: Check,
@@ -208,6 +223,7 @@ impl TryFrom<RawRecipe> for Recipe {
             source: raw.source,
             watch: raw.watch,
             build: raw.build,
+            compiler: raw.compiler,
             profile: raw.profile,
             check: raw.check,
             outputs: raw.outputs,
@@ -298,11 +314,11 @@ impl Recipe {
 
     /// The key its result is kept under: everything that makes its bytes
     /// -- the source and every crate's pin, the plan's every command and
-    /// variable (its switches, the line's baseline, profile and layout, its
+    /// variable (its switches, its compiler, the line's baseline, profile and layout, its
     /// departures and constraints) and every output it declares, each with
     /// its line, an output's own licence among it -- its environment's key
     /// and the engine's epoch -- and nothing that does not: not its
-    /// citations, its watch, the release's licence or how its source was
+    /// citations or reasons, its watch, the release's licence or how its source was
     /// authenticated, so that none of them rebuilds anything.
     #[must_use]
     pub fn key(&self, line: &Line, inputs: Inputs<'_>) -> [u8; 32] {
@@ -312,7 +328,7 @@ impl Recipe {
             .field(self.source.sha256.bytes())
             .field(&self.source.size.to_le_bytes());
         if let Build::Cargo(cargo) = &self.build {
-            for pinned in &cargo.crates {
+            for pinned in cargo.crates() {
                 framed.field(pinned.sha256.bytes());
             }
         }

@@ -261,6 +261,7 @@ at the rates that measurement assumes.
 | crates/atomos-cargo/src/manifest.rs | critical | CONTRIBUTING §13 | the crates a manifest links and their paths; a source missed leaves its change out of the epoch |
 | crates/atomos-cargo/src/resolved.rs | critical | CONTRIBUTING §13 | the features cargo resolves in each build root; a feature missed leaves its change out of the epoch |
 | crates/atomos-cargo/src/toml.rs | critical | CONTRIBUTING §13 | reads Cargo's manifests and lock into statements; a misread drops a dependency from the epoch |
+| crates/atomos-cargo/src/tree.rs | critical | CONTRIBUTING §13; M24.66 | the one reader of what `cargo tree` prints, each crate with its features: the CI's resolved features the cache epochs read, and a cargo recipe's effective features; a misread drops a feature from the epoch or holds a recipe to features it did not take |
 | crates/atomos-catalogue/ | major | [0154](../decisions/0154-one-taxonomy-of-findings.md) | the shape of the catalogue of findings and the one severity |
 | crates/atomos-ci/ | major | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §10 | the CI's driver; scheduling, machine measurement and the host's tools fail a run visibly |
 | crates/atomos-ci/src/adopted.rs | major | REQ-CI-542 | adopted code's record judged offline; an upstream fix missed shows when the watch fails |

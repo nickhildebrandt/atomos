@@ -11,10 +11,13 @@
 //!   same each time: the plan is a function of the recipe and its line;
 //! - its compile line, where it has one, begins with the line's baseline,
 //!   which no recipe can name;
-//! - every switch it holds is one its build system spells.
+//! - every switch it holds is one its build system spells;
+//! - its compiler is its plan's: `CC` where the environment reaches the
+//!   build, the kernel's own make variable where it does not.
 
 use atomos_recipe::line::BASE;
-use atomos_recipe::plan::plan;
+use atomos_recipe::plan::{Step, plan};
+use atomos_recipe::system::Build;
 use atomos_recipe::{Inputs, read};
 
 /// One run.
@@ -52,9 +55,22 @@ fn exercise(data: &[u8]) {
             "the baseline alone: {flags}"
         );
     }
+    if matches!(recipe.build, Build::Kernel(_)) {
+        let kernel = recipe.compiler.kernel();
+        assert!(
+            planned.steps.iter().any(|step| matches!(
+                step,
+                Step::Run { command, .. } if command.iter().any(|word| word == kernel)
+            )),
+            "the kernel's make lines name {kernel}"
+        );
+    } else {
+        let cc = ("CC".to_owned(), recipe.compiler.c().to_owned());
+        assert!(planned.environment.contains(&cc), "{cc:?}");
+    }
     for switch in recipe.build.switches() {
-        assert!(recipe.build.spelled(&switch.toggle).is_ok(), "{switch:?}");
-        for citation in switch.verified_in.iter() {
+        assert!(!switch.spelled().is_empty(), "{switch:?}");
+        for citation in switch.verified_in().iter() {
             assert!(citation.at(recipe.tag.as_str()).contains(':'));
         }
     }

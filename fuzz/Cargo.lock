@@ -1384,11 +1384,13 @@ dependencies = [
 name = "atomos-recipe"
 version = "0.1.0"
 dependencies = [
+ "atomos-cargo",
  "atomos-cryptography",
  "atomos-hardware",
  "atomos-yaml",
  "hex",
  "serde",
+ "serde_json",
  "thiserror",
 ]
 

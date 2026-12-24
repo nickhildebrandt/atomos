@@ -1,0 +1,154 @@
+
+Enabled features:
+
+    apps
+    argon2
+    asm
+    async
+    atexit
+    autoalginit
+    autoerrinit
+    autoload-config
+    blake2
+    bulk
+    cached-fetch
+    chacha
+    cmac
+    cmp
+    cms
+    ct
+    default-thread-pool
+    deprecated
+    des
+    dgram
+    dh
+    dsa
+    dso
+    dtls
+    ec
+    ec_nistp_64_gcc_128
+    ecdh
+    ecdsa
+    ecx
+    err
+    filenames
+    http
+    integrity-only-ciphers
+    ktls
+    legacy
+    makedepend
+    md4
+    ml-dsa
+    ml-kem
+    module
+    multiblock
+    nextprotoneg
+    ocb
+    ocsp
+    pic
+    pinshared
+    poly1305
+    posix-io
+    rc4
+    rdrand
+    rfc3779
+    rmd160
+    scrypt
+    secure-memory
+    shared
+    siphash
+    siv
+    slh-dsa
+    sm2-precomp
+    sock
+    srtp
+    sse2
+    ssl
+    ssl-trace
+    static-engine
+    stdio
+    tests
+    thread-pool
+    threads
+    tls
+    tls-deprecated-ec
+    ts
+    ui-console
+    tls1
+    tls1-method
+    tls1_1
+    tls1_1-method
+    tls1_2
+    tls1_2-method
+    tls1_3
+    dtls1_2
+    dtls1_2-method
+
+Disabled features:
+
+    acvp-tests             [cascade]              OPENSSL_NO_ACVP_TESTS
+    afalgeng               [cascade]              OPENSSL_NO_AFALGENG
+    aria                   [option]               OPENSSL_NO_ARIA (skip crypto/aria)
+    asan                   [default]              OPENSSL_NO_ASAN
+    bf                     [option]               OPENSSL_NO_BF (skip crypto/bf)
+    brotli                 [default]              OPENSSL_NO_BROTLI
+    brotli-dynamic         [default]              OPENSSL_NO_BROTLI_DYNAMIC
+    buildtest-c++          [default]              
+    camellia               [option]               OPENSSL_NO_CAMELLIA (skip crypto/camellia)
+    capieng                [cascade]              OPENSSL_NO_CAPIENG
+    winstore               [not-windows]          OPENSSL_NO_WINSTORE
+    cast                   [option]               OPENSSL_NO_CAST (skip crypto/cast)
+    comp                   [option]               OPENSSL_NO_COMP (skip crypto/comp)
+    crypto-mdebug          [default]              OPENSSL_NO_CRYPTO_MDEBUG
+    demos                  [default]              OPENSSL_NO_DEMOS
+    h3demo                 [default]              OPENSSL_NO_H3DEMO
+    hqinterop              [default]              OPENSSL_NO_HQINTEROP
+    devcryptoeng           [default]              OPENSSL_NO_DEVCRYPTOENG
+    docs                   [option]               OPENSSL_NO_DOCS
+    dynamic-engine         [cascade]              
+    ec2m                   [option]               OPENSSL_NO_EC2M
+    egd                    [default]              OPENSSL_NO_EGD
+    engine                 [option]               OPENSSL_NO_ENGINE (skip engines, crypto/engine)
+    external-tests         [default]              OPENSSL_NO_EXTERNAL_TESTS
+    fips                   [default]              
+    fips-securitychecks    [cascade]              OPENSSL_NO_FIPS_SECURITYCHECKS
+    fips-post              [cascade]              OPENSSL_NO_FIPS_POST
+    fips-jitter            [default]              OPENSSL_NO_FIPS_JITTER
+    fuzz-afl               [default]              OPENSSL_NO_FUZZ_AFL
+    fuzz-libfuzzer         [default]              OPENSSL_NO_FUZZ_LIBFUZZER
+    gost                   [option]               OPENSSL_NO_GOST
+    idea                   [option]               OPENSSL_NO_IDEA (skip crypto/idea)
+    jitter                 [default]              OPENSSL_NO_JITTER
+    loadereng              [cascade]              OPENSSL_NO_LOADERENG
+    md2                    [default]              OPENSSL_NO_MD2 (skip crypto/md2)
+    mdc2                   [option]               OPENSSL_NO_MDC2 (skip crypto/mdc2)
+    msan                   [default]              OPENSSL_NO_MSAN
+    padlockeng             [cascade]              OPENSSL_NO_PADLOCKENG
+    pie                    [default]              OPENSSL_NO_PIE
+    psk                    [option]               OPENSSL_NO_PSK
+    quic                   [option]               OPENSSL_NO_QUIC
+    unstable-qlog          [cascade]              OPENSSL_NO_UNSTABLE_QLOG
+    rc2                    [option]               OPENSSL_NO_RC2 (skip crypto/rc2)
+    rc5                    [option]               OPENSSL_NO_RC5 (skip crypto/rc5)
+    sctp                   [default]              OPENSSL_NO_SCTP
+    seed                   [option]               OPENSSL_NO_SEED (skip crypto/seed)
+    sm2                    [option]               OPENSSL_NO_SM2 (skip crypto/sm2)
+    sm3                    [option]               OPENSSL_NO_SM3 (skip crypto/sm3)
+    sm4                    [option]               OPENSSL_NO_SM4 (skip crypto/sm4)
+    srp                    [option]               OPENSSL_NO_SRP (skip crypto/srp)
+    sslkeylog              [default]              OPENSSL_NO_SSLKEYLOG
+    tfo                    [default]              OPENSSL_NO_TFO
+    trace                  [default]              OPENSSL_NO_TRACE
+    ubsan                  [default]              OPENSSL_NO_UBSAN
+    unit-test              [default]              OPENSSL_NO_UNIT_TEST
+    uplink                 [no uplink_arch]       OPENSSL_NO_UPLINK
+    weak-ssl-ciphers       [option]               OPENSSL_NO_WEAK_SSL_CIPHERS
+    whirlpool              [option]               OPENSSL_NO_WHIRLPOOL (skip crypto/whrlpool)
+    zlib                   [default]              OPENSSL_NO_ZLIB
+    zlib-dynamic           [default]              OPENSSL_NO_ZLIB_DYNAMIC
+    zstd                   [default]              OPENSSL_NO_ZSTD
+    zstd-dynamic           [default]              OPENSSL_NO_ZSTD_DYNAMIC
+    ssl3                   [option(ssl3-method)]  OPENSSL_NO_SSL3
+    ssl3-method            [option]               OPENSSL_NO_SSL3_METHOD
+    dtls1                  [option(dtls1-method)] OPENSSL_NO_DTLS1
+    dtls1-method           [option]               OPENSSL_NO_DTLS1_METHOD

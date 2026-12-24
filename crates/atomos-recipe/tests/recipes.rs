@@ -7,9 +7,12 @@
 
 use std::fmt::Write as _;
 
+use atomos_recipe::compiler::Compiler;
+use atomos_recipe::effective::Format;
 use atomos_recipe::line::{self, BASE};
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, PROFILE};
+use atomos_recipe::reason::Reason;
 use atomos_recipe::{Inputs, Line, Recipe, read};
 use proptest::prelude::*;
 
@@ -79,9 +82,11 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
 }
 
 /// Requirement: a reviewer reads every command and variable a recipe's
-/// build runs with before it runs (brief: "a golden of the three recipes'
-/// plans"). Technique: golden file, blessed with `ATOMOS_BLESS=1`.
-/// Oracle: the reviewed file -- each switch held to its citation by eye.
+/// build runs with before it runs, and every switch with its citation, its
+/// reason and what of the build's record it is held to (brief: "a golden of
+/// the three recipes' plans"; recipeeffective, items 1 and 2). Technique:
+/// golden file, blessed with `ATOMOS_BLESS=1`. Oracle: the reviewed file --
+/// each switch held to its citation and its reason by eye.
 #[test]
 fn the_plans_of_the_line_are_the_reviewed_ones() {
     let mut text = String::new();
@@ -95,17 +100,23 @@ fn the_plans_of_the_line_are_the_reviewed_ones() {
             recipe.build.kind(),
             recipe.check
         );
+        let format = Format::of(&recipe.build);
         for switch in recipe.build.switches() {
             let cited: Vec<String> = switch
-                .verified_in
+                .verified_in()
                 .iter()
                 .map(|citation| citation.at(recipe.tag.as_str()))
                 .collect();
+            let held = match switch.held() {
+                Ok(requested) => format!("held: {}", requested.said(format)),
+                Err(unheld) => format!("not held: {}", atomos_error::said(unheld)),
+            };
             let _ = writeln!(
                 text,
-                "switch {} -- {}",
-                recipe.build.spelled(&switch.toggle).expect("spelled"),
-                cited.join(" ")
+                "switch {} -- {} -- {} -- {held}",
+                switch.spelled(),
+                cited.join(" "),
+                switch.reason().at(recipe.tag.as_str()),
             );
         }
         text.push_str(&plan(&recipe, &BASE).to_string());
@@ -133,6 +144,37 @@ fn the_fuzz_target_s_seeds_are_the_line_s_recipes() {
 }
 
 /// The inputs of a key that the tests change one at a time.
+/// The data file `recipe` was read from.
+fn file_of(recipe: &Recipe) -> String {
+    std::fs::read_to_string(
+        std::path::Path::new(HERE)
+            .join("data/recipes")
+            .join(format!("{}.yaml", recipe.name)),
+    )
+    .expect("the recipe's file")
+}
+
+/// Each switch of a recipe's text as the lines it spans, `[from, to)`:
+/// from a line `      - ` under `    switches:` to the next such line or
+/// the end of the list.
+fn switch_blocks(text: &str) -> Vec<(usize, usize)> {
+    let lines: Vec<&str> = text.lines().collect();
+    let Some(list) = lines.iter().position(|line| *line == "    switches:") else {
+        return Vec::new();
+    };
+    let end = (list + 1..lines.len())
+        .find(|&at| !lines[at].starts_with("      "))
+        .unwrap_or(lines.len());
+    let starts: Vec<usize> = (list + 1..end)
+        .filter(|&at| lines[at].starts_with("      - "))
+        .collect();
+    starts
+        .iter()
+        .enumerate()
+        .map(|(index, &from)| (from, starts.get(index + 1).copied().unwrap_or(end)))
+        .collect()
+}
+
 fn inputs<'a>(environment: &'a [u8; 32], epoch: &'a [u8]) -> Inputs<'a> {
     Inputs { environment, epoch }
 }
@@ -164,7 +206,9 @@ fn the_line_s_keys_are_each_recipe_s_own_and_stable() {
 
 proptest! {
     /// Requirement: a recipe's key changes with every input -- source,
-    /// switch, environment, baseline, build profile, epoch (brief).
+    /// switch, environment, baseline, build profile, epoch (brief) -- and
+    /// with nothing that makes no other bytes: the watch, a citation, the
+    /// licence, a switch's reason (recipeeffective, item 1).
     /// Technique: property, each input changed alone. Oracle: the
     /// invariant that a key names everything its result is made of
     /// (decision 0056).
@@ -202,24 +246,23 @@ proptest! {
         let mut renamed = recipe.clone();
         renamed.name = atomos_recipe::value::Name::try_from("renamed".to_owned()).expect("a name");
         prop_assert_ne!(base, key(&renamed, &BASE, &environment, &epoch));
-        // A crate a cargo build compiles, by its pin.
-        let mut repinned = recipe.clone();
-        if let atomos_recipe::system::Build::Cargo(cargo) = &mut repinned.build {
-            let pinned = &mut cargo.crates[0];
-            let mut digest = *pinned.sha256.bytes();
+        let written = file_of(&recipe);
+        // A crate a cargo build compiles, by its pin, as written.
+        if let atomos_recipe::system::Build::Cargo(cargo) = &recipe.build {
+            let pinned = hex::encode(cargo.crates()[0].sha256.bytes());
+            let mut digest = *cargo.crates()[0].sha256.bytes();
             digest[flip] ^= 1;
-            pinned.sha256 = atomos_recipe::value::Sha256::try_from(hex::encode(digest)).expect("a digest");
+            let repinned = written.replacen(&pinned, &hex::encode(digest), 1);
+            prop_assert_ne!(&repinned, &written);
+            let repinned = read(recipe.name.as_str(), &repinned).expect("a recipe");
             prop_assert_ne!(base, key(&repinned, &BASE, &environment, &epoch));
         }
-        let mut switched = recipe.clone();
-        let switches = match &mut switched.build {
-            atomos_recipe::system::Build::Make(make) => &mut make.switches,
-            atomos_recipe::system::Build::Autotools(switches) => &mut switches.switches,
-            atomos_recipe::system::Build::Cargo(cargo) => &mut cargo.switches,
-            _ => unreachable!("the line's three kinds"),
-        };
-        let dropped = drop_switch % switches.len();
-        switches.remove(dropped);
+        // A switch dropped from the recipe as written.
+        let blocks = switch_blocks(&written);
+        let (from, to) = blocks[drop_switch % blocks.len()];
+        let lines: Vec<&str> = written.lines().collect();
+        let dropped = [&lines[..from], &lines[to..]].concat().join("\n") + "\n";
+        let switched = read(recipe.name.as_str(), &dropped).expect("a recipe");
         prop_assert_ne!(base, key(&switched, &BASE, &environment, &epoch));
         // The baseline is framed into every key as its word; with one level
         // decided (decision 0301) there is no second value to vary it by.
@@ -236,6 +279,21 @@ proptest! {
         unmade.licence.expression =
             atomos_recipe::value::Licence::try_from("MIT".to_owned()).expect("a licence");
         prop_assert_eq!(base, key(&unmade, &BASE, &environment, &epoch));
+        // A switch's reason is the review's text, not the build's: a
+        // changed reason rebuilds nothing (brief recipeeffective, item 1).
+        let reasoned: String = written
+            .lines()
+            .map(|line| {
+                if line.trim_start().starts_with("reason: ") {
+                    "        reason: {open: D-20261223-0640}\n".to_owned()
+                } else {
+                    format!("{line}\n")
+                }
+            })
+            .collect();
+        prop_assert_ne!(&reasoned, &written);
+        let reasoned = read(recipe.name.as_str(), &reasoned).expect("a recipe");
+        prop_assert_eq!(base, key(&reasoned, &BASE, &environment, &epoch));
     }
 
     /// Requirement: every recipe's compile line carries the baseline and
@@ -327,12 +385,16 @@ fn a_cargo_recipe_builds_with_the_release_profile_and_the_baseline() {
         })
         .collect();
     wanted.push(format!("RUSTFLAGS=-C target-cpu={}", BASE.baseline.word()));
-    assert_eq!(variables, wanted);
+    // Its build scripts' C by its compiler, before cargo's own profile.
+    let mut compiled = vec!["CC=clang".to_owned(), "CXX=clang++".to_owned()];
+    compiled.extend(wanted);
+    assert_eq!(variables, compiled);
     let linked = planned
         .steps
         .iter()
         .find_map(|step| match step {
-            Step::Run { command, .. } if command[0] == "cc" => Some(command.clone()),
+            // Linked by its compiler, which the plan names.
+            Step::Run { command, .. } if command[0] == "clang" => Some(command.clone()),
             _ => None,
         })
         .expect("the library's link");
@@ -345,7 +407,7 @@ fn a_cargo_recipe_builds_with_the_release_profile_and_the_baseline() {
         panic!("a cargo recipe");
     };
     assert_eq!(
-        cargo.crates[0].url(),
+        cargo.crates()[0].url(),
         "https://static.crates.io/crates/libc/libc-0.2.172.crate"
     );
 }
@@ -379,19 +441,160 @@ fn a_cargo_recipe_without_a_library_is_cargo_s_build_alone() {
     assert!(!runs[0].contains(&"--features".to_owned()), "{runs:?}");
 }
 
+/// Requirement: what a build is held to is in its plan, so that a
+/// recipe's key changes with it (brief recipeeffective, item 2: every
+/// requested switch is in the record). Technique: the line's util-linux
+/// recipe with one switch's conditional renamed, as written. Oracle: the
+/// plan's hold step.
+#[test]
+fn a_build_is_held_to_what_its_plan_says() {
+    let recipe = recipe("util-linux-libraries");
+    let environment = [7; 32];
+    let base = recipe.key(&BASE, inputs(&environment, b"1"));
+    let text = file_of(&recipe);
+    assert!(text.contains("conditional: BUILD_LIBUUID\n"));
+    let renamed = read(
+        "util-linux-libraries",
+        &text.replace("conditional: BUILD_LIBUUID\n", "conditional: BUILD_OTHER\n"),
+    )
+    .expect("a recipe");
+    let hold = |recipe: &Recipe| -> String {
+        plan(recipe, &BASE)
+            .steps
+            .iter()
+            .find(|step| matches!(step, Step::Hold { .. }))
+            .expect("a hold")
+            .to_string()
+    };
+    assert!(
+        hold(&renamed).contains("\n    conditional BUILD_OTHER true\n"),
+        "{}",
+        hold(&renamed)
+    );
+    assert!(hold(&recipe).contains("\n    conditional BUILD_LIBUUID true\n"));
+    assert_ne!(base, renamed.key(&BASE, inputs(&environment, b"1")));
+}
+
+/// Requirement: Clang builds a recipe by default; GCC only where the
+/// project prefers it, the recipe saying why (D-20261224-0014,
+/// D-20261224-0016). Technique: the line's recipes, and one of them with
+/// GCC written in, for a reason of two kinds. Oracle: the plan's `CC` and
+/// `CXX`, the kernel's make line, and the key: the compiler is in it, its
+/// reason is not.
+#[test]
+fn a_recipe_is_built_by_clang_unless_it_says_why_gcc() {
+    for name in ["openssl", "util-linux-libraries", "zlib-rs"] {
+        let recipe = recipe(name);
+        assert_eq!(recipe.compiler, Compiler::Clang, "{name}");
+        let environment = plan(&recipe, &BASE).environment;
+        for wanted in [("CC", "clang"), ("CXX", "clang++")] {
+            assert!(
+                environment.contains(&(wanted.0.to_owned(), wanted.1.to_owned())),
+                "{name}: {environment:?}"
+            );
+        }
+    }
+    let util_linux = recipe("util-linux-libraries");
+    let text = file_of(&util_linux);
+    let gcc = |reason: &str| -> Recipe {
+        read(
+            "util-linux-libraries",
+            &format!("{text}compiler:\n  gcc: {reason}\n"),
+        )
+        .expect("a recipe built by GCC")
+    };
+    let decided = gcc("{decision: D-20261224-0016}");
+    let cited = gcc("{upstream: [configure.ac:1]}");
+    assert!(matches!(
+        decided.compiler.reason(),
+        Some(Reason::Decision(_))
+    ));
+    let environment = plan(&decided, &BASE).environment;
+    assert!(environment.contains(&("CC".to_owned(), "gcc".to_owned())));
+    assert!(environment.contains(&("CXX".to_owned(), "g++".to_owned())));
+    let key = [7; 32];
+    let base = util_linux.key(&BASE, inputs(&key, b"1"));
+    assert_ne!(decided.key(&BASE, inputs(&key, b"1")), base);
+    assert_eq!(
+        decided.key(&BASE, inputs(&key, b"1")),
+        cited.key(&BASE, inputs(&key, b"1"))
+    );
+    // The default is never written; GCC never without why.
+    for refused in ["compiler: clang\n", "compiler:\n  gcc: {}\n"] {
+        assert!(
+            read("util-linux-libraries", &format!("{text}{refused}")).is_err(),
+            "{refused:?} read"
+        );
+    }
+    // A cargo recipe's C library is linked by its compiler too.
+    let zlib = recipe("zlib-rs");
+    let linked = read(
+        "zlib-rs",
+        &format!(
+            "{}compiler:\n  gcc: {{decision: D-20261224-0016}}\n",
+            file_of(&zlib)
+        ),
+    )
+    .expect("a cargo recipe built by GCC");
+    let link = |recipe: &Recipe| -> Option<String> {
+        plan(recipe, &BASE)
+            .steps
+            .iter()
+            .find_map(|step| match step {
+                Step::Run { command, .. } if command.contains(&"-shared".to_owned()) => {
+                    Some(command[0].clone())
+                }
+                _ => None,
+            })
+    };
+    assert_eq!(link(&zlib).as_deref(), Some("clang"));
+    assert_eq!(link(&linked).as_deref(), Some("gcc"));
+    let kernel = read(
+        "linux",
+        &format!(
+            "{}compiler:\n  gcc: {{decision: D-20261224-0016}}\n",
+            util_linux_as("kernel")
+        ),
+    )
+    .expect("a kernel recipe built by GCC");
+    assert_eq!(
+        plan(&kernel, &BASE).steps[1].to_string(),
+        "run in /source: make CC=gcc olddefconfig"
+    );
+}
+
+/// The line's util-linux recipe as a recipe of `kind`: its `without`
+/// switches, which only autotools spells, and the symbols of `config.log`,
+/// which only an autotools switch names, taken out.
+fn util_linux_as(kind: &str) -> String {
+    let mut text = String::new();
+    let mut without = false;
+    for line in include_str!("../data/recipes/util-linux-libraries.yaml").lines() {
+        if line.starts_with("      - ") {
+            without = line.starts_with("      - without: ");
+        }
+        let symbol = ["conditional: ", "define: ", "summary: "]
+            .iter()
+            .any(|key| line.trim_start().starts_with(key));
+        if !without && !symbol {
+            text.push_str(line);
+            text.push('\n');
+        }
+    }
+    text.replace("  autotools:\n", &format!("  {kind}:\n"))
+}
+
 /// Requirement: the kernel is built by its own configuration: no compile
 /// line of the profile, its switches written into `.config` (brief: "the
 /// kernel's own config" is an upstream constraint). Technique: example.
 /// Oracle: Kconfig's `.config` syntax.
 #[test]
 fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
-    let text = include_str!("../data/recipes/util-linux-libraries.yaml")
-        .replace(
-            "  autotools:\n",
-            "  kernel:\n",
-        )
-        .replace("      - disable: all-programs\n        verified_in: [configure.ac:896-897]\n", "      - set: LSM\n        value: landlock,lockdown,yama,apparmor,bpf\n        verified_in: [security/Kconfig:1]\n")
-        .replace("      - without: python\n        verified_in: [configure.ac:2877-2878]\n      - without: systemd\n        verified_in: [configure.ac:2709-2712]\n      - without: selinux\n        verified_in: [configure.ac:1063-1064]\n      - without: audit\n        verified_in: [configure.ac:1090-1091]\n", "");
+    let text = util_linux_as("kernel").replace(
+        "      - disable: all-programs\n        verified_in: [configure.ac:896-897]\n",
+        "      - set: LSM\n        value: landlock,lockdown,yama,apparmor,bpf\n        \
+         verified_in: [security/Kconfig:1]\n",
+    );
     let kernel = read("linux", &text).expect("a kernel recipe");
     let planned = plan(&kernel, &BASE);
     assert!(planned.environment.is_empty(), "{:?}", planned.environment);
@@ -410,6 +613,39 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
     assert_eq!(lines[1], "CONFIG_libuuid=y");
     assert!(lines.contains(&"# CONFIG_nls is not set".to_owned()));
     assert!(!planned.steps.contains(&Step::SeparateDebug));
+    // Its configuration after its own defaults is held to its switches
+    // before it builds: the record merge_config.sh's strict mode reads.
+    // Its make lines name Clang's whole toolchain, LLVM=1, which its
+    // Makefile takes where the environment's CC would not reach.
+    assert_eq!(
+        planned.steps[1].to_string(),
+        "run in /source: make LLVM=1 olddefconfig"
+    );
+    assert_eq!(planned.steps[3].to_string(), "run in /source: make LLVM=1");
+    assert!(
+        planned.steps[2].to_string().starts_with(
+            "hold /source/.config, the kernel's .config, to the switches asked, and keep what \
+             it took as /effective/switches:\n    CONFIG_LSM=landlock,lockdown,yama,apparmor,bpf\n    \
+             CONFIG_libuuid=y\n"
+        ),
+        "{}",
+        planned.steps[2]
+    );
+    // Its effective switches are a field of the plan, its record typed.
+    assert_eq!(
+        planned.effective,
+        atomos_recipe::plan::Record {
+            path: "/source/.config".to_owned(),
+            format: Format::Kconfig,
+            log: None,
+        }
+    );
+    assert!(
+        planned.to_string().ends_with(
+            "\neffective /effective/switches read from /source/.config, the kernel's .config\n"
+        ),
+        "{planned}"
+    );
     // Its profile is its configuration: a departure would reach nothing.
     let departed =
         format!("{text}profile:\n  departures:\n    - remove: -g\n      measurement: 1\n");
@@ -424,13 +660,8 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
 /// and `CMake`'s own manuals (`meson setup`, `cmake -S -B`, `DESTDIR`).
 #[test]
 fn meson_and_cmake_build_apart_into_the_line_s_layout() {
-    let unwrapped = include_str!("../data/recipes/util-linux-libraries.yaml").replace(
-        "      - without: python\n        verified_in: [configure.ac:2877-2878]\n      - without: systemd\n        verified_in: [configure.ac:2709-2712]\n      - without: selinux\n        verified_in: [configure.ac:1063-1064]\n      - without: audit\n        verified_in: [configure.ac:1090-1091]\n",
-        "",
-    );
     let planned = |kind: &str| {
-        let text = unwrapped.replace("  autotools:\n", &format!("  {kind}:\n"));
-        let recipe = read(kind, &text).expect("a recipe of the kind");
+        let recipe = read(kind, &util_linux_as(kind)).expect("a recipe of the kind");
         plan(&recipe, &BASE)
     };
     let runs = |planned: &atomos_recipe::plan::Plan| -> Vec<String> {
@@ -446,7 +677,8 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
     assert!(
         said[0].starts_with(
             "run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc \
-             --localstatedir=/var --buildtype=plain --wrap-mode=nodownload -Dall-programs=disabled"
+             --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+             -Dauto_features=disabled -Dall-programs=disabled"
         ),
         "{}",
         said[0]
@@ -460,7 +692,8 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
     let said = runs(&cmake);
     assert!(
         said[0].starts_with(
-            "run in /source: cmake -S /source -B /build -DCMAKE_INSTALL_PREFIX=/usr \
+            "run in /source: cmake -S /source -B /build --warn-uninitialized \
+             -DCMAKE_INSTALL_PREFIX=/usr \
              -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc \
              -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=None -Dall-programs=OFF"
         ),
@@ -476,6 +709,29 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
     for each in [&meson, &cmake] {
         assert_eq!(each.steps.last(), Some(&Step::SeparateDebug));
     }
+    // Each holds its record once configured, before it compiles.
+    // Meson's run-checks held to having run their program, from its log;
+    // CMake's try_run is no run-check the plan reads.
+    for (each, record) in [
+        (
+            &meson,
+            "/build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the \
+             switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every \
+             run-check having run its program",
+        ),
+        (
+            &cmake,
+            "/build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked",
+        ),
+    ] {
+        assert!(
+            each.steps[1].to_string().starts_with(&format!(
+                "hold {record}, and keep what it took as /effective/switches:\n    "
+            )),
+            "{}",
+            each.steps[1]
+        );
+    }
 }
 
 /// Requirement: a recipe is refused where it contradicts itself: a claim
@@ -490,6 +746,11 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
     let zlib = include_str!("../data/recipes/zlib-rs.yaml");
     for (text, says) in [
         (openssl.replace("[LICENSE.txt:2-3]", "[]"), "says nowhere"),
+        // A switch without its reason (recipeeffective, item 1).
+        (
+            openssl.replacen("        reason: {decision: D-20261210-0000-2}\n", "", 1),
+            "line 44, column 9: missing field `reason`",
+        ),
         (
             format!("{openssl}profile:\n  departures:\n    - add: lto=thin\n      measurement: 1\n"),
             "not a setting this recipe can add",

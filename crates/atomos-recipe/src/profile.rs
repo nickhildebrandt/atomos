@@ -22,7 +22,9 @@
 //!   release's own build file says so.
 //!
 //! Position independence is not a setting of the profile either, but the
-//! toolchain's default: M24.5's GCC is configured `--enable-default-pie`, as
+//! toolchain's default: Clang, a recipe's compiler ([`super::compiler`]),
+//! links position-independent on Linux by its own default since its
+//! release 15, and M24.5's GCC is configured `--enable-default-pie`, as
 //! Debian's, Fedora's and Arch Linux's are. One `LDFLAGS` reaches a
 //! program's link and a shared library's alike, and the two flags the
 //! OpenSSF guide names for programs break libraries: `-pie` beside

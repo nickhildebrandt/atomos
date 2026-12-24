@@ -1,10 +1,13 @@
 # OpenSSL 3.5, the long-term support line (until 2030-04-08): the one
-# cryptography and TLS library of the base (CONTRIBUTING §4). Switches as
-# read in Configure at the tag; what stays compiled on purpose: TLS 1.0 and
-# 1.1, which atomos's TLS checker offers to find servers that accept them
-# (decision 0261), MD4 and DES of the legacy provider, which WPA-Enterprise's
-# MSCHAPv2 needs (debianexit's owner question Q7), and the deprecated API,
-# which OpenSSH 10.6 still calls.
+# cryptography and TLS library of the base (CONTRIBUTING section 4).
+# Switches as read in Configure at the tag, each with its reason; what
+# stays compiled on purpose is said by a switch of its own, so that the
+# build's record proves it: TLS 1.0 and 1.1, which atomos's TLS checker
+# offers to find servers that accept them (decision 0261); MD4 and DES of
+# the legacy provider, which WPA-Enterprise's MSCHAPv2 needs
+# (D-20261223-0556-2); RC4 of the legacy provider, with which the PDF
+# renderer's helper reads a document encrypted with it (D-20261223-0640);
+# and the deprecated API, which OpenSSH 10.6 still calls.
 name: openssl
 version: 3.5.10
 tag: openssl-3.5.10
@@ -37,64 +40,112 @@ build:
       - set: openssldir
         value: /etc/ssl
         verified_in: [INSTALL.md:357]
+        reason: {row: M18.12}
       - enable: ktls
         verified_in: ["Configure:495,612"]
+        reason: {decision: D-20261210-0000-2}
       - enable: ec_nistp_64_gcc_128
         verified_in: ["Configure:475,605"]
+        reason: {decision: D-20261210-0000-2}
+      - enable: tls1
+        verified_in: ["Configure:421,565-569"]
+        reason: {decision: "0261"}
+      - enable: tls1_1
+        verified_in: ["Configure:421,565-569"]
+        reason: {decision: "0261"}
+      - enable: legacy
+        verified_in: [Configure:496]
+        reason: {decision: D-20261223-0556-2}
+      - enable: md4
+        verified_in: [Configure:500]
+        reason: {decision: D-20261223-0556-2}
+      - enable: des
+        verified_in: [Configure:464]
+        reason: {decision: D-20261223-0556-2}
+      - enable: rc4
+        verified_in: [Configure:520]
+        reason: {decision: D-20261223-0640}
+      - enable: deprecated
+        verified_in: [Configure:463]
+        reason: {decision: D-20261223-0229-4}
       - disable: aria
         verified_in: [Configure:433]
+        reason: {decision: D-20261223-0206}
       - disable: bf
         verified_in: [Configure:441]
+        reason: {decision: D-20261223-0206}
       - disable: camellia
         verified_in: [Configure:448]
+        reason: {decision: D-20261223-0206}
       - disable: cast
         verified_in: [Configure:451]
+        reason: {decision: D-20261223-0206}
       - disable: comp
         verified_in: [Configure:456]
+        reason: {decision: "0261"}
       - disable: docs
         verified_in: [Configure:468]
+        reason: {decision: D-20261223-0309}
       - disable: ec2m
         verified_in: [Configure:474]
+        reason: {decision: D-20261223-0206}
       - disable: engine
-        verified_in: [Configure:480]
+        verified_in: [Configure:480, README-ENGINES.md:10-13]
+        reason: {decision: D-20261223-0206}
       - disable: gost
         verified_in: [Configure:490]
+        reason: {decision: D-20261213-0000-11}
       - disable: idea
         verified_in: [Configure:492]
+        reason: {decision: D-20261223-0206}
       - disable: mdc2
         verified_in: [Configure:501]
+        reason: {decision: D-20261223-0206}
       - disable: psk
         verified_in: [Configure:516]
+        reason: {decision: D-20261223-0206}
       - disable: quic
         verified_in: [Configure:517]
+        reason: {decision: D-20261223-0556-4}
       - disable: rc2
         verified_in: [Configure:519]
-      - disable: rc4
-        verified_in: [Configure:520]
+        reason: {decision: D-20261223-0206}
       - disable: rc5
         verified_in: [Configure:521]
+        reason: {decision: D-20261223-0206}
       - disable: seed
         verified_in: [Configure:528]
+        reason: {decision: D-20261223-0206}
       - disable: sm2
         verified_in: [Configure:533]
+        reason: {decision: D-20261213-0000-11}
       - disable: sm3
         verified_in: [Configure:535]
+        reason: {decision: D-20261213-0000-11}
       - disable: sm4
         verified_in: [Configure:536]
+        reason: {decision: D-20261213-0000-11}
       - disable: srp
         verified_in: [Configure:538]
+        reason: {decision: D-20261223-0206}
       - disable: weak-ssl-ciphers
         verified_in: [Configure:558]
+        reason: {decision: D-20261213-0000-11}
       - disable: whirlpool
         verified_in: [Configure:559]
+        reason: {decision: D-20261223-0206}
       - disable: ssl3
         verified_in: ["Configure:421,565-569"]
+        reason: {decision: D-20261213-0000-11}
       - disable: ssl3-method
         verified_in: ["Configure:421,565-569"]
+        reason: {decision: D-20261213-0000-11}
       - disable: dtls1
         verified_in: ["Configure:422,565-569"]
+        reason: {decision: D-20261213-0000-11}
       - disable: dtls1-method
         verified_in: ["Configure:422,565-569"]
+        reason: {decision: D-20261213-0000-11}
 check:
   command: [make, test]
 outputs:
@@ -105,6 +156,12 @@ outputs:
       mode: "0644"
     - file: /usr/lib/libssl.so.3
       mode: "0644"
+    # The legacy provider: laid only where wpa_supplicant (MSCHAPv2's MD4
+    # and DES) or the PDF renderer's helper (RC4) is, each loading it in a
+    # library context of its own (archreview-r30's ruling 2 as r37
+    # narrowed it). Where an output is laid is the image's composition's,
+    # not built yet (roadmap M24.3): until then this says what the build
+    # yields, as every output does.
     - file: /usr/lib/ossl-modules/legacy.so
       mode: "0644"
     - file: /etc/ssl/openssl.cnf

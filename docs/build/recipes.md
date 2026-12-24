@@ -26,7 +26,7 @@ verify(source, …)   held to what the build   golden: tests/fixtures/plans/plan
 | `licence` | An SPDX expression read from the release's own files, with where (`verified_in`); an output whose licence differs says its own. |
 | `source` | The release: an HTTPS address, its SHA-256 and size, and how its project vouches for it (below). |
 | `watch` | Where new releases are seen (`github`, `gitlab`, `listing`, `kernel`, `gnome`, `chromium`), how its fixes arrive -- `fixes_in: point`, `series` or `major` -- and, for the kernel, what bounds it (`limited_by: openzfs`, OpenZFS's `META` `Linux-Maximum`). |
-| `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `cargo` or `kernel` -- and its switches as typed data. |
+| `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `cargo` or `kernel` -- and its switches as typed data, each with its `reason` (below). |
 | `profile` | Departures from the build profile and upstream constraints (below); usually nothing. |
 | `check` | The project's own test command, run after the build, or `none` with the reason; a recipe that says neither does not parse. |
 | `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against. |
@@ -47,6 +47,230 @@ switch is a value of its own kind (`enable`, `disable`, `with`, `without`,
 | make (OpenSSL's `Configure`) | `enable-x` | `no-x` | `--x=v` |
 | cargo | feature `x` | `default` only: `--no-default-features` | -- |
 | kernel | `CONFIG_X=y` | `# CONFIG_X is not set` | `CONFIG_X=v` |
+
+## Why a switch is set
+
+Every switch states its `reason`, or the recipe does not parse: so that a
+builder's choice can be told from a decision. A reason is one of the
+kinds archreview-r30 named -- a decision or an entry of the register, a
+roadmap row, a measurement, an upstream constraint with its citation --
+or a departure left open, and nothing else; a measurement and a citation
+are the profile's own types (`profile::Measurement`, `value::Citations`),
+the rest are new beside them (`atomos_recipe::reason`):
+
+| `reason:` | What it is |
+| --- | --- |
+| `{decision: "0261"}` | A record of `docs/decisions/` (four digits), an entry of the decision register (`D-20261223-0640`, `D-20261223-0556-2`) or a settled question (`Q-647`) |
+| `{row: M24.18}` | A roadmap row that builds it |
+| `{measurement: 215}` | A measurement of `docs/measurements/` that chose it |
+| `{upstream: [<file>:<lines>]}` | A constraint of the upstream, where its release says so |
+| `{open: D-20261220-2110}` | A departure from that decision, open: the recipe keeps the switch as it was and does not decide it; the decision's owner rules |
+
+A reason is the review's text, not the build's: it is no part of the plan
+and so of no key, and changing one rebuilds nothing. The golden of the
+plans prints each switch with its citation, its reason and what of the
+build's record it is held to.
+
+On the line today five of util-linux's switches are open departures:
+`--disable-nls` (D-20261220-2110: every package's translations stay on
+every image); `--enable-libfdisk` and `--enable-libsmartcols`
+(D-20261223-0556-4: only the functions needed are built; no consumer this
+pass builds is named for either -- findmnt, which needs libsmartcols, is a
+program); `--without-systemd` and `--disable-libmount-udev-support`
+(D-20261223-0720: systemd done properly -- the libraries are built before
+systemd, which links them, so libmount reads no device's properties from
+udev; whether a pass after systemd builds libmount again is open). What
+OpenSSL keeps on purpose is a switch of its own with its decision, so that
+the build's record proves it: TLS 1.0 and 1.1 for the TLS checker
+(decision 0261), MD4, DES and the legacy provider for MSCHAPv2
+(D-20261223-0556-2), RC4 of the legacy provider for the PDF renderer's
+helper (D-20261223-0640, the owner's decision on PDFs; the coordinator's
+ruling of 12:19 that RC4 comes from OpenSSL's legacy provider has no
+register entry, and a reason names one), and the deprecated API OpenSSH
+still calls (D-20261223-0229-4).
+
+**OpenSSL's providers.** `legacy.so` is laid only where wpa_supplicant or
+the PDF renderer's helper is, each loading it in a library context of its
+own, and the system's `openssl.cnf` activates no provider (the
+coordinator's rulings on archreview-r30 R30-4 and r37). The second is held
+by a test on the file the install copies, the release's `apps/openssl.cnf`:
+it activates no provider and includes no other file. The first is the
+image's composition's, which is not built yet (M24.3, the base laid as
+data from the recipes' outputs): the recipe's
+outputs say what the build yields, `legacy.so` among it, and not where it
+is laid.
+
+## The effective switches
+
+What a recipe asks of its upstream's build is what the build took. A
+build system can take a switch otherwise and still end 0: the kernel's
+`make olddefconfig` sets a requested symbol whose dependencies are unmet
+to its default; a meson `auto` feature, an autotools `auto` or `check`
+default, is decided by what the build host holds. So once a build is
+configured, its plan reads the build system's own record of what it took,
+holds every switch the recipe asks to it, and keeps what it read as its
+**effective switches** (`atomos_recipe::effective`) in
+`/effective/switches`, an entry a line, its key and its value apart by a
+tab: what a build yields beside its files, never shipped, and so no kind
+of `outputs`, which says what an image may carry. The plan names the
+record and its format in a typed field of its own (`plan::Record`, printed
+last in the golden as `effective /effective/switches read from <record>,
+<format>`), which the steps after the build read -- the kernel's
+requirements (01-kernelline), the program manifest's compiler
+(01-programmanifest) -- with no text of the plan to parse. The record
+itself is not kept: a `config.log`'s host and date would make one build's
+output differ from another's. The plan's hold step lists every entry the
+record is held to, so that a recipe's key changes with it.
+
+The plan says these steps; nothing runs them yet. They run once the
+facility runs plans (roadmap M24.4, the one build path): then a switch
+taken otherwise fails the build there, naming the switch, its requested
+and its effective value -- the form of the kernel's
+`scripts/kconfig/merge_config.sh` in its strict mode:
+
+```text
+requested and effective switches differ -- CONFIG_DEBUG_INFO_BTF=y: requested CONFIG_DEBUG_INFO_BTF=y, effective # CONFIG_DEBUG_INFO_BTF is not set
+```
+
+Until then the check is held by the tests of `atomos-recipe` over records
+real builds wrote ("What was read back", below).
+
+| Kind | The record the plan holds and keeps | What a switch is held to | What the plan adds so that the record holds every choice |
+| --- | --- | --- | --- |
+| kernel | `/source/.config` after `make olddefconfig` | its line; a symbol absent is not set | -- |
+| meson | `/build/meson-info/intro-buildoptions.json` | its option's value | `-Dauto_features=disabled`: no `auto` feature is the host's, and one a switch enables fails at configure where its dependency is missing |
+| autotools | `/source/config.log`, the output variables and `confdefs.h` its exit trap writes last | the automake conditional or the `config.h` definition the switch names (`conditional:`, `define:` -- defined as `1` where it enables, so that `#define X 0` is not taken for on; not defined where it disables), or the line of the summary `configure` logs last (`summary:`, by its label: `no` where its value is empty or `no`, `yes` where it is anything else), so that every switch is held and none the build ignores passes | `--enable-option-checking=fatal`: an option the release lacks fails |
+| make (OpenSSL) | what `perl configdata.pm --options` prints, captured into `/effective/configdata-options` | its feature, enabled or disabled | -- |
+| cmake | `/build/CMakeCache.txt` | its cache entry's value, of a type the project declared (one given on the command line alone stays `UNINITIALIZED`: no option of the project; one of type `INTERNAL` or `STATIC` is hidden from the user and not taken -- `cmake_dependent_option` keeps a value given for an option whose dependency is unmet so, and builds with the forced one) | `--warn-uninitialized` |
+| cargo | what `cargo tree --prefix none --format '{p}\t{f}'` prints, captured into `/effective/cargo-tree` | the root's features | -- |
+
+Where a record holds no form of a switch the golden says so beside it:
+OpenSSL's names features, not values, so where `--openssldir` points is
+shown by what the build installs there (`/etc/ssl/openssl.cnf`). Every
+autotools switch names what of `config.log` it decides: util-linux's
+`--without-python` decides no conditional or definition of its own, so it
+is held to its line of the summary (`Python:`, empty where no Python is
+used; `configure` run without the switch on the same VM said
+`/usr/bin/python3` there, which the hold refuses). A switch that sets a
+value has no form any of the three holds, so an autotools recipe writes
+none. A meson
+feature no switch names stays `auto` in its record, as meson writes it;
+the build disables it, by `auto_features`, which the record holds.
+`auto_features` reaches meson's features alone: a combo or boolean option
+a project reads as "auto" stays the host's unless a switch sets it, which
+the first meson recipe (01-systemdrecipe) reads its `meson.options` for.
+Autotools also needs its `auto` and `check` defaults written as switches:
+util-linux's `./configure --help` does not say them, so they were read in
+`configure.ac` at the tag. Those that reach the libraries' sources are
+switches -- `--without-btrfs`, `--disable-libmount-udev-support` and
+`--enable-libmount-mountfd-support` in libmount, `--without-econf` in
+libblkid, `--enable-widechar` in libsmartcols (the build VM's host has
+`linux/btrfs.h` and the mount API's headers: left to `check` it built
+btrfs and the mount API into libmount). The others (udev, ncursesw,
+ncurses, tinfo, readline, cap-ng, plymouth, libz, libmagic, the hwclock's
+CMOS, libuser, libutil) reach programs alone, which this pass does not
+build: the programs' pass writes them. `--without-cryptsetup` is a switch
+although its default is `no` at the tag: libmount's dm-verity hook links or
+loads libcryptsetup where it is on, and the record proves it off.
+
+**Run-checks.** A configuration also learns facts by building a program
+and running it -- autoconf's `AC_RUN_IFELSE`, meson's `compiler.run()` --
+and one whose program never ran answers no as quietly as one whose
+program ran and said no, the configuration ending 0. It never runs where
+the dynamic loader refuses a library the program loads: from a mount laid
+`noexec`, as an input a recipe only links against is to be laid for its
+build, the loader cannot map it. So the hold step also reads the
+configuration's log of its checks (`atomos_recipe::checks`) and refuses a
+run-check whose program did not run -- a loader's refusal, or status 126
+or 127 -- naming the check, its status and the library:
+
+```text
+a run-check's program did not run -- whether the probe library runs: status 127, the loader: libprobe.so: failed to map segment from shared object: what it loads is an input the build runs, not only links against, and is declared so
+```
+
+What it loads is then an input the recipe runs, not only links against,
+and is declared `run` (the base's typed inputs, 02-recipekeys). A program
+that ran and ended otherwise than 0 is the check's answer, and kept.
+
+| Kind | The log of its checks | A run-check |
+| --- | --- | --- |
+| autotools | `/source/config.log`, the tests `configure` ran | `./conftest`, then `$? = <status>`, under the `checking` it serves |
+| meson | `/build/meson-logs/meson-log.txt` | `Checking if "<name>" ... runs: YES` or `NO (<status>)`; a run without a name by its loader's refusal alone |
+
+The kernel's Kconfig, OpenSSL's `Configure` and cargo's resolver run no
+program the plan can read; `CMake`'s `try_run` is logged in
+`CMakeFiles/CMakeConfigureLog.yaml`, which the first `CMake` recipe that
+runs one reads.
+
+Each record and log atomos reads is a parser, with a fuzz target each
+(`read_kernel_configuration`, `read_meson_options`, `read_autoconf_log`,
+`read_openssl_options`, `read_cmake_cache`, `read_cargo_tree`,
+`read_meson_log`) seeded from the real records below; cargo tree's answer has one reader,
+`atomos_cargo::tree`, the CI's resolved features and the recipe alike.
+
+**Who reads them.** The effective switches are read by later steps of the
+build, never by the host or an image:
+
+- the kernel's requirements of the engine (`deliver.rs`'s `REQUIRED` and
+  `BUILT_IN`) move onto the kernel recipe's effective `.config`, from the
+  image's `/boot/config` (01-kernelline);
+- the program manifest's compiler refuses a unit directive whose systemd
+  feature the build lacks, reading systemd's effective options
+  (01-programmanifest, from the first meson recipe, 01-systemdrecipe);
+- the claims and `validate` where they judge what a component's build
+  contains.
+
+**What was read back.** On a build VM (atomos-build10, 2026-12-23; GCC
+14.2, meson 1.7.0, CMake 3.31.6, Rust 1.100.1), each record was made by the
+command the plan runs, and is kept in
+`crates/atomos-recipe/tests/fixtures/effective/`, where a test holds the
+recipes to it:
+
+- OpenSSL 3.5.10: `Configure` with the recipe's switches, then
+  `perl configdata.pm --options`; every switch held. The build made
+  `legacy.so` with RC4, RC4-40, RC4-HMAC-MD5, DES and MD4, and the default
+  provider offers no RC4; `openssl s_client` knows `-tls1` and `-tls1_1`.
+- util-linux 2.42.4: `./configure` with the plan's arguments; every
+  recorded switch held; an option the release lacks ended configure with
+  "unrecognized options". The whole `config.log` of the plan's arguments
+  and environment (atomos-build5, 2026-12-24, Clang 19) is kept: every
+  switch held, its summary among them, and its four run-checks -- whether
+  it cross-compiles, thread-local storage three times -- each ran its
+  program. The trap sorts the output variables by line, so a value of
+  several lines comes apart among the others, and only whole one-line
+  values are entries.
+- Two run-check projects (`tests/fixtures/effective/runcheck`): one
+  `AC_RUN_IFELSE`, one meson `run()`, each running a program that loads a
+  probe library (atomos-build3, 2026-12-24; autoconf 2.72, meson 1.7.0).
+  With the library's directory as any other, both ran. With it
+  bind-mounted `noexec` in a user and mount namespace, as a `link` input
+  is laid, the loader refused it ("failed to map segment from shared
+  object", status 127): configure said "checking whether the probe library
+  runs... no", meson "runs: NO (127)", and both ended 0. The hold refuses
+  both.
+- A meson project (`tests/fixtures/effective/meson`): configured with
+  `-Dauto_features=disabled`, its record held; enabling its feature whose
+  dependency no host has failed at configure ("Dependency ... not found",
+  exit 1); without `auto_features` the same project looked for it and went
+  on.
+- A CMake project (`tests/fixtures/effective/cmake`): an option, a cached
+  value, a variable no part of the project, which CMake keeps
+  `UNINITIALIZED` and warns of, and a dependent option given `ON` whose
+  dependency is unmet: the cache holds `EFFECTIVE_DEPENDENT:INTERNAL=ON`
+  and the project built with `OFF`.
+- zlib-rs 0.6.10: `cargo tree` with the recipe's features from the
+  release's own lock; the root takes `gz` (and its `default` features).
+- Linux 7.3.10: `CONFIG_DEBUG_INFO_BTF=y`, a quoted `CONFIG_LSM` and
+  `# CONFIG_MODULES is not set` asked, `make olddefconfig` run: the BTF
+  symbol and `CONFIG_LSM` are absent after it, and `merge_config.sh -s`
+  on the same fragment says "Value requested for CONFIG_DEBUG_INFO_BTF not
+  in final .config" and "Requested and effective config differ"; the
+  check refuses the same symbol. BTF needs `BPF_SYSCALL`, `pahole` 1.22 or
+  later and no split or reduced debug information
+  (`lib/Kconfig.debug:398-405@v7.3.10`). An unquoted string value
+  (`CONFIG_LSM=landlock,lockdown`) is invalid to Kconfig, which takes the
+  default instead, silently; a kernel recipe's string switch needs its
+  quotes, which a `Word` cannot hold yet (01-kernelline's).
 
 ## How a release is held to its project's word
 
@@ -97,6 +321,31 @@ git rev-parse <tag>^{tree}
 For zlib-rs v0.6.10 both are `8bd94526…`; the release has no
 `.gitattributes`, so nothing is exported differently from the tree.
 
+## The compiler
+
+Clang builds a recipe's C and C++ by default; GCC only where the project
+prefers it, and the recipe says why (the owner, D-20261224-0014 and
+D-20261224-0016) -- glibc today, until its release supports Clang. Both
+are in the line's toolchain (M24.5): Clang and LLVM taken finished from
+their release, GCC built from its source by Clang.
+
+The default is never written. The one form a recipe has is
+
+```yaml
+compiler:
+  gcc: {upstream: [<file>:<lines>]}
+```
+
+with a reason of the kinds a switch has, so every recipe built by GCC is
+found by that key and each says why; `compiler: clang`, or GCC without a
+reason, does not parse. The plan sets `CC` and `CXX` (`clang`, `clang++`
+or `gcc`, `g++`) for every kind but the kernel -- a cargo build's build
+scripts and the link of its C library take it too -- whose Makefile sets `CC`
+itself: its make lines say `LLVM=1`, its whole LLVM toolchain
+(`Documentation/kbuild/llvm.rst`), or `CC=gcc`. The compiler is in the
+plan and so in the key; why GCC is chosen is in neither, as a switch's
+reason is not.
+
 ## The build profile
 
 One value for every recipe, `atomos_recipe::profile::PROFILE`; a recipe names no
@@ -121,8 +370,9 @@ flag of its own.
   its own Makefile compiles with `-march=x86-64 -mtune=generic`
   (`arch/x86/Makefile:172@v7.3.10`).
 - **Position independence** is the toolchain's default, not a flag:
-  M24.5's GCC is configured `--enable-default-pie`, as Debian's, Fedora's
-  and Arch Linux's are. The OpenSSF guide's `-fPIE` and `-pie` are a
+  Clang links position-independent on Linux by its own default since its
+  release 15, and M24.5's GCC is configured `--enable-default-pie`, as
+  Debian's, Fedora's and Arch Linux's are. The OpenSSF guide's `-fPIE` and `-pie` are a
   program's flags, and one `CFLAGS`/`LDFLAGS` reaches libraries too:
   `-pie` beside `-shared` links a library as a program (GCC 14 refused
   OpenSSL's provider modules for want of a `main`), and `-fPIE` after a
@@ -144,7 +394,8 @@ baseline, the profile, and the recipe's departures and constraints.
 
 `atomos_recipe::plan::plan` turns a recipe and the line into its plan: every
 variable its build sees, every command in order, run in the fixed places
-`/source`, `/build`, `/crates` and `/destination`, and the outputs. Printed,
+`/source`, `/build`, `/crates`, `/destination` and `/effective`, and the
+outputs, the effective switches last. Printed,
 each command is what a POSIX shell runs: a word a shell would split or
 unquote is single-quoted. The golden
 `crates/atomos-recipe/tests/fixtures/plans/plans.txt` holds the three
@@ -169,7 +420,10 @@ so of the key.
 Each of the three plans was run as printed on a build VM, with the host's
 GCC 14 and Rust standing in for M24.5's toolchain: all three build, OpenSSL's
 `make test` and util-linux's `make check` pass, and every declared output
-is there. Read back by `atomos_image::elf::hardening`, held to readelf:
+is there. That build came before the owner chose Clang as
+the default compiler (2026-12-24), so its plans set no `CC`; the plans now
+name Clang, and they run again on M24.5's toolchain once the facility runs
+plans (M24.4). Read back by `atomos_image::elf::hardening`, held to readelf:
 
 | Output | PIE | RELRO | BIND_NOW | Stack not executable | CET (IBT, SHSTK) |
 | --- | --- | --- | --- | --- | --- |

@@ -1,7 +1,19 @@
 # util-linux's five libraries -- libblkid, libmount, libuuid, libsmartcols
 # and libfdisk -- built before systemd, which links libmount and libblkid;
 # its programs are a second pass after it, until atomos's own commands
-# replace them (corecommands). Switches as read in configure.ac at the tag.
+# replace them (corecommands). Switches as read in configure.ac at the tag,
+# each with its reason and what of config.log it decides; every option
+# whose default is decided by what the build host holds (`auto`, `check`)
+# and reaches the libraries' sources -- btrfs and the two mount supports in
+# libmount, libeconf in libblkid, wide characters in libsmartcols -- is a
+# switch, so that none is. The other such options (udev, ncursesw, ncurses,
+# tinfo, readline, cap-ng, plymouth, libz, libmagic, the hwclock's CMOS,
+# libuser, libutil) reach programs alone, none of which this pass builds.
+# cryptsetup, which libmount's dm-verity hook links or loads, defaults to
+# `no` at the tag; it is a switch too, so that the record proves it off.
+# --without-python decides no conditional or definition of its own: it is
+# held to the line of the summary configure logs last (`Python:`), empty
+# where no Python is used.
 name: util-linux-libraries
 version: 2.42.4
 tag: v2.42.4
@@ -26,36 +38,92 @@ build:
     switches:
       - disable: all-programs
         verified_in: [configure.ac:896-897]
+        reason: {decision: D-20261223-0251}
+        conditional: BUILD_MOUNT
       - enable: libuuid
         verified_in: [configure.ac:1297-1301]
+        reason: {decision: "0054"}
+        conditional: BUILD_LIBUUID
       - enable: libblkid
         verified_in: [configure.ac:1357-1361]
+        reason: {decision: D-20261223-0720}
+        conditional: BUILD_LIBBLKID
       - enable: libmount
         verified_in: [configure.ac:1379-1383]
+        reason: {decision: D-20261223-0720}
+        conditional: BUILD_LIBMOUNT
       - enable: libsmartcols
         verified_in: [configure.ac:1426-1430]
+        reason: {open: D-20261223-0556-4}
+        conditional: BUILD_LIBSMARTCOLS
       - enable: libfdisk
         verified_in: [configure.ac:1440-1444]
+        reason: {open: D-20261223-0556-4}
+        conditional: BUILD_LIBFDISK
       - disable: liblastlog2
         verified_in: [configure.ac:1318-1322]
+        reason: {decision: Q-145}
+        conditional: BUILD_LIBLASTLOG2
       - disable: pylibmount
         verified_in: [configure.ac:2919-2923]
+        reason: {decision: D-20261213-0000-4}
+        conditional: BUILD_PYLIBMOUNT
       - without: python
         verified_in: [configure.ac:2877-2878]
+        reason: {decision: D-20261213-0000-4}
+        summary: Python
       - without: systemd
         verified_in: [configure.ac:2709-2712]
+        reason: {open: D-20261223-0720}
+        conditional: HAVE_SYSTEMD
+      - disable: libmount-udev-support
+        verified_in: [configure.ac:1409-1412]
+        reason: {open: D-20261223-0720}
+        conditional: USE_LIBMOUNT_UDEV_SUPPORT
+      - enable: libmount-mountfd-support
+        verified_in: [configure.ac:1405-1408]
+        reason: {decision: D-20261223-0413}
+        define: USE_LIBMOUNT_MOUNTFD_SUPPORT
+      - enable: widechar
+        verified_in: [configure.ac:972-975]
+        reason: {decision: D-20261220-2110}
+        define: HAVE_WIDECHAR
       - without: selinux
         verified_in: [configure.ac:1063-1064]
+        reason: {decision: D-20261223-0556-4}
+        conditional: HAVE_SELINUX
       - without: audit
         verified_in: [configure.ac:1090-1091]
+        reason: {decision: D-20261223-0556-4}
+        conditional: HAVE_AUDIT
+      - without: btrfs
+        verified_in: [configure.ac:2690-2692]
+        reason: {decision: "0054"}
+        conditional: HAVE_BTRFS
+      - without: econf
+        verified_in: [configure.ac:2821-2823]
+        reason: {decision: D-20261223-0556-4}
+        conditional: HAVE_ECONF
+      - without: cryptsetup
+        verified_in: [configure.ac:3046-3053, libmount/src/Makemodule.am:64-68]
+        reason: {decision: D-20261223-0556-4}
+        conditional: HAVE_CRYPTSETUP
       - disable: asciidoc
         verified_in: [configure.ac:909-913]
+        reason: {decision: D-20261223-0309}
+        conditional: ENABLE_ASCIIDOC
       - disable: poman
         verified_in: [configure.ac:936-940]
+        reason: {decision: D-20261223-0309}
+        conditional: ENABLE_POMAN
       - disable: bash-completion
         verified_in: [configure.ac:2856-2857]
+        reason: {decision: D-20261223-0254}
+        conditional: BUILD_BASH_COMPLETION
       - disable: nls
         verified_in: [configure.ac:303-304]
+        reason: {open: D-20261220-2110}
+        define: ENABLE_NLS
 check:
   command: [make, check]
 outputs:

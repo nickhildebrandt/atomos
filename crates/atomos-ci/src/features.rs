@@ -132,53 +132,33 @@ struct Target {
     kind: Vec<String>,
 }
 
-/// `cargo tree --prefix none --format '{p}\t{f}'`'s answer, read: each
-/// crate it builds as `name version`, with the features the root turns on
-/// in it, comma-separated, or [`NONE`] -- each pair once. A crate built
-/// two ways in one root, for the target and for a build script, has a row
-/// each way.
+/// `cargo tree --prefix none --format '{p}\t{f}'`'s answer, read by the
+/// one reader of it (`atomos_cargo::tree`): each crate it builds as `name
+/// version`, with the features the root turns on in it, comma-separated,
+/// or [`NONE`] -- each pair once. A crate built two ways in one root, for
+/// the target and for a build script, has a row each way.
 ///
 /// # Errors
 ///
 /// [`Error::Tree`] for a line that is neither empty nor a package and its
 /// features.
 pub fn rows(asked: &str, answer: &str) -> Result<BTreeSet<(String, String)>, Error> {
-    let mut rows = BTreeSet::new();
-    for (at, line) in answer.lines().enumerate() {
-        if line.is_empty() {
-            continue;
-        }
-        let refused = || Error::Tree {
-            asked: asked.to_owned(),
-            line: at + 1,
-            text: line.to_owned(),
-        };
-        // ` (*)`: a crate said again, its dependencies already said.
-        let (package, features) = line
-            .strip_suffix(" (*)")
-            .unwrap_or(line)
-            .split_once('\t')
-            .ok_or_else(refused)?;
-        let mut words = package.split(' ');
-        let (Some(name), Some(version)) = (
-            words.next().filter(|name| !name.is_empty()),
-            words
-                .next()
-                .and_then(|version| version.strip_prefix('v'))
-                .filter(|version| !version.is_empty()),
-        ) else {
-            return Err(refused());
-        };
-        let features = if features.is_empty() {
-            NONE
-        } else if features.contains([' ', '\t']) {
-            return Err(refused());
-        } else {
-            features
-        };
-        rows.insert((format!("{name} {version}"), features.to_owned()));
-    }
-    Ok(rows)
+    let read = atomos_cargo::tree::read(answer).map_err(|refused| Error::Tree {
+        asked: asked.to_owned(),
+        line: refused.line,
+        text: refused.text,
+    })?;
+    Ok(read
+        .into_iter()
+        .map(|row| {
+            let features = if row.features.is_empty() {
+                NONE.to_owned()
+            } else {
+                row.features
+            };
+            (row.package, features)
+        })
+        .collect())
 }
 
 /// What `cargo` resolves in the workspace at `root`, as the file says it.

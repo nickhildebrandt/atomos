@@ -33,6 +33,7 @@ build:
     switches:
       - enable: gz
         verified_in: [libz-rs-sys-cdylib/Cargo.toml:41]
+        reason: {row: M24.18}
     crates:
       - name: libc
         version: 0.2.172

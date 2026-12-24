@@ -1,0 +1,5 @@
+libz-rs-sys-cdylib v0.6.10 (/var/tmp/recipeeffective-lab2-lane13/zlib/libz-rs-sys-cdylib)	c-allocator,default,gz,std
+libz-rs-sys v0.6.10 (/var/tmp/recipeeffective-lab2-lane13/zlib/libz-rs-sys)	c-allocator,export-symbols,gz,std
+libc v0.2.172	default,std
+zlib-rs v0.6.10 (/var/tmp/recipeeffective-lab2-lane13/zlib/zlib-rs)	__internal-api,c-allocator,rust-allocator,std
+zlib-rs v0.6.10 (/var/tmp/recipeeffective-lab2-lane13/zlib/zlib-rs)	__internal-api,c-allocator,rust-allocator,std

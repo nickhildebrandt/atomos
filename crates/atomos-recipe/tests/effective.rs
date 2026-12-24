@@ -1,0 +1,496 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The effective switches against the records real builds wrote: each
+//! build system's own record of what it took, made on a build VM by the
+//! commands the recipe's plan runs (docs/build/recipes.md, "The effective
+//! switches"), held to what the line's recipes and two fixture projects
+//! ask. The records are the oracle: each is what its upstream wrote, kept
+//! as it was written.
+
+use atomos_recipe::checks::{Log, ran};
+use atomos_recipe::effective::{Format, Refused, held};
+use atomos_recipe::line;
+use atomos_recipe::system::Build;
+
+/// The crate's directory.
+const HERE: &str = env!("CARGO_MANIFEST_DIR");
+
+/// A record kept from the build VM.
+fn record(file: &str) -> String {
+    std::fs::read_to_string(
+        std::path::Path::new(HERE)
+            .join("tests/fixtures/effective")
+            .join(file),
+    )
+    .unwrap_or_else(|error| panic!("{file}: {}", atomos_error::said(&error)))
+}
+
+/// The line's recipe `name`.
+fn line_recipe(name: &str) -> atomos_recipe::Recipe {
+    line::recipes()
+        .expect("the line's recipes")
+        .into_iter()
+        .find(|recipe| recipe.name.as_str() == name)
+        .expect("the recipe")
+}
+
+/// The line's recipe `name`'s build.
+fn line_build(name: &str) -> Build {
+    line_recipe(name).build
+}
+
+/// A build read from `text`.
+fn build(text: &str) -> Build {
+    atomos_yaml::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// Each switch of `refused`, as its difference says it.
+fn differences(refused: Result<atomos_recipe::effective::Effective, Refused>) -> Vec<String> {
+    match refused {
+        Err(Refused::Differs(differ)) => differ.iter().map(ToString::to_string).collect(),
+        other => panic!("refused for its switches: {other:?}"),
+    }
+}
+
+/// Requirement: OpenSSL's build took every switch its recipe asks -- what
+/// it leaves out and what it keeps on purpose: TLS 1.0 and 1.1 (decision
+/// 0261), MD4, DES and the legacy provider (D-20261223-0556-2), RC4
+/// (D-20261223-0640) -- and the record says so (brief recipeeffective,
+/// test 5; archreview-r37 R37-5). Technique: integration over the record
+/// `perl configdata.pm --options` printed after `Configure` ran with the
+/// plan's switches, OpenSSL 3.5.10 on a build VM. Oracle: the upstream
+/// record itself.
+#[test]
+fn openssl_s_record_holds_every_switch_its_recipe_asks() {
+    let build = line_build("openssl");
+    let effective = held(&build, &record("openssl-options")).expect("taken as asked");
+    for (feature, state) in [
+        ("tls1", "enabled"),
+        ("tls1_1", "enabled"),
+        ("legacy", "enabled"),
+        ("md4", "enabled"),
+        ("des", "enabled"),
+        ("rc4", "enabled"),
+        ("rc2", "disabled"),
+        ("ssl3", "disabled"),
+        ("ktls", "enabled"),
+    ] {
+        assert_eq!(
+            effective.entries.get(feature).map(String::as_str),
+            Some(state),
+            "{feature}"
+        );
+    }
+    // The record is whole: the features no switch names are in it too,
+    // with the state the release's defaults gave them.
+    assert!(effective.entries.len() > 100, "{}", effective.entries.len());
+    // A record of a build that dropped a feature asked for refuses it.
+    let dropped = record("openssl-options").replace("    rc4\n", "");
+    assert_eq!(
+        differences(held(&build, &dropped)),
+        ["enable-rc4: requested enabled, effective absent from OpenSSL's configdata.pm --options"]
+    );
+}
+
+/// Requirement: util-linux's libraries' build took every switch its
+/// recipe asks, each read back from the conditional, definition or
+/// summary line it decides; the two options whose default is decided by
+/// the build host (`check`: btrfs, libeconf) are switches (brief
+/// recipeeffective, item 2 and test 5), and a switch the build ignored
+/// fails (the coordinator, 2026-12-24). Technique: integration over the
+/// whole `config.log` of `./configure` run with the plan's arguments and
+/// environment, util-linux 2.42.4 on a build VM (atomos-build5,
+/// 2026-12-24, Clang 19). Oracle: the upstream record itself.
+#[test]
+fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
+    let build = line_build("util-linux-libraries");
+    let effective = held(&build, &record("config.log")).expect("taken as asked");
+    for (entry, value) in [
+        ("conditional BUILD_LIBMOUNT", "true"),
+        ("conditional HAVE_BTRFS", "false"),
+        ("conditional HAVE_ECONF", "false"),
+        ("conditional BUILD_LIBLASTLOG2", "false"),
+        ("conditional BUILD_MOUNT", "false"),
+        ("conditional HAVE_CRYPTSETUP", "false"),
+        ("conditional USE_LIBMOUNT_UDEV_SUPPORT", "false"),
+        ("define USE_LIBMOUNT_MOUNTFD_SUPPORT", "1"),
+        ("define HAVE_WIDECHAR", "1"),
+        ("summary Python", "no"),
+        ("summary Systemd support", "no"),
+        ("summary Wide-char support", "yes"),
+    ] {
+        assert_eq!(
+            effective.entries.get(entry).map(String::as_str),
+            Some(value),
+            "{entry}"
+        );
+    }
+    assert_eq!(effective.entries.get("define ENABLE_NLS"), None);
+    // The build VM's host has linux/btrfs.h: left to `check`, it would have
+    // built btrfs into libmount (the run's evidence). Taken so, the
+    // recipe's switch refuses it.
+    let decided_by_the_host =
+        record("config.log").replace("HAVE_BTRFS_TRUE='#'", "HAVE_BTRFS_TRUE=''");
+    assert_eq!(
+        differences(held(&build, &decided_by_the_host)),
+        ["--without-btrfs: requested false, effective true"]
+    );
+    // libcryptsetup found and taken into libmount's verity hook is refused
+    // by its switch.
+    let with_cryptsetup =
+        record("config.log").replace("HAVE_CRYPTSETUP_TRUE='#'", "HAVE_CRYPTSETUP_TRUE=''");
+    assert_eq!(
+        differences(held(&build, &with_cryptsetup)),
+        ["--without-cryptsetup: requested false, effective true"]
+    );
+    // A host without the mount API's headers would build libmount without
+    // it, and the switch refuses that.
+    let without_the_api =
+        record("config.log").replace("#define USE_LIBMOUNT_MOUNTFD_SUPPORT 1\n", "");
+    assert_eq!(
+        differences(held(&build, &without_the_api)),
+        ["--enable-libmount-mountfd-support: requested 1, effective not defined"]
+    );
+    // --without-python ignored: configure run without it on the same VM
+    // found the host's Python and said so in its summary ("Python:
+    // /usr/bin/python3"), which no conditional or definition records.
+    let python = record("config.log").replace(
+        "        Python:                    \n",
+        "        Python:                    /usr/bin/python3\n",
+    );
+    assert_eq!(
+        differences(held(&build, &python)),
+        ["--without-python: requested no, effective yes"]
+    );
+    // Its run-checks -- whether it cross-compiles, thread-local storage
+    // three times -- each ran its program.
+    let runs = ran(Log::Autoconf, &record("config.log")).expect("every program ran");
+    let checks: Vec<&str> = runs.iter().map(|run| run.check.as_str()).collect();
+    assert_eq!(
+        checks,
+        [
+            "whether we are cross compiling",
+            "whether the target supports thread-local storage",
+            "whether the target supports thread-local storage",
+            "whether the target supports thread-local storage",
+        ]
+    );
+}
+
+/// Requirement: a configure or meson run-check whose program the loader
+/// refused -- a library it loads laid `noexec`, as a `link` input is laid
+/// -- fails, naming the check, its status and the library, so that the
+/// input is made `run`; the same check with its library runnable passes
+/// (basebuildplan section 3.2; the coordinator, 2026-12-24). Technique:
+/// integration over two fixture projects with one run-check each, against
+/// a probe library, configured on a build VM (atomos-build3, 2026-12-24)
+/// once with the library's directory as any other and once bind-mounted
+/// `noexec` in a user and mount namespace (`tests/fixtures/effective/
+/// runcheck`). Oracle: the records -- configure said "checking whether the
+/// probe library runs... no" and meson "runs: NO (127)", both ending 0.
+#[test]
+fn a_run_check_against_a_library_laid_noexec_is_refused() {
+    let refused =
+        |log: Log, file: &str| atomos_error::said(&ran(log, &record(file)).expect_err(file));
+    let runs = ran(Log::Autoconf, &record("runcheck/config-ran.log")).expect("ran");
+    assert_eq!(
+        runs.last().map(ToString::to_string).as_deref(),
+        Some("whether the probe library runs: status 0")
+    );
+    assert_eq!(
+        refused(Log::Autoconf, "runcheck/config.log"),
+        "a run-check's program did not run -- whether the probe library runs: status 127, the \
+         loader: libprobe.so: failed to map segment from shared object: what it loads is an \
+         input the build runs, not only links against, and is declared so"
+    );
+    let runs = ran(Log::Meson, &record("runcheck/meson-log-ran.txt")).expect("ran");
+    assert_eq!(
+        runs.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        ["the probe library runs: status 0"]
+    );
+    assert_eq!(
+        refused(Log::Meson, "runcheck/meson-log.txt"),
+        "a run-check's program did not run -- the probe library runs: status 127, the loader: \
+         libprobe.so: failed to map segment from shared object: what it loads is an input the \
+         build runs, not only links against, and is declared so"
+    );
+}
+
+/// Requirement: under `-Dauto_features=disabled`, which every meson plan
+/// sets and holds, no `auto` feature is decided by the build host: a
+/// feature no switch names stays `auto` in the record, and the build
+/// disables it; a switch that enables one is held to the record (brief
+/// recipeeffective, item 2 and test 5). Technique: integration over a
+/// fixture project with a feature of each default, configured on a build
+/// VM (`tests/fixtures/effective/meson`). Oracle: meson's documented
+/// behaviour -- `auto_features` "overrides the value of all `auto`
+/// features"; an `enabled` feature whose dependency is missing fails at
+/// configure (the run's evidence: "Dependency "atomos-absent-library" not
+/// found", exit 1; the same project without `auto_features` looks for it
+/// and goes on, the host deciding).
+#[test]
+fn a_meson_record_holds_the_switches_and_no_auto_feature_is_the_host_s() {
+    let reason = "      verified_in: [meson.options:1]\n      reason: {row: M24.2}\n";
+    let asked = build(&format!(
+        "meson:\n  switches:\n    - enable: present\n{reason}    - set: strict\n      value: \
+         \"true\"\n{reason}    - set: level\n      value: high\n{reason}    - set: count\n      \
+         value: \"7\"\n{reason}    - set: names\n      value: x,y\n{reason}"
+    ));
+    let effective = held(&asked, &record("intro-buildoptions.json")).expect("taken as asked");
+    assert_eq!(
+        effective.entries.get("auto_features").map(String::as_str),
+        Some("disabled")
+    );
+    assert_eq!(
+        effective.entries.get("absent").map(String::as_str),
+        Some("auto")
+    );
+    let enabled = build(&format!(
+        "meson:\n  switches:\n    - enable: absent\n{reason}"
+    ));
+    assert_eq!(
+        differences(held(&enabled, &record("intro-buildoptions.json"))),
+        ["-Dabsent=enabled: requested enabled, effective auto"]
+    );
+}
+
+/// Requirement: a `CMake` build's cache holds every switch with its value,
+/// a variable the project never declared is no option of it, and an option
+/// the project hid because its dependency is unmet is not taken (brief
+/// recipeeffective, item 2). Technique: integration over a fixture project
+/// configured on a build VM with `--warn-uninitialized`
+/// (`tests/fixtures/effective/cmake`). Oracle: `CMake`'s cache -- an
+/// option the project declares has its type, one given on the command line
+/// alone stays `UNINITIALIZED` ("Manually-specified variables were not used
+/// by the project", the run's evidence), and `cmake_dependent_option` keeps
+/// a value given for an option whose dependency is unmet as an `INTERNAL`
+/// entry while the build takes its forced value (the run's evidence:
+/// `EFFECTIVE_DEPENDENT:INTERNAL=ON` in the cache, "`EFFECTIVE_DEPENDENT`
+/// as built: OFF").
+#[test]
+fn a_cmake_cache_holds_the_switches_the_project_declares() {
+    let reason = "      verified_in: [CMakeLists.txt:6]\n      reason: {row: M24.2}\n";
+    let asked = build(&format!(
+        "cmake:\n  switches:\n    - enable: EFFECTIVE_SHARED\n{reason}    - set: \
+         EFFECTIVE_LEVEL\n      value: high\n{reason}"
+    ));
+    held(&asked, &record("CMakeCache.txt")).expect("taken as asked");
+    let undeclared = build(&format!(
+        "cmake:\n  switches:\n    - enable: EFFECTIVE_UNDECLARED\n{reason}"
+    ));
+    assert_eq!(
+        differences(held(&undeclared, &record("CMakeCache.txt"))),
+        ["-DEFFECTIVE_UNDECLARED=ON: requested ON, effective absent from CMake's CMakeCache.txt"]
+    );
+    let dependent = build(&format!(
+        "cmake:\n  switches:\n    - enable: EFFECTIVE_DEPENDENT\n{reason}"
+    ));
+    assert_eq!(
+        differences(held(&dependent, &record("CMakeCache.txt"))),
+        [
+            "-DEFFECTIVE_DEPENDENT=ON: requested ON, effective ON, an entry of type INTERNAL, \
+             hidden from the user"
+        ]
+    );
+}
+
+/// Requirement: a cargo build's root takes the features its recipe asks
+/// (brief recipeeffective, item 2: "the resolved features"). Technique:
+/// integration over what `cargo tree` printed of zlib-rs 0.6.10's
+/// `libz-rs-sys-cdylib` with the plan's features, on a build VM. Oracle:
+/// cargo's resolution itself; a recipe that turns the default features off
+/// is refused by the same record, which has them on.
+#[test]
+fn a_cargo_root_takes_the_features_its_recipe_asks() {
+    let build = line_build("zlib-rs");
+    let effective = held(&build, &record("cargo-tree")).expect("taken as asked");
+    assert_eq!(
+        effective.entries.get("gz").map(String::as_str),
+        Some("enabled")
+    );
+    let text = include_str!("../data/recipes/zlib-rs.yaml").replace(
+        "      - enable: gz\n",
+        "      - enable: gz\n        verified_in: [libz-rs-sys-cdylib/Cargo.toml:41]\n        \
+         reason: {row: M24.18}\n      - disable: default\n",
+    );
+    let without_defaults = atomos_recipe::read("zlib-rs", &text).expect("a recipe");
+    assert_eq!(
+        differences(held(&without_defaults.build, &record("cargo-tree"))),
+        ["--no-default-features: requested not enabled, effective enabled"]
+    );
+}
+
+/// Requirement: a kernel symbol the recipe asks that `make olddefconfig`
+/// left unset -- `CONFIG_DEBUG_INFO_BTF=y` without its dependencies, the
+/// case archreview-r29 found by hand -- fails the build naming it, its
+/// requested and its effective value (brief recipeeffective, test 1).
+/// Technique: boundary, on Linux 7.3.10's own `.config` after
+/// `olddefconfig` from a requested fragment, on a build VM. Oracle:
+/// `scripts/kconfig/merge_config.sh -s` on the same fragment ("Value
+/// requested for `CONFIG_DEBUG_INFO_BTF` not in final .config", "Requested
+/// and effective config differ": the run's evidence).
+#[test]
+fn a_kernel_symbol_olddefconfig_dropped_is_refused_as_merge_config_refuses_it() {
+    let requested = record("requested.config");
+    assert!(requested.contains("CONFIG_DEBUG_INFO_BTF=y\n"));
+    let reason = "      verified_in: [lib/Kconfig.debug:398-405]\n      reason: {row: M24.2}\n";
+    let kernel = build(&format!(
+        "kernel:\n  switches:\n    - enable: DEBUG_INFO_BTF\n{reason}    - disable: MODULES\n{reason}"
+    ));
+    assert_eq!(
+        differences(held(&kernel, &record("effective.config"))),
+        [
+            "CONFIG_DEBUG_INFO_BTF=y: requested CONFIG_DEBUG_INFO_BTF=y, effective # \
+          CONFIG_DEBUG_INFO_BTF is not set"
+        ]
+    );
+    let taken = build(&format!(
+        "kernel:\n  switches:\n    - disable: MODULES\n{reason}"
+    ));
+    let effective = held(&taken, &record("effective.config")).expect("taken as asked");
+    assert!(effective.entries.len() > 500, "{}", effective.entries.len());
+}
+
+/// Requirement: the system's `openssl.cnf`, which OpenSSL's install lays in
+/// every image that carries OpenSSL, activates no provider: the legacy
+/// provider is loaded only by the programs the rulings name, each in a
+/// library context of its own (D-20261223-0556-2; the coordinator's
+/// rulings on archreview-r30 R30-4 and r37 R37-5). A security invariant
+/// (class S): what activates the legacy provider for every program is
+/// absent. Technique: the file the build installs -- `install_ssldirs`
+/// copies the release's `apps/openssl.cnf` -- read as OpenSSL reads it,
+/// from `openssl_conf` through the providers' sections, with no file
+/// included from elsewhere (`.include`) that could; the file held to the
+/// release the recipe pins by its tag and its SHA-256
+/// (`openssl.cnf.source`). The release's file,
+/// which the install copies; the installed tree's, once the facility runs
+/// a plan (roadmap M24.4). Oracle: OpenSSL's
+/// config(5) -- a provider is activated by `activate` in its section --
+/// and OSSL_PROVIDER-default(7): "if no providers are activated
+/// explicitly, the default one is activated implicitly".
+#[test]
+fn the_system_s_openssl_cnf_activates_no_provider() {
+    let text = record("openssl.cnf");
+    // The file is the release's that the recipe pins: its tag and its
+    // SHA-256, read from the release on a build VM, so that a recipe moved
+    // to another release fails here until the file is taken from that one.
+    let source = record("openssl.cnf.source");
+    let [tag, path, digest] = <[&str; 3]>::try_from(source.split_whitespace().collect::<Vec<_>>())
+        .unwrap_or_else(|words| panic!("tag, path and SHA-256: {words:?}"));
+    assert_eq!(
+        tag,
+        line_recipe("openssl").tag.as_str(),
+        "the recipe's release"
+    );
+    assert_eq!(path, "apps/openssl.cnf");
+    assert_eq!(
+        hex::encode(atomos_recipe::value::Sha256::of(text.as_bytes()).bytes()),
+        digest,
+        "the release's file, unchanged"
+    );
+    assert!(
+        !text
+            .lines()
+            .any(|line| line.trim_start().starts_with(".include")),
+        "it includes no other file"
+    );
+    // Each section's settings, `name = value`, comments and the section
+    // headings' spaces aside.
+    let mut sections: std::collections::BTreeMap<String, Vec<(String, String)>> =
+        std::collections::BTreeMap::new();
+    let mut current = String::new();
+    for line in text.lines() {
+        let line = line.split('#').next().unwrap_or_default().trim();
+        if let Some(name) = line
+            .strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+        {
+            current = name.trim().to_owned();
+        } else if let Some((name, value)) = line.split_once('=') {
+            sections
+                .entry(current.clone())
+                .or_default()
+                .push((name.trim().to_owned(), value.trim().to_owned()));
+        }
+    }
+    let value = |section: &str, name: &str| -> Option<String> {
+        sections
+            .get(section)?
+            .iter()
+            .find(|(of, _)| of == name)
+            .map(|(_, value)| value.clone())
+    };
+    let init = value("", "openssl_conf").expect("the file names its initialisation");
+    let providers = value(&init, "providers").expect("its providers' section");
+    let named = sections.get(&providers).expect("the providers' section");
+    assert_eq!(
+        named,
+        &[("default".to_owned(), "default_sect".to_owned())],
+        "only the default provider is named"
+    );
+    for (_, section) in named {
+        assert_eq!(
+            value(section, "activate"),
+            None,
+            "{section} activates nothing"
+        );
+    }
+    assert!(
+        sections
+            .values()
+            .flatten()
+            .all(|(name, _)| name != "activate"),
+        "no section activates a provider"
+    );
+}
+
+/// Requirement: every record is read as its own format, and the fuzz
+/// targets start from these real records (CONTRIBUTING section 7: a fuzz
+/// target for every parser). Technique: the corpus held to the fixtures,
+/// blessed with `ATOMOS_BLESS=1`. Oracle: the fixtures.
+#[test]
+fn the_record_fuzz_targets_seeds_are_the_real_records() {
+    let corpus = std::path::Path::new(HERE).join("../../fuzz/corpus");
+    for (target, file, format) in [
+        (
+            "read_kernel_configuration",
+            "effective.config",
+            Format::Kconfig,
+        ),
+        (
+            "read_meson_options",
+            "intro-buildoptions.json",
+            Format::Meson,
+        ),
+        ("read_autoconf_log", "config.log", Format::Autoconf),
+        ("read_openssl_options", "openssl-options", Format::Openssl),
+        ("read_cmake_cache", "CMakeCache.txt", Format::Cmake),
+        ("read_cargo_tree", "cargo-tree", Format::Cargo),
+    ] {
+        let text = record(file);
+        format
+            .read(&text)
+            .unwrap_or_else(|error| panic!("{file}: {}", atomos_error::said(&error)));
+        let seed = corpus.join(target).join(file);
+        if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+            std::fs::create_dir_all(corpus.join(target)).expect("the corpus");
+            std::fs::write(&seed, &text).expect("written");
+        }
+        let kept = std::fs::read_to_string(&seed)
+            .unwrap_or_else(|_| panic!("{}: ATOMOS_BLESS=1 writes it", seed.display()));
+        assert!(kept == text, "{} is not its fixture", seed.display());
+    }
+    // The run-checks' log of meson, which no record target reads.
+    let text = record("runcheck/meson-log.txt");
+    Log::Meson
+        .read(&text)
+        .unwrap_or_else(|error| panic!("meson-log.txt: {}", atomos_error::said(&error)));
+    let seed = corpus.join("read_meson_log/meson-log.txt");
+    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+        std::fs::create_dir_all(corpus.join("read_meson_log")).expect("the corpus");
+        std::fs::write(&seed, &text).expect("written");
+    }
+    let kept = std::fs::read_to_string(&seed)
+        .unwrap_or_else(|_| panic!("{}: ATOMOS_BLESS=1 writes it", seed.display()));
+    assert!(kept == text, "{} is not its fixture", seed.display());
+}

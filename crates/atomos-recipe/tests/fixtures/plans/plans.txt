@@ -1,38 +1,83 @@
 == openssl 3.5.10 (openssl-3.5.10, make build, check: make test)
-switch --openssldir=/etc/ssl -- INSTALL.md:357@openssl-3.5.10
-switch enable-ktls -- Configure:495,612@openssl-3.5.10
-switch enable-ec_nistp_64_gcc_128 -- Configure:475,605@openssl-3.5.10
-switch no-aria -- Configure:433@openssl-3.5.10
-switch no-bf -- Configure:441@openssl-3.5.10
-switch no-camellia -- Configure:448@openssl-3.5.10
-switch no-cast -- Configure:451@openssl-3.5.10
-switch no-comp -- Configure:456@openssl-3.5.10
-switch no-docs -- Configure:468@openssl-3.5.10
-switch no-ec2m -- Configure:474@openssl-3.5.10
-switch no-engine -- Configure:480@openssl-3.5.10
-switch no-gost -- Configure:490@openssl-3.5.10
-switch no-idea -- Configure:492@openssl-3.5.10
-switch no-mdc2 -- Configure:501@openssl-3.5.10
-switch no-psk -- Configure:516@openssl-3.5.10
-switch no-quic -- Configure:517@openssl-3.5.10
-switch no-rc2 -- Configure:519@openssl-3.5.10
-switch no-rc4 -- Configure:520@openssl-3.5.10
-switch no-rc5 -- Configure:521@openssl-3.5.10
-switch no-seed -- Configure:528@openssl-3.5.10
-switch no-sm2 -- Configure:533@openssl-3.5.10
-switch no-sm3 -- Configure:535@openssl-3.5.10
-switch no-sm4 -- Configure:536@openssl-3.5.10
-switch no-srp -- Configure:538@openssl-3.5.10
-switch no-weak-ssl-ciphers -- Configure:558@openssl-3.5.10
-switch no-whirlpool -- Configure:559@openssl-3.5.10
-switch no-ssl3 -- Configure:421,565-569@openssl-3.5.10
-switch no-ssl3-method -- Configure:421,565-569@openssl-3.5.10
-switch no-dtls1 -- Configure:422,565-569@openssl-3.5.10
-switch no-dtls1-method -- Configure:422,565-569@openssl-3.5.10
+switch --openssldir=/etc/ssl -- INSTALL.md:357@openssl-3.5.10 -- row M18.12 -- not held: configdata.pm --options records features, not a value: where the value points is shown by what the build installs there
+switch enable-ktls -- Configure:495,612@openssl-3.5.10 -- decision D-20261210-0000-2 -- held: ktls enabled
+switch enable-ec_nistp_64_gcc_128 -- Configure:475,605@openssl-3.5.10 -- decision D-20261210-0000-2 -- held: ec_nistp_64_gcc_128 enabled
+switch enable-tls1 -- Configure:421,565-569@openssl-3.5.10 -- decision 0261 -- held: tls1 enabled
+switch enable-tls1_1 -- Configure:421,565-569@openssl-3.5.10 -- decision 0261 -- held: tls1_1 enabled
+switch enable-legacy -- Configure:496@openssl-3.5.10 -- decision D-20261223-0556-2 -- held: legacy enabled
+switch enable-md4 -- Configure:500@openssl-3.5.10 -- decision D-20261223-0556-2 -- held: md4 enabled
+switch enable-des -- Configure:464@openssl-3.5.10 -- decision D-20261223-0556-2 -- held: des enabled
+switch enable-rc4 -- Configure:520@openssl-3.5.10 -- decision D-20261223-0640 -- held: rc4 enabled
+switch enable-deprecated -- Configure:463@openssl-3.5.10 -- decision D-20261223-0229-4 -- held: deprecated enabled
+switch no-aria -- Configure:433@openssl-3.5.10 -- decision D-20261223-0206 -- held: aria disabled
+switch no-bf -- Configure:441@openssl-3.5.10 -- decision D-20261223-0206 -- held: bf disabled
+switch no-camellia -- Configure:448@openssl-3.5.10 -- decision D-20261223-0206 -- held: camellia disabled
+switch no-cast -- Configure:451@openssl-3.5.10 -- decision D-20261223-0206 -- held: cast disabled
+switch no-comp -- Configure:456@openssl-3.5.10 -- decision 0261 -- held: comp disabled
+switch no-docs -- Configure:468@openssl-3.5.10 -- decision D-20261223-0309 -- held: docs disabled
+switch no-ec2m -- Configure:474@openssl-3.5.10 -- decision D-20261223-0206 -- held: ec2m disabled
+switch no-engine -- Configure:480@openssl-3.5.10 README-ENGINES.md:10-13@openssl-3.5.10 -- decision D-20261223-0206 -- held: engine disabled
+switch no-gost -- Configure:490@openssl-3.5.10 -- decision D-20261213-0000-11 -- held: gost disabled
+switch no-idea -- Configure:492@openssl-3.5.10 -- decision D-20261223-0206 -- held: idea disabled
+switch no-mdc2 -- Configure:501@openssl-3.5.10 -- decision D-20261223-0206 -- held: mdc2 disabled
+switch no-psk -- Configure:516@openssl-3.5.10 -- decision D-20261223-0206 -- held: psk disabled
+switch no-quic -- Configure:517@openssl-3.5.10 -- decision D-20261223-0556-4 -- held: quic disabled
+switch no-rc2 -- Configure:519@openssl-3.5.10 -- decision D-20261223-0206 -- held: rc2 disabled
+switch no-rc5 -- Configure:521@openssl-3.5.10 -- decision D-20261223-0206 -- held: rc5 disabled
+switch no-seed -- Configure:528@openssl-3.5.10 -- decision D-20261223-0206 -- held: seed disabled
+switch no-sm2 -- Configure:533@openssl-3.5.10 -- decision D-20261213-0000-11 -- held: sm2 disabled
+switch no-sm3 -- Configure:535@openssl-3.5.10 -- decision D-20261213-0000-11 -- held: sm3 disabled
+switch no-sm4 -- Configure:536@openssl-3.5.10 -- decision D-20261213-0000-11 -- held: sm4 disabled
+switch no-srp -- Configure:538@openssl-3.5.10 -- decision D-20261223-0206 -- held: srp disabled
+switch no-weak-ssl-ciphers -- Configure:558@openssl-3.5.10 -- decision D-20261213-0000-11 -- held: weak-ssl-ciphers disabled
+switch no-whirlpool -- Configure:559@openssl-3.5.10 -- decision D-20261223-0206 -- held: whirlpool disabled
+switch no-ssl3 -- Configure:421,565-569@openssl-3.5.10 -- decision D-20261213-0000-11 -- held: ssl3 disabled
+switch no-ssl3-method -- Configure:421,565-569@openssl-3.5.10 -- decision D-20261213-0000-11 -- held: ssl3-method disabled
+switch no-dtls1 -- Configure:422,565-569@openssl-3.5.10 -- decision D-20261213-0000-11 -- held: dtls1 disabled
+switch no-dtls1-method -- Configure:422,565-569@openssl-3.5.10 -- decision D-20261213-0000-11 -- held: dtls1-method disabled
+environment CC=clang
+environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-run in /source: ./Configure linux-x86_64 --prefix=/usr --libdir=/usr/lib --openssldir=/etc/ssl enable-ktls enable-ec_nistp_64_gcc_128 no-aria no-bf no-camellia no-cast no-comp no-docs no-ec2m no-engine no-gost no-idea no-mdc2 no-psk no-quic no-rc2 no-rc4 no-rc5 no-seed no-sm2 no-sm3 no-sm4 no-srp no-weak-ssl-ciphers no-whirlpool no-ssl3 no-ssl3-method no-dtls1 no-dtls1-method
+run in /source: ./Configure linux-x86_64 --prefix=/usr --libdir=/usr/lib --openssldir=/etc/ssl enable-ktls enable-ec_nistp_64_gcc_128 enable-tls1 enable-tls1_1 enable-legacy enable-md4 enable-des enable-rc4 enable-deprecated no-aria no-bf no-camellia no-cast no-comp no-docs no-ec2m no-engine no-gost no-idea no-mdc2 no-psk no-quic no-rc2 no-rc5 no-seed no-sm2 no-sm3 no-sm4 no-srp no-weak-ssl-ciphers no-whirlpool no-ssl3 no-ssl3-method no-dtls1 no-dtls1-method
+capture in /source: perl configdata.pm --options into /effective/configdata-options
+hold /effective/configdata-options, OpenSSL's configdata.pm --options, to the switches asked, and keep what it took as /effective/switches:
+    ktls enabled
+    ec_nistp_64_gcc_128 enabled
+    tls1 enabled
+    tls1_1 enabled
+    legacy enabled
+    md4 enabled
+    des enabled
+    rc4 enabled
+    deprecated enabled
+    aria disabled
+    bf disabled
+    camellia disabled
+    cast disabled
+    comp disabled
+    docs disabled
+    ec2m disabled
+    engine disabled
+    gost disabled
+    idea disabled
+    mdc2 disabled
+    psk disabled
+    quic disabled
+    rc2 disabled
+    rc5 disabled
+    seed disabled
+    sm2 disabled
+    sm3 disabled
+    sm4 disabled
+    srp disabled
+    weak-ssl-ciphers disabled
+    whirlpool disabled
+    ssl3 disabled
+    ssl3-method disabled
+    dtls1 disabled
+    dtls1-method disabled
 run in /source: make
 run in /source: make test
 run in /source: make install_sw install_ssldirs DESTDIR=/destination
@@ -48,27 +93,59 @@ output development link /usr/lib/libssl.so -> libssl.so.3
 output development file /usr/lib/pkgconfig/libcrypto.pc 0644
 output development file /usr/lib/pkgconfig/libssl.pc 0644
 output development file /usr/lib/pkgconfig/openssl.pc 0644
+effective /effective/switches read from /effective/configdata-options, OpenSSL's configdata.pm --options
 == util-linux-libraries 2.42.4 (v2.42.4, autotools build, check: make check)
-switch --disable-all-programs -- configure.ac:896-897@v2.42.4
-switch --enable-libuuid -- configure.ac:1297-1301@v2.42.4
-switch --enable-libblkid -- configure.ac:1357-1361@v2.42.4
-switch --enable-libmount -- configure.ac:1379-1383@v2.42.4
-switch --enable-libsmartcols -- configure.ac:1426-1430@v2.42.4
-switch --enable-libfdisk -- configure.ac:1440-1444@v2.42.4
-switch --disable-liblastlog2 -- configure.ac:1318-1322@v2.42.4
-switch --disable-pylibmount -- configure.ac:2919-2923@v2.42.4
-switch --without-python -- configure.ac:2877-2878@v2.42.4
-switch --without-systemd -- configure.ac:2709-2712@v2.42.4
-switch --without-selinux -- configure.ac:1063-1064@v2.42.4
-switch --without-audit -- configure.ac:1090-1091@v2.42.4
-switch --disable-asciidoc -- configure.ac:909-913@v2.42.4
-switch --disable-poman -- configure.ac:936-940@v2.42.4
-switch --disable-bash-completion -- configure.ac:2856-2857@v2.42.4
-switch --disable-nls -- configure.ac:303-304@v2.42.4
+switch --disable-all-programs -- configure.ac:896-897@v2.42.4 -- decision D-20261223-0251 -- held: conditional BUILD_MOUNT false
+switch --enable-libuuid -- configure.ac:1297-1301@v2.42.4 -- decision 0054 -- held: conditional BUILD_LIBUUID true
+switch --enable-libblkid -- configure.ac:1357-1361@v2.42.4 -- decision D-20261223-0720 -- held: conditional BUILD_LIBBLKID true
+switch --enable-libmount -- configure.ac:1379-1383@v2.42.4 -- decision D-20261223-0720 -- held: conditional BUILD_LIBMOUNT true
+switch --enable-libsmartcols -- configure.ac:1426-1430@v2.42.4 -- departure from D-20261223-0556-4, open -- held: conditional BUILD_LIBSMARTCOLS true
+switch --enable-libfdisk -- configure.ac:1440-1444@v2.42.4 -- departure from D-20261223-0556-4, open -- held: conditional BUILD_LIBFDISK true
+switch --disable-liblastlog2 -- configure.ac:1318-1322@v2.42.4 -- decision Q-145 -- held: conditional BUILD_LIBLASTLOG2 false
+switch --disable-pylibmount -- configure.ac:2919-2923@v2.42.4 -- decision D-20261213-0000-4 -- held: conditional BUILD_PYLIBMOUNT false
+switch --without-python -- configure.ac:2877-2878@v2.42.4 -- decision D-20261213-0000-4 -- held: summary Python no
+switch --without-systemd -- configure.ac:2709-2712@v2.42.4 -- departure from D-20261223-0720, open -- held: conditional HAVE_SYSTEMD false
+switch --disable-libmount-udev-support -- configure.ac:1409-1412@v2.42.4 -- departure from D-20261223-0720, open -- held: conditional USE_LIBMOUNT_UDEV_SUPPORT false
+switch --enable-libmount-mountfd-support -- configure.ac:1405-1408@v2.42.4 -- decision D-20261223-0413 -- held: define USE_LIBMOUNT_MOUNTFD_SUPPORT 1
+switch --enable-widechar -- configure.ac:972-975@v2.42.4 -- decision D-20261220-2110 -- held: define HAVE_WIDECHAR 1
+switch --without-selinux -- configure.ac:1063-1064@v2.42.4 -- decision D-20261223-0556-4 -- held: conditional HAVE_SELINUX false
+switch --without-audit -- configure.ac:1090-1091@v2.42.4 -- decision D-20261223-0556-4 -- held: conditional HAVE_AUDIT false
+switch --without-btrfs -- configure.ac:2690-2692@v2.42.4 -- decision 0054 -- held: conditional HAVE_BTRFS false
+switch --without-econf -- configure.ac:2821-2823@v2.42.4 -- decision D-20261223-0556-4 -- held: conditional HAVE_ECONF false
+switch --without-cryptsetup -- configure.ac:3046-3053@v2.42.4 libmount/src/Makemodule.am:64-68@v2.42.4 -- decision D-20261223-0556-4 -- held: conditional HAVE_CRYPTSETUP false
+switch --disable-asciidoc -- configure.ac:909-913@v2.42.4 -- decision D-20261223-0309 -- held: conditional ENABLE_ASCIIDOC false
+switch --disable-poman -- configure.ac:936-940@v2.42.4 -- decision D-20261223-0309 -- held: conditional ENABLE_POMAN false
+switch --disable-bash-completion -- configure.ac:2856-2857@v2.42.4 -- decision D-20261223-0254 -- held: conditional BUILD_BASH_COMPLETION false
+switch --disable-nls -- configure.ac:303-304@v2.42.4 -- departure from D-20261220-2110, open -- held: define ENABLE_NLS not defined
+environment CC=clang
+environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --disable-all-programs --enable-libuuid --enable-libblkid --enable-libmount --enable-libsmartcols --enable-libfdisk --disable-liblastlog2 --disable-pylibmount --without-python --without-systemd --without-selinux --without-audit --disable-asciidoc --disable-poman --disable-bash-completion --disable-nls
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-all-programs --enable-libuuid --enable-libblkid --enable-libmount --enable-libsmartcols --enable-libfdisk --disable-liblastlog2 --disable-pylibmount --without-python --without-systemd --disable-libmount-udev-support --enable-libmount-mountfd-support --enable-widechar --without-selinux --without-audit --without-btrfs --without-econf --without-cryptsetup --disable-asciidoc --disable-poman --disable-bash-completion --disable-nls
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    conditional BUILD_MOUNT false
+    conditional BUILD_LIBUUID true
+    conditional BUILD_LIBBLKID true
+    conditional BUILD_LIBMOUNT true
+    conditional BUILD_LIBSMARTCOLS true
+    conditional BUILD_LIBFDISK true
+    conditional BUILD_LIBLASTLOG2 false
+    conditional BUILD_PYLIBMOUNT false
+    summary Python no
+    conditional HAVE_SYSTEMD false
+    conditional USE_LIBMOUNT_UDEV_SUPPORT false
+    define USE_LIBMOUNT_MOUNTFD_SUPPORT 1
+    define HAVE_WIDECHAR 1
+    conditional HAVE_SELINUX false
+    conditional HAVE_AUDIT false
+    conditional HAVE_BTRFS false
+    conditional HAVE_ECONF false
+    conditional HAVE_CRYPTSETUP false
+    conditional ENABLE_ASCIIDOC false
+    conditional ENABLE_POMAN false
+    conditional BUILD_BASH_COMPLETION false
+    define ENABLE_NLS not defined
 run in /source: make
 run in /source: make check
 run in /source: make install DESTDIR=/destination
@@ -98,8 +175,11 @@ output development file /usr/lib/pkgconfig/fdisk.pc 0644
 output development file /usr/lib/pkgconfig/mount.pc 0644
 output development file /usr/lib/pkgconfig/smartcols.pc 0644
 output development file /usr/lib/pkgconfig/uuid.pc 0644
+effective /effective/switches read from /source/config.log, autoconf's config.log
 == zlib-rs 0.6.10 (v0.6.10, cargo build, check: none: the release's suite, test-libz-rs-sys, compares against C zlib-ng built through crates.io's libz-sys; it runs once those crates are pinned sources of this recipe (corelibs, M24.18))
-switch gz -- libz-rs-sys-cdylib/Cargo.toml:41@v0.6.10
+switch gz -- libz-rs-sys-cdylib/Cargo.toml:41@v0.6.10 -- row M24.18 -- held: gz enabled
+environment CC=clang
+environment CXX=clang++
 environment CARGO_PROFILE_RELEASE_OPT_LEVEL=3
 environment CARGO_PROFILE_RELEASE_LTO=fat
 environment CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
@@ -107,8 +187,11 @@ environment CARGO_PROFILE_RELEASE_PANIC=abort
 environment CARGO_PROFILE_RELEASE_STRIP=symbols
 environment CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true
 environment RUSTFLAGS=-C target-cpu=x86-64-v3
+capture in /source/libz-rs-sys-cdylib: cargo tree --prefix none --format '{p}	{f}' --edges normal,build --offline --locked --config 'source.crates-io.replace-with="unpacked"' --config 'source.unpacked.directory="/crates"' --features gz into /effective/cargo-tree
+hold /effective/cargo-tree, cargo tree's features, to the switches asked, and keep what it took as /effective/switches:
+    gz enabled
 run in /source/libz-rs-sys-cdylib: cargo build --release --offline --locked --config 'source.crates-io.replace-with="unpacked"' --config 'source.unpacked.directory="/crates"' --features gz
-run in /source/libz-rs-sys-cdylib: cc -shared -Wl,--whole-archive target/release/libz_rs.a -Wl,--no-whole-archive -Wl,--version-script=/source/libz-rs-sys-cdylib/include/zlib.map -Wl,--undefined-version -Wl,-soname,libz.so.1 -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -lc -o target/release/libz.so.1
+run in /source/libz-rs-sys-cdylib: clang -shared -Wl,--whole-archive target/release/libz_rs.a -Wl,--no-whole-archive -Wl,--version-script=/source/libz-rs-sys-cdylib/include/zlib.map -Wl,--undefined-version -Wl,-soname,libz.so.1 -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -lc -o target/release/libz.so.1
 install /source/libz-rs-sys-cdylib/target/release/libz.so.1 as /destination/usr/lib/libz.so.1 0644
 install /source/libz-rs-sys-cdylib/include/zlib.h as /destination/usr/include/zlib.h 0644
 install /source/libz-rs-sys-cdylib/include/zconf.h as /destination/usr/include/zconf.h 0644
@@ -118,3 +201,4 @@ output runtime file /usr/lib/libz.so.1 0644
 output development link /usr/lib/libz.so -> libz.so.1
 output development file /usr/include/zlib.h 0644
 output development file /usr/include/zconf.h 0644
+effective /effective/switches read from /effective/cargo-tree, cargo tree's features

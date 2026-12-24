@@ -1,0 +1,6 @@
+option('absent', type: 'feature', value: 'auto', description: 'A library no build host has')
+option('present', type: 'feature', value: 'auto', description: 'A feature a switch enables')
+option('level', type: 'combo', choices: ['low', 'high'], value: 'low', description: 'A value')
+option('names', type: 'array', value: ['a', 'b'], description: 'A list')
+option('strict', type: 'boolean', value: false, description: 'A boolean')
+option('count', type: 'integer', value: 3, description: 'A number')

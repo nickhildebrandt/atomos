@@ -1,0 +1,2 @@
+# Where the probe library is.
+option('probe_dir', type: 'string', value: '')

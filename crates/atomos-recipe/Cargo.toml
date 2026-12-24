@@ -6,9 +6,12 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed"
+description = "The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks"
 
 [dependencies]
+# What `cargo tree` prints of a cargo build, read by its one reader: the
+# effective features of a cargo recipe (brief recipeeffective, item 2).
+atomos-cargo = { workspace = true }
 # A recipe's key, SHA-256 over its parts framed by their lengths, and a
 # release's pin checked as SHA-256 (the cryptography standard of
 # 2026-12-13).
@@ -22,6 +25,9 @@ atomos-yaml = { workspace = true }
 # A pin written and read as hexadecimal: the `hex` crate (decision 0053).
 hex = { workspace = true }
 serde = { features = ["derive"], workspace = true }
+# Meson's record of the options a build took, intro-buildoptions.json: the
+# workspace's JSON reader.
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

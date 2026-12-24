@@ -818,18 +818,31 @@ pub(crate) mod tests {
         assert!(why.contains("certificate verify failed"), "{why}");
     }
 
+    /// Requirement: the library speaking TLS 1.0 and 1.1 for the TLS
+    /// checker alone (decision 0261) never lets a client of atomos speak
+    /// either (the coordinator's ruling on archreview-r30 R30-4, item 1).
+    /// The client is the one configuration whose oldest version is below
+    /// TLS 1.3; the others -- the server (`server.rs`), the mutual
+    /// administration link (`mutual.rs`), the device client (`device.rs`)
+    /// and unbound's `MinProtocol` -- take TLS 1.3 at the least, which their
+    /// own tests hold with TLS 1.2, and an oldest version refuses every
+    /// version older than it. Technique: one server of each old version.
+    /// Oracle: RFC 8446 appendix D and RFC 8996 -- a client whose oldest
+    /// version is newer than the server's ends with `protocol_version`.
     #[test]
     fn a_server_that_speaks_nothing_newer_than_tls_1_1_is_refused() {
         let temporary = directory("old");
         let at = temporary.path();
         certificates(at, "registry.test");
-        let server = Server::start(at, &["-tls1_1", "-cipher", "DEFAULT@SECLEVEL=0"]);
-        let why = answered(Some(&at.join("root.crt")), "registry.test", server.port())
-            .expect_err("refused");
-        assert!(
-            why.starts_with("TLS with registry.test") && why.contains("protocol version"),
-            "{why}"
-        );
+        for version in ["-tls1", "-tls1_1"] {
+            let server = Server::start(at, &[version, "-cipher", "DEFAULT@SECLEVEL=0"]);
+            let why = answered(Some(&at.join("root.crt")), "registry.test", server.port())
+                .expect_err("refused");
+            assert!(
+                why.starts_with("TLS with registry.test") && why.contains("protocol version"),
+                "{version}: {why}"
+            );
+        }
     }
 
     #[test]
