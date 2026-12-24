@@ -1855,6 +1855,12 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
     let listener =
         std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
             .expect("the line");
+    // A whole record said in the same write as the cut one: the reader
+    // asks of it whether it answers, and so says that it looked at the log
+    // while the last record was cut -- the event the daemon waits for
+    // before it says the rest.
+    let beside = "TESTD heard a:b";
+    let (looked, look) = std::sync::mpsc::channel();
     let daemon = {
         let transcript = transcript.clone();
         std::thread::spawn(move || {
@@ -1864,17 +1870,19 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
                 .read_line(&mut heard)
                 .expect("a line");
             let mut log = appended(&transcript).expect("the transcript");
-            // A record QEMU has written part of, and then the rest.
-            log.write_all(b"2 42 TESTD broke a:b\tit could not be broken: ")
-                .expect("written");
+            // A whole record, and in the same write one QEMU has written
+            // part of; the rest of it once the reader looked.
+            log.write_all(
+                format!(
+                    "2 {} {beside}\n3 42 TESTD broke a:b\tit could not be broken: ",
+                    beside.len()
+                )
+                .as_bytes(),
+            )
+            .expect("written");
             log.flush().expect("flushed");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the reader's look at the log while its last \
-                              line is cut; the event would be that look, which `until` reports to \
-                              no one"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(300));
+            look.recv_timeout(Timeout::Answer.duration())
+                .expect("the reader's look while the record is cut, within Timeout::Answer");
             log.write_all(b"no\n").expect("written");
             heard
         })
@@ -1900,6 +1908,11 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
     };
     let answer = running
         .told("break a:b", Timeout::Answer.duration(), |line| {
+            if line == beside {
+                // Told at each look that finds it; the daemon hears the
+                // first.
+                let _ = looked.send(());
+            }
             line.contains("TESTD broke a:b")
         })
         .expect("answered");

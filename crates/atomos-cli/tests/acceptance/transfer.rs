@@ -158,7 +158,7 @@ pub(crate) fn text_passes_between_two_apps(
         );
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the screen read every second until the Text Editor drew its window; the event it should wait on instead: the compositor's line of its first frame, watched on the serial console as said_times waits"
+            reason = "debt (ci/pauses.tsv): the screen read every second until the Text Editor drew its window; the event it should wait on instead: the compositor's line of its first frame, watched on the serial console as Machine::until_said waits"
         )]
         std::thread::sleep(Duration::from_secs(1));
     }
@@ -470,7 +470,7 @@ fn drafted(
         );
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the draft asked over ssh every second; the event it should wait on instead: the Text Editor's line of the drop, watched on the serial console as said_times waits"
+            reason = "debt (ci/pauses.tsv): the draft asked over ssh every second; the event it should wait on instead: the Text Editor's line of the drop, watched on the serial console as Machine::until_said waits"
         )]
         std::thread::sleep(Duration::from_secs(1));
     }

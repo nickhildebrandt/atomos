@@ -188,7 +188,7 @@ pub(crate) fn frames_of_a_session(
     opened(port, key, &app_identifiers());
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the apps opened given ten seconds to draw and hold still; the event it should wait on instead: the compositor's line of each app's first frame, watched on the serial console as said_times waits"
+        reason = "debt (ci/pauses.tsv): the apps opened given ten seconds to draw and hold still; the event it should wait on instead: the compositor's line of each app's first frame, watched on the serial console as Machine::until_said waits"
     )]
     std::thread::sleep(Duration::from_secs(10));
     let started = Instant::now();
@@ -215,7 +215,7 @@ pub(crate) fn frames_of_a_session(
     println!("{MEASURED}: typed in {:?}", started.elapsed());
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the session given three seconds to draw what was typed; the event it should wait on instead: the compositor's line of the frame after the last key, watched on the serial console as said_times waits"
+        reason = "debt (ci/pauses.tsv): the session given three seconds to draw what was typed; the event it should wait on instead: the compositor's line of the frame after the last key, watched on the serial console as Machine::until_said waits"
     )]
     std::thread::sleep(Duration::from_secs(3));
     // The screen as the session left it, kept in the workspace.

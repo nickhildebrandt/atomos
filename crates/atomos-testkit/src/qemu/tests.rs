@@ -889,7 +889,7 @@ pub(in crate::qemu) fn transcribed(file: &Path, text: &str) {
 
 /// A machine whose QEMU still runs -- a process of the test's own that
 /// sleeps, stopped as the machine is dropped -- that said `said`.
-fn running_having_said(workspace: &std::path::Path, said: &str) -> Machine {
+pub(in crate::qemu) fn running_having_said(workspace: &std::path::Path, said: &str) -> Machine {
     let sleeping = crate::run::command("sleep")
         .arg("60")
         .spawn()
@@ -898,7 +898,7 @@ fn running_having_said(workspace: &std::path::Path, said: &str) -> Machine {
 }
 
 /// What a test failed saying, a panic's message.
-fn failed_saying<T: std::fmt::Debug>(test: impl FnOnce() -> T) -> String {
+pub(in crate::qemu) fn failed_saying<T: std::fmt::Debug>(test: impl FnOnce() -> T) -> String {
     let payload = std::panic::catch_unwind(std::panic::AssertUnwindSafe(test))
         .expect_err("the wait failed the test");
     payload
@@ -966,7 +966,10 @@ fn a_wait_ends_with_its_line_or_says_how_it_ended_without_it() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let said = "could not set up host forwarding rule\nhalf a line";
     let machine = ended_before_its_line(temporary.path(), said);
-    assert!(crate::listening::ended(machine.pid()));
+    assert_eq!(
+        crate::processes::ended_within(machine.pid(), Duration::ZERO),
+        Ok(true)
+    );
     let started = std::time::Instant::now();
     let summary = |said: &Said| said.transcript().contains("TESTD summary");
     assert_eq!(
