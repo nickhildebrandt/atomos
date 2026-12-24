@@ -21,7 +21,7 @@
 //! them. A tree without such a file holds the rule whatever its list says.
 
 use crate::syntax;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-YAML-1";
@@ -193,6 +193,7 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: "§5d.32",
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     holds: "every YAML file outside fuzz/ lies beneath a place of the YAML differential",
     places: PLACES,
     check,

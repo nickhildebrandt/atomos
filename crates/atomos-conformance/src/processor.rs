@@ -13,7 +13,7 @@
 
 use atomos_cargo_configuration::{Processor, read};
 
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// Cargo's configuration.
 const CONFIGURATION: &str = ".cargo/config.toml";
@@ -60,6 +60,7 @@ pub(crate) const RULE: Rule = Rule {
     // read by its one reader.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: &[CONFIGURATION],
     check: processor,
     breakers: &[

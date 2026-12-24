@@ -43,7 +43,7 @@ use proc_macro2::{Delimiter, Group, Ident, Spacing, Span, TokenStream, TokenTree
 
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{attribute, is_separator, links, streams, unread};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "R6.5";
@@ -81,6 +81,10 @@ pub(crate) const RULE: Rule = Rule {
     // expansion nobody looked at.
     class: Class::Security,
     set: Set::Unsafe,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[LIST],
+    },
     places: PLACES,
     check,
     breakers: &[

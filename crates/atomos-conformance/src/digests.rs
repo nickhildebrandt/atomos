@@ -30,7 +30,7 @@ use std::collections::BTreeSet;
 use crate::helpers::{Kind, Lexeme, every_lexeme, production_lexemes};
 use crate::listed::Listed;
 use crate::syntax::is_rust;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-DIGEST-1";
@@ -231,14 +231,14 @@ fn check(tree: &Tree) -> Vec<Finding> {
             });
         }
     }
-    findings.extend(rows_of_the_list(&listed, &computing));
+    findings.extend(rows_of_the_list(tree, &listed, &computing));
     findings
 }
 
 /// The findings of the list's rows, `computing` the sources that compute a
 /// SHA-256 of their own: each row of a kind the list names, one row a
 /// source, and each a source's that computes one.
-fn rows_of_the_list(listed: &Listed, computing: &BTreeSet<String>) -> Vec<Finding> {
+fn rows_of_the_list(tree: &Tree, listed: &Listed, computing: &BTreeSet<String>) -> Vec<Finding> {
     let mut findings = Vec::new();
     let mut excepted = Vec::new();
     let mut seen = BTreeSet::new();
@@ -264,7 +264,7 @@ fn rows_of_the_list(listed: &Listed, computing: &BTreeSet<String>) -> Vec<Findin
             excepted.push(key.to_vec());
         }
     }
-    findings.extend(listed.unused(&excepted, ID, |key| {
+    findings.extend(listed.unused(tree, &excepted, ID, |key| {
         format!(
             "{} computes no SHA-256 of its own outside its tests",
             key[0]
@@ -283,6 +283,10 @@ pub(crate) const RULE: Rule = Rule {
     // is made, and this holds every other source to it.
     class: Class::Construction,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[LIST],
+    },
     places: PLACES,
     check,
     breakers: &[

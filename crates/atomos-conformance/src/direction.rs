@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 
 use crate::manifests::ROOT;
-use crate::{Case, Class, Finding, Rule, Set, Tree, workspace};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, workspace};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-CRATES-2";
@@ -196,6 +196,7 @@ pub(crate) const RULE: Rule = Rule {
     // ways.
     class: Class::Positive,
     set: Set::Deps,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[

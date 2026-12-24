@@ -834,7 +834,11 @@ and why:
   added, a debt past its day or its day moved later, a figure that rises
   fail but by the owner's grant, a settled question naming the list. Their
   cases are pairs of trees, each breaker with what its finding says, held
-  by the same registry test.
+  by the same registry test. In the commit tier the same base is what a
+  rule that judges file by file reads the touched files against
+  (`atomos_conformance::Reach`, roadmap M0.213): only those of its kinds
+  the change added, changed or took out, its lists whole; stages 2 and 3,
+  and every rule of the tree's reach, read every file.
 - **A rule says what the thing is.** Beside §15.15's, the conformance
   rules of stage 1 compute the form a file must have and compare (decision
   0286): `C-FORM-1` a member manifest's keys in the Rust Style Guide's

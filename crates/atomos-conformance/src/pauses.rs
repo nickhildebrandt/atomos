@@ -45,7 +45,7 @@ use std::collections::BTreeMap;
 
 use syn::visit::Visit;
 
-use crate::{Case, Class, Finding, Rule, Set, Tree, syntax};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, syntax};
 
 /// One list of debts: the rule that holds it, the list, the mark, and the
 /// kind of code its marks belong in.
@@ -641,6 +641,7 @@ pub(crate) const RULE: Rule = Rule {
     // A table matched to the tree (decision 0279's classes): the list
     // against the pauses the code marks, both ways.
     class: Class::Positive,
+    reach: Reach::Tree,
     places: &["ci/pauses.tsv", "crates/"],
     set: Set::Lint,
     check: check_pauses,
@@ -929,6 +930,7 @@ pub(crate) const POLLS_RULE: Rule = Rule {
             work's owner, and every row its marked polls; no test's pause is marked so",
     // A table matched to the tree, as C-TEST-44's.
     class: Class::Positive,
+    reach: Reach::Tree,
     places: &["ci/polls.tsv", "crates/"],
     set: Set::Lint,
     check: check_polls,

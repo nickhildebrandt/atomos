@@ -30,7 +30,7 @@
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production, is_test, within_crate};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-MOTION-1";
@@ -256,6 +256,10 @@ pub(crate) const RULE: Rule = Rule {
     // atomos-motion's and the kit's, and no other code bypasses it.
     class: Class::Construction,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs", "css"],
+        context: &[],
+    },
     places: PLACES,
     check,
     breakers: &[
