@@ -11,18 +11,22 @@
 # mind the VMs' load".
 #
 # Set at the level measured on the build VMs with its spread, idle and
-# loaded (measurement 0220), on the base where the rules of cirust5a to 5c
-# joined stage 1's driver-owned jobs: six runs spent 98.4 to 159.1 s, three
-# of them with every logical processor of the VM busy at nice 19, 146.7 to
-# 159.1 s -- load raised the processor time, a core shared with its
-# sibling thread doing less in a second, as well as the clock; `lint/rules`
-# alone 46 to 82 s of it. Their level, the median, 131.45 s, and three
-# robust spreads (1.4826 times the median distance from it, 31.43 s) above
-# it: 225.7 s, written as 230 s, the next 5 s up, above the most any run
-# spent, so that load alone never reddens it. (Before: 250 s on eleven runs
-# of the shell script's stages, 126.1 to 218.6 s; 115 s on six runs once
-# the stages were the driver's own, 55.6 to 86.9 s.)
+# loaded (measurement 0220), on line H with the rules that judge file by
+# file reading what a change touched (M0.213, step 4) and the blocks laid
+# on it (foldy, 2026-12-24): six runs spent 90.6 to 116.1 s, three of them
+# with every logical processor of the VM busy at nice 19, 113.2 to
+# 116.1 s -- load raised the processor time, a core shared with its
+# sibling thread doing less in a second, as well as the clock;
+# `lint/rules` alone 28.8 to 40.8 s of it. Their level, the median,
+# 108.85 s, and three robust spreads (1.4826 times the median distance
+# from it, 8.75 s) above it: 135.1 s, written as 140 s, the next 5 s up,
+# above the most any run spent, so that load alone never reddens it.
+# (Before: 250 s on eleven runs of the shell script's stages, 126.1 to
+# 218.6 s; 115 s on six runs once the stages were the driver's own, 55.6
+# to 86.9 s; 230 s on six once the rules of cirust5a to 5c joined them,
+# 98.4 to 159.1 s; 155 s on six on the block oneparse's own base, 81.4 to
+# 126.3 s.)
 #
 # kind: data
 # columns:	bound	step	why
-230	M0.213	the level of six runs on the build VMs, idle and loaded, and three robust spreads (measurement 0220)
+140	M0.213	the level of six runs on the build VMs, idle and loaded, and three robust spreads (measurement 0220)

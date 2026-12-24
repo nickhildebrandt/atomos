@@ -31,6 +31,13 @@
 //! and [`cryptography`]. The `secrets` stage's scan, which reads every version
 //! of a file the history since the base wrote, is `atomos-secret-patterns`', a
 //! crate of its own, since the test kit's records are withheld by it too.
+//!
+//! Each rule says what its findings in a file rest on ([`Reach`]): the
+//! file and the lists it judges every file by, or the tree as a whole. A
+//! run over what a change touched ([`Scope::Touched`]), stage 1's, hands a
+//! rule of a file's reach only the touched files of its places with its
+//! lists whole; every other run, and every rule of the tree's reach, reads
+//! every file.
 
 #![forbid(unsafe_code)]
 
@@ -102,8 +109,10 @@ mod window_waits;
 mod workspace;
 mod yaml_corpus;
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::sync::Arc;
 
 pub use change::{CHANGE_RULES, Change, ChangeRule, Pair, change_places, check_change};
 pub use day::Day;
@@ -111,11 +120,15 @@ pub use day::Day;
 /// The files a commit holds, by their paths from the repository's root,
 /// each with its bytes, and its symbolic links, by their paths alone: a
 /// link is no file a rule reads, and a rule decides what one means where
-/// it reads.
+/// it reads. A rule's part of a tree ([`Scope::Touched`]) holds the files
+/// it reads with their bytes, and every path of the whole beside them, so
+/// that what the whole holds no file of is known in the part too.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Tree {
     files: BTreeMap<String, Vec<u8>>,
     links: BTreeSet<String>,
+    /// Every file's path of the whole tree, where this is a part of one.
+    whole: Option<Arc<BTreeSet<String>>>,
 }
 
 impl Tree {
@@ -161,13 +174,47 @@ impl Tree {
     }
 
     /// Whether a file of the tree lies under `place`, found without
-    /// reading the others.
+    /// reading the others -- of the whole tree, where this is a part of
+    /// one.
     #[must_use]
     pub fn holds_under(&self, place: &str) -> bool {
-        self.files
-            .range::<str, _>((std::ops::Bound::Included(place), std::ops::Bound::Unbounded))
-            .next()
-            .is_some_and(|(path, _)| path.starts_with(place))
+        let from = (std::ops::Bound::Included(place), std::ops::Bound::Unbounded);
+        match &self.whole {
+            Some(whole) => whole
+                .range::<str, _>(from)
+                .next()
+                .is_some_and(|path| path.starts_with(place)),
+            None => self
+                .files
+                .range::<str, _>(from)
+                .next()
+                .is_some_and(|(path, _)| path.starts_with(place)),
+        }
+    }
+
+    /// Whether a run judges what the file at `path` holds: every path of a
+    /// whole tree; of a part of one, the files it holds -- those the change
+    /// touched -- and the paths the whole holds no file at. A list's row
+    /// that names an untouched file is left as the base has it: where the
+    /// base is develop's, it passed under its own rules, and stage 2 judges
+    /// every row.
+    #[must_use]
+    pub fn judges(&self, path: &str) -> bool {
+        self.whole
+            .as_ref()
+            .is_none_or(|whole| self.files.contains_key(path) || !whole.contains(path))
+    }
+
+    /// Whether a file under one of `places` is of the kind `kind` takes
+    /// its path for -- of the whole tree, where this is a part of one: what
+    /// a rule that has nothing to read asks, which no part can say.
+    #[must_use]
+    pub fn holds_any(&self, places: &[&str], kind: fn(&str) -> bool) -> bool {
+        let under = |path: &str| places.iter().any(|place| path.starts_with(place)) && kind(path);
+        match &self.whole {
+            Some(whole) => whole.iter().any(|path| under(path)),
+            None => self.files.keys().any(|path| under(path)),
+        }
     }
 
     /// Whether the tree holds `path`: a file or a link of that path, or,
@@ -316,6 +363,8 @@ pub struct Rule {
     pub class: Class,
     /// The stage whose set it is of: the stage runs it, and no other.
     pub set: Set,
+    /// What its findings in a file rest on: the file alone, or the tree.
+    pub reach: Reach,
     /// The places it reads, as [`Tree::under`] takes them: the driver
     /// reads these from the index, and no more. The empty place is every
     /// file of the tree.
@@ -359,6 +408,84 @@ pub enum Set {
     /// configuration, as the index holds them, and the direction between
     /// the crates.
     Deps,
+}
+
+/// What a rule's findings in a file rest on (roadmap M0.213, step 4):
+/// whether a run over a change may read, of the files the rule judges one
+/// by one, only those the change touched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// Each finding lies in the file it is about, one of the `kinds` it
+    /// judges, and rests on that file and on `context` alone -- the lists
+    /// and tables the rule judges every file by, which [`Rule::places`]
+    /// names too: a run over a change reads the files of those kinds under
+    /// the rule's places the change touched, with `context` whole, and one
+    /// that touched `context` reads every file.
+    File {
+        /// The extensions of the files it judges one by one, `rs` for
+        /// Rust; none for every file of its places.
+        kinds: &'static [&'static str],
+        /// The places, as [`Tree::under`] takes them, that every file is
+        /// judged by.
+        context: &'static [&'static str],
+    },
+    /// Its findings rest on the tree as a whole -- one file's on what
+    /// another holds, or on what the tree holds no file of: every run
+    /// reads every file of its places.
+    Tree,
+}
+
+impl Rule {
+    /// Whether the rule, of [`Reach::File`], judges `path` one by one: a
+    /// file of its kinds under its places.
+    #[must_use]
+    pub fn judges_by_file(&self, path: &str) -> bool {
+        let Reach::File { kinds, .. } = self.reach else {
+            return false;
+        };
+        within(path, self.places)
+            && (kinds.is_empty() || kinds.iter().any(|kind| syntax::has_extension(path, kind)))
+    }
+
+    /// Whether the rule, of [`Reach::File`], judges every file by `path`:
+    /// a path of its context, which, touched, makes a run over a change
+    /// read every file for it -- whether or not it also judges that path
+    /// one by one.
+    #[must_use]
+    pub fn judges_every_file_by(&self, path: &str) -> bool {
+        match self.reach {
+            Reach::File { context, .. } => within(path, context),
+            Reach::Tree => false,
+        }
+    }
+
+    /// Whether a run over a change that touched `path` reads it for the
+    /// rule, of [`Reach::File`]: a file it judges one by one, or one of
+    /// what it judges every file by.
+    #[must_use]
+    pub fn reads_of_a_change(&self, path: &str) -> bool {
+        self.judges_every_file_by(path) || self.judges_by_file(path)
+    }
+}
+
+/// Whether `path` lies under one of `places`, as [`Tree::under`] takes
+/// them.
+fn within(path: &str, places: &[&str]) -> bool {
+    places.iter().any(|place| path.starts_with(place))
+}
+
+/// What a run of the rules reads of the tree it is handed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope<'a> {
+    /// Every file, as stages 2 and 3 read it.
+    Whole,
+    /// What a change touched -- each path whose entry it added, changed or
+    /// took out against its base -- as stage 1 reads it: a rule of
+    /// [`Reach::File`] the touched files of its places, and a rule of
+    /// [`Reach::Tree`] every file. What the rule found at the base stands
+    /// unread: where the base is develop's, it passed under its own rules,
+    /// and stage 2 holds every rule to the whole tree.
+    Touched(&'a BTreeSet<String>),
 }
 
 /// Every rule, each of one stage's set: the one list, whose sets [`of`]
@@ -512,24 +639,81 @@ pub fn of(set: Set) -> Vec<Rule> {
         .collect()
 }
 
-/// Every place in `tree` that breaks a rule of `rules`, in the order of
-/// their paths and places. The rules run on a thread of their own, whose
+/// Every place in `tree` that breaks a rule of `rules`, of what `scope`
+/// reads of it, in the order of their paths and places. Each file a rule
+/// lexes or parses is read once in the run, however many rules read it.
+/// The rules run on a thread of their own, whose
 /// stack holds the deepest file a rule reads ([`syntax::STACK`]).
 ///
 /// # Panics
 ///
 /// Where a rule panicked, with its panic.
 #[must_use]
-pub fn check(rules: &[Rule], tree: &Tree) -> Vec<Finding> {
-    checked(rules, tree, syntax::STACK)
+pub fn check(rules: &[Rule], tree: &Tree, scope: Scope<'_>) -> Vec<Finding> {
+    checked(rules, tree, scope, syntax::STACK)
+}
+
+/// What of `tree` `rule` reads where a run reads `scope`: the whole tree,
+/// or the part of it a change touched with the rule's context
+/// ([`Reach::File`]) -- the files it changed or added, and beside them the
+/// paths of the whole, which say what it took out; none where the change
+/// touched no path the rule judges, and nothing it judges by, so that
+/// what it found at the base stands.
+fn read_by<'t>(
+    rule: &Rule,
+    tree: &'t Tree,
+    scope: Scope<'_>,
+    whole: &Arc<BTreeSet<String>>,
+) -> Option<Cow<'t, Tree>> {
+    let (Scope::Touched(touched), Reach::File { context, .. }) = (scope, rule.reach) else {
+        return Some(Cow::Borrowed(tree));
+    };
+    if touched.iter().any(|path| rule.judges_every_file_by(path)) {
+        return Some(Cow::Borrowed(tree));
+    }
+    let mut judged = touched
+        .iter()
+        .map(String::as_str)
+        .filter(|path| rule.judges_by_file(path));
+    let first = judged.next()?;
+    let mut part = Tree {
+        whole: Some(Arc::clone(whole)),
+        ..Tree::new()
+    };
+    // A path taken out holds no file: the whole's paths say it is gone.
+    for (path, bytes) in std::iter::once(first)
+        .chain(judged)
+        .filter_map(|path| tree.file(path).map(|bytes| (path, bytes)))
+    {
+        part.insert(path, bytes);
+    }
+    for (path, bytes) in tree.under(context) {
+        part.insert(path, bytes);
+    }
+    for path in tree.links_under(rule.places) {
+        part.insert_link(path);
+    }
+    Some(Cow::Owned(part))
 }
 
 /// [`check`], on a thread of a `stack` of bytes -- or, where the machine
 /// will not give one so large, on the caller's, as deep as that goes.
-fn checked(rules: &[Rule], tree: &Tree, stack: usize) -> Vec<Finding> {
+fn checked(rules: &[Rule], tree: &Tree, scope: Scope<'_>, stack: usize) -> Vec<Finding> {
     let all = || {
-        let mut findings: Vec<Finding> =
-            syntax::memoised(|| rules.iter().flat_map(|rule| (rule.check)(tree)).collect());
+        // The whole's paths, which a part holds beside its own files.
+        let whole = Arc::new(match scope {
+            Scope::Whole => BTreeSet::new(),
+            Scope::Touched(_) => tree.files.keys().cloned().collect(),
+        });
+        let mut findings: Vec<Finding> = syntax::memoised(|| {
+            rules
+                .iter()
+                .filter_map(|rule| {
+                    read_by(rule, tree, scope, &whole).map(|read| (rule.check)(&read))
+                })
+                .flatten()
+                .collect()
+        });
         findings.sort();
         findings.dedup();
         findings
@@ -579,9 +763,13 @@ pub fn places(rules: &[Rule]) -> Vec<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use proptest::prelude::*;
 
-    use super::{CHANGE_RULES, Case, Class, Finding, RULES, Rule, Set, Tree, owners};
+    use super::{
+        CHANGE_RULES, Case, Class, Finding, RULES, Reach, Rule, Scope, Set, Tree, owners, syntax,
+    };
 
     /// The ids of the rules `set` holds, in their order.
     fn ids(set: Set) -> Vec<&'static str> {
@@ -727,6 +915,17 @@ mod tests {
             assert!(!rule.breakers.is_empty(), "{}: no breaker", rule.id);
             assert!(!rule.passers.is_empty(), "{}: no passer", rule.id);
             assert!(!rule.places.is_empty(), "{}: reads nothing", rule.id);
+            // What a rule of a file's reach judges every file by is read
+            // from the index with its places.
+            if let Reach::File { context, .. } = rule.reach {
+                for place in context {
+                    assert!(
+                        rule.places.iter().any(|read| place.starts_with(read)),
+                        "{}: judges by {place}, which it does not read",
+                        rule.id
+                    );
+                }
+            }
             for breaker in rule.breakers {
                 let found = (rule.check)(&breaker.tree());
                 // Each finding names the rule by its id.
@@ -782,6 +981,7 @@ mod tests {
         holds: "no file under ours/",
         class: Class::Positive,
         set: Set::Lint,
+        reach: Reach::Tree,
         places: &["ours/", "also/"],
         check: every_file,
         breakers: &[Case {
@@ -813,7 +1013,7 @@ mod tests {
             linked.links_under(&["ours/"]).collect::<Vec<_>>(),
             ["ours/link"]
         );
-        let found = super::check(&[EVERY_FILE, EVERY_FILE], &tree);
+        let found = super::check(&[EVERY_FILE, EVERY_FILE], &tree, Scope::Whole);
         let said: Vec<String> = found.iter().map(ToString::to_string).collect();
         assert_eq!(
             said,
@@ -825,14 +1025,389 @@ mod tests {
         assert_eq!(super::places(&[EVERY_FILE, EVERY_FILE]), ["also/", "ours/"]);
         assert_eq!(EVERY_FILE.holds, "no file under ours/");
         assert_eq!(
-            super::check(&[EVERY_FILE], &EVERY_FILE.passers[0].tree()),
+            super::check(&[EVERY_FILE], &EVERY_FILE.passers[0].tree(), Scope::Whole),
             []
         );
         // A stack no machine maps: the same answer, on the caller's thread.
         assert_eq!(
-            super::checked(&[EVERY_FILE, EVERY_FILE], &tree, 1 << 60),
+            super::checked(&[EVERY_FILE, EVERY_FILE], &tree, Scope::Whole, 1 << 60),
             found
         );
+    }
+
+    /// A rule that judges every file and link under `ours/` by itself,
+    /// each by how many files of its context, `also/`, the tree holds, and
+    /// by whether the whole tree holds `theirs/` and `ours/b`, which a part
+    /// knows by their paths alone.
+    fn by_file(tree: &Tree) -> Vec<Finding> {
+        let known =
+            tree.holds_under("theirs/") && tree.holds_any(&["ours/"], |path| path.ends_with('b'));
+        let context = format!(
+            "{}{}",
+            tree.under(&["also/"]).count(),
+            if known { "" } else { ", the whole unknown" }
+        );
+        tree.under(&["ours/"])
+            .map(|(path, _)| path)
+            .chain(tree.links_under(&["ours/"]))
+            .map(|path| Finding {
+                path: path.to_owned(),
+                line: 0,
+                column: 0,
+                rule: "C-OURS-1",
+                message: format!("judged by {context}"),
+            })
+            .collect()
+    }
+
+    const BY_FILE: Rule = Rule {
+        reach: Reach::File {
+            kinds: &[],
+            context: &["also/"],
+        },
+        check: by_file,
+        ..EVERY_FILE
+    };
+
+    /// Verifies: REQ-CI-42 (roadmap M0.213, step 4; the review of oneparse,
+    /// finding 6). Technique: equivalence partitioning of a touched path --
+    /// a file of the rule's kinds under its places, one of another kind
+    /// there, its context, a path elsewhere -- by the rule's reach. Oracle:
+    /// the definition of [`Reach`]: a rule of a file's reach judges the
+    /// first one by one and reads the first and the context of a change; a
+    /// rule of the tree's reads no path of a change one by one.
+    #[test]
+    fn a_rule_says_which_touched_paths_it_reads() {
+        const RUST: Rule = Rule {
+            reach: Reach::File {
+                kinds: &["rs"],
+                context: &["also/"],
+            },
+            ..BY_FILE
+        };
+        // Each path: judged one by one, judged every file by, read.
+        let said = |rule: &Rule| {
+            ["ours/a.rs", "ours/a.md", "also/list", "theirs/c.rs"].map(|path| {
+                (
+                    rule.judges_by_file(path),
+                    rule.judges_every_file_by(path),
+                    rule.reads_of_a_change(path),
+                )
+            })
+        };
+        assert_eq!(
+            said(&RUST),
+            [
+                (true, false, true),
+                (false, false, false),
+                (false, true, true),
+                (false, false, false)
+            ]
+        );
+        // No kinds: every file of its places, its context among them.
+        assert_eq!(
+            said(&BY_FILE),
+            [
+                (true, false, true),
+                (true, false, true),
+                (true, true, true),
+                (false, false, false)
+            ]
+        );
+        assert_eq!(said(&EVERY_FILE), [(false, false, false); 4]);
+    }
+
+    /// Verifies: REQ-CI-42 (roadmap M0.213, step 4). Technique: equivalence
+    /// partitioning of what a change touched -- a file the rule judges, its
+    /// context, a file elsewhere, a path taken out -- by the rule's reach.
+    /// Oracle: the definition of [`Reach`]: a rule of a file's reach reads
+    /// the touched files of its places with its context whole, every file
+    /// once the context is touched, and nothing where nothing it reads was
+    /// touched; a rule of the tree's reads every file.
+    #[test]
+    fn a_change_is_read_by_each_rule_as_far_as_its_findings_reach() {
+        let mut tree = Tree::new();
+        for path in ["ours/a", "ours/b", "also/list", "theirs/c"] {
+            tree.insert(path, "x");
+        }
+        tree.insert_link("ours/l");
+        let said = |rules: &[Rule], touched: &[&str]| {
+            let touched: BTreeSet<String> = touched.iter().map(|path| (*path).to_owned()).collect();
+            super::check(rules, &tree, Scope::Touched(&touched))
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        };
+        let whole: Vec<String> = super::check(&[BY_FILE], &tree, Scope::Whole)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(
+            whole,
+            [
+                "ours/a:0:0: judged by 1 (C-OURS-1)",
+                "ours/b:0:0: judged by 1 (C-OURS-1)",
+                "ours/l:0:0: judged by 1 (C-OURS-1)"
+            ]
+        );
+        // A file it judges: that file, its context whole, and the links.
+        assert_eq!(
+            said(&[BY_FILE], &["ours/a", "theirs/c"]),
+            [
+                "ours/a:0:0: judged by 1 (C-OURS-1)",
+                "ours/l:0:0: judged by 1 (C-OURS-1)"
+            ]
+        );
+        // Its context: every file.
+        assert_eq!(said(&[BY_FILE], &["also/list"]), whole);
+        assert_eq!(said(&[BY_FILE], &["also/gone", "ours/a"]), whole);
+        // A path taken out: the rule runs, on no file of its own but the
+        // links, the whole's paths beside them.
+        assert_eq!(
+            said(&[BY_FILE], &["ours/gone"]),
+            ["ours/l:0:0: judged by 1 (C-OURS-1)"]
+        );
+        // Nothing it reads: the rule does not run, and what it found at the
+        // base stands.
+        assert_eq!(said(&[BY_FILE], &["theirs/c"]), Vec::<String>::new());
+        assert_eq!(said(&[BY_FILE], &[]), Vec::<String>::new());
+        // A tree of its own, no part of one, knows only what it holds.
+        let mut alone = Tree::new();
+        alone.insert("ours/a", "x");
+        assert_eq!(by_file(&alone)[0].message, "judged by 0, the whole unknown");
+        // A rule of the tree's reach reads every file, whatever was touched.
+        assert_eq!(
+            said(&[EVERY_FILE], &["theirs/c"]),
+            [
+                "ours/a:0:0: a file (C-OURS-1)",
+                "ours/b:0:0: a file (C-OURS-1)"
+            ]
+        );
+    }
+
+    /// What `rule` finds in `tree` where a run reads `scope`, said.
+    fn found_by(rule: &Rule, tree: &Tree, scope: Scope<'_>) -> BTreeSet<String> {
+        super::check(&[*rule], tree, scope)
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    /// Where a finding of a rule lies in a tree.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Lies {
+        /// In a file the rule judges.
+        Judged,
+        /// In its context.
+        Context,
+        /// In no file: that the tree holds none to read.
+        Nowhere,
+    }
+
+    /// `tree` with the file at `gone` taken out.
+    fn without(tree: &Tree, gone: &str) -> Tree {
+        let mut left = Tree::new();
+        for (path, bytes) in tree.under(&[""]).filter(|(path, _)| *path != gone) {
+            left.insert(path, bytes);
+        }
+        for path in tree.links_under(&[""]) {
+            left.insert_link(path);
+        }
+        left
+    }
+
+    /// Where `finding`, of a rule of `context`, lies in `tree`.
+    fn lies(finding: &Finding, tree: &Tree, context: &[&str]) -> Lies {
+        if tree.file(&finding.path).is_none() {
+            Lies::Nowhere
+        } else if context.iter().any(|place| finding.path.starts_with(place)) {
+            Lies::Context
+        } else {
+            Lies::Judged
+        }
+    }
+
+    /// Whether `rule`, of a file's reach, finds in `tree` read whole what
+    /// it finds read a file at a time -- each touched alone, as a change
+    /// that touched only it reads it ([`Scope::Touched`]): of the files it
+    /// judges, each reading only in the touched one; of its context, which
+    /// every reading holds whole, together what the whole does, and each
+    /// nothing the whole does not; and of no file, what the whole does. And
+    /// each file taken out alone, a run over that change finds in the
+    /// context what taking it out made. The findings at the tree's links,
+    /// which every reading reads, are apart. Where it does not, why.
+    fn decomposed(rule: &Rule, tree: &Tree) -> Result<(), String> {
+        let Reach::File { kinds, context } = rule.reach else {
+            return Ok(());
+        };
+        let links: BTreeSet<&str> = tree.links_under(rule.places).collect();
+        let said = |findings: &[Finding], place: Lies| -> BTreeSet<String> {
+            findings
+                .iter()
+                .filter(|finding| !links.contains(finding.path.as_str()))
+                .filter(|finding| lies(finding, tree, context) == place)
+                .map(ToString::to_string)
+                .collect()
+        };
+        let whole = super::check(&[*rule], tree, Scope::Whole);
+        let whole = [
+            said(&whole, Lies::Judged),
+            said(&whole, Lies::Context),
+            said(&whole, Lies::Nowhere),
+        ];
+        let mut parts = [BTreeSet::new(), BTreeSet::new()];
+        let mut read = false;
+        for (path, _) in tree.under(rule.places).filter(|(path, _)| {
+            (kinds.is_empty() || kinds.iter().any(|kind| syntax::has_extension(path, kind)))
+                && !context.iter().any(|place| path.starts_with(place))
+        }) {
+            read = true;
+            let touched = BTreeSet::from([path.to_owned()]);
+            let found = super::check(&[*rule], tree, Scope::Touched(&touched));
+            if let Some(elsewhere) = found.iter().find(|finding| {
+                !links.contains(finding.path.as_str())
+                    && lies(finding, tree, context) == Lies::Judged
+                    && finding.path != path
+            }) {
+                return Err(format!(
+                    "touched alone, {path} is found elsewhere: {elsewhere}"
+                ));
+            }
+            let (in_context, in_none) = (said(&found, Lies::Context), said(&found, Lies::Nowhere));
+            if !in_context.is_subset(&whole[1]) || in_none != whole[2] {
+                return Err(format!(
+                    "touched alone, {path} finds {in_context:?} in the context and {in_none:?} \
+                     in no file; the whole {:?} and {:?}",
+                    whole[1], whole[2]
+                ));
+            }
+            parts[0].extend(said(&found, Lies::Judged));
+            parts[1].extend(in_context);
+            // The file taken out: a run over that change finds in the
+            // context what taking it out made, and nothing the whole
+            // without it does not.
+            let left = without(tree, path);
+            let after = said(&super::check(&[*rule], &left, Scope::Whole), Lies::Context);
+            let taken = said(
+                &super::check(&[*rule], &left, Scope::Touched(&touched)),
+                Lies::Context,
+            );
+            if !taken.is_subset(&after)
+                || !after.difference(&whole[1]).all(|made| taken.contains(made))
+            {
+                return Err(format!(
+                    "{path} taken out, a run over that change finds {taken:?} in the context; \
+                     the whole without it {after:?}"
+                ));
+            }
+        }
+        if parts[0] == whole[0] && (!read || parts[1] == whole[1]) {
+            Ok(())
+        } else {
+            Err(format!(
+                "whole, it finds {:?}; a file at a time, {parts:?}",
+                &whole[..2]
+            ))
+        }
+    }
+
+    /// Verifies: REQ-CI-42 (roadmap M0.213, step 4). Technique:
+    /// metamorphic, over every breaker and passer of every rule. Oracle:
+    /// [`Reach::File`]'s definition -- a rule declared to judge file by file
+    /// finds the same in a tree read whole as in the tree read a file at a
+    /// time, each file's findings in that file alone, so that a change's
+    /// run, which reads the files it touched, misses no finding of theirs.
+    #[test]
+    fn a_rule_that_judges_file_by_file_finds_the_same_read_whole_or_a_file_at_a_time() {
+        for rule in RULES {
+            for case in rule.breakers.iter().chain(rule.passers) {
+                if let Err(why) = decomposed(rule, &case.tree()) {
+                    panic!("{}, '{}': {why}", rule.id, case.name);
+                }
+            }
+        }
+        assert!(
+            RULES
+                .iter()
+                .any(|rule| matches!(rule.reach, Reach::File { .. })),
+            "a rule judges file by file"
+        );
+    }
+
+    /// Every rule of the stages' sets that reads Rust, with every file it
+    /// lexes or parses: a crate's code and its tests, a fuzz target, and
+    /// the lists those rules find absent otherwise.
+    fn read_by_every_rule() -> Tree {
+        let mut tree = Tree::new();
+        let code = "// SPDX-License-Identifier: Apache-2.0\n\n//! A module.\n\n\
+                    #![forbid(unsafe_code)]\n\nmod read;\n\n\
+                    /// A value.\n#[derive(Debug, Clone)]\npub struct Value(u8);\n";
+        tree.insert("crates/atomos-ci/src/lib.rs", code);
+        tree.insert(
+            "crates/atomos-ci/src/read.rs",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! Reading.\n\n\
+             use std::io;\n\n/// Read.\npub fn read() -> io::Result<u8> { Ok(1) }\n\n\
+             #[cfg(test)]\nmod tests {\n    #[test]\n    fn a_value_is_read() {}\n}\n",
+        );
+        tree.insert(
+            "crates/atomos-ci/tests/read.rs",
+            "//! Reads.\n\n#[test]\nfn a_value_is_read_whole() {}\n",
+        );
+        tree.insert(
+            "crates/atomos-ci/Cargo.toml",
+            "[package]\nname = \"atomos-ci\"\n",
+        );
+        tree.insert(
+            "fuzz/targets/read.rs",
+            "#![no_main]\n\nfn read(input: &[u8]) { let _ = input; }\n",
+        );
+        for (list, text) in [
+            ("ci/gtk-macros.tsv", "clone\tglib::clone!\n"),
+            ("ci/oracles.tsv", ""),
+            ("ci/long-files.tsv", ""),
+            ("ci/own-binaries.tsv", ""),
+            ("ci/macros.tsv", "# none\n"),
+            ("ci/digests.tsv", ""),
+            ("ci/foreign-words.tsv", "# None.\n"),
+            ("ci/parser-names.tsv", "# None.\n"),
+            ("ci/cross-block-modules.tsv", "# None.\n"),
+        ] {
+            tree.insert(list, text);
+        }
+        tree
+    }
+
+    /// Verifies: REQ-CI-42 (the oneparse block: one reading of each file
+    /// per run). Technique: state-based, by the test build's count of the
+    /// readings. Oracle: invariant -- a run of every rule of the lint and
+    /// unsafe sets lexes each file at most once and parses it at most
+    /// once, however many rules read it, and reads at least one file.
+    #[test]
+    fn a_run_of_every_rule_reads_each_file_once() {
+        let tree = read_by_every_rule();
+        let rules = [super::of(Set::Lint), super::of(Set::Unsafe)].concat();
+        let _ = syntax::readings();
+        // A stack no machine maps: the run, as `check` runs it, on this
+        // thread, whose count of the readings this test reads.
+        let _ = super::checked(&rules, &tree, Scope::Whole, 1 << 60);
+        let readings = syntax::readings();
+        assert!(
+            readings
+                .keys()
+                .any(|(path, _)| path == "crates/atomos-ci/src/read.rs"),
+            "{readings:?}"
+        );
+        let again: Vec<&(String, &str)> = readings
+            .iter()
+            .filter(|(_, count)| **count > 1)
+            .map(|(read, _)| read)
+            .collect();
+        assert_eq!(again, Vec::<&(String, &str)>::new());
+        // Outside a run, each rule reads for itself: the count the run saves.
+        for rule in &rules {
+            let _ = (rule.check)(&tree);
+        }
+        assert!(syntax::readings().values().any(|count| *count > 1));
     }
 
     /// A rule that cannot hold: it panics.
@@ -842,6 +1417,7 @@ mod tests {
         holds: "nothing",
         class: Class::Security,
         set: Set::Docs,
+        reach: Reach::Tree,
         places: &["ours/"],
         check: |_| panic!("the rule's own"),
         breakers: &[],
@@ -915,7 +1491,8 @@ mod tests {
 
     #[test]
     fn a_rule_s_panic_is_the_caller_s() {
-        let panicked = std::panic::catch_unwind(|| super::check(&[PANICKING], &Tree::new()));
+        let panicked =
+            std::panic::catch_unwind(|| super::check(&[PANICKING], &Tree::new(), Scope::Whole));
         let panic = panicked.expect_err("it panicked");
         assert_eq!(panic.downcast_ref::<&str>(), Some(&"the rule's own"));
     }
@@ -945,6 +1522,78 @@ mod tests {
         sorted.dedup();
         assert_eq!(places, sorted);
         assert!(places.contains(&"crates/"));
+    }
+
+    /// The pieces generated Rust is made of: what the rules that read Rust
+    /// judge -- derives, imports, starters, errors, tests, attributes,
+    /// `unsafe`, secrets, journal lines -- right and wrong, and a piece no
+    /// rule can read.
+    const PIECES: &[&str] = &[
+        "//! A module.\n",
+        "// SPDX-License-Identifier: Apache-2.0\n",
+        "use std::io;\n",
+        "use std::fmt;\nuse crate::a;\n\nuse std::io;\n",
+        "/// A value.\n#[derive(Debug, Clone, PartialEq)]\npub struct Value(u8);\n",
+        "#[derive(Clone, Debug)]\nstruct Unordered;\n",
+        "#[derive(Debug)]\npub struct Key { pub password: String }\n",
+        "/// Read.\npub fn read() -> Result<u8, String> { Err(String::new()) }\n",
+        "fn run() { let _ = std::process::Command::new(\"ls\"); }\n",
+        "fn f() { let x: Option<u8> = None; let _ = x.unwrap(); }\n",
+        "fn g() { match h() { Err(e) => drop(e), Ok(_) => {} } }\n",
+        "#[allow(dead_code)]\nfn unused() {}\n",
+        "fn raw(p: *const u8) -> u8 { unsafe { *p } }\n",
+        "fn say() { eprintln!(\"<3>a journal line\"); }\n",
+        "#[cfg(test)]\nmod tests {\n    #[test]\n    fn a_value_is_read_whole() {}\n}\n",
+        "#[test]\nfn t() {}\n",
+        "fn open( {\n",
+    ];
+
+    /// Generated Rust: a crate's root and module, its test and a fuzz
+    /// target, each a run of [`PIECES`], beside the lists the rules read.
+    fn generated() -> impl Strategy<Value = Tree> {
+        let file = || proptest::collection::vec(0..PIECES.len(), 0..6);
+        (file(), file(), file(), file()).prop_map(|(root, module, test, target)| {
+            let mut tree = read_by_every_rule();
+            for (path, pieces) in [
+                ("crates/atomos-ci/src/lib.rs", root),
+                ("crates/atomos-ci/src/read.rs", module),
+                ("crates/atomos-ci/tests/read.rs", test),
+                ("fuzz/targets/read.rs", target),
+            ] {
+                let text: String = pieces.into_iter().map(|piece| PIECES[piece]).collect();
+                tree.insert(path, text);
+            }
+            tree
+        })
+    }
+
+    proptest! {
+        // Each case runs the 65 rules of two sets four times over -- together,
+        // alone, and a file at a time -- so fewer cases than the tier's
+        // keep the property within the unit tests' time.
+        #![proptest_config(ProptestConfig::with_cases(48))]
+
+        /// Verifies: REQ-CI-42 (the oneparse block). Technique:
+        /// metamorphic, over generated Rust. Oracle: invariant -- a rule
+        /// finds the same whether the tree was read once for every rule of
+        /// the lint and unsafe sets or by the rule alone, and a rule of a
+        /// file's reach the same read whole or a file at a time.
+        #[test]
+        fn a_rule_finds_the_same_read_once_for_all_or_by_itself(tree in generated()) {
+            let rules = [super::of(Set::Lint), super::of(Set::Unsafe)].concat();
+            let together: BTreeSet<String> = super::check(&rules, &tree, Scope::Whole)
+                .iter()
+                .map(ToString::to_string)
+                .collect();
+            let mut alone = BTreeSet::new();
+            for rule in &rules {
+                alone.extend(found_by(rule, &tree, Scope::Whole));
+                if let Err(why) = decomposed(rule, &tree) {
+                    prop_assert!(false, "{}: {}", rule.id, why);
+                }
+            }
+            prop_assert_eq!(together, alone);
+        }
     }
 
     proptest! {
@@ -1003,7 +1652,7 @@ mod tests {
             // processor's, the lists' and the owner table's --, or is the
             // records rule's saying that a record it reads is not there.
             let absent = super::places(RULES);
-            for finding in super::check(RULES, &tree) {
+            for finding in super::check(RULES, &tree, Scope::Whole) {
                 prop_assert!(
                     finding.path.starts_with("crates/")
                         || finding.path.starts_with("docs/")

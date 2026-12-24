@@ -26,7 +26,7 @@
 use std::cmp::Ordering;
 
 use crate::syntax::{self, within_crate};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// C-FORM-1's stable id (decision 0279, in flight), which CONTRIBUTING writes beside
 /// §5d rule 2.
@@ -453,6 +453,7 @@ pub(crate) const MANIFESTS: Rule = Rule {
     class: Class::Positive,
     places: PLACES,
     set: Set::Lint,
+    reach: Reach::Tree,
     check: manifests,
     breakers: &[
         Case {
@@ -546,6 +547,7 @@ pub(crate) const ROOTS: Rule = Rule {
     class: Class::Positive,
     places: PLACES,
     set: Set::Lint,
+    reach: Reach::Tree,
     check: roots,
     breakers: &[
         Case {
@@ -687,7 +689,7 @@ mod tests {
         // is no level is the crate's own.
         let mut tree = crate::Tree::new();
         tree.insert("crates/atomos-a/Cargo.toml", vec![0xff, 0xfe]);
-        let found = crate::check(&[super::MANIFESTS], &tree);
+        let found = crate::check(&[super::MANIFESTS], &tree, crate::Scope::Whole);
         assert_eq!(found.len(), 1);
         assert_eq!(
             found[0].message,

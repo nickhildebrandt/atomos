@@ -46,7 +46,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use syn::visit::Visit;
 
 use crate::syntax::{self, place, within_crate};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's stable id (decision 0279, in flight), which CONTRIBUTING writes beside
 /// §3's sentence.
@@ -497,6 +497,7 @@ pub(crate) const RULE: Rule = Rule {
             test of its crate that says Verifies: with its id",
     class: Class::TestRegistry,
     set: Set::Unsafe,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[
@@ -732,7 +733,7 @@ mod tests {
 
     /// What the rule finds in `tree`.
     fn check(tree: &Tree) -> Vec<Finding> {
-        crate::check(&[RULE], tree)
+        crate::check(&[RULE], tree, crate::Scope::Whole)
     }
 
     #[test]
