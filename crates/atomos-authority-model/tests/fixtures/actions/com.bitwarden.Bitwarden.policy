@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN"
+        "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
+<!-- Written for atomos's tests from Bitwarden's documented action id (its
+     desktop app's system unlock); no file of Bitwarden's copied. -->
+<policyconfig>
+  <action id="com.bitwarden.Bitwarden.unlock">
+    <description>Unlock Bitwarden</description>
+    <message>Authenticate to unlock Bitwarden</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

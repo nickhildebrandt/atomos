@@ -1,0 +1,221 @@
+{
+  "actions": {
+    "com.1password.1Password.authorizeSshAgent": {
+      "description": {
+        "text": "Authorize the SSH agent"
+      },
+      "message": {
+        "text": "1Password is trying to allow a program to use an SSH key."
+      },
+      "defaults": {
+        "any": "auth_self",
+        "inactive": "auth_self",
+        "active": "auth_self"
+      }
+    },
+    "com.1password.1Password.unlock": {
+      "description": {
+        "text": "Unlock 1Password"
+      },
+      "message": {
+        "text": "1Password is trying to unlock."
+      },
+      "defaults": {
+        "any": "auth_self",
+        "inactive": "auth_self",
+        "active": "auth_self"
+      }
+    },
+    "com.bitwarden.Bitwarden.unlock": {
+      "description": {
+        "text": "Unlock Bitwarden"
+      },
+      "message": {
+        "text": "Authenticate to unlock Bitwarden"
+      },
+      "defaults": {
+        "any": "no",
+        "inactive": "no",
+        "active": "auth_self"
+      }
+    },
+    "org.example.Mechanism.administer": {
+      "description": {
+        "text": "Administer the mechanism"
+      },
+      "message": {
+        "text": "Authentication is required to administer the mechanism."
+      },
+      "icon_name": "example",
+      "defaults": {
+        "any": "no",
+        "inactive": "no",
+        "active": "yes"
+      },
+      "implies": [
+        "org.example.Mechanism.read"
+      ]
+    },
+    "org.example.Mechanism.nothing": {
+      "description": {
+        "text": "Nothing by default"
+      },
+      "message": {
+        "text": "Nobody is authorised for this without a rule."
+      },
+      "icon_name": "example",
+      "defaults": {
+        "any": "no",
+        "inactive": "no",
+        "active": "no"
+      }
+    },
+    "org.example.Mechanism.read": {
+      "description": {
+        "text": "Read the mechanism's state"
+      },
+      "message": {
+        "text": "Authentication is required to read the state."
+      },
+      "icon_name": "example",
+      "defaults": {
+        "any": "no",
+        "inactive": "auth_self",
+        "active": "auth_self"
+      },
+      "owners": [
+        991
+      ]
+    },
+    "org.freedesktop.login1.chvt": {
+      "description": {
+        "text": "Change Session",
+        "translated": {
+          "de": "Sitzung wechseln"
+        },
+        "domain": "systemd"
+      },
+      "message": {
+        "text": "Authentication is required to change the virtual terminal.",
+        "domain": "systemd"
+      },
+      "vendor": "The systemd Project",
+      "vendor_url": "https://systemd.io",
+      "defaults": {
+        "any": "auth_admin_keep",
+        "inactive": "yes",
+        "active": "yes"
+      }
+    },
+    "org.freedesktop.login1.power-off": {
+      "description": {
+        "text": "Power off the system"
+      },
+      "message": {
+        "text": "Authentication is required to power off the system."
+      },
+      "vendor": "The systemd Project",
+      "vendor_url": "https://systemd.io",
+      "defaults": {
+        "any": "auth_admin_keep",
+        "inactive": "auth_admin_keep",
+        "active": "yes"
+      }
+    },
+    "org.freedesktop.systemd1.manage-units": {
+      "description": {
+        "text": "Manage system services or other units",
+        "domain": "systemd"
+      },
+      "message": {
+        "text": "Authentication is required to manage system services or other units.",
+        "domain": "systemd"
+      },
+      "vendor": "The systemd Project",
+      "defaults": {
+        "any": "auth_admin",
+        "inactive": "auth_admin",
+        "active": "auth_admin_keep"
+      }
+    },
+    "org.freedesktop.systemd1.reload-daemon": {
+      "description": {
+        "text": "Reload the systemd state",
+        "domain": "systemd"
+      },
+      "message": {
+        "text": "Authentication is required to reload the systemd state.",
+        "domain": "systemd"
+      },
+      "vendor": "The systemd Project",
+      "defaults": {
+        "any": "auth_admin",
+        "inactive": "auth_admin",
+        "active": "auth_admin_keep"
+      }
+    }
+  },
+  "administrators": [
+    1000
+  ],
+  "rules": [
+    {
+      "action": "org.freedesktop.login1.chvt",
+      "standing": "active",
+      "implicit": "yes",
+      "reason": "the graphics device's console switch (lane graphicsdevice; M4.124): the person at the active session switches the console with Control+Alt+F<n>, through logind's SwitchTo"
+    },
+    {
+      "action": "org.freedesktop.login1.chvt",
+      "uid": 990,
+      "implicit": "yes",
+      "reason": "the graphics device's console switch (lane graphicsdevice; M4.124): the login daemon brings a session to the screen"
+    },
+    {
+      "action": "org.freedesktop.systemd1.manage-units",
+      "uid": 990,
+      "details": [
+        {
+          "key": "unit",
+          "values": [
+            "atomos-desktop@ada.service",
+            "atomos-desktop@bob.service",
+            "atomos-desktop@carol.service"
+          ]
+        },
+        {
+          "key": "verb",
+          "values": [
+            "start"
+          ]
+        }
+      ],
+      "implicit": "yes",
+      "reason": "the greeter's hand-over: the login daemon starts a person's session unit, atomos-desktop@<account>.service, and nothing else -- never root's (Q-364: root's login is closed)"
+    },
+    {
+      "action": "org.example.Mechanism.",
+      "prefix": true,
+      "uid": 991,
+      "implicit": "yes",
+      "reason": "the package's rules file 50-example.rules",
+      "packaged": true
+    },
+    {
+      "action": "org.example.Mechanism.administer",
+      "gid": 2000,
+      "standing": "active",
+      "implicit": "auth_self_keep",
+      "reason": "the package's rules file 50-example.rules",
+      "packaged": true
+    },
+    {
+      "action": "org.example.Mechanism.nothing",
+      "gid": 2000,
+      "standing": "active",
+      "implicit": "auth_self_keep",
+      "reason": "the package's rules file 50-example.rules",
+      "packaged": true
+    }
+  ]
+}

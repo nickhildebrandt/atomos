@@ -27,6 +27,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 
 | Crate | Unit | Integration | Property | Fuzz |
 | --- | --- | --- | --- | --- |
+| atomos-access | no -- every module held through its public interface, by the tests of `tests/`, as the authority and every asker use it | yes | yes | yes |
 | atomos-accounts | yes | yes | yes | yes |
 | atomos-archive | yes | yes | yes | yes |
 | atomos-archive-encoder | yes | no -- one type over its libraries' encoders, each stream held decoded by its unit test, and every archive the engine writes in each compression by the Archive Manager's integration tests | no -- the streams it writes are its libraries', whose round trips the Archive Manager's property tests hold | no -- it reads nothing |
@@ -34,6 +35,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-archive-manager-model | yes | yes | yes | yes |
 | atomos-archive-reader | yes | yes | yes | yes |
 | atomos-arguments | yes | yes | yes | yes |
+| atomos-authority-model | no -- every module held through its public interface, by the tests of `tests/`, as the build and the authority use it | yes | yes | yes |
 | atomos-brake | yes | no -- pure over what its executor hands it, held executed by atomos-update's tests of the brake and read from a project by atomos-config's | yes | yes |
 | atomos-cache | yes | yes | yes | yes |
 | atomos-calculator | yes | yes | no -- what a person types is the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-calculator-model |

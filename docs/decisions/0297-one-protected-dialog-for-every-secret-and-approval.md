@@ -327,3 +327,72 @@ numbered question 5 below as its "Q4" and question 6 as its "Q5".)
 - **To reverse:** each asker holds one client of `io.atomos.Prompt`, so the
   dialog's place can change behind one interface; moving it back under the
   person's uid would undo the owner's 22:27 and is his alone to reopen.
+
+## Settled by the implementing blocks
+
+- **2026-12-23, accessmodel (M4.124): the cut's crates and their names.**
+  - `atomos-access`, a leaf on `atomos-error` and `atomos-journal`
+    alone, holds what every asker shares beneath its own tables:
+    `presence` (permissionseverywhere section 6's five clauses, one pure
+    function over facts the caller read; a fact not known is never
+    presence, and its proof, `Present`, is a value only the function
+    makes), `verdict` (`Grade`: `Refuse < Ask < Once < Allow`; a question
+    is asked only with the proof of presence; the one conversion from a
+    failed decision, `Verdict::of`, refuses and says the failure whole)
+    and `record` (the access record's six fields, written in journald's
+    native protocol by `atomos-journal`'s one writer, `native`; counted
+    only where `_TRANSPORT=journal`, the mediator's `_SYSTEMD_UNIT` and
+    `_UID` say a mediator's system unit wrote it and no
+    `_SYSTEMD_USER_UNIT` is there). A process's identity is the caller's
+    type, so that the subject stays atomos-peer's alone.
+  - `atomos-authority-model` holds point 4's decisions without a bus:
+    the image's actions' files compiled at build into one JSON table (no
+    XML at run time; `atomos-xml`'s `read_declared` takes polkit's
+    document type with no internal subset, which stays refused), the
+    subject forms and details read bounded, who may check for whom, the
+    thirteen actions that grant root (`ROOT_GRANTING`, each with its
+    reason), the rules decided elsewhere (`DECIDED`), a package's rules
+    file translated where it is declarative (`script`: an action or its
+    beginning, a user, a group, `local`, `active`; `addAdminRule`, a
+    `NOT_HANDLED` before another statement of its function and every
+    other form refused at build, and so is a package's rule that would
+    authorise an action granting root), temporary authorisations, and the
+    decision. A subject of root is authorised as polkit authorises it --
+    it holds every right already. A temporary authorisation is kept only
+    for exactly what a mechanism's check named -- the subject's process
+    and user, the action and the details -- by the proof the check alone
+    makes. The record's sources gain `package`: a verdict from a
+    package's translated rule is told from the project's own.
+  - **The review's round (the coordinator's ruling, 2026-12-24 01:35).**
+    Every action of the image that a person who is no administrator
+    could be granted `yes` or `auth_self`, by its defaults or by a rule,
+    stands on one classification -- root-granting (`ROOT_GRANTING`, now
+    with libvirt's manage and API, mountfsd, fwupd, PackageKit, import1,
+    `machine1.manage-images` and realmd) or ordinary (`ORDINARY` and the
+    image's own rows), each with its reason -- or the build fails by its
+    name: a new package's action stops the build until someone
+    classifies it. A package's rule keys only on a group the project
+    declares, or the build fails naming the file, the action and the
+    group; an administrative group (`adm`, `sudo`, `wheel`) is met by
+    the signed list's administrators alone, never by `/etc/group`
+    (Q-364), and only such a rule may authorise an action that grants
+    root. The login daemon's start of a session unit names each declared
+    person's `atomos-desktop@<account>.service` exactly -- never root's.
+    A challenge from a rule is met by a kept authorisation as a
+    default's is; an implied authorisation carries its implying action's
+    source; and `check` is the one entry that composes the steps, every
+    failure on the way a refusal. The signed list's administrators are
+    `administrators` in the table, apart from polkit's `owner`
+    annotation.
+  - **Open for the owner** (asked in accessmodel's report, built as the
+    recommendation until he answers): `auth_admin` is answered as an
+    owner authenticating as themselves, and a subject who is no owner is
+    refused at once -- never asked to have an administrator type their
+    password for them -- for every action, not only for those that grant
+    root, which his 08:18 settles. The recommendation, since Identity
+    never grants and the signed list names who administers: no person
+    types an administrator's password into another person's session.
+    And a caller who is neither root nor the action's owner checks for its
+    own process alone, not for every process of its user as polkit lets
+    it (an implementation detail, said here because it narrows polkit's
+    interface).

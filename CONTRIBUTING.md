@@ -1263,6 +1263,8 @@ can test.
 | `atomos-signer` | The device signer's protocol, pure and linking no TPM (roadmap M4.69): its versioned, bounded records of a request and an answer, the typed operations of a purpose -- never "sign these bytes" --, the message it signs built behind a prefix of its own, the image's admissions of a unit to an operation, and a caller's client |
 | `atomos-device-signer` | The one program of an image that uses a key in the TPM (roadmap M4.69), so that no networked process opens `/dev/tpmrm0`: socket-activated before `sysinit.target`, without a network, as its own user in the group `tss`; each caller judged by its pidfd and unit against the image's admissions, its typed operation done, and who asked for what said to the journal |
 | `atomos-permissions` | The one permission model of atomos (decision 0274): which app, service or program of a person's may have a sensitive resource -- by the person's consent, asked once and remembered, or by the project's grant in the signed image --, in one vocabulary, one table format, one decision and one access history |
+| `atomos-access` | What every asker of atomos shares (decision 0297): whether the person is present to be asked, one ordered verdict whose every error is a refusal, and the access record each decision writes to the journal -- facts handed in, no input or output |
+| `atomos-authority-model` | atomos's own polkit, its decisions without a bus (decision 0297): the image's polkit actions and its packages' declarative rules compiled at build into one table, the rules decided elsewhere and the signed list's administrators beside them, polkit's subjects and details read bounded, who may check for whom, temporary authorisations, and every check decided fail closed |
 | `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, the machine powered off at an empty one, and the profiles served over Varlink as de.ts13.atomos.Power |
 | `atomos-secret-service` | A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted, plain over a socket of its own, and to confined apps through the Secret portal's back end |
 | `atomos-session-manager` | The atomos Desktop's session manager (decision 0209): the subset of GNOME's `org.gnome.SessionManager` GTK and the shell ask -- the apps' inhibitions held and forwarded to logind as `block` inhibitors with decision 0209's mapping, and the session's end asked of the person with the busy apps listed and made by logind -- one process without GLib |
@@ -1687,6 +1689,26 @@ inherited from the workspace, each by the crate it is:
   `atomos-journal`, `atomos-error`, `atomos-version`, `atomos-syscall` and
   `atomos-cryptography`. It runs on the target as the one unit given the
   TPM through a role (roadmap M4.69), in an image whose modules ask it.
+- `atomos-access` depends on `atomos-error`, which says a failure whole
+  as a refusal's reason, and on `atomos-journal`, whose one writer of
+  journald's native protocol an access record is written by, and on
+  nothing else of this project ([decision
+  0297](docs/decisions/0297-one-protected-dialog-for-every-secret-and-approval.md)
+  point 6): presence, the verdict and the record are pure, so that the
+  authority, the keyring, the permission service, the Network Manager, the
+  Bluetooth agent and the login daemon decide by one code, each on its own
+  tables. A process's identity is the caller's type, atomos-peer's.
+- `atomos-authority-model` depends on `atomos-access`, whose presence,
+  verdict and record its decisions end in; on `atomos-accounts`, by which
+  an action's owners and a rule's account are named by their uid
+  (decision 0290); on `atomos-dbus`, whose values a subject and its
+  details arrive in (decision 0150); on `atomos-error`, by which a
+  refusal says every cause under it; and on `atomos-xml`, the one XML
+  reader, by which the build reads the packages' actions' files. A
+  package's rules file is read by its own reader of the declarative forms,
+  which runs no JavaScript and refuses any other. It runs
+  no program and opens no file: the build compiles the table with it, and
+  `atomos-authority` (M4.125) answers by it.
 - `atomos-permissions` depends on `atomos-peer` alone, whose reading of a
   unit's name as an app's or a terminal's it refuses a unit of the
   person's by, so that no second spelling of an app's unit exists. It is
@@ -3149,7 +3171,7 @@ and a test of it to compare every row with the source (class T).
     crate that owns them. A foreign type in a public signature is re-exported
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
-    only what `lib.rs` defines: accounts, archive, config, confinement,
+    only what `lib.rs` defines: access, accounts, archive, authority-model, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, jinja,
