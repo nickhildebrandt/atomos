@@ -33,14 +33,24 @@
 //! bond: the program judges a bond's networks on its cards, and the boot's
 //! assessment tells an interface NetworkManager did not make from hardware
 //! that is not there by them.
+//!
+//! The program judges a network's frames at each place they arrive -- its
+//! port, or each card of a bond, with its VLAN -- by an entry of its table of
+//! interfaces, which holds [`NETWORKS`] and no flood can grow: a machine whose
+//! networks would take more is refused ([`room`]) when the configuration is
+//! validated, and again once the machine's settings bind its bonds' cards,
+//! before anything is built -- never left to the kernel's refusal of the
+//! entry past it at boot.
 
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 
+use atomos_ingress::xdp::layout::NETWORKS;
 use atomos_ingress::xdp::{Attachment, Protection};
 
-use crate::schema::Config;
+use crate::error::{Anchor, Contradiction, Error};
 use crate::schema::networks::{Fixed, Network, Role, mask};
+use crate::schema::{Config, at};
 
 /// Each interface the program is attached to, in the networks' order, each
 /// numbered by its network's place among them all.
@@ -98,4 +108,88 @@ pub fn attached(config: &Config) -> Vec<(&Network, Attachment)> {
             (network, attachment)
         })
         .collect()
+}
+
+/// The places the program judges `network`'s frames at, `attachment` its
+/// attachment, each an entry of its table of interfaces: each card the
+/// machine's binding names for it -- its own, or its bond's -- or, where no
+/// machine binds it, each socket of the configuration's bond its `socket`
+/// names; one where neither says, its port.
+fn places(config: &Config, network: &Network, attachment: &Attachment) -> usize {
+    if !attachment.sockets.is_empty() {
+        return attachment.sockets.len();
+    }
+    network
+        .socket
+        .as_ref()
+        .and_then(|socket| {
+            config
+                .bonds
+                .iter()
+                .find(|bond| bond.name.value == socket.value)
+        })
+        .map_or(1, |bond| bond.sockets.len())
+}
+
+/// That the program has room for every place it judges this machine's
+/// networks at: at most [`NETWORKS`] -- a PPPoE session and a tunnel take
+/// none, as the program is attached for neither.
+///
+/// # Errors
+///
+/// [`Error::Contradiction`] naming the places, the limit, the first network
+/// whose places run past it and the last within it.
+pub fn room(path: &str, config: &Config) -> Result<(), Error> {
+    let attached = attached(config);
+    let fits = |taken: usize| u32::try_from(taken).is_ok_and(|taken| taken <= NETWORKS);
+    let counted: Vec<(&Network, usize)> = attached
+        .iter()
+        .map(|(network, attachment)| (*network, places(config, network, attachment)))
+        .collect();
+    let total = counted.iter().map(|(_, places)| places).sum();
+    if fits(total) {
+        return Ok(());
+    }
+    let mut taken = 0;
+    let past = counted
+        .iter()
+        .position(|(_, places)| {
+            taken += places;
+            !fits(taken)
+        })
+        .unwrap_or_default();
+    let (network, _) = counted[past];
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the XDP ingress program would judge this machine's networks at {total} places -- \
+             a port or a bond's card, each with its VLAN -- and its table holds {NETWORKS}"
+        ),
+        primary: Anchor {
+            location: at(&network.name),
+            field: "networks.name".to_owned(),
+            note: format!(
+                "{:?}: its places run past the {NETWORKS} the table holds",
+                network.name.value
+            ),
+        },
+        related: counted[..past]
+            .last()
+            .map(|(last, _)| Anchor {
+                location: at(&last.name),
+                field: "networks.name".to_owned(),
+                note: format!(
+                    "{:?}: the last network the table has room for",
+                    last.name.value
+                ),
+            })
+            .into_iter()
+            .collect(),
+        remedy: format!(
+            "a machine's XDP ingress program judges its networks at {NETWORKS} places at the \
+             most -- PPPoE sessions and tunnels take none: give the networks past it to another \
+             machine, or carry them on a bond of fewer cards"
+        ),
+    }
+    .at())
 }
