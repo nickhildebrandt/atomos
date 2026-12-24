@@ -4,7 +4,8 @@
 (M18.24, M18.25; the renewal M18.29, recorded at Q-389; the recovery key
 M18.28, recorded at Q-384), as
 [0057](0057-the-administrators-trust-model.md) left the formats to the
-builder · **Builds on:**
+builder; the recovery key's encoding amended 2026-12-24 (the recovery
+engine, roadmap M4.166) · **Builds on:**
 [0057](0057-the-administrators-trust-model.md),
 [0040](0040-openssl-everywhere.md), [0019](0019-the-vault-sealed-whole.md)
 · **Paragraphs:** §11d, §12 · **Amended by:**
@@ -238,3 +239,60 @@ way to the one password policy's standard: fifteen characters at least, not
 on the list of compromised passwords every release ships, nor made of
 `atomos`; and already in its normal form, as OpenSSH reads the same file
 and compares bytes.
+
+**Amended 2026-12-24 (the recovery engine, roadmap M4.166; the owner's
+order D-20261224-0138: "one engine for all, never double logic"):** the
+recovery key is no longer printed in Bech32m. It is a code of the one
+engine every recovery code of atomos is made, written, shown, read and
+derived by, `atomos-recovery`, of its kind `ProjectRecoveryKey`:
+
+- **Words.** 24 words of a list of 2,048 carry a byte of the code's kind
+  and version and 256 secret bits; three Reed-Solomon check words over
+  GF(2048) follow, bound to a header the reader knows and nobody types --
+  `atomos`, the kind, the version, the language. 27 words, shown in nine
+  numbered rows of three under the kind's own title ("PROJECT RECOVERY KEY:
+  opens <project>'s machines and backups") and the words' language named in
+  both languages. The command line writes them in English; a German list
+  (dys2p de-2048) is the engine's too, and the secret is written from its
+  bits, so a language changes the words and not the key.
+- **The key is derived, not printed.** Its Ed25519 seed is HKDF over the
+  code's 256 bits, labelled `atomos recovery v1`, the kind, the scope and
+  `ssh-ed25519`. The scope is recorded in the signed `recovery` block
+  (`scope`): the project's name the day the key was made, so that a rename
+  changes nothing; the same paper typed into another project, or read as
+  another kind of code, makes no key of this one. A code is
+  verified against the public half the project's file lists, and nothing
+  of it is stored anywhere.
+- **Written by hand.** The paper is the person's own handwriting from the
+  screen, never a printout through a spooler, which keeps what it prints
+  (CUPS a day by default). A printed blank sheet of the same layout, and a
+  printer that holds the words in memory alone (the secret job), are the
+  engine's print rules; the command line offers the blank sheet
+  (`atomos admin recovery-key --blank-sheet <file>`), not the secret job
+  yet.
+- **Typed back before it is made.** The words are typed back from the
+  paper, whole, before anything is committed: no key is derived into the
+  project's file or the vault until the ceremony is `Confirmed`, and the
+  types allow no other way -- only a `Confirmed` code commits, and only a
+  `Committed` one derives the key. A wrong word names its place, not its
+  value; a stop before the confirmation, or a third mistake, leaves the
+  project as it was. A first key is begun only with the project's record's
+  proof that it holds none (`Unrooted`); a replacement only by an
+  administrator.
+
+This answers each reason the alternatives above gave against BIP-39's
+words. **The list's licence:** BIP-39's English list is MIT and dys2p's
+German list BSD-3 (or CC0, or the Unlicense), both on the allowed list,
+carried as data files with their notices. **An eight-bit checksum:** three
+check words over GF(2048) make a code of distance four -- any three wrong
+words are found for certain, or one is corrected and named ("word 14 is
+probably 'alarm'; correct your paper too") and two found -- stronger than
+Bech32m's four characters, and the code's own byte of kind and version and
+the derived public half catch what a correction would hide. **A word half
+remembered:** a word is known by its first four letters, a word that is
+none is refused at its place, and words are read aloud and copied by hand
+with fewer mistakes than groups of characters, the mistake then located.
+The project's file, its signatures and the vault's recipients are as
+above; only the private half's form and derivation changed, and nothing
+reads the former form ([decision 0082](0082-no-compatibility-before-1-0.md)).
+
