@@ -582,6 +582,7 @@ fn window_of(world: &World, client: &wayland_server::backend::ClientId) -> Optio
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: R23.1, R23.2. Technique: state-transition, property. Oracle: invariant. Escape: ESC-4.
     ///
     /// The pointer's implicit grab, a drag, a move and a menu's grab, in any

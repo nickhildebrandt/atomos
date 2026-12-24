@@ -197,7 +197,7 @@ fn drawn_protocol() -> impl Strategy<Value = Protocol> {
 proptest! {
     // Fewer than the tier's count: each case generates a protocol's code
     // and parses it back with syn, where other properties stay in memory.
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
     /// Verifies: M22.74 (the tables, and the enumerations arguments are
     /// typed by, are the XML's). Technique: property. Oracle: the model,

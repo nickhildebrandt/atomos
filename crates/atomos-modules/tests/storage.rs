@@ -200,16 +200,23 @@ fn a_desktop_on_a_pool_keeps_the_scanners_keys_in_a_dataset_where_it_runs_the_sc
         atomos_config::schema::mounts::escaped_path(SCANNER_KEYS.path)
     );
     assert_eq!(image.exists(&mount), runs);
-    // Its room of its own: 16 MiB, set at every start.
+    // Its room of its own: the least a place keeps, 64 MiB for its one
+    // writer, set at every start.
     let room = image
         .entries()
         .keys()
-        .filter(|path| path.starts_with("etc/systemd/system/") && path.ends_with(".service"))
+        .filter(|path| {
+            path.strip_prefix("etc/systemd/system/")
+                .is_some_and(|unit| !unit.contains('/') && unit.ends_with(".service"))
+        })
         .map(|path| text(&image, &format!("/{path}")))
         .find(|unit| unit.contains("reserve system/atomos-journal"))
         .expect("the unit that sets the room datasets keep");
     assert_eq!(
-        room.contains("reserve system/atomos-scand 16777216;"),
+        room.contains(&format!(
+            "reserve system/atomos-scand {};",
+            atomos_config::state::LEAST_ROOM
+        )),
         runs,
         "{room}"
     );

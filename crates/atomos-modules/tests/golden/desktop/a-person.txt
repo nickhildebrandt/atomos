@@ -110,7 +110,7 @@ DevicePolicy=closed
 [Unit]
 Description=The atomos Desktop, ada's session
 Requires=atomos-drawing.service
-Upholds=atomos-shell-panel.service atomos-shell-overview.service atomos-shell-switcher.service
+Upholds=atomos-shell-panel.service atomos-shell-overview.service atomos-shell-switcher.service atomos-shell-close-dialog.service
 After=atomos-drawing.service
 OnFailure=atomos-consoles.service
 Conflicts=getty@tty1.service
@@ -154,7 +154,6 @@ DeviceAllow=/dev/tty1 rw
 PrivateDevices=yes
 BindPaths=/dev/tty1
 BindPaths=-/dev/dri/renderD128 -/dev/dri/renderD129 -/dev/dri/renderD130 -/dev/dri/renderD131 -/dev/dri/renderD132 -/dev/dri/renderD133 -/dev/dri/renderD134 -/dev/dri/renderD135 -/dev/dri/renderD136 -/dev/dri/renderD137 -/dev/dri/renderD138 -/dev/dri/renderD139 -/dev/dri/renderD140 -/dev/dri/renderD141 -/dev/dri/renderD142 -/dev/dri/renderD143 -/dev/dri/renderD144 -/dev/dri/renderD145 -/dev/dri/renderD146 -/dev/dri/renderD147 -/dev/dri/renderD148 -/dev/dri/renderD149 -/dev/dri/renderD150 -/dev/dri/renderD151 -/dev/dri/renderD152 -/dev/dri/renderD153 -/dev/dri/renderD154 -/dev/dri/renderD155 -/dev/dri/renderD156 -/dev/dri/renderD157 -/dev/dri/renderD158 -/dev/dri/renderD159 -/dev/dri/renderD160 -/dev/dri/renderD161 -/dev/dri/renderD162 -/dev/dri/renderD163 -/dev/dri/renderD164 -/dev/dri/renderD165 -/dev/dri/renderD166 -/dev/dri/renderD167 -/dev/dri/renderD168 -/dev/dri/renderD169 -/dev/dri/renderD170 -/dev/dri/renderD171 -/dev/dri/renderD172 -/dev/dri/renderD173 -/dev/dri/renderD174 -/dev/dri/renderD175 -/dev/dri/renderD176 -/dev/dri/renderD177 -/dev/dri/renderD178 -/dev/dri/renderD179 -/dev/dri/renderD180 -/dev/dri/renderD181 -/dev/dri/renderD182 -/dev/dri/renderD183 -/dev/dri/renderD184 -/dev/dri/renderD185 -/dev/dri/renderD186 -/dev/dri/renderD187 -/dev/dri/renderD188 -/dev/dri/renderD189 -/dev/dri/renderD190 -/dev/dri/renderD191
-Environment=GALLIUM_DRIVER=softpipe
 Environment=MESA_SHADER_CACHE_DISABLE=true
 BindReadOnlyPaths=-/run/user/36398/bus:/run/atomos-desktop/bus
 NoNewPrivileges=yes
@@ -184,6 +183,7 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+== /etc/systemd/system/atomos-desktop.service.wants/atomos-session-manager.service  link to ../atomos-session-manager.service, 0777, 0:0
 == /etc/systemd/system/atomos-drawing.service  file, 0644, 0:0
 # Written by atomos: the atomos-drawing service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -196,6 +196,7 @@ Before=atomos-desktop.service
 
 [Service]
 Type=notify
+Slice=workload.slice
 ExecStart=/usr/lib/atomos/atomos-compositor --drawing /run/atomos-drawing/drawing.env
 Restart=no
 User=atomos-drawing
@@ -285,6 +286,122 @@ UMask=0077
 DevicePolicy=closed
 
 # Excepted from the baseline (§12, §5a): this unit grants realtime scheduling to a thread of the compositor's or the sound server's of the person at the screen (decision 0253), and therefore has RestrictRealtime lifted, because setting another user's thread's realtime policy is what it does; and ProtectProc lifted, because it reads the caller's /proc/<pid>/limits and /proc/<pid>/task, which another user's process hides; ProcSubset=pid stays.
+== /etc/systemd/system/atomos-session-manager.service  file, 0644, 0:0
+# Written by atomos: the atomos-session-manager service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=ada's session manager: the apps' inhibitions held, the session's end asked
+BindsTo=user-runtime-dir@36398.service
+Wants=user@36398.service
+After=user-runtime-dir@36398.service user@36398.service
+Before=atomos-desktop.service
+
+[Service]
+Type=notify
+Slice=user-36398.slice
+ExecStart=/usr/lib/atomos/atomos-session-manager
+Restart=on-failure
+WatchdogSec=120s
+User=ada
+Group=ada
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-session-manager/bus
+RuntimeDirectory=atomos-session-manager
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+BindReadOnlyPaths=-/run/user/36398/bus:/run/atomos-session-manager/bus
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=atomos-desktop.service
+== /etc/systemd/system/atomos-shell-close-dialog.service  file, 0644, 0:0
+# Written by atomos: the atomos-shell-close-dialog service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The atomos Desktop's shell, its close-dialog
+StartLimitIntervalSec=0
+BindsTo=atomos-desktop.service user-runtime-dir@36398.service
+After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
+
+[Service]
+Type=exec
+Slice=user-36398-session.slice
+ExecStart=/usr/lib/atomos/atomos-shell close-dialog
+Restart=on-failure
+RestartSec=100ms
+RestartSteps=6
+RestartMaxDelaySec=5s
+User=ada
+Group=ada
+OOMScoreAdjust=0
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+EnvironmentFile=/run/atomos-drawing/drawing.env
+Environment=XDG_RUNTIME_DIR=/run/atomos-shell-close-dialog/runtime
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-shell-close-dialog/runtime/bus
+Environment=XDG_CONFIG_HOME=/run/atomos-shell-close-dialog/config
+RuntimeDirectory=atomos-shell-close-dialog
+RuntimeDirectoryMode=0700
+BindPaths=/run/user/36398:/run/atomos-shell-close-dialog/runtime
+BindReadOnlyPaths=-/home/ada/.config/dconf:/run/atomos-shell-close-dialog/config/dconf
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=/dev/dri/renderD128 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
 == /etc/systemd/system/atomos-shell-overview.service  file, 0644, 0:0
 # Written by atomos: the atomos-shell-overview service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -296,6 +413,7 @@ After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.servi
 
 [Service]
 Type=exec
+Slice=user-36398-session.slice
 ExecStart=/usr/lib/atomos/atomos-shell overview
 Restart=on-failure
 RestartSec=100ms
@@ -303,7 +421,6 @@ RestartSteps=6
 RestartMaxDelaySec=5s
 User=ada
 Group=ada
-Slice=user-36398-session.slice
 OOMScoreAdjust=0
 Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
 Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
@@ -358,6 +475,7 @@ After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.servi
 
 [Service]
 Type=exec
+Slice=user-36398-session.slice
 ExecStart=/usr/lib/atomos/atomos-shell panel
 Restart=on-failure
 RestartSec=100ms
@@ -365,7 +483,6 @@ RestartSteps=6
 RestartMaxDelaySec=5s
 User=ada
 Group=ada
-Slice=user-36398-session.slice
 OOMScoreAdjust=0
 Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
 Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
@@ -420,6 +537,7 @@ After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.servi
 
 [Service]
 Type=exec
+Slice=user-36398-session.slice
 ExecStart=/usr/lib/atomos/atomos-shell switcher
 Restart=on-failure
 RestartSec=100ms
@@ -427,7 +545,6 @@ RestartSteps=6
 RestartMaxDelaySec=5s
 User=ada
 Group=ada
-Slice=user-36398-session.slice
 OOMScoreAdjust=0
 Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
 Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1

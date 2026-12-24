@@ -191,17 +191,19 @@ pub const JOB_CORES: &str = "ATOMOS_CI_JOB_CORES";
 pub const REVISION: [&str; 2] = ["ATOMOS_COMMIT", "ATOMOS_COMMIT_DATE"];
 
 /// Every variable of the driver's own, by name: those it reads itself
-/// ([`DRIVER_INPUTS`]), those it hands its jobs itself, the reaper's
+/// ([`DRIVER_INPUTS`]), those it hands its jobs itself -- the QEMU tests'
+/// records among them ([`crate::run::RECORDS_VARIABLE`]) --, the reaper's
 /// ([`crate::process::REAPER`]) and the revision's ([`REVISION`]). A
 /// driver a job started finds them set by the one that started it, so
 /// that a plan does not say them as the caller's.
-pub const OF_THE_DRIVER: [&str; 12] = [
+pub const OF_THE_DRIVER: [&str; 13] = [
     "ATOMOS_CI_CORES",
     "ATOMOS_CI_HISTORY",
     TIER,
     KEPT,
     STRICT,
     RUN,
+    crate::run::RECORDS_VARIABLE,
     DRIVER,
     SKIPS,
     JOB_CORES,

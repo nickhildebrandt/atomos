@@ -598,10 +598,12 @@ of the first ten seconds was the same with or without one (measurement
 0237); `/var`, where it could be kept, is memory, empty at every boot. And
 the person's apps run as the compositor's account: a directory the
 compositor writes is one they could write, and a shader binary planted
-there would be run by the compositor's driver. The software rasteriser
-and this are both the session's confinement's (`systemd::MESA_ENVIRONMENT`), which refuses a
-unit that says either again, so the kiosk's compositor says them too, and
-so will the greeter's once it exists. On a machine with a GPU the hardware
+there would be run by the compositor's driver. It is the
+session's confinement's (`systemd::MESA_ENVIRONMENT`), which refuses a
+unit that says it again, so the kiosk's compositor says it too, and so
+will the greeter's once it exists; the software rasteriser is the
+drawing unit's to say, above, and the kiosk's compositor's own, as a
+kiosk has none. On a machine with a GPU the hardware
 harness's `renderer` claim reads the compositor's lines of the boot and
 fails on any line of Mesa's about a shader cache (decision 0263).
 
