@@ -80,8 +80,8 @@ knowing:
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `system:hostname/file` | L1 | `/etc/hostname` equals the name — on a class's device, the class's name and its eight digits, broken by writing over the file and mended with what it said | That the file says it — never proof on its own ([§7](../../CONTRIBUTING.md#the-level-hierarchy)) |
-| `system:hostname/live` | L3 | `hostname` prints the name, compared whole — `host` is in `localhost` | The running kernel took the name the image carries |
-| `system:fqdn` | L3 | `hostname -f` prints `<hostname>.<domain>`, compared whole | The name resolves on the machine itself, which is what `/etc/hosts` is for. Derived only when `domain` is written |
+| `system:hostname/live` | L3 | The running kernel's name, `/proc/sys/kernel/hostname` (what `hostname` prints), is the name, compared whole — `host` is in `localhost` | The running kernel took the name the image carries |
+| `system:fqdn` | L3 | The kernel's name resolves on the machine to the canonical name `<hostname>.<domain>` -- what `hostname -f` prints, asked by the daemon through `getent ahosts` (`fully-named`) -- compared whole | The name resolves on the machine itself, which is what `/etc/hosts` is for. Derived only when `domain` is written |
 
 The three are said of the machine's entry in the project file — its
 `machines.name` line — which is where the name is written.
