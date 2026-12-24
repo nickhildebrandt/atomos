@@ -33,10 +33,11 @@
 //! What each job does, when it starts and ends, what it holds and how it
 //! comes out is written as it happens to the run's directory,
 //! `target/ci/<run>/`: `events.jsonl`, a line of JSON each, the plan as
-//! `--plan` says it, and each job's log, whole; the last [`KEPT_RUNS`]
-//! runs' directories are kept, the older removed as a run starts
-//! ([`pruned`]). A job that failed is started again alone by `cargo xtask ci
-//! <stage>`.
+//! `--plan` says it, and each job's log, whole -- and the QEMU tests'
+//! records, which the test harness writes there; the last [`KEPT_RUNS`]
+//! runs' directories are kept, the older removed as a run starts, and the
+//! records of a week ago with them ([`pruned`]). A job that failed is
+//! started again alone by `cargo xtask ci <stage>`.
 
 use std::fs::File;
 use std::io::Write as _;
@@ -65,8 +66,28 @@ pub const ENDING: Duration = Duration::from_secs(1);
 /// How many runs' directories are kept: each is the run's plan, events and
 /// logs, 16 to 60 KiB on build5 for the commit and feature tiers
 /// (2026-12-21), so that fifty -- a few days' runs on one worktree -- are
-/// 3 MiB at most beside the gigabytes of the target directory they sit in.
+/// 3 MiB at most beside the gigabytes of the target directory they sit in;
+/// and a run that boots QEMU tests their records besides, kept for
+/// [`RECORDS_KEPT_FOR`] at most.
 pub const KEPT_RUNS: usize = 50;
+
+/// What a run's directory keeps the records of its QEMU tests in: each
+/// test's timeline of its phases and its machines' consoles, written by the
+/// test harness (atomos-testkit's evidence, roadmap M0.268), up to 16 MiB a
+/// test.
+pub const RECORDS: &str = "qemu";
+
+/// What names the directory of a run's records to its stages and the test
+/// harness beneath them (atomos-testkit's `evidence::RECORDS`, held equal to
+/// this one by a test): the run's directory and [`RECORDS`] in it, so that
+/// the layout is said here alone.
+pub const RECORDS_VARIABLE: &str = "ATOMOS_CI_RECORDS";
+
+/// How long a run's QEMU records are kept: a week, as the test harness
+/// keeps a record it writes outside a run -- the runs of a block from its
+/// start to its landing -- so that a machine's runs of a day hold some
+/// hundreds of megabytes of them at most, not fifty runs' worth.
+pub const RECORDS_KEPT_FOR: Duration = Duration::from_hours(7 * 24);
 
 /// How a job came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -699,13 +720,20 @@ fn relay(
 
 /// The runs' directories in `runs` past the newest `keep`, removed: each a
 /// directory named as a run names its own, `<seconds>-<process>`, ordered
-/// by when it started; anything else there is left alone. The directories
-/// removed.
+/// by when it started; anything else there is left alone. And of the runs
+/// kept, the QEMU tests' records (`qemu/`, [`RECORDS`]) of each that
+/// started before `records_before`, seconds since the epoch: what the
+/// directories hold beyond their plans, events and logs, kept for
+/// [`RECORDS_KEPT_FOR`]. The directories removed.
 ///
 /// # Errors
 ///
 /// What the file system answered, but a directory that is gone already.
-pub fn pruned(runs: &Path, keep: usize) -> Result<Vec<PathBuf>, std::io::Error> {
+pub fn pruned(
+    runs: &Path,
+    keep: usize,
+    records_before: u64,
+) -> Result<Vec<PathBuf>, std::io::Error> {
     let entries = match std::fs::read_dir(runs) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -734,10 +762,18 @@ pub fn pruned(runs: &Path, keep: usize) -> Result<Vec<PathBuf>, std::io::Error> 
     named.sort();
     let past = named.len().saturating_sub(keep);
     let mut removed = Vec::new();
-    for (_, directory) in named.into_iter().take(past) {
-        match std::fs::remove_dir_all(&directory) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
-            _ => removed.push(directory),
+    for (index, ((seconds, _), directory)) in named.into_iter().enumerate() {
+        let gone = if index < past {
+            directory
+        } else if seconds < records_before {
+            directory.join(RECORDS)
+        } else {
+            continue;
+        };
+        match std::fs::remove_dir_all(&gone) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+            Ok(()) => removed.push(gone),
         }
     }
     Ok(removed)
@@ -1133,7 +1169,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let runs = directory.path().join("ci");
         assert_eq!(
-            pruned(&runs, 2).expect("nothing to prune"),
+            pruned(&runs, 2, 0).expect("nothing to prune"),
             Vec::<std::path::PathBuf>::new()
         );
         for name in [
@@ -1150,7 +1186,7 @@ mod tests {
         std::fs::create_dir_all(runs.join("-1")).expect("made");
         std::fs::create_dir_all(runs.join("12-x")).expect("made");
         std::fs::write(runs.join("1-1"), "a file").expect("written");
-        let removed = pruned(&runs, 2).expect("pruned");
+        let removed = pruned(&runs, 2, 0).expect("pruned");
         // Ordered by when each started, then by its process: 10 after 9.
         assert_eq!(
             removed,
@@ -1172,11 +1208,78 @@ mod tests {
             ["-1", "1-1", "12-x", "1797800100-3", "1797900000-1", "notes"]
         );
         assert_eq!(
-            pruned(&runs, 2).expect("pruned again"),
+            pruned(&runs, 2, 0).expect("pruned again"),
             Vec::<std::path::PathBuf>::new()
         );
         // A directory that cannot be read is said.
-        assert!(pruned(&runs.join("1-1"), 2).is_err());
+        assert!(pruned(&runs.join("1-1"), 2, 0).is_err());
+    }
+
+    // Requirement: roadmap M0.268, review finding 8 -- the records' place
+    // and their timeline's name said once: the driver names the directory,
+    // the test harness writes into what it is told, the effect stage hands
+    // the judge what it is told, and the judge reads the file the harness
+    // writes. Technique: consistency check of the declarations. Oracle: the
+    // harness's own constants, and the script's line, read from it.
+    #[test]
+    fn the_records_are_where_the_harness_writes_them_and_the_stage_looks() {
+        assert_eq!(super::RECORDS_VARIABLE, atomos_testkit::evidence::RECORDS);
+        assert_eq!(crate::task::RECORDED, atomos_testkit::evidence::TIMELINE);
+        let script =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh"))
+                .expect("the script read");
+        let handed = format!("records=\"${}/${{binary##*/}}\"", super::RECORDS_VARIABLE);
+        assert!(
+            script.lines().any(|line| line.contains(&handed)),
+            "ci/legacy.sh hands the judge no records from {}",
+            super::RECORDS_VARIABLE
+        );
+    }
+
+    #[test]
+    fn a_kept_run_s_qemu_records_go_once_older_than_a_week_and_the_rest_stays() {
+        // Technique: boundary of a run's start against the records' age
+        // (before it, at it), and partition of what a run holds (records,
+        // none). Oracle: the rule of RECORDS_KEPT_FOR -- a kept run keeps
+        // its plan, events and logs, and its QEMU records only while young.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let runs = directory.path().join("ci");
+        for name in [
+            "1797800000-1",
+            "1797800099-1",
+            "1797800100-1",
+            "1797800200-1",
+        ] {
+            let records = runs
+                .join(name)
+                .join(super::RECORDS)
+                .join("qemu-1a2b")
+                .join("t");
+            std::fs::create_dir_all(&records).expect("made");
+            std::fs::write(records.join("timeline.json"), "[\n").expect("written");
+            std::fs::write(runs.join(name).join("events.jsonl"), "").expect("written");
+        }
+        std::fs::create_dir_all(runs.join("1797700000-1")).expect("a run without records");
+        let removed = pruned(&runs, 10, 1_797_800_100).expect("pruned");
+        assert_eq!(
+            removed,
+            vec![
+                runs.join("1797800000-1").join("qemu"),
+                runs.join("1797800099-1").join("qemu")
+            ]
+        );
+        for name in ["1797800000-1", "1797800099-1"] {
+            assert!(
+                runs.join(name).join("events.jsonl").is_file(),
+                "{name} kept"
+            );
+        }
+        for name in ["1797800100-1", "1797800200-1"] {
+            assert!(
+                runs.join(name).join("qemu").is_dir(),
+                "{name}'s records kept"
+            );
+        }
     }
 
     #[test]
@@ -1192,7 +1295,7 @@ mod tests {
         // A file in a folder its owner may not write to cannot be taken
         // out of it.
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).expect("set");
-        let refused = pruned(&runs, 1);
+        let refused = pruned(&runs, 1, 0);
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).expect("set");
         assert_eq!(
             refused.map_err(|error| error.kind()),

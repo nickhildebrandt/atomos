@@ -299,33 +299,61 @@ impl Run {
     /// [`Error::NotFollowed`] where what it says or its end cannot be read,
     /// and [`Error::TimedOut`] where it has not come to its end within its
     /// [`Timeout`]; its process group is killed for either of the last two.
-    pub fn output(self) -> Result<Output, Error> {
+    ///
+    /// Where its thread records a test ([`crate::evidence`]), the run is a
+    /// phase of the test's, and the program is told where its timeline
+    /// goes ([`crate::evidence::TIMINGS`]) and where it keeps its machines'
+    /// consoles ([`crate::evidence::CONSOLES`]), each unless the test told
+    /// it.
+    pub fn output(mut self) -> Result<Output, Error> {
         let following = self.following();
+        let (mut marked, told) = {
+            let mut words = std::iter::once(self.command.get_program())
+                .chain(self.command.get_args())
+                .skip(self.placing());
+            let program = words.next().unwrap_or_default();
+            let arguments: Vec<&OsStr> = words.collect();
+            crate::evidence::program(program, &arguments)
+        };
+        for (variable, place) in told {
+            if !self.command.get_envs().any(|(name, _)| name == variable) {
+                self.command.env(variable, place);
+            }
+        }
         // Held until the run is followed to its end, so that the channel is
         // never empty and disconnected: what comes back empty is the
         // deadline.
         let (to, heard) = mpsc::channel();
-        match self.started(&to) {
+        let output = match self.started(&to) {
             Ok((child, open)) => following.followed(child, open, &heard),
             Err(source) => Err(Error::NotStarted {
                 ran: following.ran,
                 source,
             }),
+        };
+        if !output.as_ref().is_ok_and(|output| output.status.success()) {
+            marked.failed();
+        }
+        output
+    }
+
+    /// How many of the command's words are the shell that places the
+    /// program, before the program itself.
+    fn placing(&self) -> usize {
+        if self.builds.is_some() {
+            1 + PLACING_ARGUMENTS
+        } else {
+            0
         }
     }
 
     /// What is followed of this run: the program and its arguments -- not
     /// the shell that places it -- and its deadline from now.
     fn following(&self) -> Following {
-        let placing = if self.builds.is_some() {
-            1 + PLACING_ARGUMENTS
-        } else {
-            0
-        };
         Following {
             ran: std::iter::once(self.command.get_program())
                 .chain(self.command.get_args())
-                .skip(placing)
+                .skip(self.placing())
                 .map(OsStr::to_string_lossy)
                 .collect::<Vec<_>>()
                 .join(" "),

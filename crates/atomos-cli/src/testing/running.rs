@@ -14,7 +14,7 @@ use atomos_output::Output;
 
 use super::booting::asked_by_both;
 use super::breaking::{broken_by, broken_summary};
-use super::building::prober;
+use super::building::{CONSOLES, finished, prober};
 use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, stood_for};
@@ -66,7 +66,9 @@ fn can_be_tested(display: &str, carried: &Carried, alone: bool) -> Result<(), Er
 /// each phase taken into the run's record as it is answered, where a report
 /// is asked for, and what stopped the test where no claim of the record says
 /// why -- a machine that did not start, a breaking boot that ended midway --
-/// taken in as a fault of the machine's.
+/// taken in as a fault of the machine's. The machines' consoles are kept
+/// where the caller names a directory for them ([`CONSOLES`]), passed or
+/// failed, and the run's files taken away where it passed.
 pub(super) fn tested(
     (path, display): (&Path, &str),
     carried: &Carried,
@@ -77,7 +79,7 @@ pub(super) fn tested(
     let subject = Declared::subject(asked.declared, asked.found.named, (path, display), run);
     let recorder = Recorder::new(asked.recording, subject, &carried.claims);
     let tested = asked_and_recorded((path, display), carried, run, (asked, &recorder), output);
-    recorder.ended(tested)
+    recorder.ended(finished(run, tested, std::env::var_os(CONSOLES)))
 }
 
 /// [`tested`], each phase's entries taken into the record by `recorder` as
@@ -185,7 +187,7 @@ fn asked_and_recorded(
     if breaking {
         broke(output, &boot, run, &prober_said)?;
     }
-    super::building::passed(run)
+    Ok(())
 }
 
 /// The claim the run answers itself, of what crossed the wires (round 14's

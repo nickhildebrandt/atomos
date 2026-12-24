@@ -6,7 +6,11 @@
 //! M15.49).
 //!
 //! Asked for by its file alone ([`crate::Output::timed_into`]); a command
-//! that asks for none writes nothing and spends nothing on it. The file is
+//! that asks for none writes nothing and spends nothing on it. The writer
+//! is public, [`Timeline`], so that what is timed outside a command -- a
+//! QEMU test's own phases, which the test harness records beside the
+//! timelines of the commands it runs -- is written in the one form, by the
+//! one writer. The file is
 //! the **Trace Event Format** (Google's specification of 2016, which
 //! Chromium's tracing, Perfetto and Bazel's `--profile` read and write): its
 //! JSON Array Format, an event an object, each a *complete event* (`"ph":
@@ -38,6 +42,11 @@ use tracing::span::{Attributes, Id};
 use tracing::{Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer};
 
+/// The environment variable that names the file a command writes its
+/// timeline into (docs/cli.md, "Its timeline"): read by `atomos`, set by
+/// whatever asks it for one -- `cargo xtask bench`, the test harness.
+pub const VARIABLE: &str = "ATOMOS_TIMINGS";
+
 /// What a step is, for the timeline: the phase of a command's work it
 /// belongs to, and for a step of a build's plan the module that does it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,7 +74,7 @@ impl Timed {
 
 /// How a step ended, as the timeline says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Outcome {
+pub enum Outcome {
     /// It did its work.
     Ran,
     /// Its result came from the cache.
@@ -95,7 +104,8 @@ std::thread_local! {
 }
 
 /// A timeline being written.
-pub(crate) struct Timeline {
+#[derive(Debug)]
+pub struct Timeline {
     file: Mutex<Written>,
     /// Where the command began, which every time is counted from.
     began: Instant,
@@ -106,6 +116,7 @@ pub(crate) struct Timeline {
 }
 
 /// The file, and how far it is.
+#[derive(Debug)]
 struct Written {
     file: std::fs::File,
     /// Whether an event is in it yet: the first opens the array, and every
@@ -118,7 +129,7 @@ struct Written {
 
 /// Why the timeline could not be written on.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
+pub enum Error {
     /// A write into its file failed: the device full, the file gone.
     #[error("the timeline could not be written on")]
     Unwritten(#[source] std::io::Error),
@@ -128,7 +139,11 @@ impl Timeline {
     /// A timeline in the file at `path`, made anew -- an earlier one there
     /// replaced -- its times counted from `began`. The array is opened with
     /// its first event: a command that timed nothing leaves the file empty.
-    pub(crate) fn create(path: &Path, began: Instant) -> Result<Self, std::io::Error> {
+    ///
+    /// # Errors
+    ///
+    /// The file cannot be made.
+    pub fn create(path: &Path, began: Instant) -> Result<Self, std::io::Error> {
         let file = std::fs::File::create(path)?;
         Ok(Self {
             file: Mutex::new(Written {
@@ -144,69 +159,72 @@ impl Timeline {
 
     /// A new route's track, named after its `title`: its number, and
     /// whether the name could be written.
-    pub(crate) fn track(&self, title: &str) -> (u64, Result<(), Error>) {
+    pub fn track(&self, title: &str) -> (u64, Result<(), Error>) {
         let track = self.routes.fetch_add(1, Ordering::Relaxed);
-        let named = self.write(&serde_json::json!({
-            "name": "thread_name",
-            "ph": "M",
-            "pid": self.process,
-            "tid": track,
-            "args": {"name": title},
-        }));
+        let named = self.write(&format!(
+            "{{\"args\":{{\"name\":{}}},\"name\":\"thread_name\",\"ph\":\"M\",\"pid\":{},\"tid\":{track}}}",
+            quoted(title),
+            self.process
+        ));
         (track, named)
     }
 
     /// A step that ended: `name`, of the route `route` on `track`, begun at
     /// `since` and over after `took`.
-    pub(crate) fn step(
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unwritten`], the first time a write fails; nothing is
+    /// tried after it.
+    pub fn step(
         &self,
         (route, track): (&str, u64),
         (name, timed): (&str, Timed),
         (since, took): (Instant, Duration),
         outcome: Outcome,
     ) -> Result<(), Error> {
-        let mut args = serde_json::json!({"route": route, "outcome": outcome.word()});
-        if let Some(module) = timed.module {
-            args["module"] = serde_json::Value::from(module);
-        }
-        self.write(&serde_json::json!({
-            "name": name,
-            "cat": timed.phase,
-            "ph": "X",
-            "ts": self.micros(since),
-            "dur": micros(took),
-            "pid": self.process,
-            "tid": track,
-            "args": args,
-        }))
+        let module = timed.module.map_or_else(String::new, |module| {
+            format!("\"module\":{},", quoted(module))
+        });
+        self.write(&format!(
+            "{{\"args\":{{{module}\"outcome\":\"{}\",\"route\":{}}},\"cat\":{},\"dur\":{},\"name\":{},\"ph\":\"X\",\"pid\":{},\"tid\":{track},\"ts\":{}}}",
+            outcome.word(),
+            quoted(route),
+            quoted(timed.phase),
+            micros(took),
+            quoted(name),
+            self.process,
+            self.micros(since)
+        ))
     }
 
     /// A whole route, `title` on `track`, from `since` until now.
-    pub(crate) fn route(&self, (title, track): (&str, u64), since: Instant) -> Result<(), Error> {
-        self.write(&serde_json::json!({
-            "name": title,
-            "cat": "route",
-            "ph": "X",
-            "ts": self.micros(since),
-            "dur": micros(since.elapsed()),
-            "pid": self.process,
-            "tid": track,
-        }))
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::step`].
+    pub fn route(&self, (title, track): (&str, u64), since: Instant) -> Result<(), Error> {
+        self.write(&format!(
+            "{{\"cat\":\"route\",\"dur\":{},\"name\":{},\"ph\":\"X\",\"pid\":{},\"tid\":{track},\"ts\":{}}}",
+            micros(since.elapsed()),
+            quoted(title),
+            self.process,
+            self.micros(since)
+        ))
     }
 
     /// A span that closed: `name`, of `target`, opened at `since`, on this
     /// thread's track.
     fn span(&self, (name, target): (&str, &str), since: Instant) -> Result<(), Error> {
-        self.write(&serde_json::json!({
-            "name": name,
-            "cat": "span",
-            "ph": "X",
-            "ts": self.micros(since),
-            "dur": micros(since.elapsed()),
-            "pid": self.process,
-            "tid": THREAD.with(|track| *track),
-            "args": {"target": target},
-        }))
+        self.write(&format!(
+            "{{\"args\":{{\"target\":{}}},\"cat\":\"span\",\"dur\":{},\"name\":{},\"ph\":\"X\",\"pid\":{},\"tid\":{},\"ts\":{}}}",
+            quoted(target),
+            micros(since.elapsed()),
+            quoted(name),
+            self.process,
+            THREAD.with(|track| *track),
+            self.micros(since)
+        ))
     }
 
     /// `moment` as microseconds since the command began.
@@ -216,7 +234,7 @@ impl Timeline {
 
     /// One event, after a comma where one is before it: what failed, said
     /// once, the first time.
-    fn write(&self, event: &serde_json::Value) -> Result<(), Error> {
+    fn write(&self, event: &str) -> Result<(), Error> {
         let mut written = self.file.lock().unwrap_or_else(PoisonError::into_inner);
         if written.broken {
             return Ok(());
@@ -233,6 +251,35 @@ impl Timeline {
             }
         }
     }
+}
+
+/// `text` as a JSON string (RFC 8259, section 7): quoted, the quotation
+/// mark, the reverse solidus and every control character escaped -- by
+/// its short escape where it has one, else as `\u00XX` -- and everything
+/// else as it is, UTF-8. The events' keys are written in their order, so
+/// that a timeline reads byte for byte as one `serde_json` wrote, which
+/// this module's property test holds it to.
+fn quoted(text: &str) -> String {
+    use std::fmt::Write as _;
+    let mut quoted = String::with_capacity(text.len() + 2);
+    quoted.push('"');
+    for character in text.chars() {
+        match character {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            '\u{8}' => quoted.push_str("\\b"),
+            '\u{c}' => quoted.push_str("\\f"),
+            '\0'..='\u{1f}' => {
+                let _ = write!(quoted, "\\u{:04x}", u32::from(character));
+            }
+            other => quoted.push(other),
+        }
+    }
+    quoted.push('"');
+    quoted
 }
 
 /// `took` in whole microseconds, the format's unit.
@@ -526,7 +573,32 @@ mod tests {
         assert!(complete(&read, "quiet").is_empty() && complete(&read, "foreign").is_empty());
     }
 
+    #[test]
+    fn every_character_json_escapes_is_escaped_and_the_rest_kept() {
+        // Technique: partition of characters by how RFC 8259 section 7
+        // writes them -- the two that must be escaped, each control
+        // character with a short escape, one without, and the rest.
+        // Oracle: the RFC's escapes, and serde_json's bytes for the same.
+        let text = "\"\\\n\r\t\u{8}\u{c}\u{1}\u{1f}/\u{7f}\u{e9}";
+        let quoted = super::quoted(text);
+        assert_eq!(
+            quoted,
+            "\"\\\"\\\\\\n\\r\\t\\b\\f\\u0001\\u001f/\u{7f}\u{e9}\""
+        );
+        assert_eq!(quoted, serde_json::to_string(text).expect("a string"));
+    }
+
     proptest! {
+        /// Technique: property-based, over any text. Oracle: `serde_json`,
+        /// which wrote the timeline's strings before: the same bytes.
+        #[test]
+        fn any_text_is_quoted_as_serde_json_quotes_it(text in any::<String>()) {
+            assert_eq!(
+                super::quoted(&text),
+                serde_json::to_string(&text).expect("a string")
+            );
+        }
+
         /// Technique: property-based, over steps of any name -- quotes,
         /// backslashes, control characters, any script -- and any way they
         /// end. Oracle: JSON's grammar (the file parses, closed), every

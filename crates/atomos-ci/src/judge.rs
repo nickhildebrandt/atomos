@@ -34,6 +34,22 @@
 //! shown so by [`replay`] over every history the build VMs kept: the same
 //! verdicts on every one, where the Python stopped with a domain error on
 //! a time of nought.
+//!
+//! **Where the time went** (roadmap M0.268). A test whose run is judged
+//! `slow`, `high` or `moved` is said with the phase of it that grew the
+//! most: its record (atomos-testkit's evidence: its own timeline, each span
+//! of its time a complete event of a phase) summed by phase, each phase held
+//! to its own level -- the median of its last passing runs, as the test's
+//! is -- in a history of phases kept beside the test's (`<test>/<phase>`
+//! each row), and the one most seconds above its level named, with its
+//! seconds and its level. What of the test's judged seconds its record does
+//! not hold -- the stage moving the test into its control group and
+//! starting its program, the test's own work before it took its workspace,
+//! and the record's keeping -- is a phase of its own, [`UNRECORDED`], so
+//! that a test's phases add up to its time; waiting for room before the
+//! stage admits a test is in none of its judged seconds. A phase with fewer
+//! than [`FEWEST`] runs is held to nothing. Each test's phases are kept with the result the test's time
+//! is kept with ([`Phases::rows`]), so that a failed run sets no level.
 
 use std::fmt::Write as _;
 
@@ -256,15 +272,149 @@ pub fn judged(runs: &[(f64, &str)], seconds: f64, floor: f64) -> Verdict {
     Verdict::of("high", words)
 }
 
+/// Each test's phases in a run, by its record, and the history of phases
+/// the runs before it kept.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Phases {
+    /// The history of phases: a row each phase of each run, named
+    /// `<test>/<phase>` ([`phase_named`]).
+    pub history: Vec<Row>,
+    /// Each test that kept a record, and what its record says.
+    pub of: Vec<(String, Recorded)>,
+}
+
+/// What a test's record says of its phases.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Recorded {
+    /// Each phase and its seconds.
+    Phases(Vec<(String, f64)>),
+    /// Nothing: the record could not be read, `why` said beside its test.
+    Unread {
+        /// Why, said.
+        why: String,
+    },
+}
+
+impl Phases {
+    /// What the record of `test` says, where it kept one.
+    fn of(&self, test: &str) -> Option<&Recorded> {
+        self.of
+            .iter()
+            .find(|(named, _)| named == test)
+            .map(|(_, recorded)| recorded)
+    }
+
+    /// The rows that keep this run's phases in `tier`, at `when` on
+    /// `commit`: each phase of each test the judge's `answer` names, kept
+    /// with the result the answer keeps the test's time with.
+    #[must_use]
+    pub fn rows(&self, answer: &str, tier: &str, (when, commit): (&str, &str)) -> Vec<Row> {
+        let judged = answer.lines().filter_map(|line| {
+            let mut fields = line.split('\t');
+            Some((fields.next()?, fields.nth(1)?))
+        });
+        judged
+            .flat_map(|(test, kept)| {
+                let own = match self.of(test) {
+                    Some(Recorded::Phases(own)) => own.as_slice(),
+                    Some(Recorded::Unread { .. }) | None => &[],
+                };
+                own.iter().map(move |(phase, seconds)| Row {
+                    when: when.to_owned(),
+                    tier: tier.to_owned(),
+                    commit: commit.to_owned(),
+                    seconds: *seconds,
+                    processor: None,
+                    result: kept.to_owned(),
+                    name: phase_named(test, phase),
+                })
+            })
+            .collect()
+    }
+}
+
+/// The name a phase of a test is kept under in the history of phases:
+/// the test's, a slash, which no test's name holds, and the phase's.
+#[must_use]
+pub fn phase_named(test: &str, phase: &str) -> String {
+    format!("{test}/{phase}")
+}
+
+/// The phase of a test's time its record does not hold: the stage's start
+/// of the test, the test's own work before it took its workspace, and the
+/// record's keeping -- the test's judged seconds less its record's.
+pub const UNRECORDED: &str = "unrecorded";
+
+/// The phases of the test `test`, judged by its `seconds`, in its record's
+/// timeline `timed`: the spans of its own track summed by phase, in the
+/// order each first came, and [`UNRECORDED`] last, what of its seconds they
+/// leave -- where that is a tenth of a second or more -- so that its phases
+/// add up to the time it is judged by.
+#[must_use]
+pub fn phases_of(
+    timed: &[crate::bench::timeline::Timed],
+    test: &str,
+    seconds: f64,
+) -> Vec<(String, f64)> {
+    let own: Vec<crate::bench::timeline::Timed> = timed
+        .iter()
+        .filter(|event| event.route == test)
+        .cloned()
+        .collect();
+    let mut phases = crate::bench::timeline::by_phase(&own);
+    let left = seconds - phases.iter().map(|(_, took)| took).sum::<f64>();
+    if left >= 0.1 {
+        phases.push((UNRECORDED.to_owned(), left));
+    }
+    phases
+}
+
+/// What is said of the phase of `phases` -- a run of `test`, each phase's
+/// seconds -- that is the most seconds above its own level in `history`,
+/// the history of phases in `tier`.
+#[must_use]
+pub fn grown(history: &[Row], tier: &str, test: &str, phases: &[(String, f64)]) -> String {
+    let mut most: Option<(&str, f64, f64)> = None;
+    for (phase, seconds) in phases {
+        let logs = level_of(&runs_of(
+            history,
+            tier,
+            &phase_named(test, phase),
+            Time::Wall,
+        ));
+        if logs.len() < FEWEST {
+            continue;
+        }
+        let level = median(&logs).exp();
+        if most.is_none_or(|(_, above, below)| seconds - level > above - below) {
+            most = Some((phase, *seconds, level));
+        }
+    }
+    match most {
+        Some((phase, seconds, level)) if seconds > level => format!(
+            "the phase that grew the most: {phase}, {seconds:.1} s against its level {level:.1} s"
+        ),
+        Some(_) => "no phase of it is above its level".to_owned(),
+        None => format!("no phase of it has {FEWEST} runs to be held to"),
+    }
+}
+
 /// A run's results judged against `history` in `tier`, on the clock:
 /// `results` a line a test -- the test, its seconds, `ok` or another result
 /// -- and the answer a line a test: the test, the verdict, the result to
-/// keep, the words. A test that did not pass judges no time.
+/// keep, the words. A test that did not pass judges no time. With `phases`, a test judged
+/// `slow`, `high` or `moved` is said with the phase that grew the most
+/// ([`grown`]), or that its record says no phases.
 ///
 /// # Errors
 ///
 /// A line that is not a test, its seconds and its result, named.
-pub fn judge(history: &[Row], tier: &str, results: &str) -> Result<String, Malformed> {
+pub fn judge(
+    history: &[Row],
+    tier: &str,
+    results: &str,
+    phases: Option<&Phases>,
+) -> Result<String, Malformed> {
     let floor = pooled(history, tier, Time::Wall);
     let mut answer = String::new();
     for line in results.lines() {
@@ -284,7 +434,17 @@ pub fn judge(history: &[Row], tier: &str, results: &str) -> Result<String, Malfo
         let seconds: f64 = seconds.parse().map_err(|_| Malformed {
             line: line.to_owned(),
         })?;
-        let verdict = judged(&runs_of(history, tier, test, Time::Wall), seconds, floor);
+        let mut verdict = judged(&runs_of(history, tier, test, Time::Wall), seconds, floor);
+        if let Some(phases) =
+            phases.filter(|_| matches!(verdict.verdict, "slow" | "high" | "moved"))
+        {
+            let said = match phases.of(test) {
+                Some(Recorded::Phases(own)) => grown(&phases.history, tier, test, own),
+                Some(Recorded::Unread { why }) => why.clone(),
+                None => "it kept no record".to_owned(),
+            };
+            verdict.words = format!("{}; {said}", verdict.words);
+        }
         let _ = writeln!(
             answer,
             "{test}\t{}\t{}\t{}",
@@ -376,7 +536,10 @@ mod tests {
     use atomos_testkit::floats;
     use proptest::prelude::*;
 
-    use super::{FEWEST, Malformed, SLOW, Time, judge, judged, median, pooled, replay, runs_of};
+    use super::{
+        FEWEST, Malformed, Phases, Recorded, SLOW, Time, UNRECORDED, grown, judge, judged, median,
+        phase_named, phases_of, pooled, replay, runs_of,
+    };
     use crate::history::Row;
 
     fn row(when: u64, test: &str, seconds: f64, result: &str) -> Row {
@@ -500,10 +663,155 @@ mod tests {
     }
 
     #[test]
+    fn a_test_judged_slower_is_said_with_the_phase_that_grew_the_most() {
+        // Requirement: roadmap M0.268, the judge names beside a test it
+        // calls slow the phase that grew. Technique: metamorphic -- one run
+        // of a test whose phases held their levels, the next with one phase
+        // made slower: that phase is named, whichever phase is longest.
+        // Oracle: each phase's level, the median of its passing runs.
+        let mut history: Vec<Row> = (0..6).map(|index| row(index, "t", 100.0, "ok")).collect();
+        let mut kept = Vec::new();
+        for index in 0..6 {
+            kept.push(row(index, &phase_named("t", "build"), 60.0, "ok"));
+            kept.push(row(index, &phase_named("t", "start"), 30.0, "ok"));
+            // A slow run of a phase sets no level.
+            kept.push(row(
+                index,
+                &phase_named("t", "shutdown"),
+                10.0,
+                if index == 5 { "slow" } else { "ok" },
+            ));
+        }
+        history.push(row(6, "u", 100.0, "ok"));
+        let phases = Phases {
+            history: kept,
+            of: vec![
+                (
+                    "t".to_owned(),
+                    Recorded::Phases(vec![
+                        ("build".to_owned(), 62.0),
+                        ("start".to_owned(), 220.0),
+                        ("shutdown".to_owned(), 18.0),
+                    ]),
+                ),
+                (
+                    "v".to_owned(),
+                    Recorded::Unread {
+                        why: "its record could not be read: torn".to_owned(),
+                    },
+                ),
+            ],
+        };
+        let answer =
+            judge(&history, "release", "t 300 ok\nu 101 ok\n", Some(&phases)).expect("judged");
+        let lines: Vec<&str> = answer.lines().collect();
+        assert!(
+            lines[0].starts_with("t\tslow\tslow\t")
+                && lines[0].ends_with(
+                    "; the phase that grew the most: start, 220.0 s against its level 30.0 s"
+                ),
+            "{answer}"
+        );
+        assert_eq!(
+            lines[1], "u\tnew\tok\t1 runs before, too few to judge by",
+            "a verdict that is no slowdown names no phase"
+        );
+        let rows = phases.rows(&answer, "release", ("7", "c7"));
+        assert_eq!(
+            rows.iter()
+                .map(|kept| (kept.name.as_str(), kept.result.as_str(), kept.seconds))
+                .collect::<Vec<_>>(),
+            [
+                ("t/build", "slow", 62.0),
+                ("t/start", "slow", 220.0),
+                ("t/shutdown", "slow", 18.0)
+            ]
+        );
+        assert!(
+            rows.iter()
+                .all(|kept| kept.when == "7" && kept.commit == "c7" && kept.tier == "release")
+        );
+        assert_eq!(
+            phases.rows("not a judged line\n", "release", ("7", "c7")),
+            Vec::new()
+        );
+        // Every phase below its level: none grew.
+        assert_eq!(
+            grown(
+                &phases.history,
+                "release",
+                "t",
+                &[("build".to_owned(), 55.0), ("start".to_owned(), 20.0)]
+            ),
+            "no phase of it is above its level"
+        );
+        // Too few runs of any phase, and no record at all.
+        assert_eq!(
+            grown(&[], "release", "t", &[("build".to_owned(), 300.0)]),
+            format!("no phase of it has {FEWEST} runs to be held to")
+        );
+        let unrecorded = Phases::default();
+        let answer = judge(&history, "release", "t 300 ok\n", Some(&unrecorded)).expect("judged");
+        assert!(answer.ends_with("; it kept no record\n"), "{answer}");
+        // A record that could not be read is said beside the test it is
+        // the record of, and keeps no phase.
+        let torn: Vec<Row> = (0..6).map(|index| row(index, "v", 100.0, "ok")).collect();
+        let answer = judge(&torn, "release", "v 300 ok\n", Some(&phases)).expect("judged");
+        assert!(
+            answer.ends_with("; its record could not be read: torn\n"),
+            "{answer}"
+        );
+        assert_eq!(phases.rows(&answer, "release", ("7", "c7")), Vec::new());
+    }
+
+    #[test]
+    fn a_test_s_phases_are_its_own_track_s_summed_by_phase() {
+        // Technique: partition of a record's events: the test's own steps,
+        // a program's step on a track of its own, the test whole. Oracle:
+        // the record's form (atomos-testkit's evidence) -- the test's spans
+        // carry the test as their route.
+        let event = |route: &str, phase: &str, took: f64| crate::bench::timeline::Timed {
+            route: route.to_owned(),
+            name: "a step".to_owned(),
+            phase: phase.to_owned(),
+            module: None,
+            outcome: Some("ran".to_owned()),
+            began: 0.0,
+            took,
+        };
+        let timed = [
+            event("t", "build", 50.0),
+            event("Build gw01", "step", 49.0),
+            event("t", "start", 20.0),
+            event("t", "build", 5.0),
+            event("t", "route", 75.0),
+        ];
+        // The time the record does not hold is its own phase: the phases
+        // add up to the judged seconds.
+        let phases = phases_of(&timed, "t", 80.0);
+        assert_eq!(
+            phases,
+            [
+                ("build".to_owned(), 55.0),
+                ("start".to_owned(), 20.0),
+                (UNRECORDED.to_owned(), 5.0)
+            ]
+        );
+        assert!((phases.iter().map(|(_, took)| took).sum::<f64>() - 80.0).abs() < 1e-9);
+        // Less than a tenth of a second left is no phase.
+        assert_eq!(phases_of(&timed, "t", 75.05).len(), 2);
+    }
+
+    #[test]
     fn a_run_s_results_are_judged_line_by_line() {
         let history: Vec<Row> = (0..6).map(|index| row(index, "t", 100.0, "ok")).collect();
-        let answer =
-            judge(&history, "release", "t 101 ok\nu 5 ok\nt 300 failed\n").expect("judged");
+        let answer = judge(
+            &history,
+            "release",
+            "t 101 ok\nu 5 ok\nt 300 failed\n",
+            None,
+        )
+        .expect("judged");
         assert_eq!(
             answer,
             "t\tok\tok\tits level 100.0 s of 6, +0.1 spreads\n\
@@ -511,12 +819,12 @@ mod tests {
              t\tfailed\tfailed\tfailed, which judges no time\n"
         );
         assert_eq!(
-            judge(&history, "release", "t 101\n"),
+            judge(&history, "release", "t 101\n", None),
             Err(Malformed {
                 line: "t 101".to_owned()
             })
         );
-        assert!(judge(&history, "release", "t many ok\n").is_err());
+        assert!(judge(&history, "release", "t many ok\n", None).is_err());
     }
 
     /// Verifies: REQ-CI-777. Technique: partition. Oracle: specification.
