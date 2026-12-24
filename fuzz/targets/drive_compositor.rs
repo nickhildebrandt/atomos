@@ -378,6 +378,9 @@ impl Driven {
         self.desktop
             .tell_shell(|client| clients.room(&handle, client));
         let _flushed = self.display.flush_clients();
+        // A frame of the primary output: what is seen found, the windows'
+        // suspension following it, and the callbacks of what is seen taken.
+        self.desktop.update_occlusion(0);
         let _callbacks = self.desktop.take_callbacks();
         let _said = self.desktop.take_said();
         self.client.hear();
