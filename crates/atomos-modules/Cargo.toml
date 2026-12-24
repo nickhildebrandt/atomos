@@ -119,6 +119,9 @@ atomos-journal = { workspace = true }
 # modules built in, read by the one reader of the kernel's modules (roadmap
 # M15.71): what the kernel step proves a module tree whole by.
 atomos-kernel-modules = { workspace = true }
+# Where a provider of metrics listens: the one function of its interface
+# the shipper connects by too (roadmap M7.2).
+atomos-metrics = { workspace = true }
 atomos-modulekit = { workspace = true }
 # The search feed's socket, built as the feed builds it, from atomos's
 # namespace (decision 0319).

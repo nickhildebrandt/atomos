@@ -50,17 +50,8 @@ fn read_resource_logs(mut fields: Fields<'_>, request: &mut Request) -> Result<(
     let mut seen = false;
     while let Some(field) = fields.next()? {
         match field.number {
-            // ResourceLogs.resource = 1; Resource.attributes = 1.
-            1 => {
-                let mut resource = field.message("the resource")?;
-                while let Some(attribute) = resource.next()? {
-                    if attribute.number == 1 {
-                        request
-                            .resource
-                            .push(read_attribute(&attribute, "a resource's attribute")?);
-                    }
-                }
-            }
+            // ResourceLogs.resource = 1.
+            1 => read_resource(&field, &mut request.resource)?,
             // ResourceLogs.scope_logs = 2.
             2 => {
                 if seen {
@@ -94,8 +85,24 @@ fn read_scope_logs(mut fields: Fields<'_>, request: &mut Request) -> Result<(), 
     Ok(())
 }
 
+/// A `Resource`'s attributes appended to `attributes`, as a resource given
+/// twice is merged.
+pub(super) fn read_resource(
+    field: &Field<'_>,
+    attributes: &mut Vec<(String, Value)>,
+) -> Result<(), Error> {
+    let mut resource = field.message("the resource")?;
+    while let Some(attribute) = resource.next()? {
+        // Resource.attributes = 1.
+        if attribute.number == 1 {
+            attributes.push(read_attribute(&attribute, "a resource's attribute")?);
+        }
+    }
+    Ok(())
+}
+
 /// An `InstrumentationScope` read into `scope`.
-fn read_scope(mut fields: Fields<'_>, scope: &mut Scope) -> Result<(), Error> {
+pub(super) fn read_scope(mut fields: Fields<'_>, scope: &mut Scope) -> Result<(), Error> {
     while let Some(field) = fields.next()? {
         match field.number {
             // InstrumentationScope.name = 1.
@@ -158,7 +165,10 @@ fn read_record(mut fields: Fields<'_>) -> Result<Record, Error> {
 }
 
 /// A `KeyValue`, which `within` names.
-fn read_attribute(field: &Field<'_>, within: &'static str) -> Result<(String, Value), Error> {
+pub(super) fn read_attribute(
+    field: &Field<'_>,
+    within: &'static str,
+) -> Result<(String, Value), Error> {
     let mut fields = field.message(within)?;
     let mut key = String::new();
     let mut value = None;

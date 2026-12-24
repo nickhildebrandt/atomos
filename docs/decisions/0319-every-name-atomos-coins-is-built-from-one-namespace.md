@@ -70,11 +70,12 @@ freedesktop.org's `org.freedesktop`, GTK's `org.gtk`, dconf's `ca.desrt`,
 wpa_supplicant's `fi.w1`, BlueZ's `org.bluez` (added by foldk for the
 Bluetooth service's tests; a standard's namespace is itself a name of the
 standard's, as BlueZ's service owns `org.bluez`, where atomos's own never
-is) and GNOME's `org.gnome` (added by foldtrain3, the coordinator's ruling
+is), GNOME's `org.gnome` (added by foldtrain3, the coordinator's ruling
 of 2026-12-24: a foreign standard's name, taken only for an interface
 foreign software calls by that name -- apps ask `org.gnome.SessionManager`
 to hold off the session's end -- under which atomos never coins a name;
-its names are listed, `Standard::names`, and any other is refused) -- each a standard or the project that
+its names are listed, `Standard::names`, and any other is refused), and systemd's `io.systemd` (added with the providers of
+`io.systemd.Metrics`, decision 0324) -- each a standard or the project that
 defines an interface atomos implements or speaks to, added when atomos
 first serves or asks for one of its names. Both check the name as it is
 made: within its namespace, at most 255 bytes, every element a letter or

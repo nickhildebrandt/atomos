@@ -1133,7 +1133,7 @@ mod tests {
                 Kind::Radio => &["shop", "Shop Floor", "shop_wifi"],
                 Kind::Feed => &["urlhaus", "abuse-ch", "-"],
                 Kind::Hub => &["keeper", "gw"],
-                Kind::Telemetry => &["https://telemetry.example.com:4318"],
+                Kind::Telemetry => &["https://telemetry.example.com:4318", "metrics"],
                 Kind::Fixture => &["tests:imported", "/srv/import/readings.csv", "-", "root"],
                 Kind::Screen => &["kiosk"],
                 Kind::Member => &["node2"],

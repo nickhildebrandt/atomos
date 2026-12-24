@@ -87,7 +87,7 @@ prove itself.
 | Virtual machines on KubeVirt | Planned <!-- roadmap: M11.1 M11.2 --> |
 | Identity management: atomos Identity, written new from the standards | Planned <!-- roadmap: M6.5 M6.6 --> |
 | Certificate authority and device identity | Planned <!-- roadmap: M18.2 M18.7 --> |
-| Metrics, logs and dashboards | Planned <!-- roadmap: M7.2 M7.6 --> |
+| Metrics, logs and dashboards | In progress <!-- roadmap: M7.2 M7.6 --> |
 | Modules of one's own: clone atomos and add one to its code, as the manual's page shows | Available <!-- roadmap: M3.199 --> |
 
 **Available** means built, and every roadmap item behind the capability is
