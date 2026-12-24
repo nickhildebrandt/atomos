@@ -11,9 +11,10 @@
 //! trace it records ([`Kept`]). For each claim the capture holds its
 //! record, every trace, and for each trace that reads, the latencies of
 //! the motions marked in it, one in nanoseconds a line: the vector the
-//! claim's percentiles were drawn from. `--samples` is the motions of each
-//! latency claim (100 by default), `--cycles` the runs of each animation
-//! (10).
+//! claim's percentiles were drawn from. `--samples` is the most motions of
+//! each latency claim, which stops earlier once its samples decide (1,000
+//! by default, `claims::latency::SAMPLES`), `--cycles` the runs of each
+//! animation (10).
 
 use std::fmt::Write as _;
 use std::time::Duration;
@@ -292,13 +293,19 @@ mod tests {
     #[test]
     fn every_trace_a_claim_records_is_kept_with_its_record_and_its_motions_latencies() {
         let mut drive = Kept::new(Scripted {
-            traces: vec![idle(), motions(3, 5_000), idle(), "no trace".to_owned()],
+            traces: vec![
+                idle(),
+                motions(50, 5_000),
+                motions(50, 5_000),
+                idle(),
+                "no trace".to_owned(),
+            ],
             asked: Vec::new(),
         });
         let settings = Settings {
             cycles: Some(2),
             seconds: None,
-            samples: Some(3),
+            samples: Some(100),
         };
         let captured = measured(&mut drive, &settings, |bytes| {
             bytes.fill(0);
@@ -315,9 +322,11 @@ mod tests {
             [
                 "capture/frames/overview/record.json",
                 "capture/frames/pointer-latency/latencies-1.ns",
+                "capture/frames/pointer-latency/latencies-2.ns",
                 "capture/frames/pointer-latency/record.json",
                 "capture/frames/pointer-latency/trace-0.trace",
                 "capture/frames/pointer-latency/trace-1.trace",
+                "capture/frames/pointer-latency/trace-2.trace",
                 "capture/frames/touchpad-latency/record.json",
                 "capture/frames/touchpad-latency/trace-0.trace",
                 "capture/frames/touchpad-latency/trace-1.trace",
@@ -327,7 +336,7 @@ mod tests {
         // Each motion's latency, a line each: the vector the claim's
         // percentiles were drawn from.
         let latencies = &members[1].1;
-        assert_eq!(latencies.lines().count(), 3, "{latencies}");
+        assert_eq!(latencies.lines().count(), 50, "{latencies}");
         assert!(
             latencies
                 .lines()
@@ -335,21 +344,13 @@ mod tests {
             "{latencies}"
         );
         assert!(
-            members[2].1.contains("\"claim\":\"pointer-latency\""),
+            members[3].1.contains("\"claim\":\"pointer-latency\""),
             "{}",
-            members[2].1
+            members[3].1
         );
         assert_eq!(captured.evidence.len(), 4, "{:?}", captured.evidence);
-        assert!(
-            captured.evidence[0].starts_with("pointer-latency "),
-            "{:?}",
-            captured.evidence
-        );
-        assert!(
-            captured.evidence[0].ends_with(", 2 traces kept"),
-            "{:?}",
-            captured.evidence
-        );
+        // Its 98 motions within the budget decide it: the claim holds.
+        assert_eq!(captured.evidence[0], "pointer-latency held, 3 traces kept");
         assert_eq!(
             captured.evidence[1],
             "touchpad-latency invalid, 2 traces kept"

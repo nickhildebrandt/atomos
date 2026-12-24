@@ -6,8 +6,8 @@
 //! fixed before the first run.
 //!
 //! Each figure of [`FIGURES`] that both trends hold for a claim is compared
-//! by the bench's statistic, never a second one ([`crate::bench::
-//! statistics`]): the Hodges-Lehmann estimate of the candidate over the
+//! by the bench's statistic, never a second one ([`atomos_statistics`]):
+//! the Hodges-Lehmann estimate of the candidate over the
 //! reference, bounded by the exact Mann-Whitney interval at [`CONFIDENCE`],
 //! in the logarithm for every figure but the frames dropped, which are
 //! counts mostly nought and are compared on their own scale. Where a
@@ -47,11 +47,11 @@ use atomos_output::Output;
 
 use super::record::{Row, Verdict};
 use super::{Error, Options};
-use crate::bench::statistics;
+use atomos_statistics::{Level, compared, differed};
 
 /// The confidence of every interval: 99 %, since some hundred figures are
 /// compared at once and 95 % would call some five of them by chance.
-pub const CONFIDENCE: f64 = 0.99;
+pub const CONFIDENCE: Level = Level::percent::<99>();
 
 /// The most runs a side a figure is compared on: the exact interval counts
 /// the arrangements of both sides' runs in 128 bits, which hold them up to
@@ -215,22 +215,20 @@ impl Scale {
     /// ratio has a value of nought or below.
     fn interval(self, before: &[f64], after: &[f64]) -> Option<Interval> {
         match self {
-            Self::Ratio(_) => {
-                statistics::compared(before, after, CONFIDENCE).map(|shift| Interval {
+            Self::Ratio(_) => compared(before, after, CONFIDENCE)
+                .ok()
+                .map(|shift| Interval {
                     estimate: shift.factor,
                     low: shift.low,
                     high: shift.high,
                     confidence: shift.confidence,
-                })
-            }
-            Self::Difference(_) => {
-                statistics::differed(before, after, CONFIDENCE).map(|difference| Interval {
-                    estimate: difference.estimate,
-                    low: difference.low,
-                    high: difference.high,
-                    confidence: difference.confidence,
-                })
-            }
+                }),
+            Self::Difference(_) => differed(before, after, CONFIDENCE).map(|difference| Interval {
+                estimate: difference.estimate,
+                low: difference.low,
+                high: difference.high,
+                confidence: difference.confidence,
+            }),
         }
     }
 
@@ -262,7 +260,7 @@ impl Scale {
 /// confidence `attained`, against the least change's bounds below and above
 /// no change.
 fn judged(low: f64, high: f64, (below, above): (f64, f64), attained: f64) -> Judgement {
-    if attained < CONFIDENCE - 1e-9 {
+    if attained < CONFIDENCE.get() - 1e-9 {
         Judgement::Undecided
     } else if low > above {
         Judgement::Worse
@@ -319,7 +317,7 @@ fn drift(scale: Scale, first: &[f64], second: &[f64]) -> Drift {
         interval.confidence,
     ) {
         Judgement::Better | Judgement::Worse => Drift::Drifted(interval.estimate),
-        Judgement::Undecided if interval.confidence < CONFIDENCE - 1e-9 => Drift::Unjudged,
+        Judgement::Undecided if interval.confidence < CONFIDENCE.get() - 1e-9 => Drift::Unjudged,
         Judgement::Equal | Judgement::Undecided => Drift::Steady(interval.estimate),
     }
 }
