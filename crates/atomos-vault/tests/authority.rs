@@ -201,24 +201,25 @@ fn openssl(arguments: &[&str], files: &[&Path]) -> (bool, String) {
 /// A server's leaf for `name`, signed by the intermediate `by` -- as a
 /// keyring would issue one, but under no name the intermediate itself chose:
 /// its name as the name it serves -- and `address` beside it, where one is
-/// given, as whoever holds the intermediate's key could sign it.
-fn leaf(by: &Issued, name: &str, address: Option<&str>) -> String {
+/// given, as whoever holds the intermediate's key could sign it -- valid
+/// from `from`, in seconds since 1970, which the test verifies it at.
+///
+/// The moment is the test's to name, never the verifier's own: the leaf
+/// would begin at `clock_gettime(2)`'s second, and a verifier asking
+/// `time(2)` -- OpenSSL's, and the `openssl` command's -- is told the
+/// coarse clock's, a tick behind it just after a second turns (40,172 of
+/// 17.2 million reads on atomos-build, 2026-12-24, up to 4.0 ms past the
+/// second): the leaf had not yet begun.
+fn leaf(by: &Issued, name: &str, address: Option<&str>, from: i64) -> String {
     let issuing =
         PrivateKey::read_pem(by.key().expose_secret().as_bytes()).expect("the intermediate's key");
     let issuer = Certificate::read_pem(by.certificate().as_bytes()).expect("its certificate");
     let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
-    let now = i64::try_from(
-        SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .expect("after 1970")
-            .as_secs(),
-    )
-    .expect("in range");
     let request = Request {
         subject: name,
         serial: Serial::Random,
-        from: now,
-        until: now + 30 * 86_400,
+        from,
+        until: from + 30 * 86_400,
         role: Role::Leaf,
         purpose: Some(Purpose::Server),
         names: &address.map_or_else(|| vec![name], |address| vec![name, address]),
@@ -279,14 +280,23 @@ fn openssl_verifies_the_servers_against_the_root_read_back_from_the_vault() {
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_holds_the_servers_to_the_domain() {
     let root = made();
-    let servers = root.servers(SystemTime::now()).expect("issued");
+    let now = SystemTime::now();
+    let at = seconds(now);
+    let servers = root.servers(now).expect("issued");
     let scratch = Scratch::new("names");
     let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
     let by = scratch.file("servers.pem", servers.certificate());
     let verify = |file: &str, name: &str, address: Option<&str>| {
-        let leaf = scratch.file(file, &leaf(&servers, name, address));
+        let leaf = scratch.file(file, &leaf(&servers, name, address, at));
         openssl(
-            &["verify", "-purpose", "sslserver", "-CAfile"],
+            &[
+                "verify",
+                "-attime",
+                &at.to_string(),
+                "-purpose",
+                "sslserver",
+                "-CAfile",
+            ],
             &[&root_file, Path::new("-untrusted"), &by, &leaf],
         )
     };
@@ -400,6 +410,17 @@ fn a_root_alone_is_one_certificate_that_signed_itself_within_its_lifetime() {
 /// A day, in seconds.
 const DAY: i64 = 86_400;
 
+/// `moment` in seconds since 1970, as certificates count it.
+fn seconds(moment: SystemTime) -> i64 {
+    i64::try_from(
+        moment
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs(),
+    )
+    .expect("in range")
+}
+
 /// The moment `seconds` after 1970.
 fn moment(seconds: i64) -> SystemTime {
     SystemTime::UNIX_EPOCH
@@ -415,28 +436,40 @@ fn an_address_an_intermediate_s_key_signs_verifies_nowhere() {
     // own verifier: whoever takes an intermediate's key from a machine
     // signs a leaf for a name under the domain and an address beside it --
     // refused against the root as an excluded subtree, of either family,
-    // where the same leaf without the address verifies.
+    // where the same leaf without the address verifies -- at the second
+    // it was issued from, which the test names; a second before it, where
+    // `time(2)` can still be (`leaf`), it has not yet begun.
     let root = made();
-    let servers = root.servers(SystemTime::now()).expect("issued");
+    let now = SystemTime::now();
+    let at = seconds(now);
+    let servers = root.servers(now).expect("issued");
     let anchor = Certificate::read_pem(root.certificate().expect("its certificate").as_bytes())
         .expect("the root");
     let intermediate =
         Certificate::read_pem(servers.certificate().as_bytes()).expect("the intermediate");
-    let verified = |address: Option<&str>| {
+    let verified_at = |address: Option<&str>, moment: i64| {
         let leaf = Certificate::read_pem(
-            leaf(&servers, "telemetry.office.example.com", address).as_bytes(),
+            leaf(&servers, "telemetry.office.example.com", address, at).as_bytes(),
         )
         .expect("the leaf");
         certificate::verify(
             &leaf,
             std::slice::from_ref(&intermediate),
             std::slice::from_ref(&anchor),
-            None,
+            Some(moment),
         )
     };
-    verified(None).expect("a name alone verifies");
+    verified_at(None, at).expect("a name alone verifies");
+    assert_eq!(
+        verified_at(None, at - 1)
+            .expect_err("a second early")
+            .to_string(),
+        "certificate is not yet valid (at depth 0 of the chain)"
+    );
     for address in ["192.0.2.7", "2001:db8::7"] {
-        let said = verified(Some(address)).expect_err("an address").to_string();
+        let said = verified_at(Some(address), at)
+            .expect_err("an address")
+            .to_string();
         assert!(
             said.starts_with("excluded subtree violation"),
             "{address}: {said}"
