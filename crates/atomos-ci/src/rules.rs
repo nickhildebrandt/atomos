@@ -709,8 +709,8 @@ mod tests {
     /// [`LINTED`] holds, a crate's root and one file of its source, the
     /// lists the rules read, each declared (\u{a7}10), the protocols'
     /// generated code, the programs that write the journal, the unit module
-    /// with its page and the unit writers it excepts, and an owner table of
-    /// no rows with the entries it generates.
+    /// with its page and the unit writers it excepts, an owner table of no
+    /// rows with the entries it generates, and a format table of no rows.
     fn linted() -> Vec<(String, String)> {
         let none = atomos_conformance::owners::Table::default();
         [
@@ -787,6 +787,11 @@ mod tests {
             (
                 atomos_conformance::owners::TABLE,
                 "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n".to_owned(),
+            ),
+            (
+                atomos_conformance::formats::TABLE,
+                "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\twhy\n"
+                    .to_owned(),
             ),
             (
                 atomos_conformance::owners::CLIPPY,

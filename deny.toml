@@ -131,8 +131,10 @@ allow-wildcard-paths = true
 # rule 17): each crate no crate may depend on, or only the crates named as its
 # wrappers, with why -- the licence exceptions kept where they were granted,
 # the crates a decision took out, the one secret type's, the executors beside
-# GLib's main loop and the scanner of the Wayland protocols. The list below
-# is generated from it.
+# GLib's main loop and the scanner of the Wayland protocols -- and the format
+# table's (ci/formats.tsv, CONTRIBUTING.md §4, C-FORMATS-1): each library of
+# a data format refused to every crate but the format's owner. The list
+# below is generated from both.
 # BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines
 deny = [
     # The licence exceptions above are kept where they were granted: every
@@ -249,6 +251,29 @@ deny = [
     # wayland-protocols, whose modules are the scanner's output.
     { crate = "wayland-scanner", wrappers = ["wayland-client", "wayland-server"], reason = "generates protocol code at build time: atomos-wayland-protocols checks its code in (M22.74)" },
     { crate = "wayland-protocols", reason = "protocol code the scanner generates at build time: atomos-wayland-protocols checks its code in (M22.74)" },
+    # STD-SEC-40 (foreign input is hostile and bounded): a C decoder's binding
+    # is reached only through the safe crate built on it, which the reader of
+    # its format depends on (CONTRIBUTING.md §4, one owner per data format), so
+    # that no crate of atomos's links the C library past the crate that bounds
+    # what it decodes.
+    { crate = "bzip2-sys", wrappers = ["bzip2"], reason = "libbz2's binding, reached only through bzip2, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
+    { crate = "liblzma-sys", wrappers = ["liblzma"], reason = "liblzma's binding, reached only through liblzma, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
+    { crate = "zstd-safe", wrappers = ["zstd"], reason = "libzstd's safe layer, reached only through zstd, the crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
+    { crate = "zstd-sys", wrappers = ["zstd-safe"], reason = "libzstd's binding, reached only through zstd-safe, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
+    { crate = "libz-sys", wrappers = ["flate2"], reason = "zlib's binding, Debian's zlib (decision 0039), reached only through flate2, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
+    # One owner per data format (CONTRIBUTING.md §4, C-FORMATS-1):
+    # each library of ci/formats.tsv is refused to every crate but
+    # its format's owner, the crates the row names and the debts of
+    # ci/format-dependents.tsv.
+    { crate = "png", wrappers = ["atomos-picture-loader", "atomos-document-scanner", "atomos-openraster", "atomos-files-thumbnailer", "atomos-document-scanner-model"], reason = "PNG's pixels: read by its one owner, atomos-picture-loader (decision 0247: the decode helper decodes a picture in a confined process of its own); the reference the tests of atomos-document-scanner, atomos-openraster write or judge their inputs by; owed by atomos-files-thumbnailer, atomos-document-scanner-model until each debt is paid (ci/format-dependents.tsv) (C-FORMATS-1)" },
+    { crate = "zune-jpeg", wrappers = ["atomos-picture-loader", "atomos-files-thumbnailer", "atomos-document-scanner-model"], reason = "JPEG: read by its one owner, atomos-picture-loader (decision 0247: the decode helper decodes a picture in a confined process of its own); owed by atomos-files-thumbnailer, atomos-document-scanner-model until each debt is paid (ci/format-dependents.tsv) (C-FORMATS-1)" },
+    { crate = "moxcms", wrappers = ["atomos-picture-loader"], reason = "ICC profiles: read by its one owner, atomos-picture-loader (decision 0247: colours are managed in the decode helper) (C-FORMATS-1)" },
+    { crate = "quick-xml", wrappers = ["atomos-xml", "wayland-scanner"], reason = "XML: read by its one owner, atomos-xml (decision 0248 item 8: one XML reader) (C-FORMATS-1)" },
+    { crate = "xcursor", wrappers = ["atomos-compositor"], reason = "Xcursor: read by its one owner, atomos-compositor (decision 0116: the Adwaita cursor read by the xcursor crate) (C-FORMATS-1)" },
+    { crate = "netlink-packet-route", wrappers = ["atomos-netlink", "netlink-packet-sock-diag", "atomos-fuzz", "atomos-testkit", "atomos-network-manager", "atomos-dyndns"], reason = "route netlink: read and written by its one owner, atomos-netlink (decisions 0121 and 0312: atomos-netlink frames and reads every netlink family atomos speaks); the reference the tests of atomos-fuzz write or judge their inputs by; owed by atomos-testkit, atomos-network-manager, atomos-dyndns until each debt is paid (ci/format-dependents.tsv) (C-FORMATS-1)" },
+    { crate = "netlink-packet-core", wrappers = ["atomos-netlink", "netlink-packet-route", "netlink-packet-sock-diag", "atomos-fuzz", "atomos-testkit", "atomos-network-manager", "atomos-dyndns", "atomos-feeds"], reason = "route netlink: read and written by its one owner, atomos-netlink (decisions 0121 and 0312: atomos-netlink frames and reads every netlink family atomos speaks); the reference the tests of atomos-fuzz write or judge their inputs by; owed by atomos-testkit, atomos-network-manager, atomos-dyndns, atomos-feeds until each debt is paid (ci/format-dependents.tsv) (C-FORMATS-1)" },
+    { crate = "image-webp", wrappers = ["atomos-manual-build"], reason = "WebP: written by its one owner, atomos-manual-build (decision 0070: the manual's pictures) (C-FORMATS-1)" },
+    { crate = "brotli", wrappers = ["atomos-manual-build"], reason = "Brotli: written by its one owner, atomos-manual-build (decision 0237: the website precompressed with Brotli) (C-FORMATS-1)" },
 ]
 # END ci/owners.tsv
 

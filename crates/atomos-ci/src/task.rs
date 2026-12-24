@@ -828,12 +828,13 @@ fn linked(root: &Path) -> Result<atomos_conformance::Tree, Error> {
     Ok(tree)
 }
 
-/// The entries the owner table generates (§7a rule 17) written into
-/// `clippy.toml` and `deny.toml` of the working tree at `root`, where they
-/// are not the table's: the paths written, and what stops one. Each file is
-/// read and written beneath `directory`, the tree's root opened, through no
-/// symbolic link, as the Rust files are ([`beneath`]). A repository without
-/// the table has nothing of it to write.
+/// The entries the owner table generates (§7a rule 17), with the format
+/// table's (C-FORMATS-1), written into `clippy.toml` and `deny.toml` of the
+/// working tree at `root`, where they are not the tables': the paths
+/// written, and what stops one. Each file is read and written beneath
+/// `directory`, the tree's root opened, through no symbolic link, as the
+/// Rust files are ([`beneath`]). A repository without the table has nothing
+/// of it to write.
 fn owned(
     root: &Path,
     directory: &std::fs::File,
@@ -853,6 +854,17 @@ fn owned(
     let Some(table) = read(owners::TABLE)? else {
         return Ok((Vec::new(), Vec::new()));
     };
+    // The format table's libraries are refused in deny.toml beside the
+    // owner table's crates (C-FORMATS-1); a tree without it adds none. A row
+    // of it out of its form would drop its library's refusal: nothing is
+    // written while one is.
+    let (formats, unread) = atomos_conformance::formats::refusals(
+        &read(atomos_conformance::formats::TABLE)?.unwrap_or_default(),
+        &read(atomos_conformance::formats::DEPENDENTS)?.unwrap_or_default(),
+    );
+    if !unread.is_empty() {
+        return Ok((Vec::new(), unread));
+    }
     let mut files = Vec::new();
     for path in [owners::CLIPPY, owners::DENY] {
         // A generated file that is not there is the rule's to say.
@@ -864,7 +876,7 @@ fn owned(
         .iter()
         .map(|(path, text)| (*path, text.as_str()))
         .collect();
-    let fixed = owners::fixed(&table, &borrowed);
+    let fixed = owners::fixed(&table, &formats, &borrowed);
     let mut written = Vec::new();
     for (path, text) in fixed.written {
         beneath(directory, path, OpenHow::WRITE_BENEATH)
@@ -2780,6 +2792,73 @@ mod tests {
             std::fs::read_to_string(&outside).expect("read"),
             unmended,
             "nothing written through a link"
+        );
+    }
+
+    /// Verifies: REQ-CI-625. Technique: state transition: a format table
+    /// put beside the owner table, then a row of it put out of its form.
+    /// Oracle: specification (C-FORMATS-1: deny.toml's entries are the two
+    /// tables', and nothing is written while a row could not be read). The
+    /// fix writes the format's library after the owner table's crate, its
+    /// wrapper the format's owner; with an access none of the three, it
+    /// writes nothing, deny.toml keeping the library's refusal, and says
+    /// the row.
+    #[test]
+    fn the_fix_writes_the_format_table_s_libraries_and_nothing_while_a_row_is_out_of_form() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        git(root, &["init", "-q"]);
+        let write = |path: &str, text: &[u8]| {
+            let at = root.join(path);
+            std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+            std::fs::write(at, text).expect("written");
+        };
+        let begin = atomos_conformance::owners::BEGIN;
+        let end = atomos_conformance::owners::END;
+        let head = "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\twhy\n";
+        write("ci/owners.tsv", b"crate\tzbus\t-\t-\tits own client\n");
+        write(
+            "ci/formats.tsv",
+            format!("{head}PNG\tatomos-loader\treads\tpng\tdecode_png\tthe decode helper\n")
+                .as_bytes(),
+        );
+        write(
+            "deny.toml",
+            format!("[bans]\n{begin}\ndeny = []\n{end}\n").as_bytes(),
+        );
+        assert_eq!(
+            fixed(root).expect("fixed"),
+            (vec!["deny.toml".to_owned()], Vec::new())
+        );
+        let refusing = format!(
+            "[bans]\n{begin}\ndeny = [\n    {{ crate = \"zbus\", reason = \"its own client\" }},\n    \
+             # One owner per data format (CONTRIBUTING.md \u{a7}4, C-FORMATS-1):\n    # each \
+             library of ci/formats.tsv is refused to every crate but\n    # its format's owner, \
+             the crates the row names and the debts of\n    # ci/format-dependents.tsv.\n    {{ \
+             crate = \"png\", wrappers = [\"atomos-loader\"], reason = \"PNG: read by its one \
+             owner, atomos-loader (the decode helper) (C-FORMATS-1)\" }},\n]\n{end}\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("deny.toml")).expect("read"),
+            refusing
+        );
+        write(
+            "ci/formats.tsv",
+            format!("{head}PNG\tatomos-loader\tdecodes\tpng\tdecode_png\tthe decode helper\n")
+                .as_bytes(),
+        );
+        let (written, unmended) = fixed(root).expect("fixed");
+        assert_eq!(written, Vec::<String>::new());
+        assert_eq!(
+            unmended
+                .iter()
+                .map(|finding| (finding.path.as_str(), finding.line, finding.rule))
+                .collect::<Vec<_>>(),
+            [("ci/formats.tsv", 3, "C-FORMATS-1")]
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("deny.toml")).expect("read"),
+            refusing
         );
     }
 

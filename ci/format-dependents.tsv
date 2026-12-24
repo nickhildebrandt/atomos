@@ -1,0 +1,22 @@
+# The crates of the workspace that still depend on a format's library beside
+# its owner (CONTRIBUTING.md §4, C-FORMATS-1): each a debt, its last day and
+# the roadmap row whose work moves the crate onto the format's owner. The
+# generated entry of the library in deny.toml lets the crate in as a wrapper
+# for as long as its row stands; C-FORMATS-1 fails a row whose crate depends
+# on the library no longer, and C-LISTS-1 a row past its day or whose row is
+# built.
+#
+# Exceptions: each row is a breach of one owner per format.
+# kind: exceptions
+# columns:	library	dependent	why
+png	atomos-files-thumbnailer	until: 2027-03-15	row: M22.112	Files' thumbnailer decodes PNG in its own confined helper (decision 0235); it retires into the one picture helper (M22.112, picturehelper2)
+zune-jpeg	atomos-files-thumbnailer	until: 2027-03-15	row: M22.112	Files' thumbnailer decodes JPEG in its own confined helper (decision 0235); it retires into the one picture helper (M22.112, picturehelper2)
+png	atomos-document-scanner-model	until: 2027-03-15	row: M0.317	the Document Scanner decodes a scanner's pages in its own process (decision 0246) and exports them as PNG with png's encoder; its decoding moves into the confined helper (M22.140, picturehelper2), its PNG onto the one picture writer (picturewrite, then picturewriteusers)
+zune-jpeg	atomos-document-scanner-model	until: 2027-03-15	row: M22.140	the Document Scanner decodes a scanner's pages in its own process (decision 0246); its decoding moves into the confined helper (M22.140, picturehelper2)
+netlink-packet-route	atomos-testkit	until: 2027-03-15	row: M0.317	the test kit frames its network namespaces' links and addresses through atomos-netlink, and still builds their messages with the libraries' types (RouteNetlinkMessage, LinkMessage, AddressMessage and their attributes, the NLM_F_ flags); it takes them from atomos-netlink, which offers the types it needs
+netlink-packet-core	atomos-testkit	until: 2027-03-15	row: M0.317	the test kit frames its network namespaces' links and addresses through atomos-netlink, and still builds their messages with the libraries' types (RouteNetlinkMessage, LinkMessage, AddressMessage and their attributes, the NLM_F_ flags); it takes them from atomos-netlink, which offers the types it needs
+netlink-packet-route	atomos-network-manager	until: 2027-03-15	row: M0.317	the network manager reads and writes its links, addresses, routes and rules through atomos-netlink, and still builds and reads their messages with the library's types (RouteNetlinkMessage, LinkMessage and LinkAttribute, AddressMessage, BondMode); it takes them from atomos-netlink, which offers the types it needs
+netlink-packet-core	atomos-network-manager	until: 2027-03-15	row: M0.317	the network manager still sets its requests' NLM_F_ flags (CREATE, EXCL, REPLACE) from the library; it takes them from atomos-netlink, which offers the types it needs
+netlink-packet-route	atomos-dyndns	until: 2027-03-15	row: M0.317	the dynamic DNS client asks the machine's addresses through atomos-netlink, and still builds and reads the dump with the library's types (RouteNetlinkMessage, AddressMessage and AddressAttribute, AddressFamily); it takes them from atomos-netlink, which offers the types it needs
+netlink-packet-core	atomos-dyndns	until: 2027-03-15	row: M0.317	the dynamic DNS client still sets its dump's NLM_F_DUMP flag from the library; it takes them from atomos-netlink, which offers the types it needs
+netlink-packet-core	atomos-feeds	until: 2027-03-15	row: M0.317	the feeds forget tracked connections over the conntrack family (ctnetlink), framed and read through atomos-netlink, and still write and read those messages by the library's traits (NetlinkSerializable, NetlinkDeserializable, NetlinkHeader) and set its NLM_F_ flags; it takes them from atomos-netlink, which offers the types it needs

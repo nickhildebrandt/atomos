@@ -655,6 +655,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/errors/ | critical | CONTRIBUTING §5d; CONTRIBUTING §6; REQ-CI-42 | the rules of an error's form, its making and its cause; a false pass lets the gate pass an error that hides its cause |
 | crates/atomos-conformance/src/float_ranges.rs | critical | CONTRIBUTING §5d | the rule that no range of floats is a property test's strategy; a false pass lets proptest's failing sampler through |
 | crates/atomos-conformance/src/form.rs | critical | CONTRIBUTING §5d | the rule of one source form for manifests and crate roots; a false pass lets the gate pass another |
+| crates/atomos-conformance/src/formats/ | critical | CONTRIBUTING §4; REQ-CI-57; REQ-CI-625; REQ-CI-626 | one owner per data format, the refusals deny.toml holds from the format table, and every format read fuzzed through its owner; a false pass lets a format's library in beside its owner |
 | crates/atomos-conformance/src/generated.rs | critical | CONTRIBUTING §7 | the rule that every generated file is marked and registered; a false pass lets a hand edit of one through |
 | crates/atomos-conformance/src/generated_code.rs | critical | CONTRIBUTING §7; M22.74; REQ-CI-54 | the rule that generated code lies in its one directory; a false pass lets generated code through unread |
 | crates/atomos-conformance/src/gtk.rs | critical | CONTRIBUTING §3 | the gtk-rs macros' allow-list; a false pass lets the gate pass a macro that hides unsafe code |
