@@ -9,7 +9,11 @@ thirty), roadmap M4.13 · **Paragraphs:** §4, §5, §5d · Q-204, Q-205, Q-236,
 Q-237, Q-249; [0001](0001-argon2-parameters.md),
 [0040](0040-openssl-everywhere.md),
 [0066](0066-post-quantum-key-exchange.md) · **Supersedes in part:**
-[0066](0066-post-quantum-key-exchange.md) (its signature half) · **Amended by:**
+[0066](0066-post-quantum-key-exchange.md) (its signature half);
+[0060](0060-the-administrators-keys.md) (the administrator's Ed25519 key,
+its OpenSSH signatures and the vault's X25519 recipients: the composite
+signature, HPKE and the seed file, roadmap M4.16, M4.18, M4.19; noted
+2026-12-24) · **Amended by:**
 archreview-r1 (2026-12-22, the coordinator's call: the wiping box and its
 aliases moved to the leaf crate `atomos-secret`; `secret::equal` stays),
 [0261](0261-atomos-openssl-the-one-openssl-boundary.md) (the checker's
