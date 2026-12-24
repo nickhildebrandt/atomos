@@ -47,7 +47,7 @@ use super::booted::{
     pool_listed, reported_at, tail,
 };
 use super::building::{Starting, around, built_answering, enrolled_firmware, output, signing_keys};
-use super::kept::{said_times, vault_secret, with_ssh_forwarded};
+use super::kept::{vault_secret, with_ssh_forwarded};
 use super::pooled::as_root;
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::{changed_in_its_project, root_logs_in};
@@ -162,12 +162,12 @@ fn started(
     // Typed once the console's password agent reads: it lets go of what
     // was typed before it began.
     let asking = "Starting password query on /dev/ttyS0";
-    let said = said_times(&machine, asking, 1, Timeout::Boot.duration());
-    assert!(
-        said.contains(asking),
-        "{name}: it did not ask for its passphrase:\n{}",
-        tail(&said)
-    );
+    if let Err(unheard) = machine.try_until_said(asking, 1, Timeout::Boot.duration()) {
+        panic!(
+            "{name}: it did not ask for its passphrase: {}",
+            unheard.told(&format!("{asking:?}"))
+        );
+    }
     #[expect(
         clippy::disallowed_methods,
         reason = "the agent asks before it reads the console, and no line says it reads: the passphrase is typed a second after the question"

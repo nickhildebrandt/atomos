@@ -27,14 +27,16 @@
 //! scope afterwards -- so that a run is read back, not only judged.
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{PASSAGE, SERVING, app_units, as_ada, first_screen_that, unit_property};
+use super::desktop::{
+    PASSAGE, SERVING, app_units, as_ada, asked_as_said, first_screen_that, unit_property,
+};
 use super::desktop_apps::{
     apps_failed_once_none_runs, every_app_opened, no_app_ran_for_the_compositor,
     no_app_ran_once_the_session_started,
@@ -119,8 +121,8 @@ fn in_front(port: u16, root: &Path) -> Option<Session> {
         root,
         &format!(
             "id=$(loginctl show-seat seat0 -p ActiveSession --value); echo \"Id=$id\"; \
-             [ -n \"$id\" ] && loginctl show-session \"$id\" -p Leader -p Scope -p User; \
-             echo \"Invocation=$(systemctl show -p InvocationID --value {UNIT})\""
+            [ -n \"$id\" ] && loginctl show-session \"$id\" -p Leader -p Scope -p User; \
+            echo \"Invocation=$(systemctl show -p InvocationID --value {UNIT})\""
         ),
     );
     Some(Session {
@@ -189,7 +191,7 @@ pub(crate) fn the_person_logs_out_and_back_in(
     // the handover frame.
     let said = plain(&machine.waiting_for(
         &format!("{PASSAGE:?} more than {revealed} times"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| plain(said).matches(PASSAGE).count() > revealed,
     ));
     assert!(
@@ -288,7 +290,7 @@ pub(crate) fn a_killed_compositor_s_apps_stay_closed_until_opened_again(
     // word on the console, which the journal forwards it to.
     let said = machine.waiting_for(
         &format!("{SERVING:?} more than {served} times, and {STARTS:?} more than {asked}"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| count(said, SERVING) > served && count(said, STARTS) > asked,
     );
     assert!(
@@ -445,7 +447,7 @@ fn the_camera_warned_once_a_run(machine: &Machine, port: u16, root: &Path) {
     let earlier = before.warned.iter().filter(|at| **at < last).count();
     let said = plain(&machine.waiting_for(
         &format!("{UNSERVED:?} {} times", earlier + 1),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| plain(said).matches(UNSERVED).count() > earlier,
     ));
     let (record, lines) = Warnings::read(port, root);
@@ -586,47 +588,50 @@ fn logged_out_and_in(machine: &Machine, port: u16, (key, root): (&Path, &Path)) 
         .next()
         .and_then(|line| line.trim().parse().ok())
         .unwrap_or_else(|| panic!("the machine's clock was not read: {asked}"));
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    let second = loop {
-        let serving = plain(&machine.said()).matches(SERVING).count();
-        if let Some(now) = in_front(port, root)
-            && now.invocation != first.invocation
-            && now.id != first.id
-            && serving > served
-        {
-            break now;
-        }
-        if Instant::now() >= deadline {
-            let compositor = journal(port, root, &cursor, &format!("_PID={}", first.leader));
-            let unit = journal(
-                port,
-                root,
-                &cursor,
-                &format!("_PID=1 UNIT={UNIT} INVOCATION_ID={}", first.invocation),
-            );
-            let stage = if unit.contains("Main process exited") {
-                String::from("the compositor logged out of exited, and no session came again")
-            } else {
-                format!(
-                    "the compositor logged out of still waited for {}",
-                    waiting_for(&compositor)
-                )
-            };
-            // Who stopped the session's unit rather than let it start
-            // again: each stop job the service manager queued, and each
-            // stop asked of it on its bus, with the unit it was queued for.
-            let stops = journal(port, root, &cursor, "_PID=1 --grep='/stop|member=StopUnit'");
-            panic!(
-                "ada was not logged in again: {stage}\n{compositor}\n{unit}\n{stops}\n{}",
-                tail(&plain(&machine.said()))
-            );
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's login again asked over ssh every 500 ms; the event it should wait on instead: logind's line of her new session, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    };
+    // Asked again as the guest says more of her session: logind a new one
+    // of hers, a compositor that it serves and that it revealed what it
+    // serves -- by those words, as its name on the console is the
+    // program's its unit starts it through.
+    let second = asked_as_said(
+        machine,
+        Timeout::Boot,
+        || {
+            let serving = plain(&machine.said()).matches(SERVING).count();
+            in_front(port, root).filter(|now| {
+                now.invocation != first.invocation && now.id != first.id && serving > served
+            })
+        },
+        |line| {
+            (line.contains("]: New session ") && line.contains(" of user ada"))
+                || line.contains(SERVING)
+                || line.contains(PASSAGE)
+        },
+    )
+    .unwrap_or_else(|| {
+        let compositor = journal(port, root, &cursor, &format!("_PID={}", first.leader));
+        let unit = journal(
+            port,
+            root,
+            &cursor,
+            &format!("_PID=1 UNIT={UNIT} INVOCATION_ID={}", first.invocation),
+        );
+        let stage = if unit.contains("Main process exited") {
+            String::from("the compositor logged out of exited, and no session came again")
+        } else {
+            format!(
+                "the compositor logged out of still waited for {}",
+                waiting_for(&compositor)
+            )
+        };
+        // Who stopped the session's unit rather than let it start
+        // again: each stop job the service manager queued, and each
+        // stop asked of it on its bus, with the unit it was queued for.
+        let stops = journal(port, root, &cursor, "_PID=1 --grep='/stop|member=StopUnit'");
+        panic!(
+            "ada was not logged in again: {stage}\n{compositor}\n{unit}\n{stops}\n{}",
+            tail(&plain(&machine.said()))
+        );
+    });
     println!("{READ} the session logged in to again: {second:?}");
     as_root(port, root, &format!("systemd-analyze log-level {level}"));
     as_ada(
@@ -705,8 +710,8 @@ impl Readout {
             root,
             &format!(
                 "systemctl show -p ActiveState -p SubState {scope}; \
-                 if [ -e /proc/{leader} ]; then echo Leader=running; else echo Leader=gone; fi; \
-                 loginctl list-sessions --no-legend",
+                if [ -e /proc/{leader} ]; then echo Leader=running; else echo Leader=gone; fi; \
+                loginctl list-sessions --no-legend",
                 scope = first.scope,
                 leader = first.leader,
             ),
@@ -762,7 +767,7 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
     assert!(
         lines.contains(
             &"the person's graphical session ends: graphical-session.target stops in their \
-              service manager"
+             service manager"
         ),
         "the compositor did not end the graphical session:\n{compositor}"
     );
@@ -831,7 +836,7 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
         }
         _ => panic!(
             "the compositor did not judge its concealing once as it started, and at most once \
-             more as a frame ended it:\n{compositor}"
+            more as a frame ended it:\n{compositor}"
         ),
     }
     it_left_nothing(&logout.first, said);
@@ -968,7 +973,7 @@ fn the_signals_that_stop_the_compositor_are_read_wherever_they_stand() {
     let apart = [
         STOPPING_AT_SIGTERM,
         "the passage is drawn at once: a frame of the whole screen takes 438 ms to draw, the \
-         median of the last 5, the passage's 200 ms or longer",
+        median of the last 5, the passage's 200 ms or longer",
         "the content was concealed over 0 ms in 1 frames",
         STOPPING_AT_SIGHUP,
         "the handover frame is left on the screen for its next holder",
@@ -1003,13 +1008,13 @@ fn the_judgments_of_the_concealing_are_those_after_the_stop_was_asked() {
     // a frame that came late.
     let lines = [
         "the passage is drawn at once: a frame came 812 ms after the one before, the passage's \
-         200 ms or longer",
+        200 ms or longer",
         STOPPING_AT_SIGTERM,
         "the passage fades through its 200 ms: the screen's pace is not known: 2 frame(s) of \
-         the whole screen timed, 3 wanted, and 5 of a part, none of which tells it too slow",
+        the whole screen timed, 3 wanted, and 5 of a part, none of which tells it too slow",
         STOPPING_AT_SIGHUP,
         "the passage is drawn at once: a frame came 1965 ms after the one before, the \
-         passage's 200 ms or longer",
+        passage's 200 ms or longer",
         "the content was concealed over 1972 ms in 3 frames",
     ];
     let judged = judgments(&lines);

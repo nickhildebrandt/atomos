@@ -27,6 +27,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop::{SERVING, as_ada, first_screen_that, settled};
+use super::kept::{said_again, times_said};
 use super::login::{handed_as, logged_in_as, ssh_as};
 
 /// The compositor's program, whose process name (`comm`, 15 bytes) the
@@ -54,10 +55,10 @@ const CHORD_PICTURES: usize = 150;
 /// What root reads of each DRM card's debugfs: its framebuffers, and its
 /// table of global names, each after a line of its own.
 const READ_HELD: &str = "mountpoint -q /sys/kernel/debug || \
-    mount -t debugfs debugfs /sys/kernel/debug; \
-    for card in /sys/kernel/debug/dri/[0-9]; do \
-    echo \"== framebuffers $card\"; cat \"$card/framebuffer\"; \
-    echo \"== names $card\"; cat \"$card/gem_names\"; done";
+  mount -t debugfs debugfs /sys/kernel/debug; \
+  for card in /sys/kernel/debug/dri/[0-9]; do \
+  echo \"== framebuffers $card\"; cat \"$card/framebuffer\"; \
+  echo \"== names $card\"; cat \"$card/gem_names\"; done";
 
 /// The session's switch away and back, by root: logind's `SwitchTo`, which
 /// asks polkit of no caller with root's rights.
@@ -68,7 +69,7 @@ fn switch_to(port: u16, root: &Path, terminal: u32) {
         root,
         &format!(
             "busctl call org.freedesktop.login1 /org/freedesktop/login1/seat/seat0 \
-             org.freedesktop.login1.Seat SwitchTo u {terminal}"
+           org.freedesktop.login1.Seat SwitchTo u {terminal}"
         ),
     );
     assert!(switched, "root could not switch to {terminal}: {said}");
@@ -140,27 +141,6 @@ const LEFT: &str = "the session left the front";
 /// What the compositor says once the session is in front again.
 const BACK: &str = "the session is in front again";
 
-/// How many times the serial console has said `line` so far.
-fn times_said(machine: &Machine, line: &str) -> usize {
-    plain(&machine.said()).matches(line).count()
-}
-
-/// The compositor's `line`, said once more than the `before` times the
-/// console had said it, watched for on the console -- where the test
-/// image's journal is forwarded -- within the answer's bound.
-fn said_again(machine: &Machine, line: &str, before: usize) {
-    let said = plain(&machine.waiting_for(
-        &format!("{line:?} again"),
-        Timeout::Answer.duration(),
-        |said| plain(said).matches(line).count() > before,
-    ));
-    assert!(
-        said.matches(line).count() > before,
-        "the compositor never said {line:?} again:\n{}",
-        tail(&said)
-    );
-}
-
 /// Whether `shown` is `picture` but for less than one pixel in a hundred
 /// -- the panel's clock may have turned a minute between them.
 fn nearly(shown: &Picture, picture: &Picture) -> bool {
@@ -178,9 +158,9 @@ fn cards_refused_to_ada(port: u16, key: &Path, when: &str) {
         port,
         key,
         "for node in /dev/dri/card* /dev/dri/renderD*; do \
-         [ -e \"$node\" ] || continue; \
-         if ( : 3<>\"$node\" ) 2>/dev/null; then echo \"$node opened\"; \
-         else echo \"$node: $( ( : 3<>\"$node\" ) 2>&1 )\"; fi; done",
+       [ -e \"$node\" ] || continue; \
+       if ( : 3<>\"$node\" ) 2>/dev/null; then echo \"$node opened\"; \
+       else echo \"$node: $( ( : 3<>\"$node\" ) 2>&1 )\"; fi; done",
         "ada's login could not try the graphics device",
     );
     println!("ada's login opening the graphics device {when}:\n{tried}");
@@ -227,7 +207,7 @@ fn the_refused_chord_leaves_the_screen_alone(machine: &Machine, port: u16, root:
     // until there is one.
     let said = plain(&machine.waiting_for(
         &format!("{NO_SWITCH:?} again"),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
         |said| plain(said).matches(NO_SWITCH).count() > refused_before,
     ));
     let answered = said
@@ -251,10 +231,10 @@ fn the_refused_chord_leaves_the_screen_alone(machine: &Machine, port: u16, root:
         port,
         root,
         "echo \"owned $(busctl call org.freedesktop.DBus /org/freedesktop/DBus \
-         org.freedesktop.DBus NameHasOwner s org.freedesktop.PolicyKit1)\"; \
-         echo \"activatable $(busctl call org.freedesktop.DBus /org/freedesktop/DBus \
-         org.freedesktop.DBus ListActivatableNames | grep -c PolicyKit1)\"; \
-         journalctl -b -o short-monotonic -u systemd-logind --since=-2min",
+       org.freedesktop.DBus NameHasOwner s org.freedesktop.PolicyKit1)\"; \
+       echo \"activatable $(busctl call org.freedesktop.DBus /org/freedesktop/DBus \
+       org.freedesktop.DBus ListActivatableNames | grep -c PolicyKit1)\"; \
+       journalctl -b -o short-monotonic -u systemd-logind --since=-2min",
     );
     println!("polkit on the bus, and logind's journal:\n{polkit}");
     assert!(polkit.contains("owned b false"), "{polkit}");
@@ -373,7 +353,7 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
         port,
         key,
         "true 3<>/dev/tty1 2>&1 && echo opened; \
-         echo \"tty $(cut -d' ' -f7 /proc/self/stat)\"",
+       echo \"tty $(cut -d' ' -f7 /proc/self/stat)\"",
         "ada's login could not try the console",
     );
     println!("ada's login opening the console: {taken}");
@@ -384,7 +364,7 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
         port,
         key,
         "busctl call org.freedesktop.login1 /org/freedesktop/login1/seat/seat0 \
-         org.freedesktop.login1.Seat SwitchTo u 2 2>&1; echo status=$?",
+       org.freedesktop.login1.Seat SwitchTo u 2 2>&1; echo status=$?",
         "ada's login could not ask logind",
     );
     println!("ada's login asking logind for a switch: {refused}");
@@ -417,7 +397,13 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     let in_front = settled(machine, "the session in front");
     let (left, back) = (times_said(machine, LEFT), times_said(machine, BACK));
     switch_to(port, root, 2);
-    said_again(machine, LEFT, left);
+    said_again(
+        machine,
+        LEFT,
+        left,
+        Timeout::Answer,
+        "the session switched to the second console",
+    );
     let away = device_holds(port, root);
     assert!(away.made_by(&comm).is_empty(), "{away:?}");
     assert_eq!(away.named, 0, "{away:?}");
@@ -428,7 +414,13 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     // Its first frame back is scanned out of a framebuffer of its own: the
     // device is read once the screen shows the session's picture again.
     switch_to(port, root, 1);
-    said_again(machine, BACK, back);
+    said_again(
+        machine,
+        BACK,
+        back,
+        Timeout::Answer,
+        "the session switched back to the first console",
+    );
     first_screen_that(machine, "the session's picture again", |shown| {
         nearly(shown, &in_front)
     });
@@ -615,7 +607,7 @@ fn racing(port: u16, key: &Path, seconds: u32, kill: bool) -> std::process::Chil
 /// What `racer` said once it ended, asserted to have run and never taken
 /// the console.
 fn never_took(racer: std::process::Child, when: &str) -> String {
-    let out = racer.wait_with_output().expect("the racer ends");
+    let out = atomos_testkit::run::finished(racer, Timeout::Start).expect("the racer ends");
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -647,7 +639,7 @@ fn never_took(racer: std::process::Child, when: &str) -> String {
 fn serving_again(machine: &Machine, before: usize) {
     let said = plain(&machine.waiting_for(
         &format!("{SERVING:?} more than {before} times"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| plain(said).matches(SERVING).count() > before,
     ));
     assert!(
@@ -717,11 +709,8 @@ fn a_compositor_taken_over(
     let racer = racing(port, key, 10, false);
     let mark = format!("stand-in {way}: ");
     let done = format!("{mark}done");
-    let console = plain(
-        &machine.waiting_for(&done, Timeout::Boot.duration(), |said| {
-            plain(said).contains(&done)
-        }),
-    );
+    let console =
+        plain(&machine.waiting_for(&done, Timeout::Boot, |said| plain(said).contains(&done)));
     let stood: Vec<String> = console
         .lines()
         .filter_map(|line| line.split_once(&mark).map(|(_, said)| said.to_owned()))
@@ -827,7 +816,7 @@ fn the_holder_ended(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
     assert!(ended, "the holder could not be ended: {said}");
     let console = plain(&machine.waiting_for(
         &format!("\"Stopped atomos-desktop.service\" more than {stopped} times"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| {
             plain(said)
                 .matches("Stopped atomos-desktop.service")
@@ -840,7 +829,8 @@ fn the_holder_ended(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
         "the session outlived its console's holder:\n{}",
         tail(&console)
     );
-    let raced = holder_ended.wait_with_output().expect("the racer ends");
+    let raced =
+        atomos_testkit::run::finished(holder_ended, Timeout::Start).expect("the racer ends");
     println!(
         "ada's racer as the holder ended (the window of 0293's What waits):\n{}{}",
         String::from_utf8_lossy(&raced.stdout),
@@ -896,8 +886,8 @@ mod tests {
                     \tallocated by = atomos-composit\n\
                     \tsize=1280x800\n\
                     == names /sys/kernel/debug/dri/0\n  \
-                    name     size handles refcount\n     \
-                    1     4096       1        2\n";
+                  name     size handles refcount\n     \
+                  1     4096       1        2\n";
         let held = read_held(said);
         assert_eq!(
             held,
