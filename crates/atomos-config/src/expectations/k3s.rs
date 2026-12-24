@@ -309,23 +309,27 @@ const POLICY: &str = "atomos-pod-security-labels";
 /// `KubeVirt`'s is -- a name is anybody's to give -- one with no label admitted,
 /// and a privileged pod refused in `default`, which has none -- held to the
 /// restricted standard by default. Asked once the policy's binding is
-/// there, which k3s applies at its start.
-const POD_SECURITY: &str = "\
-k=/usr/bin/k3s
-for i in $(seq 60); do $k kubectl --request-timeout=30s get validatingadmissionpolicybinding \"$0\" >/dev/null 2>&1 \
+/// there, which k3s applies at its start. Its program is named as itself,
+/// so that the reader of a claim's programs reads it ([`super::programs`]).
+fn pod_security_script() -> String {
+    format!(
+        "\
+for i in $(seq 60); do {K3S_PROGRAM} kubectl --request-timeout=30s get validatingadmissionpolicybinding \"$0\" >/dev/null 2>&1 \
 && break; sleep 2; done
-made() { $k kubectl --request-timeout=30s create --dry-run=server -f - 2>&1; }
-namespace() { printf 'apiVersion: v1\\nkind: Namespace\\nmetadata:\\n  name: %s\\n' \"$1\"; \
-[ -z \"$2\" ] || printf '  labels:\\n    pod-security.kubernetes.io/enforce: %s\\n' \"$2\"; }
-said=$(namespace atomos-claim privileged | made) && { echo \"admitted: $said\"; exit 1; }
+made() {{ {K3S_PROGRAM} kubectl --request-timeout=30s create --dry-run=server -f - 2>&1; }}
+namespace() {{ printf 'apiVersion: v1\\nkind: Namespace\\nmetadata:\\n  name: %s\\n' \"$1\"; \
+[ -z \"$2\" ] || printf '  labels:\\n    pod-security.kubernetes.io/enforce: %s\\n' \"$2\"; }}
+said=$(namespace atomos-claim privileged | made) && {{ echo \"admitted: $said\"; exit 1; }}
 case $said in *'restricted standard of the latest version'*) ;; *) echo \"$said\"; exit 1 ;; esac
-said=$(namespace kubevirt privileged | made) && { echo \"admitted by its name: $said\"; exit 1; }
+said=$(namespace kubevirt privileged | made) && {{ echo \"admitted by its name: $said\"; exit 1; }}
 case $said in *'restricted standard of the latest version'*) ;; *) echo \"$said\"; exit 1 ;; esac
-said=$(namespace atomos-claim '' | made) || { echo \"one with no label refused: $said\"; exit 1; }
+said=$(namespace atomos-claim '' | made) || {{ echo \"one with no label refused: $said\"; exit 1; }}
 said=$(printf 'apiVersion: v1\\nkind: Pod\\nmetadata:\\n  name: atomos-claim\\n  namespace: default\\n\
 spec:\\n  containers:\\n    - name: claim\\n      image: atomos.invalid/claim\\n      \
-securityContext:\\n        privileged: true\\n' | made) && { echo \"admitted: $said\"; exit 1; }
-case $said in *'violates PodSecurity \"restricted:latest\"'*) ;; *) echo \"$said\"; exit 1 ;; esac";
+securityContext:\\n        privileged: true\\n' | made) && {{ echo \"admitted: $said\"; exit 1; }}
+case $said in *'violates PodSecurity \"restricted:latest\"'*) ;; *) echo \"$said\"; exit 1 ;; esac"
+    )
+}
 
 /// How long the claim of the policy is given: two minutes for its binding,
 /// as k3s applies it at a start, and four creates asked.
@@ -365,7 +369,7 @@ fn pod_security(origin: Origin) -> Expectation {
         check: Check::CommandSucceeds {
             argv: ["timeout".to_owned(), POD_SECURITY_WITHIN.to_owned()]
                 .into_iter()
-                .chain(shell(POD_SECURITY, &[POLICY]))
+                .chain(shell(&pod_security_script(), &[POLICY]))
                 .collect(),
         },
     }

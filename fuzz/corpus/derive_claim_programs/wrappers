@@ -1,0 +1,1 @@
+timeout 5 env LC_ALL=C nice -n 10 sh -c 'nft list ruleset' && flock /run/l -c 'ls'

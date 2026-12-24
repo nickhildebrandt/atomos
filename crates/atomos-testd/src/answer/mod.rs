@@ -192,6 +192,24 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = crate::ingress::about(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = crate::shares::about(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = crate::capabilities::about(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = crate::names::about(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = crate::sshd::about(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = crate::time_record::about(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = crate::interfaces::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = crate::hardware::about(kind, &fields) {
         return answer;
     }
@@ -1650,6 +1668,60 @@ mod tests {
         std::fs::write(&path, contents).expect("a writable temporary directory");
         scratch.path = path.to_string_lossy().into_owned();
         scratch
+    }
+
+    /// Each kind a module of its own answers is reached through the one
+    /// dispatch, and its answer is the module's: a claim of each that
+    /// cannot hold here, failed with the module's reason.
+    #[test]
+    fn the_kinds_of_the_daemon_s_own_modules_are_answered_through_the_dispatch() {
+        for (kind, fields, why) in [
+            (
+                "memory-share",
+                &["/nonexistent/size", "0", "1"][..],
+                "/nonexistent/size cannot be read",
+            ),
+            (
+                "capabilities",
+                &["x.service", "zz"],
+                "\"zz\" is no capability set",
+            ),
+            (
+                "fully-named",
+                &["guest", "x", "y"],
+                "\"guest\" is no machine's name",
+            ),
+            (
+                "sshd-reads",
+                &["hostkey"],
+                "[\"hostkey\"] are no keywords each with a value",
+            ),
+            (
+                "time-source-answers",
+                &["atomos-nowhere.invalid"],
+                "no status of the time service",
+            ),
+            (
+                "link-held",
+                &["atomos-none0", "carrier", "none"],
+                "the kernel has no interface atomos-none0",
+            ),
+            (
+                "route-taken",
+                &["nowhere", "lo", "-"],
+                "\"nowhere\" is no address",
+            ),
+            (
+                "kea-serves-not",
+                &["atomos-none0"],
+                "atomos-none0 is not there",
+            ),
+        ] {
+            let Answer::Failed(said) = about(&claim(kind, fields)) else {
+                panic!("{kind} cannot hold here");
+            };
+            assert!(said.starts_with(why), "{kind}: {said}");
+        }
     }
 
     #[test]

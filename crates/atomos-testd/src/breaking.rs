@@ -205,15 +205,32 @@ fn scripted(breaks: &str, mends: String) -> Result<Undo, String> {
 /// untouched; a directory taken away in part filled again from the copy,
 /// which is kept whole until it is.
 fn copied_aside(back: &Path, aside: &Path) -> Result<Undo, String> {
+    let [(copies, uncopies), (takes, puts_back)] = copied_aside_s(back, aside);
+    scripted(&copies, uncopies)?;
+    scripted(&takes, puts_back)
+}
+
+/// Where a path is moved aside to: beside it, its name marked.
+fn aside_of(path: &Path) -> PathBuf {
+    let mut aside = path.as_os_str().to_owned();
+    aside.push(".atomos-broken");
+    PathBuf::from(aside)
+}
+
+/// The scripts [`copied_aside`] runs, each with what mends it: the copy
+/// aside, and the directory taken away.
+fn copied_aside_s(back: &Path, aside: &Path) -> [(String, String); 2] {
     let (back, aside) = (quoted(back), quoted(aside));
-    scripted(&format!("cp -a {back} {aside}"), format!("rm -rf {aside}"))?;
-    scripted(
-        &format!("rm -rf {back}"),
-        format!(
-            "if [ -e {back} ]; then cp -a {aside}/. {back}/; else cp -a {aside} {back}; fi && \
-             rm -rf {aside}"
+    [
+        (format!("cp -a {back} {aside}"), format!("rm -rf {aside}")),
+        (
+            format!("rm -rf {back}"),
+            format!(
+                "if [ -e {back} ]; then cp -a {aside}/. {back}/; else cp -a {aside} {back}; fi \
+                 && rm -rf {aside}"
+            ),
         ),
-    )
+    ]
 }
 
 /// Run `script` with `sh -c`, as root, as the daemon is.
@@ -338,11 +355,7 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             Ok(Undo::Write(path, was))
         }
         ByItsKind::MovedAside(path) => {
-            let mut aside = path.clone().into_os_string();
-            aside.push(".atomos-broken");
-            let aside = PathBuf::from(aside);
-            // Moved as rename(2) moves: what an earlier break left aside
-            // under the name gives way to what is moved now.
+            let aside = aside_of(&path);
             match moved(Name::path(&path), Name::path(&aside), Existing::Replaced) {
                 Ok(()) => Ok(Undo::Rename { aside, back: path }),
                 // A directory the image itself holds, which the overlay over
@@ -413,7 +426,12 @@ fn keymap_broken(directory: &Path, breaks: &str) -> Result<Undo, String> {
         )
     })?;
     run(breaks)?;
-    Ok(Undo::Run(format!("loadkeys -q -u {}", quoted(&cache))))
+    Ok(Undo::Run(loaded_back(&cache)))
+}
+
+/// The script that loads the keymap the build compiled to `cache` back.
+fn loaded_back(cache: &Path) -> String {
+    format!("loadkeys -q -u {}", quoted(cache))
 }
 
 /// A path as a shell takes it, whatever it holds.
@@ -958,6 +976,7 @@ mod tests {
         BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, broken, by_its_kind,
         declared, keymap_broken, run_over,
     };
+    use super::{KEYMAP_BROKEN, aside_of, copied_aside_s, loaded_back};
     use crate::answer::{self, Answer};
     use crate::claim::Claim;
     use crate::systemd::tests::stand_in::Manager;
@@ -970,6 +989,146 @@ mod tests {
             kind: kind.to_owned(),
             fields: fields.iter().map(|field| (*field).to_owned()).collect(),
         }
+    }
+
+    /// The machines whose image the first base built from recipes is
+    /// (02-systembase: "the router example built from recipes boots and
+    /// passes its claims"): the office's gateway, the example projects'
+    /// router, and its file server, the server example.
+    const FIRST_IMAGES: [&str; 2] = ["gw01", "files"];
+
+    /// The claims of [`FIRST_IMAGES`] whose breaker by their kind runs a
+    /// program the first image does not carry, each with those programs:
+    /// what a typed breaker replaces, or the image comes to carry -- beside
+    /// the claims' own commands, which `atomos-config`'s
+    /// `claimed_programs` holds. A breaker that comes to run another such
+    /// program fails until it is said here.
+    const AWAITING_BREAKERS: &[(&str, &[&str])] = &[];
+
+    /// The scripts the daemon runs with `sh -c` to break a claim as its
+    /// kind says, and to mend it: none where its kind breaks it by no
+    /// script.
+    fn scripts_of(planned: &ByItsKind) -> Vec<String> {
+        match planned {
+            ByItsKind::Scripted { breaks, mends } => vec![breaks.clone(), mends.clone()],
+            ByItsKind::Keymap => vec![
+                KEYMAP_BROKEN.to_owned(),
+                loaded_back(Path::new("/usr/share/atomos/keymap.bmap")),
+            ],
+            // Copied aside where the overlay does not move it.
+            ByItsKind::MovedAside(path) => copied_aside_s(path, &aside_of(path))
+                .into_iter()
+                .flat_map(|(breaks, mends)| [breaks, mends])
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The office's machines, each by its name, as the build reads them.
+    fn office() -> Vec<(String, atomos_config::schema::Config)> {
+        use atomos_config::project;
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/office");
+        let read_file =
+            |name: &str| std::fs::read_to_string(directory.join(name)).expect("the office's files");
+        let read =
+            project::read(project::FILE, &read_file(project::FILE)).expect("the office's project");
+        let machines = read
+            .machines
+            .iter()
+            .map(|entry| {
+                let file = entry.file();
+                let machine =
+                    project::machine(&file, &read_file(&file)).expect("the office's machine");
+                (entry, file, machine)
+            })
+            .collect();
+        project::assemble_every(&read, project::FILE, machines)
+            .expect("the office assembled")
+            .into_iter()
+            .map(|(entry, _, config)| (entry.name.value.clone(), config))
+            .collect()
+    }
+
+    /// Verifies: archreview-r27 R27-4 and the review of 2026-12-24 (what
+    /// the daemon runs itself to break a claim is read by the one reader
+    /// of a claim's commands, and held to the first image's programs).
+    /// Technique: derivation over every claim of the first images, and
+    /// equality with the register of what still waits. Oracle: the first
+    /// image's list (`atomos-config`'s `programs::INTERIM`) and dash, the
+    /// image's shell, which reads every script.
+    #[test]
+    fn the_first_image_s_breakers_by_kind_run_only_programs_it_carries_but_those_awaiting() {
+        use atomos_config::expectations::{derive, programs, wire};
+        let mut foreign: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+            std::collections::BTreeMap::new();
+        let mut scripts = Vec::new();
+        for (name, config) in office() {
+            if !FIRST_IMAGES.contains(&name.as_str()) {
+                continue;
+            }
+            let expectations = derive(&config);
+            let declared = declared(&wire::breakers(&expectations));
+            let (claims, unreadable) = crate::claim::read(&wire::write(&expectations));
+            assert!(unreadable.is_empty(), "{unreadable:?}");
+            for claim in claims {
+                if declared.contains_key(&claim.id) {
+                    continue;
+                }
+                let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
+                let Ok(planned) = by_its_kind(&claim.kind, &fields) else {
+                    continue;
+                };
+                let mut found = std::collections::BTreeSet::new();
+                for script in scripts_of(&planned) {
+                    programs::script(&script, &mut found)
+                        .unwrap_or_else(|why| panic!("{}: {why}\n{script}", claim.id));
+                    scripts.push((claim.id.clone(), script));
+                }
+                found.retain(|program| !programs::carried(program));
+                foreign.entry(claim.id).or_default().extend(found);
+            }
+        }
+        foreign.retain(|_, programs| !programs.is_empty());
+        // The gateway's ports are broken by scripts: the derivation reads
+        // what the daemon runs.
+        assert!(scripts.len() > 20, "{}", scripts.len());
+        let awaiting: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+            AWAITING_BREAKERS
+                .iter()
+                .map(|(id, programs)| {
+                    let programs = programs.iter().map(|program| (*program).to_owned());
+                    ((*id).to_owned(), programs.collect())
+                })
+                .collect();
+        let table: Vec<String> = foreign
+            .iter()
+            .map(|(id, programs)| format!("        ({id:?}, &{programs:?}),"))
+            .collect();
+        assert_eq!(
+            foreign,
+            awaiting,
+            "the breakers that run a program the image does not carry, as the table is to say \
+             them:\n{}",
+            table.join("\n")
+        );
+        let refused: Vec<String> = scripts
+            .iter()
+            .filter_map(|(id, script)| {
+                let read = atomos_testkit::run::command("dash")
+                    .args(["-n", "-c", script])
+                    .output()
+                    .expect("dash, the image's shell, runs here");
+                (!read.status.success()).then(|| {
+                    let said = String::from_utf8_lossy(&read.stderr);
+                    format!("{id}: {}\n{script}", said.trim())
+                })
+            })
+            .collect();
+        assert!(
+            refused.is_empty(),
+            "scripts dash does not read:\n{}",
+            refused.join("\n\n")
+        );
     }
 
     /// A test's: what is asked here answers at once.

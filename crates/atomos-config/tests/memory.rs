@@ -157,10 +157,6 @@ fn a_desktop_session_s_machine_is_asked_its_shares_and_what_is_kept_said_from_th
     // is kept only where the kernel lays it on every unit in the slice.
     for (id, share) in [
         (
-            "memory:logins/bounded",
-            "-ge 59 ] && [ \\\"$share\\\" -le 60 ]",
-        ),
-        (
             "memory:logins/swap",
             "-ge 14 ] && [ \\\"$share\\\" -le 15 ]",
         ),
@@ -187,6 +183,18 @@ fn a_desktop_session_s_machine_is_asked_its_shares_and_what_is_kept_said_from_th
     for id in ["memory:logins/protected", "memory:services/guaranteed"] {
         assert!(script(&asked, id).contains("memory_recursiveprot"), "{id}");
     }
+    // What every login together may hold is read by the daemon, from
+    // outside any login: the slice's own file.
+    assert_eq!(
+        claim(&asked, "memory:logins/bounded").check,
+        atomos_config::expectations::Check::MemoryShare {
+            of: atomos_config::expectations::Shared::File(
+                "/sys/fs/cgroup/user.slice/memory.max".to_owned()
+            ),
+            least: 59,
+            most: 60,
+        }
+    );
     // Followed from the desktop session, and said so; a login's own bound
     // is every machine's.
     for id in [
@@ -452,7 +460,9 @@ fn without_a_desktop_session_nothing_is_kept_and_nothing_swapped() {
         assert!(!ids.contains(&absent), "{absent} in {ids:?}");
     }
     assert!(
-        script(&asked, "memory:logins/bounded").contains("-ge 24 ] && [ \\\"$share\\\" -le 25 ]")
+        script(&asked, "memory:logins/bounded").contains("least: 24, most: 25"),
+        "{}",
+        script(&asked, "memory:logins/bounded")
     );
     assert!(script(&asked, "memory:logins/swap").contains("memory.swap.max)\\\" = 0 ]"));
     let breaker = format!("{:?}", claim(&asked, "memory:logins/swap").breaker);

@@ -2043,3 +2043,7 @@ path = "targets/read_kernel_uevent.rs"
 [[bin]]
 name = "read_unit_presets"
 path = "targets/read_unit_presets.rs"
+
+[[bin]]
+name = "derive_claim_programs"
+path = "targets/derive_claim_programs.rs"

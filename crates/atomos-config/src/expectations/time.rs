@@ -92,7 +92,10 @@ fn served(config: &Config) -> Vec<Expectation> {
         id: "time:server_unprivileged".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("time"),
-        check: sh(capabilities(SERVER_UNIT, NONE_AT_ALL)),
+        check: Check::UnitCapabilities {
+            unit: SERVER_UNIT.to_owned(),
+            held: NONE_AT_ALL,
+        },
     });
     out
 }
@@ -215,23 +218,11 @@ fn status() -> String {
     format!("said=$({PROGRAM} status 2>&1) || {{ printf '%s\\n' \"$said\"; exit 1; }}; ")
 }
 
-/// The capability sets of `unit`'s main process, as the kernel keeps them,
-/// each held to `held` -- the one that is not printed -- or the claim
-/// failed where the unit runs no process.
-fn capabilities(unit: &str, held: &str) -> String {
-    format!(
-        "pid=$(systemctl show -P MainPID {unit}); [ \"${{pid:-0}}\" -gt 0 ] || \
-         {{ echo '{unit} runs no process'; exit 1; }}; awk '/^Cap(Inh|Prm|Eff|Bnd|Amb):/ && \
-         $2 != \"{held}\" {{ print; found = 1 }} END {{ exit found }}' /proc/$pid/status"
-    )
-}
-
-/// `CAP_SYS_TIME` alone, as `/proc/<pid>/status` writes a capability set:
-/// bit 25.
-const SET_CLOCK_ALONE: &str = "0000000002000000";
+/// `CAP_SYS_TIME` alone: bit 25 (capabilities(7)).
+const SET_CLOCK_ALONE: u64 = 1 << 25;
 
 /// No capability at all.
-const NONE_AT_ALL: &str = "0000000000000000";
+const NONE_AT_ALL: u64 = 0;
 
 /// The steerer started again over a drop-in of a breaker's, or without it:
 /// it starts once a boot (decision 0207), which `reset-failed` forgets --
@@ -274,7 +265,10 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
             id: "time:steerer_alone".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("time"),
-            check: sh(capabilities(STEERER_UNIT, SET_CLOCK_ALONE)),
+            check: Check::UnitCapabilities {
+                unit: STEERER_UNIT.to_owned(),
+                held: SET_CLOCK_ALONE,
+            },
         },
         Expectation {
             breaker: dropped_in_sections(
@@ -285,7 +279,10 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
             id: "time:synchroniser_unprivileged".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("time"),
-            check: sh(capabilities(SYNCHRONISER_UNIT, NONE_AT_ALL)),
+            check: Check::UnitCapabilities {
+                unit: SYNCHRONISER_UNIT.to_owned(),
+                held: NONE_AT_ALL,
+            },
         },
     ];
     out.extend(synchronised_by_the_time_service(config));
@@ -422,21 +419,8 @@ fn routers_asked_first(config: &Config) -> Vec<Expectation> {
             id: format!("time:router_reached/{}", network.name.value),
             level: Level::Three,
             origin,
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    // The router by its name, `$0`, compared whole, in a
-                    // state of a source that answered.
-                    format!(
-                        "{}printf '%s\\n' \"$said\" | awk -v name=\"$0\" '$1 == \"source\" && \
-                         $2 == name && ($4 == \"agreeing\" || $4 == \"outvoted\" || $4 == \
-                         \"unsynchronised\") {{ found = 1 }} END {{ exit !found }}' || \
-                         {{ printf '%s\\n' \"$said\"; exit 1; }}",
-                        status()
-                    ),
-                    clock.to_owned(),
-                ],
+            check: Check::TimeSourceAnswers {
+                name: clock.to_owned(),
             },
         });
     }
