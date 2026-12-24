@@ -217,7 +217,7 @@ impl Module for Users {
             // Six things decided in one call rather than assembled here (§12b):
             // a system id, a group of its own, no password, no shell, no home,
             // and nothing that could log in.
-            "service" => Account::service(name.clone()),
+            "service" => Account::declared_service(name.clone()),
             "person" => Account::person(name.clone()).with_shell(shell.clone()),
             other => {
                 return Err(Error::Unsupported {

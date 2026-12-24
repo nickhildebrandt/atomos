@@ -15,7 +15,8 @@
 //! The root is small and real: busybox, static -- whose `dpkg` applet stands
 //! in for Debian's dpkg, which a test cannot carry with its C library and its
 //! Perl, and whose shell runs the maintainer scripts; `base-files`, `/bin` a
-//! link to `usr/bin` as trixie's is; `init-system-helpers`' `invoke-rc.d`;
+//! link to `usr/bin` as trixie's is; `base-passwd`, the accounts every
+//! Debian system has; `init-system-helpers`' `invoke-rc.d`;
 //! and the kernel, the stub, the microcode and the `os-release` a build makes
 //! a bootable file of. Debian's own root is laid the same way, and measured
 //! (docs/measurements/0091).
@@ -86,6 +87,7 @@ pub(crate) const RESCUE: Package = Package {
 pub(crate) const ROOT: &[(&str, &str)] = &[
     ("atomos-test-boot", "1"),
     ("base-files", "13.8"),
+    ("base-passwd", "3.6.7"),
     ("busybox", "1:1.37.0-6"),
     ("init-system-helpers", "1.69"),
 ];

@@ -79,44 +79,221 @@ pub const MACHINE_PIDS: &str = "X-AtomosMachinePIDs";
 /// (decision 0099).
 pub const WHOLE_PROC: &str = "X-AtomosWholeProc";
 
-/// The service accounts atomos's own modules make under a fixed name, which
-/// no configuration declares (§12b): a declared account of the same name
-/// would be the same account only by coincidence.
-pub const ATOMOS: &[&str] = &[
-    crate::schema::backup::ACCOUNTS[0],
-    crate::schema::backup::ACCOUNTS[1],
-    crate::schema::backup::ACCOUNTS[2],
-    crate::schema::backup::ACCOUNTS[3],
-    crate::schema::update::RECEIVE_ACCOUNT,
-    crate::schema::kiosk::SCREEN_ACCOUNT,
-    crate::schema::time::ACCOUNT,
-    crate::schema::time::SERVER_ACCOUNT,
-];
-
-/// What the names of a family of service accounts atomos's own modules make
-/// begin with, numbered after it: a hub's receiving accounts, one a machine
-/// it pulls ([`crate::schema::backup::receive_account`]).
-pub const ATOMOS_FAMILIES: &[&str] = &[crate::schema::backup::RECEIVE_ACCOUNTS];
-
-/// Whether `name` is one atomos's own modules give a service account:
-/// one of [`ATOMOS`], or a family's of [`ATOMOS_FAMILIES`].
-#[must_use]
-pub fn is_atomos(name: &str) -> bool {
-    ATOMOS.contains(&name)
-        || ATOMOS_FAMILIES
-            .iter()
-            .any(|family| name.starts_with(family))
+/// A service account atomos's own modules make, which no configuration
+/// declares (§12b), and the module that makes it: what the build holds the
+/// image's accounts to names it as their cause (roadmap M15.108).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Own {
+    /// Its name; for a family ([`ATOMOS_FAMILIES`]), what every member's
+    /// name begins with.
+    pub name: &'static str,
+    /// The module that makes it, by the name the build log uses.
+    pub module: &'static str,
 }
 
-/// base-passwd's accounts, as it ships them.
-const PASSWD: &str = include_str!("../data/base-passwd/passwd.master");
+/// The backup's endpoint, which an SSH login of a hub's reaches.
+pub const BACKUP_ENDPOINT: Own = Own {
+    name: crate::schema::backup::ENDPOINT_ACCOUNT,
+    module: "backup",
+};
+
+/// The backup's account that takes, bookmarks, signs and thins snapshots.
+pub const BACKUP_SNAPSHOT: Own = Own {
+    name: crate::schema::backup::SNAPSHOT_ACCOUNT,
+    module: "backup",
+};
+
+/// The backup's account that thins what a hub received.
+pub const BACKUP_THIN: Own = Own {
+    name: crate::schema::backup::THIN_ACCOUNT,
+    module: "backup",
+};
+
+/// The backup's account a restore fetches a pool's backups as.
+pub const BACKUP_RESTORE: Own = Own {
+    name: crate::schema::backup::RESTORE_ACCOUNT,
+    module: "backup",
+};
+
+/// The receiver of the versions an administrator pushes.
+pub const UPDATE_RECEIVER: Own = Own {
+    name: crate::schema::update::RECEIVE_ACCOUNT,
+    module: "updates",
+};
+
+/// A graphical kiosk's compositor.
+pub const KIOSK_SCREEN: Own = Own {
+    name: crate::schema::kiosk::SCREEN_ACCOUNT,
+    module: "kiosk",
+};
+
+/// The feeds' fetcher and loader.
+pub const FEEDS_FETCHER: Own = Own {
+    name: crate::threats::ACCOUNT,
+    module: "threats",
+};
+
+/// The loader of the firewall's sets of the feeds.
+pub const FEEDS_SETS: Own = Own {
+    name: crate::threats::SETS,
+    module: "threats",
+};
+
+/// The XDP ingress program's, for its pins.
+pub const INGRESS: Own = Own {
+    name: atomos_ingress::program::ACCOUNT,
+    module: "ingress",
+};
+
+/// The journal's shipper, for its cursor.
+pub const JOURNAL_SHIPPER: Own = Own {
+    name: crate::schema::telemetry::STATE,
+    module: "telemetry",
+};
+
+/// The time service's synchronising process (decision 0207).
+pub const TIME_SYNCHRONISER: Own = Own {
+    name: crate::schema::time::ACCOUNT,
+    module: "time",
+};
+
+/// The time service's server, for the machines it serves (roadmap M5.155).
+pub const TIME_SERVER: Own = Own {
+    name: crate::schema::time::SERVER_ACCOUNT,
+    module: "time",
+};
+
+/// `wpa_supplicant`'s, on a machine with a wireless card.
+pub const SUPPLICANT: Own = Own {
+    name: crate::schema::hardware::SUPPLICANT_ACCOUNT,
+    module: "drivers",
+};
+
+/// BlueZ's `bluetoothd`, on a machine with a Bluetooth controller
+/// (roadmap M22.104).
+pub const BLUETOOTH: Own = Own {
+    name: crate::schema::hardware::BLUETOOTH_ACCOUNT,
+    module: "drivers",
+};
+
+/// The grant of realtime scheduling's service, on a machine with the
+/// desktop (decision 0253).
+pub const REALTIME: Own = Own {
+    name: "atomos-realtime",
+    module: "desktop",
+};
+
+/// The signer, which uses a key the machine's TPM holds, in the TPM's group
+/// (roadmap M4.69): `atomos_signer::USER`.
+pub const SIGNER: Own = Own {
+    name: "atomos-signer",
+    module: "signer",
+};
+
+/// The feed of the search of a person's file names, its service's name, on
+/// a machine with the desktop (decision 0262).
+pub const SEARCH_FEED: Own = Own {
+    name: "atomos-search-feed",
+    module: "desktop",
+};
+
+/// The unit that finds what a machine with the desktop draws with, in the
+/// render group (the coordinator's ruling of 2026-12-24).
+pub const DRAWING: Own = Own {
+    name: "atomos-drawing",
+    module: "desktop",
+};
+
+/// The scan service, on a machine with the desktop (decision 0224): the
+/// keys of the scanners a person confirmed are its own.
+pub const SCANNER: Own = Own {
+    name: "atomos-scand",
+    module: "desktop",
+};
+
+/// Every service account atomos's own modules make under a fixed name, and
+/// nothing else: the account module makes one of atomos's own from an
+/// entry of this list alone (`atomos_modules::account::Account::service`),
+/// so that a module cannot make one the list does not name: an account by
+/// a bare name is the users module's alone, which the modules' contract
+/// test holds. A declared account of the same name would be the same
+/// account only by coincidence, and an account in an image that is neither
+/// Debian's, declared nor one of these is one nobody declared, which the
+/// build refuses.
+pub const ATOMOS: &[Own] = &[
+    BACKUP_ENDPOINT,
+    BACKUP_SNAPSHOT,
+    BACKUP_THIN,
+    BACKUP_RESTORE,
+    UPDATE_RECEIVER,
+    KIOSK_SCREEN,
+    FEEDS_FETCHER,
+    FEEDS_SETS,
+    INGRESS,
+    JOURNAL_SHIPPER,
+    TIME_SYNCHRONISER,
+    TIME_SERVER,
+    SUPPLICANT,
+    BLUETOOTH,
+    REALTIME,
+    SEARCH_FEED,
+    DRAWING,
+    SCANNER,
+    SIGNER,
+];
+
+/// A hub's receiving accounts, one a machine it pulls, each named
+/// [`BACKUP_RECEIVERS`]'s name and the machine's place among them, from one
+/// ([`crate::schema::backup::receive_account`]).
+pub const BACKUP_RECEIVERS: Own = Own {
+    name: crate::schema::backup::RECEIVE_ACCOUNTS,
+    module: "backup",
+};
+
+/// The families of service accounts atomos's own modules make, numbered
+/// after the name each begins with.
+pub const ATOMOS_FAMILIES: &[Own] = &[BACKUP_RECEIVERS];
+
+/// The service account atomos's own modules make under `name`: one of
+/// [`ATOMOS`], or a member of a family of [`ATOMOS_FAMILIES`] -- its name
+/// and a number from one.
+#[must_use]
+pub fn atomos(name: &str) -> Option<&'static Own> {
+    ATOMOS.iter().find(|own| own.name == name).or_else(|| {
+        ATOMOS_FAMILIES.iter().find(|family| {
+            name.strip_prefix(family.name).is_some_and(|number| {
+                number.starts_with(|first: char| ('1'..='9').contains(&first))
+                    && number.chars().all(|digit| digit.is_ascii_digit())
+            })
+        })
+    })
+}
+
+/// Whether atomos keeps `name` for a service account of its own, so that
+/// no configuration declares it: a name of [`ATOMOS`], or any name that
+/// begins as a family's of [`ATOMOS_FAMILIES`] -- the whole beginning is
+/// kept, a member's number or not, so that a later member's name is never
+/// a declared account's. Which names of a family atomos makes is
+/// [`atomos`]'s, and the account module's.
+#[must_use]
+pub fn reserved(name: &str) -> bool {
+    ATOMOS.iter().any(|own| own.name == name)
+        || ATOMOS_FAMILIES
+            .iter()
+            .any(|family| name.starts_with(family.name))
+}
+
+/// base-passwd's accounts, as it ships them: decision 0026's first table,
+/// which the build's composition reads as Debian's accounts
+/// (`atomos_composition::Accounts`).
+pub const PASSWD: &str = include_str!("../data/base-passwd/passwd.master");
 
 /// And its groups.
-const GROUP: &str = include_str!("../data/base-passwd/group.master");
+pub const GROUP: &str = include_str!("../data/base-passwd/group.master");
 
 /// What packages create: a name, `user`, `group` or both, and the packages,
-/// a line each.
-const PACKAGED: &str = include_str!("../data/package-accounts.tab");
+/// a line each -- decision 0026's second table.
+pub const PACKAGED: &str = include_str!("../data/package-accounts.tab");
 
 /// A user or a group: two name spaces, which two lists keep apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -293,26 +470,57 @@ mod tests {
     };
 
     #[test]
-    fn every_account_atomos_s_modules_make_under_a_fixed_name_is_atomos_s_alone() {
-        // The backup's, the account the receiver of pushed versions runs
-        // as, a graphical kiosk's compositor's, and the time service's
-        // synchronising process's (decision 0207) and its server's (roadmap
-        // M5.155): each once, and nothing else.
-        let made: Vec<&str> = crate::schema::backup::ACCOUNTS
-            .into_iter()
-            .chain([
-                crate::schema::update::RECEIVE_ACCOUNT,
-                crate::schema::kiosk::SCREEN_ACCOUNT,
-                crate::schema::time::ACCOUNT,
-                crate::schema::time::SERVER_ACCOUNT,
-            ])
-            .collect();
-        assert_eq!(super::ATOMOS, made);
-        assert!(super::is_atomos("atomos-receive"));
-        assert!(super::is_atomos("atomos-kiosk-screen"));
-        assert!(!super::is_atomos("atomos-receiver"));
-        assert!(super::is_atomos("atomos-time"));
-        assert!(super::is_atomos("atomos-time-serve"));
+    fn an_account_of_atomos_s_own_is_found_by_its_name_or_its_family_s_and_a_number() {
+        assert_eq!(super::atomos("atomos-feeds"), Some(&super::FEEDS_FETCHER));
+        assert_eq!(
+            super::atomos("atomos-time"),
+            Some(&super::TIME_SYNCHRONISER)
+        );
+        assert_eq!(
+            super::atomos("atomos-time-serve"),
+            Some(&super::TIME_SERVER)
+        );
+        assert_eq!(
+            super::atomos("atomos-receive"),
+            Some(&super::UPDATE_RECEIVER)
+        );
+        assert_eq!(
+            super::atomos("atomos-receive-3"),
+            Some(&super::BACKUP_RECEIVERS)
+        );
+        assert_eq!(
+            super::atomos("atomos-receive-12"),
+            Some(&super::BACKUP_RECEIVERS)
+        );
+        for not in [
+            "atomos-receiver",
+            "atomos-receive-",
+            "atomos-receive-0",
+            "atomos-receive-x",
+            "atomos-receive-1x",
+            "nick",
+        ] {
+            assert_eq!(super::atomos(not), None, "{not}");
+        }
+        // The configuration may declare none of a family's beginning, a
+        // number after it or not.
+        for kept in [
+            "atomos-kiosk-screen",
+            "atomos-receive-1",
+            "atomos-receive-",
+            "atomos-receive-0",
+            "atomos-receive-01",
+            "atomos-receive-x",
+        ] {
+            assert!(super::reserved(kept), "{kept}");
+        }
+        for free in ["atomos-receiver", "atomos-kiosk", "nick"] {
+            assert!(!super::reserved(free), "{free}");
+        }
+        // Each name once.
+        let names: std::collections::BTreeSet<&str> =
+            super::ATOMOS.iter().map(|own| own.name).collect();
+        assert_eq!(names.len(), super::ATOMOS.len());
     }
 
     fn users(source: &str) -> Vec<crate::schema::User> {

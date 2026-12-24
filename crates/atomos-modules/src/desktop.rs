@@ -208,7 +208,7 @@ pub const SESSION: &str = "atomos-desktop";
 /// the compositor finds it (its `drawing` module; the coordinator's ruling
 /// of 2026-12-24): the compositor's own program, `--drawing`, as an
 /// account of its own in the render group. The account's name too.
-pub const DRAWING: &str = "atomos-drawing";
+pub const DRAWING: &str = atomos_config::accounts::DRAWING.name;
 
 /// The file it writes, which systemd reads into the compositor's unit and
 /// each of the shell's parts' (`EnvironmentFile=`): empty for the GPU, or
@@ -378,7 +378,7 @@ pub const SECRETS_BUS_FILE: &str = "/usr/share/dbus-1/services/org.freedesktop.s
 
 /// The grant of realtime scheduling's service, without `.service`, and its
 /// account.
-pub const REALTIME_SERVICE: &str = "atomos-realtime";
+pub const REALTIME_SERVICE: &str = atomos_config::accounts::REALTIME.name;
 
 /// The system bus's policy of the grant's name: its account owns it, and
 /// everybody may call it.
@@ -396,7 +396,7 @@ pub const SCAN_PACKAGES: [&str; 1] = ["libssl3t64"];
 
 /// The scan service's unit's name, without `.service`: its socket's and its
 /// account's too.
-pub const SCAN_SERVICE: &str = "atomos-scand";
+pub const SCAN_SERVICE: &str = atomos_config::accounts::SCANNER.name;
 
 /// What the scan service may hold in memory at most: SC-5's 48 MiB of a
 /// scan at its largest, and room above it. A page is never held whole: it
@@ -431,7 +431,7 @@ pub const SEARCH_BUS_FILE: &str = "/usr/share/dbus-1/services/de.ts13.atomos.Sea
 pub const SEARCH_ENTRY: &str = "/usr/share/applications/de.ts13.atomos.Search.desktop";
 
 /// The feed's service, without `@.service`; its socket has its name.
-pub const SEARCH_FEED_NAME: &str = "atomos-search-feed";
+pub const SEARCH_FEED_NAME: &str = atomos_config::accounts::SEARCH_FEED.name;
 
 /// Where the feed's socket is: `atomos_search_feed::SOCKET`, built here
 /// again by the one macro of atomos's namespace (decision 0319) so that the
@@ -808,7 +808,10 @@ pub fn scan_service() -> Service {
 /// The scan service laid into the image: its account, then its unit and
 /// its socket.
 fn scans_laid(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(build.image, &Account::service(SCAN_SERVICE))?;
+    account::install(
+        build.image,
+        &Account::service(&atomos_config::accounts::SCANNER),
+    )?;
     systemd::install(build.image, ID, &scan_service())
 }
 
@@ -834,7 +837,10 @@ fn drawing_step(person: &str, declared: Location) -> Step {
 
 /// The drawing unit, and the account it runs as.
 fn drawing_laid(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(build.image, &Account::service(DRAWING))?;
+    account::install(
+        build.image,
+        &Account::service(&atomos_config::accounts::DRAWING),
+    )?;
     systemd::install(build.image, ID, &drawing_unit())
 }
 
@@ -1121,7 +1127,10 @@ pub fn realtime_bus_file() -> String {
 /// The grant laid into the image: its account, its unit, and the bus's
 /// policy and activation file of its name.
 fn realtime_laid(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(build.image, &Account::service(REALTIME_SERVICE))?;
+    account::install(
+        build.image,
+        &Account::service(&atomos_config::accounts::REALTIME),
+    )?;
     systemd::install(build.image, ID, &realtime())?;
     // XML, which a line of `#` would make no configuration at all: the
     // policy says its origin in a comment of its own.
@@ -1413,7 +1422,10 @@ pub fn search_entry() -> String {
 /// the system's, and the search service's, a unit of `person`'s service
 /// manager.
 fn search_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
-    account::install(build.image, &Account::service(SEARCH_FEED_NAME))?;
+    account::install(
+        build.image,
+        &Account::service(&atomos_config::accounts::SEARCH_FEED),
+    )?;
     systemd::install(build.image, ID, &search_feed())?;
     person::install(build.image, person, &search_unit())?;
     for (path, contents, because) in [

@@ -102,7 +102,7 @@ fn an_id_the_image_already_gives_is_passed_for_the_next_free_one() {
 fn a_service_account_is_in_the_range_the_system_keeps_for_them() {
     // And has no way in at all: no home, and a shell that refuses.
     let mut rootfs = common::image();
-    let ids = install(&mut rootfs, &Account::service("atomos-dyndns"));
+    let ids = install(&mut rootfs, &Account::declared_service("atomos-dyndns"));
     assert!(
         (100..1000).contains(&ids.uid),
         "a service id is a system id: {ids:?}"
@@ -125,7 +125,7 @@ fn a_service_user_is_the_same_six_things_every_time() {
     // and an account bounded the same way every time is what makes "it reaches
     // one secret and one socket" checkable.
     let mut rootfs = common::image();
-    let ids = install(&mut rootfs, &Account::service("atomos-dyndns"));
+    let ids = install(&mut rootfs, &Account::declared_service("atomos-dyndns"));
 
     let passwd = line(&rootfs, "/etc/passwd", "atomos-dyndns");
     let group = line(&rootfs, "/etc/group", "atomos-dyndns");
@@ -342,7 +342,7 @@ fn an_account_can_have_its_home_somewhere_else() {
     let mut rootfs = common::image();
     let ids = install(
         &mut rootfs,
-        &Account::service("atomos-keyring").at_home("/var/lib/atomos-keyring"),
+        &Account::declared_service("atomos-keyring").at_home("/var/lib/atomos-keyring"),
     );
 
     let home = rootfs.entry("/var/lib/atomos-keyring").expect("a home");
@@ -388,7 +388,8 @@ fn an_account_logged_in_at_by_keys_takes_a_program_atomos_writes_as_its_shell_an
     let mut rootfs = common::image();
     install(
         &mut rootfs,
-        &Account::service("atomos-backup").restricted_to("/usr/lib/atomos/send-a-backup"),
+        &Account::service(&atomos_config::accounts::BACKUP_ENDPOINT)
+            .restricted_to("/usr/lib/atomos/send-a-backup"),
     );
     let passwd = line(&rootfs, "/etc/passwd", "atomos-backup");
     assert_eq!(passwd[6], "/usr/lib/atomos/send-a-backup");
@@ -403,7 +404,7 @@ fn an_account_logged_in_at_by_keys_takes_a_program_atomos_writes_as_its_shell_an
         let mut rootfs = common::image();
         let refused = account::install(
             &mut rootfs,
-            &Account::service("atomos-backup").restricted_to(elsewhere),
+            &Account::service(&atomos_config::accounts::BACKUP_ENDPOINT).restricted_to(elsewhere),
         )
         .expect_err(elsewhere);
         let said = atomos_error::said(&refused);
@@ -597,7 +598,7 @@ fn a_range_with_nothing_left_in_it_says_which_range_and_how_far() {
     let mut rootfs = Rootfs::seeded([("etc/passwd".to_owned(), Entry::file(full, 0o644))].into())
         .expect("a tree the image can hold");
 
-    let error = account::install(&mut rootfs, &Account::service("one-more"))
+    let error = account::install(&mut rootfs, &Account::declared_service("one-more"))
         .expect_err("there is no id left to give");
     let rendered = error.to_string();
     assert!(rendered.contains("100"), "{rendered}");
@@ -625,7 +626,7 @@ fn a_group_range_with_nothing_left_in_it_is_said_though_a_user_id_is_free() {
     )
     .expect("a tree the image can hold");
 
-    let error = account::install(&mut rootfs, &Account::service("one-more"))
+    let error = account::install(&mut rootfs, &Account::declared_service("one-more"))
         .expect_err("there is no group id left to give");
     let rendered = error.to_string();
     assert!(
@@ -837,7 +838,11 @@ fn an_account_layer_zero_laid_is_taken_by_name_and_id_and_never_rewritten() {
     );
     // A service that wants users' id: the user id is free, the group id is
     // users', so its own group takes the next.
-    let service = install(&mut rootfs, &Account::service("svc").wanting(100));
+    let svc = atomos_config::accounts::Own {
+        name: "svc",
+        module: "test",
+    };
+    let service = install(&mut rootfs, &Account::service(&svc).wanting(100));
     assert_eq!(service.uid, 100);
     assert_ne!(service.gid, 100);
 
@@ -881,8 +886,14 @@ fn an_account_layer_zero_laid_is_taken_by_name_and_id_and_never_rewritten() {
 
     // An account of a laid name is refused, never merged into or replaced.
     for name in ["kvm", "nobody", "root"] {
-        let refused =
-            account::install(&mut rootfs, &Account::service(name)).expect_err("a laid name");
+        let refused = account::install(
+            &mut rootfs,
+            &Account::service(&atomos_config::accounts::Own {
+                name,
+                module: "test",
+            }),
+        )
+        .expect_err("a laid name");
         assert!(
             atomos_error::said(&refused).contains("already has"),
             "{name}: {}",
@@ -890,4 +901,58 @@ fn an_account_layer_zero_laid_is_taken_by_name_and_id_and_never_rewritten() {
         );
     }
     assert_eq!(line(&rootfs, "/etc/group", "kvm")[2], "18");
+}
+
+#[test]
+fn an_account_of_atomos_s_own_is_made_from_its_entry_and_a_family_s_from_a_member_s_name() {
+    let mut rootfs = common::image();
+    install(
+        &mut rootfs,
+        &Account::service(&atomos_config::accounts::FEEDS_FETCHER),
+    );
+    let received = Account::of_family(
+        &atomos_config::accounts::BACKUP_RECEIVERS,
+        "atomos-receive-2",
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    install(&mut rootfs, &received);
+    assert_eq!(
+        line(&rootfs, "/etc/passwd", "atomos-feeds")[6],
+        "/usr/sbin/nologin"
+    );
+    assert_eq!(
+        line(&rootfs, "/etc/passwd", "atomos-receive-2")[6],
+        "/usr/sbin/nologin"
+    );
+    for not in ["atomos-receive-x", "atomos-receive", "nick"] {
+        let Err(error) = Account::of_family(&atomos_config::accounts::BACKUP_RECEIVERS, not) else {
+            panic!("{not} is no member of the family");
+        };
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "account: {not:?} is no account of the family \"atomos-receive-\", its name and a \
+                 number from one"
+            ),
+        );
+    }
+}
+
+#[test]
+fn every_account_atomos_makes_names_a_module_of_the_registry() {
+    let registry =
+        atomos_modules::registry().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for own in atomos_config::accounts::ATOMOS
+        .iter()
+        .chain(atomos_config::accounts::ATOMOS_FAMILIES)
+    {
+        assert!(
+            registry
+                .get(atomos_modulekit::module::ModuleId::new(own.module))
+                .is_some(),
+            "{} names the module {:?}, which the registry does not hold",
+            own.name,
+            own.module
+        );
+    }
 }

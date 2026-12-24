@@ -9,7 +9,9 @@ granularity, below) decided (a) on 2026-12-22 ~20:56 by the coordinator, to
 whom the owner left them, and the evening items 5.6 (the owner) and 5.10
 (the coordinator) with them ([Q-646](../QUESTIONS.md#settled); the
 amendment of 2026-12-23 below; and the coordinator's of 2026-12-24 on
-elfedges' review, the dlopen feature's entries, below); the vocabulary and the record
+elfedges' review, the dlopen feature's entries, below); amended 2026-12-24
+(roadmap M15.108: the record's first query, `met`, and the image's
+accounts held to it, C-COMPOSITION-11, below); the vocabulary and the record
 built (roadmap M15.60, with M3.108), the rest planned in M15.61-M15.72 ·
 **Paragraphs:** §5, §12, §13, §15.5 · **Amended by:** decision 0275
 (accepted 2026-12-22, its build row roadmap M3.136), point 5 --
@@ -241,6 +243,7 @@ is built) and its class:
 | one claimant for each object; a resource's own object; a claimed path's file; no resource for an account Debian makes | -- (by construction) | refused | C-COMPOSITION-8 | C |
 | writers (over a package's file), provenance, attributes | -- (by construction) | refused | C-COMPOSITION-9 | C |
 | every node's own text | -- (by construction) | refused | C-COMPOSITION-10 | C |
+| the finished image's accounts and groups are what the composition meets (M15.108, amendment below) | -- (refused before packing, `atomos_engine::derived`) | refused | C-COMPOSITION-11 | P |
 
 The record's refusals name their rule and their class in code
 (`Error::rule`, `Error::class`).
@@ -263,6 +266,44 @@ The record's refusals name their rule and their class in code
 C6's `packages:tooling_absent` is restated positively when it moves onto
 the record: the image's packages are exactly the run closure, rather than
 "these are absent" (the owner, 2026-12-22 05:29).
+
+### Amended 2026-12-24: the record's first query, and the image held to it
+
+Roadmap M15.108 (the owner's rule of 2026-10-18 that nothing comes into
+being that nobody declared, R02-004). The record gains its first query,
+`Composition::met`: the interfaces its components meet -- a component meets
+every interface it is a member of, and an interface is met where as many of
+its members are met as it needs, a least fixed point over `has-member`. The
+build asks it of the finished tree's accounts before anything is packed
+(C-COMPOSITION-11, class P): a composition of the packages installed (each
+meeting its package interface), the names decision 0026's tables give those
+packages (the derivation `accounts`, drawn only for the names a package of
+the image makes, so that a name no package of the image makes stays one a
+configuration may declare, as decision 0026 and
+[the accounts' page](../build/accounts.md) ("What the check step does with
+them") say), and a resource for each account `users`
+declares and each of atomos's own service accounts -- one list,
+`atomos_config::accounts::ATOMOS`, each with the module that makes it -- whose
+module ran, with the group of its own name and the module instance as its
+provenance. `/etc/passwd` and `/etc/group` must name exactly the accounts
+and groups the composition meets, and each difference is refused by name,
+with what meets a missing one. Each name is one line of its file -- the C
+library answers the first of two, a tool the last, so a second line under a
+declared name could be a second root -- and the names of decision 0026's
+first table keep its ids, which no other name holds; a line that is no
+entry is refused with its number. Every refusal names its rule
+(`Undeclared::rule`, `Undeclared::class`).
+
+Two parts are held beside the graph until the vocabulary carries them, each
+said here so that it is not taken for the model: **memberships** are a
+group's contributions (0275 point 4, roadmap M3.136), held against
+`users.groups` directly; and **which of a module's accounts it makes for a
+configuration** is the module's own decision until its resources are
+declared through M3.136, so atomos's own accounts are held to their module
+having run rather than derived from the configuration. The composition is
+built for the accounts alone and kept nowhere: when M15.61's kept graph
+writes the record, the check asks the same query of it, and its own builder
+goes.
 
 ## Not chosen
 

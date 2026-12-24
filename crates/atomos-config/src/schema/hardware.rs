@@ -48,6 +48,10 @@ use crate::error::Error;
 /// the one the claims about who may call it ask (decision 0243, point 9).
 pub const SUPPLICANT_BUS_NAME: &str = "fi.w1.wpa_supplicant1";
 
+/// The account `wpa_supplicant` runs as where the machine has a wireless
+/// card (decision 0243, point 9): its own, not root.
+pub const SUPPLICANT_ACCOUNT: &str = "atomos-wpa-supplicant";
+
 /// A coarse category of hardware support.
 ///
 /// Ordered as the categories are declared here rather than as a file happens to

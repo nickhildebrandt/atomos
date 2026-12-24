@@ -236,20 +236,29 @@ impl Module for Backup {
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let inputs = Inputs::read(step)?;
         apt::install(build, &Request::of(PACKAGES)?)?;
-        let mut accounts = vec![
-            SNAPSHOT_ACCOUNT.to_owned(),
-            THIN_ACCOUNT.to_owned(),
-            RESTORE_ACCOUNT.to_owned(),
-        ];
+        let mut accounts: Vec<Account> = [
+            &atomos_config::accounts::BACKUP_SNAPSHOT,
+            &atomos_config::accounts::BACKUP_THIN,
+            &atomos_config::accounts::BACKUP_RESTORE,
+        ]
+        .into_iter()
+        .map(Account::service)
+        .collect();
         if let Some(held) = &inputs.held {
-            accounts.extend(held.sources.iter().map(|source| source.account.to_owned()));
+            for source in &held.sources {
+                accounts.push(Account::of_family(
+                    &atomos_config::accounts::BACKUP_RECEIVERS,
+                    source.account,
+                )?);
+            }
         }
-        for name in &accounts {
-            account::install(build.image, &Account::service(name))?;
+        for made in &accounts {
+            account::install(build.image, made)?;
         }
         account::install(
             build.image,
-            &Account::service(ENDPOINT_ACCOUNT).restricted_to(ENDPOINT_PROGRAM),
+            &Account::service(&atomos_config::accounts::BACKUP_ENDPOINT)
+                .restricted_to(ENDPOINT_PROGRAM),
         )?;
         for (path, text) in PROGRAMS {
             build

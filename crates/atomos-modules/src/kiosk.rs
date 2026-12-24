@@ -396,7 +396,10 @@ impl Module for Kiosk {
 
         apt::install(build, &Request::declared(step)?)?;
         if !shown.text {
-            account::install(build.image, &Account::service(SCREEN_ACCOUNT))?;
+            account::install(
+                build.image,
+                &Account::service(&atomos_config::accounts::KIOSK_SCREEN),
+            )?;
         }
         systemfile::install(
             build.image,

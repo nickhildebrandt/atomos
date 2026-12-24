@@ -140,19 +140,46 @@ fn a_person_is_not_named_like_an_account_every_image_has() {
 
 #[test]
 fn an_account_is_not_named_like_one_atomos_makes_for_itself() {
-    // The restore's account (§12b), whichever kind the declared one is.
-    for service in ["false", "true"] {
-        let invalid = expect_invalid(&format!(
-            "users:\n  - name: atomos-restore\n    service: {service}\n"
-        ));
-        assert_eq!(invalid.field, "users.name");
-        assert!(
-            invalid
-                .remedy
-                .contains("atomos makes the service account \"atomos-restore\""),
-            "{}",
-            invalid.remedy
-        );
+    // Every account of atomos's own (§12b) -- the restore's, the feeds',
+    // the ingress program's, the time service's among them -- and a
+    // member of a family, whichever kind the declared one is; and any name
+    // that begins as a family's, a member's number after it or not, as the
+    // text says.
+    let names = atomos_config::accounts::ATOMOS
+        .iter()
+        .map(|own| own.name)
+        .chain([
+            "atomos-receive-2",
+            "atomos-receive-0",
+            "atomos-receive-01",
+            "atomos-receive-x",
+        ]);
+    for name in names {
+        for service in ["false", "true"] {
+            let invalid = expect_invalid(&format!(
+                "users:\n  - name: {name}\n    service: {service}\n"
+            ));
+            assert_eq!(invalid.field, "users.name");
+            assert!(
+                invalid.remedy.contains(&format!(
+                    "atomos keeps the name \"{name}\" for a service account"
+                )),
+                "{}",
+                invalid.remedy
+            );
+            assert!(
+                invalid.expected.starts_with(
+                    "a name none of atomos-backup, atomos-snapshot, atomos-thin, \
+                     atomos-restore, atomos-receive, atomos-kiosk-screen, atomos-feeds, \
+                     atomos-feeds-sets, atomos-ingress, atomos-node, atomos-time, \
+                     atomos-time-serve, atomos-wpa-supplicant, atomos-bluetoothd, atomos-realtime, \
+                     atomos-search-feed, atomos-drawing, atomos-scand, atomos-signer is, nor one \
+                     beginning with atomos-receive-"
+                ),
+                "{}",
+                invalid.expected
+            );
+        }
     }
 }
 

@@ -748,9 +748,53 @@ fn only_the_backup_s_endpoint_logs_in_to_a_program_of_its_own() {
     assert_eq!(asking.len(), 1, "{asking:#?}");
     assert!(
         asking[0].contains("backup/mod.rs")
-            && asking[0]
-                .contains("Account::service(ENDPOINT_ACCOUNT).restricted_to(ENDPOINT_PROGRAM)"),
+            && asking[0].contains(".restricted_to(ENDPOINT_PROGRAM)"),
         "{asking:#?}"
+    );
+}
+
+#[test]
+fn only_the_users_module_makes_an_account_of_a_name_no_list_gives() {
+    // Roadmap M15.108: an account atomos makes for itself is made from its
+    // entry of `atomos_config::accounts::ATOMOS` (`Account::service`), or a
+    // family's (`Account::of_family`), so that the build's check knows it.
+    // An account by a bare name -- a person, or a declared service -- is the
+    // configuration's, and only the users module makes one; nothing outside
+    // the account module writes an account's fields itself.
+    let mut found = Vec::new();
+    every_source(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut found,
+    );
+    let naming: Vec<String> = found
+        .iter()
+        .filter(|(path, _)| !path.ends_with("account.rs"))
+        .flat_map(|(path, text)| {
+            text.lines()
+                .filter(|line| {
+                    line.contains("Account::declared_service(")
+                        || line.contains("Account::person(")
+                        || line.contains("Account {")
+                })
+                .map(move |line| format!("{}: {}", path.display(), line.trim()))
+        })
+        .collect();
+    assert_eq!(naming.len(), 2, "{naming:#?}");
+    assert!(
+        naming.iter().all(|line| line.contains("src/users.rs: ")),
+        "{naming:#?}"
+    );
+    assert!(
+        naming
+            .iter()
+            .any(|line| line.contains("Account::declared_service(name.clone())")),
+        "{naming:#?}"
+    );
+    assert!(
+        naming
+            .iter()
+            .any(|line| line.contains("Account::person(name.clone())")),
+        "{naming:#?}"
     );
 }
 

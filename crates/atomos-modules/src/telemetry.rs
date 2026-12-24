@@ -363,7 +363,10 @@ impl Module for Telemetry {
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if !step.installs.is_empty() {
             apt::install(build, &Request::declared(step)?)?;
-            account::install(build.image, &Account::service(CURSOR.user))?;
+            account::install(
+                build.image,
+                &Account::service(&atomos_config::accounts::JOURNAL_SHIPPER),
+            )?;
             return Ok(());
         }
         let input = |name: &str| {

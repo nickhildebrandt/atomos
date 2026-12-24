@@ -21,8 +21,21 @@ Installed-Size: 1
 Description: base-files, for a build that reaches no network
  Made by make-fixtures.sh beside it.
 Filename: pool/main/b/base-files/base-files_13.8_amd64.deb
-Size: 1116
-SHA256: 7485e5f26dd8159cf918d9c3f95f5eab4bebf78720316b32b010441e316170b8
+Size: 1040
+SHA256: 61df8a35612cb7689abaf968bed6ed0f3997abb040729a3cfd89053ab6cd7d98
+
+Package: base-passwd
+Version: 3.6.7
+Architecture: amd64
+Essential: yes
+Priority: required
+Maintainer: atomos test archive <archive@atomos.invalid>
+Installed-Size: 1
+Description: base-passwd, for a build that reaches no network
+ Made by make-fixtures.sh beside it.
+Filename: pool/main/b/base-passwd/base-passwd_3.6.7_amd64.deb
+Size: 1320
+SHA256: 58c269a91356e55b1885519f1d476750b281d00aa00239c58323d704a9ac1282
 
 Package: busybox
 Version: 1:1.37.0-6

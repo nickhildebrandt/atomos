@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The stand-in modules a test's plan is made of: one that reads what it is
-//! told to, and one that writes a file of its own name.
+//! told to, one that writes a file of its own name, and one that adds an
+//! account to the image.
 
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
@@ -72,5 +73,47 @@ impl Module for Writes {
                     source,
                 )
             })
+    }
+}
+
+/// A module that adds one line, `line`, to the image's `/etc/passwd` after
+/// the modules named: an account nobody declared, as a package's script or
+/// a module could make one.
+pub(crate) struct AddsAnAccount {
+    pub(crate) line: &'static str,
+    pub(crate) after: &'static [&'static str],
+}
+
+impl Module for AddsAnAccount {
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("adds")
+    }
+    fn after(&self) -> &'static [atomos_modulekit::module::ModuleId] {
+        Box::leak(
+            self.after
+                .iter()
+                .map(|&name| atomos_modulekit::module::ModuleId::new(name))
+                .collect(),
+        )
+    }
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
+        Ok(vec![
+            Step::new(self.id(), "add an account", Limit::minutes(1))
+                .reads(Place::path("/etc/passwd"))
+                .writes(Place::path("/etc/passwd"))
+                // dpkg wrote the file first, in the packages' step.
+                .taking_over("/etc/passwd"),
+        ])
+    }
+    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let mut passwd = build
+            .image
+            .read("/etc/passwd")
+            .map_or_default(<[u8]>::to_vec);
+        passwd.extend_from_slice(self.line.as_bytes());
+        build
+            .image
+            .write("/etc/passwd", &passwd, 0o644)
+            .map_err(|source| Error::tree(self.id(), "writing", source))
     }
 }
