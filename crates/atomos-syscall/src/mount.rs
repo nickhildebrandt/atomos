@@ -101,6 +101,31 @@ pub fn mount_bind(source: impl Argument, target: impl Argument) -> Result<(), Er
     })
 }
 
+/// `mount(2)` with `MS_REMOUNT | MS_BIND`: the mount at `target` given
+/// `flags` -- read-only, without set-ID files or devices -- and no others,
+/// its file system unchanged. Its access times are kept as they are, as a
+/// remount that names none keeps them.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for flags this crate does not name, before the kernel
+/// is asked; what the kernel answered: [`Errno::PERM`] where `flags` leaves
+/// out one the mount was locked with in a user namespace.
+pub fn mount_remount_bind(target: impl Argument, flags: MountFlags) -> Result<(), Errno> {
+    if !flags.difference(MountFlags::all()).is_empty() {
+        return Err(Errno::INVAL);
+    }
+    target.with_c_str(|target| {
+        raw::mount::mount(
+            None,
+            target,
+            None,
+            libc::MS_REMOUNT | libc::MS_BIND | flags.bits(),
+            None,
+        )
+    })
+}
+
 /// `mount(2)` with `MS_MOVE`: the mount at `source`, and what is mounted
 /// under it, moved to `target`.
 ///
@@ -227,6 +252,50 @@ mod tests {
         );
         let moved = MountPropagationFlags::from_bits_retain(libc::MS_MOVE);
         assert_eq!(super::mount_change(place, moved), Err(Errno::INVAL));
+        assert_eq!(super::mount_remount_bind(place, bind), Err(Errno::INVAL));
+    }
+
+    /// A bind remounted read-only refuses a write through it, and says so
+    /// in `statvfs`'s flags, while its source stays writable; a process
+    /// without the right to remount is refused (`mount(2)`, the oracle).
+    #[test]
+    fn a_bind_is_remounted_read_only_and_says_so() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (source, target) = (
+            directory.path().join("source"),
+            directory.path().join("target"),
+        );
+        for path in [&source, &target] {
+            std::fs::create_dir(path).expect("made");
+        }
+        let status = forked(|| {
+            in_namespaces()
+                && super::mount_change(
+                    "/",
+                    MountPropagationFlags::PRIVATE | MountPropagationFlags::REC,
+                )
+                .is_ok()
+                && super::mount_bind(&source, &target).is_ok()
+                && super::mount_remount_bind(
+                    &target,
+                    MountFlags::RDONLY | MountFlags::NOSUID | MountFlags::NODEV,
+                )
+                .is_ok()
+                && std::fs::write(target.join("x"), b"x").is_err()
+                && std::fs::write(source.join("x"), b"x").is_ok()
+                && crate::fs::statvfs(&target).is_ok_and(|room| {
+                    room.f_flag
+                        .contains(MountFlags::RDONLY | MountFlags::NOSUID | MountFlags::NODEV)
+                })
+                && crate::fs::statvfs(&source)
+                    .is_ok_and(|room| !room.f_flag.contains(MountFlags::RDONLY))
+        });
+        assert_eq!(status, 0);
+        let status = forked(|| {
+            crate::thread::without_capabilities()
+                && super::mount_remount_bind(&target, MountFlags::RDONLY) == Err(Errno::PERM)
+        });
+        assert_eq!(status, 0);
     }
 
     #[test]
