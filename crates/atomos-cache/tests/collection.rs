@@ -144,12 +144,15 @@ fn set(references: &[(&str, &str)]) -> BTreeSet<Reference> {
         .collect()
 }
 
-/// `path`, marked last used `used`.
+/// `path`, marked last used `used`, and on the disk: its blocks allocated,
+/// so that what a test weighs it at is what a collection reads of it later.
+/// XFS counts a fresh file's delayed allocation and its blocks both for an
+/// instant while it allocates them (measurement 0334).
 fn aged(path: &Path, used: SystemTime) {
     fs::File::options()
         .write(true)
         .open(path)
-        .and_then(|file| file.set_modified(used))
+        .and_then(|file| file.set_modified(used).and_then(|()| file.sync_all()))
         .expect("aged");
 }
 
