@@ -2319,3 +2319,13 @@ owner's of 02:51 to 03:55, in corecommands' record 0299 (M24.30 to M24.54). In s
   version.
 - **Code the exit makes unneeded goes with it** (04:09), in the block that
   makes it unneeded.
+
+## The owner's decisions by their ids
+
+A decision the owner takes without a question that asks for it is entered
+here as a row of its own, its id the row's first cell, quoted as he took
+it; a mention elsewhere enters nothing.
+
+| ID | Taken | Decision |
+| --- | --- | --- |
+| D-20261224-1354 | 2026-12-24 13:54, the owner, by voice, passed on into the chat | The rule against scripts (no makeshift) is an internal quality rule for how we write atomos, not a feature: atomos neither checks nor reports nor tests whether scripts are in an image or run; no refusal, no warning, no hint |
