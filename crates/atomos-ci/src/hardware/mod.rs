@@ -47,6 +47,12 @@
 //! counted, the loader's ESP not on the disk the machine runs from -- is
 //! the record, and nothing restarts.
 //!
+//! The media claims -- `encoding`, `hdr`, `encode-fluidity` (M22.224) --
+//! are asked of the harness's second program, `atomos-media-harness`,
+//! which links GStreamer: the first links the C library alone. It is
+//! copied beside the first under its own name and asked the same way; its
+//! clips are the machine's, named with `--corpus`.
+//!
 //! `capture` asks the harness's `capture <topic>` ([`capture`]): what the
 //! machine's hardware is, written into an archive the harness's privacy
 //! check passed, pulled into the developer's private archive and taken
@@ -77,11 +83,13 @@ usage: cargo xtask hardware <command> ...
 commands:
   run --machine <user@host> --program <file> [--known-hosts <file>] [--trend <file>]
       [--within <seconds>] <claim> [--cycles <n>] [--seconds <n>] [--samples <n>]
+      [--corpus <machine directory>]
                      one claim asked of the machine under test: the harness's program
                      (built on a build machine, named with --program) copied into the
                      machine's /run, started there as a unit of root's, looked at until
                      it ended -- within what its numbers size unless --within says --
-                     and its record kept in the trend
+                     and its record kept in the trend; a media claim's program is
+                     atomos-media-harness, its clips under --corpus (sdr/, hdr/)
   reboot --machine <user@host> --reason <text> [--known-hosts <file>] [--trend <file>]
       [--within <seconds>] [--restore <path>]... [--rollback --program <file>]
                      the machine restarted, the reason in its journal: back within its
@@ -103,6 +111,7 @@ commands:
 claims: suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency,
         overview, window-switcher, lid, camera, sound, wifi, and rollback, which judges
         a trial reboot --rollback left on the machine and takes it away
+media claims: encoding, hdr, encode-fluidity (four hours unless --within says)
 topics: firmware, display, frames (--samples: each latency claim's motions,
         --cycles: each animation's runs), input, power, kms, suspend (--cycles,
         --seconds: the suspend claim's), gestures (--seconds recorded while a
@@ -123,8 +132,9 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 /// again.
 pub const AGAIN: u8 = 75;
 
-/// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 14] = [
+/// The claims the harness asks, by the words it takes them by: the
+/// first program's, then the [`MEDIA_CLAIMS`].
+pub const CLAIMS: [&str; 17] = [
     "suspend",
     "power",
     "thermal",
@@ -139,7 +149,14 @@ pub const CLAIMS: [&str; 14] = [
     "sound",
     "wifi",
     "rollback",
+    "encoding",
+    "hdr",
+    "encode-fluidity",
 ];
+
+/// The claims the media program asks: GStreamer graphs over the clips of
+/// `--corpus`.
+pub const MEDIA_CLAIMS: [&str; 3] = ["encoding", "hdr", "encode-fluidity"];
 
 /// The claim whose sleep is held to [`LEAST_SLEEP`].
 const SUSPEND: &str = "suspend";
@@ -150,6 +167,14 @@ pub const DIRECTORY: &str = "/run/atomos-hardware-harness";
 
 /// The program on the machine.
 pub const PROGRAM: &str = "/run/atomos-hardware-harness/atomos-hardware-harness";
+
+/// The media program on the machine, beside the first.
+pub const MEDIA_PROGRAM: &str = "/run/atomos-hardware-harness/atomos-media-harness";
+
+/// How long a media claim is given where `--within` says nothing: three
+/// clips of three minutes, each encoded whole and in windows by up to six
+/// encoders on a laptop's processor.
+const MEDIA_WITHIN: Duration = Duration::from_hours(4);
 
 /// The harness's name: the tag of what it writes to a machine's journal.
 pub const PACKAGE: &str = "atomos-hardware-harness";
@@ -273,6 +298,16 @@ pub struct Run {
     pub numbers: Numbers,
     /// How long it is given to end, where not what its numbers size.
     pub within: Option<Duration>,
+    /// A media claim's clips: a directory of the machine's.
+    pub corpus: Option<String>,
+}
+
+impl Run {
+    /// Whether the claim is the media program's.
+    #[must_use]
+    pub fn media(&self) -> bool {
+        MEDIA_CLAIMS.contains(&self.claim)
+    }
 }
 
 /// `reboot`: the machine restarted.
@@ -352,9 +387,25 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi or rollback)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi, rollback, encoding, hdr or encode-fluidity)"
     )]
     Claim(String),
+    /// Clips named for a claim that measures none.
+    #[error(
+        "{0} measures no clips: --corpus is the media claims' (encoding, hdr, encode-fluidity)"
+    )]
+    Corpus(&'static str),
+    /// A number a media claim does not take.
+    #[error("{claim} takes no {option}: a media claim takes --samples and --corpus")]
+    MediaNumber {
+        /// The claim.
+        claim: &'static str,
+        /// The option.
+        option: &'static str,
+    },
+    /// A corpus that is no absolute directory of the machine's.
+    #[error("{0:?} is no corpus: an absolute directory of the machine's, without .. or a line end")]
+    CorpusPath(String),
     /// A topic the harness does not capture.
     #[error(
         "no capture is called {0:?} (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
@@ -485,6 +536,7 @@ fn read_run(rest: &[String]) -> Result<Run, Error> {
     let mut claim: Option<&'static str> = None;
     let mut numbers = Numbers::default();
     let mut within: Option<u32> = None;
+    let mut corpus: Option<String> = None;
     while let Some(word) = options.words.next() {
         match word.as_str() {
             "--machine" => {
@@ -502,6 +554,13 @@ fn read_run(rest: &[String]) -> Result<Run, Error> {
             "--trend" => {
                 let value = PathBuf::from(options.value(word)?);
                 options.once(word, &mut trend, value)?;
+            }
+            "--corpus" => {
+                let value = options.value(word)?;
+                if !absolute(value) {
+                    return Err(Error::CorpusPath(value.clone()));
+                }
+                options.once(word, &mut corpus, value.clone())?;
             }
             "--cycles" => options.number(word, MOST_CYCLES, &mut numbers.cycles)?,
             "--seconds" => options.number(word, MOST_SECONDS, &mut numbers.seconds)?,
@@ -540,6 +599,15 @@ fn read_run(rest: &[String]) -> Result<Run, Error> {
     {
         return Err(Error::Short(given));
     }
+    let media = MEDIA_CLAIMS.contains(&claim);
+    if corpus.is_some() && !media {
+        return Err(Error::Corpus(claim));
+    }
+    for (option, given) in [("--cycles", numbers.cycles), ("--seconds", numbers.seconds)] {
+        if media && given.is_some() {
+            return Err(Error::MediaNumber { claim, option });
+        }
+    }
     Ok(Run {
         remote: Remote {
             destination,
@@ -550,7 +618,15 @@ fn read_run(rest: &[String]) -> Result<Run, Error> {
         claim,
         numbers,
         within: within.map(|seconds| Duration::from_secs(seconds.into())),
+        corpus,
     })
+}
+
+/// Whether `path` is a directory `--corpus` may name: absolute, without
+/// `..` or a line end.
+fn absolute(path: &str) -> bool {
+    path.strip_prefix('/')
+        .is_some_and(|rest| !rest.contains('\n') && rest.split('/').all(|part| part != ".."))
 }
 
 /// `reboot`'s words read.
@@ -899,15 +975,34 @@ fn waited(remote: &Remote, unit: &str, started: Instant, within: Duration) -> Re
     }
 }
 
+/// What `run` asks of the machine: the program's place there, the words
+/// it is given before its numbers, and how long it may take where not what
+/// its numbers size. A media claim is asked of the media program, with its
+/// corpus and its own time.
+#[must_use]
+pub fn invocation(run: &Run) -> (&'static str, Vec<&str>, Option<Duration>) {
+    let mut words = vec![run.claim];
+    if let Some(corpus) = &run.corpus {
+        words.extend(["--corpus", corpus.as_str()]);
+    }
+    if run.media() {
+        (MEDIA_PROGRAM, words, run.within.or(Some(MEDIA_WITHIN)))
+    } else {
+        (PROGRAM, words, run.within)
+    }
+}
+
 /// `run`'s claim asked of the machine: the trend's row.
 fn asked(run: &Run) -> Result<Row, Fault> {
+    let (on_machine, words, within) = invocation(run);
     asked_of(
         &run.remote,
         &run.program,
-        &[run.claim],
+        on_machine,
+        &words,
         run.claim,
         &run.numbers,
-        run.within,
+        within,
         &mut |_| Ok(()),
     )
 }
@@ -924,9 +1019,9 @@ pub(super) enum Moment {
     Ended,
 }
 
-/// The harness's program asked `asked` -- a claim, or `capture` and its
-/// topic -- of `remote` with `numbers`, its unit and files named for
-/// `label`: the trend's row.
+/// The harness's program, put at `on_machine`, asked `asked` -- a claim,
+/// or `capture` and its topic -- of `remote` with `numbers`, its unit and
+/// files named for `label`: the trend's row.
 ///
 /// The program runs detached, as a transient unit of the machine's own
 /// whose output and errors go to files beside the program: a claim that
@@ -938,6 +1033,7 @@ pub(super) enum Moment {
 fn asked_of(
     remote: &Remote,
     program: &Path,
+    on_machine: &str,
     asked: &[&str],
     label: &str,
     numbers: &Numbers,
@@ -959,11 +1055,17 @@ fn asked_of(
     step(
         remote,
         CONNECT,
-        &["install", "-m", "0700", "/dev/stdin", PROGRAM],
+        &["install", "-m", "0700", "/dev/stdin", on_machine],
         Some(&bytes),
         COPY,
     )?;
-    let version = text(&step(remote, CONNECT, &[PROGRAM, "--version"], None, STEP)?);
+    let version = text(&step(
+        remote,
+        CONNECT,
+        &[on_machine, "--version"],
+        None,
+        STEP,
+    )?);
     told(Moment::Installed)?;
     let unit = format!("atomos-hardware-harness-{label}");
     let standard_output = format!("{DIRECTORY}/{label}.out");
@@ -980,7 +1082,7 @@ fn asked_of(
         "--property=RemainAfterExit=yes",
         output.as_str(),
         errors.as_str(),
-        PROGRAM,
+        on_machine,
     ];
     words.extend(asked);
     words.extend(options.iter().map(String::as_str));
@@ -1129,6 +1231,7 @@ fn harnessed(reboot: &Reboot, program: &Path, claim: &'static str) -> Result<Rec
         claim,
         numbers: Numbers::default(),
         within: Some(STEP),
+        corpus: None,
     })
     .map(|row| row.record)
 }
@@ -1485,7 +1588,10 @@ mod tests {
     use proptest::prelude::*;
 
     use super::remote::Remote;
-    use super::{CLAIMS, Error, Fault, Numbers, Reboot, Run, Task, read};
+    use super::{
+        CLAIMS, Error, Fault, MEDIA_CLAIMS, MEDIA_WITHIN, Numbers, Reboot, Run, Task, invocation,
+        read,
+    };
 
     fn words(line: &str) -> Vec<String> {
         line.split_whitespace().map(str::to_owned).collect()
@@ -1538,6 +1644,7 @@ mod tests {
                     samples: Some(7),
                 },
                 within: Some(Duration::from_secs(90)),
+                corpus: None,
             }))
         );
         for claim in CLAIMS {
@@ -1549,6 +1656,85 @@ mod tests {
                 "{claim}"
             );
         }
+    }
+
+    #[test]
+    fn a_media_claim_takes_its_corpus_and_no_other_claim_does() {
+        let read_back = read(&words(
+            "run --machine laptop --program /m encoding --corpus /srv/work/corpus --samples 3",
+        ));
+        let Ok(Task::Run(run)) = read_back else {
+            panic!("{read_back:?}");
+        };
+        assert_eq!(run.corpus.as_deref(), Some("/srv/work/corpus"));
+        assert_eq!(run.numbers.samples, Some(3));
+        assert!(run.media());
+        assert_eq!(
+            invocation(&run),
+            (
+                "/run/atomos-hardware-harness/atomos-media-harness",
+                vec!["encoding", "--corpus", "/srv/work/corpus"],
+                Some(MEDIA_WITHIN)
+            )
+        );
+        let plain = read(&words(
+            "run --machine laptop --program /p camera --within 90",
+        ));
+        let Ok(Task::Run(plain)) = plain else {
+            panic!("{plain:?}");
+        };
+        assert_eq!(
+            invocation(&plain),
+            (
+                "/run/atomos-hardware-harness/atomos-hardware-harness",
+                vec!["camera"],
+                Some(Duration::from_secs(90))
+            )
+        );
+        for claim in MEDIA_CLAIMS {
+            assert!(CLAIMS.contains(&claim), "{claim}");
+        }
+        let refused = |line: &str| read(&words(line)).expect_err(line);
+        assert_eq!(
+            refused("run --machine laptop --program /p camera --corpus /c"),
+            Error::Corpus("camera")
+        );
+        assert_eq!(
+            refused("run --machine laptop --program /p camera --corpus /c").to_string(),
+            "camera measures no clips: --corpus is the media claims' (encoding, hdr, encode-fluidity)"
+        );
+        for path in ["corpus", "/srv/../etc", "/a\nb", ""] {
+            let mut line = words("run --machine laptop --program /p hdr --corpus");
+            line.push(path.to_owned());
+            assert_eq!(
+                read(&line).expect_err(path).to_string(),
+                format!(
+                    "{path:?} is no corpus: an absolute directory of the machine's, without .. or a line end"
+                ),
+            );
+        }
+        assert_eq!(
+            refused("run --machine laptop --program /p hdr --corpus /a --corpus /b"),
+            Error::Word {
+                command: "run",
+                word: "--corpus".to_owned()
+            }
+        );
+        assert_eq!(
+            refused("run --machine laptop --program /p hdr --corpus"),
+            Error::NoValue("--corpus".to_owned())
+        );
+        assert_eq!(
+            refused("run --machine laptop --program /p encoding --cycles 3"),
+            Error::MediaNumber {
+                claim: "encoding",
+                option: "--cycles"
+            }
+        );
+        assert_eq!(
+            refused("run --machine laptop --program /p encode-fluidity --seconds 30").to_string(),
+            "encode-fluidity takes no --seconds: a media claim takes --samples and --corpus"
+        );
     }
 
     #[test]
