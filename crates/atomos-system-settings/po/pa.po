@@ -92,8 +92,8 @@ msgstr "ਸ਼ਾਰਟਕੱਟ;ਵਰਕਸਪੇਸ;ਵਿੰਡੋ;ਮੁੜ
 msgid "System"
 msgstr "ਸਿਸਟਮ"
 
-msgid "Language and time settings, system information"
-msgstr "ਭਾਸ਼ਾ ਅਤੇ ਸਮਾਂ ਸੈਟਿੰਗਾਂ, ਸਿਸਟਮ ਦੀ ਜਾਣਕਾਰੀ"
+msgid "View information about your system"
+msgstr "ਆਪਣੇ ਸਿਸਟਮ ਬਾਰੇ ਜਾਣਕਾਰੀ ਵੇਖੋ"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "ਡਿਵਾਈਸ;ਡੀਵਾਈਸ;ਜੰਤਰ;ਸਿਸਟਮ;ਜਾਣਕਾਰੀ;ਹੋਸਟ-ਨਾਂ;ਮੈਮੋਰੀ;ਪਰੋਸੈਸਰ;ਪ੍ਰੋਸੈਸਰ;ਵਰਜ਼ਨ;ਵੇਰਵੇ;ਸਾਫਟਵੇਅਰ;ਓਪਰੇਟਿੰਗ;ਓਐਸ;ਮਾਡਲ;ਭਾਸ਼ਾ;ਜ਼ੁਬਾਨ;ਬੋਲੀ;ਖੇਤਰ;ਖਿੱਤਾ;ਇਲਾਕਾ;ਦੇਸ਼;ਫਾਰਮੈਟ;ਰੂਪ;ਨੰਬਰ;ਅੰਕ;ਯੂਨਿਟ;ਇਕਾਈ;ਘੜੀ;ਕਲਾਕ;ਸਮਾਂ-ਖੇਤਰ;ਤਾਰੀਖ;ਮਿਤੀ;ਤਾਰੀਕ;ਟਿਕਾਣਾ;ਥਾਂ;ਰਿਮੋਟ;ਡੈਸਕਟਾਪ;ਆਰਡੀਪੀ;ਵੀਐਨਸੀ;ਐਸਐਸਐਚ;"
@@ -101,8 +101,8 @@ msgstr "ਡਿਵਾਈਸ;ਡੀਵਾਈਸ;ਜੰਤਰ;ਸਿਸਟਮ;ਜ�
 msgid "Date & Time"
 msgstr "ਤਾਰੀਖ ਅਤੇ ਸਮਾਂ"
 
-msgid "Change the date and time, including time zone"
-msgstr "ਤਾਰੀਖ ਅਤੇ ਸਮਾਂ, ਸਮੇਂ ਦੇ ਇਲਾਕੇ ਸਮੇਤ ਬਦਲੋ"
+msgid "Time zone and clock settings"
+msgstr "ਸਮਾਂ ਖੇਤਰ ਅਤੇ ਘੜੀ ਦੀਆਂ ਸੈਟਿੰਗਾਂ"
 
 msgid "Clock;Timezone;Location;"
 msgstr "ਕਲਾਕ;ਘੜੀ;ਸਮਾਂ,ਵੇਲਾ ਇਲਾਕਾ;ਸਥਾਨ;ਥਾਂ;ਸਮਾਂ-ਖੇਤਰ;ਟਿਕਾਣਾ;"
@@ -110,8 +110,8 @@ msgstr "ਕਲਾਕ;ਘੜੀ;ਸਮਾਂ,ਵੇਲਾ ਇਲਾਕਾ;ਸਥ�
 msgid "Users"
 msgstr "ਵਰਤੋਂਕਾਰ"
 
-msgid "Add or remove users and change your password"
-msgstr "ਵਰਤੋਂਕਾਰਾਂ ਨੂੰ ਜੋੜੋ ਜਾਂ ਹਟਾਓ ਅਤੇ ਆਪਣਾ ਪਾਸਵਰਡ ਬਦਲੋ"
+msgid "Your Account"
+msgstr "ਤੁਹਾਡਾ ਖਾਤਾ"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "ਲਾਗਇਨ;ਲੌਗਇਨ;ਨਾਂ;ਨਾਮ;ਫਿੰਗਰ-ਪਰਿੰਟ;ਉਂਗਲ-ਨਿਸ਼ਾਨ;ਅਵਾਤਰ;ਲੋਗੋ;ਚਿਹਰਾ;ਮੂੰਹ;ਪਾਸਵਰਡ;ਮਾਪੇ;ਬੱਚੇ;ਜਵਾਕ;ਨਿਆਣੇ;ਵਰਤੋਂ;ਪਾਬੰਦੀ;ਰੋਕ;"
@@ -119,8 +119,8 @@ msgstr "ਲਾਗਇਨ;ਲੌਗਇਨ;ਨਾਂ;ਨਾਮ;ਫਿੰਗਰ-ਪ�
 msgid "About"
 msgstr "ਇਸ ਬਾਰੇ"
 
-msgid "View information about your system"
-msgstr "ਆਪਣੇ ਸਿਸਟਮ ਬਾਰੇ ਜਾਣਕਾਰੀ ਵੇਖੋ"
+msgid "Hardware details and software versions"
+msgstr "ਹਾਰਡਵੇਅਰ ਵੇਰਵੇ ਅਤੇ ਸਾਫਟਵੇਅਰ ਵਰਜ਼ਨ"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -224,20 +224,11 @@ msgstr "ਕਨੈਕਸ਼ਨ ਫੇਲ੍ਹ ਹੈ"
 msgid "_Date &amp; Time"
 msgstr "ਤਾਰੀਖ ਅਤੇ ਸਮਾਂ(_D)"
 
-msgid "Time zone and clock settings"
-msgstr "ਸਮਾਂ ਖੇਤਰ ਅਤੇ ਘੜੀ ਦੀਆਂ ਸੈਟਿੰਗਾਂ"
-
 msgid "_Users"
 msgstr "ਵਰਤੋਂਕਾਰ(_U)"
 
-msgid "Add and remove accounts, change password"
-msgstr "ਖਾਤਿਆਂ ਨੂੰ ਜੋੜੋ, ਪਾਸਵਰਡ ਬਦਲੋ"
-
 msgid "_About"
 msgstr "ਇਸ ਬਾਰੇ(_A)"
-
-msgid "Hardware details and software versions"
-msgstr "ਹਾਰਡਵੇਅਰ ਵੇਰਵੇ ਅਤੇ ਸਾਫਟਵੇਅਰ ਵਰਜ਼ਨ"
 
 msgid "Software Information"
 msgstr "ਸਾਫ਼ਟਵੇਅਰ ਬਾਰੇ ਜਾਣਕਾਰੀ"

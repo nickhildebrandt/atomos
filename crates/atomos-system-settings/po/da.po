@@ -92,8 +92,8 @@ msgstr "Genvej;Arbejdsområde;Vindue;Størrelse;Zoom;Kontrast;Input;Inddata;Kild
 msgid "System"
 msgstr "System"
 
-msgid "Language and time settings, system information"
-msgstr "Sprog- og tidsindstillinger, systeminformation"
+msgid "View information about your system"
+msgstr "Vis information om systemet"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "enhed;system;information;detaljer;værtsnavn;hukommelse;processor;version;software;program;styresystem;operativsystem;os;model;sprog;region;land;formater;tal;enheder;ur;tidszone;dato;lokation;placering;sted;fjern;ekstern;skrivebord;rdp;vnc;ssh;"
@@ -101,8 +101,8 @@ msgstr "enhed;system;information;detaljer;værtsnavn;hukommelse;processor;versio
 msgid "Date & Time"
 msgstr "Dato & klokkeslæt"
 
-msgid "Change the date and time, including time zone"
-msgstr "Skift dato og klokkeslæt inklusive tidszone"
+msgid "Time zone and clock settings"
+msgstr "Indstillinger for tidszone og ur"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Ur;Tidszone;Sted;"
@@ -110,8 +110,8 @@ msgstr "Ur;Tidszone;Sted;"
 msgid "Users"
 msgstr "Brugere"
 
-msgid "Add or remove users and change your password"
-msgstr "Tilføj eller fjern brugere og skift din adgangskode"
+msgid "Your Account"
+msgstr "Din konto"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Navn;Fingeraftryk;Avatar;Logo;Ansigt;Adgangskode;Forældrekontrol;Begrænsninger;Brug;Unge;Barn;Børn;"
@@ -119,8 +119,8 @@ msgstr "Login;Navn;Fingeraftryk;Avatar;Logo;Ansigt;Adgangskode;Forældrekontrol;
 msgid "About"
 msgstr "Om"
 
-msgid "View information about your system"
-msgstr "Vis information om systemet"
+msgid "Hardware details and software versions"
+msgstr "Hardwaredetaljer og softwareversioner"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "enhed;system;information;værtsnavn;hukommelse;processor;version;standard;program;foretrukken;favorit;cd;dvd;usb;lyd;audio;video;disk;flytbar;ekstern;medie;autorun;autokørsel;winver;"
@@ -224,20 +224,11 @@ msgstr "Forbindelse mislykkedes"
 msgid "_Date &amp; Time"
 msgstr "Dato &amp; _klokkeslæt"
 
-msgid "Time zone and clock settings"
-msgstr "Indstillinger for tidszone og ur"
-
 msgid "_Users"
 msgstr "_Brugere"
 
-msgid "Add and remove accounts, change password"
-msgstr "Tilføj og fjern konti, skift adgangskoder"
-
 msgid "_About"
 msgstr "_Om"
-
-msgid "Hardware details and software versions"
-msgstr "Hardwaredetaljer og softwareversioner"
 
 msgid "Software Information"
 msgstr "Softwareinformation"

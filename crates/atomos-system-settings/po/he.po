@@ -92,8 +92,8 @@ msgstr "צירופי מקשים;קיצורי מקשים;מרחב עבודה;חל
 msgid "System"
 msgstr "מערכת"
 
-msgid "Language and time settings, system information"
-msgstr "הגדרות שפה וזמן, מידע על המערכת"
+msgid "View information about your system"
+msgstr "צפייה בפרטים על המערכת שלך"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "התקן;מערכת;מידע;פרטים;שם מארח;שם;מארח;זכרון;זיכרון;מעבד;גרסה;תכנה;תוכנה;מערכת הפעלה;מודל;שפה;אזור;מדינה;תבנית;תבניות;פורמט;פורמטים;מספרים;יחידות;שעה;שעון;אזור זמן;איזור זמן;תאריך;מיקום;מקום;מרוחק;מרחוק;רחוק;שולחן עבודה;rdp;vnc;ssh;"
@@ -101,8 +101,8 @@ msgstr "התקן;מערכת;מידע;פרטים;שם מארח;שם;מארח;זכ
 msgid "Date & Time"
 msgstr "תאריך ושעה"
 
-msgid "Change the date and time, including time zone"
-msgstr "החלפת השעה והתאריך לרבות אזור הזמן"
+msgid "Time zone and clock settings"
+msgstr "הגדרות שעה ואזור זמן"
 
 msgid "Clock;Timezone;Location;"
 msgstr "שעון;אזור זמן;מיקום;"
@@ -110,8 +110,8 @@ msgstr "שעון;אזור זמן;מיקום;"
 msgid "Users"
 msgstr "משתמשים"
 
-msgid "Add or remove users and change your password"
-msgstr "הוספה או הסרה של משתמשים והחלפת הססמה שלך"
+msgid "Your Account"
+msgstr "החשבון שלך"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "כניסה;התחברות;שם משתמש;שם;טביעת אצבע;טביעות אצבע;תמונת משתמש;תמונה ייצוגית;לוגו;פנים;ססמה;סיסמה;סיסמא;ססמא;בקרת הורים;זמן מסך;מגבלות יישומים;הגבלות;מגבלות אינטרנט;הגבלות אינטרנט;שימוש;מגבלת שימוש;הגבלת שימוש;ילד;ילדים;ילדות;ילדה;בן;בת;"
@@ -119,8 +119,8 @@ msgstr "כניסה;התחברות;שם משתמש;שם;טביעת אצבע;טב�
 msgid "About"
 msgstr "אודות"
 
-msgid "View information about your system"
-msgstr "צפייה בפרטים על המערכת שלך"
+msgid "Hardware details and software versions"
+msgstr "מידע על החומרה וגרסות התכנה"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "יישום;flatpak;הרשאה;הרשאות;הגדרה;הגדרות;ברירת מחדל;ברירת מחדל;העדפה;מדיה;הרצה אוטומטית;הפעלה אוטומטית;התקן;מערכת;העדפה;מועדף;דיסק;תקליטור;DVD;USB;שמע;אודיו;חוזי;וידאו;נשלף;נתיק;מדיה;הרצה אוטומטית;הפעלה אוטומטית;גרסת חלונות;גרסת וינדוס;גרסה;גירסה;גרסאות;גירסאות;גרסות;גירסות;"
@@ -224,20 +224,11 @@ msgstr "החיבור נכשל"
 msgid "_Date &amp; Time"
 msgstr "_תאריך ושעה"
 
-msgid "Time zone and clock settings"
-msgstr "הגדרות שעה ואזור זמן"
-
 msgid "_Users"
 msgstr "_משתמשים"
 
-msgid "Add and remove accounts, change password"
-msgstr "הוספה והסרת משתמשים, שינוי ססמה"
-
 msgid "_About"
 msgstr "_אודות"
-
-msgid "Hardware details and software versions"
-msgstr "מידע על החומרה וגרסות התכנה"
 
 msgid "Software Information"
 msgstr "מידע על התכנה"

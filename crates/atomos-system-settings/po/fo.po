@@ -92,8 +92,8 @@ msgstr "Snarveg;Genvej;Shortcut;Arbeiðisøki;Workspace;Vindeya;Surra;Zoom;Stød
 msgid "System"
 msgstr "Kervi"
 
-msgid "Language and time settings, system information"
-msgstr ""
+msgid "View information about your system"
+msgstr "Vís upplýsingar um tína skipan"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "tól;tóleind;skipan;upplýsingar;info;staklutir;vertsnavn;minni;ram;geril;cpu;útgáva;versjón;forrit;ritbúnaður;stýriskipan;os;model;tóleind;mál;øki;format;land;tøl;eindir;tíð;klokka;tíðarsona;tíðarøki;dato;dagfesting;atsetur;stað;fjar;fjarskriviborð;rdp;vnc;ssh;"
@@ -101,8 +101,8 @@ msgstr "tól;tóleind;skipan;upplýsingar;info;staklutir;vertsnavn;minni;ram;ger
 msgid "Date & Time"
 msgstr "Dagfesting og klokkutíð"
 
-msgid "Change the date and time, including time zone"
-msgstr "Broyt dagseting, klokkutíð og tíðarøki"
+msgid "Time zone and clock settings"
+msgstr ""
 
 msgid "Clock;Timezone;Location;"
 msgstr "Ur;Klokka;Tíðarsona;Staðseting;Tíðarøki;"
@@ -110,8 +110,8 @@ msgstr "Ur;Klokka;Tíðarsona;Staðseting;Tíðarøki;"
 msgid "Users"
 msgstr "Brúkarar"
 
-msgid "Add or remove users and change your password"
-msgstr ""
+msgid "Your Account"
+msgstr "Tín konta"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr ""
@@ -119,8 +119,8 @@ msgstr ""
 msgid "About"
 msgstr "Um"
 
-msgid "View information about your system"
-msgstr "Vís upplýsingar um tína skipan"
+msgid "Hardware details and software versions"
+msgstr ""
 
 #, fuzzy
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
@@ -225,20 +225,11 @@ msgstr ""
 msgid "_Date &amp; Time"
 msgstr "Dafesting &amp; klokku_tíð"
 
-msgid "Time zone and clock settings"
-msgstr ""
-
 msgid "_Users"
 msgstr "_Brúkarar"
 
-msgid "Add and remove accounts, change password"
-msgstr ""
-
 msgid "_About"
 msgstr "_Um"
-
-msgid "Hardware details and software versions"
-msgstr ""
 
 msgid "Software Information"
 msgstr "Upplýsingar um ritbúnað"

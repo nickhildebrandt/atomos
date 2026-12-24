@@ -92,8 +92,8 @@ msgstr "მალსახმობი;სამუშაო სივრცე;
 msgid "System"
 msgstr "სისტემა"
 
-msgid "Language and time settings, system information"
-msgstr "ენისა და დროის მორგება, სისტემის ინფორმაცია"
+msgid "View information about your system"
+msgstr "ინფორმაცია ამ სისტემის შესახებ"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;"
@@ -101,8 +101,8 @@ msgstr "device;system;information;hostname;memory;processor;version;default;appl
 msgid "Date & Time"
 msgstr "თარიღი & დრო"
 
-msgid "Change the date and time, including time zone"
-msgstr "შეცვალეთ თარიღი და დრო, დროის სარტყლის ჩათვლით"
+msgid "Time zone and clock settings"
+msgstr "დროის სარტყლისა და საათის მორგება"
 
 msgid "Clock;Timezone;Location;"
 msgstr "საათი;დროის სარტყელი;მდებარეობა;"
@@ -110,8 +110,8 @@ msgstr "საათი;დროის სარტყელი;მდება
 msgid "Users"
 msgstr "მომხმარებლები"
 
-msgid "Add or remove users and change your password"
-msgstr "დაამატეთ ან წაშალეთ მომხმარებლები, შეცვალეთ პაროლი"
+msgid "Your Account"
+msgstr "თქვენი ანგარიში"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental Controls;Screen Time;App Restrictions;Web Restrictions;Usage;Usage Limit;Kid;Child;ბავშვი;ლიმიტი;მშობლის კონტროლი;ავატარი;მომხმარებელი;"
@@ -119,8 +119,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental Controls;Scree
 msgid "About"
 msgstr "შესახებ"
 
-msgid "View information about your system"
-msgstr "ინფორმაცია ამ სისტემის შესახებ"
+msgid "Hardware details and software versions"
+msgstr "აპარატურის დეტალები და პროგრამის ვერსიები"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;მოწყობილობა;სისტემა;ნაგულისხმევი;აუდიო;მედია;"
@@ -224,20 +224,11 @@ msgstr "შეერთების შეცდომა"
 msgid "_Date &amp; Time"
 msgstr "თ_არიღი &amp; დრო"
 
-msgid "Time zone and clock settings"
-msgstr "დროის სარტყლისა და საათის მორგება"
-
 msgid "_Users"
 msgstr "_მომხმარებლები"
 
-msgid "Add and remove accounts, change password"
-msgstr "დაამატეთ ან წაშალეთ მომხმარებლები, შეცვალეთ პაროლი"
-
 msgid "_About"
 msgstr "შეს_ახებ"
-
-msgid "Hardware details and software versions"
-msgstr "აპარატურის დეტალები და პროგრამის ვერსიები"
 
 msgid "Software Information"
 msgstr "ინფორმაცია პროგრამებზე"

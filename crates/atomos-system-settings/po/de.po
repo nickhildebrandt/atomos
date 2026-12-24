@@ -92,8 +92,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "System"
 
-msgid "Language and time settings, system information"
-msgstr "Sprachen- und Zeiteinstellungen, Systeminformationen"
+msgid "View information about your system"
+msgstr "Informationen über Ihr System anzeigen"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;Gerät;Rechnername;Speicher;Prozessor;Anwendung;Betriebssystem;Modell;Sprache;Region;Land;Formate;Zahlen;Einheiten;Uhr;Zeitzone;Datum;Ort;entfernt;"
@@ -101,8 +101,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "Datum und Zeit"
 
-msgid "Change the date and time, including time zone"
-msgstr "Das Datum, die Zeit und die Zeitzone ändern"
+msgid "Time zone and clock settings"
+msgstr "Zeitzonen- und Uhreneinstellungen"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Uhr;Zeitzone;Ort;"
@@ -110,8 +110,8 @@ msgstr "Uhr;Zeitzone;Ort;"
 msgid "Users"
 msgstr "Benutzer"
 
-msgid "Add or remove users and change your password"
-msgstr "Benutzer hinzufügen oder entfernen und das Passwort ändern"
+msgid "Your Account"
+msgstr "Ihr Konto"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;Anmeldung;Fingerabdruck;Benutzerbild;Gesicht;Passwort;Kennwort;Passphrase;Anwendungsbeschränkung;Beschränkungen;Nutzung;Verwendung;Kind;Kindersicherung;"
@@ -119,8 +119,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "Info"
 
-msgid "View information about your system"
-msgstr "Informationen über Ihr System anzeigen"
+msgid "Hardware details and software versions"
+msgstr "Hardware-Details und Software-Versionen"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "Gerät;System;Information;Rechnername;Speicher;Arbeitsspeicher;Prozessor;Version;Vorgabe;Anwendung;Ersatz;bevorzugt;CD;DVD;USB;Audio;Video;Medien;Wechsel;Medien;Autostart;winver;"
@@ -224,20 +224,11 @@ msgstr "Verbindung fehlgeschlagen"
 msgid "_Date &amp; Time"
 msgstr "Datum und _Zeit"
 
-msgid "Time zone and clock settings"
-msgstr "Zeitzonen- und Uhreneinstellungen"
-
 msgid "_Users"
 msgstr "_Benutzer"
 
-msgid "Add and remove accounts, change password"
-msgstr "Konten hinzufügen und entfernen, Passwort ändern"
-
 msgid "_About"
 msgstr "_Info"
-
-msgid "Hardware details and software versions"
-msgstr "Hardware-Details und Software-Versionen"
 
 msgid "Software Information"
 msgstr "Software-Information"

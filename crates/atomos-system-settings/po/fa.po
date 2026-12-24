@@ -92,8 +92,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "سامانه"
 
-msgid "Language and time settings, system information"
-msgstr "تنظیمات زمان و زبان، اطَلاعات سامانه"
+msgid "View information about your system"
+msgstr "دیدن اطّلاعات دربارهٔ سامانه‌تان"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;دستگاه;افزاره;سیستم;سامانه;اطّلاعات;جزییات;نام دامنه;حافظه;پردازشگر;نگارش;نسخه;نرم‌افزار;سیستم‌عامل;مدل;زبان;ناحیه;کشور;قالب‌ها;اعداد;واحدها;ساعت;منطقه زمانی;تاریخ;مکان;دوردست;میزکار;پوسته;"
@@ -101,8 +101,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "تاریخ و زمان"
 
-msgid "Change the date and time, including time zone"
-msgstr "دگرگونی تاریخ و زمان، از جمله منطقهٔ زمانی"
+msgid "Time zone and clock settings"
+msgstr "تنظیمات ساعت و منطقهٔ زمانی"
 
 msgid "Clock;Timezone;Location;"
 msgstr "سایت;منطقهٔ زمانی;مکان;"
@@ -110,8 +110,8 @@ msgstr "سایت;منطقهٔ زمانی;مکان;"
 msgid "Users"
 msgstr "کاربران"
 
-msgid "Add or remove users and change your password"
-msgstr "افزودن یا برداشتن کاربران و دگرگونی گذرواژه‌تان"
+msgid "Your Account"
+msgstr "حسابتان"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;ورود;نام;اثر انگشت;چهرک;آواتار;لوگو;نشنان;صورت;گذرواژه;رمز;محدودیت;والدین;استفاده;بچه;کودک;"
@@ -119,8 +119,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "درباره"
 
-msgid "View information about your system"
-msgstr "دیدن اطّلاعات دربارهٔ سامانه‌تان"
+msgid "Hardware details and software versions"
+msgstr "نگارش نرم‌افزارها و جزییات سخت‌افزاری"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;افزاره;دستگاه;سامانه;سیستم;اطلاعات;اطّلاعات;میزبان;حافظه;پردازنده;نگارش;نسخه;پیشفرض;پیش‌گزیده;برنامه;ترجیحی;سی‌دی;دی‌وی‌دی;یواس‌بی;صدا;صوت;تصویر;ویدیو;ویدئو;دیسک;برداشتنی;جدا;رسانه;اجرا;خودکار;"
@@ -224,20 +224,11 @@ msgstr "اتّصال شکست خورد"
 msgid "_Date &amp; Time"
 msgstr "_تاریخ و زمان"
 
-msgid "Time zone and clock settings"
-msgstr "تنظیمات ساعت و منطقهٔ زمانی"
-
 msgid "_Users"
 msgstr "_کاربران"
 
-msgid "Add and remove accounts, change password"
-msgstr "افزودن و برداشتن حساب‌های کاربری، دگرگونی گذرواژه"
-
 msgid "_About"
 msgstr "_درباره"
-
-msgid "Hardware details and software versions"
-msgstr "نگارش نرم‌افزارها و جزییات سخت‌افزاری"
 
 msgid "Software Information"
 msgstr "اطّلاعات نرم‌افزاری"

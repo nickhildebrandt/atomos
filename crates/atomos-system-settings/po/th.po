@@ -92,8 +92,8 @@ msgstr "ปุ่มลัด;พื้นที่ทำงาน;หน้า�
 msgid "System"
 msgstr "ระบบ"
 
-msgid "Language and time settings, system information"
-msgstr "การตั้งค่าภาษาและเวลา และข้อมูลระบบ"
+msgid "View information about your system"
+msgstr "ดูข้อมูลเกี่ยวกับระบบของคุณ"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "อุปกรณ์;ระบบ;ข้อมูล;รายละเอียด;ชื่อโฮสต์;หน่วยความจำ;หน่วยประมวลผล;รุ่น;ซอฟต์แวร์;ปฏิบัติการ;os;โมเดล;ภาษา;ภูมิภาค;ประเทศ;รูปแบบ;ตัวเลข;หน่วย;นาฬิกา;เขตเวลา;วันที่;ตำแหน่งที่ตั้ง;ระยะไกล;เดสก์ท็อป;rdp;vnc;ssh;"
@@ -101,8 +101,8 @@ msgstr "อุปกรณ์;ระบบ;ข้อมูล;รายละเ
 msgid "Date & Time"
 msgstr "วันที่และเวลา"
 
-msgid "Change the date and time, including time zone"
-msgstr "เปลี่ยนวันที่และเวลา รวมถึงเขตเวลา"
+msgid "Time zone and clock settings"
+msgstr "การตั้งค่าโซนเวลาและนาฬิกา"
 
 msgid "Clock;Timezone;Location;"
 msgstr "นาฬิกา;เขตเวลา;ตำแหน่งที่ตั้ง;"
@@ -110,8 +110,8 @@ msgstr "นาฬิกา;เขตเวลา;ตำแหน่งที่�
 msgid "Users"
 msgstr "ผู้ใช้"
 
-msgid "Add or remove users and change your password"
-msgstr "เพิ่มหรือลบผู้ใช้และเปลี่ยนรหัสผ่านของคุณ"
+msgid "Your Account"
+msgstr "บัญชีของคุณ"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "เข้าสู่ระบบ;ชื่อ;ลายนิ้วมือ;รูปประจำตัว;โลโก้;ใบหน้า;รหัสผ่าน;รหัส;การควบคุมโดยผู้ปกครอง;การจำกัด;การใช้งาน;จำกัดการใช้งาน;เด็ก;"
@@ -119,8 +119,8 @@ msgstr "เข้าสู่ระบบ;ชื่อ;ลายนิ้วม�
 msgid "About"
 msgstr "เกี่ยวกับ"
 
-msgid "View information about your system"
-msgstr "ดูข้อมูลเกี่ยวกับระบบของคุณ"
+msgid "Hardware details and software versions"
+msgstr "รายละเอียดฮาร์ดแวร์และรุ่นซอฟต์แวร์"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "อุปกรณ์;ระบบ;ข้อมูล;ชื่อโฮสต์;หน่วยความจำ;หน่วยประมวลผล;รุ่น;เริ่มต้น;แอปพลิเคชัน;ปรับแต่ง;ซีดี;ดีวีดี;usb;เสียง;วิดีโอ;ดิสก์;ถอดเสียบ;สื่อ;autorun;winver;"
@@ -224,20 +224,11 @@ msgstr "เชื่อมต่อไม่สำเร็จ"
 msgid "_Date &amp; Time"
 msgstr "_วันที่และเวลา"
 
-msgid "Time zone and clock settings"
-msgstr "การตั้งค่าโซนเวลาและนาฬิกา"
-
 msgid "_Users"
 msgstr "_ผู้ใช้"
 
-msgid "Add and remove accounts, change password"
-msgstr "เพิ่มและลบบัญชีผู้ใช้ และเปลี่ยนรหัสผ่าน"
-
 msgid "_About"
 msgstr "เ_กี่ยวกับ"
-
-msgid "Hardware details and software versions"
-msgstr "รายละเอียดฮาร์ดแวร์และรุ่นซอฟต์แวร์"
 
 msgid "Software Information"
 msgstr "ข้อมูลซอฟต์แวร์"

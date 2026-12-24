@@ -99,8 +99,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "Systeem"
 
-msgid "Language and time settings, system information"
-msgstr "Taal- en tijdsinstellingen, systeeminformatie"
+msgid "View information about your system"
+msgstr "Systeeminformatie bekijken"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;apparaat;systeem;informatie;hostnaam;geheugen;versie;besturingssysteem;taal;regio;streek;land;formaten;indelingen;nummers;cijfers;getallen;eenheden;klok;tijdzone;datum;locatie;positie;extern;afstand;bureaublad;"
@@ -108,8 +108,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "Datum en tijd"
 
-msgid "Change the date and time, including time zone"
-msgstr "Datum en tijd, inclusief tijdzone, wijzigen"
+msgid "Time zone and clock settings"
+msgstr "Tijdzone- en klokinstellingen"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Location;Klok;Tijdzone;Locatie;"
@@ -117,8 +117,8 @@ msgstr "Clock;Timezone;Location;Klok;Tijdzone;Locatie;"
 msgid "Users"
 msgstr "Gebruikers"
 
-msgid "Add or remove users and change your password"
-msgstr "Gebruikers toevoegen of verwijderen en uw wachtwoord wijzigen"
+msgid "Your Account"
+msgstr "Uw account"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;aanmelden;aanmelding;naam;vingerafdruk;gezicht;wachtwoord;paswoord;ouderlijk;toezicht;schermtijd;beperkingen;gebruik;kinderen;"
@@ -126,8 +126,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "Info"
 
-msgid "View information about your system"
-msgstr "Systeeminformatie bekijken"
+msgid "Hardware details and software versions"
+msgstr "Hardware-informatie en softwareversies"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;apparaat;informatie;geheugen;versie;standaard;toepassing;voorkeur;hostnaam;automatisch;uitvoeren;verwijderbaar;verwijderbare;toestel;"
@@ -231,20 +231,11 @@ msgstr "Verbinding mislukt"
 msgid "_Date &amp; Time"
 msgstr "_Datum &amp; tijd"
 
-msgid "Time zone and clock settings"
-msgstr "Tijdzone- en klokinstellingen"
-
 msgid "_Users"
 msgstr "Gebr_uikers"
 
-msgid "Add and remove accounts, change password"
-msgstr "Voeg hier accounts toe, verwijder ze of wijzig uw wachtwoord"
-
 msgid "_About"
 msgstr "_Info"
-
-msgid "Hardware details and software versions"
-msgstr "Hardware-informatie en softwareversies"
 
 msgid "Software Information"
 msgstr "Software-informatie"

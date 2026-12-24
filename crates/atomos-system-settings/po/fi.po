@@ -94,8 +94,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "Järjestelmä"
 
-msgid "Language and time settings, system information"
-msgstr "Kieli- ja aika-asetukset, järjestelmän tiedot"
+msgid "View information about your system"
+msgstr "Katsele järjestelmän tietoja"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;laite;järjestelmä;tiedot;konenimi;muisti;prosessori;suoritin;versio;ohjelmisto;käyttöjärjestelmä;malli;kieli;alue;maa;muotoilut;numerot;yksiköt;kello;aikavyöhyke;päiväys;sijainti;etä;työpöytä;"
@@ -103,8 +103,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "Päivä ja aika"
 
-msgid "Change the date and time, including time zone"
-msgstr "Vaihda aikaa, päivää tai aikavyöhykettä"
+msgid "Time zone and clock settings"
+msgstr "Aikavyöhykkeen ja kellon asetukset"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Location;Kello;Aikavyöhyke;Sijainti;"
@@ -112,8 +112,8 @@ msgstr "Clock;Timezone;Location;Kello;Aikavyöhyke;Sijainti;"
 msgid "Users"
 msgstr "Käyttäjät"
 
-msgid "Add or remove users and change your password"
-msgstr "Lisää tai poista käyttäjiä, vaihda salasanasi"
+msgid "Your Account"
+msgstr "Tilisi"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;kirjautuminen;nimi;sormenjälki;profiilikuva;naama;kasvot;salasana;vanhemmille;rajoitukset;käyttö;lapsi;"
@@ -121,8 +121,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "Tietoja"
 
-msgid "View information about your system"
-msgstr "Katsele järjestelmän tietoja"
+msgid "Hardware details and software versions"
+msgstr "Laitteistotiedot ja ohjelmistoversiot"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;laite;järjestelmä;tiedot;isäntänimi;konenimi;laitenimi;muisti;prosessori;suoritin;versio;oletus;sovellus;ensisijainen;ääni;levy;irrotettava;poistettava;automaattikäynnistys;"
@@ -226,20 +226,11 @@ msgstr "Yhteys epäonnistui"
 msgid "_Date &amp; Time"
 msgstr "Päivä ja aika"
 
-msgid "Time zone and clock settings"
-msgstr "Aikavyöhykkeen ja kellon asetukset"
-
 msgid "_Users"
 msgstr "_Käyttäjät"
 
-msgid "Add and remove accounts, change password"
-msgstr "Lisää ja poista käyttäjätilejä, vaihda salasana"
-
 msgid "_About"
 msgstr "_Tietoja"
-
-msgid "Hardware details and software versions"
-msgstr "Laitteistotiedot ja ohjelmistoversiot"
 
 msgid "Software Information"
 msgstr "Ohjelmistotiedot"

@@ -93,8 +93,8 @@ msgstr "odkaz;skratka;pracovný;priestor;okno;zmena;veľkosti;lupa;priblíženie
 msgid "System"
 msgstr "Systém"
 
-msgid "Language and time settings, system information"
-msgstr "Nastavenie jazyka a času, systémové informácie"
+msgid "View information about your system"
+msgstr "Zobrazuje informácie o vašom systéme"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "zariadenie;systém;informácie;podrobnosti;detaily;hostiteľ;názov;pamäť;procesor;verzia;softvér;os;operačný systém;model;jazyk;oblasť;región;krajina;formáty;čísla;jednotky;hodiny;časové pásmo;dátum;poloha;vzdialená;plocha;pripojenie;rdp;vnc;ssh;"
@@ -102,8 +102,8 @@ msgstr "zariadenie;systém;informácie;podrobnosti;detaily;hostiteľ;názov;pam�
 msgid "Date & Time"
 msgstr "Dátum a čas"
 
-msgid "Change the date and time, including time zone"
-msgstr "Mení dátum a čas vrátane časového pásma"
+msgid "Time zone and clock settings"
+msgstr "Nastavenia časového pásma a hodín"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Hodiny;Čas;Zóna;Pásmo;Poloha;Umiestnenie;"
@@ -111,8 +111,8 @@ msgstr "Hodiny;Čas;Zóna;Pásmo;Poloha;Umiestnenie;"
 msgid "Users"
 msgstr "Používatelia"
 
-msgid "Add or remove users and change your password"
-msgstr "Pridáva alebo odstraňuje používateľov a mení vaše heslo"
+msgid "Your Account"
+msgstr "Váš účet"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "prihlásenie;prihlásiť;odtlačok prsta;avatar;podobizeň;logo;tvár;heslo;rodičovská kontrola;čas obrazovky;obmedzenia aplikácií;využitie;limit využitia;dieťa;deti;"
@@ -120,8 +120,8 @@ msgstr "prihlásenie;prihlásiť;odtlačok prsta;avatar;podobizeň;logo;tvár;he
 msgid "About"
 msgstr "O aplikácii"
 
-msgid "View information about your system"
-msgstr "Zobrazuje informácie o vašom systéme"
+msgid "Hardware details and software versions"
+msgstr "Podrobnosti o hardvéri a verzii softvéru"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "zariadenie;systém;informácie;názov hostiteľa;pamäť;procesor;verzia;predvolené;predvolená;aplikácia;cd;dvd;usb;audio;video;disk;vymeniteľný;nosič;médium;médiá;spustenie;samospustenie;automatické;otvorenie;otváranie;"
@@ -225,20 +225,11 @@ msgstr "Pripojenie zlyhalo"
 msgid "_Date &amp; Time"
 msgstr "_Dátum a čas"
 
-msgid "Time zone and clock settings"
-msgstr "Nastavenia časového pásma a hodín"
-
 msgid "_Users"
 msgstr "_Používatelia"
 
-msgid "Add and remove accounts, change password"
-msgstr "Pridať a odstrániť účty používateľov a zmena ich hesiel"
-
 msgid "_About"
 msgstr "_O aplikácii"
-
-msgid "Hardware details and software versions"
-msgstr "Podrobnosti o hardvéri a verzii softvéru"
 
 msgid "Software Information"
 msgstr "Informácie o softvéri"

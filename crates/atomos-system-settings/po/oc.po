@@ -94,8 +94,8 @@ msgstr "Acorchi;Espaci de trabalh;Fenèstra;Redimensionar;Zoom;Contraste;Entrada
 msgid "System"
 msgstr "Sistèma"
 
-msgid "Language and time settings, system information"
-msgstr "Paramètres de lenga e d’ora e informacion del sistèma"
+msgid "View information about your system"
+msgstr "Afichar las informacions sul sistèma"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "aparelh;periferic;informacion;detalhs;sistèma;nom;òste;memòria;processor;version;logicial;operatiu;os;modèl;lenguatge;region;país;format;nombre;unitat;zòna orària;emplaçament;localizacion;distància;alonhat;distant;burèu;rdp;vnc;ssh;"
@@ -103,8 +103,8 @@ msgstr "aparelh;periferic;informacion;detalhs;sistèma;nom;òste;memòria;proces
 msgid "Date & Time"
 msgstr "Data & ora"
 
-msgid "Change the date and time, including time zone"
-msgstr "Modificar la data e l’ora, inclús lo fus orari"
+msgid "Time zone and clock settings"
+msgstr "Paramètres del fus orari e del relòtge"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Relòtge;Fus;Ora;Data;Emplaçament;"
@@ -112,8 +112,8 @@ msgstr "Relòtge;Fus;Ora;Data;Emplaçament;"
 msgid "Users"
 msgstr "Utilizaires"
 
-msgid "Add or remove users and change your password"
-msgstr "Apondre o suprimir d'utilizaires e modificar vòstre senhal"
+msgid "Your Account"
+msgstr "Vòstre compte"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Connexion;nom;emprenta;avatar;lògo;fàcia;morre;senhal;contraròtle parental;contròla parental;usatge;utilizacion;enfant;dròlle;mainatge;canalha;"
@@ -121,8 +121,8 @@ msgstr "Connexion;nom;emprenta;avatar;lògo;fàcia;morre;senhal;contraròtle par
 msgid "About"
 msgstr "A prepaus"
 
-msgid "View information about your system"
-msgstr "Afichar las informacions sul sistèma"
+msgid "Hardware details and software versions"
+msgstr "Detalhs de material e versions de logicial"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "periferic;sistèma;informacions;hostname;òste;memòria;processor;version;per defaut;aplicacion;preferida;cd;dvd;usb;àudio;vidèo;disc;amovible;mèdia;autorun;execucion auto;winver;"
@@ -226,20 +226,11 @@ msgstr "Fracàs de la connexion"
 msgid "_Date &amp; Time"
 msgstr "_Datas e oras"
 
-msgid "Time zone and clock settings"
-msgstr "Paramètres del fus orari e del relòtge"
-
 msgid "_Users"
 msgstr "_Utilizaires"
 
-msgid "Add and remove accounts, change password"
-msgstr "Apondre e suprimir de comptes e modificar lo senhal"
-
 msgid "_About"
 msgstr "_A prepaus"
-
-msgid "Hardware details and software versions"
-msgstr "Detalhs de material e versions de logicial"
 
 msgid "Software Information"
 msgstr "Informacions logicials"

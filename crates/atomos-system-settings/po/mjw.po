@@ -94,7 +94,7 @@ msgstr "Shortcut;Workspace;Window;The-bi;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "System"
 
-msgid "Language and time settings, system information"
+msgid "View information about your system"
 msgstr ""
 
 #, fuzzy
@@ -104,8 +104,8 @@ msgstr "device;system;information;hostname;memory;processor;version;default;appl
 msgid "Date & Time"
 msgstr "Arni pen Apor"
 
-msgid "Change the date and time, including time zone"
-msgstr "Arni, apor lapen time zone kelar"
+msgid "Time zone and clock settings"
+msgstr ""
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Location;"
@@ -113,8 +113,8 @@ msgstr "Clock;Timezone;Location;"
 msgid "Users"
 msgstr "Users"
 
-msgid "Add or remove users and change your password"
-msgstr "Monit men kethap kethan lapen password kelar"
+msgid "Your Account"
+msgstr ""
 
 #, fuzzy
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
@@ -123,7 +123,7 @@ msgstr "Login;Amen;Fingerprint;Avatar;Logo;Arje;Password;"
 msgid "About"
 msgstr "About"
 
-msgid "View information about your system"
+msgid "Hardware details and software versions"
 msgstr ""
 
 #, fuzzy
@@ -232,23 +232,13 @@ msgstr "Chepho un-eh det"
 msgid "_Date &amp; Time"
 msgstr "Arni pen Apor"
 
-msgid "Time zone and clock settings"
-msgstr ""
-
 #, fuzzy
 msgid "_Users"
 msgstr "Users"
 
 #, fuzzy
-msgid "Add and remove accounts, change password"
-msgstr "Monit men kethap kethan lapen password kelar"
-
-#, fuzzy
 msgid "_About"
 msgstr "Aputhak"
-
-msgid "Hardware details and software versions"
-msgstr ""
 
 #, fuzzy
 msgid "Software Information"

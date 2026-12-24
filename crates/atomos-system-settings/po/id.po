@@ -92,8 +92,8 @@ msgstr "Pintasan;Ruang Kerja;Jendela;Ubah Ukuran;Zum;Kontras;Masukan;Sumber;Kunc
 msgid "System"
 msgstr "Sistem"
 
-msgid "Language and time settings, system information"
-msgstr "Pengaturan bahasa dan waktu, informasi sistem"
+msgid "View information about your system"
+msgstr "Tilik informasi tentang sistem Anda"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "perangkat;sistem;informasi;rincian;nama host;memori;prosesor;versi;perangkat lunak;operasi;os;so;model;bahasa;wilayah;negara;format;angka;unit;satuan;jam;zona waktu;tanggal;lokasi;jarak jauh;desktop;rdp;vnc;ssh;"
@@ -101,8 +101,8 @@ msgstr "perangkat;sistem;informasi;rincian;nama host;memori;prosesor;versi;peran
 msgid "Date & Time"
 msgstr "Tanggal & Waktu"
 
-msgid "Change the date and time, including time zone"
-msgstr "Ubah tanggal dan waktu, termasuk zona waktu"
+msgid "Time zone and clock settings"
+msgstr "Pengaturan zona waktu dan jam"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Jam;Zona Waktu;Lokasi;"
@@ -110,8 +110,8 @@ msgstr "Jam;Zona Waktu;Lokasi;"
 msgid "Users"
 msgstr "Pengguna"
 
-msgid "Add or remove users and change your password"
-msgstr "Tambah atau hapus pengguna dan ubah kata sandi Anda"
+msgid "Your Account"
+msgstr "Akun Anda"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Log Masuk;Nama;Sidik Jari;Avatar;Logo;Muka;Kata Sandi;Orangtua;Restriksi;Penggunaan;Anak;"
@@ -119,8 +119,8 @@ msgstr "Log Masuk;Nama;Sidik Jari;Avatar;Logo;Muka;Kata Sandi;Orangtua;Restriksi
 msgid "About"
 msgstr "Tentang"
 
-msgid "View information about your system"
-msgstr "Tilik informasi tentang sistem Anda"
+msgid "Hardware details and software versions"
+msgstr "Detail perangkat keras dan versi perangkat lunak"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "perangkat;sistem;informasi;nama host;memori;prosesor;versi;baku;aplikasi;disukai;cd;dvd;usb;audio;video;cakram;lepas pasang;media;autorun;winver;"
@@ -224,20 +224,11 @@ msgstr "Koneksi gagal"
 msgid "_Date &amp; Time"
 msgstr "Tanggal &amp; _Waktu"
 
-msgid "Time zone and clock settings"
-msgstr "Pengaturan zona waktu dan jam"
-
 msgid "_Users"
 msgstr "Pengg_una"
 
-msgid "Add and remove accounts, change password"
-msgstr "Tambah atau hapus akun, ubah kata sandi"
-
 msgid "_About"
 msgstr "Tent_ang"
-
-msgid "Hardware details and software versions"
-msgstr "Detail perangkat keras dan versi perangkat lunak"
 
 msgid "Software Information"
 msgstr "Informasi Perangkat Lunak"

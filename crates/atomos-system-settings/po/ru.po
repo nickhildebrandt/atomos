@@ -92,8 +92,8 @@ msgstr "Комбинация;Рабочий;стол;Окно;Изменение
 msgid "System"
 msgstr "Система"
 
-msgid "Language and time settings, system information"
-msgstr "Настройки языка и времени, системная информация"
+msgid "View information about your system"
+msgstr "Просмотр информации о системе"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "устройство;система;информация;подробности;имя;хоста;память;процессор;версия;программное;обеспечение;операционная;система;модель;язык;регион;страна;форматы;часы;часовой;пояс;дата;местоположение;удаленный;рабочий;стол;rdp;vnc;ssh;"
@@ -101,8 +101,8 @@ msgstr "устройство;система;информация;подробн�
 msgid "Date & Time"
 msgstr "Дата и время"
 
-msgid "Change the date and time, including time zone"
-msgstr "Изменить дату и время, включая часовой пояс"
+msgid "Time zone and clock settings"
+msgstr "Настройки часового пояса и времени"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Location;Часы;Часовой;пояс;Местоположение;"
@@ -110,8 +110,8 @@ msgstr "Clock;Timezone;Location;Часы;Часовой;пояс;Местопо�
 msgid "Users"
 msgstr "Пользователи"
 
-msgid "Add or remove users and change your password"
-msgstr "Добавить или удалить пользователей или изменить пароль"
+msgid "Your Account"
+msgstr "Ваша учётная запись"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;Вход;Имя;Отпечаток;Аватар;Логотип;Лицо;Пароль;Родительские;Ограничения;Использование;"
@@ -119,8 +119,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "О системе"
 
-msgid "View information about your system"
-msgstr "Просмотр информации о системе"
+msgid "Hardware details and software versions"
+msgstr "Сведения об оборудовании и версиях ПО"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "устройство;система;информация;хост;память;процессор;версия;по умолчанию;приложение;предпочтительный;cd;dvd;usb;аудио;видео;диск;съёмный;носитель;автозапуск;winver;"
@@ -224,20 +224,11 @@ msgstr "Сбой подключения"
 msgid "_Date &amp; Time"
 msgstr "_Дата и время"
 
-msgid "Time zone and clock settings"
-msgstr "Настройки часового пояса и времени"
-
 msgid "_Users"
 msgstr "_Пользователи"
 
-msgid "Add and remove accounts, change password"
-msgstr "Добавление и удаление учетных записей, изменение пароля"
-
 msgid "_About"
 msgstr "_О системе"
-
-msgid "Hardware details and software versions"
-msgstr "Сведения об оборудовании и версиях ПО"
 
 msgid "Software Information"
 msgstr "Программная информация"

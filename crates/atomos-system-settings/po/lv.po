@@ -92,8 +92,8 @@ msgstr "Saīsne;Darbvieta;Logs;Mainīt izmēru;Tuvināt;Tālināt;Mērogs;Kontra
 msgid "System"
 msgstr "Sistēma"
 
-msgid "Language and time settings, system information"
-msgstr "Valodas un laika iestatījumi, informācija par sistēmu"
+msgid "View information about your system"
+msgstr "Aplūkot informāciju par šo sistēmu"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "ierīce;sistēma;informācija;resursdatora nosaukums;atmiņa;procesors;versija;programmatūra;operētāj;os;modelis;valoda;reģions;valsts;formāts;skatļi;mērvienības;pulkstenis;laika josla;lokācija;attāls;darbvirsma;rdp;vnc;ssh;"
@@ -101,8 +101,8 @@ msgstr "ierīce;sistēma;informācija;resursdatora nosaukums;atmiņa;procesors;v
 msgid "Date & Time"
 msgstr "Datums un laiks"
 
-msgid "Change the date and time, including time zone"
-msgstr "Mainīt datumu un laiku, ieskaitot laika joslu"
+msgid "Time zone and clock settings"
+msgstr "Laika joslas un pulksteņa iestatījumi"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Pulkstenis;Laika josla;Lokācija;"
@@ -110,8 +110,8 @@ msgstr "Pulkstenis;Laika josla;Lokācija;"
 msgid "Users"
 msgstr "Lietotāji"
 
-msgid "Add or remove users and change your password"
-msgstr "Pievienot un izņemt lietotājus, un mainīt savu paroli"
+msgid "Your Account"
+msgstr "Jūsu konts"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Lietotājs;Vārds;Pirkstu nospiedums;Avatars;Logo;Seja;Parole;Vecāku ierobežojumi;Lietošana;Bērns;Sīkais;"
@@ -119,8 +119,8 @@ msgstr "Lietotājs;Vārds;Pirkstu nospiedums;Avatars;Logo;Seja;Parole;Vecāku ie
 msgid "About"
 msgstr "Par"
 
-msgid "View information about your system"
-msgstr "Aplūkot informāciju par šo sistēmu"
+msgid "Hardware details and software versions"
+msgstr "Informācija par aparatūru un programmatūras versijas"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -224,20 +224,11 @@ msgstr "Savienojums neizdevās"
 msgid "_Date &amp; Time"
 msgstr "_Datums un laiks"
 
-msgid "Time zone and clock settings"
-msgstr "Laika joslas un pulksteņa iestatījumi"
-
 msgid "_Users"
 msgstr "_Lietotāji"
 
-msgid "Add and remove accounts, change password"
-msgstr "Pievienot un izņemt lietotājus, mainīt paroli"
-
 msgid "_About"
 msgstr "P_ar"
-
-msgid "Hardware details and software versions"
-msgstr "Informācija par aparatūru un programmatūras versijas"
 
 msgid "Software Information"
 msgstr "Informācija par programmatūru"

@@ -93,7 +93,7 @@ msgstr ""
 msgid "System"
 msgstr "Sistema"
 
-msgid "Language and time settings, system information"
+msgid "View information about your system"
 msgstr ""
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
@@ -102,7 +102,7 @@ msgstr ""
 msgid "Date & Time"
 msgstr ""
 
-msgid "Change the date and time, including time zone"
+msgid "Time zone and clock settings"
 msgstr ""
 
 msgid "Clock;Timezone;Location;"
@@ -111,7 +111,7 @@ msgstr "Reló;Estaya horaria;Allugamientu;"
 msgid "Users"
 msgstr ""
 
-msgid "Add or remove users and change your password"
+msgid "Your Account"
 msgstr ""
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
@@ -120,7 +120,7 @@ msgstr ""
 msgid "About"
 msgstr ""
 
-msgid "View information about your system"
+msgid "Hardware details and software versions"
 msgstr ""
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
@@ -225,19 +225,10 @@ msgstr "Falló la conexón"
 msgid "_Date &amp; Time"
 msgstr ""
 
-msgid "Time zone and clock settings"
-msgstr ""
-
 msgid "_Users"
 msgstr ""
 
-msgid "Add and remove accounts, change password"
-msgstr ""
-
 msgid "_About"
-msgstr ""
-
-msgid "Hardware details and software versions"
 msgstr ""
 
 msgid "Software Information"
