@@ -8,9 +8,9 @@ mod common;
 
 use atomos_image_viewer_model::curve::{Curve, Point};
 use atomos_image_viewer_model::edit::{Band, Circle, Crop, Edit};
-use atomos_image_viewer_model::geometry::Orientation;
 use atomos_image_viewer_model::picture::Picture;
 use atomos_image_viewer_model::style::{Applied, Builtin};
+use atomos_metadata::Orientation;
 
 use common::golden::compare;
 use common::photo::{PUPILS, source, whole};
