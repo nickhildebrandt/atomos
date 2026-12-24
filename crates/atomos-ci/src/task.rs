@@ -916,7 +916,7 @@ fn pipeline(
         &plan,
         &done,
         output,
-        (&said, signal),
+        (&said, signal, took),
         &directory,
     ))
 }
@@ -1007,13 +1007,13 @@ fn revision(root: &Path) -> Result<Vec<(String, String)>, Error> {
 }
 
 /// The run's summary said -- each job's time on the clock and what it
-/// spent of the processor, and what the run's times say ([`times::said`])
-/// -- and its status.
+/// spent of the processor, the run's own time, `took` ([`times::own`]),
+/// and what the run's times say ([`times::said`]) -- and its status.
 fn summarised(
     plan: &Plan,
     done: &[Done],
     output: &Output,
-    (times, signal): (&times::Said, i32),
+    (times, signal, took): (&times::Said, i32, Duration),
     directory: &Path,
 ) -> ExitCode {
     let mut summary = Summary::new(if plan.whole {
@@ -1055,6 +1055,7 @@ fn summarised(
         }
     }
     output.summary(&summary);
+    output.note(&times::own(took, done));
     for note in &times.notes {
         output.note(note);
     }
@@ -1256,7 +1257,7 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
     };
     let base = within.base.as_deref();
     match work {
-        Work::Rules(set) => crate::rules::run(root, log, *set, within.strict, base),
+        Work::Rules(set) => crate::rules::run(root, log, *set, within.tier, within.strict, base),
         Work::Commits { arguments } => crate::commits::run(root, log, arguments, base),
         Work::Secrets => crate::secrets::run(
             root,
@@ -1791,7 +1792,13 @@ mod tests {
         let status = |plan: &plan::Plan, done: &[Done], said: &Said, signal: i32| {
             format!(
                 "{:?}",
-                summarised(plan, done, &output, (said, signal), directory)
+                summarised(
+                    plan,
+                    done,
+                    &output,
+                    (said, signal, Duration::from_mins(4)),
+                    directory,
+                )
             )
         };
         let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));

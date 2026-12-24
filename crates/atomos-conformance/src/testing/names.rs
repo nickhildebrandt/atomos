@@ -21,7 +21,7 @@ use super::{function_at, sources};
 use crate::syntax::{is_test_function_attribute, place, unraw};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, streams};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}5d rule 21";
@@ -37,6 +37,10 @@ pub(crate) const RULE: Rule = Rule {
     // against the rule's measure of one.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: &[CRATES],
     check,
     breakers: &[
