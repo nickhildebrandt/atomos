@@ -59,11 +59,14 @@ firewall:
       to: servers
       ports: [tcp/22, tcp/80]
 
+# A person's account, in no group: only the project's administrators who
+# hold `full` on this machine act as root here, through run0 (Q-364 as
+# changed on 2026-12-23), and atomos's authority behind run0 is roadmap
+# M4.125, not built yet.
 users:
   - name: lena
     shell: /bin/bash  # the login shell of the person
     service: false
-    groups: [sudo]
 
 ssh:
   reachable_from: [staff]
