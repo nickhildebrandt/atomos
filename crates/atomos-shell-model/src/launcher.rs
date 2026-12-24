@@ -23,12 +23,13 @@
 //! sender's unique name, `:1.42` -- and is dropped with every other entry
 //! of that name once the name leaves the bus ([`Launchers::vanished`]),
 //! which the bus says by `org.freedesktop.DBus.NameOwnerChanged` with no
-//! new owner: an app that ends mid-download, by a crash or otherwise,
-//! leaves no progress on the dock. dash-to-dock's reader does the same:
-//! its `launcherAPI.js` drops a remote's entries when its bus name's owner
-//! goes away.
+//! new owner, and the shell follows for each sender that holds an entry
+//! ([`Launchers::senders`]): an app that ends mid-download, by a crash or
+//! otherwise, leaves no progress on the dock. dash-to-dock's reader does
+//! the same: its `launcherAPI.js` drops a remote's entries when its bus
+//! name's owner goes away.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The scheme of an entry's `app_uri`.
 pub const SCHEME: &str = "application://";
@@ -188,6 +189,16 @@ impl Launchers {
     #[must_use]
     pub fn sender(&self, id: &str) -> Option<&str> {
         self.entries.get(id).map(|held| held.sender.as_str())
+    }
+
+    /// The bus names that hold an entry, each once: those whose leaving
+    /// the bus drops entries.
+    #[must_use]
+    pub fn senders(&self) -> BTreeSet<&str> {
+        self.entries
+            .values()
+            .map(|held| held.sender.as_str())
+            .collect()
     }
 
     /// Merges one `Update` the bus name `sender` sent, whose entry it is
@@ -425,6 +436,7 @@ mod tests {
         }
         assert_eq!(launchers.sender("a.desktop"), Some(":1.7"));
         assert_eq!(launchers.sender("gone.desktop"), None);
+        assert_eq!(launchers.senders(), [":1.7", SENDER].into());
         // A name that held nothing drops nothing.
         assert_eq!(launchers.vanished(":1.99"), Vec::<String>::new());
         assert_eq!(launchers.len(), 3);
@@ -441,6 +453,7 @@ mod tests {
         assert_eq!(launchers.len(), 1);
         assert_eq!(launchers.entry("a.desktop").progress(), Some(0.5));
         assert_eq!(launchers.vanished(SENDER), Vec::<String>::new());
+        assert_eq!(launchers.senders(), [":1.7"].into());
     }
 
     #[test]
@@ -455,7 +468,9 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let id = "org.gnome.Nautilus.desktop";
         assert_eq!(launchers.sender(id), Some(":1.43"));
-        // The first one leaving drops nothing: the entry is no longer its.
+        // The first one leaving drops nothing: the entry is no longer its,
+        // and it is followed no more.
+        assert_eq!(launchers.senders(), [":1.43"].into());
         assert_eq!(launchers.vanished(SENDER), Vec::<String>::new());
         assert_eq!(launchers.entry(id).progress(), Some(0.25));
         assert_eq!(launchers.vanished(":1.43"), [id]);
