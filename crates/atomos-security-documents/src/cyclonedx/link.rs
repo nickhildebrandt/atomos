@@ -144,6 +144,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_link_reads_back_as_it_is_written(version in 1u64.., reference in "[^#]{1,20}") {
             // Requirement: a link is kept as written (decision 0281, R2).

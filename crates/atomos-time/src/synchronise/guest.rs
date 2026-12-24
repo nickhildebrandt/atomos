@@ -276,7 +276,7 @@ mod tests {
         // Fewer than the tier's count: each case starts a steerer of its
         // own on a socket and reads the hypervisor's clock forty times
         // through it.
-        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+        #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
         /// Property: for any offset a booted guest starts with, up to
         /// five seconds either way to the nanosecond and past a tenth of a

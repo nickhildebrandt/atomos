@@ -70,6 +70,7 @@ enable atomos-pool-reserve-data.service
 enable atomos-pool-room-data.timer
 enable atomos-scrub-data.timer
 enable atomos-trim-data.timer
+enable atomos-zfs-arc.service
 enable var-lib-atomos\x2dkeyring-vault.mount
 enable var-lib-rancher-k3s.mount
 enable var-lib-systemd-timers.mount

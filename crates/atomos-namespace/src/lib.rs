@@ -364,9 +364,7 @@ impl ReverseDomainName {
             while index < names.len() && !same(name.as_bytes(), names[index].as_bytes()) {
                 index += 1;
             }
-            if index == names.len() {
-                panic!("{}", Refusal::Unlisted.said());
-            }
+            assert!(index < names.len(), "{}", Refusal::Unlisted.said());
         }
         let namespace = standard.namespace();
         if same(name.as_bytes(), namespace.as_bytes()) {

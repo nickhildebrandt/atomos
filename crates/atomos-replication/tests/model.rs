@@ -1659,6 +1659,7 @@ fn a_holder_killed_and_started_anew_seals_its_volume_before_it_serves_again() {
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-SIMULATION-1. Technique: property. Oracle: relation.
     #[test]
     fn a_seed_draws_the_same_history_twice(seed in proptest::prelude::any::<u64>()) {

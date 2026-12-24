@@ -278,7 +278,7 @@ fn laid_with_the_signer(at: &Path) -> Vec<Laid> {
     }
     let step = atomos_modules::apt::installing(
         Step::new(
-            "test",
+            atomos_modules::signer::ID,
             "Install the signer",
             atomos_modules::limits::INSTALLS,
         ),

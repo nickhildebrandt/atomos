@@ -30,7 +30,7 @@ use wayland_server::Resource as _;
 
 use common::clock::Stepped;
 use common::keyboard::us;
-use common::logind::{Bus, LogindStandIn, Keeping, seat, system_bus};
+use common::logind::{Bus, Keeping, LogindStandIn, seat, system_bus};
 use common::world::{
     FULLSCREEN, HEIGHT, WIDTH, Window, World, id, last_configure, states_of, stepped_headless,
 };
@@ -325,7 +325,10 @@ fn the_administrator_s_chord_asks_logind_for_the_login_prompt_s_console_and_reac
         heard(&[KEY_LEFTCTRL, KEY_LEFTALT, KEY_F2])
     );
     assert!(
-        !stand_in.calls().iter().any(|call| call.starts_with("SwitchTo")),
+        !stand_in
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("SwitchTo")),
         "{:?}",
         stand_in.calls()
     );

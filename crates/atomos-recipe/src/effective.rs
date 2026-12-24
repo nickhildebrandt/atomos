@@ -926,18 +926,19 @@ mod tests {
         assert_eq!(kept.entries.len(), 2);
     }
 
-    /// Requirement: the check refuses exactly the switches whose entry
-    /// differs from what is asked and passes a record that holds every one
-    /// (brief recipeeffective, test 2). Technique: property over random
-    /// requested and effective sets. Oracle: set equality on the requested
-    /// keys -- a key differs where the record's value, or its absence, is
-    /// not the one asked.
-    #[test]
-    fn the_check_refuses_exactly_the_keys_that_differ() {
-        proptest!(|(
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Requirement: the check refuses exactly the switches whose entry
+        /// differs from what is asked and passes a record that holds every one
+        /// (brief recipeeffective, test 2). Technique: property over random
+        /// requested and effective sets. Oracle: set equality on the requested
+        /// keys -- a key differs where the record's value, or its absence, is
+        /// not the one asked.
+        #[test]
+        fn the_check_refuses_exactly_the_keys_that_differ(
             asked in prop::collection::btree_map("[a-e]", prop::option::of("[xy]"), 0..5),
             took in prop::collection::btree_map("[a-g]", "[xy]", 0..7),
-        )| {
+        ) {
             let requested: Vec<Requested> = asked
                 .iter()
                 .map(|(key, value)| Requested {
@@ -966,7 +967,7 @@ mod tests {
                 })
                 .collect();
             prop_assert_eq!(differences(Format::Meson, &equal, &effective), Vec::new());
-        });
+        }
     }
 
     /// Requirement: each kind's switch is held to the entry its record
