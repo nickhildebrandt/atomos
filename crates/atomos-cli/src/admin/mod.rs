@@ -309,15 +309,23 @@ pub(crate) fn init(
             vault_path.display()
         );
     }
-    // The repository found before anything is made: one that is not there
-    // is said with nothing changed.
+    // The repository found and its configuration read before anything is
+    // made: one that is not there, or that could not be told, is said with
+    // nothing changed.
     let repository = if sign_commits {
-        Some(crate::git_signing::config_of_project(project)?)
+        let config = crate::git_signing::config_of_project(project)?;
+        crate::git_signing::ready(&config, &vault::key_file()?)?;
+        Some(config)
     } else {
         None
     };
     asking.ready(&init_asks(&vault::key_file()?))?;
     let (key, file, made) = own_key(asking)?;
+    // Told before the project lists anybody: a write Git's lock refuses
+    // leaves the project as it was, and `init` runs again as it did.
+    if let Some(config) = &repository {
+        crate::git_signing::configure(config, &file)?;
+    }
     let created = today();
     let entry = Administrator {
         name: name.to_owned(),
@@ -335,9 +343,6 @@ pub(crate) fn init(
     let changed = listed(&source, (&entry, mail), admission)?;
     let founder = founding.then_some((&entry.key, &key));
     listing_written(project, (source, changed), founder, held)?;
-    if let Some(config) = &repository {
-        crate::git_signing::configure(config, &file)?;
-    }
 
     let mut summary = Summary::new(if founding {
         "Administrator"
