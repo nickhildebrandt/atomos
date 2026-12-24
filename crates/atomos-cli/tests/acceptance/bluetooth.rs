@@ -7,6 +7,11 @@
 //! Its one boot is tested here, beside what it is made of, as the alarms'
 //! is: `qemu.rs` is at its length (§5d rule 10).
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::io::{Read, Write};
 use std::os::unix::net::UnixListener;
 use std::path::Path;

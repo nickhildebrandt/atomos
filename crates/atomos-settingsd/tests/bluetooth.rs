@@ -89,6 +89,10 @@ fn visible_answered(machine: &Machine, expected: &str) {
             "never {expected}, but {}",
             reply.error.as_deref().unwrap_or("no error")
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): Visible asked again every 20 ms until it is answered with the error expected; the event it should wait on instead: the service's word that BlueZ's state changed, which it does not yet say"
+        )]
         std::thread::sleep(Duration::from_millis(20));
     }
 }

@@ -1208,6 +1208,10 @@ fn a_stream_of_others_signals_never_holds_the_wait_past_its_time() {
         let sending = scope.spawn(move || {
             for _ in 0..3 * QUIET.as_millis() {
                 stranger.send(&spoofed, PATIENCE).expect("sent");
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the stranger's pace, the test's subject: a signal each millisecond for three times the wait"
+                )]
                 std::thread::sleep(Duration::from_millis(1));
             }
         });
@@ -1258,8 +1262,16 @@ fn a_wait_of_no_time_takes_one_message_at_a_time() {
     }
     // At the client's socket, and BlueZ's change after them, as a
     // program's event loop finds them.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the strangers' signals given the quiet span to reach the client's socket; the event it should wait on instead: the client's socket holding all of them, which no call counts"
+    )]
     std::thread::sleep(QUIET);
     add(&mock, KEYBOARD, "00:1A:7D:DA:71:14", "Keyboard");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): BlueZ's change given the quiet span to reach the client's socket behind the strangers' signals; the event it should wait on instead: the client's socket holding all of them, which no call counts"
+    )]
     std::thread::sleep(QUIET);
     // As GTK's loop calls it: no wait, and one message each time -- each
     // stranger's passed over -- until BlueZ's change.
