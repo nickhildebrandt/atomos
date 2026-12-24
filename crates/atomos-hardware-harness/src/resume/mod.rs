@@ -46,7 +46,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::time::Duration;
 
-use atomos_frametrace::statistics::median;
+use atomos_statistics::Sample;
 
 use crate::machine::Machine;
 use crate::pace::microseconds;
@@ -462,7 +462,9 @@ impl Split {
         let mut most = i64::MIN;
         for (index, phase) in Phase::ALL.into_iter().enumerate() {
             let lengths: Vec<i64> = within.iter().map(|split| split.phases[index]).collect();
-            let usual = median(&lengths);
+            let usual = Sample::of_integers(&lengths)
+                .ok()
+                .map(|sample| sample.median_rounded());
             let growth = self.phases[index].saturating_sub(usual.unwrap_or(0));
             if growth > most {
                 most = growth;
