@@ -285,9 +285,22 @@ pub(crate) fn filled(at: &Path, at_once: Option<u64>) -> Result<u64, String> {
                   disk: the duration is the disturbance itself, and no event ends it"
     )]
     std::thread::sleep(HELD);
+    emptied(opened, &file, met, at_once)
+}
+
+/// `file`, `opened` and filled as `met` says, closed and removed: the bytes
+/// it took -- or why it was not full, or not removed, or, with ZFS freeing
+/// at most `at_once` blocks of its size at once, not freed with its removal
+/// ([`freed_with_removal`]). Removed whether it was full or not.
+fn emptied(
+    opened: std::fs::File,
+    file: &Path,
+    met: Result<u64, String>,
+    at_once: Option<u64>,
+) -> Result<u64, String> {
     let block = opened.metadata().map(|metadata| metadata.blksize());
     drop(opened);
-    let removed = std::fs::remove_file(&file);
+    let removed = std::fs::remove_file(file);
     let written = met?;
     removed.map_err(|error| format!("full, and not emptied again: {}", said(&error)))?;
     at_once.map_or(Ok(()), |blocks| freed_with_removal(written, block, blocks))?;
@@ -691,6 +704,45 @@ mod tests {
         std::fs::write(at.join(super::FILE), b"").expect("written");
         let why = filled(at, None).expect_err("there already");
         assert!(why.contains(".atomos-full"), "{why}");
+    }
+
+    #[test]
+    fn a_filled_file_is_removed_whether_it_was_full_or_not_and_said_where_zfs_frees_it_later() {
+        let temporary = tempfile::tempdir().expect("a directory");
+        // `file` made and opened with `bytes` in it, then emptied as the
+        // fill `met` says: what it answered, and whether the file is gone.
+        let removed_after = |bytes: &[u8], met: Result<u64, String>, at_once: Option<u64>| {
+            let file = temporary.path().join(super::FILE);
+            std::fs::write(&file, bytes).expect("written");
+            let opened = std::fs::File::open(&file).expect("opened");
+            let answered = super::emptied(opened, &file, met, at_once);
+            (answered, !file.exists())
+        };
+        // Partitions: full, in a place that is no pool's; full, within what
+        // ZFS frees at once; full, and larger than that -- no blocks at all;
+        // not full. Removed in each.
+        assert_eq!(removed_after(b"full", Ok(4), None), (Ok(4), true));
+        assert_eq!(removed_after(b"full", Ok(4), Some(20480)), (Ok(4), true));
+        let (answered, gone) = removed_after(b"full", Ok(4), Some(0));
+        let why = answered.expect_err("larger than nothing");
+        assert!(
+            why.starts_with(
+                "4 bytes in, emptied, and larger than what ZFS frees at once, 0 blocks"
+            ),
+            "{why}"
+        );
+        assert!(gone);
+        assert_eq!(
+            removed_after(b"", Err("not full".to_owned()), Some(20480)),
+            (Err("not full".to_owned()), true)
+        );
+        // Full, and gone already: not emptied by this fill.
+        let file = temporary.path().join(super::FILE);
+        std::fs::write(&file, b"full").expect("written");
+        let opened = std::fs::File::open(&file).expect("opened");
+        std::fs::remove_file(&file).expect("removed");
+        let why = super::emptied(opened, &file, Ok(4), None).expect_err("gone already");
+        assert!(why.starts_with("full, and not emptied again: "), "{why}");
     }
 
     /// A writer that takes `room` bytes and then answers as `then`.
