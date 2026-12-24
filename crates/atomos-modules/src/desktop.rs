@@ -121,6 +121,8 @@
 //! from `/etc/default/keyboard`; the language is the machine's locale, which
 //! every app reads; the person is a person `users` declares, with a home.
 
+use std::num::NonZeroU8;
+
 use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
@@ -201,6 +203,12 @@ const COMPOSITOR_FILES: u32 = 256 * 256 + 1024;
 
 /// What an app is started again after, once it was closed or ended.
 const RESTARTED_AFTER: &str = "2s";
+
+/// How many descriptors systemd keeps for the compositor across a restart:
+/// one, its lock's record (`atomos_compositor::lock_record`), a byte the
+/// compositor writes locked before a lock engages, so that a compositor
+/// that crashed while the session was locked comes back locked.
+const KEPT_DESCRIPTORS: NonZeroU8 = NonZeroU8::MIN;
 
 /// What the atomos Desktop's compositor needs to run, each named by
 /// Debian's package: input, buffers and the drawing, Mesa's drivers -- the
@@ -1151,6 +1159,7 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     service.limits.files = Some(COMPOSITOR_FILES);
     service.user = User::Fixed(person.to_owned());
     service.restart = Restart::Always;
+    service.kept_descriptors = Some(KEPT_DESCRIPTORS);
     // A session that cannot start -- its restarts past systemd's start
     // limit -- leaves no picture of its own: the consoles are put back on
     // the screen, with systemd's word of the failure on them, rather than

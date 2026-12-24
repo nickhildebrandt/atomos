@@ -19,7 +19,8 @@
 //! highlight among its windows, and Return chooses the one highlighted.
 //! A kiosk's input keeps no key but its administrator's chord
 //! ([`Keys::Kiosk`]): no overview, no switcher, and no window moved with
-//! Super held.
+//! Super held. A greeter's keeps the virtual terminals' alone
+//! ([`Keys::Greeter`]).
 
 pub mod bindings;
 pub mod capabilities;
@@ -39,7 +40,9 @@ use wayland_server::backend::ObjectId;
 use xkbcommon::xkb;
 
 use crate::desktop::{Desktop, Direction, Mode, SwitcherView, Workspaces};
-use bindings::{ABOVE_TAB, Action, Keys, WindowAction, WorkspaceTarget, binding, kiosk_binding};
+use bindings::{
+    ABOVE_TAB, Action, Keys, WindowAction, WorkspaceTarget, binding, greeter_binding, kiosk_binding,
+};
 use keyboard::{Keyboard, Leds};
 use switcher::{Start, Switcher};
 
@@ -411,6 +414,7 @@ impl Input {
             } else if let Some(action) = match self.keys {
                 Keys::Desktop => binding(code, symbol, held),
                 Keys::Kiosk(administrator) => kiosk_binding(administrator, symbol, held),
+                Keys::Greeter => greeter_binding(code, symbol, held),
             }
             // Locked, only the virtual terminals are switched, as GNOME's
             // lock screen action mode allows.

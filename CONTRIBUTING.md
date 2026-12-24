@@ -1184,7 +1184,7 @@ can test.
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
-| `atomos-journal` | An entry for the journal: its priority, its catalogue's message, its fields and its place, said by journald's native protocol and limited by its line; and the journal's files, read by one reader of their format, as systemd lays it out |
+| `atomos-journal` | An entry for the journal: its priority, its catalogue's message, its fields and its place, said by journald's native protocol and limited by its line; the service manager's notification, with the descriptors kept in its store, and the named descriptors it hands back; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
@@ -1901,7 +1901,10 @@ inherited from the workspace, each by the crate it is:
   xtask` the oracles' tree: one rule of taking a directory away (§5d rule
   41) that no crate both may reach held (§5d rule 28).
 - `atomos-error`, `atomos-mounts` and `atomos-test-world` depend on nothing
-  of this project, and `atomos-journal` on `atomos-error` alone. Both sides
+  of this project, and `atomos-journal` on `atomos-error` and on
+  `atomos-syscall` alone, whose socket call sends systemd's notification
+  with the descriptors a service keeps in its store and whose taking of
+  inherited descriptors reads them back by name. Both sides
   need them and no crate both may reach holds what they hold (§5d rule 28):
   every program, `atomos` and `cargo xtask` among them, says an error as
   one line through `atomos-error` -- its last word, a journal line, a

@@ -141,9 +141,10 @@ pub fn ask(address: &str) -> Result<(), Error> {
 }
 
 /// Ends `session`, turned by `event_loop`, as the module says: its
-/// `listening` socket removed, its graphical session asked to end through
-/// the session's bus at `bus` where there is one, once `start` is closed,
-/// and its clients waited for; every line said through `say`.
+/// `listening` socket removed, where it has one -- a greeter's has none --,
+/// its graphical session asked to end through the session's bus at `bus`
+/// where there is one, once `start` is closed, and its clients waited for;
+/// every line said through `say`.
 ///
 /// # Errors
 ///
@@ -152,11 +153,13 @@ pub fn ask(address: &str) -> Result<(), Error> {
 pub fn end<S: Screen + 'static>(
     session: &mut Session<S>,
     event_loop: &mut EventLoop<Session<S>>,
-    listening: RegistrationToken,
+    listening: Option<RegistrationToken>,
     (bus, start): (Option<&str>, &Interlock),
     mut say: impl FnMut(Priority, &str),
 ) -> Result<(), session::Error> {
-    event_loop.handle().remove(listening)?;
+    if let Some(listening) = listening {
+        event_loop.handle().remove(listening)?;
+    }
     let Some(address) = bus else {
         return Ok(());
     };

@@ -11,9 +11,11 @@
 
 mod common;
 
+use std::os::unix::fs::FileExt as _;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use atomos_compositor::lock_record::{Handed, LOCKED, Record};
 use atomos_compositor::session::Session;
 use atomos_compositor::starting::{self, Interlock, MANAGER_COMES};
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection, REPLY_TIMEOUT};
@@ -302,6 +304,44 @@ fn its_session_s_display_server_begins_the_start_on_a_thread_of_its_own() {
             .expect("the start said"),
         starts()
     );
+}
+
+/// Verifies: M0.203, M22.109. Technique: state-transition. Oracle:
+/// specification -- a desktop that comes back to a session left locked
+/// starts the session's target as one that comes back unlocked does, and
+/// its lock stays up: the apps start behind the lock screen.
+#[test]
+fn a_desktop_that_comes_back_locked_starts_the_session_s_target_and_stays_locked() {
+    let system = system_bus();
+    let _logind = FakeLogind::start(&system, Keeping::default());
+    let mut session = Session::new(headless(), us(), Some(seat(&system))).expect("a session");
+    // Its record handed back by systemd says the session was locked.
+    let record = tempfile::tempfile().expect("a file");
+    record.write_all_at(&[LOCKED], 0).expect("written");
+    session.keep_lock(Record::kept(None, None, Handed::read(record)).expect("kept"));
+    assert!(session.desktop().is_locked());
+    let bus = Bus::start("compositor-starting");
+    let asked = starter(&bus, Answer::Job);
+    let (lines, said) = mpsc::channel();
+    starting::begin(
+        &session,
+        (bus.address().to_owned(), TARGET.to_owned()),
+        Interlock::new(),
+        move |priority, line| {
+            let _sent = lines.send((priority, line.to_owned()));
+        },
+    )
+    .expect("begun");
+    assert_eq!(
+        the_start_asked(&asked).body().expect("its body"),
+        [TARGET.into(), "replace".into()]
+    );
+    assert_eq!(
+        said.recv_timeout(Timeout::Answer.duration())
+            .expect("the start said"),
+        starts()
+    );
+    assert!(session.desktop().is_locked(), "the lock stays up");
 }
 
 #[test]

@@ -401,13 +401,35 @@ Waiting, each its own block:
    its window tests; what waits is its start -- the
    compositor's greeter mode, item 3 -- and the hand-over to the
    person's session.
-3. **The compositor's greeter mode**: no public listener, one supervised
-   greeter client, the compositor ending when the greeter ends; and in both
-   modes the compositor connecting to the daemon and handing the
-   connection to the greeter or the lock role. The handover frame each
+3. **The compositor's greeter mode** -- built (2026-12-23, block
+   greetermode; [the compositor's map](ports/compositor.md)), in part as an
+   interim form: `--greeter` binds no Wayland socket at all, starts the
+   greeter as its one client on a socket it connected itself, in the role
+   `Greeter`, hands it the connection to the daemon it made as its
+   session's leader -- every connection to the daemon made by one function,
+   `login_daemon::connected` --, and ends when the greeter ends, with the
+   greeter's exit status as its own, so that the greeter's unit counts each
+   failure (DQ-18). **Interim** (the coordinator, 2026-12-24; Q-652
+   withdrawn): the compositor's start of the greeter (`--greeter PROGRAM`,
+   `Greeter::start`, `Session::start_greeter`, the greeter as a caller of
+   `supervisor::spawned`), the hand-over at descriptor 3 by session
+   leadership and "no listener at all" are replaced by 01-greeterunit: the
+   greeter a unit of the system manager, its role granted by its unit's
+   name, the login daemon answering that unit, the compositor listening
+   for that one unit -- one mechanism for every part of the desktop, and no
+   program started by the compositor. What carries over: the lock's record,
+   the greeter's keys and role, the end with the greeter and its exit
+   status. What waits: the unit that starts it, with the greeter's account and PAM
+   service (item 1); the lock role's connection, which keeps what it has
+   until its own blocks (lockclient1, loginforms). The handover frame each
    compositor takes and gives the screen up through is built (decision
    0269, M22.166); the order of [the handover](#the-handover) is the
-   wiring's.
+   wiring's. Built with it: **a compositor that restarts -- a crash, a
+   restart asked for -- starts locked** where its session was not known
+   to be unlocked (locked, or its lock changing), before it accepts input
+   or draws a client; it keeps the record in its unit's file descriptor
+   store ([desktop](../modules/desktop.md)). A session never locked starts
+   as it did.
 4. **The lock screen's client** (M22.11): GTK 4 cannot hold an
    `ext_session_lock_surface` on Debian 13 (gtk4-layer-shell's session lock
    arrives in 1.1, trixie has 1.0.4); the lock role's toplevel is placed by

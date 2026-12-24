@@ -32,15 +32,19 @@
 //! waited for through it: no `SIGCHLD`, and no process ID that could name
 //! another process once reused.
 //!
-//! This is the one place the compositor starts a program, under
-//! CONTRIBUTING §15.16: one program, at one absolute path or the one the
-//! command line names, no `PATH` lookup, no shell.
+//! This is the one place the compositor starts a program (`spawned`),
+//! under CONTRIBUTING §15.16: the shell's program, or in greeter mode the
+//! greeter ([`super::greeter`]), each at the absolute path the command line
+//! names, no `PATH` lookup, no shell. The greeter is the second program
+//! started here, as an interim form: 01-greeterunit makes the greeter a unit
+//! of the system manager, its role granted by its unit's name, and takes
+//! this start out again (the coordinator, 2026-12-24; Q-652 withdrawn).
 
 use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, OsString};
 use std::fs::File;
 use std::io;
-use std::os::fd::{AsFd as _, OwnedFd, RawFd};
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -166,27 +170,10 @@ impl Supervisor {
         environment: impl IntoIterator<Item = (OsString, OsString)>,
         locations: &SessionLocations,
     ) -> Self {
-        let mut environment: BTreeMap<OsString, OsString> = environment
-            .into_iter()
-            .filter(|(name, _)| PASSED.iter().any(|passed| name.as_os_str() == *passed))
-            .collect();
-        environment.insert(
-            "XDG_RUNTIME_DIR".into(),
-            locations.runtime_directory.clone().into_os_string(),
-        );
-        if let Some(bus) = &locations.bus {
-            environment.insert("DBUS_SESSION_BUS_ADDRESS".into(), bus.into());
-        }
-        let environment = environment
-            .into_iter()
-            .filter_map(|(name, value)| {
-                CString::new([name.as_bytes(), b"=", value.as_bytes()].concat()).ok()
-            })
-            .collect();
         Self {
             program: program.to_owned(),
-            executed: CString::new(program.as_os_str().as_bytes()).unwrap_or_default(),
-            environment,
+            executed: executed(program),
+            environment: passed(environment, locations),
             components: roles
                 .iter()
                 .map(|&role| Component {
@@ -351,55 +338,103 @@ impl Supervisor {
 
     /// The component at `index`'s pidfd, and the near ends of its two
     /// sockets: the private protocol's, then GTK's. The far ends are the
-    /// child's alone -- `pidfd_spawn` places them at their numbers in the
+    /// child's alone -- [`spawned`] places them at their numbers in the
     /// child, and they are close-on-exec here, so that no other program
     /// started meanwhile inherits them -- and are closed here once it runs.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the shell's supervisor starts its components by pidfd_spawn (CONTRIBUTING.md \u{a7}3, \u{a7}15.16; ci/owners.tsv), and they inherit the compositor's standard output and error, which its unit reads; nothing is written to them here (CONTRIBUTING.md \u{a7}6b)"
-    )]
     fn spawn(&self, index: usize) -> Result<(OwnedFd, [UnixStream; 2]), io::Error> {
         let (shell_near, shell_far) = UnixStream::pair()?;
         let (wayland_near, wayland_far) = UnixStream::pair()?;
-        let null = File::open("/dev/null")?;
-        let (output, error) = (io::stdout(), io::stderr());
         let argument = CString::new(self.components[index].role.word()).unwrap_or_default();
-        let arguments = [self.executed.as_c_str(), argument.as_c_str()];
-        let environment: Vec<&CStr> = self
-            .environment
-            .iter()
-            .map(CString::as_c_str)
-            .chain(SOCKET_VARIABLES)
-            .collect();
-        let descriptors = [
-            Descriptor {
-                source: null.as_fd(),
-                number: 0,
-            },
-            Descriptor {
-                source: output.as_fd(),
-                number: 1,
-            },
-            Descriptor {
-                source: error.as_fd(),
-                number: 2,
-            },
-            Descriptor {
-                source: shell_far.as_fd(),
-                number: SHELL_SOCKET_NUMBER,
-            },
-            Descriptor {
-                source: wayland_far.as_fd(),
-                number: WAYLAND_SOCKET_NUMBER,
-            },
-        ];
-        let process = pidfd_spawn(&self.executed, &arguments, &environment, &descriptors)?;
+        let process = spawned(
+            &self.executed,
+            &[argument.as_c_str()],
+            &self.environment,
+            &SOCKET_VARIABLES,
+            [
+                (shell_far.as_fd(), SHELL_SOCKET_NUMBER),
+                (wayland_far.as_fd(), WAYLAND_SOCKET_NUMBER),
+            ],
+        )?;
         Ok((process, [shell_near, wayland_near]))
     }
 }
 
+/// `program`'s path as it is executed: empty, and so never found, for a
+/// path with a NUL, which no command line can give.
+pub(super) fn executed(program: &Path) -> CString {
+    CString::new(program.as_os_str().as_bytes()).unwrap_or_default()
+}
+
+/// The variables of [`PASSED`] that `environment` has, and
+/// `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` as the session's
+/// `locations` name them, each `NAME=value`, in the order of their names.
+pub(super) fn passed(
+    environment: impl IntoIterator<Item = (OsString, OsString)>,
+    locations: &SessionLocations,
+) -> Vec<CString> {
+    let mut environment: BTreeMap<OsString, OsString> = environment
+        .into_iter()
+        .filter(|(name, _)| PASSED.iter().any(|passed| name.as_os_str() == *passed))
+        .collect();
+    environment.insert(
+        "XDG_RUNTIME_DIR".into(),
+        locations.runtime_directory.clone().into_os_string(),
+    );
+    if let Some(bus) = &locations.bus {
+        environment.insert("DBUS_SESSION_BUS_ADDRESS".into(), bus.into());
+    }
+    environment
+        .into_iter()
+        .filter_map(|(name, value)| {
+            CString::new([name.as_bytes(), b"=", value.as_bytes()].concat()).ok()
+        })
+        .collect()
+}
+
+/// The one way the compositor starts a program (CONTRIBUTING §15.16):
+/// `executed` with `arguments` after its own path, by `atomos-syscall`'s
+/// `pidfd_spawn`, its environment `environment` and the variables naming
+/// its sockets, `naming`, and nothing else; standard input `/dev/null`,
+/// standard output and error the compositor's, so that its lines go to the
+/// same journal; each of `sockets` at its number; every other descriptor
+/// closed in the child before the program runs. Its pidfd.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the compositor starts the shell's components and the greeter by pidfd_spawn here alone (CONTRIBUTING.md \u{a7}3, \u{a7}15.16; ci/owners.tsv), and they inherit the compositor's standard output and error, which its unit reads; nothing is written to them here (CONTRIBUTING.md \u{a7}6b)"
+)]
+pub(super) fn spawned<const N: usize>(
+    executed: &CStr,
+    arguments: &[&CStr],
+    environment: &[CString],
+    naming: &[&CStr],
+    sockets: [(BorrowedFd<'_>, RawFd); N],
+) -> Result<OwnedFd, io::Error> {
+    let null = File::open("/dev/null")?;
+    let (output, error) = (io::stdout(), io::stderr());
+    let arguments: Vec<&CStr> = std::iter::once(executed)
+        .chain(arguments.iter().copied())
+        .collect();
+    let environment: Vec<&CStr> = environment
+        .iter()
+        .map(CString::as_c_str)
+        .chain(naming.iter().copied())
+        .collect();
+    let descriptors: Vec<Descriptor<'_>> =
+        [(null.as_fd(), 0), (output.as_fd(), 1), (error.as_fd(), 2)]
+            .into_iter()
+            .chain(sockets)
+            .map(|(source, number)| Descriptor { source, number })
+            .collect();
+    Ok(pidfd_spawn(
+        executed,
+        &arguments,
+        &environment,
+        &descriptors,
+    )?)
+}
+
 /// How a component ended, as its line says it.
-fn how(status: ChildStatus) -> String {
+pub(super) fn how(status: ChildStatus) -> String {
     match status {
         ChildStatus::Exited(code) => format!("exit status: {code}"),
         ChildStatus::Killed(signal) => format!("signal: {}", signal.as_raw()),

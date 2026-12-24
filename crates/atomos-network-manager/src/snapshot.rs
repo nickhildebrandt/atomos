@@ -38,9 +38,9 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::str::FromStr;
 
+use atomos_journal::notify::notify_with;
 use atomos_network_plan::{InterfaceName, Prefix};
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
-use atomos_syscall::net::SocketAddrUnix;
 use serde::{Deserialize, Serialize};
 
 use crate::control::is_host_name;
@@ -359,30 +359,23 @@ impl Store {
         let Some(socket) = self.socket.as_deref().filter(|socket| !socket.is_empty()) else {
             return Ok(());
         };
-        let address = match socket.strip_prefix('@') {
-            Some(name) => SocketAddrUnix::new_abstract_name(name.as_bytes())?,
-            None => SocketAddrUnix::new(socket)?,
-        };
         let memfd = sealed(bytes)?;
         let (name, older) = (NAMES[self.next], NAMES[1 - self.next]);
-        let sender = std::os::unix::net::UnixDatagram::unbound()?;
         let removed = |name: &str| {
-            atomos_syscall::net::sendmsg_to(
-                &sender,
-                format!("FDSTOREREMOVE=1\nFDNAME={name}").as_bytes(),
+            notify_with(
+                Some(socket),
+                &format!("FDSTOREREMOVE=1\nFDNAME={name}"),
                 &[],
-                &address,
             )
         };
         if self.held[self.next] {
             removed(name)?;
             self.held[self.next] = false;
         }
-        atomos_syscall::net::sendmsg_to(
-            &sender,
-            format!("FDSTORE=1\nFDNAME={name}").as_bytes(),
+        notify_with(
+            Some(socket),
+            &format!("FDSTORE=1\nFDNAME={name}"),
             &[memfd.as_fd()],
-            &address,
         )?;
         self.held[self.next] = true;
         removed(older)?;
@@ -402,38 +395,4 @@ pub fn lineage() -> Result<String, io::Error> {
     let mut bytes = [0; LINEAGE_DIGITS / 2];
     atomos_syscall_process::random::fill(&mut bytes)?;
     Ok(lineage_of(bytes))
-}
-
-/// The descriptors systemd handed in at the start, by their names, as
-/// `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES` say them
-/// (`sd_listen_fds_with_names(3)`); none where they name another process or
-/// no count; unknown -- none, where they could not be taken: what systemd
-/// holds is then not known ([`Store::at`]).
-#[must_use]
-pub fn inherited(
-    pid: Option<&str>,
-    count: Option<&str>,
-    names: Option<&str>,
-    ours: i32,
-) -> Option<Vec<(String, OwnedFd)>> {
-    let ours = ours.to_string();
-    if pid != Some(ours.as_str()) {
-        return Some(Vec::new());
-    }
-    let Some(count) = count.and_then(|count| count.parse::<usize>().ok()) else {
-        return Some(Vec::new());
-    };
-    let descriptors = atomos_syscall::io::take_inherited(count).ok()?;
-    let names: Vec<String> = names
-        .unwrap_or_default()
-        .split(':')
-        .map(str::to_owned)
-        .collect();
-    Some(
-        descriptors
-            .into_iter()
-            .enumerate()
-            .map(|(index, descriptor)| (names.get(index).cloned().unwrap_or_default(), descriptor))
-            .collect(),
-    )
 }

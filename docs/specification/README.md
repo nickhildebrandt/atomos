@@ -521,6 +521,8 @@ at the rates that measurement assumes.
 | crates/atomos-compositor/src/kiosk.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | one program shown and nothing else; a fault shows a wrong surface, visibly |
 | crates/atomos-compositor/src/kms/ | major | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | the DRM screen, mode and page flips; a fault is a black or torn screen, recoverable |
 | crates/atomos-compositor/src/lib.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | the crate's surface |
+| crates/atomos-compositor/src/lock_record.rs | critical | M22.109; M22.17 | the session's lock kept across the compositor's restart in its unit's descriptor store; a record lost or read as unlocked shows a locked session after a crash (the security review's S3) |
+| crates/atomos-compositor/src/login_daemon.rs | critical | M22.16; M22.17 | the login daemon's connection the greeter is handed, made by the compositor as its session's leader; a connection to another peer hands the person's password to it |
 | crates/atomos-compositor/src/logind.rs | critical | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md); REQ-PERM-100; REQ-PERM-101 | every input and display device taken from logind |
 | crates/atomos-compositor/src/main.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | the program's options and start |
 | crates/atomos-compositor/src/monitor/ | major | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | a monitor as configured, without a device; a fault is a wrong mode, visible |
@@ -529,6 +531,7 @@ at the rates that measurement assumes.
 | crates/atomos-compositor/src/screen_lock.rs | critical | M22.5; M22.109; REQ-LOGIN-73; REQ-LOGIN-74 | when the screen locks, before sleep included, and what logind is told; a missed lock leaves the session open |
 | crates/atomos-compositor/src/session.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md); [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | one session's display, desktop and frame loop |
 | crates/atomos-compositor/src/shell/ | major | M22.109; [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | starts and restarts the shell's components with backoff; a fault is a missing panel, visible |
+| crates/atomos-compositor/src/shell/greeter.rs | critical | M22.17; REQ-PERM-99 | the greeter started on the login daemon's connection and a socket the compositor connected, nothing else handed on; a fault gives the login's connection or the greeter's role to another program |
 | crates/atomos-compositor/src/shell/supervisor.rs | critical | REQ-PERM-99 | privileged Wayland interfaces only on sockets the compositor connected |
 | crates/atomos-compositor/src/starting.rs | major | M0.203; [0294](../decisions/0294-the-hand-over-between-sessions-compositors.md) | the person's graphical session started once the compositor serves; a fault leaves the apps unstarted, visible |
 | crates/atomos-compositor/src/statistics.rs | minor | [0225](../decisions/0225-the-fluidity-harness.md) | the frame statistics of a session |

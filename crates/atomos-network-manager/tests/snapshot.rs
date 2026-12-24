@@ -18,6 +18,7 @@ use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{SocketAddr, UnixDatagram};
 
+use atomos_journal::notify::inherited;
 use atomos_network_manager::intended::{Facts, Hardware, Lease, LeaseRoute, Served};
 use atomos_network_manager::model::{
     Cause, CauseKind, Enforced, Enforcement, EnforcementObject, Entry, Kind, LearntRouteObject,
@@ -25,7 +26,7 @@ use atomos_network_manager::model::{
     lineage_of,
 };
 use atomos_network_manager::snapshot::{
-    Error, Kept, LONGEST, NAMES, Store, inherited, layers, read, sealed, taken_up,
+    Error, Kept, LONGEST, NAMES, Store, layers, read, sealed, taken_up,
 };
 use atomos_network_manager::transaction::Layers;
 use atomos_syscall::fs::{SealFlags, fcntl_add_seals, fcntl_get_seals};
@@ -748,27 +749,6 @@ fn a_notification_socket_that_cannot_be_reached_keeps_nothing() {
     assert!(Store::at(Some(long), Some(&[])).store(b"one").is_err());
 }
 
-#[test]
-fn descriptors_handed_to_another_process_or_uncounted_are_none() {
-    let ours = i32::try_from(std::process::id()).expect("a pid");
-    let theirs = (ours + 1).to_string();
-    assert!(
-        inherited(None, Some("1"), Some("model-a"), ours).is_some_and(|handed| handed.is_empty())
-    );
-    assert!(
-        inherited(Some(&theirs), Some("1"), Some("model-a"), ours)
-            .is_some_and(|handed| handed.is_empty())
-    );
-    let pid = ours.to_string();
-    assert!(
-        inherited(Some(&pid), None, Some("model-a"), ours).is_some_and(|handed| handed.is_empty())
-    );
-    assert!(
-        inherited(Some(&pid), Some("one"), Some("model-a"), ours)
-            .is_some_and(|handed| handed.is_empty())
-    );
-}
-
 /// Set in the child [`a_child_handed_two_kept_models_says_what_it_took_up`] runs as.
 const CHILD: &str = "ATOMOS_NETWORK_MANAGER_INHERITED_CHILD";
 
@@ -781,9 +761,9 @@ fn a_child_handed_two_kept_models_says_what_it_took_up() {
     }
     let pid = std::env::var("LISTEN_PID").ok();
     let names = std::env::var("LISTEN_FDNAMES").ok();
-    let ours = i32::try_from(std::process::id()).expect("a pid");
+    let ours = std::process::id();
     // More than were handed: none taken, and the call may be made again.
-    let none = inherited(pid.as_deref(), Some("64"), names.as_deref(), ours);
+    let none = inherited(pid.as_deref(), Some("64"), names.as_deref(), ours).ok();
     println!(
         "too many: {}",
         none.map_or("unknown".to_owned(), |none| none.len().to_string())

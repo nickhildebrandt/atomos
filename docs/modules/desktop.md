@@ -389,6 +389,40 @@ have the compositor hold are bounded (`quota::DMABUF_PLANES`), and the
 session's unit lets the compositor hold the planes of 256 apps at that
 bound open (`LimitNOFILE=66560`).
 
+**A crash is never a way past the lock.** The session's unit is started
+again whenever its compositor ends, so the compositor keeps whether its
+session is locked in the unit's file descriptor store
+(`FileDescriptorStoreMax=1`, `NotifyAccess=main`): one byte of a memfd,
+sealed against growing and shrinking, stored once at the unit's first
+start, before the first client is served. The compositor is undumpable from
+its first step, as the secret service is, so that no other process of the
+person's reaches the record through its `/proc/<pid>/fd` -- to open it anew,
+or to change its mode -- or reads its memory; root reads its `/proc`. The compositor writes it locked
+before a lock engages and unlocked once an unlock is released -- a write
+to the file systemd holds too, with no message to systemd that a flooded
+socket could hold up. systemd hands the record to the compositor it starts
+in the place of the one before -- after a crash, a restart asked for, or a
+logout, which the unit answers with a restart -- and that compositor
+starts unlocked only where the record says unlocked and nothing else; any
+other content starts it locked: nothing drawn but the solid colour and no
+input reaching any client, from before its first client is served. Where
+the unit keeps a store and the first start's record cannot be made or sent
+to it, or a record handed back cannot be taken, the compositor does not
+run, and it ends before it takes the screen or the seat. A record sent is
+not yet a record kept -- systemd lets a descriptor go unsaid where the unit
+keeps none or no more, or where the sender is not its main process -- so
+that it is kept is held by the unit this module writes: `FileDescriptorStoreMax=1`
+and `NotifyAccess=main`, with the compositor itself its main process
+(`/usr/bin/env` executes it in its place; the unit's golden), and by the
+QEMU test that reads systemd's own `NFileDescriptorStore=1` of the running
+session, kills the compositor and sees it come back as the record says.
+systemd lets
+the record go once the unit has stopped for good -- stopped, the machine
+shut down, or past its start limit -- so that the next run starts afresh,
+as a session that was never locked always did
+(`atomos_compositor::lock_record`; roadmap M22.17, the security review's
+S3).
+
 **Its devices come from logind alone**
 (`atomos_modules::systemd::Screen::NodesFromLogind`): its `/dev` holds the
 pseudo devices and the GPUs' render nodes and nothing else of the seat's --

@@ -31,7 +31,10 @@
 //! A kiosk keeps none of these ([`Keys::Kiosk`]): every key reaches the
 //! program it shows, but the administrator's chord where it has one
 //! ([`atomos_kiosk_options::Chord`]), which switches to the console of the
-//! machine's login prompt.
+//! machine's login prompt. A greeter keeps the virtual terminals' alone
+//! ([`Keys::Greeter`]), as gnome-shell's login screen (its `LOGIN_SCREEN`
+//! action mode): no window of the desktop's is there to switch, move or
+//! close, and every other key reaches the greeter.
 //!
 //! Ctrl+Alt+Delete is no binding: GNOME's `logout` asks first, with a
 //! countdown, and ending the session at once loses every unsaved document
@@ -122,6 +125,16 @@ pub enum Keys {
     /// None but the administrator's chord, where there is one: a kiosk's
     /// ([`kiosk_binding`]).
     Kiosk(Option<Chord>),
+    /// The virtual terminals' alone: a greeter's ([`greeter_binding`]).
+    Greeter,
+}
+
+/// The binding a greeter makes of the key `code`, whose symbol at its first
+/// level is `symbol`, with the modifiers `held`: the switch to a virtual
+/// terminal, and nothing else.
+#[must_use]
+pub fn greeter_binding(code: u32, symbol: Keysym, held: Held) -> Option<Action> {
+    binding(code, symbol, held).filter(|action| matches!(action, Action::SwitchToTerminal(_)))
 }
 
 /// The binding a kiosk makes of the key whose symbol at its first level is
@@ -201,7 +214,9 @@ mod tests {
     use atomos_kiosk_options::Chord;
     use xkbcommon::xkb::{self, Keysym};
 
-    use super::{ABOVE_TAB, Action, WindowAction, WorkspaceTarget, binding, kiosk_binding};
+    use super::{
+        ABOVE_TAB, Action, WindowAction, WorkspaceTarget, binding, greeter_binding, kiosk_binding,
+    };
     use crate::desktop::Side;
     use crate::input::keyboard::Held;
 
@@ -424,6 +439,44 @@ mod tests {
         // Without a chord, not even that one.
         assert_eq!(
             kiosk_binding(None, symbol(xkb::keysyms::KEY_F12), control_alt),
+            None
+        );
+    }
+
+    #[test]
+    fn a_greeter_binds_the_virtual_terminals_and_nothing_else() {
+        // Partition: the virtual terminals' keys, GNOME's other keys, and a
+        // key that is none; the breaker of a greeter's keys: nothing of a
+        // desktop's window or workspace is bound.
+        let control_alt = Held {
+            control: true,
+            ..ALT
+        };
+        assert_eq!(
+            greeter_binding(59, symbol(xkb::keysyms::KEY_F1), control_alt),
+            Some(Action::SwitchToTerminal(1))
+        );
+        assert_eq!(
+            greeter_binding(88, symbol(xkb::keysyms::KEY_F12), control_alt),
+            Some(Action::SwitchToTerminal(12))
+        );
+        for (code, raw, held) in [
+            (0, xkb::keysyms::KEY_Tab, ALT),
+            (ABOVE_TAB, xkb::keysyms::KEY_grave, ALT),
+            (0, xkb::keysyms::KEY_Escape, ALT),
+            (0, xkb::keysyms::KEY_F4, ALT),
+            (0, xkb::keysyms::KEY_Up, SUPER),
+            (0, xkb::keysyms::KEY_Page_Up, SUPER),
+            (0, xkb::keysyms::KEY_Right, control_alt),
+        ] {
+            assert!(
+                binding(code, symbol(raw), held).is_some(),
+                "{raw:#x} binds on a desktop"
+            );
+            assert_eq!(greeter_binding(code, symbol(raw), held), None, "{raw:#x}");
+        }
+        assert_eq!(
+            greeter_binding(30, symbol(xkb::keysyms::KEY_a), control_alt),
             None
         );
     }

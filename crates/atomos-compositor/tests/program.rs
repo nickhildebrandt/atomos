@@ -81,8 +81,8 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
     assert_eq!(
         said,
         "<3>unknown argument \"--fullscreen\"; known: --headless, --device PATH, --bus ADDRESS, \
-         --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, --shell PATH, \
-         --kiosk\n"
+         --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
+         --login-socket PATH, --shell PATH, --kiosk, --greeter PATH\n"
     );
 }
 
@@ -1205,4 +1205,472 @@ fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session(
         first.call.body().expect("its body"),
         ["the-test.target".into(), "replace".into()]
     );
+}
+
+// --- a greeter's compositor ----------------------------------------------------
+
+/// A login daemon's socket of the test's own, and a greeter program of the
+/// test's own that runs `body`, in a directory of the test's own -- a
+/// shallow one, a socket's path being short (§5d rule 31).
+struct Greeting {
+    directory: tempfile::TempDir,
+    daemon: std::os::unix::net::UnixListener,
+}
+
+impl Greeting {
+    fn new(body: &str) -> Self {
+        let directory = atomos_testkit::shallow::directory("greeter").expect("a directory");
+        let daemon = std::os::unix::net::UnixListener::bind(directory.path().join("login"))
+            .expect("the daemon's socket");
+        atomos_testkit::executable::write(
+            directory.path().join("greeter"),
+            format!("#!/bin/sh\n{body}\n"),
+            0o755,
+        );
+        Self { directory, daemon }
+    }
+
+    /// The compositor's arguments after `--headless` for it.
+    fn arguments(&self) -> [std::ffi::OsString; 4] {
+        [
+            "--login-socket".into(),
+            self.directory.path().join("login").into_os_string(),
+            "--greeter".into(),
+            self.directory.path().join("greeter").into_os_string(),
+        ]
+    }
+
+    /// The compositor started headless for it.
+    fn started(&self) -> Started {
+        self.started_after(&[])
+    }
+
+    /// The compositor started headless for it, `before` its own arguments.
+    fn started_after(&self, before: &[&OsStr]) -> Started {
+        let own = self.arguments();
+        let arguments: Vec<&OsStr> = before
+            .iter()
+            .copied()
+            .chain(own.iter().map(std::ffi::OsString::as_os_str))
+            .collect();
+        started_on(&arguments, &[])
+    }
+}
+
+#[test]
+fn a_greeter_s_compositor_serves_its_greeter_alone_on_what_it_connected_and_ends_with_it() {
+    // The greeter mode (M22.17, login.md "The parts"): the compositor
+    // connects to the login daemon itself -- the kernel names it as the
+    // connection's peer -- and hands that connection to the greeter at 3,
+    // beside GTK's socket at 4; it binds no socket in its runtime
+    // directory, so that nobody else can connect (the security invariant:
+    // the greeter is its only client); and it ends with the greeter, with
+    // the greeter's exit status as its own.
+    let greeting = Greeting::new(
+        "[ \"$ATOMOS_LOGIN_SOCKET\" = 3 ] && [ \"$WAYLAND_SOCKET\" = 4 ] || exit 9\n\
+         [ -S /proc/self/fd/3 ] && [ -S /proc/self/fd/4 ] || exit 8\n\
+         echo \"the runtime directory holds: [$(ls -A \"$XDG_RUNTIME_DIR\")]\" >&2\n\
+         echo \"the greeter's call\" >&3\n\
+         read -r answer <&3\n\
+         echo \"the greeter heard: $answer\" >&2\n\
+         exit 7",
+    );
+    let mut program = greeting.started();
+    assert!(
+        program
+            .serving
+            .starts_with("<6>serving the greeter alone on "),
+        "{}",
+        program.serving
+    );
+    let (mut connection, _) = greeting.daemon.accept().expect("the compositor connected");
+    let peer = atomos_syscall::net::sockopt::socket_peercred(&connection).expect("its peer");
+    assert_eq!(
+        peer.pid.map(|pid| pid.as_raw_nonzero().get()),
+        i32::try_from(program.child.0.id()).ok(),
+        "the connection is the compositor's own"
+    );
+    let mut heard = String::new();
+    BufReader::new(connection.try_clone().expect("a copy"))
+        .read_line(&mut heard)
+        .expect("the greeter's line");
+    assert_eq!(heard, "the greeter's call\n");
+    connection.write_all(b"yes\n").expect("answered");
+    let held = line_after(&mut program.lines, "the runtime directory holds: ");
+    assert_eq!(held, "the runtime directory holds: []");
+    let heard = line_after(&mut program.lines, "the greeter heard: ");
+    assert_eq!(heard, "the greeter heard: yes");
+    let child = &mut program.child.0;
+    assert!(
+        run::ended(child, Timeout::Answer).expect("its end waited for"),
+        "the compositor did not end with its greeter"
+    );
+    let status = child.wait().expect("its status");
+    let said = said_to_the_end(
+        &mut program.lines,
+        Instant::now() + Timeout::Answer.duration(),
+    );
+    assert_eq!(status.code(), Some(7), "{said}");
+    assert!(
+        said.contains("<5>the greeter ended (exit status: 7); the compositor ends with it\n"),
+        "{said}"
+    );
+    assert!(!program.runtime.path().join("wayland-0").exists());
+}
+
+#[test]
+fn a_greeter_s_compositor_on_a_session_bus_holds_no_name_there() {
+    // The breaker of the greeter's one client: a bus given, the privileged
+    // interfaces are still not served -- said, and the name not held, so
+    // that a ping to it finds nobody. Its twin, the desktop's, answers
+    // (`on_a_session_bus_the_program_holds_its_name_and_answers`).
+    let bus = Bus::start("compositor-greeter");
+    let greeting = Greeting::new("exec sleep 600");
+    let program = greeting.started_after(&["--bus".as_ref(), OsStr::new(bus.address())]);
+    assert!(
+        program.before.contains(
+            "<6>the privileged interfaces are not served: a greeter's compositor answers its \
+             greeter alone\n"
+        ),
+        "{}",
+        program.before
+    );
+    let mut client =
+        Connection::open(bus.address(), Timeout::Answer.duration()).expect("a connection");
+    let ping = Message::method_call("/de/ts13/atomos/Compositor", "Ping")
+        .and_then(|call| call.with_interface("org.freedesktop.DBus.Peer"))
+        .and_then(|call| call.with_destination("de.ts13.atomos.Compositor"))
+        .expect("a call");
+    let answered = client.call(&ping, Timeout::Answer.duration());
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert!(answered.is_err(), "{answered:?}");
+}
+
+#[test]
+fn a_greeter_s_compositor_asked_to_stop_ends_its_greeter_and_succeeds() {
+    let greeting = Greeting::new("echo \"the greeter's process $$\" >&2\nexec sleep 600");
+    let mut program = greeting.started();
+    let started = format!(
+        "<6>started the greeter from {}\n",
+        greeting.directory.path().join("greeter").display()
+    );
+    let mut said = String::new();
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    while !(said.contains(&started) && said.contains("the greeter's process ")) {
+        next_line(&mut program.lines, &mut said, deadline, &started);
+    }
+    let process = said
+        .lines()
+        .find_map(|line| line.strip_prefix("the greeter's process "))
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        std::path::Path::new(&format!("/proc/{process}")).exists(),
+        "{said}"
+    );
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert!(
+        !std::path::Path::new(&format!("/proc/{process}")).exists(),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_greeter_that_cannot_be_started_ends_the_compositor_as_a_failure() {
+    let greeting = Greeting::new("exit 0");
+    let missing = greeting.directory.path().join("nothing");
+    let login = greeting.directory.path().join("login");
+    let arguments = [
+        OsStr::new("--login-socket"),
+        login.as_os_str(),
+        OsStr::new("--greeter"),
+        missing.as_os_str(),
+    ];
+    let mut program = started_on(&arguments, &[]);
+    let child = &mut program.child.0;
+    assert!(run::ended(child, Timeout::Answer).expect("its end waited for"));
+    let status = child.wait().expect("its status");
+    let said = said_to_the_end(
+        &mut program.lines,
+        Instant::now() + Timeout::Answer.duration(),
+    );
+    assert_eq!(status.code(), Some(1), "{said}");
+    assert!(
+        said.contains(&format!(
+            "<3>the greeter could not be started from {}: ",
+            missing.display()
+        )),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_greeter_s_login_daemon_not_there_is_said_before_the_screen_is_taken() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let login = directory.path().join("login");
+    let login = login.to_str().expect("a path");
+    let (code, said) = refused(&[
+        "--device",
+        "/nonexistent/card0",
+        "--login-socket",
+        login,
+        "--greeter",
+        "/usr/lib/atomos/atomos-greeter",
+    ]);
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        said,
+        format!(
+            "<3>the login daemon could not be reached at {login}: No such file or directory \
+             (os error 2)\n"
+        )
+    );
+}
+
+// --- the lock kept across a restart ------------------------------------------------
+
+#[test]
+fn a_restarted_desktop_compositor_takes_back_its_lock_s_record_and_starts_as_it_says() {
+    // systemd's side of S3, as the program reads it: a first start stores
+    // its record once on `NOTIFY_SOCKET`, where the unit keeps a descriptor
+    // (`FDSTORE`); a start handed back a record that reads as nothing known
+    // (`LISTEN_PID`, `LISTEN_FDS`, `LISTEN_FDNAMES`, the descriptor at 3,
+    // here empty) starts locked, and stores nothing. The socket's directory
+    // is a shallow one (§5d rule 31).
+    let directory = atomos_testkit::shallow::directory("notify").expect("a directory");
+    let path = directory.path().join("notify");
+    let systemd = UnixDatagram::bind(&path).expect("systemd's socket");
+    let first = started_with(&[
+        ("NOTIFY_SOCKET", path.as_os_str()),
+        ("FDSTORE", OsStr::new("1")),
+    ]);
+    let before = first.before.clone();
+    let (succeeded, said, _runtime) = stopped(first);
+    assert!(succeeded, "{said}");
+    assert!(
+        before.contains("<6>the session starts unlocked: no compositor ran in it before\n"),
+        "{before}"
+    );
+    assert_eq!(told_to(&systemd), ["FDSTORE=1\nFDNAME=session-lock (1)"]);
+    // As systemd starts its successor: the process's own ID in
+    // `LISTEN_PID`, which only the process itself knows before it runs the
+    // program -- a shell that executes it in its place keeps it.
+    let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
+    let mut child = atomos_testkit::run::command("/bin/sh")
+        .args([
+            OsStr::new("-c"),
+            OsStr::new("LISTEN_PID=$$; export LISTEN_PID; exec \"$0\" --headless 3</dev/null"),
+            OsStr::new(PROGRAM),
+        ])
+        .env("RUNTIME_DIRECTORY", runtime.path())
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env("NOTIFY_SOCKET", &path)
+        .env("FDSTORE", "1")
+        .env("LISTEN_FDS", "1")
+        .env("LISTEN_FDNAMES", "session-lock")
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the program started");
+    let mut lines = BufReader::new(child.stderr.take().expect("its lines"));
+    let mut said = String::new();
+    let deadline = Instant::now() + Timeout::Start.duration();
+    let locked = "<5>the session starts locked: its compositor before this one left it locked, \
+                  or not known to be unlocked\n";
+    while !said.contains(locked) {
+        next_line(&mut lines, &mut said, deadline, locked);
+    }
+    let process = Pid::from_raw(i32::try_from(child.id()).expect("a pid")).expect("a pid");
+    let mut child = Killed(child);
+    kill_process(process, Signal::TERM).expect("stopped");
+    assert!(run::ended(&child.0, Timeout::Answer).expect("its end waited for"));
+    assert!(child.0.wait().expect("its status").success(), "{said}");
+    // The record handed back is kept on: nothing stored again.
+    assert_eq!(told_to(&systemd), Vec::<String>::new());
+    assert!(!said.contains("could not be taken"), "{said}");
+}
+
+#[test]
+fn no_other_process_of_the_person_s_reaches_the_lock_s_record() {
+    // The breaker of the record's keeping: the compositor is undumpable
+    // before it makes its record, so that another process of the same
+    // user -- this test -- can neither list its descriptors, nor open one
+    // anew for writing, nor change one's mode through `/proc/<pid>/fd`,
+    // which would let it write the record unlocked and kill the compositor.
+    let directory = atomos_testkit::shallow::directory("notify").expect("a directory");
+    let path = directory.path().join("notify");
+    let systemd = UnixDatagram::bind(&path).expect("systemd's socket");
+    let program = started_with(&[
+        ("NOTIFY_SOCKET", path.as_os_str()),
+        ("FDSTORE", OsStr::new("1")),
+    ]);
+    // The record was made and stored, a descriptor the compositor holds.
+    assert_eq!(told_to(&systemd), ["FDSTORE=1\nFDNAME=session-lock (1)"]);
+    let process = format!("/proc/{}", program.child.0.id());
+    let refused = |result: std::io::Result<()>| result.map_err(|error| error.kind());
+    assert_eq!(
+        refused(std::fs::read_dir(format!("{process}/fd")).map(drop)),
+        Err(std::io::ErrorKind::PermissionDenied)
+    );
+    for number in 3..64 {
+        let descriptor = format!("{process}/fd/{number}");
+        assert_eq!(
+            refused(
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(&descriptor)
+                    .map(drop)
+            ),
+            Err(std::io::ErrorKind::PermissionDenied),
+            "{descriptor}"
+        );
+        assert_eq!(
+            refused(std::fs::set_permissions(
+                &descriptor,
+                std::os::unix::fs::PermissionsExt::from_mode(0o600)
+            )),
+            Err(std::io::ErrorKind::PermissionDenied),
+            "{descriptor}"
+        );
+    }
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+}
+
+#[test]
+fn a_desktop_whose_lock_s_record_cannot_be_stored_is_not_served() {
+    // The breaker of a record kept: the unit keeps a descriptor, and its
+    // socket refuses -- the compositor ends as a failure, before it serves;
+    // and before it takes the screen and the seat (`--device`: the first
+    // error said is the record's, not the seat's, whose system bus is one
+    // nobody serves), so that a store that refuses takes no screen at each
+    // restart only to let it go.
+    let directory = atomos_testkit::shallow::directory("notify").expect("a directory");
+    let path = directory.path().join("notify");
+    drop(UnixDatagram::bind(&path).expect("bound"));
+    let refused = format!(
+        "<3>the lock's record could not be kept at {}; the session is not served without it: \
+         Connection refused (os error 111)\n",
+        path.display()
+    );
+    for screen in [&["--headless"][..], &["--device", "/nonexistent/card0"]] {
+        let runtime =
+            atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
+        let output = Run::new(PROGRAM)
+            .args(screen)
+            .env("RUNTIME_DIRECTORY", runtime.path())
+            .env_remove("DBUS_SESSION_BUS_ADDRESS")
+            .env("DBUS_SYSTEM_BUS_ADDRESS", NO_BUS)
+            .env("XDG_SESSION_ID", "31")
+            .env("NOTIFY_SOCKET", &path)
+            .env("FDSTORE", "1")
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{screen:?}: {said}");
+        let first = said
+            .lines()
+            .find(|line| line.starts_with("<3>"))
+            .map(|line| format!("{line}\n"));
+        assert_eq!(
+            first.as_deref(),
+            Some(refused.as_str()),
+            "{screen:?}: {said}"
+        );
+        assert!(!said.contains("<6>serving "), "{said}");
+        assert!(!runtime.path().join("wayland-0").exists());
+    }
+}
+
+#[test]
+fn a_restart_whose_lock_s_record_cannot_be_taken_back_is_not_served() {
+    // The breaker of a record kept on: systemd names the record among the
+    // descriptors it hands back, and it cannot be taken (here, number 3 is
+    // closed). The session would start locked, but no change of its lock
+    // could be written to the record systemd still holds -- a later unlock
+    // and lock would leave it saying unlocked. The compositor does not run.
+    let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
+    let output = atomos_testkit::run::command("/bin/sh")
+        .args([
+            OsStr::new("-c"),
+            OsStr::new("LISTEN_PID=$$; export LISTEN_PID; exec \"$0\" --headless 3<&-"),
+            OsStr::new(PROGRAM),
+        ])
+        .env("RUNTIME_DIRECTORY", runtime.path())
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env("LISTEN_FDS", "1")
+        .env("LISTEN_FDNAMES", "session-lock")
+        .output()
+        .expect("the program ran");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{said}");
+    assert!(
+        said.contains(
+            "<3>the lock's record systemd handed back could not be taken; the session is not \
+             served without it: the descriptors systemd handed in could not be taken: Bad file \
+             descriptor (os error 9)\n"
+        ),
+        "{said}"
+    );
+    assert!(!said.contains("<6>serving "), "{said}");
+}
+
+#[test]
+fn descriptors_a_greeter_was_handed_and_could_not_take_are_said() {
+    // A greeter keeps no lock's record, but what systemd handed it and it
+    // could not take (here number 3, closed, named other than the record)
+    // is said as a desktop's would be, at its start -- before its login
+    // daemon, not there, ends it.
+    let directory = tempfile::tempdir().expect("a directory");
+    let login = directory.path().join("login");
+    let output = atomos_testkit::run::command("/bin/sh")
+        .args([
+            OsStr::new("-c"),
+            OsStr::new(
+                "LISTEN_PID=$$; export LISTEN_PID; exec \"$0\" --device /nonexistent/card0 \
+                 --login-socket \"$1\" --greeter /usr/lib/atomos/atomos-greeter 3<&-",
+            ),
+            OsStr::new(PROGRAM),
+            login.as_os_str(),
+        ])
+        .env("RUNTIME_DIRECTORY", directory.path())
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env("LISTEN_FDS", "1")
+        .env("LISTEN_FDNAMES", "other")
+        .output()
+        .expect("the program ran");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{said}");
+    let handed = said
+        .find(
+            "<4>the descriptors systemd handed in could not be taken: Bad file descriptor (os \
+             error 9)\n",
+        )
+        .expect("the hand-over said");
+    let ended = said
+        .find(&format!(
+            "<3>the login daemon could not be reached at {}: ",
+            login.display()
+        ))
+        .expect("the daemon's absence said");
+    assert!(handed < ended, "{said}");
+}
+
+/// What `systemd` was told of a record since the last call, each message
+/// with how many descriptors came beside it; its other words passed over.
+fn told_to(systemd: &UnixDatagram) -> Vec<String> {
+    let mut told = Vec::new();
+    let mut buffer = [0; 256];
+    while let Ok(received) = atomos_syscall::net::recvmsg(
+        systemd,
+        &mut buffer,
+        atomos_syscall::net::RecvFlags::DONTWAIT,
+    ) {
+        let message = String::from_utf8_lossy(&buffer[..received.length]).into_owned();
+        if message.starts_with("FDSTORE") {
+            told.push(format!("{message} ({})", received.descriptors.len()));
+        }
+    }
+    told
 }
