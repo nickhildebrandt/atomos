@@ -93,7 +93,7 @@ pub(crate) fn text_passes_between_two_apps(machine: &Machine, port: u16, key: &P
         );
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the screen read every second until the Text Editor drew its window; the event it should wait on instead: the compositor's line of its first frame, watched on the serial console as said_times waits"
+            reason = "debt (ci/pauses.tsv): the screen read every second until the Text Editor drew its window; the event it should wait on instead: the compositor's line of its first frame, watched on the serial console as Machine::until_said waits"
         )]
         std::thread::sleep(Duration::from_secs(1));
     }
@@ -162,20 +162,18 @@ fn dragged(machine: &Machine) {
     let start = (THE_ANSWER.0 + NUDGE, THE_ANSWER.1);
     point(&mut monitor(machine), start, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let deadline = Instant::now() + Timeout::Start.duration();
-    while drags_begun(machine) == began {
-        assert!(
-            Instant::now() < deadline,
-            "the drag of the selected answer never began; what the compositor said of \
-             drags:\n{}",
-            drags_said(machine)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the compositor's journal read every 200 ms until the drag began; the event it should wait on instead: its line of the drag, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(200));
-    }
+    // The compositor's line of the drag begun, as the journal carries it to
+    // the console: waited for as QEMU writes the serial line.
+    let said = machine
+        .try_waiting_for(Timeout::Start.duration(), |said| {
+            plain(said).matches(DRAG_BEGAN).count() > began
+        })
+        .unwrap_or_else(|unheard| unheard.said);
+    assert!(
+        plain(&said).matches(DRAG_BEGAN).count() > began,
+        "the drag of the selected answer never began; what the compositor said of drags:\n{}",
+        drags_said(machine)
+    );
     for step in 1..=STEPS {
         let between = |from: u32, to: u32| {
             let moved = (i64::from(to) - i64::from(from)) * i64::from(step) / i64::from(STEPS);
@@ -198,9 +196,12 @@ fn dragged(machine: &Machine) {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
+/// What the compositor says of a drag that began.
+const DRAG_BEGAN: &str = "a drag began";
+
 /// How many drags the compositor said began, by the console.
 fn drags_begun(machine: &Machine) -> usize {
-    plain(&machine.said()).matches("a drag began").count()
+    plain(&machine.said()).matches(DRAG_BEGAN).count()
 }
 
 /// Every line of the console that tells of a drag: the compositor's
@@ -257,7 +258,7 @@ fn drafted(machine: &Machine, port: u16, key: &Path, before: usize, what: &str) 
         );
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the draft asked over ssh every second; the event it should wait on instead: the Text Editor's line of the drop, watched on the serial console as said_times waits"
+            reason = "debt (ci/pauses.tsv): the draft asked over ssh every second; the event it should wait on instead: the Text Editor's line of the drop, watched on the serial console as Machine::until_said waits"
         )]
         std::thread::sleep(Duration::from_secs(1));
     }

@@ -1759,6 +1759,12 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
     let listener =
         std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
             .expect("the line");
+    // A whole record said in the same write as the cut one: the reader
+    // asks of it whether it answers, and so says that it looked at the log
+    // while the last record was cut -- the event the daemon waits for
+    // before it says the rest.
+    let beside = "TESTD heard a:b";
+    let (looked, look) = std::sync::mpsc::channel();
     let daemon = {
         let testd = testd.clone();
         std::thread::spawn(move || {
@@ -1773,17 +1779,12 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
                 .expect("the log");
             // A record not whole yet, as QEMU hands it over in parts,
             // and then the rest of it.
-            let answer = records(&["TESTD broke a:b\tit could not be broken: no"]);
+            let answer = records(&[beside, "TESTD broke a:b\tit could not be broken: no"]);
             let (first, rest) = answer.split_at(answer.len() - 3);
             log.write_all(first).expect("written");
             log.flush().expect("flushed");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the reader's look at the log while its last \
-                          line is cut; the event would be that look, which `until` reports to \
-                          no one"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(300));
+            look.recv_timeout(Timeout::Answer.duration())
+                .expect("the reader's look while the record is cut, within Timeout::Answer");
             log.write_all(rest).expect("written");
             heard
         })
@@ -1804,6 +1805,11 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
     };
     let answer = running
         .told("break a:b", Timeout::Answer.duration(), |line| {
+            if line == beside {
+                // Told at each look that finds it; the daemon hears the
+                // first.
+                let _ = looked.send(());
+            }
             line.starts_with("TESTD broke a:b")
         })
         .expect("answered");
