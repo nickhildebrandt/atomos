@@ -462,11 +462,35 @@ impl Fixture {
     /// nothing to run, so the compiler Cargo asks of the target is named
     /// too -- the one beside the cargo that runs the tests.
     fn toolchain(&self) -> [(&'static str, PathBuf); 2] {
+        self.installed();
         let rustc = std::env::var_os("CARGO").map_or_else(
             || PathBuf::from("rustc"),
             |cargo| PathBuf::from(cargo).with_file_name("rustc"),
         );
         [("RUSTUP_HOME", self.rustup()), ("RUSTC", rustc)]
+    }
+
+    /// The machine's installed toolchains, each linked into the fixture's
+    /// home under its name: a proxy of rustup's that a run of the driver
+    /// starts -- `cargo fmt`, cargo under the checkout's pin -- finds its
+    /// toolchain installed, and never asks the network for one, which a
+    /// test has none of (§7).
+    fn installed(&self) {
+        let machine = std::env::var_os("RUSTUP_HOME").map_or_else(
+            || PathBuf::from(std::env::var_os("HOME").expect("a home")).join(".rustup"),
+            PathBuf::from,
+        );
+        let linked = self.rustup().join("toolchains");
+        std::fs::create_dir_all(&linked).expect("made");
+        for entry in
+            std::fs::read_dir(machine.join("toolchains")).expect("the machine's toolchains")
+        {
+            let entry = entry.expect("an entry");
+            let link = linked.join(entry.file_name());
+            if !link.exists() {
+                std::os::unix::fs::symlink(entry.path(), link).expect("linked");
+            }
+        }
     }
 
     /// The repository.
