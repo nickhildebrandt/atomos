@@ -104,7 +104,6 @@ use crate::policy::{Battery, Policy, Turn};
 use crate::poweroff;
 use crate::profile::Profile;
 use crate::row::{self, Applied, Setting};
-use crate::seat::{SEAT, Seat};
 use crate::server::Server;
 use crate::supply::{self, Supply};
 
@@ -153,8 +152,10 @@ impl Pace {
 pub struct Places {
     /// The kernel's sysfs.
     pub sysfs: PathBuf,
-    /// The seat whose user may change the profile.
-    pub seat: PathBuf,
+    /// logind's records and the control groups, which say who is in front
+    /// of the machine and may change the profile
+    /// ([`crate::server::MAY_CHANGE`]).
+    pub peers: atomos_peer::Roots,
     /// The profile the person chose, kept.
     pub remembered: PathBuf,
     /// systemd's manager, which powers the machine off, as a D-Bus
@@ -168,7 +169,7 @@ impl Places {
     pub fn machine() -> Self {
         Self {
             sysfs: PathBuf::from("/sys"),
-            seat: PathBuf::from(SEAT),
+            peers: atomos_peer::Roots::machine(),
             remembered: PathBuf::from(REMEMBERED),
             manager: poweroff::MANAGER.to_owned(),
         }
@@ -935,7 +936,6 @@ pub fn serve(
     };
     supervisor.tell("READY=1");
     let beat = supervisor.watchdog().map(|watchdog| watchdog / 2);
-    let seat = Seat::at(&places.seat);
     let mut announced = false;
     loop {
         service.looked(announced, journal);
@@ -944,7 +944,9 @@ pub fn serve(
         // What changed since the last round without a cause of its own --
         // a lap, the heat -- is sent before a new subscriber is told it.
         server.publish(&state);
-        service.chose |= server.serve(&mut service.policy, &state, &seat).chose;
+        service.chose |= server
+            .serve(&mut service.policy, &state, &places.peers)
+            .chose;
         service.enforce(journal);
         server.publish(&service.state());
         for (priority, note) in server.notes() {
