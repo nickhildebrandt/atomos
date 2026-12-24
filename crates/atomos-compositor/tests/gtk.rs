@@ -282,7 +282,7 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
     });
     let mut lines = Vec::new();
     let wait_for = |session: &mut Session<Headless>, line: &str, lines: &mut Vec<String>| {
-        turned_until(session, &listener, &heard, lines, |lines| {
+        turned_until(session, &listener, &heard, lines, |_, lines| {
             lines.iter().any(|said| said == line)
         })
     };
@@ -1375,17 +1375,18 @@ fn lines_of(child: &mut Child) -> (mpsc::Receiver<String>, thread::JoinHandle<()
     (heard, reader)
 }
 
-/// Turns `session` until `done` holds of the client's lines, gathered into
-/// `lines` from `heard`, or the patience runs out: whether it held.
+/// Turns `session` until `done` holds of it and the client's lines,
+/// gathered into `lines` from `heard`, or the patience runs out: whether
+/// it held.
 fn turned_until(
     session: &mut Session<Headless>,
     listener: &UnixListener,
     heard: &mpsc::Receiver<String>,
     lines: &mut Vec<String>,
-    mut done: impl FnMut(&[String]) -> bool,
+    mut done: impl FnMut(&Session<Headless>, &[String]) -> bool,
 ) -> bool {
     let start = Instant::now();
-    while !done(lines) && start.elapsed() < PATIENCE {
+    while !done(session, lines) && start.elapsed() < PATIENCE {
         turn(session, listener);
         lines.extend(heard.try_iter());
         #[expect(
@@ -1394,7 +1395,7 @@ fn turned_until(
         )]
         thread::sleep(Duration::from_millis(2));
     }
-    done(lines)
+    done(session, lines)
 }
 
 /// The key `code` pressed or released, handed to `session` as the seat's.
@@ -1434,7 +1435,7 @@ fn umlauts_dead_keys_and_a_compose_sequence_reach_a_gtk_entry_on_a_german_keyboa
     );
     let (heard, reader) = lines_of(&mut child);
     let mut lines = Vec::new();
-    let ready = turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
+    let ready = turned_until(&mut session, &listener, &heard, &mut lines, |_, lines| {
         lines.iter().any(|line| line == "ready")
     });
     if ready {
@@ -1445,7 +1446,7 @@ fn umlauts_dead_keys_and_a_compose_sequence_reach_a_gtk_entry_on_a_german_keyboa
     }
     let wanted = format!("text {COMPOSED}");
     let typed = ready
-        && turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
+        && turned_until(&mut session, &listener, &heard, &mut lines, |_, lines| {
             lines.contains(&wanted)
         });
     let said = ended(child);
@@ -1538,7 +1539,7 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
     let (heard, reader) = lines_of(&mut child);
     let mut lines = Vec::new();
     let mut told = Vec::new();
-    let ready = turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
+    let ready = turned_until(&mut session, &listener, &heard, &mut lines, |_, lines| {
         lines.iter().any(|line| line == "ready")
     });
     // The field activated the input method, which takes the keyboard.
@@ -1564,11 +1565,11 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
         handed_chord(&mut session, &[J]);
     }
     let composed = ready
-        && turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
+        && turned_until(&mut session, &listener, &heard, &mut lines, |_, lines| {
             lines.iter().any(|line| line == "composed")
         });
     let secret_ready = composed
-        && turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
+        && turned_until(&mut session, &listener, &heard, &mut lines, |_, lines| {
             lines.iter().any(|line| line == "secret ready")
         });
     // The password field took the focus: the input method is deactivated.
@@ -1594,7 +1595,7 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
         handed_chord(&mut session, &[17]);
     }
     let typed = secret_ready
-        && turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
+        && turned_until(&mut session, &listener, &heard, &mut lines, |_, lines| {
             lines.iter().any(|line| line == "secret pw")
         });
     told.extend(method.heard());
@@ -1618,4 +1619,178 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
         "the input method was told {after:?} after the password field took the focus"
     );
     assert!(!method.has_ended());
+}
+
+// --- a window nobody sees draws nothing ------------------------------------
+
+/// The client of the covered test: a window that draws at every frame its
+/// clock gives, saying `tick N` at each, then -- once it ticked ten times --
+/// a second window over the whole screen, of one opaque colour, as GTK
+/// says its opaque body (`wl_surface.set_opaque_region`); it says
+/// `suspended BOOL` at each change of the first window's suspension.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn covered_client() {
+    gtk::init().expect("GTK on the compositor's display");
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string("window { background: #c01c28; }");
+    gtk::style_context_add_provider_for_display(
+        &gtk::gdk::Display::default().expect("a display"),
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    let animated = gtk::Window::builder()
+        .title("animated")
+        .default_width(200)
+        .default_height(120)
+        .decorated(false)
+        .build();
+    let cover = gtk::Window::builder()
+        .title("cover")
+        .decorated(false)
+        .build();
+    let ticks = Cell::new(0_u32);
+    animated.add_tick_callback(move |window, _clock| {
+        ticks.set(ticks.get() + 1);
+        println!("tick {}", ticks.get());
+        window.queue_draw();
+        if ticks.get() == 10 {
+            cover.fullscreen();
+            cover.present();
+        }
+        gtk::glib::ControlFlow::Continue
+    });
+    animated.connect_suspended_notify(|window| {
+        println!("suspended {}", window.is_suspended());
+    });
+    animated.present();
+    let main = gtk::glib::MainLoop::new(None, false);
+    let quit = main.clone();
+    gtk::glib::timeout_add_local_once(PATIENCE, move || quit.quit());
+    main.run();
+}
+
+/// The ticks the covered test's client said, the highest.
+fn ticks(lines: &[String]) -> u32 {
+    lines
+        .iter()
+        .filter_map(|line| line.strip_prefix("tick "))
+        .filter_map(|count| count.parse().ok())
+        .max()
+        .unwrap_or(0)
+}
+
+/// The surface of the window titled `title`, where there is one.
+fn titled(session: &Session<Headless>, title: &str) -> Option<wayland_server::backend::ObjectId> {
+    use wayland_server::Resource as _;
+    session
+        .desktop()
+        .windows()
+        .iter()
+        .find(|window| {
+            window.location.is_some() && window.toplevel.title().as_deref() == Some(title)
+        })
+        .map(|window| window.toplevel.wl_surface().id())
+}
+
+#[test]
+fn a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered() {
+    if std::env::var_os(CLIENT).is_some() {
+        covered_client();
+        return;
+    }
+    let (runtime, listener) = listening();
+    let mut session = small_session(us());
+    let mut child = client_started(
+        &runtime,
+        "a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered",
+    );
+    let (heard, reader) = lines_of(&mut child);
+    let mut lines = Vec::new();
+    // The cover shows, and the animated window, beneath it, is seen no
+    // more: its frame callback waits.
+    let hidden = |session: &Session<Headless>| {
+        titled(session, "animated").is_some_and(|animated| {
+            titled(session, "cover").is_some()
+                && !session.desktop().is_exposed(&animated)
+                && session.desktop().unexposed_callbacks() > 0
+        })
+    };
+    let covered = turned_until(&mut session, &listener, &heard, &mut lines, |session, _| {
+        hidden(session)
+    });
+    // Left alone for a second, it draws not a frame more: its ticks are
+    // counted once the lines its last frame said have come.
+    let alone = |session: &mut Session<Headless>, lines: &mut Vec<String>, long: Duration| {
+        let start = Instant::now();
+        let _left = covered
+            && turned_until(session, &listener, &heard, lines, |_, _| {
+                start.elapsed() >= long
+            });
+        ticks(lines)
+    };
+    let hidden_at = alone(&mut session, &mut lines, Duration::from_millis(250));
+    let still = alone(&mut session, &mut lines, Duration::from_secs(1));
+    // After Mutter's three seconds, it is told it is suspended.
+    let mut state = None;
+    let _told = covered
+        && turned_until(
+            &mut session,
+            &listener,
+            &heard,
+            &mut lines,
+            |session, lines| {
+                state = session
+                    .desktop()
+                    .windows()
+                    .iter()
+                    .find(|window| window.toplevel.title().as_deref() == Some("animated"))
+                    .map(|window| {
+                        (
+                            window.suspension,
+                            window.toplevel.acknowledged().map(|told| told.states),
+                            session.desktop().unexposed_callbacks(),
+                        )
+                    });
+                lines.iter().any(|line| line == "suspended true")
+            },
+        );
+    let suspended = lines.iter().any(|line| line == "suspended true");
+    // Told, it was let draw the one frame it applies the configure at, and
+    // then draws nothing more.
+    let quiet = alone(&mut session, &mut lines, Duration::from_millis(250));
+    let rested = alone(&mut session, &mut lines, Duration::from_secs(1));
+    // The cover minimised: the window is seen, told it is not suspended,
+    // and draws again.
+    if let Some(cover) = titled(&session, "cover") {
+        session.desktop_mut().minimise(&cover);
+    }
+    let woken = suspended
+        && turned_until(&mut session, &listener, &heard, &mut lines, |_, lines| {
+            lines.iter().any(|line| line == "suspended false") && ticks(lines) > quiet + 5
+        });
+    let _killed = child.kill();
+    let status = child.wait();
+    let _joined = reader.join();
+    let mut errors = String::new();
+    if let Some(mut stderr) = child.stderr.take() {
+        let _read = stderr.read_to_string(&mut errors);
+    }
+    assert!(
+        covered
+            && still == hidden_at
+            && quiet <= hidden_at + 1
+            && rested == quiet
+            && suspended
+            && woken,
+        "covered {covered} at tick {hidden_at}, {still} a second later, {quiet} once suspended, \
+         {rested} a second after,
+         suspended {suspended} (the desktop's word {state:?}), woken {woken}; the client ended {status:?}, said {:?} and:\n{errors}",
+        lines
+            .iter()
+            .filter(|line| !line.starts_with("tick "))
+            .collect::<Vec<_>>()
+    );
 }

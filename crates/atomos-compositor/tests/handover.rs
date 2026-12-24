@@ -507,7 +507,15 @@ fn asked_to_stop_the_session_conceals_its_content_and_leaves_the_firmware_s_fram
     // Concealed, it draws no more: a frame a client asks for now would be
     // the same picture, and drawing it would hold the screen it gives up.
     let drawn = frames.borrow().len();
-    let _late = world.shown(50, 50, 0xff00_ff00);
+    // Its callback waits: nobody sees the window behind the handover frame
+    // (rules R22.29), so the client's frame is asked and never awaited.
+    let late = world.window();
+    let buffer = world.buffer(50, 50, 0xff00_ff00);
+    late.surface.attach(Some(&buffer), 0, 0);
+    late.surface.damage_buffer(0, 0, 50, 50);
+    let _frame = late.surface.frame(&world.handle(), ());
+    late.surface.commit();
+    world.pump();
     world
         .session
         .advance(world.now_us() + STOP_BOUND_US)

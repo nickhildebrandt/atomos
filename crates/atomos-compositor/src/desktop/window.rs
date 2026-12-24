@@ -28,6 +28,7 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
 
+use super::occlusion::Suspension;
 use super::overview::Overview;
 use super::place;
 use super::shell::{ShellChange, ShellSurface, WindowNumber, next_number};
@@ -82,6 +83,9 @@ pub struct Window {
     pub pending: Option<(ToplevelConfigure, Point<Logical>)>,
     /// What the shell was last told of it.
     pub told: Option<ShellChange>,
+    /// Whether it is suspended, or on its way to it, for nobody sees it
+    /// ([`Desktop::update_occlusion`]).
+    pub suspension: Suspension,
 }
 
 impl Window {
@@ -99,6 +103,7 @@ impl Window {
             part,
             pending: None,
             told: None,
+            suspension: Suspension::Active,
         }
     }
 
@@ -580,12 +585,14 @@ impl Desktop {
         }
         let toplevel = window.toplevel.clone();
         toplevel.with_pending(|pending| {
-            // The states the window manager decides; activated and resizing
-            // are kept as they are.
+            // The states the window manager decides; activated, resizing
+            // and suspended are kept as they are.
             pending.states.retain(|state| {
                 matches!(
                     state,
-                    xdg_toplevel::State::Activated | xdg_toplevel::State::Resizing
+                    xdg_toplevel::State::Activated
+                        | xdg_toplevel::State::Resizing
+                        | xdg_toplevel::State::Suspended
                 )
             });
             pending.states.extend(states);
@@ -753,7 +760,8 @@ impl Desktop {
 }
 
 /// Whether `acknowledged` lays a window out as `sent` does: the same size
-/// and the same states, whether it is activated or being resized aside.
+/// and the same states, whether it is activated, being resized or
+/// suspended aside.
 /// A window takes its new place once its client acknowledged a configure
 /// that lays it out so, whichever of them it was.
 fn same_layout(acknowledged: &ToplevelConfigure, sent: &ToplevelConfigure) -> bool {
@@ -765,7 +773,9 @@ fn same_layout(acknowledged: &ToplevelConfigure, sent: &ToplevelConfigure) -> bo
             .filter(|state| {
                 !matches!(
                     state,
-                    xdg_toplevel::State::Activated | xdg_toplevel::State::Resizing
+                    xdg_toplevel::State::Activated
+                        | xdg_toplevel::State::Resizing
+                        | xdg_toplevel::State::Suspended
                 )
             })
             .collect()

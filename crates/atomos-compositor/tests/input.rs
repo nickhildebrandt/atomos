@@ -1883,7 +1883,10 @@ fn a_press_on_a_subsurface_focuses_its_window_and_holds_it_until_it_goes() {
     let large = world.shown(200, 160, RED);
     let small = world.shown(60, 60, BLUE);
     let (child, _subsurface) = world.subsurface(&large.surface, 10, 10);
-    world.show(&child, 20, 20, GREEN);
+    let green = world.buffer(20, 20, GREEN);
+    child.attach(Some(&green), 0, 0);
+    child.damage_buffer(0, 0, 20, 20);
+    child.commit();
     // Placed with its parent's next commit, at (70, 50) of the screen.
     drawn(&mut world, &large.surface);
     world.point(75.0, 55.0);
@@ -1961,7 +1964,9 @@ fn a_cursor_surface_committed_while_hidden_is_not_shown() {
     world.show(&cursor, 4, 4, GREEN);
     seated.pointer.set_cursor(serial, None, 0, 0);
     world.pump();
-    world.show(&cursor, 4, 4, BLUE);
+    world.committed(&cursor, 4, 4, BLUE);
+    // Shown nowhere, nobody sees it: its callback waits.
+    assert_eq!(world.session.desktop().unexposed_callbacks(), 1);
     // Hidden, it moves with nothing to draw anew.
     world.point(101.0, 101.0);
     drawn(&mut world, &window.surface);
