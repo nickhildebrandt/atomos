@@ -29,6 +29,7 @@
 mod refusals;
 mod workspaces;
 
+mod heard;
 mod unheard;
 
 mod claims;
@@ -52,8 +53,9 @@ use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 
+use self::heard::Heard;
+use self::unheard::{HALTED, cut};
 use monitors::MonitorBus;
-use unheard::cut_short;
 use workspaces::{WORKSPACES, workspace_in};
 
 pub use claims::{ClaimsTold, PoweredOn, Watched};
@@ -1147,24 +1149,33 @@ impl Machine {
     #[track_caller]
     pub fn until_asked(&self, prompt: &str, or_any: &[&str], patience: Duration) -> Said {
         let _waiting = crate::evidence::waiting(&self.serial);
+        // Watched before it is read, as every wait here is. The open end,
+        // where the prompt is, is looked at at every write; the whole lines
+        // and the transcript only once a line has ended or the daemon said
+        // one; and all of it once more after the last wake, QEMU's end or
+        // the patience's.
+        let mut growth = self.growth();
+        let mut heard = Heard::of(&self.serial);
+        let mut others = self.others_written();
         let deadline = Instant::now() + patience;
+        let (mut ended, mut last) = (true, false);
         loop {
-            let ended = crate::listening::ended(self.pid());
-            let said = self.said();
             crate::evidence::heard(&self.serial);
-            let asked = plain(&said).trim_end().ends_with(prompt.trim_end());
-            if asked || whole(&said).holds_any(or_any) {
-                return said;
+            self.held_to_its_verdict(&heard);
+            let asked = plain(&heard.open_end(prompt.len()))
+                .trim_end()
+                .ends_with(prompt.trim_end());
+            if asked || (ended && self.whole_said(&heard).holds_any(or_any)) {
+                return self.all_said(&heard);
             }
-            if let Some(cut) = cut_short(ended, whole_lines(&said), deadline, patience) {
+            if last || (ended && heard.lines().contains(HALTED)) {
                 let awaited = format!("the prompt {prompt:?}, or any of {or_any:?}");
-                panic!("{}", Unheard { cut, said }.told(&awaited));
+                panic!("{}", self.unheard(&heard, patience).told(&awaited));
             }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a poll of what the serial line said until a marker is in it; the event is the reader thread's word on a channel as it appends a line"
-            )]
-            std::thread::sleep(Duration::from_millis(200));
+            last = !growth.awaited(deadline);
+            let written = self.others_written();
+            ended = heard.read() || last || written != others;
+            others = written;
         }
     }
 
@@ -1264,25 +1275,193 @@ impl Machine {
         enough: impl Fn(&Said) -> bool,
     ) -> Result<Said, Unheard> {
         let _waiting = crate::evidence::waiting(&self.serial);
+        let mut growth = self.growth();
+        let mut heard = Heard::of(&self.serial);
+        let mut others = self.others_written();
         let deadline = Instant::now() + patience;
+        let mut last = false;
         loop {
-            // Asked before it is read: what QEMU said before it ended is all
-            // in the file, and nothing more is coming.
-            let ended = crate::listening::ended(self.pid());
-            let said = self.said();
             crate::evidence::heard(&self.serial);
-            let whole = whole(&said);
+            self.held_to_its_verdict(&heard);
+            let whole = self.whole_said(&heard);
             if enough(&whole) {
                 return Ok(whole);
             }
-            if let Some(cut) = cut_short(ended, whole.console(), deadline, patience) {
-                return Err(Unheard { cut, said });
+            if last || heard.lines().contains(HALTED) {
+                return Err(self.unheard(&heard, patience));
             }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a poll of what the serial line said until it is enough; the event is the reader thread's word on a channel as it appends a line"
-            )]
-            std::thread::sleep(Duration::from_millis(200));
+            last = !self.line_or_record(&mut growth, &mut heard, &mut others, deadline);
+        }
+    }
+
+    /// Until a line of the serial line it is read by has ended, or another
+    /// of its files was written to -- its daemon's transcript, its own
+    /// line, where that is another -- read as QEMU writes them, by
+    /// `deadline`: the wait under [`Self::try_waiting_for`], which looks
+    /// again only then. False where none was by then, or QEMU ended, all
+    /// that was written read; `others` is what [`Self::others_written`]
+    /// said at the last look.
+    ///
+    /// Watched before it is read: a write between a look and the wait
+    /// wakes it all the same, and QEMU's end wakes it for a last look at all
+    /// it said before it ended, after which nothing more is coming. A wake
+    /// that brought part of a line alone is read and waited past.
+    fn line_or_record(
+        &self,
+        growth: &mut crate::watched::Growth,
+        heard: &mut Heard,
+        others: &mut (u64, u64),
+        deadline: Instant,
+    ) -> bool {
+        loop {
+            if !growth.awaited(deadline) {
+                heard.read();
+                return false;
+            }
+            let line = heard.read();
+            let written = self.others_written();
+            if line || written != *others {
+                *others = written;
+                return true;
+            }
+        }
+    }
+
+    /// How long its daemon's transcript and its own serial line are now,
+    /// the latter where it is not the line it is read by: what tells a
+    /// wait woken by a write that it was to one of them.
+    fn others_written(&self) -> (u64, u64) {
+        let length = |file: &Path| std::fs::metadata(file).map_or(0, |held| held.len());
+        let own = if self.own_line == self.serial {
+            0
+        } else {
+            length(&self.own_line)
+        };
+        (length(&self.transcript.file), own)
+    }
+
+    /// What `heard` holds up to the end of its last whole line, and its
+    /// daemon's transcript ([`whole`]): what a wait looks at.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::transcript`].
+    fn whole_said(&self, heard: &Heard) -> Said {
+        Said::new(whole_lines(&heard.text()).to_owned(), self.transcript())
+    }
+
+    /// All `heard` holds, the line it is in the middle of included, and its
+    /// daemon's transcript.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::transcript`].
+    fn all_said(&self, heard: &Heard) -> Said {
+        Said::new(heard.text().into_owned(), self.transcript())
+    }
+
+    /// How a wait that `heard` the machine, of `patience`, ended without what
+    /// it waited for, and all it said: asked after its last look, made after
+    /// QEMU's end, the machine's halt or the patience's.
+    fn unheard(&self, heard: &Heard, patience: Duration) -> Unheard {
+        let ended = crate::processes::ended_within(self.pid(), Duration::ZERO) == Ok(true);
+        Unheard {
+            cut: cut(ended, heard.lines(), patience),
+            said: Said::new(heard.text().into_owned(), self.transcript.read(ended)),
+        }
+    }
+
+    /// Wait until the machine has said `text` `times` times, escape
+    /// sequences taken out, the line it leaves open included -- a prompt it
+    /// waits at, a menu drawn in place -- and return all it said, escape
+    /// sequences taken out ([`Self::try_until_said`]).
+    ///
+    /// # Panics
+    ///
+    /// Where the wait ends without it ([`Unheard`]): its patience spent,
+    /// QEMU ended, or the machine halted.
+    #[must_use]
+    #[track_caller]
+    pub fn until_said(&self, text: &str, times: usize, patience: Duration) -> String {
+        match self.try_until_said(text, times, patience) {
+            Ok(said) => said,
+            Err(unheard) => panic!("{}", unheard.told(&format!("{text:?} {times} times"))),
+        }
+    }
+
+    /// Wait until the machine has said `text`, a text within one line,
+    /// `times` times on its console, escape sequences taken out, the line it
+    /// leaves open included, and return all it said there, escape sequences
+    /// taken out. Counted in the whole lines as words, as they end, and in
+    /// the open line, and again only when a write brought `text`'s last
+    /// byte, which is when another of it can be complete.
+    ///
+    /// # Errors
+    ///
+    /// [`Unheard`] where the wait ends without it, as
+    /// [`Self::try_waiting_for`]'s does: a caller that fails saying what it
+    /// waited for in its own words.
+    pub fn try_until_said(
+        &self,
+        text: &str,
+        times: usize,
+        patience: Duration,
+    ) -> Result<String, Unheard> {
+        let _waiting = crate::evidence::waiting(&self.serial);
+        let mut growth = self.growth();
+        let mut heard = Heard::of(&self.serial);
+        let deadline = Instant::now() + patience;
+        let wanted = text.as_bytes().last().copied();
+        let mut last = false;
+        loop {
+            crate::evidence::heard(&self.serial);
+            self.held_to_its_verdict(&heard);
+            let counted = heard.lines().matches(text).count()
+                + plain(&heard.open_line()).matches(text).count();
+            if counted >= times {
+                return Ok(plain(&heard.text()));
+            }
+            if last || heard.lines().contains(HALTED) {
+                return Err(self.unheard(&heard, patience));
+            }
+            loop {
+                if !growth.awaited(deadline) {
+                    heard.read();
+                    last = true;
+                    break;
+                }
+                let before = heard.len();
+                heard.read();
+                if wanted.is_none_or(|wanted| heard.appended(before).contains(&wanted)) {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Its serial lines' logs and its daemon's transcript, watched from
+    /// now: each wait for more ends as QEMU writes to one of them, or as
+    /// QEMU ends ([`crate::watched::Growth`]) -- for a wait of a test's own
+    /// on what the machine says, made before its first look.
+    #[must_use]
+    pub fn growth(&self) -> crate::watched::Growth {
+        crate::watched::Growth::watched_all(
+            &[&self.serial, &self.own_line, &self.transcript.file],
+            Some(self.pid()),
+        )
+    }
+
+    /// Holds what the machine said so far to the Secure Boot its firmware's
+    /// store gives, as [`Self::said`] does at every reading of it: a wait
+    /// that reads the serial line itself asks it at every look.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::said`].
+    fn held_to_its_verdict(&self, heard: &Heard) {
+        let (expected, variables) = &self.secure_boot;
+        if let Some(breach) = verdict::breach(*expected, &heard.text()) {
+            panic!("{}", verdict::refusal(*expected, breach, variables));
         }
     }
 

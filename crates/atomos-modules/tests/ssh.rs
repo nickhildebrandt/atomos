@@ -2224,29 +2224,31 @@ fn the_agent_as_its_unit_runs_it(
     }
 }
 
-/// The agent's process ended, and waited for until its socket is gone.
-fn stopped(pid: &str, socket: &std::path::Path) {
-    use atomos_testkit::timeout::Timeout;
+/// The agent's process ended, waited for by its pidfd (`pidfd_open(2)`): on
+/// TERM, ssh-agent takes its socket away before it exits. Why it has not
+/// ended where it has not; an agent that named no process ID was never there.
+fn stopped(pid: &str, socket: &std::path::Path) -> Result<(), String> {
+    let Ok(agent) = pid.parse() else {
+        return Ok(());
+    };
     let _ = atomos_testkit::run::command("kill").arg(pid).status();
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while socket.exists() && std::time::Instant::now() < deadline {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ssh-agent's socket gone after its kill, looked \
-                      for every 10 ms; the event it should wait on instead: the agent's end, a \
-                      pidfd of it ready (pidfd_open), which needs atomos-syscall among the crate's \
-                      test dependencies"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(10));
+    let patience = atomos_testkit::timeout::Timeout::Answer.duration();
+    match atomos_testkit::processes::ended_within(agent, patience) {
+        Ok(true) => Ok(()),
+        ended => Err(format!(
+            "ssh-agent {pid} has not ended within {patience:?} of its TERM ({ended:?}); its \
+             socket {} is there: {}",
+            socket.display(),
+            socket.exists()
+        )),
     }
 }
 
-/// What the pinned `sshd` shows a client, started on `configuration` at
-/// `at` -- the whole file, its paths moved -- on a port proven its own, and
-/// keeping no client's penalty, so that each answer below is the agent's
-/// alone: as it is, once the agent at `socket` is emptied, and once the
-/// agent, `pid`, is stopped; and what `sshd` said. The agent is stopped
-/// whatever happens.
+/// What the pinned `sshd` shows a client, started on `configuration` at `at` --
+/// the whole file, its paths moved -- on a port proven its own, and keeping no
+/// client's penalty, so that each answer below is the agent's alone: as it is,
+/// once the agent at `socket` is emptied, and once the agent, `pid`, is
+/// stopped; and what `sshd` said. The agent is stopped whatever happens.
 fn shown_by_sshd(
     at: &std::path::Path,
     configuration: &str,
@@ -2276,18 +2278,19 @@ fn shown_by_sshd(
         std::process::Child::id,
     );
     let Ok((mut sshd, port)) = sshd else {
-        stopped(pid, socket);
+        let agent = stopped(pid, socket).err().unwrap_or_default();
         let error = sshd.expect_err("not listening");
-        panic!("{}", atomos_error::said(&error));
+        panic!("{}\n{agent}", atomos_error::said(&error));
     };
     let seen = scanned(port);
     // Broken twice: the agent holds no key, and then it is not there.
     let _ = asked_of_the_agent(socket, &["-D"]);
     let emptied = scanned(port);
-    stopped(pid, socket);
+    let stop = stopped(pid, socket);
     let gone = scanned(port);
     let _ = sshd.kill();
     let _ = sshd.wait();
+    stop.unwrap_or_else(|why| panic!("{why}"));
     (
         [seen, emptied, gone],
         std::fs::read_to_string(&log).unwrap_or_default(),

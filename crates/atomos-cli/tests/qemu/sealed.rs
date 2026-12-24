@@ -779,7 +779,7 @@ fn booted_sealing(
         Serving::Key => Timeout::Boot.duration(),
         Serving::None => std::time::Duration::ZERO,
     };
-    let keys = host_keys_at(port, "ed25519", patience);
+    let keys = host_keys_at(&machine, port, "ed25519", patience);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

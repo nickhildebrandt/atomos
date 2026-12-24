@@ -1712,18 +1712,20 @@ mod tests {
         // before its `Drop` does: the kernel kills the program. It ends
         // once setpriv has become the program, and so has asked for the
         // signal: a thread gone before that is the window M0.116 closes.
+        // That it has is the program's own word on its standard output.
         let child = std::thread::spawn(|| {
-            let child = orphanless("/usr/bin/sleep")
-                .arg("600")
+            use atomos_syscall::event::{PollFd, PollFlags, poll_until};
+            let mut child = orphanless("/bin/sh")
+                .args(["-c", "echo running; exec sleep 600"])
+                .stdout(std::process::Stdio::piped())
                 .spawn()
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            let named = Path::new("/proc").join(child.id().to_string()).join("comm");
-            let deadline = Instant::now() + Timeout::Answer.duration();
-            while std::fs::read_to_string(&named).ok().as_deref() != Some("sleep\n") {
-                assert!(Instant::now() < deadline, "setpriv never became sleep");
-                #[expect(clippy::disallowed_methods, reason = "debt (ci/pauses.tsv): a poll of the child's name until setpriv has executed sleep; the event is the program's own word on a pipe once it runs")]
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            let said = child.stdout.take().expect("its standard output");
+            let within = Some(Instant::now() + Timeout::Answer.duration());
+            let ready = poll_until(&mut [PollFd::new(&said, PollFlags::IN)], within);
+            assert_eq!(ready, Ok(1), "the program said nothing");
+            let word = std::io::read_to_string(std::io::Read::take(said, 8)).expect("read");
+            assert_eq!(word, "running\n", "setpriv became the program");
             child
         })
         .join()

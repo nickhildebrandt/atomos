@@ -20,7 +20,6 @@ use std::path::Path;
 
 use atomos_testkit::qemu::workspace;
 
-use crate::acceptance::kept::said_times;
 use crate::acceptance::mirrored::{MirrorLaid, mirror_laid, started, typed_once_read};
 use crate::{Machine, Timeout, logged_in_as, machine, plain, reported, tail};
 
@@ -215,7 +214,7 @@ fn the_serial_line_s_agent_asks_and_answers_on_a_machine_whose_console_is_its_sc
     // console's agents are gone by now, ended by the agent of the people
     // logged in (systemd-ask-password-wall), as they ship.
     let query = "Starting password query on /dev/ttyS0";
-    let asked = said_times(machine, query, 2, Timeout::Boot.duration());
+    let asked = machine.until_said(query, 2, Timeout::Boot.duration());
     assert!(
         plain(&asked).matches(query).count() >= 2,
         "the line's agent did not ask:\n{}",

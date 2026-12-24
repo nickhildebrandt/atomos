@@ -12,7 +12,7 @@
 )]
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
@@ -28,6 +28,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::tail;
 use super::compositor::{self, CompositorEntry};
 use super::desktop::{BAR_HEIGHT, SLACK, as_ada, every_app_stopped, settled, timeless};
+use super::kept::{LOGINS_PERMITTED, SSHD_STARTED, said_on_the_console};
 use super::login::{logged_in, logged_in_as};
 
 /// The portal's unit, as the image will have it from atomos's portal (roadmap
@@ -175,19 +176,20 @@ pub(crate) fn only_the_portal_takes_a_picture(
         "{served:?}"
     );
     println!("{served:?}");
-    let until = Instant::now() + Timeout::Boot.duration();
-    while !logged_in(port, key, "true").0 {
-        assert!(
-            Instant::now() < until,
-            "ada could not log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    }
+    // sshd ready, as its unit says it, and every user let in, as
+    // systemd-user-sessions lifts /run/nologin: then ada's login is asked
+    // once.
+    said_on_the_console(
+        machine,
+        &[SSHD_STARTED, LOGINS_PERMITTED],
+        Timeout::Boot.duration(),
+    );
+    let (let_in, why) = logged_in(port, key, "true");
+    assert!(
+        let_in,
+        "ada could not log in once logins were let in: {why}\n{}",
+        tail(&plain(&machine.said()))
+    );
     let (laid, said) = logged_in_as(
         "root",
         port,
