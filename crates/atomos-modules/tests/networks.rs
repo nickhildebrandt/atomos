@@ -728,11 +728,12 @@ fn a_served_network_without_a_fixed_address_is_refused_rather_than_served_at_non
     );
 }
 
-#[test]
-fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
+/// Runs `step` through the networks module on an empty image and asserts it
+/// is refused, `saying` what it lacks; `refusal` is the panic's word when it
+/// is not.
+fn refused_by_the_module(step: &atomos_modulekit::step::Step, refusal: &str, saying: &str) {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::module::Legacy as _;
-    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     let mut build = Build {
@@ -741,20 +742,22 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         sandbox: &common::sandboxes::Nothing,
         written: &atomos_modulekit::written::Written::default(),
     };
-    // A step run and refused, `saying` what it lacks.
-    let mut refused = |step: Step, refusal: &str, saying: &str| {
-        let Err(error) = atomos_modules::networks::Networks.run(&step, &mut build) else {
-            panic!("{refusal}");
-        };
-        assert!(
-            error.to_string().contains(saying),
-            "{}",
-            atomos_error::said(&error)
-        );
+    let Err(error) = atomos_modules::networks::Networks.run(step, &mut build) else {
+        panic!("{refusal}");
     };
+    assert!(
+        error.to_string().contains(saying),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
 
-    refused(
-        Step::new(
+#[test]
+fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
+    use atomos_modulekit::step::Step;
+
+    refused_by_the_module(
+        &Step::new(
             atomos_modules::networks::ID,
             "serve something",
             atomos_modulekit::limit::Limit::minutes(1),
@@ -762,8 +765,8 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         "a step with no network in it should be refused",
         "no network",
     );
-    refused(
-        Step::new(
+    refused_by_the_module(
+        &Step::new(
             atomos_modules::networks::ID,
             "serve something",
             atomos_modulekit::limit::Limit::minutes(1),
@@ -775,8 +778,8 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     // And the backend's step without the one thing that decides what it writes.
     // A machine whose resolver file was picked by a default is a machine that
     // asks somewhere nobody chose (Q-053), so it is refused rather than guessed.
-    refused(
-        Step::new(
+    refused_by_the_module(
+        &Step::new(
             atomos_modules::networks::ID,
             "let NetworkManager own the interfaces",
             atomos_modulekit::limit::Limit::minutes(1),
@@ -787,8 +790,8 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     );
 
     // Nor whether it dials, which decides what NetworkManager may open (Q-112).
-    refused(
-        Step::new(
+    refused_by_the_module(
+        &Step::new(
             atomos_modules::networks::ID,
             "let NetworkManager own the interfaces",
             atomos_modulekit::limit::Limit::minutes(1),
@@ -801,8 +804,8 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
     // Nor whether a network is a WLAN, which decides whether its radios are
     // NetworkManager's at all (CIS 3.1.2).
-    refused(
-        Step::new(
+    refused_by_the_module(
+        &Step::new(
             atomos_modules::networks::ID,
             "let NetworkManager own the interfaces",
             atomos_modulekit::limit::Limit::minutes(1),
@@ -817,8 +820,8 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     // Nor which networks keep their addresses while their cables are out:
     // left out, a served network's resolver could be gone after a cable was
     // pulled (measurement 0058).
-    refused(
-        Step::new(
+    refused_by_the_module(
+        &Step::new(
             atomos_modules::networks::ID,
             "let NetworkManager own the interfaces",
             atomos_modulekit::limit::Limit::minutes(1),
@@ -829,6 +832,38 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         .with("wireless", "none"),
         "a backend step that does not say which addresses are written should be refused",
         "addresses written",
+    );
+}
+
+#[test]
+fn the_atomos_network_manager_s_step_and_an_unknown_backend_are_refused() {
+    use atomos_modulekit::step::Step;
+
+    // Requirement: decision 0338 item 2 and Q-053 -- the atomos Network
+    // Manager's step without who answers the machine's questions about
+    // names is refused, and so is a backend nothing knows. Technique: error
+    // guessing, one input missing or unknown at a time. Oracle: the
+    // refusal's words.
+    refused_by_the_module(
+        &Step::new(
+            atomos_modules::networks::ID,
+            "let the atomos Network Manager own the interfaces",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("backend", "atomos-network-manager"),
+        "the atomos Network Manager's step with no resolution in it should be refused",
+        "resolution",
+    );
+    refused_by_the_module(
+        &Step::new(
+            atomos_modules::networks::ID,
+            "let something own the interfaces",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("backend", "systemd-networkd")
+        .with("resolution", "this machine"),
+        "a backend step of a backend nothing knows should be refused",
+        "a step with no backend it knows in it",
     );
 }
 

@@ -559,7 +559,7 @@ pub const NETWORK_MANAGER: Program = Program {
     needs: &[],
     packages: &[],
     opens: &[],
-    carried: false,
+    carried: true,
     tested_on_machines: false,
     profile: "release",
 };

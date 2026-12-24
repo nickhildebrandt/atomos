@@ -227,6 +227,11 @@ mod from_outside;
 // to atomos's sandbox and to no code a person brings into it (REQ-SEC-11).
 #[path = "qemu/ubuntu.rs"]
 mod ubuntu;
+// The atomos Network Manager's preview: a router whose links it owns,
+// every claim held, a card come late made on the kernel's announcement
+// (decision 0338).
+#[path = "qemu/previewed.rs"]
+mod previewed;
 
 use std::path::Path;
 
@@ -281,8 +286,8 @@ use acceptance::prober::{
     the_prober_asked_every_one, the_prober_built, the_prober_goes_without_the_package_tooling,
 };
 use acceptance::projects::{
-    APART, BEHIND, CLUSTER, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
-    with_a_test_of_its_own, with_its_vault, with_its_vault_one_named_again,
+    APART, BEHIND, CLUSTER, LINKED, LINKED_UPLINKS, NEIGHBOURS, PREVIEWED, SAMPLED, UPLINKS,
+    UPLINKS_CLAIMS, with_a_test_of_its_own, with_its_vault, with_its_vault_one_named_again,
 };
 use acceptance::rights::{
     RETIRED_PRINCIPAL, admitted_to_diagnose, refused_by_key, refused_through_a_relay,

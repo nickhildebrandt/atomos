@@ -4174,6 +4174,14 @@ atomos:
   (decision 0150), a desktop entry, `mimeapps.list` and an entry's launch
   by GIO (decision 0342) -- through GLib alone, never by a reader of its
   own beside it.
+- **One declared exception, until M21.27**
+  ([decision 0338](docs/decisions/0338-the-network-manager-s-preview-is-a-parameter-of-the-test-world.md)):
+  two subsystems own a machine's links in the code base -- NetworkManager
+  on every image that ships, the atomos Network Manager on an image
+  `atomos test --network-manager-preview` builds -- one per image, chosen
+  by one function (`atomos_config::machine::Subsystem::of`) every step
+  that differs reads. No other parallel path may cite it; the switch
+  (roadmap M21.27) removes it with NetworkManager.
 
 ### What the driver and the product both need
 
