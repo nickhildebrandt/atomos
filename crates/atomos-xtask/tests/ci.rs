@@ -1080,6 +1080,8 @@ fn a_replay_asked_to_end_ends_its_deaf_target_at_once_and_ends_with_the_signal()
             ("ATOMOS_CI_TIER", "feature".as_ref()),
             ("ATOMOS_CI_STRICT", "0".as_ref()),
             ("ATOMOS_CI_RUN", run.as_os_str()),
+            ("ATOMOS_CI_HISTORY", fixture.history().as_os_str()),
+            ("ATOMOS_CI_DRIVER", PROGRAM.as_ref()),
             ("RUSTC_WRAPPER", "".as_ref()),
             ("RUSTC_WORKSPACE_WRAPPER", "".as_ref()),
             ("RUSTFLAGS", "".as_ref()),
@@ -1759,6 +1761,7 @@ fn the_release_tier_s_toolchain_job_holds_the_pin_to_the_snapshot() {
                 ("ATOMOS_CI_TIER", "release"),
                 ("ATOMOS_CI_STRICT", "1"),
                 ("ATOMOS_CI_RUN", run.to_str().expect("a UTF-8 path")),
+                ("ATOMOS_CI_DRIVER", PROGRAM),
             ],
         )
     };
@@ -1779,6 +1782,66 @@ fn the_release_tier_s_toolchain_job_holds_the_pin_to_the_snapshot() {
              release 1.100.0: taken, due since 2026-01-08"
         ),
         "{behind:?}"
+    );
+}
+
+/// Verifies: REQ-CI-15. Technique: scenario -- the candidate stage's job
+/// as a run starts it, `cargo xtask job candidate/tree`, over a current
+/// toolchain snapshot of the fixture's own, which records no candidate,
+/// and over it once it is not current. Oracle: specification -- roadmap
+/// M0.279 and its review (finding 7): the job skips, and where the
+/// snapshot is not current it says so, not that no candidate is recorded.
+#[test]
+fn the_candidate_job_skips_naming_why_it_takes_no_candidate() {
+    let fixture = Fixture::new(TOOLS);
+    // A current toolchain snapshot of the fixture's own, which records
+    // the stable releases and no candidate.
+    let said = Run::new("date")
+        .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
+        .output()
+        .expect("date ran");
+    let snapshot = fixture.rustup().join("atomos-toolchain-snapshot");
+    std::fs::create_dir_all(&snapshot).expect("made");
+    std::fs::write(snapshot.join(atomos_ci::snapshot::STAMP), &said.stdout).expect("stamped");
+    std::fs::write(
+        snapshot.join(atomos_ci::snapshot::STABLE),
+        format!("{PINNED} 2026-12-11\n"),
+    )
+    .expect("written");
+    let run = fixture.directory.path().join("run");
+    let skips = fixture.directory.path().join("skips");
+    let history = fixture.history();
+    let job = || {
+        let said = fixture.xtask(
+            &["job", "candidate/tree"],
+            &[
+                ("ATOMOS_CI_TIER", "feature"),
+                ("ATOMOS_CI_STRICT", "0"),
+                ("ATOMOS_CI_RUN", &run.display().to_string()),
+                ("ATOMOS_CI_HISTORY", &history.display().to_string()),
+                ("ATOMOS_CI_DRIVER", PROGRAM),
+                ("ATOMOS_CI_SKIPS", &skips.display().to_string()),
+            ],
+        );
+        assert_eq!(said.code, Some(2), "{said:?}");
+        std::fs::read_to_string(&skips).expect("its skips said")
+    };
+    assert_eq!(
+        job(),
+        "no candidate of Rust's next release is recorded: the toolchain snapshot records one \
+         once dev-static.rust-lang.org publishes it\n"
+    );
+    std::fs::remove_file(
+        fixture
+            .rustup()
+            .join("atomos-toolchain-snapshot")
+            .join(atomos_ci::snapshot::STAMP),
+    )
+    .expect("removed");
+    let stale = job();
+    assert!(
+        stale.starts_with("no candidate is taken from a toolchain snapshot that is not current: "),
+        "{stale}"
     );
 }
 
@@ -1803,6 +1866,7 @@ fn outside_a_repository_nothing_is_planned() {
                 .env("ATOMOS_CI_TIER", "commit")
                 .env("ATOMOS_CI_STRICT", "0")
                 .env("ATOMOS_CI_RUN", directory.path().join("run"))
+                .env("ATOMOS_CI_DRIVER", PROGRAM)
                 .timeout(Timeout::Start)
                 .output()
                 .expect("ran"),
@@ -2015,7 +2079,7 @@ fn the_manual_s_tasks_are_handed_to_their_own_program() {
     // task's.
     let said = fixture.xtask(&["manual", "check"], &[]);
     assert_eq!(said.code, Some(101), "{said:?}");
-    for task in ["oracles", "wayland", "pdf-lab"] {
+    for task in ["oracles", "wayland", "pdf-lab", "rust"] {
         let said = fixture.xtask(&[task], &[("CARGO", "/nonexistent/cargo")]);
         assert_eq!(said.code, Some(1), "{task}: {said:?}");
         assert!(

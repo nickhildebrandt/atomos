@@ -292,6 +292,9 @@ pub struct Work {
     /// Whether the run's tier, the release tier, asks the flakes stage to
     /// repeat every crate's tests, not a change's ([`crate::flakes`]).
     pub every_test: bool,
+    /// Whether `ATOMOS_CANDIDATE_TIER` asks the candidate stage for the
+    /// release tier, not the feature tier.
+    pub release_under_candidate: bool,
 }
 
 impl Default for Work {
@@ -301,6 +304,7 @@ impl Default for Work {
             rounds: 1,
             every_file: false,
             every_test: false,
+            release_under_candidate: false,
         }
     }
 }
@@ -330,6 +334,7 @@ impl Work {
             rounds,
             every_file: variable("ATOMOS_MUTATION_SCOPE").as_deref() == Some("all"),
             every_test: tier == Tier::Release,
+            release_under_candidate: variable(crate::candidate::TIER).as_deref() == Some("release"),
         }
     }
 }
@@ -408,6 +413,18 @@ pub fn bounds_of(stage: Stage, work: &Work) -> Bounds {
         // measured: the history of the core's rounds never ends one.
         Stage::Mutation if work.every_file => Bounds::new(hours(4 * 24), hours(7 * 24)),
         Stage::Mutation => Bounds::new(hours(1), hours(8)),
+        // The feature tier whole under a compiler no build here used
+        // before: every crate compiled from nothing, for the tests and
+        // for coverage, then each of the tier's jobs within its own
+        // deadline. Under 1.101.0's candidate on a build VM (rustbump's
+        // log, 2026-12-23) the tier ran 52 min to coverage, and affected
+        // over every crate 23 min more: about 75 min, so three hours at
+        // the least, and six where never measured. The release tier under
+        // it, where asked, adds the effect and measurement stages' nine
+        // hours each, side by side: twelve at the least, a day where never
+        // measured.
+        Stage::Candidate if work.release_under_candidate => Bounds::new(hours(12), hours(24)),
+        Stage::Candidate => Bounds::new(hours(3), hours(6)),
         // The acceptance tests, machines booted: each holds a deadline of
         // its own, up to a night's eight hours where never measured in the
         // release tier (decision 0144's rule). That ends a hung test by
@@ -856,6 +873,7 @@ mod tests {
             ("ATOMOS_FUZZ_SECONDS", " 3600\n"),
             ("ATOMOS_FLAKES_ROUNDS", "100"),
             ("ATOMOS_MUTATION_SCOPE", "all"),
+            ("ATOMOS_CANDIDATE_TIER", "release"),
         ]);
         assert_eq!(
             more,
@@ -864,6 +882,7 @@ mod tests {
                 rounds: 3,
                 every_file: true,
                 every_test: true,
+                release_under_candidate: true,
             }
         );
         for (name, value) in [
@@ -873,6 +892,7 @@ mod tests {
             ("ATOMOS_FLAKES_ROUNDS", "0"),
             ("ATOMOS_FLAKES_ROUNDS", "42"),
             ("ATOMOS_MUTATION_SCOPE", "core"),
+            ("ATOMOS_CANDIDATE_TIER", "feature"),
         ] {
             assert_eq!(asked(&[(name, value)]), plain, "{name}={value}");
         }
@@ -890,6 +910,7 @@ mod tests {
             (Stage::Fuzz, Duration::from_mins(30) + hour, hour * 2),
             (Stage::Flakes, hour * 3, hour * 8 * 3),
             (Stage::Mutation, day * 4, day * 7),
+            (Stage::Candidate, hour * 12, day),
         ] {
             assert_eq!(
                 bounds_of(stage, &more),
@@ -898,7 +919,14 @@ mod tests {
             );
         }
         for stage in Stage::ALL {
-            if ![Stage::Fuzz, Stage::Flakes, Stage::Mutation].contains(&stage) {
+            if ![
+                Stage::Fuzz,
+                Stage::Flakes,
+                Stage::Mutation,
+                Stage::Candidate,
+            ]
+            .contains(&stage)
+            {
                 assert_eq!(bounds_of(stage, &more), bounds_of(stage, &plain), "{stage}");
             }
         }
@@ -908,6 +936,7 @@ mod tests {
             rounds: u32::MAX,
             every_file: true,
             every_test: true,
+            release_under_candidate: true,
         };
         assert!(bounds_of(Stage::Flakes, &most).unmeasured >= Duration::from_hours(8));
         assert_eq!(bounds_of(Stage::Fuzz, &most).unmeasured, Duration::MAX);
