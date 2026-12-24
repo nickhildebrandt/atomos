@@ -24,7 +24,7 @@
 use super::{Declared, Place, judged, sources};
 use crate::syntax::{place, unraw};
 use crate::test_code::TestCode;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}5d rule 16";
@@ -43,6 +43,7 @@ pub(crate) const NAMES: Rule = Rule {
     // tree, against the rule's form of it.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[

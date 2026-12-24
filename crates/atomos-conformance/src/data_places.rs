@@ -27,7 +27,7 @@ use std::collections::BTreeMap;
 
 use regex::Regex;
 
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "§5d rule 7";
@@ -258,7 +258,7 @@ fn checked(tree: &Tree, climbing: &str) -> Vec<Finding> {
         }
     }
     for (entry, used) in listed {
-        if !used {
+        if !used && tree.judges(&entry) {
             finding(
                 LISTED,
                 0,
@@ -282,6 +282,10 @@ pub(crate) const RULE: Rule = Rule {
     // its kind has, and every climbing path to the list's rows, both ways.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &[],
+        context: &[LISTED],
+    },
     places: &["crates/", LISTED],
     check,
     breakers: &[

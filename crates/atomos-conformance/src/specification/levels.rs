@@ -27,7 +27,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Cell, Index, PLACES, README, Reference, references, tables, text};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "§7a.10";
@@ -284,6 +284,9 @@ pub(crate) const RULE: Rule = Rule {
     holds: "every crate, and every module of a crate with critical code, has its level by path",
     class: Class::Positive,
     set: Set::Lint,
+    // Every crate and module has its level by path: an absence over the
+    // tree, read against the specification's table.
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[
