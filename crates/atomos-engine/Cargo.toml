@@ -40,7 +40,7 @@ atomos-cache = { workspace = true }
 # The workspace's `.cargo/config.toml`, what of it reaches the image
 # programs' compile, read by the one reader of Cargo's configuration, which
 # the CI's deps stage holds every such file to.
-atomos-cargo-configuration = { workspace = true }
+atomos-cargo = { workspace = true }
 # The catalogue's kinds of what is known, which a finding of the tree is
 # raised as (decision 0154).
 atomos-catalogue = { workspace = true }
