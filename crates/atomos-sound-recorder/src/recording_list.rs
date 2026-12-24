@@ -14,7 +14,9 @@
 //! waveform is decoded only when its row is first opened, as fast as the
 //! decoder runs, and written to a cache keyed by the recording's name and
 //! held to its size and time, which moves with a rename (#128) and is
-//! deleted with the recording rather than put in the person's trash.
+//! deleted with the recording rather than put in the person's trash. A
+//! cache that is there and cannot be read is decoded anew too, and the
+//! journal says why.
 //!
 //! The directory is a folder of the person's music now (the owner's
 //! answer to Q10), which other files may share: only a regular file of
@@ -50,7 +52,7 @@ const BATCH: i32 = 32;
 /// How long the discoverer may take for one file.
 const DISCOVERING: u64 = 10;
 
-/// What a task of the list's on a worker thread could not do.
+/// What a task of the list's could not do.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// `GStreamer` could not start.
@@ -68,6 +70,12 @@ pub enum Error {
     /// A waveform's cache could not be written, moved or deleted.
     #[error("the cache file could not be changed")]
     Cache(#[source] std::io::Error),
+    /// A waveform's cache is there and could not be read.
+    #[error(transparent)]
+    CacheUnread(glib::Error),
+    /// A waveform's cache was read and is no cache of the model's format.
+    #[error(transparent)]
+    CacheMalformed(peaks::Error),
     /// The recordings directory could not be made.
     #[error("the recordings directory could not be made")]
     Directory(#[source] std::io::Error),
@@ -423,8 +431,8 @@ impl RecordingList {
     }
 
     /// Reads `recording`'s waveform, where nobody has asked yet: from its
-    /// cache where the cache is of its file, or else decoded. One waveform
-    /// is read at a time, in the order they were asked for.
+    /// cache where the cache is of its file, or else decoded (`cached`).
+    /// One waveform is read at a time, in the order they were asked for.
     pub fn read_peaks(&self, recording: &Recording) {
         if !recording.begin_reading() {
             return;
@@ -448,15 +456,21 @@ impl RecordingList {
         let list = self.clone();
         let task = glib::spawn_future_local(async move {
             let cache = list.shared.places.cache_of(&recording.file_name());
-            let cached = gio::File::for_path(&cache)
+            let loaded = gio::File::for_path(&cache)
                 .load_contents_future()
                 .await
-                .ok()
-                .and_then(|(bytes, _)| peaks::read(&bytes).ok())
-                .filter(|cache| cache.origin() == recording.origin());
-            match cached {
-                Some(cache) => list.read(&recording, cache.peaks()),
-                None => list.decode(&recording),
+                .map(|(bytes, _)| bytes);
+            match cached(loaded, recording.origin()) {
+                Ok(Some(cached)) => list.read(&recording, cached.peaks()),
+                Ok(None) => list.decode(&recording),
+                Err(error) => {
+                    atomos_desktop_kit::journal::failed(
+                        atomos_journal::Priority::Warning,
+                        &unread(&cache),
+                        &error,
+                    );
+                    list.decode(&recording);
+                }
             }
         });
         self.shared.reading_task.replace(Some(task));
@@ -756,6 +770,44 @@ fn recording(path: &Path, info: &gio::FileInfo) -> Recording {
     Recording::new(path, origin, info.content_type().as_deref())
 }
 
+/// The cache of the file `origin` describes, from the cache file as it was
+/// `loaded`: the cache, where it is of that file; none, where there is no
+/// cache file -- none yet, or none can be, as a file stands where the
+/// caches' directory belongs, which the cache's write then says -- or its
+/// cache is of the file as it was before it changed, each decoded anew as
+/// a matter of course; and the error of a cache file that is there and
+/// could not be read or is no cache, decoded anew too and said, since
+/// something damaged it or stands in its way.
+fn cached(
+    loaded: Result<impl AsRef<[u8]>, glib::Error>,
+    origin: Origin,
+) -> Result<Option<Cache>, Error> {
+    let bytes = match loaded {
+        Ok(bytes) => bytes,
+        Err(error)
+            if error.matches(gio::IOErrorEnum::NotFound)
+                || error.matches(gio::IOErrorEnum::NotDirectory) =>
+        {
+            return Ok(None);
+        }
+        Err(error) => return Err(Error::CacheUnread(error)),
+    };
+    let cache = peaks::read(bytes.as_ref()).map_err(Error::CacheMalformed)?;
+    Ok(Some(cache).filter(|cache| cache.origin() == origin))
+}
+
+/// What the journal says before why the cache file at `cache` was not
+/// read ([`cached`]). A recording's cache is looked at once a window, as
+/// its row first asks, and the waveform decoded anew is written over it:
+/// a damaged cache is said once, and a cache that stays unreadable once a
+/// window for each recording a person opens.
+fn unread(cache: &Path) -> String {
+    format!(
+        "the waveform cache {} could not be read, and the waveform is decoded anew",
+        cache.display()
+    )
+}
+
 /// Writes `bytes` to `path` in `directory`, which it makes: through a file
 /// beside it and a rename, so that a reader never sees half a cache.
 fn written(directory: &Path, path: &PathBuf, bytes: &[u8]) -> Result<(), std::io::Error> {
@@ -838,9 +890,10 @@ fn tidied(what: &str, result: Result<(), Error>) {
 #[cfg(test)]
 mod tests {
     use atomos_sound_recorder_model::deletions::Deletions;
+    use atomos_sound_recorder_model::peaks::{self, Cache, Origin};
     use gio::prelude::*;
 
-    use super::{Error, RecordingList, joined, listing_ended, started};
+    use super::{Error, RecordingList, cached, joined, listing_ended, started, unread};
     use crate::places::Places;
     use crate::recording::Recording;
 
@@ -872,6 +925,111 @@ mod tests {
         }
         let refused = glib::Error::new(gio::IOErrorEnum::PermissionDenied, "a test refuses");
         assert!(!listing_ended(Err(refused)));
+    }
+
+    /// The file a test's cache is of: 1000 bytes, changed at 5 us.
+    const ORIGIN: Origin = Origin {
+        size: 1000,
+        modified: 5,
+    };
+
+    /// A test's cache of three peaks, of [`ORIGIN`].
+    fn three() -> Cache {
+        Cache::new(ORIGIN, &[0.0, 0.5, 1.0])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// Requirement: a waveform is read from its cache only where the cache
+    /// is of the recording's file, and otherwise decoded (the module's
+    /// doc). Partitions of what the cache file holds, oracle the format's
+    /// own reading (`peaks::read`): of this file, of the file before it
+    /// changed, none yet, and none that can be -- a file where the caches'
+    /// directory belongs, one cause the cache's write says, and not twice.
+    #[test]
+    fn a_cache_of_the_file_is_read_and_one_of_another_or_none_is_decoded_in_silence() {
+        let written = three().bytes();
+        assert_eq!(cached(Ok(&written), ORIGIN).ok(), Some(Some(three())));
+        let changed = Origin {
+            size: ORIGIN.size + 1,
+            ..ORIGIN
+        };
+        assert!(matches!(cached(Ok(&written), changed), Ok(None)));
+        let absent = glib::Error::new(gio::IOErrorEnum::NotFound, "no cache yet");
+        assert!(matches!(cached(Err::<&[u8], _>(absent), ORIGIN), Ok(None)));
+        // As GIO reads it: a file where the caches' directory belongs.
+        let root = tempfile::tempdir().expect("a directory");
+        let directory = root.path().join("cache");
+        std::fs::write(&directory, b"a file where the caches go").expect("the file");
+        let loaded = gio::File::for_path(directory.join("Kept.ogg.waveform"))
+            .load_contents(gio::Cancellable::NONE)
+            .map(|(bytes, _)| bytes);
+        assert!(
+            matches!(&loaded, Err(error) if error.matches(gio::IOErrorEnum::NotDirectory)),
+            "GIO reads no file under a file as not a directory"
+        );
+        assert!(matches!(cached(loaded, ORIGIN), Ok(None)));
+    }
+
+    /// Requirement: a cache that is there and cannot be read or is no
+    /// cache is decoded anew and said (diagnostics: no failure in
+    /// silence). Partitions of the failures, each against the journal's
+    /// line the specification gives: what was not read, then why.
+    #[test]
+    fn a_cache_that_cannot_be_read_or_is_damaged_is_said_with_its_reason() {
+        let path = std::path::Path::new("/cache/Kept.ogg.waveform");
+        let what = unread(path);
+        assert_eq!(
+            what,
+            "the waveform cache /cache/Kept.ogg.waveform could not be read, and the waveform is \
+             decoded anew"
+        );
+        let refused = glib::Error::new(gio::IOErrorEnum::PermissionDenied, "a test refuses");
+        let error = cached(Err::<&[u8], _>(refused), ORIGIN)
+            .err()
+            .unwrap_or_else(|| panic!("an unreadable cache is an error"));
+        assert!(matches!(&error, Error::CacheUnread(error)
+            if error.matches(gio::IOErrorEnum::PermissionDenied)));
+        assert_eq!(
+            atomos_desktop_kit::journal::failure(&what, &error),
+            format!("{what}: a test refuses")
+        );
+        // Cut short past its magic: damaged on its disk, or written by
+        // another program (the list writes a cache whole, by a rename).
+        let written = three().bytes();
+        let error = cached(Ok(&written[..20]), ORIGIN)
+            .err()
+            .unwrap_or_else(|| panic!("a damaged cache is an error"));
+        assert!(matches!(
+            error,
+            Error::CacheMalformed(peaks::Error::Truncated)
+        ));
+        assert_eq!(
+            atomos_desktop_kit::journal::failure(&what, &error),
+            format!("{what}: the waveform cache ends early")
+        );
+    }
+
+    /// Requirement as above, through GIO's own reading as the list reads:
+    /// a directory where the cache file belongs stands in its way, and is
+    /// a cache unread, which the journal says (its line's form is held by
+    /// the test above).
+    #[test]
+    fn a_directory_in_the_place_of_a_cache_is_said_as_gio_reads_it() {
+        let root = tempfile::tempdir().expect("a directory");
+        let cache = root.path().join("Kept.ogg.waveform");
+        std::fs::create_dir(&cache).expect("the directory in the cache's place");
+        let loaded = gio::File::for_path(&cache)
+            .load_contents(gio::Cancellable::NONE)
+            .map(|(bytes, _)| bytes);
+        let error = cached(loaded, ORIGIN)
+            .err()
+            .unwrap_or_else(|| panic!("a directory is no cache"));
+        assert!(
+            matches!(&error, Error::CacheUnread(error)
+                if error.matches(gio::IOErrorEnum::IsDirectory)),
+            "a directory is a cache GIO refuses as one: {}",
+            atomos_error::said(&error)
+        );
     }
 
     #[test]
