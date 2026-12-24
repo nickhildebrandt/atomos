@@ -2482,8 +2482,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
   anchored at by (decision 0091), and `atomos-syscall` and
   `atomos-syscall-process`, whose `Locked` every lock of the store is
-  taken with (§5d rule 42). It is a store and its collector, and knows
-  nothing of what an entry holds. `atomos-oci`'s fetch scheduler reaches it
+  taken with (§5d rule 42), and `atomos-archive-encoder` and
+  `atomos-archive-decoder`, by which a file kept compressed is written and
+  read back within its bounds (roadmap M4.80, M15.123): the store names no
+  compression library of its own. It is a store and its collector, and
+  knows nothing of what an entry holds. `atomos-oci`'s fetch scheduler reaches it
   for one thing: the lock a file arriving in a place of the cache is written
   under (`atomos_cache::arriving`), which the collection takes part in, so
   that the rule of who may take a file's names away is written once.
@@ -10661,6 +10664,21 @@ tree being built lived on disk and a subvolume snapshot would have made "the
 image after this step" free; since the tree is data
 ([decision 0010](docs/decisions/0010-the-tree-is-data.md)) an entry is a layer
 of a few kilobytes and there is nothing for a snapshot to be cheap about.
+
+**What the base builds is to be kept by its content** in the same cache
+([the base's one store](docs/build/cache.md#the-bases-one-store), roadmap
+M15.123, built as a library; the executor writes it with M15.78): every
+file under the SHA-256 of its bytes beside the downloads, each artefact's
+manifest of its trees in their normal form, and the output index, where
+each action's key will be written once -- a second, different output under
+one key an irreproducibility finding, never a value put in the first's
+place -- and what follows an action keyed by its inputs' output digests,
+so that an input made again into the same bytes moves nothing after it. A
+store or an index that would take another writer's word for a key is a
+second way of trusting a builder: the release's entries will be held to
+the signed base line index (M24.7), a pull request's read by its own
+stages alone, and nothing promoted. Until then the chained key above is
+what builds use.
 
 The store is bounded **by reachability** ([decision
 0091](docs/decisions/0091-the-cache-kept-by-reachability.md), Q-455): what a

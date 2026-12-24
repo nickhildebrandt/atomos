@@ -109,7 +109,7 @@ entered by the block that adds it.
 | [0088](../decisions/0088-the-norms-atomos-follows.md) | amended 2026-12-20 | in force | owed: SEC, DOCS |
 | [0089](../decisions/0089-dns-threat-feeds.md) | amended 2026-12-20 | in force in part; superseded in part by Q-569, Q-496, [0160](../decisions/0160-three-retention-classes.md) | REQ-FIREWALL-121, REQ-TESTIMAGE-4, REQ-UNBOUND-5, REQ-UNBOUND-6; owed: NET |
 | [0090](../decisions/0090-socket2-for-a-socket-bound-to-its-device.md) | - | in force | owed: TEST |
-| [0091](../decisions/0091-the-cache-kept-by-reachability.md) | - | in force | owed: BUILD |
+| [0091](../decisions/0091-the-cache-kept-by-reachability.md) | amended 2026-12-24 | in force | REQ-BUILD-12; owed: BUILD |
 | [0092](../decisions/0092-ip-reputation-and-country-narrowing.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-FIREWALL-5, REQ-FIREWALL-99, REQ-FIREWALL-100, REQ-FIREWALL-102, REQ-FIREWALL-103, REQ-FIREWALL-104, REQ-FIREWALL-105, REQ-FIREWALL-106, REQ-FIREWALL-107, REQ-FIREWALL-108, REQ-FIREWALL-109, REQ-FIREWALL-110, REQ-FIREWALL-111, REQ-FIREWALL-112, REQ-FIREWALL-113, REQ-FIREWALL-114, REQ-FIREWALL-115, REQ-FIREWALL-116, REQ-FIREWALL-117, REQ-FIREWALL-118, REQ-FIREWALL-119, REQ-FIREWALL-120, REQ-FIREWALL-122, REQ-NETLINK-7 |
 | [0093](../decisions/0093-journal-verification-off-the-machine.md) | amended by [0095](../decisions/0095-journal-verification-in-rust.md) | in force in part; superseded in part by [0095](../decisions/0095-journal-verification-in-rust.md) | REQ-VAULT-154, REQ-VAULT-157, REQ-VAULT-158, REQ-VAULT-167; owed: OBSERVE |
 | [0094](../decisions/0094-one-state-model.md) | amended 2026-12-23 | in force in part; superseded in part by Q-362 | REQ-PERM-26, REQ-PERM-27, REQ-PERM-154, REQ-PERM-155, REQ-UPDATE-67, REQ-UPDATE-85, REQ-UPDATE-86, REQ-UPDATE-87, REQ-UPDATE-88, REQ-UPDATE-89, REQ-UPDATE-90, REQ-UPDATE-91, REQ-UPDATE-92, REQ-UPDATE-108, REQ-UPDATE-188; owed: STORAGE |
@@ -1927,6 +1927,7 @@ entered by the block that adds it.
 | M15.72 | - | in force | owed: DOCS, BUILD |
 | M15.73 | amended 2026-12-22 | in force | none: candidates measured and kept or rejected, the outcome open |
 | M15.74 | amended 2026-12-22 | in force | owed: BUILD |
+| M15.123 | - | in force | REQ-BUILD-6, REQ-BUILD-7, REQ-BUILD-8, REQ-BUILD-9, REQ-BUILD-10, REQ-BUILD-11, REQ-BUILD-12 |
 | M15.19 | amended 2026-12-22 | superseded by M15.33 | owed: BUILD |
 | M17.1 | amended 2026-12-20 | in force | none: a market comparison written into the documentation |
 | M17.2 | amended 2026-12-22 | in force | owed: FLEET, IDENTITY |
