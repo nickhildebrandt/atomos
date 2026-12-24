@@ -377,10 +377,15 @@ maker's):
      of another name, another host ID or none, or two GUIDs, named — **never
      a degraded pool, never one written over, never another's taken**; and a
      machine without a host ID or without its ESP at `/efi` creates nothing;
-3. `zpool create -o ashift=12 -o cachefile=none -O compression=lz4 -O
-   atime=off -O xattr=sa -O acltype=posixacl -O mountpoint=legacy -O
-   canmount=off <pool> <vdevs>` — **never `-f`** — and a creation that fails
-   fails the unit, said at `<3>`, and the import and every mount with it;
+3. `zpool create -o ashift=12 -o cachefile=none -o
+   compatibility=openzfs-2.4 -O compression=lz4 -O atime=off -O xattr=sa -O
+   acltype=posixacl -O mountpoint=legacy -O canmount=off <pool> <vdevs>` —
+   **never `-f`** — and a creation that fails fails the unit, said at `<3>`,
+   and the import and every mount with it. `compatibility=openzfs-2.4`
+   enables the features of the series the image carries and no more, so that
+   the image before a change of series still imports a pool the newer one
+   made ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)); only
+   the migration of a change of series raises it (roadmap M19.24);
 4. the pool's GUID, `zpool get guid`, given to **`atomos-pools <pool> <disks>
    mirrored|single internal|external <guid>`** to keep, synced to the ESP before the import
    runs; a GUID not kept lets the pool go again (`zpool export`) and fails the
@@ -549,6 +554,21 @@ claim `storage:arc` finds it. It is held under the sizing units' ceiling,
 the parameter, `hardening:running/atomos-zfs-arc.service`. Nothing of it is
 PID 1's
 ([atomos-init](../boot/atomos-init.md#what-pid-1-does)).
+
+OpenZFS takes that most only where it is at least 64 MiB (`MIN_ARC_MAX`,
+`DMU_MAX_ACCESS`) and below all the memory; any other it ignores, says
+"ignoring tunable zfs_arc_max" once in the kernel's log and keeps its own
+default, while `/sys/module/zfs/parameters/zfs_arc_max` still shows the
+number written (OpenZFS 2.4.5, `arc_init` and `arc_tuning_update`). So
+`storage:arc` reads what the cache took, `c_max` and `c_min` in
+`/proc/spl/kstat/zfs/arcstats`, never the parameter. Beside the most, OpenZFS
+derives the least itself -- a thirty-second of the memory, or half the most
+where that is not below it, never below 32 MiB -- and atomos sets no
+`zfs_arc_min`. Nor does it set `zfs_arc_sys_free`, the memory the cache
+leaves free: OpenZFS's own value on Linux is three times the kernel's boosted
+low watermark and a thirty-second of the memory (`arc_os.c`, 632 MiB on
+16 GiB), above the `max(512 MiB, memory/64)` zfs.4 states and a research
+once planned from it, which would lower it (zfscheck F3).
 
 No `modprobe.d` file atomos writes holds a shell's expression: kmod reads a
 backslash there as an escape and drops it, and an `install` command that
@@ -849,16 +869,18 @@ of the moment is given, as one that made it would have; mended by giving it
 back to its owner at its mode (`chown`, `chmod`). And
 once, `storage:hostid` (the C library's host ID is the machine ID's last group
 of eight digits that is not nought, broken by another in `/etc/hostid`),
-`storage:arc` (`c_max` of the ARC's statistics as the ARC's unit works it
-out, broken by writing a most 64 MiB below it to its parameter, as OpenZFS
-takes no notice of a nought), `storage:zed_said` (`zed` in this boot's journal),
+`storage:arc` (the cache's own `c_max` in `arcstats` as the ARC's unit works
+it out, and OpenZFS's `c_min` beside it, never the parameter's file, which
+shows a most OpenZFS ignored too -- testd's `arc-limits`; broken by a most a
+page above, which OpenZFS takes), `storage:zed_said` (`zed` in this boot's journal),
 `storage:zed_runtime` (`/run/zfs-zed/zed.pid` names the process systemd
 says is the unit's main one, and `/run/zfs-zed/zed.state` is beside it;
 broken by another number in the file, mended by systemd's), and what OpenZFS
 ships for a person at the console ([zfs](zfs.md#what-it-ships-and-what-it-leaves-out),
 Q-055, R-108): `storage:manual` (`man -w zpool zfsprops`, broken by a page
 moved aside), `storage:compatibility` (a pool on a file of memory made with
-`-o compatibility=openzfs-2.2`, broken by `compatibility.d` moved aside) and
+`-o compatibility=openzfs-2.4`, the feature set every pool is created with,
+broken by `compatibility.d` moved aside) and
 `storage:status_scripts` (`zpool status -c upath` on such a pool, run as root
 with `ZPOOL_SCRIPTS_AS_ROOT=1`, shows the script's column and the file's path
 in it -- `/etc/zfs/zpool.d`'s links reach `/usr/libexec/zfs/zpool.d`, broken

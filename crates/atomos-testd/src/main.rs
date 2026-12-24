@@ -46,6 +46,7 @@
 #![forbid(unsafe_code)]
 
 mod answer;
+mod arc;
 mod asked;
 mod breaking;
 mod claim;

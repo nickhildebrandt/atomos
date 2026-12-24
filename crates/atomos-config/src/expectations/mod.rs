@@ -247,6 +247,17 @@ pub enum Check {
         /// Whether it holds at the bytes or more, else below them.
         at_least: bool,
     },
+    /// OpenZFS's ARC took the most atomos-init derived for it: the
+    /// adaptive cache's `c_max` in `/proc/spl/kstat/zfs/arcstats` is
+    /// `share` per cent of `MemTotal` in whole bytes, and its `c_min` the
+    /// least OpenZFS 2.4.5 derives beside that most (decision 0054). Read
+    /// from the cache's own statistics, never from the module's parameter,
+    /// which still shows a number OpenZFS ignored -- one below its floor of
+    /// 64 MiB or not below all the memory (`arc.c`, `arc_init`).
+    ArcLimits {
+        /// The file cache's share of the memory, in per cent.
+        share: u8,
+    },
     /// The file exists and contains this substring.
     FileContains {
         /// Absolute path inside the image.
