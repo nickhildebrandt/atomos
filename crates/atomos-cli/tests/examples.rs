@@ -373,8 +373,14 @@ fn every_example_that_changes_the_project_runs_in_order_in_a_reader_s_project() 
             By::Founder => (&empty, &founder_s),
         };
         let arguments = words(step.line);
-        let said = reader(env!("CARGO_BIN_EXE_atomos"), at, home)
-            .args(&arguments[1..])
+        let arguments: Vec<&str> = arguments[1..].iter().map(String::as_str).collect();
+        let mut run = reader(env!("CARGO_BIN_EXE_atomos"), at, home).args(&arguments);
+        // A new recovery key's words, typed back from the paper as they were
+        // shown: its input kept open for them.
+        if let Some(answering) = common::recovery::typing_back(at, &arguments) {
+            run = run.answering(answering);
+        }
+        let said = run
             .stdin(
                 step.typed
                     .iter()

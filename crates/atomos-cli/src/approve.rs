@@ -184,7 +184,7 @@ pub(crate) fn approved(
         .and_then(|recovery| {
             atomos_config::schema::recovery::read(&project.display().to_string(), recovery).ok()
         })
-        .map(|recovery| recovery.key);
+        .map(|recovery| (recovery.key, recovery.scope));
     let targets = targets(project, &name, arguments)?;
     let now = brake::now();
     let forecasts = forecasts(project, &administrators, &targets, &now)?;
@@ -206,11 +206,19 @@ pub(crate) fn approved(
         );
     }
     shown(&proposed(&targets, &statements, (&because, there.as_ref())))?;
-    let (key, held) = signing_key(
+    let (key, held, corrected) = signing_key(
         arguments,
-        (&administrators, recovery.as_ref()),
+        (
+            &administrators,
+            recovery.as_ref().map(|(key, scope)| (key, scope.as_str())),
+        ),
         (asking, today),
     )?;
+    if let Some(corrected) = corrected {
+        let mut summary = Summary::new("Recovery key read");
+        summary.row(["Paper", &corrected]);
+        shown(&summary)?;
+    }
     let signed = match there {
         Some(mut there) => {
             anyhow::ensure!(
@@ -672,8 +680,10 @@ fn proposed(
 }
 
 /// The key `arguments` signs with: the recovery key, typed or read from its
-/// file and held to the project's, or the administrator's, admitted and
-/// signing on `today` -- with its public half.
+/// file, derived under the scope its block records and held to the
+/// project's, or the administrator's, admitted and
+/// signing on `today` -- with its public half, and the word of the recovery
+/// key's paper the reader corrected, where it corrected one.
 ///
 /// # Errors
 ///
@@ -683,31 +693,29 @@ fn signing_key(
     arguments: &ApproveArguments,
     (administrators, recovery): (
         &[atomos_vault::administrator::Administrator],
-        Option<&PublicKey>,
+        Option<(&PublicKey, &str)>,
     ),
     (asking, today): (&vault::Asking, Day),
-) -> Result<(PrivateKey, PublicKey), Error> {
+) -> Result<(PrivateKey, PublicKey, Option<String>), Error> {
     if arguments.recovery {
-        let theirs = recovery.context(
+        let (theirs, scope) = recovery.context(
             "the project has no recovery key: `atomos admin recovery-key` makes one, while an \
              administrator is there to",
         )?;
-        let typed = crate::admin::recovery::typed(arguments.recovery_key_file.as_deref(), asking)?;
-        let given = typed.public()?;
-        anyhow::ensure!(
-            given == *theirs,
-            "this recovery key, {}, is not the project's, {}: nothing was signed",
-            given.fingerprint(),
-            theirs.fingerprint()
-        );
-        return Ok((typed.key().clone(), given));
+        let typed = crate::admin::recovery::typed(
+            arguments.recovery_key_file.as_deref(),
+            asking,
+            (scope, theirs),
+        )?;
+        let corrected = typed.corrected.as_ref().map(ToString::to_string);
+        return Ok((typed.key.key().clone(), theirs.clone(), corrected));
     }
     let (key, signer) = crate::admin::signing(asking, administrators, today, || {
         "the administrator key is none the project admits: an approval is an administrator's, \
          or the recovery key's with --recovery"
             .to_owned()
     })?;
-    Ok((key, signer.key.clone()))
+    Ok((key, signer.key.clone(), None))
 }
 
 /// Who `signed` is signed by, as the machine `target` names counts it --
