@@ -4,21 +4,23 @@
 //! byte choosing: a crate's SPDX licence expression, read into its
 //! alternatives and the one a program takes; `cargo metadata`'s answer; a snapshot's stamp, judged
 //! at a fixed moment; the list of Rust's manifests, every stable release
-//! and its day, and the toolchain snapshot's copy of them; the
+//! and its day, and the toolchain snapshot's copy of them, and a release
+//! of Rust's as the toolchain snapshot's verifier says it and the
+//! candidate's record keeps it; the
 //! command-line interface's manifest, its Debian assets naming the programs
 //! shipped; and the table of programs, whose rows beside the command line
 //! and of the Desktop the release set takes where their profile is the
 //! release's. The crates' authors write the expressions, Cargo the answer,
-//! anybody with the person's account the stamp and the copy, the network
-//! the list, whoever changes the checkout the assets and the table.
-//! Whatever they are, each is read or refused, never a panic, and what is
-//! read keeps the reader's word.
+//! anybody with the person's account the stamp, the copy and the record,
+//! the network the list, whoever changes the checkout the assets and the
+//! table. Whatever they are, each is read or refused, never a panic, and
+//! what is read keeps the reader's word.
 //!
 //! Checksums: none.
 
 use atomos_ci::deps::{licences, metadata};
 use atomos_ci::release::set;
-use atomos_ci::snapshot::{self, Kind};
+use atomos_ci::snapshot::{self, Kind, toolchain};
 use atomos_conformance::Tree;
 use jiff::Timestamp;
 
@@ -91,6 +93,20 @@ fn exercise(data: &[u8]) {
                 );
             }
             let _ = snapshot::releases_of(&text);
+            if let Ok(release) = toolchain::read(input) {
+                assert!(toolchain::differing(&release, &release).is_empty());
+                let following = toolchain::next_of(&release.version);
+                assert!(following.len() <= 2, "{following:?}");
+                for next in &following {
+                    assert_eq!(next.split('.').count(), 3, "{next}");
+                    assert_ne!(*next, release.version);
+                    assert!(
+                        next.bytes()
+                            .all(|byte| byte == b'.' || byte.is_ascii_digit()),
+                        "{next}"
+                    );
+                }
+            }
         }
         4 => {
             // The command line's crate where the tree has it, flat before
