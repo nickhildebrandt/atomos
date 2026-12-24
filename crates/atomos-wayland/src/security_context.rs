@@ -38,7 +38,7 @@
 //! ever with nothing to accept and turn the loop without end.
 
 use std::collections::HashMap;
-use std::io;
+use std::convert::Infallible;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixListener;
 use std::sync::{Arc, Mutex};
@@ -378,7 +378,7 @@ fn used(context: &WpSecurityContextV1) {
 #[derive(Debug)]
 pub struct ContextListenerSource {
     accepting: Accepting<UnixListener>,
-    close: Generic<OwnedFd>,
+    close: Generic<OwnedFd, Infallible>,
     identity: SandboxIdentity,
     _live: Live,
 }
@@ -439,8 +439,10 @@ fn ended(descriptor: impl AsFd, ended: PollFlags) -> bool {
 impl EventSource for ContextListenerSource {
     type Event = ContextAccepted;
     type Ret = ();
+    /// A failure to accept pauses the socket, and fails nothing.
+    type Error = Infallible;
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, io::Error>
+    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, Infallible>
     where
         F: FnMut(Self::Event) -> Self::Ret,
     {
@@ -484,7 +486,7 @@ impl EventSource for ContextListenerSource {
         token_factory: &mut TokenFactory,
     ) -> Result<(), atomos_event_loop::Error> {
         self.close.reregister(poll, token_factory)?;
-        self.accepting.reregister(poll, token_factory)
+        self.accepting.register(poll, token_factory)
     }
 
     fn unregister(&mut self, poll: &mut Poll) -> Result<(), atomos_event_loop::Error> {

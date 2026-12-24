@@ -42,7 +42,11 @@ upstream's code and calls it ours.
    as `atomos-syscall` and `atomos-multiprecision` are: the compositor's
    event loop, Apache-2.0 with calloop's MIT notice in `ATTRIBUTION.md`,
    `#![forbid(unsafe_code)]`, depending on `atomos-syscall` alone.
-   `atomos-wayland` and `atomos-compositor` depend on it. It keeps
+   `atomos-wayland` and `atomos-compositor` depend on it. **Amended
+   2026-12-23** (block eventloopsound): atomos's event loop, not the
+   compositor's alone -- atomos-notifications and atomos-reflect wait on it
+   too -- and it depends on `atomos-syscall` and `atomos-syscall-process`,
+   the error number and the process's signals (decision 0200). It keeps
    calloop's design -- an `EventLoop` of sources, each an `EventSource`
    with its callback, composed sources telling their parts apart by
    `Token`s, the timers in the loop's own heap -- and is trimmed to what
@@ -87,6 +91,8 @@ upstream's code and calls it ours.
      warnings are gone with its tracing. A dispatch an error ends loses
      for good the timers that were due in it -- an error is meant to end
      the loop, as the compositor's does -- and the documentation says so.
+     **Amended 2026-12-23** (block eventloopsound): ended by construction,
+     no caller's convention (below).
    - **A timer leaves the heap when it is dropped or registered again**,
      where calloop's stays in it as a stale entry -- a timer enabled twice,
      or registered again before its due deadline was processed, fired
@@ -110,7 +116,9 @@ upstream's code and calls it ours.
    taken and followed, with the `.crate`'s SHA-256, and
    `ci/adopted/calloop.sha256` the ten upstream files the crate follows,
    which `ATTRIBUTION.md` names module by module. 0.14.5 is the newest
-   release on 2026-12-20.
+   release on 2026-12-20. **Amended 2026-12-23** (block eventloopsound):
+   thirteen files since the amendment of 2026-12-21, and upstream's own
+   tests that apply came with the code (below).
 
 ## Consequences
 
@@ -120,7 +128,9 @@ upstream's code and calls it ours.
   wayland-server (and wayland-client in `Cargo.lock`); it is not atomos's
   to remove here.
 - The workspace has seventy-three crates; the dependency direction table
-  names `atomos-event-loop` with `atomos-syscall` alone.
+  names `atomos-event-loop` with `atomos-syscall` alone. **Amended
+  2026-12-23** (block eventloopsound): with `atomos-syscall` and
+  `atomos-syscall-process`, and four crates on it.
 - 2,641 lines of the crate (1,886 of `src`, 755 of tests) and 771 added
   to `atomos-syscall`, tests among them, stand for the 5,020 lines of
   the ten calloop files it follows and the 6,371 of polling under them;
@@ -157,6 +167,70 @@ tests and every line covered, rather than a wakeup of the compositor's own:
 
 `ci/adopted/calloop.sha256` follows three files more (thirteen), and
 `ATTRIBUTION.md` names them.
+
+## Amendment of 2026-12-23: the loop held to its own contract
+
+The architecture review of 2026-12-23 (archreview-r27 R27-7, archreview-r36
+R36-7) found four of the loop's promises held by words alone, and a
+differential oracle against calloop and calloop's own tests found what its
+suite lacked (block eventloopsound, roadmap M0.244). Each is now held by
+construction, and each by a test:
+
+- **A source's error is its own type.** `EventSource` has an associated
+  `Error` (any `std::error::Error + Send + Sync`); the loop's
+  `Error::Source` carries it as its cause, for a caller to inspect, and a
+  person reads the source's own cause in the chain said whole (CONTRIBUTING
+  §6). `Generic` takes its callback's error type as a parameter; a source
+  that cannot fail -- a timer, the Wayland sockets, which pause rather than
+  fail -- says `Infallible`. No source turns its error into an
+  `io::Error::other` any more.
+- **A failed dispatch ends the loop.** "An error is meant to end the loop"
+  (§4) was a convention of each caller; now a dispatch that fails, or that
+  a panic unwinds through, ends it, and every later dispatch, insertion
+  and removal is refused with `Error::Ended`, without a wait -- so the
+  timers due in the failed dispatch are never lost silently.
+- **A loop dropped drops its sources.** A callback that holds a handle of
+  its loop, as the compositor's do, made a cycle that kept the loop, its
+  sources and their descriptors for ever; dropping the `EventLoop` now
+  drops every source, and a handle left elsewhere answers `Error::Ended`.
+- **A token names one source for good.** A place's generation was a
+  16-bit counter that wrapped, so a token kept for 65,536 reuses of its
+  place could remove an innocent source; a place whose last generation is
+  spent is now retired, never given again -- 24 bytes for each 65,536
+  sources inserted into one place.
+- **`Signals` is made only in a process of one thread** (counted from
+  `/proc/self/task`, `Error::Threads` otherwise), so that every thread
+  blocks its signals by construction. It blocks them for good: its drop
+  lifts nothing, since a signal that came after the last dispatch is
+  pending, and lifting the block would hand it to its default action in
+  the middle of the program's own ending (the reflector's goodbyes, the
+  notifications' last write). Where its signalfd cannot be made, the mask
+  is restored exactly -- the signals the program had blocked itself stay
+  blocked -- by `pthread_sigmask(3)`'s old mask, which `atomos-syscall`'s
+  call now returns. A child inherits the mask: the standard library's
+  `Command` leaves it as it is, so a program that holds the source starts
+  its children by `atomos_syscall::spawn::pidfd_spawn`, which empties it.
+- **No API without a caller:** `LoopHandle::disable` and `enable` are gone
+  (a source leaves by its `PostAction` or by `remove`, and a `Generic`
+  pauses itself); `remove`, `RegistrationToken`, `Error::Stale`,
+  `Error::Busy` and `TimeoutAction::ToDuration` stay, each with its caller.
+- **Upstream's tests came with the code:** the 25 of calloop's tests that
+  apply are `tests/upstream.rs`, each naming its file; the oracle's
+  scenarios are tests of their own (a descriptor's number reused, more
+  ready descriptors than one wait takes, a duplicate insertion, a signal
+  pending as the source is dropped, a child's mask), and a model of the
+  places and the timer heap is held against random sequences of
+  insertions, removals, failures and dispatches.
+- **Measurement 0137's counts are a test:** `tests/cost.rs` counts the
+  system calls of a dispatch in a trace (`strace -f -c`, the difference of
+  two numbers of dispatches): one `epoll_pwait2` and one
+  `timerfd_settime` for a ready descriptor, none of the latter where the
+  wait ends where the last did, and a read of the timer descriptor besides
+  for a timer. Its timings are an ignored measurement test of the same
+  file, run by hand on a quiet machine.
+
+A closed descriptor cannot be inserted: `Generic` holds a value that owns
+or borrows an open one, which I/O safety keeps open as long as the value.
 
 ## Alternatives
 
