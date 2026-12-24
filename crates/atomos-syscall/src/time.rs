@@ -48,7 +48,23 @@ impl Timespec {
             tv_nsec: raw.tv_nsec,
         }
     }
+
+    /// What is left of this length once `passed` has passed, nought at
+    /// least. A value that is no length -- seconds below nought,
+    /// nanoseconds outside 0 to 10^9 - 1 -- is left as it is, for the
+    /// kernel to refuse (`EINVAL`).
+    pub(crate) fn left_after(self, passed: Duration) -> Self {
+        match (u64::try_from(self.tv_sec), u32::try_from(self.tv_nsec)) {
+            (Ok(seconds), Ok(nanoseconds)) if nanoseconds < NANOSECONDS_PER_SECOND => {
+                Self::from(Duration::new(seconds, nanoseconds).saturating_sub(passed))
+            }
+            _ => self,
+        }
+    }
 }
+
+/// Nanoseconds in a second: the first a `timespec`'s nanoseconds may not be.
+const NANOSECONDS_PER_SECOND: u32 = 1_000_000_000;
 
 /// A length of time as the kernel takes one: at most `i64::MAX` seconds,
 /// which no wait or timer of atomos's comes near.
@@ -1010,6 +1026,44 @@ mod tests {
                 tv_sec: i64::MAX,
                 tv_nsec: 999_999_999,
             }
+        );
+    }
+
+    /// Boundary values of what is left of a length (timespec(3type): a
+    /// length is whole seconds from nought and nanoseconds below 10^9):
+    /// less, exactly and more than it passed, the longest a `timespec`
+    /// holds, and each side of each field's range, which is no length and
+    /// stays for the kernel to refuse.
+    #[test]
+    fn what_is_left_of_a_length_is_nought_at_least_and_no_length_stays_as_it_is() {
+        let length = |tv_sec, tv_nsec| Timespec { tv_sec, tv_nsec };
+        let asked = length(2, 500_000_000);
+        assert_eq!(
+            asked.left_after(Duration::from_millis(700)),
+            length(1, 800_000_000)
+        );
+        assert_eq!(
+            asked.left_after(Duration::new(2, 500_000_000)),
+            length(0, 0)
+        );
+        assert_eq!(asked.left_after(Duration::from_secs(60)), length(0, 0));
+        assert_eq!(asked.left_after(Duration::ZERO), asked);
+        assert_eq!(
+            length(i64::MAX, 999_999_999).left_after(Duration::from_nanos(1)),
+            length(i64::MAX, 999_999_998)
+        );
+        for wrong in [
+            length(-1, 0),
+            length(0, -1),
+            length(0, 1_000_000_000),
+            length(i64::MIN, 0),
+            length(0, i64::MAX),
+        ] {
+            assert_eq!(wrong.left_after(Duration::from_secs(1)), wrong);
+        }
+        assert_eq!(
+            length(0, 999_999_999).left_after(Duration::ZERO),
+            length(0, 999_999_999)
         );
     }
 
