@@ -456,6 +456,7 @@ dependencies = [
  "atomos-settings",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-image",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-tui",
@@ -964,6 +965,7 @@ dependencies = [
  "atomos-error",
  "atomos-hardware",
  "atomos-image",
+ "atomos-image-names",
  "atomos-ingress",
  "atomos-init",
  "atomos-journal",
@@ -978,7 +980,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-template",
- "atomos-test-world",
  "atomos-testkit",
  "atomos-toolchain-file",
  "atomos-yaml",
@@ -1340,6 +1341,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-image-names"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-image-viewer-model"
 version = "0.1.0"
 dependencies = [
@@ -1379,6 +1384,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-image",
+ "atomos-image-names",
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-syscall",
@@ -2790,6 +2796,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-image"
+version = "0.1.0"
+dependencies = [
+ "atomos-config",
+ "atomos-cryptography",
+ "atomos-engine",
+ "atomos-epoch",
+ "atomos-error",
+ "atomos-image",
+ "atomos-image-names",
+ "atomos-keyring",
+ "atomos-modulekit",
+ "atomos-test-world",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
@@ -2812,6 +2837,7 @@ dependencies = [
  "atomos-error",
  "atomos-hardware",
  "atomos-https",
+ "atomos-image-names",
  "atomos-ingress",
  "atomos-journal",
  "atomos-jsonpath",
@@ -2824,6 +2850,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-image",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-time",
@@ -2853,6 +2880,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-hardware-harness",
  "atomos-image",
+ "atomos-image-names",
  "atomos-init",
  "atomos-journal",
  "atomos-kernel-modules",

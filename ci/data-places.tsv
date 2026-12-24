@@ -5,7 +5,8 @@
 # ends the exception. Held by the lint stage (atomos-conformance's rule of
 # 5d rule 7), which fails such a path in a file that is not here and an
 # entry whose file names none.
-# The build scripts of atomos-engine, atomos-modules and atomos-scan read the
+# The build scripts of atomos-engine, atomos-modules, atomos-scan and
+# atomos-test-image read the
 # source and data of every crate their results reach into their cache epochs
 # too, at places atomos-epoch works out from the source, the manifests and
 # the lock (decision 0159, amended 2026-12-22) rather than names, which this

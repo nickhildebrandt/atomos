@@ -166,7 +166,7 @@ fn layered_asking(
         "/etc/unbound/atomos.d/99-contained.conf",
         "server:\n    pidfile: \"\"\n    use-syslog: no\n",
     );
-    let told = atomos_engine::deliver::trusting_the_world(world).expect("the world's authority");
+    let told = atomos_test_image::layer::trusting_the_world(world).expect("the world's authority");
     let environment = |unit: &str| -> String {
         told.iter()
             .find(|(path, _)| path.contains(&format!("/{unit}.service.d/")))
