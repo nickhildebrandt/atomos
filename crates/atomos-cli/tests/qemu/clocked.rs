@@ -112,6 +112,18 @@ const SLEWING: Duration = Duration::from_secs(60);
 /// (`atomos_time::steering::MOST_FREQUENCY`).
 const SLEWED_AT_MOST: f64 = 500e-6;
 
+/// The least a slew is taken for, as a fraction: 10 parts per million --
+/// under the slowest slew measured, 21 (roadmap M5.176), and over what the
+/// drift's correction changes by between two windows a clock is kept over,
+/// which the test's own control measures (a few).
+const SLEWED_AT_LEAST: f64 = 10e-6;
+
+/// How many readings beside the log are taken at each end of a window, the
+/// one read closest together kept: a machine on a loaded host is
+/// descheduled between two readings at times, which widens their error a
+/// hundredfold (6.8e-5 of a minute on 2026-12-24, where 1.3e-5 is usual).
+const READINGS: u32 = 8;
+
 /// What the clock may be off from the host's once it is set: the second
 /// of error at most that `atomos-time wait` -- the claims' and
 /// `time-sync.target`'s waiter -- takes the kernel's mark for.
@@ -508,10 +520,22 @@ fn stepped_by_what_it_was_off(
 /// 0207: a clock set is never stepped again).
 fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
     // What the wall clock gains on the log's while the clock is kept, set:
-    // the drift it is corrected by, which the slew is added to.
-    let (kept, kept_within) = faster_than_the_log(port, root, 0);
+    // the drift it is corrected by, which the slew is added to -- and again
+    // over a second window, the control: no slew runs between the two, and
+    // the judgement must see none.
+    let kept = watched_beside_the_log(port, root, 0);
+    let control = watched_beside_the_log(port, root, 2);
+    let (unslewed, unslewed_within) = slewed_over(&kept, &control);
     eprintln!(
-        "set, the wall clock ran {kept:e} faster than the log's clock, within {kept_within:e}"
+        "set, the wall clock ran {:e} faster than the log's clock, within {:e}; over a second \
+         window it moved {unslewed} ns past that, within {unslewed_within} ns",
+        kept.rate(),
+        kept.within_rate()
+    );
+    assert!(
+        !slewed(unslewed, unslewed_within, &control),
+        "a slew judged where none ran: {unslewed} ns within {unslewed_within} ns over {} ns",
+        control.logged
     );
     let mut monitor = machine.monitor().expect("the machine's monitor");
     monitor
@@ -559,24 +583,40 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
     // gains on it is the slew.
     let (behind, within) = behind_the_host_s(port, root);
     eprintln!("the host's clock less the machine's: {behind} ns, within {within} ns");
-    let (slewing, slewing_within) = faster_than_the_log(port, root, 2);
+    let slewing = watched_beside_the_log(port, root, 4);
     let (still, within) = behind_the_host_s(port, root);
+    let (fell, fell_within) = slewed_over(&kept, &slewing);
     eprintln!(
-        "after {SLEWING:?} of slewing, the wall clock ran {slewing:e} faster than the log's \
-         clock, within {slewing_within:e}, and the host's clock less the machine's is {still} \
-         ns, within {within} ns"
+        "after {SLEWING:?} of slewing, the wall clock ran {:e} faster than the log's clock, \
+         within {:e}: the offset to the host's clock fell by {fell} ns past the drift's, within \
+         {fell_within} ns; the host's clock less the machine's is {still} ns, within {within} ns",
+        slewing.rate(),
+        slewing.within_rate()
     );
-    // Faster than while it was kept, by more than the readings can tell
-    // apart, and within the steerer's bound: the direction of the slew,
-    // towards the hypervisor's clock, and its limit -- not its speed, which
-    // passes at the 21 parts per million measured on 2026-12-22 as at 200.
-    // The speed gets an assertion of its own with roadmap M5.176, which
-    // mends what the controller's frequency estimate takes of the jump.
+    // The offset the host sees, by the log's clock, which runs at the
+    // hypervisor's rate and to the microsecond: fallen by more than the
+    // drift's correction moves it, past what the readings can tell apart
+    // and the least a slew is taken for, and by no more than the steerer's
+    // bound allows -- the direction of the slew, towards the hypervisor's
+    // clock, and its limit; not its speed, which passes at the 21 parts per
+    // million measured on 2026-12-22 as at 200 (roadmap M5.176). The host's
+    // own reading, over ssh, is within a tenth of a second: too coarse for
+    // the milliseconds a minute's slew moves, and kept as a figure.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "nanoseconds over a minute, far within a float's 52 bits"
+    )]
+    let most = SLEWED_AT_MOST * slewing.logged as f64;
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "nanoseconds over a minute, far within a float's 52 bits"
+    )]
+    let fell_at_most = fell as f64 <= most + fell_within as f64;
     assert!(
-        slewing - kept > slewing_within + kept_within && slewing <= SLEWED_AT_MOST + slewing_within,
-        "the wall clock ran {slewing:e} faster than the log's clock (within \
-         {slewing_within:e}), and {kept:e} (within {kept_within:e}) before the pause: no slew \
-         towards the hypervisor's clock"
+        slewed(fell, fell_within, &slewing) && fell_at_most,
+        "the offset to the host's clock fell by {fell} ns past the drift's, within {fell_within} \
+         ns, over {} ns: no slew towards the hypervisor's clock, or one past the steerer's bound",
+        slewing.logged
     );
     // Slewed, not stepped: behind still, by most of the pause.
     assert!(
@@ -682,11 +722,42 @@ fn behind_the_host_s(port: u16, key: &Path) -> (i128, i128) {
     (i128::midpoint(before, after) - read, (after - before) / 2)
 }
 
-/// How much faster the machine's wall clock runs than its kernel log's
-/// clock over [`SLEWING`], read beside the log twice as root by `key`
-/// behind `port`, with the marks `n` and `n + 1`; and within how much: the
-/// two readings' errors over the time between them.
-fn faster_than_the_log(port: u16, key: &Path, n: u32) -> (f64, f64) {
+/// What the machine's wall clock and its kernel log's clock did over a
+/// window: how far the wall clock moved past the log's, how long the log's
+/// clock ran, and within how much, in nanoseconds.
+struct Watched {
+    /// How far the wall clock moved past the log's clock.
+    moved: i128,
+    /// How long the log's clock ran.
+    logged: i128,
+    /// The two readings' errors together.
+    within: i128,
+}
+
+impl Watched {
+    /// How much faster the wall clock ran, as a fraction.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "nanoseconds over a minute, far within a float's 52 bits"
+    )]
+    fn rate(&self) -> f64 {
+        self.moved as f64 / self.logged as f64
+    }
+
+    /// Within how much, as a fraction.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "nanoseconds over a minute, far within a float's 52 bits"
+    )]
+    fn within_rate(&self) -> f64 {
+        self.within as f64 / self.logged as f64
+    }
+}
+
+/// The machine's wall clock against its kernel log's clock over
+/// [`SLEWING`], read beside the log at each end as root by `key` behind
+/// `port`, with the marks `n` and `n + 1`.
+fn watched_beside_the_log(port: u16, key: &Path, n: u32) -> Watched {
     let first = read_beside_the_log(port, key, n);
     #[expect(
         clippy::disallowed_methods,
@@ -694,49 +765,80 @@ fn faster_than_the_log(port: u16, key: &Path, n: u32) -> (f64, f64) {
     )]
     std::thread::sleep(SLEWING);
     let second = read_beside_the_log(port, key, n + 1);
+    Watched {
+        moved: (second.0 - first.0) - (second.1 - first.1),
+        logged: second.1 - first.1,
+        within: first.2 + second.2,
+    }
+}
+
+/// How far the wall clock moved past the log's over `window` beyond what
+/// the drift's correction, as `kept` measured it, moves it over as long,
+/// and within how much, in nanoseconds: a slew's share.
+fn slewed_over(kept: &Watched, window: &Watched) -> (i128, i128) {
+    let drift = kept.moved * window.logged / kept.logged;
+    let drift_within = kept.within * window.logged / kept.logged;
+    (window.moved - drift, window.within + drift_within)
+}
+
+/// Whether a share `moved` within `within` over `window` is a slew: past
+/// what the readings can tell apart and [`SLEWED_AT_LEAST`] of the time.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a fraction of nanoseconds over a minute, far within an i128"
+)]
+fn slewed(moved: i128, within: i128, window: &Watched) -> bool {
     #[expect(
         clippy::cast_precision_loss,
         reason = "nanoseconds over a minute, far within a float's 52 bits"
     )]
-    let (faster, within) = {
-        let logged = (second.1 - first.1) as f64;
-        (
-            ((second.0 - first.0) - (second.1 - first.1)) as f64 / logged,
-            (first.2 + second.2) as f64 / logged,
-        )
-    };
-    (faster, within)
+    let least = (SLEWED_AT_LEAST * window.logged as f64) as i128;
+    moved > within + least
 }
 
 /// The machine's wall clock and its kernel log's clock, read together as
 /// root by `key` behind `port`, in nanoseconds, with the wall clock's error:
-/// a line `n` written to `/dev/kmsg` between two readings of bash's
-/// `EPOCHREALTIME` -- the shell's own, no process started between them --
-/// the wall clock their midpoint, within half the time between them and
-/// the microsecond the log stamps to.
+/// [`READINGS`] times, a line written to `/dev/kmsg` between two readings
+/// of bash's `EPOCHREALTIME` -- the shell's own, no process started between
+/// them -- at the debug level, `<7>`, so that the kernel does not print it
+/// on the serial console inside the write (at 115200 baud, milliseconds a
+/// line), and the one read closest together kept: the wall clock their
+/// midpoint, within half the time between them and the microsecond the log
+/// stamps to. The lines are marked `n` and their reading's number.
 fn read_beside_the_log(port: u16, key: &Path, n: u32) -> (i128, i128, i128) {
-    let mark = format!("atomos-test-slew-{n}");
+    let mark = format!("atomos-test-slew-{n}-");
     let said = as_root(
         port,
         key,
         &format!(
-            "bash -c 'before=$EPOCHREALTIME; echo {mark} > /dev/kmsg; after=$EPOCHREALTIME; \
-             echo $before $after'; dmesg | grep -F {mark}"
+            "bash -c 'for i in $(seq {READINGS}); do before=$EPOCHREALTIME; echo \"<7>{mark}$i\" > \
+             /dev/kmsg; after=$EPOCHREALTIME; echo $i $before $after; done'; dmesg | grep -F \
+             {mark}"
         ),
     );
-    let mut lines = said.lines();
-    let (before, after) = lines
-        .next()
-        .and_then(|line| {
-            let (before, after) = line.trim().split_once(' ')?;
-            Some((microseconds(before)?, microseconds(after)?))
+    let read: Vec<(String, i128, i128)> = said
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let (number, before, after) = (words.next()?, words.next()?, words.next()?);
+            Some((
+                number.to_owned(),
+                microseconds(before)?,
+                microseconds(after)?,
+            ))
         })
+        .collect();
+    let (number, before, after) = read
+        .iter()
+        .min_by_key(|(_, before, after)| after - before)
         .unwrap_or_else(|| panic!("no wall clock in {said:?}"));
-    let logged = lines
+    let logged = said
+        .lines()
+        .filter(|line| line.trim_end().ends_with(&format!("{mark}{number}")))
         .find_map(monotonic_microseconds)
-        .unwrap_or_else(|| panic!("no stamp of the log's in {said:?}"));
+        .unwrap_or_else(|| panic!("no stamp of the log's for reading {number} in {said:?}"));
     (
-        i128::midpoint(before, after) * 1000,
+        i128::midpoint(*before, *after) * 1000,
         i128::from(logged) * 1000,
         (after - before) * 500 + 1000,
     )
