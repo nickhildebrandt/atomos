@@ -154,7 +154,6 @@ mod host_key;
 mod atomos_test;
 
 use std::path::Path;
-use std::time::Duration;
 
 use atomos_hardware::level::BASELINE;
 use atomos_qemu::machine::{self, Card, Display, Handed, Processor};
@@ -787,6 +786,8 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
         .collect();
     eprintln!("sshd -T allowusers: {allowed:?}");
     assert_eq!(allowed, ["ada", "root"], "{read}");
+    // What it has said so far: sshd's penalties are read against it.
+    let before = plain(&machine.said());
 
     // dora's key, for a name no declaration makes, through a connection
     // whose source port is known: refused by key, as sshd refuses any.
@@ -800,34 +801,18 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
         "dora was not refused as {RETIRED_PRINCIPAL}: {said}"
     );
     // And as each declared account: no key of hers is on the machine.
-    for user in ["ada", "root"] {
+    let declared = ["ada", "root"];
+    for user in declared {
         assert!(
             refused_by_key(user, port, &dora),
             "dora was not refused as {user}"
         );
     }
-    // ada logs in still: the refusals were sshd's, of that key. Each cost
-    // the address they came from `PerSourcePenalties` (the ssh module's),
-    // and QEMU's user network gives 10.0.2.2 to every connection, so ada is
-    // asked again until the penalty has ended.
-    let deadline = std::time::Instant::now() + Timeout::Start.duration();
-    loop {
-        let (ended, said) = logged_in_as("ada", port, &ada, "id -un");
-        if ended {
-            assert_eq!(said.trim(), "ada");
-            break;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "ada was not let in after them, past the penalty: {said}\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada let in once sshd's PerSourcePenalties penalty on 10.0.2.2 has ended, asked again every two seconds; the event it should wait on instead: the penalty's end at the length sshd says in its `activating ipv4 penalty of N seconds` line, read once from the journal, after which the login is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(2));
-    }
+    // ada logs in still: the refusals were sshd's, of that key -- asked
+    // once, as no penalty of theirs refuses her.
+    let penalties =
+        let_in_past_the_refusals(&machine, port, &ada, &read, &before, 1 + declared.len());
+    eprintln!("{penalties}");
     // sshd's journal of this boot: that connection, by its source port,
     // was for a user the machine does not have.
     let wanted = format!("Invalid user {RETIRED_PRINCIPAL} from 10.0.2.2 port {source}");
@@ -851,6 +836,95 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
         "{wanted:?} is not in sshd's journal:\n{journal}"
     );
     drop(machine);
+}
+
+/// ada, by her key `ada`, let in through `port` at her one ask, after
+/// `refusals` refused keys from the address every connection of QEMU's
+/// user network comes from, 10.0.2.2 -- `read` what `sshd -T` said of its
+/// configuration before them, `before` what the machine had said.
+///
+/// No wait: whether sshd refuses ada follows from its configuration
+/// (`PerSourcePenalties`, the ssh module's, as `sshd -T` says it). A
+/// failed authentication costs its address `authfail` seconds of penalty,
+/// and sshd refuses the address only while more than `min` seconds of it
+/// are outstanding: OpenSSH's srclimit.c, `srclimit_penalise`, makes a new
+/// penalty active only above the minimum, and activates one it adds to
+/// only once what is left of it is above the minimum. A penalty the
+/// refusals opened holds at most their seconds; where those are not above
+/// the minimum it is never activated, and ada meets none. What the
+/// configuration cannot say is whether a penalty was still outstanding
+/// from before them, which they would have added to: sshd's own line that
+/// one of them opened a penalty anew says there was none. That line is
+/// read on the serial console, to which journald forwards every line of
+/// the journal (the test images' command line), and not in the journal,
+/// which is read over SSH -- from 10.0.2.2 as well.
+///
+/// Answers sshd's penalties as it read them, and its lines of the
+/// penalties of 10.0.2.2 this boot.
+fn let_in_past_the_refusals(
+    machine: &Machine,
+    port: u16,
+    ada: &Path,
+    read: &str,
+    before: &str,
+    refusals: usize,
+) -> String {
+    let penalties = read
+        .lines()
+        .find_map(|line| line.strip_prefix("persourcepenalties "))
+        .unwrap_or_else(|| panic!("sshd did not say its penalties: {read}"));
+    let penalty = |name: &str| -> u64 {
+        penalties
+            .split_whitespace()
+            .find_map(|field| field.strip_prefix(name)?.strip_prefix(':')?.parse().ok())
+            .unwrap_or_else(|| panic!("sshd's penalties say no {name}: {penalties}"))
+    };
+    let (failed, refused_above) = (penalty("authfail"), penalty("min"));
+    let refusals = u64::try_from(refusals).expect("a count of refusals");
+    assert!(
+        refusals * failed <= refused_above,
+        "{refusals} refusals of {failed} seconds each are more than the {refused_above} \
+         seconds above which sshd refuses their address: {penalties}"
+    );
+    // sshd's words, as it opens a penalty of the address for a failed
+    // authentication, and as it starts to refuse the address.
+    let opened = format!(
+        "srclimit_penalise: ipv4: new 10.0.2.2/32 deferred penalty of {failed} seconds \
+         for penalty: failed authentication"
+    );
+    let activated = "srclimit_penalise: 10.0.2.2/32: activating ipv4 penalty of";
+    let anew = |said: &str| {
+        plain(said).matches(opened.as_str()).count() > before.matches(opened.as_str()).count()
+    };
+    let said = machine.waiting_for(Timeout::Start.duration(), anew);
+    assert!(
+        anew(&said),
+        "sshd opened no penalty of 10.0.2.2 anew as it refused the keys: {opened:?} is not \
+         said after the refusals\n{}",
+        tail(&plain(&said))
+    );
+    let (ended, said) = logged_in_as("ada", port, ada, "id -un");
+    let console = plain(&machine.said());
+    let penalised: Vec<&str> = console
+        .lines()
+        .filter(|line| line.contains("srclimit_penalise") && line.contains("10.0.2.2/32"))
+        .collect();
+    assert!(
+        ended,
+        "ada was not let in after the refusals: {said}\n{}",
+        tail(&console)
+    );
+    assert_eq!(said.trim(), "ada");
+    assert_eq!(
+        console.matches(activated).count(),
+        before.matches(activated).count(),
+        "sshd activated a penalty of 10.0.2.2 with the refusals:\n{}",
+        penalised.join("\n")
+    );
+    format!(
+        "sshd -T persourcepenalties: {penalties}\nsshd's penalties of 10.0.2.2 this boot:\n{}",
+        penalised.join("\n")
+    )
 }
 
 // --- the prober ------------------------------------------------------------
