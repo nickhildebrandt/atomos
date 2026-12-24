@@ -168,3 +168,23 @@ the template, and through serde into typed values for everything else.**
 - **A tokenizer kept for the Text Editor.** The Text Editor of the atomos
   Desktop highlights YAML through GtkSourceView's language definitions and
   reads no YAML at all: nothing to keep.
+
+## Amendment 2026-12-24: one writer beside the reader
+
+*Amended 2026-12-24* (the block writtenfiles, archreview-r22 R22-10,
+roadmap M3.231): YAML's written form stood three times with three sets of
+escapes -- the configuration editor's, the template's and the settings
+file's -- so a value holding U+202E (RIGHT-TO-LEFT OVERRIDE, the "Trojan
+Source" attack, CVE-2021-42574) was escaped where the template printed it
+and written as it is where `atomos config` edited it. The reader now has
+one writer beside it, `atomos_yaml::write`: a double-quoted scalar and a
+literal block, and the one class of characters written only escaped --
+Unicode's controls (Cc), format characters (Cf: the bidirectional
+controls, the zero-width characters, the tags), line and paragraph
+separators (Zl, Zp) and default-ignorable code points, and what the reader
+holds only escaped -- held character by character to Unicode's own tables
+by its tests. A character beyond the Basic Multilingual Plane is escaped
+as `\U` and eight digits, the one form that reads back as it. The editor
+and the settings file write through it; a comment, which has no escapes,
+refuses every character of the class. The template's copy goes with
+03-yamlsubstitution, which puts values into the parsed tree as data.
