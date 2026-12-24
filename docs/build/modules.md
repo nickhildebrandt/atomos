@@ -503,7 +503,11 @@ preset](../modules/apt.md#a-plain-package-brings-programs) made it — starts
 its programs by path: each `ExecStart=` and its siblings, past what systemd
 reads before the path (`-`, `@`, `+`, `!`), and a bare name in the directories
 systemd searches. Each is looked for through every link on the way — `/bin` is
-one in every Debian image — and has to be a file that may be run. A service
+one in every Debian image — as the kernel walks it on the machine, and has to
+be a file that may be run. A path that goes round the image's links, past the
+forty Linux follows, is refused with the links it went through: it names no
+file, and the build does not answer for another -- in any directory systemd
+searches, as a loop is a fault of the image wherever it lies. A service
 whose program came from no package is a service that fails every time it starts,
 and nothing but its boot would say so; a module writes its unit before every
 package is in, and a `files:` copy may bring the program after it, so this is
@@ -576,7 +580,10 @@ person's -- its unit known by the path the configuration gives it,
 `/etc/systemd/system/<name>.service`, never by a mark in a file, which
 anybody's unit could carry -- and what it runs is said as a warning
 ([`makeshift-in-a-declared-service`](../warnings/makeshift-in-a-declared-service.md)),
-not refused.
+not refused. Every path the audit's readers follow is walked through the
+image's links as the kernel walks it (`Rootfs::resolve`); one that goes
+round them, past the forty Linux follows, refuses the build with the links
+it went through, rather than being read as no file.
 
 What the audit reads is closed against each starter's own list of the
 settings that start a program. **systemd**: every `Exec*=` of
