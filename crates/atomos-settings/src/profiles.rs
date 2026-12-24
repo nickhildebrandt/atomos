@@ -52,7 +52,7 @@
 use std::fmt::Write as _;
 
 use atomos_ip_address::Prefix;
-use atomos_network_plan::{Authentication, Renewal};
+use atomos_network_plan::{A_SOCKET, Authentication, Card, Renewal, pppoe_port, pppoe_vlan};
 
 use crate::{Bond, Mode, Settings};
 
@@ -321,31 +321,6 @@ impl Peer {
     }
 }
 
-/// The name of the port a `PPPoE` network's session runs over: the network's
-/// name and `_port`, the name shortened rather than the suffix so that the
-/// whole fits the kernel's fifteen characters and still says what it is.
-#[must_use]
-pub fn port_of(network: &str) -> String {
-    derived(network, "_port")
-}
-
-/// The name of the VLAN device a tagged `PPPoE` network's session runs over.
-#[must_use]
-pub fn vlan_of(network: &str) -> String {
-    derived(network, "_vlan")
-}
-
-/// `network`'s name with `suffix` after it, the name shortened rather than
-/// the suffix so that the whole fits the kernel's fifteen characters.
-pub(crate) fn derived(network: &str, suffix: &str) -> String {
-    let room = 15 - suffix.len();
-    let cut = network
-        .char_indices()
-        .nth(room)
-        .map_or(network, |(at, _)| &network[..at]);
-    format!("{cut}{suffix}")
-}
-
 /// One file of a profile, and where in the image it goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct File {
@@ -461,7 +436,7 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             Bound::Tunnel(_) => continue,
             Bound::Tagged { id, parent } => {
                 if let Some((username, authentication)) = dialled {
-                    let device = vlan_of(&network.name);
+                    let device = pppoe_vlan(&network.name);
                     files.push(quiet(
                         machine,
                         &device,
@@ -481,11 +456,14 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                 device,
                 above,
             } => {
-                files.extend(
-                    bond.sockets
-                        .iter()
-                        .map(|socket| bonded(machine, &device, bond, socket)),
-                );
+                for socket in &bond.sockets {
+                    files.push(bonded(
+                        machine,
+                        &device,
+                        bond,
+                        &identified(&network.name, socket)?,
+                    ));
+                }
                 if let Some((username, authentication)) = dialled {
                     files.push(quiet(machine, &device, &bonding(bond)));
                     Kind::Pppoe {
@@ -505,7 +483,7 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                 device,
                 above,
             } => {
-                files.push(link(&device, socket));
+                files.push(link(&device, &identified(&network.name, socket)?));
                 if let Some((username, authentication)) = dialled {
                     files.push(quiet(machine, &device, ""));
                     Kind::Pppoe {
@@ -534,7 +512,7 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             .map(|routed| tunnelled(machine, routed)),
     );
     files.extend(secrets(machine, declared));
-    files.extend(sessions_only_profiles(declared, settings, machine));
+    files.extend(sessions_only_profiles(declared, settings, machine)?);
     files.sort_by(|one, other| one.path.cmp(&other.path));
     Ok(files)
 }
@@ -696,23 +674,48 @@ pub(crate) fn sessions_only(settings: &Settings) -> Vec<&str> {
 
 /// The profiles of the [`sessions_only`] sockets: the socket's `.link` file
 /// and a quiet profile, or a bond's ports and its quiet profile.
-fn sessions_only_profiles(declared: &[Declared], settings: &Settings, machine: &str) -> Vec<File> {
+///
+/// # Errors
+///
+/// [`Unbound::Unplannable`] for a socket that names no card.
+fn sessions_only_profiles(
+    declared: &[Declared],
+    settings: &Settings,
+    machine: &str,
+) -> Result<Vec<File>, Unbound> {
     let mut files = Vec::new();
     for socket in sessions_only(settings) {
         let device = device_of(declared, settings, socket);
         if let Some(bond) = settings.bond(socket) {
-            files.extend(
-                bond.sockets
-                    .iter()
-                    .map(|socket| bonded(machine, &device, bond, socket)),
-            );
+            for bundled in &bond.sockets {
+                files.push(bonded(
+                    machine,
+                    &device,
+                    bond,
+                    &identified(&device, bundled)?,
+                ));
+            }
             files.push(quiet(machine, &device, &bonding(bond)));
         } else {
-            files.push(link(&device, socket));
+            files.push(link(&device, &identified(&device, socket)?));
             files.push(quiet(machine, &device, ""));
         }
     }
-    files
+    Ok(files)
+}
+
+/// `socket`, the card the settings bind the network `network` to.
+///
+/// # Errors
+///
+/// [`Unbound::Unplannable`] for a socket that names no card, which the
+/// settings' own check refuses before.
+pub(crate) fn identified(network: &str, socket: &str) -> Result<Card, Unbound> {
+    socket.parse().map_err(|_| Unbound::Unplannable {
+        network: network.to_owned(),
+        value: socket.to_owned(),
+        expected: A_SOCKET,
+    })
 }
 
 /// The device a network's `socket` is on this machine: the socket or bond,
@@ -728,12 +731,14 @@ pub(crate) fn device_of(declared: &[Declared], settings: &Settings, socket: &str
                 network.name == native && matches!(network.address, Address::Pppoe { .. })
             });
             if session || settings.carries_vlans(socket) {
-                port_of(native)
+                pppoe_port(native)
             } else {
                 native.to_owned()
             }
         }
-        None => first_on(declared, settings, socket).map_or_default(|first| port_of(&first.name)),
+        None => {
+            first_on(declared, settings, socket).map_or_default(|first| pppoe_port(&first.name))
+        }
     }
 }
 
@@ -783,15 +788,18 @@ const LINK_CHECKED_EVERY: u32 = 100;
 /// address, under the bond's device -- which has the name of the network on
 /// it, or its port's -- and with no address of its own, which NetworkManager
 /// does not give a port.
-fn bonded(machine: &str, network: &str, bond: &Bond, socket: &str) -> File {
+fn bonded(machine: &str, network: &str, bond: &Bond, card: &Card) -> File {
+    let socket = card.to_string();
     let id = format!("{network}-port-{}", socket.replace([':', '.'], ""));
     // Found by its hardware address, or by the slot it is in, which udev
     // calls the device's path -- a list to NetworkManager, written the way it
     // writes one back.
-    let found = if atomos_network_plan::is_pci_path(socket) {
-        format!("[match]\npath={socket};\n")
-    } else {
-        format!("[ethernet]\nmac-address={}\n", socket.to_ascii_uppercase())
+    let found = match card {
+        Card::Path(path) => format!("[match]\npath={path};\n"),
+        Card::PermanentAddress(address) => format!(
+            "[ethernet]\nmac-address={}\n",
+            address.to_string().to_ascii_uppercase()
+        ),
     };
     File {
         path: format!("{KEYFILES}/{id}.nmconnection"),
@@ -807,7 +815,7 @@ fn bonded(machine: &str, network: &str, bond: &Bond, socket: &str) -> File {
              port-type=bond\n\
              \n\
              {found}",
-            uuid(&[machine, "port", socket]),
+            uuid(&[machine, "port", &socket]),
             bond = bond.name,
         ),
     }
@@ -882,14 +890,13 @@ fn quiet(machine: &str, device: &str, section: &str) -> File {
 /// frame without it, which it would judge as the socket's untagged
 /// network's -- and a message to a DHCP server tagged for a VLAN the
 /// socket does not carry, which it drops, as one of that network's.
-fn link(name: &str, socket: &str) -> File {
-    let (which, matched) = if atomos_network_plan::is_pci_path(socket) {
-        ("in this PCI slot", format!("Path={socket}"))
-    } else {
-        (
+pub(crate) fn link(name: &str, card: &Card) -> File {
+    let (which, matched) = match card {
+        Card::Path(path) => ("in this PCI slot", format!("Path={path}")),
+        Card::PermanentAddress(address) => (
             "with this permanent hardware address",
-            format!("PermanentMACAddress={socket}"),
-        )
+            format!("PermanentMACAddress={address}"),
+        ),
     };
     File {
         path: format!("{LINKS}/10-atomos-{name}.link"),

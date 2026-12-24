@@ -7,7 +7,7 @@ mod common;
 
 use atomos_network_plan::Authentication;
 use atomos_settings::{
-    Address, Declared, File, Peer, Place, Settings, Unbound, port_of, profiles, vlan_of, with_peer,
+    Address, Declared, File, Peer, Place, Settings, Unbound, profiles, with_peer,
 };
 
 use common::machines::{
@@ -484,14 +484,6 @@ fn which_vault_entry_each_secret_is_lies_beside_the_profiles_and_no_secret_does(
         files.iter().all(|file| file.path != "etc/atomos/secrets"),
         "a table with nothing in it"
     );
-}
-
-#[test]
-fn a_derived_name_keeps_its_suffix_and_the_kernel_s_fifteen_characters() {
-    assert_eq!(port_of("external"), "external_port");
-    assert_eq!(vlan_of("external"), "external_vlan");
-    assert_eq!(port_of("a_very_long_net"), "a_very_lon_port");
-    assert_eq!(port_of("a_very_long_net").len(), 15);
 }
 
 #[test]

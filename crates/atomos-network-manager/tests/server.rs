@@ -713,6 +713,7 @@ fn a_packet_is_explained_by_the_image_s_ruleset() {
         engines: &elsewhere,
         rfkill: &elsewhere,
         root: root.path(),
+        sys: &elsewhere,
     };
     let server = program::bound(&places, scopes(EVERYTHING), "cd".repeat(32)).expect("bound");
     let mut socket = Socket {

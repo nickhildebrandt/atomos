@@ -271,6 +271,13 @@ pub const SCANNER: Own = Own {
     module: "desktop",
 };
 
+/// The atomos Network Manager, on a machine whose links it owns (decision
+/// 0338): its model's socket is its group's, which a client of it is given.
+pub const NETWORK_MANAGER: Own = Own {
+    name: "atomos-network",
+    module: "networks",
+};
+
 /// Every service account atomos's own modules make under a fixed name, and
 /// nothing else: the account module makes one of atomos's own from an
 /// entry of this list alone (`atomos_modules::account::Account::service`),
@@ -306,6 +313,7 @@ pub const ATOMOS: &[Own] = &[
     GREETER,
     SCANNER,
     SIGNER,
+    NETWORK_MANAGER,
 ];
 
 /// The accounts of [`ATOMOS`] that always have the number their name leads

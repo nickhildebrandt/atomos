@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use atomos_image::uki::Section;
+use clap::Parser as _;
 
 use super::running::lines_of;
 use super::{Declared, Report, a_configuration, paired, prober_doubts_itself, testable};
@@ -1029,6 +1030,7 @@ fn a_class_s_second_device_is_booted_only_where_a_machine_of_its_project_runs_it
 pub(super) fn asked_plainly(asking: &crate::vault::Asking) -> super::Asked<'_> {
     super::Asked {
         memory: None,
+        preview: None,
         recording: None,
         vault: None,
         opened: None,
@@ -1116,6 +1118,56 @@ fn a_configuration_s_test_named_a_vault_is_refused_before_anything_is_built() {
             crate::vault::beside(Path::new("/srv/project/gw.atomos.yaml")).display()
         )
     );
+}
+
+#[test]
+fn an_image_tested_with_the_network_manager_s_preview_is_refused_and_a_plain_one_is_not() {
+    // Requirement: decision 0338 item 1 -- the preview is how a test
+    // builds an image; an image built already carries what it carries,
+    // and asking it of one is refused, naming it. Technique: partition
+    // -- the same image with and without the preview. Oracle: the
+    // decision's words.
+    let asking = crate::vault::Asking::new(true);
+    let image = Path::new("/srv/images/gw.efi");
+    assert!(super::built_already(image, &asked_plainly(&asking)).is_ok());
+    let arguments = match crate::command_line::arguments::Cli::parse_from([
+        "atomos",
+        "test",
+        "/srv/images/gw.efi",
+        "--network-manager-preview",
+    ])
+    .command
+    {
+        crate::command_line::arguments::Command::Test(arguments) => arguments,
+        other => panic!("a test, not {other:?}"),
+    };
+    let asked = super::Asked {
+        preview: super::Preview::of(&arguments),
+        ..asked_plainly(&asking)
+    };
+    let refused = super::built_already(image, &asked).expect_err("refused");
+    assert_eq!(
+        atomos_error::said(refused.as_ref()),
+        "--network-manager-preview builds the image a test boots; /srv/images/gw.efi is an \
+             image, built already with what it carries"
+    );
+}
+
+#[test]
+fn the_network_manager_s_preview_is_what_the_test_s_arguments_say() {
+    // Requirement: decision 0338 item 1 -- only `--network-manager-preview`
+    // asks for it. Technique: partition -- with and without the
+    // argument. Oracle: the decision's words.
+    let parsed = |words: &[&str]| {
+        let mut line = vec!["atomos", "test", "gw.atomos.yaml"];
+        line.extend_from_slice(words);
+        match crate::command_line::arguments::Cli::parse_from(line).command {
+            crate::command_line::arguments::Command::Test(arguments) => arguments,
+            other => panic!("a test, not {other:?}"),
+        }
+    };
+    assert_eq!(super::Preview::of(&parsed(&[])), None);
+    assert!(super::Preview::of(&parsed(&["--network-manager-preview"])).is_some());
 }
 
 #[test]
