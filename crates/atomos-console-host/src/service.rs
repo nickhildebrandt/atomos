@@ -62,8 +62,9 @@ pub enum Error {
     /// Another process owns the service's name.
     #[error("{} is owned by another process", interface::NAME)]
     Taken,
-    /// The service manager could not be subscribed to.
-    #[error("the service manager could not be subscribed to")]
+    /// The service manager could not be followed: subscribed to, its
+    /// shells listed or watched.
+    #[error("the service manager could not be followed")]
     Manager(#[from] manager::Error),
     /// An answer could not be made.
     #[error("an answer could not be made")]
@@ -92,7 +93,7 @@ type Shells = BTreeMap<String, String>;
 /// # Errors
 ///
 /// [`Error`] where the bus failed, the name is taken, or the service
-/// manager could not be subscribed to.
+/// manager could not be followed.
 pub fn run(connection: &mut Connection, settings: &Settings) -> Result<(), Error> {
     match serve(connection, settings) {
         // The session ended: the bus closed the connection, at whichever

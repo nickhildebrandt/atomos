@@ -12,6 +12,7 @@ use std::process::Stdio;
 
 use atomos_console_model::interface;
 use atomos_dbus::connection::Connection;
+use atomos_dbus::message::Message;
 use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{Run, ended};
 use atomos_testkit::timeout::Timeout;
@@ -116,6 +117,21 @@ fn it_serves_until_the_bus_ends() {
         ),
         "it took no name"
     );
+    // It serves: a call is answered only from its loop, once it subscribed
+    // to the manager and took up the shells running -- its name, taken
+    // first, says neither.
+    let ping = Message::method_call("/", interface::PING)
+        .and_then(|call| call.with_interface(interface::PEER))
+        .and_then(|call| call.with_destination(interface::NAME))
+        .expect("a call");
+    assert_eq!(
+        client
+            .call(&ping, Timeout::Answer.duration())
+            .expect("answered")
+            .body()
+            .expect("a body"),
+        []
+    );
     // The session ends: the bus with it, and the service, normally.
     drop(systemd);
     bus.stop();
@@ -129,4 +145,36 @@ fn it_serves_until_the_bus_ends() {
         .expect("read");
     assert_eq!(status.code(), Some(0), "{said}");
     assert_eq!(said, "");
+}
+
+#[test]
+fn a_manager_that_leaves_once_it_answered_is_said_gone_by_the_bus_s_word() {
+    // Breaker of the reading the service once had: it asked the bus who
+    // holds the manager's name after `Subscribe` was answered, and read the
+    // answer "nobody" as an answer of the wrong shape. The manager's name is
+    // now the sender of the answer itself; the call after it finds nobody
+    // holding the name, and the service says what the bus said.
+    let mut bus = Bus::start("console-host-leaving");
+    let systemd = Systemd::start(
+        bus.address(),
+        State {
+            fault: Fault::Leaving,
+            ..State::default()
+        },
+    );
+    let output = Run::new(PROGRAM)
+        .env(atomos_testkit::bus::SESSION_BUS, bus.address())
+        .env("SHELL", "/bin/sh")
+        .output()
+        .expect("it ran");
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "<3>atomos-console-host: the service manager could not be followed: the service \
+         manager could not be asked: the call was refused as \
+         org.freedesktop.DBus.Error.ServiceUnknown: the name has no owner and is not \
+         activatable\n"
+    );
+    drop(systemd);
+    bus.stop();
 }
