@@ -18,6 +18,11 @@
 //!   moves it showed on the plane; a pointer drawn nowhere would leave the
 //!   pictures as they were too, and is told apart by this count.
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -110,6 +115,10 @@ fn moved_through(machine: &Machine, mut seen: impl FnMut((u32, u32), Picture)) {
     for point in POINTS {
         atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), point, SCREEN)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the time a frame drawn for the move would take to reach the screen (measurement 0187): that none is drawn is the test's subject, read after that span"
+        )]
         std::thread::sleep(Duration::from_millis(800));
         let shown = machine
             .screen()
@@ -200,6 +209,10 @@ pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: 
             "{unit} drew no window\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the screen read every second until the app's window is drawn on it; the event it should wait on instead: the compositor's line of the window's first frame, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     };
     let over_it = POINTS

@@ -189,6 +189,10 @@ fn planes(takes: bool) -> World<Planes> {
 fn settle(world: &mut World<Planes>) {
     for _ in 0..50 {
         world.pump();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the session pumped every 2 ms until it has nothing to do but what is ahead; the event it should wait on instead: the session's next deadline, as World::wait waits"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
 }
@@ -508,6 +512,10 @@ fn between_frames(world: &mut World<Planes>) {
             .queue
             .dispatch_pending(&mut world.told)
             .expect("the events read");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the client's events and the session's frames, pumped for every 2 ms between two frames; the event it should wait on instead: the client's socket readable or the session's next deadline, as World::wait waits"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
 }
