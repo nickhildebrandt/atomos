@@ -859,7 +859,9 @@ fn listed_in_process(path: &Path, compression: Compression, files: usize) {
             position: entries.len(),
         });
     }
-    assert_eq!(Listing::new(entries, Vec::new()).files().len(), files);
+    let listing = Listing::new(entries, Vec::new(), &limits, &Control::new())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(listing.files().len(), files);
 }
 
 /// The archive at `path` extracted in this process into `out`, as the

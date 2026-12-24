@@ -64,6 +64,13 @@ pub enum Error {
         /// The limit.
         limit: usize,
     },
+    /// The archive's names make more folders than the limit of its
+    /// entries: each name makes the folders it lies under, named or not.
+    #[error("the archive's names make more than {limit} folders")]
+    TooManyFolders {
+        /// The limit.
+        limit: usize,
+    },
     /// A file could not be written.
     #[error("{} could not be written", path.display())]
     Write {
@@ -82,7 +89,9 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
-    /// A file to add changed its size while it was read.
+    /// A file or folder to add changed after it was chosen: its size while
+    /// it was read, the file in its place, or a folder above it replaced by
+    /// a symbolic link.
     #[error("{} changed while it was read", path.display())]
     Changed {
         /// The file.
