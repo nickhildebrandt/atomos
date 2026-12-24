@@ -103,3 +103,46 @@ fn the_grant_of_realtime_scheduling_is_a_case_with_two_differences_and_no_call_m
     baseline.remove("ProtectProc");
     assert_eq!(rendered, baseline);
 }
+
+/// Requirement: the feed of a home's changes makes fanotify's two calls,
+/// opens the homes' mount points, and opens them by `openat2(2)`, and
+/// nothing else of the baseline moves (decision 0205 point 6). Technique:
+/// the case's unit compared with the plain one, directive by directive.
+/// Oracle: systemd's own groups -- `systemd-analyze syscall-filter` of
+/// systemd 257 puts `fanotify_init` and `fanotify_mark` in `@privileged`,
+/// never in `@system-service` -- systemd.exec(5)'s `ProtectHome=read-only`,
+/// and its `RestrictSUIDSGID=`, whose filter answers `openat2` `ENOSYS`.
+#[test]
+fn a_change_feed_is_a_case_with_fanotify_s_calls_the_homes_read_only_and_openat2() {
+    let unit = unit_of(&plain().excepted(Exception::ChangeFeed));
+    assert!(
+        unit.contains(
+            "SystemCallFilter=@system-service\nSystemCallFilter=fanotify_init fanotify_mark\n"
+        ),
+        "the baseline's set and two calls more, in that order: {unit}"
+    );
+    assert!(
+        unit.contains("makes the fanotify_init and fanotify_mark system calls"),
+        "{unit}"
+    );
+    assert!(
+        unit.contains(
+            "has RestrictSUIDSGID lifted, because its seccomp rule answers openat2(2), which it \
+             opens them with beneath a directory and following no link, ENOSYS as a whole; \
+             harmless, as it writes nowhere -- ProtectSystem=strict, no writable path -- and \
+             NoNewPrivileges=yes"
+        ),
+        "{unit}"
+    );
+    let rendered = directives(&unit);
+    assert_eq!(rendered["ProtectHome"], "read-only");
+    assert!(!rendered.contains_key("RestrictSUIDSGID"), "{unit}");
+    for (directive, value) in &directives(&unit_of(&plain())) {
+        if !matches!(
+            directive.as_str(),
+            "SystemCallFilter" | "ProtectHome" | "RestrictSUIDSGID"
+        ) {
+            assert_eq!(rendered.get(directive), Some(value), "{directive} moved");
+        }
+    }
+}

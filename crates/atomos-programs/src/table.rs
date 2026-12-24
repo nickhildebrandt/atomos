@@ -496,6 +496,20 @@ pub const SCAND: Program = Program {
     profile: "release",
 };
 
+/// `atomos-search`, built by `crates/atomos-search`.
+pub const SEARCH: Program = Program {
+    name: "atomos-search",
+    package: "atomos-search",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-search",
+    identifier: None,
+    data: &[],
+    session: true,
+    needs: &[&SEARCH_FEED],
+    carried: true,
+    profile: "release",
+};
+
 /// `atomos-search-feed`, built by `crates/atomos-search-feed`.
 pub const SEARCH_FEED: Program = Program {
     name: "atomos-search-feed",
@@ -506,7 +520,7 @@ pub const SEARCH_FEED: Program = Program {
     data: &[],
     session: false,
     needs: &[],
-    carried: false,
+    carried: true,
     profile: "release",
 };
 
@@ -729,6 +743,7 @@ pub const PROGRAMS: &[Program] = &[
     REALTIME,
     REFLECT,
     SCAND,
+    SEARCH,
     SEARCH_FEED,
     SECRET_SERVICE,
     SETTINGSD,
