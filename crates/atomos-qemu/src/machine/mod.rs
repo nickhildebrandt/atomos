@@ -816,7 +816,64 @@ pub enum Network {
     User {
         /// The ports forwarded.
         forwards: Vec<Forward>,
+        /// Where the machine stands on it with an address of its own: a
+        /// machine that provides a network of its own range on the card,
+        /// and takes no address from QEMU's DHCP. QEMU stands for that
+        /// address's network then, and the ports go to that address. None:
+        /// QEMU's own 10.0.2.0/24, and the address its DHCP hands out.
+        address: Option<StaticAddress>,
     },
+}
+
+/// A machine's own address on QEMU's user-mode network, in its network of
+/// `prefix` bits, which QEMU stands for in place of its own
+/// ([`Network::User`]).
+///
+/// Only one QEMU can stand for beside it. QEMU places itself in the network
+/// as its historic 10.0.2.0/24 had it -- its gateway at the host part
+/// 0.0.2.2, its resolver at 0.0.2.3, its DHCP from 0.0.2.15, each masked to
+/// the network's host bits (QEMU's `net/slirp.c`): the network's second,
+/// third and sixteenth address from 23 bits on. So a network of 8 to 27
+/// bits, where the sixteenth is no broadcast; and the address of a host of
+/// it that is neither of QEMU's own, nor the network's first or last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StaticAddress {
+    /// The machine's address.
+    address: std::net::Ipv4Addr,
+    /// How long its network's prefix is.
+    prefix: u8,
+}
+
+impl StaticAddress {
+    /// `address`, in its network of `prefix` bits; none where QEMU cannot
+    /// stand for that network beside it (above).
+    #[must_use]
+    pub fn new(address: std::net::Ipv4Addr, prefix: u8) -> Option<Self> {
+        if !(8..=27).contains(&prefix) {
+            return None;
+        }
+        let hosts = u32::MAX >> prefix;
+        let host = u32::from(address) & hosts;
+        let taken = [0, hosts, 0x0202 & hosts, 0x0203 & hosts];
+        (!taken.contains(&host)).then_some(Self { address, prefix })
+    }
+
+    /// The machine's address.
+    #[must_use]
+    pub fn address(self) -> std::net::Ipv4Addr {
+        self.address
+    }
+
+    /// Its network, as QEMU is told it: `<first address>/<prefix>`.
+    #[must_use]
+    pub fn network(self) -> String {
+        let mask = u32::MAX << (32 - u32::from(self.prefix));
+        format!(
+            "{}/{}",
+            std::net::Ipv4Addr::from(u32::from(self.address) & mask),
+            self.prefix
+        )
+    }
 }
 
 /// A TCP port of this host's loopback, `127.0.0.1`, forwarded to one of the
@@ -982,6 +1039,7 @@ pub fn bench_table() -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use std::net::Ipv4Addr;
     use std::num::{NonZeroU32, NonZeroU64};
     use std::path::{Path, PathBuf};
 
@@ -992,8 +1050,8 @@ mod tests {
         Accelerator, BLOCK, Bus, Capture, Card, Credential, DISPLAY_SLOT, Device, Disk, Display,
         Error, Extension, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity,
         LAST_SLOT, Machine, Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS,
-        SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Sound, Start, TESTD_PORT, USB_PORTS, Written,
-        bench_table,
+        SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Sound, Start, StaticAddress, TESTD_PORT,
+        USB_PORTS, Written, bench_table,
     };
     use crate::tpm::Tpm;
 
@@ -1086,6 +1144,7 @@ mod tests {
             slot,
             network: Network::User {
                 forwards: Vec::new(),
+                address: None,
             },
             capture: None,
         }
@@ -1580,25 +1639,97 @@ mod tests {
         );
         assert_eq!(
             network(Network::User {
-                forwards: Vec::new()
+                forwards: Vec::new(),
+                address: None,
             }),
             "user,ipv6=off"
         );
+        let forwards = vec![
+            Forward {
+                host: 40022,
+                guest: 22,
+            },
+            Forward {
+                host: 40443,
+                guest: 7443,
+            },
+        ];
         assert_eq!(
             network(Network::User {
-                forwards: vec![
-                    Forward {
-                        host: 40022,
-                        guest: 22
-                    },
-                    Forward {
-                        host: 40443,
-                        guest: 7443
-                    }
-                ]
+                forwards: forwards.clone(),
+                address: None,
             }),
             "user,ipv6=off,hostfwd=tcp:127.0.0.1:40022-:22,hostfwd=tcp:127.0.0.1:40443-:7443"
         );
+        // A machine of an address of its own: QEMU stands for its network,
+        // and forwards to it.
+        assert_eq!(
+            network(Network::User {
+                forwards,
+                address: StaticAddress::new(Ipv4Addr::new(192, 168, 10, 1), 24),
+            }),
+            "user,ipv6=off,net=192.168.10.0/24,\
+             hostfwd=tcp:127.0.0.1:40022-192.168.10.1:22,\
+             hostfwd=tcp:127.0.0.1:40443-192.168.10.1:7443"
+        );
+    }
+
+    /// Verifies: REQ-TEST-1. Technique: boundary. Oracle: reference.
+    ///
+    /// QEMU's own addresses in a network it is told, as `net/slirp.c`
+    /// computes them: its gateway at the host part 0.0.2.2, its resolver at
+    /// 0.0.2.3, each masked to the network's host bits; the prefixes at
+    /// either end of what it can stand for, and the host parts at either
+    /// end of a network.
+    #[test]
+    fn a_static_address_is_one_qemu_can_stand_for_its_network_beside() {
+        let at = |address: [u8; 4], prefix: u8| StaticAddress::new(address.into(), prefix);
+        for prefix in [8, 24, 27] {
+            assert_eq!(
+                at([10, 1, 2, 1], prefix).map(StaticAddress::address),
+                Some(Ipv4Addr::new(10, 1, 2, 1)),
+                "/{prefix}"
+            );
+        }
+        assert_eq!(
+            at([10, 1, 2, 1], 8).map(StaticAddress::network).as_deref(),
+            Some("10.0.0.0/8")
+        );
+        assert_eq!(
+            at([10, 1, 2, 1], 24).map(StaticAddress::network).as_deref(),
+            Some("10.1.2.0/24")
+        );
+        assert_eq!(
+            at([10, 1, 2, 33], 27)
+                .map(StaticAddress::network)
+                .as_deref(),
+            Some("10.1.2.32/27")
+        );
+        // A prefix QEMU's network cannot have beside its DHCP.
+        for prefix in [0, 7, 28, 32] {
+            assert_eq!(at([10, 1, 2, 1], prefix), None, "/{prefix}");
+        }
+        // The network's own, QEMU's gateway and resolver, and the last.
+        for last in [0, 2, 3, 255] {
+            assert_eq!(at([10, 1, 2, last], 24), None, ".{last}");
+        }
+        assert_eq!(at([10, 1, 2, 63], 27), None, "the last of 10.1.2.32/27");
+        assert_eq!(
+            at([10, 1, 2, 34], 27),
+            None,
+            "QEMU's gateway in 10.1.2.32/27"
+        );
+        assert_eq!(
+            at([10, 1, 2, 35], 27),
+            None,
+            "QEMU's resolver in 10.1.2.32/27"
+        );
+        // Below 23 bits QEMU is not at the network's second address: in
+        // 10.0.0.0/8 it is 10.0.2.2, and 10.0.0.2 is the machine's to take.
+        assert_eq!(at([10, 0, 2, 2], 8), None);
+        assert_eq!(at([10, 0, 2, 3], 8), None);
+        assert!(at([10, 0, 0, 2], 8).is_some());
+        assert!(at([10, 1, 2, 4], 24).is_some() && at([10, 1, 2, 254], 24).is_some());
     }
 
     #[test]
