@@ -152,7 +152,7 @@ tests:
 acknowledge:
   - warning: state-in-memory
     digest: 51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7
-    because: a test machine, started for its claims and thrown away with all it handed out
+    because: a test router; a client that asks it for an address after a restart is the prober's, which probes an address it uses (RFC 5227) and declines one another card holds
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 updates: { reachable_from: [private, dmz, voice] }  # the networks a pushed version may arrive on; [] for versions by stick alone

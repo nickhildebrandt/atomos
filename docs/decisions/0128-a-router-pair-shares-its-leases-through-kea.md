@@ -23,6 +23,8 @@ defined once as a machine that serves networks, and the rules say so --
 "a machine that serves networks depends on no other machine", "is never a KubeVirt
 guest"; the owner's words of 2026-12-20 stay quoted as he said them.
 
+**Amended 2026-12-24 (leasetruth, archreview-r25 R25-2), in "Context":** the citation of RFC 2131 corrected from section 4.2 ("DHCP server administrative controls") to the sections that ask a server to keep its leases: section 4's opening and section 3.1, step 4.
+
 ## Context
 
 A router -- here and below a machine that serves networks, the function and
@@ -33,9 +35,9 @@ member that fails costs the clients a few seconds and nothing else. What the
 two members have to share beyond the address is the leases: a client that
 renews its address from the member that took over has to be given the same
 one, and a new client must not be handed an address the other member gave
-out a minute before. RFC 2131 (section 4.2) asks a server to keep its leases
-across a restart; two servers serving one pool have to keep them across each
-other.
+out a minute before. RFC 2131 (section 4, its opening, and section 3.1, step
+4) asks a server to keep its leases in permanent storage, across a restart;
+two servers serving one pool have to keep them across each other.
 
 The high-availability research of 2026-12-18 asked how (F11): (a) Kea's own
 High Availability hook between the members; (b) Kea's PostgreSQL lease
