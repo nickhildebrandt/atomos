@@ -15,7 +15,7 @@ use atomos_polkit_agent::program;
 use atomos_testkit::run::Run;
 
 use crate::fakes::{self, Helper, Polkitd, Said, Script, World, uid};
-use crate::{settled, until};
+use crate::{drained, until};
 
 pub(crate) fn program_tests() -> Vec<Test> {
     vec![
@@ -171,7 +171,7 @@ fn the_end_is_asked_by_a_signal() {
             kept.set(true);
         });
         // Waited for, so that GLib holds the signals before one is sent.
-        settled();
+        drained();
         let output = Run::new("kill")
             .args(["-s", signal, &std::process::id().to_string()])
             .output()

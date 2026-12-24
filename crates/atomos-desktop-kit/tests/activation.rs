@@ -8,9 +8,6 @@
 //! an app made a process apart, or one the bus knows nothing of, is reached
 //! by no launcher.
 
-#[path = "common/waiting.rs"]
-mod waiting;
-
 use std::cell::RefCell;
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -19,8 +16,7 @@ use adw::prelude::*;
 use atomos_activation::{self as activation, Request};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_testkit::harness::{Harness, Test};
-
-use waiting::awaited;
+use atomos_desktop_testkit::wait::until_undrained;
 
 /// The program the tests make an app of: one that opens files.
 static PROGRAM: Program = Program {
@@ -162,7 +158,7 @@ fn asked() {
         None,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    awaited("the app is asked three times", || asked.all().len() == 3);
+    until_undrained("the app is asked three times", || asked.all().len() == 3);
     assert_eq!(
         asked.all(),
         [

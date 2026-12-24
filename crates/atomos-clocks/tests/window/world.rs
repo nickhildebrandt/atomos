@@ -24,8 +24,8 @@ use atomos_desktop_testkit::{motion, picture};
 use atomos_places::{Kind, Name, Place};
 
 use crate::{
-    MINUTE, act, clock, dialog, fresh_settings, key_pressed, looks, narrowest, of_type, said,
-    settled, test, until, window_with,
+    MINUTE, act, bus_drained, clock, dialog, fresh_settings, key_pressed, looks, narrowest,
+    of_type, said, test, until_undrained, window_with,
 };
 
 /// Berlin's identifier.
@@ -190,8 +190,8 @@ fn kept() {
     // Added again while its zone is read: once.
     face.add(TOKYO);
     face.add(BERLIN);
-    until("the zones read", || face.is_ready());
-    settled();
+    until_undrained("the zones read", || face.is_ready());
+    bus_drained();
     assert_eq!(identifiers(&face), [BERLIN, TOKYO]);
     assert_eq!(stored(&settings), [BERLIN, TOKYO]);
     face.add("XX/Nowhere/Atlantis");
@@ -225,7 +225,7 @@ fn followed() {
     let sunrise = berlin.sunrise_label();
     // 21:41 in Berlin, 05:41 the next day in Tokyo.
     clock.advance(MINUTE * 60 * 12);
-    settled();
+    bus_drained();
     assert_eq!(berlin.time_label(), "21\u{200e}\u{2236}41");
     assert_eq!(tokyo.day_label(), "Tomorrow");
     assert_eq!(berlin.sun_state(), "night");
@@ -234,12 +234,12 @@ fn followed() {
     assert_eq!(berlin.sunrise_label(), sunrise, "the same day's sunrise");
     // The next day in Berlin: the sunrise is that day's.
     clock.advance(MINUTE * 60 * 12);
-    settled();
+    bus_drained();
     assert_eq!(berlin.time_label(), "09\u{200e}\u{2236}41");
     assert_ne!(berlin.sunrise_label(), sunrise, "the next day's sunrise");
     // The 12-hour clock writes every time anew.
     clock.set_twelve_hour(true);
-    settled();
+    bus_drained();
     assert!(
         berlin.time_label().ends_with("AM"),
         "{}",
@@ -268,16 +268,16 @@ fn empty_page() {
         )
     );
     empty.button().emit_clicked();
-    settled();
+    bus_drained();
     let dialog: LocationDialog = dialog(&window);
     dialog.force_close();
     closed(&window);
     // A clock added: the list, and the empty page no longer shown.
     world.add(TOKYO);
-    until("Tokyo's zone", || {
+    until_undrained("Tokyo's zone", || {
         world.is_ready() && world.item(TOKYO).is_some()
     });
-    settled();
+    bus_drained();
     assert_eq!(stack.visible_child_name().as_deref(), Some("clocks"));
     window.destroy();
 }
@@ -286,7 +286,7 @@ fn empty_page() {
 /// are read off the main thread.
 fn found_for(dialog: &LocationDialog, text: &str) {
     dialog.search(text);
-    until("the search's results", || !dialog.is_searching());
+    until_undrained("the search's results", || !dialog.is_searching());
 }
 
 /// The location dialog of a window, opened by `win.new` on the world face.
@@ -336,7 +336,7 @@ fn searched() {
     let entry: gtk::SearchEntry = descendant(&dialog);
     entry.set_text("Tokyo");
     entry.emit_by_name::<()>("search-changed", &[]);
-    until("the search's results", || !dialog.is_searching());
+    until_undrained("the search's results", || !dialog.is_searching());
     assert_eq!(
         dialog
             .results()
@@ -358,7 +358,7 @@ fn searched() {
         shown.description()
     );
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    bus_drained();
     looks(&window, "world-dialog");
     dialog.force_close();
     window.destroy();
@@ -393,7 +393,7 @@ fn chosen() {
         .and_downcast::<gtk::ListBox>()
         .unwrap_or_else(|| panic!("a row outside a list"));
     listbox.emit_by_name::<()>("row-activated", &[&gtk::ListBoxRow::new()]);
-    settled();
+    bus_drained();
     assert!(heard.borrow().is_empty());
     found_for(&dialog, "Lon");
     let results = dialog.results();
@@ -410,7 +410,7 @@ fn chosen() {
     listbox.emit_by_name::<()>("row-activated", &[row]);
     closed(&window);
     assert_eq!(*heard.borrow(), [first.identifier()]);
-    until("the clock's zone", || window.world().is_ready());
+    until_undrained("the clock's zone", || window.world().is_ready());
     assert!(window.world().item(&first.identifier()).is_some());
     window.destroy();
 }
@@ -453,7 +453,7 @@ fn added() {
         .unwrap_or_else(|| panic!("no Tokyo"));
     dialog.choose(&tokyo);
     closed(&window);
-    until("Tokyo's zone", || window.world().is_ready());
+    until_undrained("Tokyo's zone", || window.world().is_ready());
     assert!(window.world().item(TOKYO).is_some());
     assert_eq!(stored(&settings), [TOKYO]);
     window.destroy();
@@ -478,7 +478,7 @@ fn cancelled() {
     dialog.emit_by_name::<()>("location-added", &[&UTC]);
     closed(&window);
     assert_eq!(*heard.borrow(), UTC);
-    until("UTC's zone", || window.world().is_ready());
+    until_undrained("UTC's zone", || window.world().is_ready());
     assert!(window.world().item(UTC).is_some());
     // Closed while a search is under way: the search ends with the dialog.
     let dialog = opened(&window);
@@ -487,14 +487,14 @@ fn cancelled() {
     dialog.force_close();
     drop(dialog);
     closed(&window);
-    settled();
+    bus_drained();
     assert!(window.visible_dialog().is_none());
     window.destroy();
 }
 
 /// Runs the main context until the window shows no dialog.
 fn closed(window: &Window) {
-    until("the dialog closing", || window.visible_dialog().is_none());
+    until_undrained("the dialog closing", || window.visible_dialog().is_none());
 }
 
 /// `world.show` pushes the standalone page, the clock ticking every second;
@@ -507,7 +507,7 @@ fn standalone() {
     assert_eq!(window.page(), "main");
     act(&face, "world.show", Some(&BERLIN.to_variant()));
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    bus_drained();
     assert_eq!(window.page(), "standalone");
     assert!(clock.seconds());
     assert_eq!(window.title().as_deref(), Some("Berlin, Berlin"));
@@ -523,7 +523,7 @@ fn standalone() {
         gtk::gdk::Key::Escape,
         gtk::gdk::ModifierType::empty()
     ));
-    until("the main page, the seconds stopped", || {
+    until_undrained("the main page, the seconds stopped", || {
         window.page() == "main" && !clock.seconds()
     });
     assert_eq!(window.page(), "main");
@@ -546,7 +546,7 @@ fn standalone_small() {
     let window = window_with(&clock, &settings);
     act(&window.world(), "world.show", Some(&UTC.to_variant()));
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    bus_drained();
     let page: WorldStandalone = descendant(&window);
     assert!(page.is_small());
     looks(&window, "world-standalone-small");

@@ -20,7 +20,9 @@ use atomos_shell_model::desktop::{Area, Client, Event};
 use atomos_shell_model::dock::App;
 use atomos_shell_model::launcher::Value;
 
-use crate::{looks, registered, said, settled, slot, state, test, texts, told, until, window};
+use crate::{
+    drained, looks, registered, said, slot, state, test, texts, told, until_undrained, window,
+};
 
 /// The requests asked, but the areas, which every allocation may tell.
 fn commands(asked: &std::rc::Rc<std::cell::RefCell<Vec<Request>>>) -> Vec<Request> {
@@ -149,9 +151,9 @@ fn windows_captions_and_the_dock() {
     assert!(!overview.is_visible());
     let mut client = Client::new();
     told_shown(&state, &mut client);
-    until("the overview shown", || overview.is_visible());
+    until_undrained("the overview shown", || overview.is_visible());
     let search = overview.search();
-    until("the search focused", || {
+    until_undrained("the search focused", || {
         gtk::prelude::RootExt::focus(&overview).is_some_and(|focus| focus.is_ancestor(&search))
     });
     assert_eq!(
@@ -180,7 +182,7 @@ fn windows_captions_and_the_dock() {
     // Its search stands below the top bar, which stays over the overview,
     // as gnome-shell lays the overview in the work area the panel leaves.
     let (panel, _, _) = crate::panel::panel(&state);
-    until("the bar laid out", || panel.height() > 0);
+    until_undrained("the bar laid out", || panel.height() > 0);
     let entry = search
         .compute_bounds(&overview)
         .unwrap_or_else(|| panic!("the search is not laid out"));
@@ -222,13 +224,13 @@ fn a_search_and_its_results() {
     let overview = overview(&state);
     let mut client = Client::new();
     told_shown(&state, &mut client);
-    until("the overview shown", || overview.is_visible());
+    until_undrained("the overview shown", || overview.is_visible());
     let search = overview.search();
     search.set_text("c");
-    until("searching", || state.searching());
+    until_undrained("searching", || state.searching());
     // A letter more narrows the results; the search goes on.
     search.set_text("cl");
-    until("the search's results", || state.results().n_items() == 1);
+    until_undrained("the search's results", || state.results().n_items() == 1);
     let found: Vec<String> = state
         .results()
         .iter::<AppItem>()
@@ -248,30 +250,30 @@ fn a_search_and_its_results() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     asked.borrow_mut().clear();
     assert!(typing::enter(&search));
-    until("the app activated", || {
+    until_undrained("the app activated", || {
         commands(&asked) == [Request::SetOverview(false)]
     });
     assert_eq!(clocks.activated().len(), 1);
     // A result clicked is launched the same way.
     asked.borrow_mut().clear();
     results(&overview).emit_by_name::<()>("activate", &[&0_u32]);
-    until("the app activated", || {
+    until_undrained("the app activated", || {
         commands(&asked) == [Request::SetOverview(false)]
     });
     assert_eq!(clocks.activated().len(), 2);
     search.set_text("zzzz");
-    until("no results", || state.no_results());
+    until_undrained("no results", || state.no_results());
     assert!(texts(&overview).contains(&"No results".to_owned()));
     // Enter without a result launches nothing.
     asked.borrow_mut().clear();
     assert!(typing::enter(&search));
-    settled();
+    drained();
     assert_eq!(commands(&asked), []);
     // Enter pressed in the turn "cl" is typed, before GTK says the text
     // changed, launches the first result of what is typed.
     search.set_text("cl");
     assert!(typing::enter(&search));
-    until("the app activated", || {
+    until_undrained("the app activated", || {
         commands(&asked) == [Request::SetOverview(false)]
     });
     assert_eq!(clocks.activated().len(), 3);
@@ -279,7 +281,7 @@ fn a_search_and_its_results() {
     // Escape clears the text, then leaves the overview.
     asked.borrow_mut().clear();
     search.emit_by_name::<()>("stop-search", &[]);
-    until("the search cleared", || !state.searching());
+    until_undrained("the search cleared", || !state.searching());
     assert_eq!(search.text(), "");
     search.emit_by_name::<()>("stop-search", &[]);
     assert_eq!(commands(&asked), [Request::SetOverview(false)]);
@@ -297,11 +299,11 @@ fn the_dock_activates_and_launches() {
     let overview = overview(&state);
     let mut client = Client::new();
     told_shown(&state, &mut client);
-    until("the overview shown", || overview.is_visible());
+    until_undrained("the overview shown", || overview.is_visible());
     asked.borrow_mut().clear();
     // Clocks runs: the compositor brings it to the front.
     overview.dock().emit_by_name::<()>("activate", &[&0_u32]);
-    settled();
+    drained();
     assert_eq!(
         commands(&asked),
         [Request::ActivateApplication(
@@ -313,7 +315,7 @@ fn the_dock_activates_and_launches() {
     let music = activation::App::served("test.atomos.Music")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     overview.dock().emit_by_name::<()>("activate", &[&3_u32]);
-    until("the app activated", || {
+    until_undrained("the app activated", || {
         commands(&asked) == [Request::SetOverview(false)]
     });
     assert_eq!(music.activated().len(), 1);
@@ -342,7 +344,7 @@ fn the_strip_switches_workspaces() {
     let overview = overview(&state);
     let mut client = Client::new();
     told_shown(&state, &mut client);
-    until("the overview shown", || overview.is_visible());
+    until_undrained("the overview shown", || overview.is_visible());
     asked.borrow_mut().clear();
     let strip = crate::descendants(overview.upcast_ref())
         .into_iter()
@@ -350,7 +352,7 @@ fn the_strip_switches_workspaces() {
         .and_downcast::<gtk::ListView>()
         .unwrap_or_else(|| panic!("no strip"));
     strip.emit_by_name::<()>("activate", &[&1_u32]);
-    settled();
+    drained();
     assert_eq!(commands(&asked), [Request::SwitchWorkspace(1)]);
     let _ = overview.activate_action("overview.leave", None);
     assert_eq!(commands(&asked).last(), Some(&Request::SetOverview(false)));
@@ -391,7 +393,7 @@ fn launcher_entries_arrive_on_the_bus() {
             .filter_map(Result::ok)
             .find(|item| item.id() == "test.atomos.Games.desktop")
     };
-    until("the count on the dock", || {
+    until_undrained("the count on the dock", || {
         games().is_some_and(|item| item.count_visible())
     });
     let item = games().unwrap_or_else(|| panic!("no Games"));
@@ -472,7 +474,7 @@ fn launcher_entries_leave_with_their_sender() {
             .collect()
     };
     let both = [("Music", true), ("Pictures", true)].map(|(name, on)| (name.to_owned(), on));
-    until("both progress bars on the dock", || shown() == both);
+    until_undrained("both progress bars on the dock", || shown() == both);
     // A well-known name released, or a unique name that held no entry,
     // leaving changes nothing.
     let held = |name: &str| (name, ":1.999999", "").to_variant();
@@ -482,13 +484,13 @@ fn launcher_entries_leave_with_their_sender() {
     crashing
         .close_sync(gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
-    until("the crashed app's progress gone", || {
+    until_undrained("the crashed app's progress gone", || {
         shown() == [("Music", false), ("Pictures", true)].map(|(name, on)| (name.to_owned(), on))
     });
     staying
         .close_sync(gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
-    until("the other app's progress gone", || {
+    until_undrained("the other app's progress gone", || {
         shown() == [("Music", false), ("Pictures", false)].map(|(name, on)| (name.to_owned(), on))
     });
 }
@@ -505,7 +507,7 @@ fn overview_started_hidden() {
         &crate::fixture("data"),
         atomos_shell::handed::Handed::HERS,
     );
-    until("the apps read", || state.dock().n_items() == 6);
+    until_undrained("the apps read", || state.dock().n_items() == 6);
     let shown: Vec<Overview> = application
         .windows()
         .into_iter()
@@ -534,10 +536,10 @@ fn a_launch_that_fails_is_said() {
     let overview = overview(&state);
     let mut client = Client::new();
     told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
-    until("the overview shown", || overview.is_visible());
+    until_undrained("the overview shown", || overview.is_visible());
     asked.borrow_mut().clear();
     overview.dock().emit_by_name::<()>("activate", &[&0_u32]);
-    settled();
+    drained();
     // Not launched, the overview stays.
     assert_eq!(commands(&asked), []);
     assert!(overview.is_visible());
@@ -600,12 +602,12 @@ fn the_strip_shows_for_more_than_two_workspaces() {
             Event::Overview { shown: 1 },
         ],
     );
-    until("the overview shown", || overview.is_visible());
+    until_undrained("the overview shown", || overview.is_visible());
     let strip = crate::descendants(overview.upcast_ref())
         .into_iter()
         .find(|widget| widget.has_css_class("workspace-strip"))
         .unwrap_or_else(|| panic!("no strip"));
-    until("the areas told", || overview.areas().is_some());
+    until_undrained("the areas told", || overview.areas().is_some());
     let areas = overview.areas().unwrap_or_else(|| panic!("no areas"));
     assert!(!state.strip_shown());
     assert!(!strip.is_drawable());
@@ -627,7 +629,7 @@ fn the_strip_shows_for_more_than_two_workspaces() {
             active: 0,
         }],
     );
-    until("the strip told", || {
+    until_undrained("the strip told", || {
         overview.areas().is_some_and(|areas| areas.1.is_some())
     });
     assert!(state.strip_shown());

@@ -20,11 +20,12 @@ use atomos_desktop_kit::menu;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarMode, SidebarSection};
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::wait::{drained, until_undrained};
 use atomos_desktop_testkit::{accessibility, layout, picture};
 use atomos_error::said;
 use gtk::gdk;
 
-use app::{drained, eventually, in_window, unwarned};
+use app::{in_window, unwarned};
 use pictures::golden;
 
 /// The program the tests make an app of, whose start puts the kit's
@@ -983,11 +984,10 @@ fn secondary_click(row: &impl IsA<gtk::Widget>) {
 #[track_caller]
 fn menu_closed_for(menu: &gtk::PopoverMenu, asked: &RefCell<MenuSetUps>) {
     menu.popdown();
-    assert!(eventually(|| asked
-        .borrow()
-        .last()
-        .is_some_and(|last| last.0.is_none())));
-    assert!(eventually(|| menu.parent().is_none()));
+    until_undrained("the menu's set-up undone", || {
+        asked.borrow().last().is_some_and(|last| last.0.is_none())
+    });
+    until_undrained("the menu removed", || menu.parent().is_none());
     asked.take();
 }
 
@@ -1042,7 +1042,7 @@ fn menus_by_pointer() {
     let (x, y) = in_list(&rows[3]);
     gesture_on(&list_of(&rows[3]), true).emit_by_name::<()>("pressed", &[&x, &y]);
     assert_eq!(first_asked(&asked).as_deref(), Some("Trash"));
-    assert!(eventually(|| menu::shown(&sidebar).is_some()));
+    until_undrained("the row's menu shown", || menu::shown(&sidebar).is_some());
     menu_closed_for(&shown_menu(&sidebar), &asked);
     // Below the last row, no row's menu opens.
     let list = navigation_list(&sidebar);
@@ -1070,10 +1070,9 @@ fn menus_by_pointer() {
     gesture_on(&list_of(&page_rows(&sidebar)[0]), false)
         .emit_by_name::<()>("pressed", &[&1_i32, &x, &y]);
     sidebar.set_mode(SidebarMode::Sidebar);
-    assert!(eventually(|| asked
-        .borrow()
-        .last()
-        .is_some_and(|last| last.0.is_none())));
+    until_undrained("the menu's set-up undone", || {
+        asked.borrow().last().is_some_and(|last| last.0.is_none())
+    });
     asked.take();
     assert!(menu::shown(&sidebar).is_none());
     sidebar.set_mode(SidebarMode::Page);
@@ -1145,7 +1144,7 @@ fn menu_built_before_shown() {
         .get()
         .0
         .unwrap_or_else(|| panic!("the menu was popped up before GTK built it"));
-    assert!(eventually(|| heights.get().1.is_some()));
+    until_undrained("the menu measured with its separator", || heights.get().1.is_some());
     // Its separator was added after it was made -- the case --, and it was
     // shown with it added.
     let content = menu.measure(gtk::Orientation::Vertical, -1).1;

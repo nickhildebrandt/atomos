@@ -29,8 +29,8 @@ use atomos_system_settings_model::view::Kind;
 use super::pages::fed;
 use super::services::PERSON_NAME;
 use super::{
-    Buses, crashes, crashing_helper_in, descendants, drawn_and_named, gate, gated_helper_in,
-    gated_starts, let_through, nowhere, scratch, settled, texts, until, window_on,
+    Buses, crashes, crashing_helper_in, descendants, drained, drawn_and_named, gate,
+    gated_helper_in, gated_starts, let_through, nowhere, scratch, texts, until, window_on,
 };
 
 /// The tests of this module.
@@ -375,7 +375,7 @@ fn said_in_turn() {
     until("the picture said last is shown", || {
         shown_size(&page) == Some((40, 120))
     });
-    settled();
+    drained();
     assert_eq!(starts(), began);
 }
 
@@ -393,7 +393,7 @@ fn sourceless() {
         account: String::from("ada"),
         picture: Some(picture.to_string_lossy().into_owned()),
     }));
-    settled();
+    drained();
     let shown = avatar(&page);
     assert_eq!(shown.text().as_deref(), Some(PERSON_NAME));
     assert!(shown.custom_image().is_none());
