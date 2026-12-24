@@ -65,6 +65,34 @@ impl Error {
         Self::InvalidWlBuffer,
         Self::InvalidDevTSize,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::AlreadyUsed => 1,
+            Self::PlaneIdx => 1,
+            Self::PlaneSet => 1,
+            Self::Incomplete => 1,
+            Self::InvalidFormat => 1,
+            Self::InvalidDimensions => 1,
+            Self::OutOfBounds => 1,
+            Self::InvalidWlBuffer => 1,
+            Self::InvalidDevTSize => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -105,6 +133,20 @@ impl Flags {
     #[must_use]
     pub const fn all() -> Self {
         Self(7)
+    }
+
+    /// The flags the interface defines at `version`: each that came
+    /// in at that version or before.
+    #[must_use]
+    pub const fn available(version: u32) -> Self {
+        Self(if version >= 1 { 7 } else { 0 })
+    }
+
+    /// Whether `value` is a set of flags the interface defines at
+    /// `version`: no bit of a flag that came in later, or of none.
+    #[must_use]
+    pub const fn is_valid(value: u32, version: u32) -> bool {
+        value & !Self::available(version).0 == 0
     }
 
     /// The flags' bits, as the wire carries them.

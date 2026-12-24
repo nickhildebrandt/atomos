@@ -26,6 +26,7 @@ use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
 use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
+use crate::WireString;
 use crate::wayland::interfaces::WL_OUTPUT_INTERFACE;
 
 /// subpixel geometry information
@@ -61,6 +62,31 @@ impl Subpixel {
         Self::VerticalRgb,
         Self::VerticalBgr,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Unknown => 1,
+            Self::None => 1,
+            Self::HorizontalRgb => 1,
+            Self::HorizontalBgr => 1,
+            Self::VerticalRgb => 1,
+            Self::VerticalBgr => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Subpixel {
@@ -124,6 +150,33 @@ impl Transform {
         Self::Flipped180,
         Self::Flipped270,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Normal => 1,
+            Self::Transform90 => 1,
+            Self::Transform180 => 1,
+            Self::Transform270 => 1,
+            Self::Flipped => 1,
+            Self::Flipped90 => 1,
+            Self::Flipped180 => 1,
+            Self::Flipped270 => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Transform {
@@ -166,6 +219,20 @@ impl Mode {
     #[must_use]
     pub const fn all() -> Self {
         Self(0x3)
+    }
+
+    /// The flags the interface defines at `version`: each that came
+    /// in at that version or before.
+    #[must_use]
+    pub const fn available(version: u32) -> Self {
+        Self(if version >= 1 { 0x3 } else { 0 })
+    }
+
+    /// Whether `value` is a set of flags the interface defines at
+    /// `version`: no bit of a flag that came in later, or of none.
+    #[must_use]
+    pub const fn is_valid(value: u32, version: u32) -> bool {
+        value & !Self::available(version).0 == 0
     }
 
     /// The flags' bits, as the wire carries them.
@@ -357,9 +424,9 @@ pub enum Event {
         /// subpixel orientation of the output
         subpixel: WEnum<Subpixel>,
         /// textual description of the manufacturer
-        make: String,
+        make: WireString,
         /// textual description of the model
-        model: String,
+        model: WireString,
         /// additional transformation applied to buffer contents during presentation
         transform: WEnum<Transform>,
     },
@@ -486,7 +553,7 @@ pub enum Event {
     /// Since version 4 of the interface.
     Name {
         /// output name
-        name: String,
+        name: WireString,
     },
     /// human-readable description of this output
     ///
@@ -510,7 +577,7 @@ pub enum Event {
     /// Since version 4 of the interface.
     Description {
         /// output description
-        description: String,
+        description: WireString,
     },
 }
 
@@ -676,12 +743,8 @@ impl Resource for WlOutput {
                         Argument::Int(physical_width),
                         Argument::Int(physical_height),
                         Argument::Int(u32::from(subpixel).cast_signed()),
-                        Argument::Str(
-                            Some(Box::new(CString::new(make).map_err(|_| InvalidId)?)),
-                        ),
-                        Argument::Str(
-                            Some(Box::new(CString::new(model).map_err(|_| InvalidId)?)),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(make)))),
+                        Argument::Str(Some(Box::new(CString::from(model)))),
                         Argument::Int(u32::from(transform).cast_signed()),
                     ]
                         .into_iter()
@@ -706,11 +769,7 @@ impl Resource for WlOutput {
             Event::Name { name } => {
                 (
                     4,
-                    [
-                        Argument::Str(
-                            Some(Box::new(CString::new(name).map_err(|_| InvalidId)?)),
-                        ),
-                    ]
+                    [Argument::Str(Some(Box::new(CString::from(name))))]
                         .into_iter()
                         .collect(),
                 )
@@ -718,13 +777,7 @@ impl Resource for WlOutput {
             Event::Description { description } => {
                 (
                     5,
-                    [
-                        Argument::Str(
-                            Some(
-                                Box::new(CString::new(description).map_err(|_| InvalidId)?),
-                            ),
-                        ),
-                    ]
+                    [Argument::Str(Some(Box::new(CString::from(description))))]
                         .into_iter()
                         .collect(),
                 )
@@ -781,8 +834,8 @@ impl WlOutput {
         physical_width: i32,
         physical_height: i32,
         subpixel: Subpixel,
-        make: String,
-        model: String,
+        make: WireString,
+        model: WireString,
         transform: Transform,
     ) {
         let _ = self
@@ -916,7 +969,7 @@ impl WlOutput {
     ///
     /// The name event will be followed by a done event.
     /// ```
-    pub fn name(&self, name: String) {
+    pub fn name(&self, name: WireString) {
         let _ = self.send_event(Event::Name { name });
     }
 
@@ -938,7 +991,7 @@ impl WlOutput {
     ///
     /// The description event will be followed by a done event.
     /// ```
-    pub fn description(&self, description: String) {
+    pub fn description(&self, description: WireString) {
         let _ = self.send_event(Event::Description { description });
     }
 }

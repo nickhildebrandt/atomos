@@ -392,7 +392,9 @@ pub(super) fn wire_bytes(event: &Event) -> usize {
     let string = |text: &str| WORD + padded(text.len() + 1);
     HEADER
         + match event {
-            Event::Window { app_id, title, .. } => 2 * WORD + string(app_id) + string(title),
+            Event::Window { app_id, title, .. } => {
+                2 * WORD + string(app_id.as_str()) + string(title.as_str())
+            }
             Event::WindowClosed { .. } | Event::Focus { .. } | Event::Overview { .. } => WORD,
             Event::Workspaces { .. } => 2 * WORD,
             Event::Slot { .. } => 5 * WORD,
@@ -405,6 +407,7 @@ pub(super) fn wire_bytes(event: &Event) -> usize {
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
+    use atomos_wayland_protocols::WireString;
     use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::Event;
 
     use super::{Changed, Outbox, State, wire_bytes};
@@ -442,8 +445,8 @@ mod tests {
 
     fn titled(title: &str) -> Window {
         Window {
-            app_id: "org.example.App".to_owned(),
-            title: title.to_owned(),
+            app_id: WireString::literal("org.example.App"),
+            title: WireString::new(title).expect("no NUL"),
             workspace: 0,
         }
     }
@@ -463,15 +466,15 @@ mod tests {
         // padded.
         let window = Event::Window {
             window: 1,
-            app_id: "ab".to_owned(),
-            title: "abcd".to_owned(),
+            app_id: WireString::literal("ab"),
+            title: WireString::literal("abcd"),
             workspace: 0,
         };
         assert_eq!(wire_bytes(&window), 8 + 4 + (4 + 4) + (4 + 8) + 4);
         let empty = Event::Window {
             window: 1,
-            app_id: String::new(),
-            title: String::new(),
+            app_id: WireString::literal(""),
+            title: WireString::literal(""),
             workspace: 0,
         };
         assert_eq!(wire_bytes(&empty), 8 + 4 + (4 + 4) + (4 + 4) + 4);

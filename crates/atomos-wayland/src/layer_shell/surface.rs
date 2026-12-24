@@ -53,7 +53,9 @@ fn interactivity(
         WEnum::Value(zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive) => {
             Some(KeyboardInteractivity::Exclusive)
         }
-        WEnum::Value(zwlr_layer_surface_v1::KeyboardInteractivity::OnDemand) if version >= 4 => {
+        WEnum::Value(on_demand @ zwlr_layer_surface_v1::KeyboardInteractivity::OnDemand)
+            if version >= on_demand.since() =>
+        {
             Some(KeyboardInteractivity::OnDemand)
         }
         _ => None,

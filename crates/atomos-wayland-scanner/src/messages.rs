@@ -10,13 +10,18 @@
 //! that read a received message from the wire's arguments and write a sent
 //! one to them.
 //!
-//! What is received is read without a panic: an argument that is not what
-//! the interface's table says -- which the backend has already held every
-//! message to -- and an object that is not of its interface are the
-//! protocol's `BadMessage`. What is sent is written as it was given: a
-//! string with a NUL byte in it, which the wire cannot carry, is not sent,
-//! and the send fails as one to an object that is gone ([`InvalidId`] is
-//! the one failure the trait has) -- where wayland-scanner panics.
+//! What is received is read without a panic and without a repair: an
+//! argument that is not what the interface's table says -- which the
+//! backend has already held every message to --, an object that is not of
+//! its interface and a string that is not UTF-8 are the protocol's
+//! `BadMessage`, which ends the client as a null where none is allowed
+//! does -- where wayland-scanner replaces what is not UTF-8. A string
+//! received is handed over as a `WireString`, as one sent is taken: what a
+//! receiver does with it -- keep it, cut it, send it on -- has no failure
+//! of its own. What is sent is written as it was given: a `WireString` was
+//! refused where it was made if it held a NUL the wire cannot carry, so
+//! that sending it has no failure of its own -- where wayland-scanner
+//! panics.
 //!
 //! An enumeration of sent messages has a lifetime only where one of them
 //! carries a file descriptor, which it borrows; where wayland-scanner gives
@@ -36,7 +41,7 @@ use crate::documentation::{documented, outer};
 use crate::enumerations::since_notes;
 use crate::naming::{camel, ident, snake, upper};
 use crate::protocol::{Argument, Interface, Kind, Message};
-use crate::scope::Scope;
+use crate::scope::{Scope, named};
 use crate::{Error, Side};
 
 /// The words that name a secret, as rule 48 of CONTRIBUTING §5d reads a
@@ -314,10 +319,7 @@ fn debug(
 /// Whether `argument` is a field of its message's variant: all are, but a
 /// new object a client asks for, which it does not hold until it is sent.
 fn has_field(side: Side, direction: Direction, argument: &Argument) -> bool {
-    !(side == Side::Client
-        && direction == Direction::Sent
-        && argument.kind == Kind::NewId
-        && argument.interface.is_some())
+    !(side == Side::Client && direction == Direction::Sent && argument.kind == Kind::NewId)
 }
 
 /// The field `argument` is in its message's variant; none for a new object
@@ -340,7 +342,7 @@ fn field(
             Kind::Int => quote!(i32),
             Kind::Uint => quote!(u32),
             Kind::Fixed => quote!(f64),
-            Kind::String => quote!(String),
+            Kind::String => scope.wire_string(),
             Kind::Array => quote!(Vec<u8>),
             Kind::Fd => match direction {
                 Direction::Received => quote!(OwnedFd),
@@ -353,25 +355,14 @@ fn field(
                     quote!(ObjectId)
                 }
             }
-            Kind::NewId => match &argument.interface {
-                Some(interface) => {
-                    let object = scope.object(interface, &by)?;
-                    if scope.side == Side::Server && direction == Direction::Received {
-                        quote!(New<#object>)
-                    } else {
-                        object
-                    }
+            Kind::NewId => {
+                let object = scope.typed(argument, &by)?;
+                if scope.side == Side::Server && direction == Direction::Received {
+                    quote!(New<#object>)
+                } else {
+                    object
                 }
-                // A new object of an interface the message names, the
-                // registry's bind: a client says the interface and the
-                // version; the other side hears the interface's name, the
-                // version and the new object, three values for one
-                // argument.
-                None if direction == Direction::Sent && scope.side == Side::Client => {
-                    quote!((&'static Interface, u32))
-                }
-                None => quote!((String, u32, ObjectId)),
-            },
+            }
         }
     };
     let field_type = if argument.nullable {
@@ -494,7 +485,7 @@ fn reader(
         .arguments
         .iter()
         .zip(&names)
-        .flat_map(|(argument, name)| pattern(argument, name))
+        .map(|(argument, name)| pattern(argument, name))
         .collect();
     let mut conversions = Vec::new();
     for (argument, name) in message.arguments.iter().zip(&names) {
@@ -503,7 +494,8 @@ fn reader(
         }
     }
     let needs_connection = message.arguments.iter().any(|argument| {
-        matches!(argument.kind, Kind::Object | Kind::NewId) && argument.interface.is_some()
+        argument.kind == Kind::NewId
+            || (argument.kind == Kind::Object && argument.interface.is_some())
     });
     let destructure = if let [pattern] = patterns.as_slice() {
         quote!(let #pattern = arguments.next() else { return None; };)
@@ -543,24 +535,15 @@ fn reader(
     ))
 }
 
-/// The patterns the wire's values of a received argument are taken by:
-/// one, or three for a new object of an interface the message names.
-fn pattern(argument: &Argument, name: &proc_macro2::Ident) -> Vec<TokenStream> {
+/// The pattern the wire's value of a received argument is taken by.
+fn pattern(argument: &Argument, name: &proc_macro2::Ident) -> TokenStream {
     let wire = wire_variant(argument.kind);
-    match argument.kind {
-        Kind::NewId if argument.interface.is_none() => {
-            let interface = format_ident!("{name}_interface");
-            let version = format_ident!("{name}_version");
-            vec![
-                quote!(Some(Argument::Str(Some(#interface)))),
-                quote!(Some(Argument::Uint(#version))),
-                quote!(Some(Argument::NewId(#name))),
-            ]
-        }
+    if argument.kind == Kind::String && !argument.nullable {
         // A string the interface does not let be null is refused where it
         // is: the pattern takes it only when it is there.
-        Kind::String if !argument.nullable => vec![quote!(Some(Argument::#wire(Some(#name))))],
-        _ => vec![quote!(Some(Argument::#wire(#name)))],
+        quote!(Some(Argument::#wire(Some(#name))))
+    } else {
+        quote!(Some(Argument::#wire(#name)))
     }
 }
 
@@ -585,28 +568,22 @@ fn conversion(
         (Kind::Object, None) if !argument.nullable => None,
         (Kind::Fixed, _) => Some(quote!(let #name = f64::from(#name) / 256.0;)),
         (Kind::Array, _) => Some(quote!(let #name = *#name;)),
+        // A string that is not UTF-8 is no Wayland string: refused, as a
+        // null where none is allowed is, never repaired.
         (Kind::String, _) if argument.nullable => Some(quote! {
-            let #name = #name.map(|text| String::from_utf8_lossy(text.as_bytes()).into_owned());
+            let #name = match #name {
+                Some(text) => Some(WireString::try_from(*text).ok()?),
+                None => None,
+            };
         }),
         (Kind::String, _) => Some(quote! {
-            let #name = String::from_utf8_lossy(#name.as_bytes()).into_owned();
+            let #name = WireString::try_from(*#name).ok()?;
         }),
-        (Kind::NewId, None) => {
-            let interface = format_ident!("{name}_interface");
-            let version = format_ident!("{name}_version");
-            Some(quote! {
-                let #name = (
-                    String::from_utf8_lossy(#interface.as_bytes()).into_owned(),
-                    #version,
-                    #name,
-                );
-            })
-        }
         (Kind::Object, None) => Some(quote! {
             let #name = if #name.is_null() { None } else { Some(#name) };
         }),
-        (Kind::Object | Kind::NewId, Some(interface)) => {
-            let object = scope.object(interface, by)?;
+        (Kind::Object | Kind::NewId, _) => {
+            let object = scope.typed(argument, by)?;
             let connection = connection(scope.side);
             let made = quote!(#object::from_id(#connection, #name).ok()?);
             let made = if argument.kind == Kind::NewId && scope.side == Side::Server {
@@ -661,7 +638,7 @@ pub(crate) fn write_body(scope: &Scope<'_>, messages: &[Message]) -> Result<Toke
             if has_field(scope.side, Direction::Sent, argument) {
                 bound.push(name.clone());
             }
-            values.extend(written(
+            values.push(written(
                 scope,
                 &object_trait,
                 argument,
@@ -715,9 +692,8 @@ pub(crate) fn write_body(scope: &Scope<'_>, messages: &[Message]) -> Result<Toke
     })
 }
 
-/// The wire's values an argument to send is written as -- three for a new
-/// object of an interface the message names -- and, for a client's new
-/// object, the interface and version it is made with.
+/// The wire's value an argument to send is written as, and, for a client's
+/// new object, the interface and version it is made with.
 fn written(
     scope: &Scope<'_>,
     object_trait: &TokenStream,
@@ -725,62 +701,43 @@ fn written(
     name: &Ident,
     by: &str,
     child: &mut Option<TokenStream>,
-) -> Result<Vec<TokenStream>, Error> {
-    let string = |text: TokenStream| quote!(Box::new(CString::new(#text).map_err(|_| InvalidId)?));
+) -> Result<TokenStream, Error> {
     Ok(match argument.kind {
         Kind::Int if argument.enumeration.is_some() => {
-            vec![quote!(Argument::Int(u32::from(#name).cast_signed()))]
+            quote!(Argument::Int(u32::from(#name).cast_signed()))
         }
         Kind::Uint if argument.enumeration.is_some() => {
-            vec![quote!(Argument::Uint(u32::from(#name)))]
+            quote!(Argument::Uint(u32::from(#name)))
         }
-        Kind::Int => vec![quote!(Argument::Int(#name))],
-        Kind::Uint => vec![quote!(Argument::Uint(#name))],
-        Kind::Fd => vec![quote!(Argument::Fd(#name))],
-        Kind::Fixed => vec![quote!(Argument::Fixed((#name * 256.0) as i32))],
-        Kind::Array => vec![quote!(Argument::Array(Box::new(#name)))],
+        Kind::Int => quote!(Argument::Int(#name)),
+        Kind::Uint => quote!(Argument::Uint(#name)),
+        Kind::Fd => quote!(Argument::Fd(#name)),
+        Kind::Fixed => quote!(Argument::Fixed((#name * 256.0) as i32)),
+        Kind::Array => quote!(Argument::Array(Box::new(#name))),
         Kind::String if argument.nullable => {
-            let text = string(quote!(text));
-            vec![quote!(Argument::Str(#name.map(|text| Ok::<_, InvalidId>(#text)).transpose()?))]
+            quote!(Argument::Str(#name.map(|text| Box::new(CString::from(text)))))
         }
-        Kind::String => {
-            let text = string(quote!(#name));
-            vec![quote!(Argument::Str(Some(#text)))]
-        }
+        Kind::String => quote!(Argument::Str(Some(Box::new(CString::from(#name))))),
         // An object of no named interface is its id already.
         Kind::Object if argument.interface.is_none() && argument.nullable => {
-            vec![quote!(Argument::Object(#name.unwrap_or_else(ObjectId::null)))]
+            quote!(Argument::Object(#name.unwrap_or_else(ObjectId::null)))
         }
-        Kind::Object if argument.interface.is_none() => vec![quote!(Argument::Object(#name))],
-        Kind::Object if argument.nullable => vec![quote! {
+        Kind::Object if argument.interface.is_none() => quote!(Argument::Object(#name)),
+        Kind::Object if argument.nullable => quote! {
             Argument::Object(#name.map_or_else(ObjectId::null, |object| #object_trait::id(&object)))
-        }],
-        Kind::Object => vec![quote!(Argument::Object(#object_trait::id(&#name)))],
-        Kind::NewId => match (scope.side, &argument.interface) {
-            (Side::Server, Some(_)) => vec![quote!(Argument::NewId(Resource::id(&#name)))],
-            (Side::Server, None) => {
-                let text = string(quote!(#name.0));
-                vec![
-                    quote!(Argument::Str(Some(#text))),
-                    quote!(Argument::Uint(#name.1)),
-                    quote!(Argument::NewId(#name.2)),
-                ]
+        },
+        Kind::Object => quote!(Argument::Object(#object_trait::id(&#name))),
+        Kind::NewId => match scope.side {
+            Side::Server => {
+                named(argument, by)?;
+                quote!(Argument::NewId(Resource::id(&#name)))
             }
-            (Side::Client, Some(interface)) => {
-                let object = scope.object(interface, by)?;
+            Side::Client => {
+                let object = scope.typed(argument, by)?;
                 *child = Some(quote! {
                     Some((#object::interface(), connection.object_info(self.id())?.version))
                 });
-                vec![quote!(Argument::NewId(ObjectId::null()))]
-            }
-            (Side::Client, None) => {
-                *child = Some(quote!(Some((#name.0, #name.1))));
-                let text = string(quote!(#name.0.name));
-                vec![
-                    quote!(Argument::Str(Some(#text))),
-                    quote!(Argument::Uint(#name.1)),
-                    quote!(Argument::NewId(ObjectId::null())),
-                ]
+                quote!(Argument::NewId(ObjectId::null()))
             }
         },
     })

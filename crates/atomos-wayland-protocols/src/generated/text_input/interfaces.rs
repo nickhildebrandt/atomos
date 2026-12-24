@@ -11,6 +11,12 @@ use wayland_backend::protocol::ArgumentType;
 use wayland_backend::protocol::Interface;
 use wayland_backend::protocol::MessageDesc;
 
+/// Every table of `text_input_unstable_v3`, in the order its XML defines the interfaces.
+pub static INTERFACES: [&Interface; 2] = [
+    &ZWP_TEXT_INPUT_V3_INTERFACE,
+    &ZWP_TEXT_INPUT_MANAGER_V3_INTERFACE,
+];
+
 /// The table of `zwp_text_input_v3`, which the backend reads its messages by.
 pub static ZWP_TEXT_INPUT_V3_INTERFACE: Interface = Interface {
     name: "zwp_text_input_v3",

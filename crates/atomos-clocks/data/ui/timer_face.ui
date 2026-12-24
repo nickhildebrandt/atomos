@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Ported from GNOME Clocks 51.0's data/ui/timer-face.ui, in the one shape
      of the four lists (decision 0267): the kit's empty state while there is
-     no timer -- the quick starts are in the dialog that adds one -- then
+     no timer - the quick starts are in the dialog that adds one - then
      the list. -->
 <interface domain="atomos-clocks">
   <requires lib="gtk" version="4.18"/>

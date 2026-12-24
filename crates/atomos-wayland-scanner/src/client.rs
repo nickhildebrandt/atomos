@@ -17,7 +17,7 @@ use crate::documentation::{documented, outer};
 use crate::messages::{self, Direction};
 use crate::naming::{camel, ident, snake};
 use crate::object::{
-    cut, identity, malformed, method_documentation, parameter, too_many_arguments,
+    cut, identity, interface_notes, malformed, method_documentation, parameter, too_many_arguments,
 };
 use crate::protocol::{Interface, Kind, Message};
 use crate::scope::Scope;
@@ -39,10 +39,7 @@ pub(crate) fn generated(scope: &Scope<'_>) -> Result<TokenStream, Error> {
     let documentation = outer(&documented(
         interface.description.as_ref(),
         None,
-        &[format!(
-            "An object of `{}`, as a client holds it.",
-            interface.name
-        )],
+        &interface_notes(interface, "client"),
     ));
     let identity = identity(&name);
     let malformed = malformed(&table, "event");
@@ -81,7 +78,7 @@ fn connections(interface: &Interface) -> (TokenStream, TokenStream) {
         .requests
         .iter()
         .flat_map(|request| &request.arguments)
-        .any(|argument| argument.kind == Kind::NewId && argument.interface.is_some());
+        .any(|argument| argument.kind == Kind::NewId);
     let written = if makes {
         quote!(connection)
     } else {
@@ -218,12 +215,7 @@ fn method(scope: &Scope<'_>, request: &Message) -> Result<TokenStream, Error> {
     let mut made = None;
     for argument in &request.arguments {
         if argument.kind == Kind::NewId {
-            made = Some(argument.interface.as_deref());
-            if argument.interface.is_none() {
-                let name = ident(&snake(&argument.name));
-                parameters.push(quote!(version: u32));
-                fields.push(quote!(#name: (I::interface(), version)));
-            }
+            made = Some(scope.typed(argument, &by)?);
             continue;
         }
         let (parameter, field) = parameter(scope, argument, &by)?;
@@ -236,52 +228,32 @@ fn method(scope: &Scope<'_>, request: &Message) -> Result<TokenStream, Error> {
         quote!(Request::#variant { #(#fields),* })
     };
     let documentation = outer(&method_documentation(request));
-    Ok(match made {
-        Some(Some(interface)) => {
-            let object = scope.object(interface, &by)?;
-            let many = too_many_arguments(parameters.len() + 3);
-            quote! {
-                #documentation
-                #many
-                pub fn #method<U: Send + Sync + 'static, D: Dispatch<#object, U> + 'static>(
-                    &self,
-                    #(#parameters,)*
-                    queue: &QueueHandle<D>,
-                    data: U,
-                ) -> #object {
-                    self.send_constructor(#message, queue.make_data::<#object, U>(data))
-                        .unwrap_or_else(|_| Proxy::inert(self.backend.clone()))
-                }
+    Ok(if let Some(object) = made {
+        let many = too_many_arguments(parameters.len() + 3);
+        quote! {
+            #documentation
+            #many
+            pub fn #method<U: Send + Sync + 'static, D: Dispatch<#object, U> + 'static>(
+                &self,
+                #(#parameters,)*
+                queue: &QueueHandle<D>,
+                data: U,
+            ) -> #object {
+                self.send_constructor(#message, queue.make_data::<#object, U>(data))
+                    .unwrap_or_else(|_| Proxy::inert(self.backend.clone()))
             }
         }
-        Some(None) => {
-            let many = too_many_arguments(parameters.len() + 3);
-            quote! {
-                #documentation
-                #many
-                pub fn #method<I: Proxy + 'static, U: Send + Sync + 'static, D: Dispatch<I, U> + 'static>(
-                    &self,
-                    #(#parameters,)*
-                    queue: &QueueHandle<D>,
-                    data: U,
-                ) -> I {
-                    self.send_constructor(#message, queue.make_data::<I, U>(data))
-                        .unwrap_or_else(|_| Proxy::inert(self.backend.clone()))
-                }
-            }
-        }
-        None => {
-            let many = too_many_arguments(parameters.len() + 1);
-            quote! {
-                #documentation
-                #many
-                pub fn #method(&self, #(#parameters),*) {
-                    let Some(backend) = self.backend.upgrade() else {
-                        return;
-                    };
-                    let connection = Connection::from_backend(backend);
-                    let _ = connection.send_request(self, #message, None);
-                }
+    } else {
+        let many = too_many_arguments(parameters.len() + 1);
+        quote! {
+            #documentation
+            #many
+            pub fn #method(&self, #(#parameters),*) {
+                let Some(backend) = self.backend.upgrade() else {
+                    return;
+                };
+                let connection = Connection::from_backend(backend);
+                let _ = connection.send_request(self, #message, None);
             }
         }
     })

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Ported from GNOME Document Scanner's data/ui/preferences-dialog.ui (main at 8c65342):
-     the scanning group -- the sides the feeder scans, the paper's size and the delay
-     between the pages of a batch -- and the quality group -- the two resolutions and the
+     the scanning group - the sides the feeder scans, the paper's size and the delay
+     between the pages of a batch - and the quality group - the two resolutions and the
      JPEG compression of a saved document. Not ported: brightness and contrast, which the
      scan service does not ask of a scanner, the back side alone, which eSCL cannot ask,
      and post-processing, which the Document Scanner has none of (R22.23). -->

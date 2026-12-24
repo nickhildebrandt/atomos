@@ -11,6 +11,12 @@ use wayland_backend::protocol::ArgumentType;
 use wayland_backend::protocol::Interface;
 use wayland_backend::protocol::MessageDesc;
 
+/// Every table of `ext_idle_notify_v1`, in the order its XML defines the interfaces.
+pub static INTERFACES: [&Interface; 2] = [
+    &EXT_IDLE_NOTIFIER_V1_INTERFACE,
+    &EXT_IDLE_NOTIFICATION_V1_INTERFACE,
+];
+
 /// The table of `ext_idle_notifier_v1`, which the backend reads its messages by.
 pub static EXT_IDLE_NOTIFIER_V1_INTERFACE: Interface = Interface {
     name: "ext_idle_notifier_v1",

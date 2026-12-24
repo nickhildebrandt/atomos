@@ -11,6 +11,12 @@ use wayland_backend::protocol::ArgumentType;
 use wayland_backend::protocol::Interface;
 use wayland_backend::protocol::MessageDesc;
 
+/// Every table of `xdg_activation_v1`, in the order its XML defines the interfaces.
+pub static INTERFACES: [&Interface; 2] = [
+    &XDG_ACTIVATION_V1_INTERFACE,
+    &XDG_ACTIVATION_TOKEN_V1_INTERFACE,
+];
+
 /// The table of `xdg_activation_v1`, which the backend reads its messages by.
 pub static XDG_ACTIVATION_V1_INTERFACE: Interface = Interface {
     name: "xdg_activation_v1",

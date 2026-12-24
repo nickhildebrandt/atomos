@@ -103,6 +103,28 @@ pub enum KeyboardInteractivity {
 impl KeyboardInteractivity {
     /// Every value, in the protocol's order.
     pub const ALL: [Self; 3] = [Self::None, Self::Exclusive, Self::OnDemand];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::None => 1,
+            Self::Exclusive => 1,
+            Self::OnDemand => 4,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for KeyboardInteractivity {
@@ -144,6 +166,30 @@ impl Error {
         Self::InvalidKeyboardInteractivity,
         Self::InvalidExclusiveEdge,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::InvalidSurfaceState => 1,
+            Self::InvalidSize => 1,
+            Self::InvalidAnchor => 1,
+            Self::InvalidKeyboardInteractivity => 1,
+            Self::InvalidExclusiveEdge => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -187,6 +233,20 @@ impl Anchor {
     #[must_use]
     pub const fn all() -> Self {
         Self(15)
+    }
+
+    /// The flags the interface defines at `version`: each that came
+    /// in at that version or before.
+    #[must_use]
+    pub const fn available(version: u32) -> Self {
+        Self(if version >= 1 { 15 } else { 0 })
+    }
+
+    /// Whether `value` is a set of flags the interface defines at
+    /// `version`: no bit of a flag that came in later, or of none.
+    #[must_use]
+    pub const fn is_valid(value: u32, version: u32) -> bool {
+        value & !Self::available(version).0 == 0
     }
 
     /// The flags' bits, as the wire carries them.

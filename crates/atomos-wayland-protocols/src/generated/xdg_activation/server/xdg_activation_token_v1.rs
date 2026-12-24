@@ -24,6 +24,7 @@ use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
 use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
+use crate::WireString;
 use crate::wayland::server::{wl_seat, wl_surface};
 use crate::xdg_activation::interfaces::XDG_ACTIVATION_TOKEN_V1_INTERFACE;
 
@@ -38,6 +39,22 @@ pub enum Error {
 impl Error {
     /// Every value, in the protocol's order.
     pub const ALL: [Self; 1] = [Self::AlreadyUsed];
+
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::AlreadyUsed => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -125,7 +142,7 @@ pub enum Request {
     /// ```
     SetAppId {
         /// the application id of the client being activated.
-        app_id: String,
+        app_id: WireString,
     },
     /// specifies the surface requesting activation
     ///
@@ -184,7 +201,7 @@ pub enum Event {
     /// ```
     Done {
         /// the exported activation token
-        token: String,
+        token: WireString,
     },
 }
 
@@ -347,11 +364,7 @@ impl Resource for XdgActivationTokenV1 {
             Event::Done { token } => {
                 (
                     0,
-                    [
-                        Argument::Str(
-                            Some(Box::new(CString::new(token).map_err(|_| InvalidId)?)),
-                        ),
-                    ]
+                    [Argument::Str(Some(Box::new(CString::from(token))))]
                         .into_iter()
                         .collect(),
                 )
@@ -394,7 +407,7 @@ fn read_set_app_id(
     let Some(Argument::Str(Some(app_id))) = arguments.next() else {
         return None;
     };
-    let app_id = String::from_utf8_lossy(app_id.as_bytes()).into_owned();
+    let app_id = WireString::try_from(*app_id).ok()?;
     Some(Request::SetAppId { app_id })
 }
 
@@ -417,7 +430,7 @@ impl XdgActivationTokenV1 {
     /// The 'done' event contains the unique token of this activation request
     /// and notifies that the provider is done.
     /// ```
-    pub fn done(&self, token: String) {
+    pub fn done(&self, token: WireString) {
         let _ = self.send_event(Event::Done { token });
     }
 }

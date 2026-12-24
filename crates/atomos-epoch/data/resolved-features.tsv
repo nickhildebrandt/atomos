@@ -1187,6 +1187,7 @@ atomos-manual-build	atomos-vault 0.1.0	-
 atomos-manual-build	atomos-version 0.1.0	-
 atomos-manual-build	atomos-wake 0.1.0	-
 atomos-manual-build	atomos-wayland-scanner 0.1.0	-
+atomos-manual-build	atomos-xml 0.1.0	-
 atomos-manual-build	atomos-yaml 0.1.0	-
 atomos-manual-build	aya 0.16.0	-
 atomos-manual-build	aya-obj 0.6.0	-
