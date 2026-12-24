@@ -39,12 +39,20 @@
 //! compositor's thread from its frames: gnome-shell has one capture of a
 //! sender at a time and no spacing.
 //!
-//! The read back waits for the GPU on the compositor's thread, as
-//! gnome-shell's `shell_screenshot` does; a capture is a person's rare
-//! act, and the streams of a screen cast read back asynchronously
-//! (roadmap M22.81).
+//! **The read back never waits for the GPU on the compositor's thread**
+//! (roadmap M22.81): the picture is drawn, its copy into GL's memory and a
+//! fence behind it sent to the GPU, and the compositor goes on with its
+//! frames; a thread of the renderer's read backs waits for the fence, and
+//! once the GPU is done the loop hears it, maps the copy -- which then
+//! waits for nothing -- and the caller is answered
+//! ([`atomos_graphics::Readbacks`]). gnome-shell's `shell_screenshot` and
+//! Mutter's screen cast in shared memory read back on the compositor's
+//! thread, holding every client's frame for as long as the GPU takes.
 
-use atomos_graphics::{Colour, Rect, Renderer};
+use std::sync::mpsc;
+
+use atomos_event_loop::Ping;
+use atomos_graphics::{Colour, Readbacks, Rect, Renderer, Ticket};
 use atomos_motion::Curve;
 use atomos_wayland::geometry::{Logical, Rectangle};
 
@@ -114,6 +122,20 @@ pub struct Picture {
     pub pixels: Vec<u8>,
 }
 
+/// A capture read back: its ticket, and its picture or why it has none.
+pub type Taken = (Ticket, Result<Picture, Error>);
+
+/// Where a capture's picture goes once the GPU read it back, and what is
+/// woken then: its taker's own channel, so that a taker gone -- its
+/// receiver dropped -- leaves nothing kept for it.
+#[derive(Debug)]
+pub struct Delivery {
+    /// The taker's channel.
+    pub to: mpsc::Sender<Taken>,
+    /// What wakes the taker's loop, where it has one.
+    pub wake: Option<Ping>,
+}
+
 /// The area `asked` names on `screen`, its area of the logical space: the
 /// whole screen for none, and an area only where it holds a pixel and lies
 /// wholly on the screen -- gnome-shell's `_checkArea`.
@@ -133,23 +155,26 @@ pub fn area(
     }
 }
 
-/// The picture of `desktop` on `view` -- the area taken, at the picture's
-/// scale -- drawn by `renderer` into a framebuffer of the picture's size, the pointer in
-/// it where `cursor` says, drawn whole ([`scene::draw_whole`]). The buffers
-/// clients committed since the last frame are read first, as a frame reads
-/// them; the next frame is then asked for, and the scene finds what they
-/// changed by the textures' revisions, which keep the damage the upload
-/// took.
+/// Starts the picture of `desktop` on `view` -- the area taken, at the
+/// picture's scale -- drawn by `renderer` into a framebuffer of the
+/// picture's size, the pointer in it where `cursor` says, drawn whole
+/// ([`scene::draw_whole`]), and its read back started by `readbacks`,
+/// whose ticket names it until its pixels come ([`Readbacks::finished`]).
+/// The buffers clients committed since the last frame are read first, as a
+/// frame reads them; the next frame is then asked for, and the scene finds
+/// what they changed by the textures' revisions, which keep the damage the
+/// upload took.
 ///
 /// # Errors
 ///
-/// When the renderer cannot draw or read the picture.
-pub fn take(
+/// When the renderer cannot draw the picture or start its read back.
+pub fn start(
     renderer: &mut Renderer,
+    readbacks: &mut Readbacks,
     desktop: &mut Desktop,
     view: &View,
     cursor: bool,
-) -> Result<Picture, Error> {
+) -> Result<Ticket, Error> {
     desktop.upload(renderer);
     desktop.redraw();
     let mut elements = paint::windows(desktop, view);
@@ -160,12 +185,8 @@ pub fn take(
     let mut frame = renderer.frame(&mut target)?;
     scene::draw_whole(&elements, &mut frame, view.size, paint::BACKGROUND);
     frame.finish()?;
-    let pixels = renderer.read(&target, Rect::of(view.size))?;
-    Ok(Picture {
-        width: view.size.width,
-        height: view.size.height,
-        pixels,
-    })
+    // The read back takes the framebuffer: nothing draws into it again.
+    Ok(readbacks.start(renderer, target, Rect::of(view.size))?)
 }
 
 /// A capture's flash: the area taken, covered in white that fades out to

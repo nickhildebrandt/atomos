@@ -6,6 +6,12 @@
 //! framebuffer or a GBM surface whose buffers are scanned out, and their
 //! pixels read back.
 //!
+//! A frame's pixels are read back in one of two ways: at once, waiting for
+//! the GPU ([`Renderer::read`] and [`Frame::read`]: what a test, or the
+//! compositor's check of its own frames, compares), or without the
+//! renderer's thread waiting ([`Readbacks`]), which every capture of the
+//! compositor takes.
+//!
 //! A client's buffer reaches a texture in one of two ways: its pixels in
 //! shared memory uploaded ([`Renderer::upload`]), or its DMA-BUFs imported
 //! where they lie ([`Importer::import`]), which copies nothing.
@@ -50,6 +56,7 @@ mod gbm;
 mod geometry;
 mod layout;
 mod raw;
+mod readback;
 mod renderer;
 mod revision;
 mod shader;
@@ -63,6 +70,7 @@ pub use format::Format;
 pub use gbm::{GbmTarget, ScanoutBuffer};
 pub use geometry::{Colour, Rect, Size};
 pub use layout::{LINEAR_MODIFIER, Misplaced, PlacedPlane, check_dmabuf_layout};
+pub use readback::{FINISHED_WITHIN, Finished, Readbacks, Ticket};
 pub use renderer::{DmabufFormat, Frame, IMPLICIT_MODIFIER, Offscreen, Renderer, Texture};
 pub use revision::{Changed, KEPT_REVISIONS};
 pub use upload::{Misfit, check_upload};

@@ -1996,7 +1996,7 @@ fn a_capture_s_first_flash_frame_presented_late_has_its_lateness_counted_out() {
     // its move. Technique: fault injection on the test's clock, the
     // flash's first frame drawn in two and a half refreshes; oracle: the
     // fade's curve from that frame's time and its lateness.
-    use atomos_compositor::capture::{Asked, FLASH_US};
+    use atomos_compositor::capture::{Asked, Delivery, FLASH_US};
     let (mut world, _seat, _window) = with_costly_screen(&[5 * REFRESH_US / 2]);
     let now_us = world.now_us();
     world
@@ -2007,8 +2007,12 @@ fn a_capture_s_first_flash_frame_presented_late_has_its_lateness_counted_out() {
                 cursor: false,
             },
             now_us,
+            Delivery {
+                to: std::sync::mpsc::channel().0,
+                wake: None,
+            },
         )
-        .expect("a picture");
+        .expect("a capture started");
     let flash = flash_alone(&mut world);
     let shown = world.session.screen().shown.clone();
     println!("the flash: {flash:?}, presented at {shown:?}");
