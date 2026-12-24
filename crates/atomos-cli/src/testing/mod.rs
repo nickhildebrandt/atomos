@@ -98,11 +98,68 @@ const DISTURBED: Timed = Timed::phase("disturbed");
 /// How much of a file is read to tell a configuration from an image.
 pub(crate) const LOOKED_AT: usize = 4096;
 
+/// The atomos Network Manager in place of NetworkManager, in an image built
+/// for a test (decision 0338): a parameter of the test world alone, until
+/// the switch makes it every image's (roadmap M21.27).
+///
+/// Everything is compiled once and every image is built by the same code
+/// (D-20261223-0852-2), so the preview is no cargo feature but this value,
+/// which only `atomos test`'s arguments make ([`Preview::of`]): `atomos
+/// build`, `atomos installer write`, `atomos install` and `atomos publish`
+/// have no field it could come from, and nothing else can write one.
+///
+/// ```
+/// use atomos_cli::command_line::arguments::{Cli, Command};
+/// use atomos_cli::program::Preview;
+/// use clap::Parser as _;
+///
+/// let asked = Cli::parse_from(["atomos", "test", "router.toml", "--network-manager-preview"]);
+/// let Command::Test(arguments) = &asked.command else { unreachable!() };
+/// assert!(Preview::of(arguments).is_some());
+/// ```
+///
+/// Nothing outside the test world writes one:
+///
+/// ```compile_fail,E0451
+/// use atomos_cli::program::Preview;
+/// let _ = Preview { made: () };
+/// ```
+///
+/// and no other command's arguments ask for one:
+///
+/// ```compile_fail,E0308
+/// use atomos_cli::command_line::arguments::PublishArguments;
+/// use atomos_cli::program::Preview;
+/// fn asked(arguments: &PublishArguments) -> Option<Preview> {
+///     Preview::of(arguments)
+/// }
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Preview {
+    /// Private, so that nothing but [`Preview::of`] makes one.
+    made: (),
+}
+
+impl Preview {
+    /// The preview, where `atomos test --network-manager-preview` asks for
+    /// it.
+    #[must_use]
+    pub fn of(arguments: &crate::command_line::arguments::TestArguments) -> Option<Self> {
+        arguments
+            .network_manager_preview
+            .then_some(Self { made: () })
+    }
+}
+
 /// What the command line said, beyond the image.
 #[derive(Clone, Copy)]
 pub(crate) struct Asked<'a> {
     /// The image's memory, in mebibytes, where the command line says.
     pub(crate) memory: Option<NonZeroU64>,
+    /// The atomos Network Manager's preview, only where
+    /// `--network-manager-preview` asks (decision 0338); the daemon is
+    /// laid from where atomos's programs are ([`Asked::building`]).
+    pub(crate) preview: Option<Preview>,
     /// The record of the run every report is written from, where a report
     /// is asked for: one for every machine the command tests.
     pub(crate) recording: Option<&'a record::Recording>,
@@ -583,6 +640,7 @@ pub(crate) fn test(machine: Assigned<'_>, asked: &Asked<'_>, output: &Output) ->
     let crate::reading::Place::File(path) = place else {
         return built_then_tested(machine, asked, output);
     };
+    built_already(path, asked)?;
     let carried = carried(path)?;
     let run = workspace(&cache_root(asked.building.cache)?, path)?;
     tested(
@@ -592,6 +650,21 @@ pub(crate) fn test(machine: Assigned<'_>, asked: &Asked<'_>, output: &Output) ->
         asked,
         output,
     )
+}
+
+/// An image at `path`, tested as `asked`: refused where the test asks for
+/// what only a build gives -- the atomos Network Manager's preview, which
+/// is how a test builds an image (decision 0338), not how it boots one built
+/// already. Refused rather than ignored.
+fn built_already(path: &Path, asked: &Asked<'_>) -> Result<(), Error> {
+    if asked.preview.is_some() {
+        bail!(
+            "--network-manager-preview builds the image a test boots; {} is an image, built \
+             already with what it carries",
+            path.display()
+        );
+    }
+    Ok(())
 }
 
 /// Whether a file that starts with `start` is a configuration rather than an
@@ -626,13 +699,15 @@ struct Built {
 
 /// Of what `atomos test` was asked, what its builds read: the vault named,
 /// where the builds read from and write to, and the asker of the project's
-/// passphrase -- nothing a test records into, so that its machines are
+/// passphrase, and the network manager's preview where one is asked
+/// (decision 0338) -- nothing a test records into, so that its machines are
 /// built at once, each on a thread of its own.
 #[derive(Clone, Copy)]
 struct Building<'a> {
     vault: Option<&'a Path>,
     places: Where<'a>,
     asking: &'a crate::vault::Asking,
+    preview: Option<Preview>,
 }
 
 impl<'a> Building<'a> {
@@ -641,6 +716,7 @@ impl<'a> Building<'a> {
             vault: asked.vault,
             places: asked.building,
             asking: asked.asking,
+            preview: asked.preview,
         }
     }
 }
@@ -683,7 +759,7 @@ fn built_for_a_test(
             command,
         ),
         Inputs::NOW,
-        Wanted::ATest,
+        Wanted::ATest(asked.preview),
         (output, asked.asking),
         (Afterwards::Told, seat),
     )?;

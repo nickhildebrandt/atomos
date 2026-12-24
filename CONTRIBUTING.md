@@ -4883,7 +4883,7 @@ what each binary crate declares in `[package.metadata.atomos]` -- `role`,
 beyond the desktop's toolkit), `identifier`, `desktop` (taken by every
 atomos Desktop whatever applications are chosen: its session's services
 and the Settings), `set` (an app's set of applications, `utilities`),
-`carried`, `tested_on_machines`, `profile`, `undumpable` (laid `0711`,
+`carried`, `tested_on_machines`, `preview`, `profile`, `undumpable` (laid `0711`,
 executable and not readable by those who run it, so that the kernel starts
 it undumpable from its `execve(2)` on, before it could make itself so: a
 program handed something at its start that no other process of its user
@@ -4922,7 +4922,11 @@ names one built for no test (`atomos_testkit::measured::program`). A tool a
 machine's test puts on its machine (the hardware test harness) is in the
 table the same way, apart from the programs and with no role
 (`atomos_programs::TESTED_TOOLS`), and built and taken as they are, never
-by a build of its own in a step of the CI. **A program is carried with every program whose
+by a build of its own in a step of the CI. A
+program a release ships that only a test image's preview lays declares
+`preview`, the decision that makes the preview and the roadmap row that
+ends it (`preview = { decision = "0338", until = "M21.27" }`, the
+table's set `preview`): no ordinary image carries it until that row. **A program is carried with every program whose
 interface it asks** (C-SHIPPING-1; §5 shipping, roadmap M22.411): what a program asks
 is read from its code -- every name in atomos's namespace the production
 code of its crate and of every crate it links spells -- and what a
@@ -4935,7 +4939,11 @@ not take serves, naming both: its `needs` takes the server along, or,
 where it does without a service no image carries until a row lays it, its
 `waits` names the server with that roadmap row (`waits = {
 atomos-network-manager = "M21.27" }`), and only while no image carries it and the roadmap holds
-the row not yet built (under 90 %). A name
+the row not yet built (under 90 %). A program only a test image's
+preview carries is such a service to every program an ordinary image
+carries: waited for, never needed, and the lint stage refuses a need of
+it and a preview the Desktop root takes, as it refuses a preview whose
+decision no record holds or whose row is built. A name
 made at run time or handed in from outside, one of another namespace,
 one read through the table of programs, in an attribute, a data file or
 an object path, and the askers of a name a program serves undeclared are
@@ -5171,6 +5179,14 @@ atomos:
   confirmed 2026-12-18 03:19): while atomos is in no production use, no
   stopgap is built to bridge to the proper solution; the proper one is
   built, or the work waits.
+- **One declared exception, until M21.27**
+  ([decision 0338](docs/decisions/0338-the-network-manager-s-preview-is-a-parameter-of-the-test-world.md)):
+  two subsystems own a machine's links in the code base -- NetworkManager
+  on every image that ships, the atomos Network Manager on an image
+  `atomos test --network-manager-preview` builds -- one per image, chosen
+  by one function (`atomos_config::machine::Subsystem::of`) every step
+  that differs reads. No other parallel path may cite it; the switch
+  (roadmap M21.27) removes it with NetworkManager.
 
 ### What the driver and the product both need
 

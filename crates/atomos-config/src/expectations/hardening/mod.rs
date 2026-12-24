@@ -39,6 +39,7 @@ use super::{
     reassigned,
 };
 use crate::accounts::{MACHINE_PIDS, STOP_ANSWERED};
+use crate::machine::Subsystem;
 use crate::schema::Config;
 use crate::schema::desktop::SCAND_UNIT;
 use crate::schema::dns::RESOLVER_UNIT;
@@ -1851,8 +1852,16 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     if config.cluster.is_some() {
         daemons.push(crate::project::AUTHORITIES_UNIT.to_owned());
     }
+    // And what owns the machine's links (decision 0338): NetworkManager, or
+    // the atomos Network Manager on an image of the test world's preview.
     if !config.networks.is_empty() {
-        daemons.push(BACKEND_UNIT.to_owned());
+        daemons.push(
+            match Subsystem::of(config) {
+                Subsystem::NetworkManager => BACKEND_UNIT,
+                Subsystem::AtomosNetworkManager => crate::machine::NETWORK_MANAGER_UNIT,
+            }
+            .to_owned(),
+        );
     }
     daemons.extend(radios(config));
     // The resolver, wherever the machine runs one: for the networks it

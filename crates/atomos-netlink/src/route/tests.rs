@@ -82,6 +82,16 @@ fn a_card_reads_with_its_flags_and_master() {
     assert_eq!(card.parent, None, "a link that names itself is on none");
     assert!(card.up);
     assert_eq!(card.inet, None, "no IPv4 configuration said");
+    assert_eq!(card.permanent_address, None, "no hardware address said");
+    let made = link(&named(
+        "eth0",
+        vec![LinkAttribute::PermAddress(vec![0x52, 0x54, 0, 0, 0, 4])],
+    ))
+    .expect("a link");
+    assert_eq!(
+        made.permanent_address.as_deref(),
+        Some([0x52, 0x54, 0, 0, 0, 4].as_slice())
+    );
     let released = link(&named("eth0", vec![LinkAttribute::Controller(0)])).expect("a link");
     assert_eq!(released.master, None, "master 0 is none");
 }
@@ -218,6 +228,7 @@ fn of(kind: KernelKind, up: bool, carrier: bool, state: State) -> KernelLink {
         medium: Medium::Shared,
         inet: None,
         port: None,
+        permanent_address: None,
     }
 }
 
