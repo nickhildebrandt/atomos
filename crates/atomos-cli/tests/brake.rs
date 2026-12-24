@@ -88,12 +88,24 @@ fn administrator(name: &str, key: PublicKey) -> Administrator {
 }
 
 /// The recovery key of the project in `at`, from the file `atomos init`
-/// wrote it to: its public half, as the image declares it.
+/// wrote its words to, verified against the key the project lists: its
+/// public half, as the image declares it.
 fn recovery_of(at: &Path) -> PublicKey {
-    atomos_vault::administrator::RecoveryKey::read(
-        &std::fs::read_to_string(at.join("recovery.txt")).expect("the recovery key"),
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    let read = atomos_config::project::read("atomos.project.yaml", &project).expect("it reads");
+    let listed = atomos_config::schema::recovery::read(
+        "atomos.project.yaml",
+        read.recovery.as_ref().expect("a recovery key"),
     )
     .expect("it reads")
+    .key;
+    atomos_vault::administrator::RecoveryKey::read(
+        &std::fs::read_to_string(at.join("recovery.txt")).expect("the recovery key"),
+        &read.recovery.as_ref().expect("a recovery key").scope.value,
+        &listed,
+    )
+    .expect("it reads")
+    .key
     .public()
     .expect("public")
 }
@@ -280,7 +292,17 @@ fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key(
         &[PHRASE],
     );
     assert!(!ok && said.contains("leave out --because"), "{said}");
-    // The recovery key, read from its file: complete, and recorded.
+    // The recovery key, read from its file -- its paper copied with the
+    // 14th word wrong, which is corrected and said: complete, and
+    // recorded.
+    let file = at.join("recovery.txt");
+    let written = std::fs::read_to_string(&file).expect("the recovery key");
+    let mut words: Vec<&str> = written
+        .split_whitespace()
+        .filter(|token| !token.bytes().all(|byte| byte.is_ascii_digit()))
+        .collect();
+    words[13] = if words[13] == "zoo" { "zone" } else { "zoo" };
+    std::fs::write(&file, words.join(" ")).expect("miscopied");
     let (ok, said) = run(
         &at,
         &[
@@ -294,6 +316,10 @@ fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key(
         &[],
     );
     assert!(ok, "{said}");
+    assert!(
+        said.contains("Recovery key read") && says_whole(&said, "word 14 is probably"),
+        "{said}"
+    );
     assert!(says_whole(&said, "Approved"), "{said}");
     assert_eq!(approval_beside(&directory, statement).signatures.len(), 2);
     let (ok, shown) = run(&at, &["brake", "show"], &[]);
@@ -567,10 +593,9 @@ fn an_approval_is_signed_only_as_read_and_by_a_key_of_the_project_s() {
     assert!(ok, "{said}");
     let (ok, said) = approving(&at, &stranger, &[&hex, because[0], because[1]]);
     assert!(!ok && said.contains("none the project admits"), "{said}");
-    let other = atomos_vault::administrator::RecoveryKey::generate().expect("a key");
     std::fs::write(
         at.join("other.txt"),
-        other.printed().expect("printed").expose_secret(),
+        common::recovery::another_projects("elsewhere"),
     )
     .expect("written");
     refused(
@@ -582,7 +607,7 @@ fn an_approval_is_signed_only_as_read_and_by_a_key_of_the_project_s() {
             "--recovery-key-file",
             "other.txt",
         ],
-        "is not the project's",
+        "not the project's recovery key",
     );
 }
 
