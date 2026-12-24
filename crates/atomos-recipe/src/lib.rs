@@ -185,6 +185,12 @@ pub enum Contradiction {
          nothing itself -- and only there"
     )]
     MisplacedFrom(String),
+    /// A file's `from` that leaves the release's directory.
+    #[error(
+        "{0}: a file is taken from within the release's directory: its from is relative and \
+         climbs no higher than that directory"
+    )]
+    FromOutsideSource(String),
     /// No runtime output.
     #[error("a recipe ships something: its runtime outputs are empty")]
     NothingShipped,
@@ -202,6 +208,17 @@ impl TryFrom<RawRecipe> for Recipe {
         }
         raw.profile.fit(language, &line::BASE.profile)?;
         let cargo = matches!(raw.build, Build::Cargo(_));
+        // How deep in the release's directory the cargo build runs: so far
+        // and no farther may a file's `from` climb.
+        let depth = match &raw.build {
+            Build::Cargo(cargo) => cargo
+                .directory()
+                .as_str()
+                .split('/')
+                .filter(|part| !part.is_empty() && *part != ".")
+                .count(),
+            _ => 0,
+        };
         for output in raw.outputs.all() {
             if cargo && matches!(output.kind, Kind::Directory) {
                 return Err(Contradiction::CargoDirectory(output.path.to_string()));
@@ -210,6 +227,13 @@ impl TryFrom<RawRecipe> for Recipe {
                 && from.is_some() != cargo
             {
                 return Err(Contradiction::MisplacedFrom(output.path.to_string()));
+            }
+            if let Kind::File {
+                from: Some(from), ..
+            } = &output.kind
+                && !within(from.as_str(), depth)
+            {
+                return Err(Contradiction::FromOutsideSource(output.path.to_string()));
             }
         }
         if raw.outputs.runtime.is_empty() {
@@ -229,6 +253,26 @@ impl TryFrom<RawRecipe> for Recipe {
             outputs: raw.outputs,
         })
     }
+}
+
+/// Whether the relative path `from`, taken in a directory `depth` levels
+/// below the release's, stays within the release's directory.
+fn within(from: &str, depth: usize) -> bool {
+    if from.starts_with('/') {
+        return false;
+    }
+    let mut level = depth;
+    for part in from.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => match level.checked_sub(1) {
+                Some(up) => level = up,
+                None => return false,
+            },
+            _ => level += 1,
+        }
+    }
+    true
 }
 
 /// Why a recipe is refused: where, and what it is not.

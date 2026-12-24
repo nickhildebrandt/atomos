@@ -1,0 +1,140 @@
+# libtirpc 1.3.8: Sun's transport-independent RPC and its XDR, libtirpc.so.3.
+# Needed by OpenZFS, whose libnvpair links it for XDR (TSV needed_by,
+# checked: glibc has no linkable Sun RPC since 2.32; atomos-modules
+# src/zfs.rs:136,153 still names Debian's libtirpc packages). Built without
+# GSS-API (no Kerberos at all: D-20261220-0000-39), without AUTH_DES
+# (DES-based Secure RPC) and without the RPC database: none is needed for
+# XDR. Without --disable-gssapi this build host's MIT Kerberos headers
+# turn GSS-API on silently (evidence: GSS_TRUE='' and "GSS-API support:
+# yes" in the control configure).
+#
+# FORMAT GAP: --disable-static (libtool's LT_INIT, configure.ac:197;
+# m4/ltoptions.m4:214-247) is wanted -- the brief: leave static archives
+# out by the project's own switch -- but cannot be written: libtool records
+# it in no automake conditional, no config.h definition and no summary
+# line (config.log has only "checking whether to build static
+# libraries... no"), and the format refuses an autotools switch without
+# one. The evidence build passed it; without it the install adds
+# /usr/lib/libtirpc.a, which the outputs below therefore declare. The
+# kind needs a way to hold a libtool option (e.g. libtool's own
+# `./libtool --config` build_old_libs=no, a record of its own).
+# FORMAT GAP: the manual pages are installed with no switch to leave them
+# out (man/Makefile.am:1-25), and the documentation is on the web only
+# (D-20261223-0309). The format has no part for "installed by the release,
+# shipped by none": they are listed under development so that the install
+# is held to them and no image ships them.
+# The release has no test suite: `make check` runs no test (evidence: 0
+# PASS/FAIL lines), so the recipe's check is none, with that reason.
+# Licence: COPYING is BSD-3-Clause; des_impl.c, the one LGPL-2.1-or-later
+# file, is compiled only with AUTH_DES (src/Makefile.am:41-43), off here.
+name: libtirpc
+version: 1.3.8
+tag: libtirpc-1-3-8
+# Its release time: nothing signed dates the release, so it is the date
+# upstream announces -- SourceForge's file date of
+# libtirpc-1.3.8.tar.bz2 (the project's RSS of /libtirpc/1.3.8, pubDate
+# "Sun, 13 Sep 2026 14:21:19 UT").
+# released: 2026-09-13T14:21:19Z (the field baseindex adds)
+licence:
+  expression: BSD-3-Clause
+  verified_in: [COPYING:1-24]
+source:
+  url: https://downloads.sourceforge.net/project/libtirpc/libtirpc/1.3.8/libtirpc-1.3.8.tar.bz2
+  sha256: 8839959bfcc7a0f4c609d8e4f53f1c67ae33de23775ec35beb39ff15adf11920
+  size: 571996
+  unsigned:
+    reason: "libtirpc publishes no signature: SourceForge's 1.3.8 directory holds only the tarball and Release-1-3-8.txt, with SourceForge's own MD5 and SHA-1 over HTTPS (MD5 626a393afae24174708f43e098d52d21 matches); the tag libtirpc-1-3-8 in git://git.linux-nfs.org/projects/steved/libtirpc.git is lightweight (git ls-remote shows no peeled ^{} entry), so no signed tag either (checked 2026-12-24)"
+watch:
+  listing: https://sourceforge.net/projects/libtirpc/files/libtirpc/
+  fixes_in: series
+build:
+  autotools:
+    switches:
+      - disable: gssapi
+        verified_in: [configure.ac:35-62]
+        reason: {decision: D-20261220-0000-39}
+        conditional: GSS
+      - disable: authdes
+        verified_in: [configure.ac:64-70, src/Makefile.am:41-43]
+        reason: {row: M24.18}
+        conditional: AUTHDES
+      - disable: rpcdb
+        verified_in: [configure.ac:80-91]
+        reason: {row: M24.18}
+        conditional: RPCDB
+      - enable: ipv6
+        verified_in: [configure.ac:72-78, doc/Makefile.am:6-9]
+        reason: {row: M24.18}
+        conditional: INET6
+      # Default "maybe": decided by a link check on the build host.
+      - enable: symvers
+        verified_in: [configure.ac:93-111, src/Makefile.am:48-50]
+        reason: {upstream: ["configure.ac:29-30"]}
+        conditional: SYMVERS
+check:
+  none: "the release has no test suite: no Makefile.am of 1.3.8 names TESTS or check_PROGRAMS, and make check runs nothing (the evidence build, 2026-12-24)"
+outputs:
+  runtime:
+    - file: /usr/lib/libtirpc.so.3.0.0
+      mode: "0644"
+    - link: /usr/lib/libtirpc.so.3
+      target: libtirpc.so.3.0.0
+    # Read by getnetconfig(3) and bindresvport(3); installed by
+    # doc/Makefile.am:1 (dist_sysconf_DATA), no switch.
+    - file: /etc/netconfig
+      mode: "0644"
+    - file: /etc/bindresvport.blacklist
+      mode: "0644"
+  development:
+    - directory: /usr/include/tirpc
+    - link: /usr/lib/libtirpc.so
+      target: libtirpc.so.3.0.0
+    - file: /usr/lib/pkgconfig/libtirpc.pc
+      mode: "0644"
+    # The FORMAT GAP above: built because --disable-static cannot be held.
+    - file: /usr/lib/libtirpc.a
+      mode: "0644"
+    # libtool's archive: installed, no switch leaves it out.
+    - file: /usr/lib/libtirpc.la
+      mode: "0644"
+    # FORMAT GAP (above): shipped by none.
+    - file: /usr/share/man/man3/bindresvport.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/des_crypt.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/getnetconfig.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/getnetpath.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/getrpcent.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/getrpcport.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/rpc.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/rpc_clnt_auth.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/rpc_clnt_calls.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/rpc_clnt_create.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/rpc_secure.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/rpc_soc.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/rpc_svc_calls.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/rpc_svc_create.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/rpc_svc_err.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/rpc_svc_reg.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/rpc_xdr.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/rpcbind.3t
+      mode: "0644"
+    - file: /usr/share/man/man3/rtime.3t
+      mode: "0644"
+    - file: /usr/share/man/man5/netconfig.5
+      mode: "0644"

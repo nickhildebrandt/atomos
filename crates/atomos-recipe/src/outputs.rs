@@ -89,7 +89,10 @@ pub enum Kind {
         /// library `0755`, and a library is not run (M24.2's evidence
         /// build; Debian's `dh_fixperms` makes it `0644` likewise).
         mode: Mode,
-        /// Where the build leaves it, relative to the release's directory.
+        /// Where the build leaves it, relative to the directory the build
+        /// runs in: a cargo recipe's package directory (`../bzlib.h` is a
+        /// file of the release beside it), never above the release's own
+        /// directory ([`super::Contradiction::FromOutsideSource`]).
         from: Option<Word>,
     },
     /// A symbolic link to `target`.

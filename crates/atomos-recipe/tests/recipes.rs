@@ -3,7 +3,7 @@
 //! The base line's recipes across the crate's modules: the line's own data
 //! files, the golden of their plans, the key's and the compile line's
 //! properties, the plans of each build system's kind, a recipe that
-//! contradicts itself, and what the three recipes' plans made, read back.
+//! contradicts itself, and what the recipes' plans made, read back.
 
 use std::fmt::Write as _;
 
@@ -49,7 +49,8 @@ fn blessed(path: &std::path::Path, text: &str) {
 
 /// Requirement: the base line is exactly its data files, each a recipe
 /// named by its file, whose keys and tag objects the line carries (brief:
-/// "Port three recipes"). Technique: reading the repository's own data.
+/// "Port three recipes"; M24.18's core libraries since). Technique:
+/// reading the repository's own data.
 /// Oracle: the directory listing.
 #[test]
 fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
@@ -70,10 +71,12 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
         assert_eq!(compiled, listed, "data/{place}");
     }
     let recipes = line::recipes().expect("the line's recipes");
-    assert_eq!(recipes.len(), 3);
     for recipe in &recipes {
-        let key = recipe.source.authentication.key().expect("each is signed");
-        assert!(line::key(key.file.as_str()).is_some(), "{}", key.file);
+        // A project that signs nothing names no key; every key named is
+        // carried.
+        if let Some(key) = recipe.source.authentication.key() {
+            assert!(line::key(key.file.as_str()).is_some(), "{}", key.file);
+        }
         if let atomos_recipe::source::Authentication::Tag(tag) = &recipe.source.authentication {
             assert!(line::tag(tag.file.as_str()).is_some(), "{}", tag.file);
         }
@@ -201,7 +204,8 @@ fn the_line_s_keys_are_each_recipe_s_own_and_stable() {
             key
         })
         .collect();
-    assert!(keys[0] != keys[1] && keys[1] != keys[2] && keys[0] != keys[2]);
+    let distinct: std::collections::BTreeSet<&[u8; 32]> = keys.iter().collect();
+    assert_eq!(distinct.len(), keys.len(), "two recipes share a key");
 }
 
 proptest! {
@@ -218,11 +222,12 @@ proptest! {
         other_environment in any::<[u8; 32]>(),
         epoch in proptest::collection::vec(any::<u8>(), 0..16),
         other_epoch in proptest::collection::vec(any::<u8>(), 0..16),
-        which in 0..3_usize,
+        which in 0..64_usize,
         flip in 0..32_usize,
         drop_switch in 0..16_usize,
     ) {
-        let recipe = line::recipes().expect("the line")[which].clone();
+        let line = line::recipes().expect("the line");
+        let recipe = line[which % line.len()].clone();
         let key = |recipe: &Recipe, line: &Line, environment: &[u8; 32], epoch: &[u8]| {
             recipe.key(line, inputs(environment, epoch))
         };
@@ -257,13 +262,15 @@ proptest! {
             let repinned = read(recipe.name.as_str(), &repinned).expect("a recipe");
             prop_assert_ne!(base, key(&repinned, &BASE, &environment, &epoch));
         }
-        // A switch dropped from the recipe as written.
+        // A switch dropped from the recipe as written, where it sets one.
         let blocks = switch_blocks(&written);
-        let (from, to) = blocks[drop_switch % blocks.len()];
-        let lines: Vec<&str> = written.lines().collect();
-        let dropped = [&lines[..from], &lines[to..]].concat().join("\n") + "\n";
-        let switched = read(recipe.name.as_str(), &dropped).expect("a recipe");
-        prop_assert_ne!(base, key(&switched, &BASE, &environment, &epoch));
+        if !blocks.is_empty() {
+            let (from, to) = blocks[drop_switch % blocks.len()];
+            let lines: Vec<&str> = written.lines().collect();
+            let dropped = [&lines[..from], &lines[to..]].concat().join("\n") + "\n";
+            let switched = read(recipe.name.as_str(), &dropped).expect("a recipe");
+            prop_assert_ne!(base, key(&switched, &BASE, &environment, &epoch));
+        }
         // The baseline is framed into every key as its word; with one level
         // decided (decision 0301) there is no second value to vary it by.
         let other = Line { profile: OTHER_PROFILE, ..BASE };
@@ -284,14 +291,15 @@ proptest! {
         let reasoned: String = written
             .lines()
             .map(|line| {
-                if line.trim_start().starts_with("reason: ") {
+                // A switch's reason, not an unsigned source's.
+                if line.starts_with("        reason: ") {
                     "        reason: {open: D-20261223-0640}\n".to_owned()
                 } else {
                     format!("{line}\n")
                 }
             })
             .collect();
-        prop_assert_ne!(&reasoned, &written);
+        prop_assert_eq!(reasoned != written, !blocks.is_empty());
         let reasoned = read(recipe.name.as_str(), &reasoned).expect("a recipe");
         prop_assert_eq!(base, key(&reasoned, &BASE, &environment, &epoch));
     }
@@ -410,6 +418,66 @@ fn a_cargo_recipe_builds_with_the_release_profile_and_the_baseline() {
         cargo.crates()[0].url(),
         "https://static.crates.io/crates/libc/libc-0.2.172.crate"
     );
+}
+
+/// Requirement: a C library made by cargo is linked from the static archive
+/// of the package's library whatever crate types its manifest declares,
+/// and with its symbols' version script only where the project has one
+/// (M24.18: libbz2-rs declares a `cdylib` alone, and bzip2 versions no
+/// symbol). Technique: the line's two cargo libraries, one of each.
+/// Oracle: cargo's `rustc --crate-type` (cargo 1.64) and GNU ld's options.
+#[test]
+fn a_cargo_library_is_linked_from_its_static_archive_with_its_script_where_it_has_one() {
+    for (name, soname, script) in [
+        (
+            "zlib-rs",
+            "libz.so.1",
+            Some("libz-rs-sys-cdylib/include/zlib.map"),
+        ),
+        ("libbz2-rs", "libbz2.so.1.0", None),
+    ] {
+        let planned = plan(&recipe(name), &BASE);
+        let runs: Vec<&Vec<String>> = planned
+            .steps
+            .iter()
+            .filter_map(|step| match step {
+                Step::Run { command, .. } => Some(command),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            runs[0][..6],
+            [
+                "cargo",
+                "rustc",
+                "--release",
+                "--lib",
+                "--crate-type",
+                "staticlib"
+            ],
+            "{name}"
+        );
+        let linked = runs[1];
+        assert_eq!(linked[0], "clang", "{name}");
+        assert!(linked.contains(&format!("-Wl,-soname,{soname}")), "{name}");
+        let scripted: Vec<&String> = linked
+            .iter()
+            .filter(|word| {
+                word.starts_with("-Wl,--version-script=") || *word == "-Wl,--undefined-version"
+            })
+            .collect();
+        match script {
+            Some(script) => assert_eq!(
+                scripted,
+                [
+                    &format!("-Wl,--version-script=/source/{script}"),
+                    "-Wl,--undefined-version"
+                ],
+                "{name}"
+            ),
+            None => assert!(scripted.is_empty(), "{name}: {scripted:?}"),
+        }
+    }
 }
 
 /// Requirement: a cargo recipe without a C library to link is cargo's
@@ -737,7 +805,9 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
 /// Requirement: a recipe is refused where it contradicts itself: a claim
 /// about its release with no citation, a departure that does not fit its
 /// language or sets a key twice or chooses the processor's features, a
-/// `from` outside cargo or missing in it, a directory of cargo's, a mode
+/// `from` outside cargo or missing in it or leaving the release's
+/// directory (and one within it, however written, taken), a directory of
+/// cargo's, a mode
 /// that is not four octal digits, nothing shipped. Technique: breakers of
 /// the line's own recipe. Oracle: the module's rules.
 #[test]
@@ -760,6 +830,16 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
             "only there",
         ),
         (zlib.replace("      from: target/release/libz.so.1\n", ""), "only there"),
+        // A file taken from outside the release's directory: above it, or
+        // by an absolute path.
+        (
+            zlib.replace("from: target/release/libz.so.1", "from: ../../libz.so.1"),
+            "climbs no higher",
+        ),
+        (
+            zlib.replace("from: target/release/libz.so.1", "from: /etc/passwd"),
+            "climbs no higher",
+        ),
         // Every claim about the release cites it: the platform, the
         // install's targets, a library's link, a constraint.
         (
@@ -803,6 +883,16 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
         let said = atomos_error::said(&refused);
         assert!(said.contains(says), "{says}: {said}");
     }
+    // A file taken from within the release's directory, however written:
+    // with `.` and an empty part, or climbing no higher than the release.
+    for from in [
+        "./target//release/libz.so.1",
+        "../libz-rs-sys-cdylib/target/release/libz.so.1",
+    ] {
+        let text = zlib.replace("from: target/release/libz.so.1", &format!("from: {from}"));
+        read("zlib-rs", &text)
+            .unwrap_or_else(|error| panic!("{from}: {}", atomos_error::said(&error)));
+    }
     let misnamed = atomos_recipe::Refused::Misnamed {
         name: "a".to_owned(),
         said: "b".to_owned(),
@@ -813,12 +903,14 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
     );
 }
 
-/// Requirement: what each of the three recipes' plans makes is linked as
+/// Requirement: what each recipe's plan makes is linked as
 /// the profile asks -- position-independent, RELRO, bound at once, its stack
 /// not executable (brief: readelf-style positive checks; decision 0300).
-/// Technique: oracle over real outputs: one binary of each recipe, built by
-/// its blessed plan on a build VM with the host's GCC 14 standing in for
-/// M24.5's toolchain, kept as a header skeleton -- every byte the loader does
+/// Technique: oracle over real outputs: one binary of each recipe that has
+/// one kept, built by its blessed plan on a build VM -- OpenSSL's and
+/// util-linux's with the host's GCC 14, zlib-rs's and libbz2-rs's with the
+/// host's Clang (2026-12-24), each standing in for M24.5's toolchain --
+/// kept as a header skeleton -- every byte the loader does
 /// not read for these protections zeroed and the section headers dropped;
 /// readelf said the same of each skeleton as of its binary (M24.2's
 /// evidence build). Oracle: the System V gABI's definitions, read by
@@ -833,6 +925,7 @@ fn each_recipe_s_outputs_are_linked_hardened() {
         ("openssl", "legacy.so", false),
         ("util-linux-libraries", "libuuid.so.1.3.0", false),
         ("zlib-rs", "libz.so.1", false),
+        ("libbz2-rs", "libbz2.so.1.0", false),
     ] {
         // The fixture is one of the outputs its recipe declares.
         let declared = recipe(recipe_name);

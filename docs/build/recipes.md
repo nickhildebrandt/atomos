@@ -6,8 +6,9 @@ library or program of the base is a **recipe**: one file of atomos's
 configuration language ([decision 0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)),
 under `crates/atomos-recipe/data/recipes/`, read by the crate
 `atomos-recipe`, which owns the format; `atomos_engine::release` is the one
-verifier of a release. The three that prove the format are OpenSSL 3.5.10,
-util-linux 2.42.4's libraries and zlib-rs 0.6.10's C library.
+verifier of a release. The three that proved the format are OpenSSL 3.5.10,
+util-linux 2.42.4's libraries and zlib-rs 0.6.10's C library; the core
+libraries of roadmap M24.18 followed ("The core libraries", below).
 
 ```text
 recipe file ──read──▶ Recipe ──plan(line)──▶ Plan ──key(line, inputs)──▶ key
@@ -307,19 +308,25 @@ names another commit or tag.
 
 **What the tag proves, and what it does not.** A signed tag vouches for a
 commit and, through the commit, for a tree -- not for the archive GitHub
-generates from it. That the archive *is* the tag's tree is proven once,
-when the source is pinned, and every bump of the pin (M24.12) proves it
-again:
+generates from it. GitHub's archive is the tag's `git archive` export:
+the commit's tree without what `.gitattributes` marks `export-ignore` and
+without submodules. That the archive *is* that export is proven once, when
+the source is pinned, and every bump of the pin (M24.12) proves it again;
+the recipe's `tree` is the export's:
 
 ```text
 mkdir unpacked && tar -xzf <archive> -C unpacked --strip-components=1
 cd unpacked && git init -q && git add -A -f && git write-tree
 # equals, in a clone with the tag verified:
-git rev-parse <tag>^{tree}
+git archive <tag> | tar -x -C export && cd export &&
+  git init -q && git add -A -f && git write-tree
 ```
 
-For zlib-rs v0.6.10 both are `8bd94526…`; the release has no
-`.gitattributes`, so nothing is exported differently from the tree.
+For zlib-rs v0.6.10 both are `8bd94526…`, the commit's own tree: the
+release has no `.gitattributes`. libbz2-rs v0.2.8 marks paths
+`export-ignore` (its `.gitattributes:16-17`) and has a submodule, so its
+recipe's tree, `a0c3ba0c…`, is the export's, not the commit's
+`4818aca9…`; its GitHub archive and `git archive v0.2.8` are byte-equal.
 
 ## The compiler
 
@@ -398,8 +405,8 @@ variable its build sees, every command in order, run in the fixed places
 outputs, the effective switches last. Printed,
 each command is what a POSIX shell runs: a word a shell would split or
 unquote is single-quoted. The golden
-`crates/atomos-recipe/tests/fixtures/plans/plans.txt` holds the three
-recipes' plans; `ATOMOS_BLESS=1` rewrites it.
+`crates/atomos-recipe/tests/fixtures/plans/plans.txt` holds every
+recipe's plan; `ATOMOS_BLESS=1` rewrites it.
 
 A plan runs in an environment of its own: nothing of the machine's leaks
 in. The evidence build learned this from cargo, which followed an inherited
@@ -431,8 +438,9 @@ plans (M24.4). Read back by `atomos_image::elf::hardening`, held to readelf:
 | `libcrypto.so.3`, `libssl.so.3`, `legacy.so` | yes | yes | yes | yes | no |
 | util-linux's five libraries | yes | yes | yes | yes | no |
 | zlib-rs's `libz.so.1` | yes | yes | yes | yes | no |
+| libbz2-rs's `libbz2.so.1.0` | yes | yes | yes | yes | no |
 
-One binary of each recipe is kept as a header skeleton in
+One binary of each recipe in this table is kept as a header skeleton in
 `crates/atomos-recipe/tests/fixtures/outputs/`, and a test holds it to the first four
 columns.
 
@@ -451,6 +459,75 @@ Two more things the evidence build showed:
   and 5.5 MB before its debug information is separated, which cargo's
   `strip` never reaches in a static archive. Every recipe but the kernel
   separates its debug information.
+
+## The core libraries
+
+Roadmap M24.18 lays the base's core C libraries as recipes, each built
+from its release on a build VM with its compiler and the profile, and its
+release's own tests run (2026-12-24; the evidence of each is the corelibs
+block's report). Those builds also passed what the format cannot write yet
+(below) -- `--disable-static`, MPFR's `--with-gmp`, pcre2's
+`CMAKE_DISABLE_FIND_PACKAGE_*`, a dependency's sysroot -- so each plan as
+printed differs from its evidence build by those:
+
+| Recipe | Kind | Its project's word | Its check on the VM |
+| --- | --- | --- | --- |
+| xz 5.8.5 (`liblzma.so.5`) | autotools | signature | `make check`: 17 passed, 6 skipped (they need the `xz` program, not built) |
+| brotli 1.2.1 | cmake | unsigned | none in the recipe: its tests exist only with the `brotli` program; a build with it passed 49 of 49 |
+| expat 2.11.0 | autotools | signature | `make check`: 5556 checks, none failed |
+| pcre2 10.50 (8-bit, no JIT) | cmake | signature | `ctest`: 2 of 2 |
+| libpsl 0.23.3 (its list built in) | meson | signature | `meson test`: 8 of 8 |
+| libseccomp 2.6.2 | autotools | signature | `make check` with every test type: 8027 passed, 35 skipped (other architectures) |
+| libtirpc 1.3.8 (no GSS-API) | autotools | unsigned | none: the release has no test suite |
+| libbz2-rs 0.2.8 (`libbz2.so.1.0`) | cargo | signed tag | none until its suite's crates are pinned; the release's own `bzpipe` round trip passed |
+| libgcrypt 1.12.5 (libsecret's) | autotools | signature | `make check`: 41 passed, 2 skipped (the large-data hashes), against libgpg-error 1.62, which waits (below) |
+| MPFR 4.2.2 (by GCC) | autotools | signature | `make check`: 195 passed, 3 skipped; by Clang its `tsprintf` fails under `-fstack-clash-protection`, so GCC builds it, open for the owner |
+
+**zlib and bzip2 in Rust, as the C libraries too.** zlib-rs's
+`libz.so.1` and libbz2-rs's `libbz2.so.1.0` stand in for zlib's and
+bzip2's own (decision 0300, point 3). A cargo recipe's library is linked
+from the static archive cargo makes of the package's library -- `cargo
+rustc --lib --crate-type staticlib`, whatever crate types its manifest
+declares: libbz2-rs's declares a `cdylib` alone -- with its soname, and
+with its symbols' version script where the project has one (zlib's
+versions its symbols, bzip2's does not). The **interface gate**
+(`crates/atomos-recipe/tests/interfaces.rs`) holds each to the library it
+replaces, built from that project's signed release with the profile's
+flags as far as its build takes them (bzip2's makefile takes no link
+flags) and read by the one ELF reader: every symbol zlib 1.4 exports,
+zlib-rs exports at the same version, but `gzprintf` and `gzvprintf`,
+which zlib-rs builds only with a nightly compiler; every symbol bzip2
+1.0.8 exports, libbz2-rs exports, but eleven of bzip2's internals, which
+its makefile exports for want of a version script and its header does not
+declare. Measured against zlib 1.4 as the one `libz.so.1` ([measurement
+0340](../measurements/0340-zlib-rs-as-libz-against-zlib-1-4.md)):
+deflating two to three and a half times and inflating 1.8 to 2.4 times as
+fast, the same memory, other compressed bytes.
+
+**What the format cannot say yet**, so that these wait as written
+recipes outside the line: a makefile configured by its variables (zstd,
+lz4, libcap, NSS); a configure that is not autoconf's (SQLite's autosetup,
+ncurses's own autoconf) or that refuses the plan's `--runstatedir` (GMP's,
+autoconf 2.69); a configure in a subdirectory (NSPR); a switch with a
+value in an autotools build (libxcrypt's `--enable-hashes`, curl's trust
+store, GMP's processor, jemalloc's page sizes); a switch libtool alone
+records (`--disable-static`: the five autotools recipes above that cannot
+say it declare the static archive the build then makes); a feature
+recorded by defining `X_DISABLED` (curl); a bootstrap step for a source
+from git (libcap-ng); and a release that configures itself again in a
+directory of its own (libffi); and a recipe that is another's input
+(libgcrypt needs libgpg-error, MPFR needs GMP), which the evidence builds
+gave by a sysroot. libgpg-error 1.62 waits for its owner: its release ends
+structures with one-element arrays used as flexible ones
+(`src/gpg-error.h.in:982-988`, `src/argparse.c:85-90`), and under the
+profile's `-fstrict-flex-arrays=3` its fortified copies into them abort
+(`t-argparse`, `t-strlist`; by Clang and by GCC); leaving that flag out is
+a departure from the profile, not the release's build file's constraint.
+Two more wait for the verifier: MPC's and
+nghttp2's keys are DSA, which `atomos_engine::release` does not check
+(nghttp2's DSA-1024 primary binds the RSA subkey it signs with). OpenSSL,
+expat and pcre2 sign with a subkey of the pinned primary, which counts
+once its binding and back-signature hold, so their releases verify.
 
 ## The source store
 

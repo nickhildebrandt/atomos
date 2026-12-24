@@ -1,0 +1,105 @@
+# GNU MPFR 4.2.2, correctly rounded floating point on GMP (TSV needed_by:
+# atomos-multiprecision, raw.rs:288-293, for the Calculator, decision
+# 0131; Giac, decision 0204; MPC; GCC 16.2 as a host library). No
+# patches are published for 4.2.2 (mpfr.org/mpfr-4.2.2/, read
+# 2026-12-24).
+#
+# atomos-multiprecision refuses an MPFR whose flags and caches are not
+# per thread or whose caches are shared (raw.rs:996-1020, MP-8, decision
+# 0131:82-86): thread safety on, the shared cache off -- each a switch so
+# that the record proves it (thread-safe is autodetected by a run-check,
+# acinclude.m4:583-640). Decimal floats (_Decimal64/128) and binary128
+# (_Float128) are autodetected too; neither consumer calls a
+# mpfr_*_decimal64/128 or mpfr_*_float128 function, so both are off
+# (D-20261223-0556-4: only the functions needed); with Clang neither was
+# found anyway.
+#
+# Compiler: GCC, an OPEN departure from D-20261224-0016 for the owner to
+# rule. Built by Clang 19.1.7 with the line's profile, make check fails
+# tsprintf: mpfr_vsprintf(s, "%e", -1.25) gives "0.000000e+00". Bisected
+# on the build VM: the profile with -fstack-clash-protection alone
+# removed passes; -march=x86-64-v3 -O2 plus -fstack-clash-protection
+# alone fails; GCC 14.2 with the whole profile passes (198 tests, see
+# mpfr.evidence.md); GMP's compiler does not matter. Upstream lists
+# x86_64 Clang up to 18.1.8 as checked (mpfr.org/mpfr-4.2.2/,
+# "Platforms"). Not yet reduced to a Clang or an MPFR report.
+#
+# FORMAT GAPS: --with-gmp=<dir> (configure.ac:117-127) is a switch with a
+# value, and --disable-static (libtool, configure.ac:452 LT_INIT) has no
+# conditional, definition or summary line in MPFR's config.log; neither
+# can be written, so the plan as written would also install
+# /usr/lib/libmpfr.a. The evidence build passed both.
+# MPFR installs its Texinfo manual and, as dist_doc_DATA, its AUTHORS,
+# BUGS, COPYING, COPYING.LESSER, NEWS, TODO, FAQ.html and examples
+# (Makefile.am:46-49, doc/Makefile.am:23-25), with no switch to leave
+# them out: listed under development, never deleted. The plan's
+# --runstatedir is accepted (autoconf 2.72).
+name: mpfr
+version: 4.2.2
+tag: mpfr-4.2.2
+# released: 2025-03-20T09:22:25Z (the field baseindex adds)
+licence:
+  expression: LGPL-3.0-or-later
+  verified_in: [src/mpfr.h:8-11, COPYING.LESSER:1-2]
+source:
+  url: https://www.mpfr.org/mpfr-4.2.2/mpfr-4.2.2.tar.xz
+  sha256: b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01
+  size: 1505596
+  signature:
+    url: https://www.mpfr.org/mpfr-4.2.2/mpfr-4.2.2.tar.xz.asc
+    over: file
+    key:
+      file: mpfr.asc
+      sha256: 2eed1554bc888711075f21d3cbfb4643e8d0c9da8ad41518c2b517e07dc854c6
+watch:
+  listing: https://www.mpfr.org/mpfr-current/
+  fixes_in: point
+build:
+  autotools:
+    switches:
+      - enable: thread-safe
+        verified_in: [configure.ac:206-214, acinclude.m4:583-640]
+        reason: {decision: "0131"}
+        define: MPFR_USE_THREAD_SAFE
+      - disable: shared-cache
+        verified_in: [configure.ac:216-225]
+        reason: {decision: "0131"}
+        define: MPFR_WANT_SHARED_CACHE
+      - disable: decimal-float
+        verified_in: [configure.ac:268-278, acinclude.m4:642-731]
+        reason: {decision: D-20261223-0556-4}
+        define: MPFR_WANT_DECIMAL_FLOATS
+      - disable: float128
+        verified_in: [configure.ac:280-288, acinclude.m4:795-820]
+        reason: {decision: D-20261223-0556-4}
+        define: MPFR_WANT_FLOAT128
+compiler:
+  gcc: {open: D-20261224-0016}
+check:
+  command: [make, check]
+outputs:
+  runtime:
+    - file: /usr/lib/libmpfr.so.6.2.2
+      mode: "0644"
+    - link: /usr/lib/libmpfr.so.6
+      target: libmpfr.so.6.2.2
+  development:
+    - file: /usr/include/mpfr.h
+      mode: "0644"
+    - file: /usr/include/mpf2mpfr.h
+      mode: "0644"
+    - link: /usr/lib/libmpfr.so
+      target: libmpfr.so.6.2.2
+    - file: /usr/lib/pkgconfig/mpfr.pc
+      mode: "0644"
+    # The FORMAT GAP above: built because --disable-static cannot be held.
+    - file: /usr/lib/libmpfr.a
+      mode: "0644"
+    # libtool's archive: no switch leaves it out.
+    - file: /usr/lib/libmpfr.la
+      mode: "0644"
+    - file: /usr/share/info/mpfr.info
+      mode: "0644"
+      licence: GFDL-1.3-or-later
+    # dist_doc_DATA, no switch leaves it out.
+    - directory: /usr/share/doc/mpfr

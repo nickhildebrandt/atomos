@@ -1,0 +1,63 @@
+# libbz2-rs as the C library libbz2.so.1.0: bzip2 1.0.8's interface in
+# Rust (the owner, 2026-12-23 02:29: bzip2 in Rust; decision 0300 point 3),
+# for every program of the base that reads or writes bzip2 through libbz2.
+# Its project signs git tags with the key that signs zlib-rs's. The archive
+# is GitHub's of the signed tag, which is `git archive` of it: the tag's
+# .gitattributes leaves .gitattributes and .gitignore out of the export
+# (export-ignore) and the submodule tests/input/bzip2-testfiles is not
+# exported, so the archive's tree is the export's, a0c3ba0c, not the
+# commit's 4818aca9 (proven when the source was pinned, 2026-12-24,
+# docs/build/recipes.md). The package declares a `cdylib` alone
+# (libbz2-rs-sys-cdylib/Cargo.toml:14); the plan has cargo make the static
+# archive of its library and links it with the soname bzip2's own
+# Makefile-libbz2_so gives (libbz2.so.1.0). bzip2 versions no symbol, so
+# there is no version script. The default feature `stdio` (the FILE*
+# functions, BZ2_bzopen and the like) stays on: bzip2 1.0.8's interface has
+# them.
+name: libbz2-rs
+version: 0.2.8
+tag: v0.2.8
+# released: 2026-12-15T19:27:42Z (the field baseindex adds; the tag's time)
+licence:
+  expression: bzip2-1.0.6
+  verified_in: [libbz2-rs-sys-cdylib/Cargo.toml:5, LICENSE:1-48]
+source:
+  url: https://github.com/trifectatechfoundation/libbzip2-rs/archive/refs/tags/v0.2.8.tar.gz
+  sha256: d1bcc3df5d09fe986a5a8539075b3ca3f672e067b098429a2704753086bcded8
+  size: 7410321
+  tag:
+    file: libbz2-rs-v0.2.8.tag
+    sha256: 9e0ddbf87c31986f293376c3948e31662554868e70e5cd4f9247d942188c0411
+    object: 021f510ae76e21820f5bcc722f2312c140f34bce
+    commit: 2b4cdd41265622785e40605abca3ab161be8a132
+    tree: a0c3ba0cd53f05d72250ba2a11da8597fe4ea4b5
+    key:
+      file: zlib-rs.asc
+      sha256: 8ba57904854cdd2c682b37105f170447f24d684a1ef6b8f7d4ba9563ede37fae
+watch:
+  github: trifectatechfoundation/libbzip2-rs
+  fixes_in: series
+build:
+  cargo:
+    directory: libbz2-rs-sys-cdylib
+    crates:
+      - name: libc
+        version: 0.2.167
+        sha256: 09d6582e104315a817dff97f75133544b2e094ee22447d2acf4a74e189ba06fc
+    library:
+      archive: libbz2_rs.a
+      soname: libbz2.so.1.0
+      verified_in: [libbz2-rs-sys-cdylib/README.md:80-91, libbz2-rs-sys-cdylib/Cargo.toml:12-16]
+check:
+  none: "the release's suite, test-libbz2-rs-sys, compares against C bzip2 built through crates.io's bzip2-sys; it runs once those crates are pinned sources of this recipe (corelibs, M24.18)"
+outputs:
+  runtime:
+    - file: /usr/lib/libbz2.so.1.0
+      mode: "0644"
+      from: target/release/libbz2.so.1.0
+  development:
+    - link: /usr/lib/libbz2.so
+      target: libbz2.so.1.0
+    - file: /usr/include/bzlib.h
+      mode: "0644"
+      from: ../bzlib.h

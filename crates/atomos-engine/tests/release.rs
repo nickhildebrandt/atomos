@@ -14,7 +14,7 @@ use std::time::SystemTime;
 
 use atomos_engine::openpgp::Keyring;
 use atomos_engine::release::{Evidence, Unverified, Verified, verify};
-use atomos_recipe::source::Source;
+use atomos_recipe::source::{Authentication, Source};
 use atomos_recipe::value::Sha256;
 
 /// The evidence `object` with the key `key`.
@@ -224,11 +224,22 @@ fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
 /// Requirement: every key the line carries is its recipe's pinned
 /// certificate alone, so that a recipe added with a key file that holds
 /// another is refused here, before any release is verified against it.
-/// Technique: exhaustive over the line. Oracle: each recipe's own pin.
+/// Technique: exhaustive over the line, each recipe judged by its kind of
+/// authentication with no arm left to a wildcard, so that a new kind must
+/// be judged here before it compiles. Oracle: each recipe's own pin.
 #[test]
 fn every_key_the_line_carries_is_its_recipe_s_pinned_certificate_alone() {
     for recipe in atomos_recipe::line::recipes().expect("the line's recipes") {
-        let key = recipe.source.authentication.key().expect("each is signed");
+        let key = match &recipe.source.authentication {
+            Authentication::Signature { key, .. } | Authentication::Checksums { key, .. } => key,
+            // A signed tag's key; the tag object's own proof is
+            // a_tag_object_changed_after_its_signature_or_no_text_is_refused.
+            Authentication::Tag(tag) => &tag.key,
+            // No key: the project signs nothing. Its reason is never empty,
+            // which the reader holds
+            // (source::tests::a_source_is_authenticated_in_exactly_one_way).
+            Authentication::Unsigned { .. } => continue,
+        };
         let file = atomos_recipe::line::key(key.file.as_str()).expect("carried");
         let pin = key.sha256.to_string();
         let keyring = Keyring::pinned(file, &[&pin])

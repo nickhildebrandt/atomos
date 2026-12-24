@@ -1,0 +1,22 @@
+object 2b4cdd41265622785e40605abca3ab161be8a132
+type commit
+tag v0.2.8
+tagger Folkert de Vries <folkert@folkertdev.nl> 1797362862 +0100
+
+Release 0.2.8
+-----BEGIN PGP SIGNATURE-----
+
+iQIzBAABCgAdFiEEUowsgMwt6A8Sy/7gHxf2/9ESuXwFAmshlK4ACgkQHxf2/9ES
+uXyloQ/9EAHrpNmylC7SiRd4iaXJcwZGtL5rrbpdU0EMqJfzsx0/+Ji57g8j/dHK
+GQRFyleS0fG9Y0WDloONCc4VNQ865JD7D9FUN7lxFCR/U3CUAYq7095Fg2Z8oy4C
+BhlkTNNQrI8h6j9FTHCaazQ1eLBPjS4XUG92HdNitaivl2JWOzElvSATP2G9WDzJ
+5XHjYZqyXdGgNl9nlPWI9wHuiIZZUTDHWQf1+RMDzTRmbbGx0HAtAcMb4EQC2J1E
+YLrc6eucnx2coKGbgspiofKScla46uueCChKNGKHCJ0DLIxVIazMxMnCoeuwO/UP
+zfbkNAjLli9AvBTQtosLsrCPeGm4pp9qByKDOcDJrwCeg8mzKQSL3ZqfsXyrrxro
+YFduFUym6AW6gdR8EtksIEHHzoJlzXfFDHGMpvAVcg/pNesOlIutDp9F/BdcXc6H
+dDE8aI3l9FseaPz/jvs2Hclezds6lzNuUaciqqKbo7su1/7hLpdjFZ2VMqufNZ+V
+C8jajmAZMXrmejbDiFQFC/IeTEGsBSB6++l17FO4PTfknajJc8GudJ7N4eCX31u7
+607K1RqtyY36fZ4uVD+AauIrsd4qw8tueZmUoEobfI81EPaKHZNewTqIpGglma4q
+q0BpZjzSleoPZrNEuY5/WieQM63U9s/spIYYX4FxerqHZdTCPlY=
+=xnY3
+-----END PGP SIGNATURE-----
