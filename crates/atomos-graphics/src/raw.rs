@@ -716,9 +716,11 @@ impl GbmBuffer {
 
 /// A GBM buffer object made alone on a device (`gbm_bo_create`), of its
 /// width and height, destroyed once when dropped, while the device it
-/// keeps lives (GR-18).
+/// keeps lives (GR-18). It is public only as a renderer's
+/// [`crate::CursorDevice::Object`]: made only with a cursor buffer's leave
+/// ([`crate::Granted`]), and held by that buffer alone.
 #[derive(Debug)]
-pub(crate) struct GbmObject {
+pub struct GbmObject {
     object: NonNull<c_void>,
     width: u32,
     height: u32,

@@ -32,22 +32,27 @@
 //! new buffers.
 //!
 //! What a commit sets and when is [`plan`]'s, pure and tested there; this
-//! module holds the device's requests and the buffers, which only a
-//! machine whose GPU has a cursor plane runs: the desktop machine on a
-//! virtio GPU, whose acceptance test moves the pointer over it, and the
-//! laptop, measured by the hardware harness's `pointer-latency` and
-//! `touchpad-latency` claims (decision 0263); on QEMU's standard VGA,
-//! bochs-drm's, it finds no plane (`ci/coverage-machines.tsv`).
+//! module holds the device's requests and the buffers, made through the
+//! screen's card ([`super::Card`]). What it does with each of the card's
+//! answers -- a plane refused at its test, a move or a frame refused, a
+//! buffer that cannot be had or written, an image too large for the plane
+//! or that cannot be drawn, the session away -- its own tests hold on a
+//! card of theirs; that a real plane moves the pointer, only a machine
+//! whose GPU has one shows: the desktop machine on a virtio GPU, whose
+//! acceptance test moves the pointer over it, and the laptop, measured by
+//! the hardware harness's `pointer-latency` and `touchpad-latency` claims
+//! (decision 0263); on QEMU's standard VGA, bochs-drm's, it finds no
+//! plane.
 
 pub mod plan;
 
 use atomos_graphics::{Colour, CursorBuffer, Offscreen, Rect, Size};
 use atomos_journal::Priority;
-use atomos_syscall::drm::{self, Buffer, Commit, CrtcId, FramebufferId};
+use atomos_syscall::drm::{Buffer, Capability, Commit, CrtcId, FramebufferId};
 use atomos_wayland::geometry::{Logical, Rectangle};
 
 use super::plan::{Assignment, Object};
-use super::{Error, Kms, framebuffer_of_imported, refusal, refused};
+use super::{Card, Error, Kms, framebuffer_of_imported, refusal, refused};
 use crate::desktop::Desktop;
 use crate::frame_clock::interval_of;
 use crate::session;
@@ -116,31 +121,31 @@ impl Pointer {
 }
 
 /// The size a cursor plane of the device `card` takes.
-pub(super) fn plane_size(card: &std::fs::File) -> (u32, u32) {
+pub(super) fn plane_size(card: &impl Card) -> (u32, u32) {
     let side = |capability| {
-        drm::get_capability(card, capability)
+        card.get_capability(capability)
             .ok()
             .and_then(|value| u32::try_from(value).ok())
             .filter(|&value| value > 0)
             .unwrap_or(DEFAULT_SIZE)
     };
     (
-        side(drm::Capability::CursorWidth),
-        side(drm::Capability::CursorHeight),
+        side(Capability::CursorWidth),
+        side(Capability::CursorHeight),
     )
 }
 
-/// A head's cursor plane and what it shows.
+/// A head's cursor plane on the card `C` and what it shows.
 #[derive(Debug)]
-pub(super) struct Plane {
+pub(super) struct Plane<C: Card> {
     /// The plane, by its place in the device's list.
     index: usize,
     /// Its two buffers, made when its head is set ([`Kms::prepare_cursors`]),
     /// each with its framebuffer.
-    buffers: Vec<(CursorBuffer, FramebufferId)>,
+    buffers: Vec<(CursorBuffer<C::Cursors>, FramebufferId)>,
     /// The device's open the framebuffers were made on, which removes them
     /// when the plane goes.
-    card: Option<std::fs::File>,
+    card: Option<C>,
     /// Whether it takes the image's hotspot: a virtual GPU's plane has
     /// `HOTSPOT_X` and `HOTSPOT_Y`.
     hotspot: bool,
@@ -148,7 +153,7 @@ pub(super) struct Plane {
     state: State,
 }
 
-impl Plane {
+impl<C: Card> Plane<C> {
     /// The cursor plane at `index` of the device's list, off, taking the
     /// image's hotspot where `hotspot`.
     const fn new(index: usize, hotspot: bool) -> Self {
@@ -174,6 +179,50 @@ impl Plane {
             .map(|drawn| drawn.image)
     }
 
+    /// What the plane is to show next: off where the pointer is not on it,
+    /// the image `drawn` in the buffer that holds it -- written first where
+    /// neither does -- at its place otherwise.
+    fn target(&mut self, drawn: Option<&Drawn>) -> Result<Shown, Error> {
+        let image = self.image(drawn);
+        let (shown, write) = self.state.target(image);
+        if let (Some(buffer), Some(drawn)) = (write, drawn) {
+            self.buffers[buffer].0.write(&drawn.pixels)?;
+            self.state.hold(buffer, drawn.image);
+        }
+        Ok(shown)
+    }
+
+    /// The properties that take the plane, on the CRTC at `crtc`, from
+    /// `from` to `to`, showing `pointer`'s image.
+    fn assignments(
+        &self,
+        crtc: usize,
+        pointer: &Pointer,
+        from: Shown,
+        to: Shown,
+    ) -> Vec<Assignment> {
+        let framebuffers = [0, 1].map(|index| {
+            self.buffers
+                .get(index)
+                .map_or(0, |(_, framebuffer)| framebuffer.value())
+        });
+        let size = pointer.size;
+        let hotspot = pointer
+            .drawn
+            .as_ref()
+            .filter(|_| self.hotspot)
+            .map(|drawn| drawn.image.hotspot);
+        plan::assignments(
+            self.index,
+            crtc,
+            from,
+            to,
+            framebuffers,
+            (size.width, size.height),
+            hotspot,
+        )
+    }
+
     /// Its buffers let go of: their framebuffers removed from the device --
     /// the one on the screen too, which turns the plane off -- and the
     /// buffers, which held the pointer's images, with them; where the
@@ -183,7 +232,7 @@ impl Plane {
     fn let_go(&mut self) {
         if let Some(card) = self.card.take() {
             for (_, framebuffer) in &self.buffers {
-                let _removed = drm::remove_framebuffer(&card, *framebuffer);
+                let _removed = card.remove_framebuffer(*framebuffer);
             }
         }
         self.buffers.clear();
@@ -194,7 +243,7 @@ impl Plane {
 /// A plane no longer used -- its head gone, or given another plane -- lets
 /// go of its buffers ([`Plane::let_go`]); a head gone is dropped once the
 /// configuration without it is set.
-impl Drop for Plane {
+impl<C: Card> Drop for Plane<C> {
     fn drop(&mut self) {
         self.let_go();
     }
@@ -202,7 +251,7 @@ impl Drop for Plane {
 
 impl super::Objects {
     /// The cursor plane `plane` of a head, where it scans ARGB8888.
-    pub(super) fn cursor_plane(&self, plane: Option<usize>) -> Option<Plane> {
+    pub(super) fn cursor_plane<C: Card>(&self, plane: Option<usize>) -> Option<Plane<C>> {
         plane
             .filter(|&plane| self.argb.get(plane) == Some(&true))
             .map(|plane| {
@@ -213,7 +262,7 @@ impl super::Objects {
     }
 }
 
-impl Kms {
+impl<C: Card, S> Kms<C, S> {
     /// Puts the pointer's image of `desktop` on the cursor planes of the
     /// heads showing `areas`, moved by an input at `input_us` where one
     /// moved it: whether the planes show it, so that no frame draws it.
@@ -370,46 +419,29 @@ impl Kms {
         ));
     }
 
-    /// What the cursor plane of the head at `head` is to show next: off
-    /// where the pointer is not on it, the image in the buffer that holds
-    /// it -- written first where neither does -- at its place otherwise.
-    fn cursor_target(&mut self, head: usize) -> Result<Shown, Error> {
-        let drawn = self.pointer.drawn.as_ref();
-        let Some(cursor) = self.heads[head].cursor.as_mut() else {
-            return Ok(Shown::Off);
-        };
-        let image = cursor.image(drawn);
-        let (shown, write) = cursor.state.target(image);
-        if let (Some(buffer), Some(drawn)) = (write, drawn) {
-            cursor.buffers[buffer].0.write(&drawn.pixels)?;
-            cursor.state.hold(buffer, drawn.image);
-        }
-        Ok(shown)
-    }
-
     /// The properties that take the cursor plane of the head at `head` to
     /// what it is to show, and that: none where it has no plane or nothing
     /// changed. Where its buffer cannot be written, the planes are given
     /// up and this one turned off.
     pub(super) fn cursor_update(&mut self, head: usize) -> (Vec<Assignment>, Option<Shown>) {
-        let Some(committed) = self.heads[head]
-            .cursor
-            .as_ref()
-            .map(|cursor| cursor.state.committed())
-        else {
+        let drawn = self.pointer.drawn.as_ref();
+        let Some(cursor) = self.heads[head].cursor.as_mut() else {
             return (Vec::new(), None);
         };
-        let target = self.cursor_target(head).unwrap_or_else(|error| {
+        let committed = cursor.state.committed();
+        let written = cursor.target(drawn);
+        let target = written.unwrap_or_else(|error| {
             self.give_up_cursor("its buffer cannot be written", &error);
             Shown::Off
         });
         if target == committed {
             return (Vec::new(), None);
         }
-        (
-            self.cursor_assignments(head, committed, target),
-            Some(target),
-        )
+        let running = &self.heads[head];
+        let set = running.cursor.as_ref().map_or_else(Vec::new, |cursor| {
+            cursor.assignments(running.plan.crtc, &self.pointer, committed, target)
+        });
+        (set, Some(target))
     }
 
     /// Commits the frame `flip` of the head at `head` as the commit numbered
@@ -486,7 +518,9 @@ impl Kms {
             }
         }
         for head in 0..self.heads.len() {
-            let Some(cursor) = self.heads[head].cursor.as_mut() else {
+            let running = &mut self.heads[head];
+            let crtc = running.plan.crtc;
+            let Some(cursor) = running.cursor.as_mut() else {
                 continue;
             };
             if cursor.buffers.len() == 2 {
@@ -499,7 +533,7 @@ impl Kms {
             let made = shared.and_then(|card| {
                 cursor.card = Some(card);
                 for _ in 0..2 {
-                    let buffer = CursorBuffer::new(&self.renderer, size)?;
+                    let buffer = self.card.cursor_buffer(&self.renderer, size)?;
                     let framebuffer = cursor_framebuffer(&self.card, &buffer)?;
                     // Held at once, so that a later failure removes it.
                     cursor.buffers.push((buffer, framebuffer));
@@ -515,9 +549,10 @@ impl Kms {
                 x: 0,
                 y: 0,
             };
-            let set = self.cursor_assignments(head, Shown::Off, shown);
+            let set = cursor.assignments(crtc, &self.pointer, Shown::Off, shown);
             let taken = self.request(&set, &[]).and_then(|test| {
-                drm::atomic_commit(&self.card, &test, Commit::Test)
+                self.card
+                    .atomic_commit(&test, Commit::Test)
                     .map_err(refused("show the pointer on a cursor plane"))
             });
             if let Err(error) = taken {
@@ -539,37 +574,6 @@ impl Kms {
         {
             cursor.let_go();
         }
-    }
-
-    /// The properties that take the cursor plane of the head at `head`
-    /// from `from` to `to`.
-    fn cursor_assignments(&self, head: usize, from: Shown, to: Shown) -> Vec<Assignment> {
-        let running = &self.heads[head];
-        let Some(cursor) = &running.cursor else {
-            return Vec::new();
-        };
-        let framebuffers = [0, 1].map(|index| {
-            cursor
-                .buffers
-                .get(index)
-                .map_or(0, |(_, framebuffer)| framebuffer.value())
-        });
-        let size = self.pointer.size;
-        let hotspot = self
-            .pointer
-            .drawn
-            .as_ref()
-            .filter(|_| cursor.hotspot)
-            .map(|drawn| drawn.image.hotspot);
-        plan::assignments(
-            cursor.index,
-            running.plan.crtc,
-            from,
-            to,
-            framebuffers,
-            (size.width, size.height),
-            hotspot,
-        )
     }
 
     /// The cursor plane of the head at `head` committed as `shown` by the
@@ -676,7 +680,8 @@ impl Kms {
                 .request(&set, &[])
                 .map_err(session::Error::from)
                 .and_then(|request| {
-                    drm::atomic_commit(&self.card, &request, Commit::Flip(number))
+                    self.card
+                        .atomic_commit(&request, Commit::Flip(number))
                         .map_err(|source| refusal("move the pointer", source))
                 });
             match committed {
@@ -706,25 +711,24 @@ impl Kms {
 /// CRTC's last blank ([`plan::deadline`]): none where that point has
 /// passed, or the CRTC cannot say its blank, and the plane is committed at
 /// once.
-fn blank_point(
-    card: &std::fs::File,
-    crtc: CrtcId,
-    now_us: i64,
-    refresh: (i64, i64),
-) -> Option<i64> {
-    let blank = drm::crtc_sequence(card, crtc)
-        .ok()
-        .filter(|blank| blank.active)?;
+fn blank_point(card: &impl Card, crtc: CrtcId, now_us: i64, refresh: (i64, i64)) -> Option<i64> {
+    let blank = card.crtc_sequence(crtc).ok().filter(|blank| blank.active)?;
     let (interval_us, vblank_us) = refresh;
     plan::deadline(now_us, blank.time_ns / 1_000, interval_us, vblank_us)
 }
 
 /// A KMS framebuffer of the cursor buffer `buffer`: ARGB8888, linear, of
 /// its own size and stride.
-fn cursor_framebuffer(card: &std::fs::File, buffer: &CursorBuffer) -> Result<FramebufferId, Error> {
+fn cursor_framebuffer<C: Card>(
+    card: &C,
+    buffer: &CursorBuffer<C::Cursors>,
+) -> Result<FramebufferId, Error> {
     let imported = if buffer.is_on_render_node() {
         let shared = buffer.share()?;
-        Some(drm::import_buffer(card, &shared).map_err(refused("import a buffer"))?)
+        Some(
+            card.import_buffer(&shared)
+                .map_err(refused("import a buffer"))?,
+        )
     } else {
         None
     };
@@ -740,4 +744,673 @@ fn cursor_framebuffer(card: &std::fs::File, buffer: &CursorBuffer) -> Result<Fra
             pitch: buffer.stride(),
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_journal::Priority;
+    use atomos_syscall::drm::{AtomicRequest, Blank, Commit};
+    use atomos_syscall_process::Errno;
+
+    use super::plan::{self, Shown};
+    use super::{Plane, Pointer, plane_size};
+    use crate::desktop::Desktop;
+    use crate::frame_clock::interval_of;
+    use crate::kms::Standing;
+    use crate::kms::plan::flip;
+    use crate::kms::tests::card::{
+        Screen, Script, Scripted, areas, desktop, frame_pixel, plane_id, property, screen, set,
+    };
+    use crate::session;
+    use crate::time::now_us;
+
+    /// What a test tells the card to refuse.
+    type Telling = fn(&mut Script);
+
+    /// The pointer's image as a frame draws it, RGBA: opaque red.
+    const RED: [u8; 4] = [0xff, 0, 0, 0xff];
+
+    /// Where the pointer points on the first head, and the pixel of a
+    /// frame under it: its image of 8x8, hotspot (1, 2), lies from (9, 18).
+    const POINTED: (i32, i32) = (10, 20);
+
+    /// The first warning of a given up plane: every one begins so.
+    const GIVEN_UP: &str = "the pointer is drawn into the frames, not on the cursor plane: ";
+
+    /// The plane properties that show buffer `framebuffer` of the first
+    /// head's plane -- on CRTC 40, the second head's on 41 where `second`
+    /// -- with its corner at `x`, `y`, the image's hotspot with it where
+    /// `hotspot`, as a plane that was off is turned on.
+    fn shown(
+        framebuffer: u64,
+        (x, y): (u64, u64),
+        hotspot: bool,
+        second: bool,
+    ) -> Vec<(&'static str, u64)> {
+        let mut set = vec![("FB_ID", framebuffer)];
+        if hotspot {
+            set.extend([("HOTSPOT_X", 1), ("HOTSPOT_Y", 2)]);
+        }
+        set.extend([
+            ("CRTC_ID", 40 + u64::from(second)),
+            ("SRC_X", 0),
+            ("SRC_Y", 0),
+            ("SRC_W", 64 << 16),
+            ("SRC_H", 64 << 16),
+            ("CRTC_W", 64),
+            ("CRTC_H", 64),
+            ("CRTC_X", x),
+            ("CRTC_Y", y),
+        ]);
+        set
+    }
+
+    /// The request that sets, for each plane by its place in the card's
+    /// list, its properties, in order.
+    fn request(planes: &[(usize, &[(&str, u64)])]) -> AtomicRequest {
+        let mut request = AtomicRequest::new();
+        for &(plane, set) in planes {
+            for &(name, value) in set {
+                request.set(plane_id(plane), property(name), value);
+            }
+        }
+        request
+    }
+
+    /// The pointer of `desktop` put on `kms`'s planes as the session puts
+    /// it, moved by an input `input_us`, and the desktop told whether the
+    /// planes show it, so that the frames draw it or not.
+    fn place(kms: &mut Screen, desktop: &mut Desktop, input_us: Option<i64>) -> bool {
+        let on = kms.place_cursor(desktop, &areas(), input_us);
+        desktop.set_cursor_on_planes(on);
+        on
+    }
+
+    /// The lines the screen said, and what each was.
+    fn said(kms: &Screen) -> Vec<(Priority, String)> {
+        kms.said.clone()
+    }
+
+    /// How each commit the card was asked was made.
+    fn commits(script: &std::rc::Rc<std::cell::RefCell<Script>>) -> Vec<Commit> {
+        script
+            .borrow()
+            .commits
+            .iter()
+            .map(|(commit, _)| *commit)
+            .collect()
+    }
+
+    /// The clock now, in microseconds.
+    fn now() -> i64 {
+        now_us().expect("the clock")
+    }
+
+    /// A screen of two heads with cursor planes, set, and a desktop whose
+    /// pointer of 8x8 points at [`POINTED`]: placed on the planes.
+    fn pointed() -> (
+        Screen,
+        std::rc::Rc<std::cell::RefCell<Script>>,
+        (wayland_server::Display<Desktop>, Desktop),
+    ) {
+        let (mut kms, script) = screen([true, true]);
+        set(&mut kms);
+        let (display, mut desktop) = desktop(Some(8));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert!(place(&mut kms, &mut desktop, Some(now() - 1_000)));
+        (kms, script, (display, desktop))
+    }
+
+    /// Technique: boundary values of the card's answer. Oracle: the
+    /// plane's size is the card's, and the kernel's default of 64 where it
+    /// names none, nought, or one past a buffer's.
+    #[test]
+    fn a_cursor_plane_is_the_size_the_card_names_or_64_where_it_names_none() {
+        let card = Scripted::default();
+        assert_eq!(plane_size(&card), (64, 64), "named none");
+        card.0.borrow_mut().cursor_size = Some((256, 128));
+        assert_eq!(plane_size(&card), (256, 128));
+        card.0.borrow_mut().cursor_size = Some((0, 1 << 40));
+        assert_eq!(plane_size(&card), (64, 64), "nought, and past a u32");
+    }
+
+    /// Technique: a scenario of the planes' life. Oracle: a mode set
+    /// makes each plane's two buffers and tests it shown; the pointer's
+    /// image is written into the first buffer, the move is a commit of the
+    /// plane alone -- buffer, hotspot and corner -- that waits for its
+    /// flip, and is measured at its latch; the frame draws no pointer, and
+    /// the planes are said once.
+    #[test]
+    fn a_move_is_a_commit_of_its_plane_alone_and_no_frame_draws_the_pointer() {
+        let (mut kms, script, (_display, mut desktop)) = pointed();
+        {
+            let script = script.borrow();
+            assert_eq!(script.framebuffers.len(), 4, "two buffers a plane");
+            for (made, buffer) in script.framebuffers.iter().enumerate() {
+                assert_eq!(buffer.handle, u32::try_from(made).unwrap_or_default() + 1);
+                assert_eq!((buffer.width, buffer.height, buffer.pitch), (64, 64, 256));
+                assert_eq!(buffer.format, u32::from_le_bytes(*b"AR24"));
+            }
+            let tested = shown(101, (0, 0), false, false);
+            assert_eq!(
+                script.commits,
+                [
+                    (Commit::Test, request(&[(1, &tested)])),
+                    (
+                        Commit::Test,
+                        request(&[(3, &shown(103, (0, 0), false, true))])
+                    ),
+                ]
+            );
+        }
+        let moved = now();
+        assert!(kms.commit_cursors(moved, &[None, None]).expect("committed"));
+        let commit = script.borrow().commits[2].clone();
+        let on = shown(101, (9, 18), true, false);
+        assert_eq!(commit, (Commit::Flip(3), request(&[(1, &on)])));
+        assert_eq!(commits(&script).len(), 3, "the second head shows none");
+        let written = script.borrow().written.clone();
+        let (_, image) = written
+            .iter()
+            .find(|(handle, _)| *handle == 1)
+            .expect("the first buffer written");
+        assert_eq!(image[..4], [0, 0, 0xff, 0xff], "red, in memory BGRA");
+        assert_eq!(image[7 * 4..8 * 4], [0, 0, 0xff, 0xff], "its eighth pixel");
+        assert_eq!(image[8 * 4..9 * 4], [0, 0, 0, 0], "transparent past it");
+        let plane = |kms: &Screen| kms.heads[0].cursor.as_ref().is_some_and(Plane::is_flipping);
+        assert!(plane(&kms), "the move waits for its flip");
+        assert_eq!(kms.cursor_deadline(), None, "nothing waits for a point");
+        assert_ne!(
+            frame_pixel(&mut kms, &mut desktop, 0, POINTED),
+            Some(RED),
+            "the frame draws no pointer"
+        );
+        assert_eq!(kms.cursor_flip(99, moved), None, "no plane's commit");
+        assert_eq!(kms.cursor_flip(3, moved + 16_000), Some(0));
+        assert!(!plane(&kms));
+        let measured = kms.take_cursor_measures();
+        assert_eq!(measured.len(), 1);
+        assert!(measured[0].1 >= 17_000, "from the input to the latch");
+        assert_eq!(kms.take_cursor_measures(), []);
+        // The image is the same: a second move draws none, and the planes
+        // are not said again.
+        desktop.place_pointer(1, 12.0, 20.0);
+        assert!(place(&mut kms, &mut desktop, None));
+        assert!(kms.commit_cursors(now(), &[None, None]).expect("committed"));
+        let corner = script.borrow().commits[3].clone();
+        let moved_alone = [("CRTC_X", 11), ("CRTC_Y", 18)];
+        assert_eq!(corner, (Commit::Flip(4), request(&[(1, &moved_alone)])));
+        assert_eq!(
+            said(&kms),
+            [(
+                Priority::Info,
+                String::from(
+                    "the pointer is shown on the heads' cursor planes, in buffers of 64x64"
+                )
+            )]
+        );
+    }
+
+    /// Technique: a state transition by the CRTC's blank. Oracle: a move
+    /// whose head's last blank is known waits for its point before the
+    /// next latch -- the screen's deadline --, and is committed there;
+    /// off the device, nothing waits.
+    #[test]
+    fn a_move_waits_for_its_point_before_the_latch_and_is_committed_there() {
+        let (mut kms, script, _desktop) = pointed();
+        let now = now();
+        let blank_us = now - 4_000;
+        script.borrow_mut().blank = Some(Blank {
+            sequence: 1,
+            time_ns: blank_us * 1_000,
+            active: true,
+        });
+        let point = plan::deadline(now, blank_us, interval_of(60_000), 500).expect("ahead");
+        assert!(kms.commit_cursors(now, &[None, None]).expect("waiting"));
+        assert_eq!(commits(&script).len(), 2, "only the tests of the mode set");
+        assert_eq!(kms.cursor_deadline(), Some(point));
+        kms.standing = Standing::Unset;
+        assert_eq!(
+            kms.cursor_deadline(),
+            None,
+            "nothing is committed off the device"
+        );
+        kms.standing = Standing::Set;
+        assert!(kms.commit_cursors(point, &[None, None]).expect("committed"));
+        assert_eq!(commits(&script)[2], Commit::Flip(3));
+    }
+
+    /// Technique: a state transition by the next frame. Oracle: a move a
+    /// frame ready before the latch is to carry is left to it, and goes
+    /// with it in one commit -- the plane's properties and the frame's --,
+    /// measured at that commit's latch; nothing is left to commit alone.
+    #[test]
+    fn a_move_carried_by_a_frame_goes_with_it_and_is_measured_at_its_latch() {
+        let (mut kms, script, _desktop) = pointed();
+        let now = now();
+        assert!(kms.commit_cursors(now, &[Some(now), None]).expect("left"));
+        assert_eq!(commits(&script).len(), 2, "left to the frame");
+        kms.commit_with_cursor(0, 7, &flip(0, 0))
+            .expect("the frame committed");
+        let on = shown(101, (9, 18), true, false);
+        let carried = script.borrow().commits[2].clone();
+        assert_eq!(
+            carried,
+            (Commit::Flip(7), request(&[(1, &on), (0, &[("FB_ID", 0)])]))
+        );
+        kms.cursor_latched(0, 7, now + 16_000);
+        assert_eq!(kms.take_cursor_measures().len(), 1);
+        assert!(kms.commit_cursors(now, &[None, None]).expect("idle"));
+        kms.commit_with_cursor(0, 8, &flip(0, 0))
+            .expect("the next frame");
+        let alone = script.borrow().commits[3].clone();
+        assert_eq!(alone, (Commit::Flip(8), request(&[(0, &[("FB_ID", 0)])])));
+    }
+
+    /// Technique: a fault injected at the frame's commit. Oracle: a frame
+    /// the device refuses with the plane is committed again without it and
+    /// shown; the planes are given up, said once, and the next frame draws
+    /// the pointer.
+    #[test]
+    fn a_frame_refused_with_the_plane_is_shown_without_it_and_the_frames_draw_the_pointer() {
+        let (mut kms, script, (_display, mut desktop)) = pointed();
+        script.borrow_mut().answers.push_back(Err(Errno::INVAL));
+        kms.commit_with_cursor(0, 7, &flip(0, 0))
+            .expect("the frame shown without the plane");
+        let alone = script.borrow().commits[3].clone();
+        assert_eq!(alone, (Commit::Flip(7), request(&[(0, &[("FB_ID", 0)])])));
+        let warned = format!(
+            "{GIVEN_UP}the device refused it with a frame: the DRM device refused to flip a \
+             page: Invalid argument (os error 22)"
+        );
+        assert_eq!(said(&kms).get(1), Some(&(Priority::Warning, warned)));
+        assert!(!place(&mut kms, &mut desktop, None));
+        assert_eq!(frame_pixel(&mut kms, &mut desktop, 0, POINTED), Some(RED));
+        assert!(!kms.commit_cursors(now(), &[None, None]).expect("given up"));
+        assert_eq!(commits(&script).len(), 4, "nothing more committed");
+        assert_eq!(said(&kms).len(), 2, "said once");
+    }
+
+    /// Technique: a fault injected at a move's commit. Oracle: a move the
+    /// device refuses gives every plane up, said once; nothing more is
+    /// committed alone, and the frames draw the pointer.
+    #[test]
+    fn a_move_the_device_refuses_gives_the_planes_up_and_the_frames_draw_the_pointer() {
+        let (mut kms, script, (_display, mut desktop)) = pointed();
+        script.borrow_mut().answers.push_back(Err(Errno::INVAL));
+        assert!(!kms.commit_cursors(now(), &[None, None]).expect("given up"));
+        let warned = format!(
+            "{GIVEN_UP}the device refused a move: the DRM device refused to move the pointer: \
+             Invalid argument (os error 22)"
+        );
+        assert_eq!(said(&kms).get(1), Some(&(Priority::Warning, warned)));
+        assert!(!place(&mut kms, &mut desktop, None));
+        assert!(!kms.commit_cursors(now(), &[None, None]).expect("given up"));
+        assert_eq!(commits(&script).len(), 3, "the move refused, nothing after");
+        assert_eq!(frame_pixel(&mut kms, &mut desktop, 0, POINTED), Some(RED));
+        // A mode set does not take them up again.
+        set(&mut kms);
+        assert_eq!(commits(&script).len(), 3);
+        assert_eq!(said(&kms).len(), 2, "said once");
+    }
+
+    /// Technique: a state transition after a fault. Oracle: a plane given
+    /// up while it shows the pointer is turned off -- its framebuffer and
+    /// CRTC nought -- by its head's next frame, in that frame's commit;
+    /// where the device refuses that too, the frame is shown alone, the
+    /// planes given up as they were, said once, and the next frame turns
+    /// the plane off.
+    #[test]
+    fn a_plane_given_up_while_on_is_turned_off_by_its_head_s_next_frame() {
+        let (mut kms, script, (_display, mut desktop)) = pointed();
+        assert!(kms.commit_cursors(now(), &[None, None]).expect("moved"));
+        assert_eq!(kms.cursor_flip(3, now()), Some(0));
+        desktop.place_pointer(1, 30.0, 20.0);
+        assert!(place(&mut kms, &mut desktop, None));
+        script.borrow_mut().answers.push_back(Err(Errno::INVAL));
+        assert!(!kms.commit_cursors(now(), &[None, None]).expect("given up"));
+        let off = [("FB_ID", 0), ("CRTC_ID", 0)];
+        let frame = [("FB_ID", 0)];
+        script.borrow_mut().answers.push_back(Err(Errno::INVAL));
+        kms.commit_with_cursor(0, 9, &flip(0, 0))
+            .expect("the frame alone");
+        let refused = script.borrow().commits[4..].to_vec();
+        assert_eq!(
+            refused,
+            [
+                (Commit::Flip(9), request(&[(1, &off), (0, &frame)])),
+                (Commit::Flip(9), request(&[(0, &frame)])),
+            ]
+        );
+        assert_eq!(said(&kms).len(), 2, "the planes, and their giving up once");
+        kms.commit_with_cursor(0, 10, &flip(0, 0))
+            .expect("the frame");
+        let turned_off = script.borrow().commits[6].clone();
+        assert_eq!(
+            turned_off,
+            (Commit::Flip(10), request(&[(1, &off), (0, &frame)]))
+        );
+        kms.commit_with_cursor(0, 11, &flip(0, 0))
+            .expect("the next frame");
+        let alone = script.borrow().commits[7].clone();
+        assert_eq!(alone, (Commit::Flip(11), request(&[(0, &frame)])));
+    }
+
+    /// Technique: a fault injected at the mode set's test. Oracle: a plane
+    /// the device refuses to show gives the planes up, said with the
+    /// refusal; the frames draw the pointer.
+    #[test]
+    fn the_device_refusing_a_plane_at_its_test_gives_the_planes_up() {
+        let (mut kms, script) = screen([true, true]);
+        script.borrow_mut().answers.push_back(Err(Errno::INVAL));
+        set(&mut kms);
+        assert_eq!(
+            commits(&script),
+            [Commit::Test],
+            "the second head not tried"
+        );
+        let warned = format!(
+            "{GIVEN_UP}the device refused it: the DRM device refused to show the pointer on a \
+             cursor plane: Invalid argument (os error 22)"
+        );
+        assert_eq!(said(&kms).first(), Some(&(Priority::Warning, warned)));
+        let (_display, mut desktop) = desktop(Some(8));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert!(!place(&mut kms, &mut desktop, None));
+        assert_eq!(frame_pixel(&mut kms, &mut desktop, 0, POINTED), Some(RED));
+    }
+
+    /// Technique: a fault injected at each of the calls that make a
+    /// plane's buffers. Oracle: a second open, a buffer, its framebuffer or
+    /// a render node's import refused gives the planes up, said with why,
+    /// and nothing is tested.
+    #[test]
+    fn buffers_that_cannot_be_had_give_the_planes_up() {
+        let refused: [(Telling, &str); 4] = [
+            (
+                |script| script.no_second_open = true,
+                "the DRM device refused to share its open with a cursor plane: Too many open \
+                 files (os error 24)",
+            ),
+            (
+                |script| script.no_buffer = Some(Errno::NOMEM),
+                "a cursor buffer of 64x64 could not be made or written: Cannot allocate memory \
+                 (os error 12)",
+            ),
+            (
+                |script| script.no_framebuffer = Some((0, Errno::INVAL)),
+                "the DRM device refused to make a framebuffer: Invalid argument (os error 22)",
+            ),
+            (
+                |script| {
+                    script.render_node = true;
+                    script.no_import = Some(Errno::INVAL);
+                },
+                "the DRM device refused to import a buffer: Invalid argument (os error 22)",
+            ),
+        ];
+        for (tell, why) in refused {
+            let (mut kms, script) = screen([true, true]);
+            tell(&mut script.borrow_mut());
+            set(&mut kms);
+            let warned = format!("{GIVEN_UP}its buffers cannot be had: {why}");
+            assert_eq!(said(&kms), [(Priority::Warning, warned)]);
+            assert_eq!(commits(&script), [], "nothing tested");
+            assert_eq!(script.borrow().framebuffers.len(), 0);
+        }
+    }
+
+    /// Technique: a fault injected at the buffer's mapping. Oracle: a
+    /// buffer that cannot be written gives the planes up; the plane, off,
+    /// stays off and nothing is committed.
+    #[test]
+    fn a_buffer_that_cannot_be_written_gives_the_planes_up_and_commits_nothing() {
+        let (mut kms, script, (_display, mut desktop)) = pointed();
+        script.borrow_mut().no_mapping = Some(Errno::IO);
+        assert!(!kms.commit_cursors(now(), &[None, None]).expect("given up"));
+        assert_eq!(commits(&script).len(), 2, "no move committed");
+        let warned = format!(
+            "{GIVEN_UP}its buffer cannot be written: a cursor buffer of 64x64 could not be made \
+             or written: Input/output error (os error 5)"
+        );
+        assert_eq!(said(&kms).get(1), Some(&(Priority::Warning, warned)));
+        assert!(!place(&mut kms, &mut desktop, None));
+        assert_eq!(frame_pixel(&mut kms, &mut desktop, 0, POINTED), Some(RED));
+    }
+
+    /// Technique: boundary values of the image against the plane. Oracle:
+    /// an image larger than the plane is drawn into the frames, said once
+    /// with both sizes; the planes are not given up for it.
+    #[test]
+    fn an_image_larger_than_the_plane_is_drawn_into_the_frames_and_said_once() {
+        let (mut kms, script) = screen([true, true]);
+        kms.pointer = Pointer::new(16, 16);
+        set(&mut kms);
+        let (_display, mut desktop) = desktop(Some(24));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert!(!place(&mut kms, &mut desktop, None));
+        desktop.place_pointer(1, 12.0, 20.0);
+        assert!(!place(&mut kms, &mut desktop, None));
+        let larger = "the pointer is drawn into the frames while its image of 24x24 is larger \
+                      than the cursor planes' 16x16";
+        assert_eq!(said(&kms), [(Priority::Info, String::from(larger))]);
+        assert!(!kms.pointer.given_up);
+        assert!(
+            kms.commit_cursors(now(), &[None, None])
+                .expect("nothing to commit")
+        );
+        assert_eq!(commits(&script).len(), 2);
+        assert_eq!(frame_pixel(&mut kms, &mut desktop, 0, (13, 20)), Some(RED));
+    }
+
+    /// Technique: a fault of the renderer: a picture larger than it can
+    /// draw. Oracle: the image that cannot be drawn gives the planes up,
+    /// at the mode set where the planes are prepared, or at the first
+    /// placing where none was set yet.
+    #[test]
+    fn an_image_that_cannot_be_drawn_gives_the_planes_up() {
+        let beyond = 1 << 20;
+        let why = format!(
+            "{GIVEN_UP}its image cannot be drawn: the size {beyond}x{beyond} is larger than GL's "
+        );
+        let (mut kms, _script) = screen([true, true]);
+        kms.pointer = Pointer::new(beyond, beyond);
+        set(&mut kms);
+        let said_set = said(&kms);
+        assert_eq!(said_set.len(), 1);
+        assert!(said_set[0].1.starts_with(&why), "{said_set:?}");
+        let (mut unset, script) = screen([true, true]);
+        unset.pointer = Pointer::new(beyond, beyond);
+        let (_display, mut desktop) = desktop(Some(8));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert!(!place(&mut unset, &mut desktop, None));
+        let said_placed = said(&unset);
+        assert_eq!(said_placed.len(), 2, "the planes, then their giving up");
+        assert_eq!(said_placed[1].0, Priority::Warning);
+        assert!(said_placed[1].1.starts_with(&why), "{said_placed:?}");
+        assert_eq!(commits(&script), []);
+    }
+
+    /// Technique: a fault of the renderer: a frame that fails. Oracle: an
+    /// image whose drawing fails -- its texture another renderer's -- is
+    /// not read back, and gives the planes up.
+    #[test]
+    fn an_image_whose_frame_fails_is_not_read_back_and_gives_the_planes_up() {
+        let (mut kms, _script) = screen([true, true]);
+        set(&mut kms);
+        let (_display, mut desktop) = desktop(Some(8));
+        let other = atomos_graphics::Display::surfaceless().expect("a display");
+        let mut other = atomos_graphics::Renderer::new(&other).expect("another renderer");
+        desktop.upload_cursor(&mut other);
+        assert!(desktop.take_cursor_image_changed());
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert!(!place(&mut kms, &mut desktop, None));
+        let said = said(&kms);
+        assert_eq!(said[1].0, Priority::Warning);
+        assert!(
+            said[1]
+                .1
+                .starts_with(&format!("{GIVEN_UP}its image cannot be drawn: ")),
+            "{said:?}"
+        );
+        assert_eq!(kms.pointer.drawn.as_ref().map(|drawn| drawn.image), None);
+    }
+
+    /// Technique: a fault the session leaves the front by. Oracle: a move
+    /// or a frame the device refuses for want of DRM's master ends the
+    /// commits as the session's being away, the planes kept, nothing
+    /// said; a frame is not committed again without the plane. Away from
+    /// the front, nothing is committed nor waited for.
+    #[test]
+    fn a_refusal_for_want_of_drm_s_master_is_the_session_away_and_keeps_the_planes() {
+        let (mut kms, script, _desktop) = pointed();
+        script.borrow_mut().answers.push_back(Err(Errno::ACCESS));
+        assert!(matches!(
+            kms.commit_cursors(now(), &[None, None]),
+            Err(session::Error::Away)
+        ));
+        script.borrow_mut().answers.push_back(Err(Errno::PERM));
+        assert!(matches!(
+            kms.commit_with_cursor(0, 7, &flip(0, 0)),
+            Err(session::Error::Away)
+        ));
+        assert_eq!(commits(&script).len(), 4, "the frame not tried alone");
+        assert!(!kms.pointer.given_up);
+        assert_eq!(said(&kms).len(), 1, "only the planes said");
+        kms.standing = Standing::Away;
+        assert!(kms.commit_cursors(now(), &[None, None]).expect("away"));
+        assert_eq!(kms.cursor_deadline(), None);
+        assert_eq!(commits(&script).len(), 4);
+        kms.standing = Standing::Set;
+        assert!(kms.commit_cursors(now(), &[None, None]).expect("back"));
+        assert_eq!(
+            commits(&script)[4],
+            Commit::Flip(4),
+            "the refused move had 3"
+        );
+    }
+
+    /// Technique: equivalence partitioning of the heads' planes. Oracle:
+    /// where a head has no cursor plane, that is said once, naming it, the
+    /// planes of the others are prepared, and the pointer is drawn into
+    /// every frame; its frames are committed alone, and its flips measure
+    /// nothing. Where no head has one, nothing is prepared.
+    #[test]
+    fn a_head_without_a_cursor_plane_has_the_pointer_drawn_into_every_frame() {
+        let (mut kms, script) = screen([true, false]);
+        set(&mut kms);
+        set(&mut kms);
+        let lacking = "the pointer is drawn into the frames: Virtual-2 has no cursor plane that \
+                       scans ARGB8888";
+        assert_eq!(said(&kms), [(Priority::Info, String::from(lacking))]);
+        assert_eq!(
+            script.borrow().framebuffers.len(),
+            2,
+            "the first head's alone"
+        );
+        assert_eq!(commits(&script), [Commit::Test], "prepared once");
+        let (_display, mut desktop) = desktop(Some(8));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert!(!place(&mut kms, &mut desktop, None));
+        assert_eq!(frame_pixel(&mut kms, &mut desktop, 0, POINTED), Some(RED));
+        assert!(
+            kms.commit_cursors(now(), &[None, None])
+                .expect("nothing to commit")
+        );
+        kms.commit_with_cursor(1, 5, &flip(1, 2))
+            .expect("the frame alone");
+        let frame = script.borrow().commits[1].clone();
+        assert_eq!(frame, (Commit::Flip(5), request(&[(2, &[("FB_ID", 0)])])));
+        kms.cursor_latched(1, 5, now());
+        assert_eq!(kms.take_cursor_measures(), []);
+        let (mut none, script) = screen([false, false]);
+        set(&mut none);
+        let lacking = "the pointer is drawn into the frames: Virtual-1, Virtual-2 has no cursor \
+                       plane that scans ARGB8888";
+        assert_eq!(said(&none), [(Priority::Info, String::from(lacking))]);
+        assert_eq!(script.borrow().framebuffers.len(), 0);
+        assert!(
+            none.pointer.offscreen.is_none(),
+            "nothing drawn for a plane"
+        );
+    }
+
+    /// Oracle: a pointer with no image -- no theme's, none set -- puts
+    /// nothing on the planes, which stay off, and nothing is committed.
+    #[test]
+    fn a_pointer_without_an_image_puts_nothing_on_the_planes() {
+        let (mut kms, script) = screen([true, true]);
+        set(&mut kms);
+        let (_display, mut desktop) = desktop(None);
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert!(place(&mut kms, &mut desktop, None));
+        assert!(kms.commit_cursors(now(), &[None, None]).expect("nothing"));
+        assert_eq!(commits(&script).len(), 2);
+        assert_eq!(said(&kms), []);
+        let target = kms.heads[0]
+            .cursor
+            .as_ref()
+            .map(|cursor| cursor.state.committed());
+        assert_eq!(target, Some(Shown::Off));
+    }
+
+    /// Technique: the render node's branch of a framebuffer's making.
+    /// Oracle: a buffer on a render node is shared, imported by the card's
+    /// open, made a framebuffer of the handle the import gave -- not GBM's
+    /// own -- and that handle given back once the framebuffer holds it.
+    #[test]
+    fn a_render_node_s_buffer_is_imported_and_its_handle_given_back() {
+        let (mut kms, script) = screen([true, true]);
+        script.borrow_mut().render_node = true;
+        set(&mut kms);
+        let script = script.borrow();
+        assert_eq!(script.imported, [501, 502, 503, 504]);
+        let framed: Vec<u32> = script
+            .framebuffers
+            .iter()
+            .map(|buffer| buffer.handle)
+            .collect();
+        assert_eq!(framed, script.imported);
+        assert_eq!(script.closed, script.imported);
+    }
+
+    /// Technique: a fault injected at a plane's second framebuffer.
+    /// Oracle: the first buffer's framebuffer, made before the refusal, is
+    /// held by the plane and removed with it -- none is left on the card
+    /// --, and the planes are given up.
+    #[test]
+    fn a_framebuffer_refused_after_the_first_leaves_the_first_to_be_removed() {
+        let (mut kms, script) = screen([true, true]);
+        script.borrow_mut().no_framebuffer = Some((1, Errno::INVAL));
+        set(&mut kms);
+        assert_eq!(script.borrow().framebuffers.len(), 1, "the first made");
+        assert!(said(&kms)[0].1.starts_with(GIVEN_UP));
+        assert_eq!(script.borrow().removed, [], "held by the plane");
+        kms.let_go_of_cursors();
+        let removed: Vec<u64> = script
+            .borrow()
+            .removed
+            .iter()
+            .map(|id| id.value())
+            .collect();
+        assert_eq!(removed, [101], "removed as the plane lets go");
+    }
+
+    /// Technique: a fault injected after a render node's import. Oracle:
+    /// a framebuffer refused of a buffer imported from a render node gives
+    /// the imported handle back all the same, and the planes up.
+    #[test]
+    fn a_framebuffer_refused_of_an_imported_buffer_gives_its_handle_back() {
+        let (mut kms, script) = screen([true, true]);
+        {
+            let mut script = script.borrow_mut();
+            script.render_node = true;
+            script.no_framebuffer = Some((0, Errno::INVAL));
+        }
+        set(&mut kms);
+        assert!(said(&kms)[0].1.starts_with(GIVEN_UP));
+        let script = script.borrow();
+        assert_eq!(script.imported, [501]);
+        assert_eq!(script.closed, [501], "the imported handle given back");
+    }
 }

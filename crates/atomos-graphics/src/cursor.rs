@@ -7,10 +7,10 @@
 //! stride of exactly its width (i915's `i9xx_check_cursor`), so the buffer
 //! is linear and made at the plane's own size, the image in its top left
 //! corner and the rest transparent; whether the device takes the stride
-//! GBM gave is its own to say, when the plane is first tested. It is written through GBM's mapping
-//! (`gbm_bo_map`, which Mesa answers for a buffer of a render node too),
-//! never drawn by GL: a cursor plane blends ARGB, and the renderer's
-//! config draws XRGB.
+//! GBM gave is its own to say, when the plane is first tested. It is
+//! written through GBM's mapping (`gbm_bo_map`, which Mesa answers for a
+//! buffer of a render node too), never drawn by GL: a cursor plane blends
+//! ARGB, and the renderer's config draws XRGB.
 //!
 //! The buffer's life is held by the raw module's types (its GR-18): made
 //! on a device it keeps alive, so that the display and its renderer may go
@@ -18,13 +18,16 @@
 //! borrowed mutably, so that it is never mapped twice at once nor
 //! destroyed while mapped; destroyed once, when it is dropped.
 //!
-//! Like [`crate::GbmTarget`], it needs a DRM node with a GPU behind it,
-//! which no build machine has: what it decides -- how rows of one stride
-//! go into rows of another, and whether pixels are a picture of its size
-//! -- is [`copy_rows`] and [`picture_bytes`], tested here; the buffer
-//! itself is made where a cursor plane is, on the hardware the release
-//! tests measure (`ci/coverage-machines.tsv`).
+//! GBM's calls a buffer makes are one trait's, [`CursorDevice`], whose one
+//! implementation on a machine is a renderer on a GBM display (in
+//! [`crate::gbm`], with the rest of what needs a DRM node, which no build
+//! machine has). What a buffer does with their answers -- refused where
+//! the display has no GBM device, where GBM refuses the buffer or its
+//! mapping, or where the pixels are not its size; how rows of one stride
+//! go into rows of another -- is this file's, tested here on a device of
+//! the tests' own that refuses as it is told.
 
+use std::io;
 use std::os::fd::OwnedFd;
 
 use crate::error::Error;
@@ -37,41 +40,97 @@ use crate::renderer::Renderer;
 /// blends, and the one a buffer object made alone is made in (GR-18).
 const CURSOR: Format = raw::OBJECT_FORMAT;
 
+/// Leave to make a buffer object of a [`CursorDevice`], which only
+/// [`CursorBuffer::new`] has: an object is had only inside a buffer, which
+/// clears it before anything else can map it, so that no caller reads
+/// what the driver's memory held before.
+///
+/// ```compile_fail
+/// let _granted = atomos_graphics::Granted(()); // a cursor buffer's alone
+/// ```
+#[derive(Debug)]
+pub struct Granted(());
+
+/// The GBM calls a cursor buffer makes: its buffer object made on the
+/// device (`gbm_bo_create`), mapped for one write (`gbm_bo_map` and
+/// `gbm_bo_unmap`), and asked its stride, its handle and a DMA-BUF of it.
+/// A [`Renderer`] on a GBM display is the one device on a machine. An
+/// object is made only with leave ([`Granted`]) that a [`CursorBuffer`]
+/// alone gives, so the calls on an object are a buffer's alone; a test's
+/// device implements them to answer as it is told.
+pub trait CursorDevice {
+    /// A buffer object made on the device, destroyed when dropped.
+    type Object: std::fmt::Debug;
+
+    /// A linear ARGB8888 buffer object of `size` for scanout, made with
+    /// `granted` leave: none where the device has no GBM device, GBM's
+    /// refusal where it refuses one.
+    fn create(&self, size: Size, granted: &Granted) -> Option<Result<Self::Object, io::Error>>;
+
+    /// Whether the device is a render node, whose buffers a KMS backend
+    /// shares with the card's own open.
+    fn is_on_render_node(&self) -> bool;
+
+    /// `object` mapped whole for writing, `write` handed the mapping --
+    /// its bytes and the stride from one row to the next --, then
+    /// unmapped; `write` is not called where the mapping is refused.
+    ///
+    /// # Errors
+    ///
+    /// GBM's refusal of the mapping.
+    fn write_mapped(
+        object: &mut Self::Object,
+        write: impl FnOnce(&mut [u8], usize),
+    ) -> Result<(), io::Error>;
+
+    /// The bytes from one row of `object` to the next.
+    fn stride(object: &Self::Object) -> u32;
+
+    /// `object`'s GEM handle on the device, the device's own (GR-13).
+    fn handle(object: &Self::Object) -> u32;
+
+    /// `object` as a DMA-BUF.
+    ///
+    /// # Errors
+    ///
+    /// When GBM cannot export it.
+    fn share(object: &Self::Object) -> Result<OwnedFd, Error>;
+}
+
 /// A buffer a cursor plane scans out: linear ARGB8888, premultiplied, at
-/// the plane's size. It is `!Send`, as the GBM device it keeps is the
-/// renderer's thread's.
+/// the plane's size, made on `D`, a renderer's GBM device unless named. A
+/// renderer's is `!Send`, as the GBM device it keeps is the renderer's
+/// thread's.
 ///
 /// ```compile_fail
 /// fn sent<T: Send>() {}
 /// sent::<atomos_graphics::CursorBuffer>(); // GR-18: it stays with its device.
 /// ```
 #[derive(Debug)]
-pub struct CursorBuffer {
-    object: raw::GbmObject,
+pub struct CursorBuffer<D: CursorDevice = Renderer> {
+    object: D::Object,
     size: Size,
     render_node: bool,
 }
 
-impl CursorBuffer {
-    /// A transparent buffer of `size` on `renderer`'s GBM device.
+impl<D: CursorDevice> CursorBuffer<D> {
+    /// A transparent buffer of `size` on `device`.
     ///
     /// # Errors
     ///
-    /// When the renderer's display is not a GBM display, or GBM cannot make
-    /// or write the buffer.
-    pub fn new(renderer: &Renderer, size: Size) -> Result<Self, Error> {
-        let display = renderer.context.display();
-        let Some(device) = &display.device else {
+    /// When the device has no GBM device -- a renderer's display is not a
+    /// GBM display --, or GBM cannot make or write the buffer.
+    pub fn new(device: &D, size: Size) -> Result<Self, Error> {
+        let Some(made) = device.create(size, &Granted(())) else {
             return Err(Error::EglExtension {
                 name: "EGL_KHR_platform_gbm",
             });
         };
-        let object = raw::create_object(&device.gbm, size.width, size.height)
-            .map_err(|source| Error::CursorBuffer { size, source })?;
+        let object = made.map_err(|source| Error::CursorBuffer { size, source })?;
         let mut made = Self {
             object,
             size,
-            render_node: crate::gbm::is_render_number(device.number),
+            render_node: device.is_on_render_node(),
         };
         // What a new buffer holds is the driver's: on a GPU's memory, what
         // was there before. A size past the address space has no picture,
@@ -96,7 +155,7 @@ impl CursorBuffer {
                 bytes: pixels.len(),
             });
         };
-        raw::write_mapped(&mut self.object, |mapped, stride| {
+        D::write_mapped(&mut self.object, |mapped, stride| {
             copy_rows(pixels, row, mapped, stride);
         })
         .map_err(|source| Error::CursorBuffer { size, source })
@@ -117,7 +176,7 @@ impl CursorBuffer {
     /// The bytes from one row to the next.
     #[must_use]
     pub fn stride(&self) -> u32 {
-        raw::buffer_stride(self.object.object())
+        D::stride(&self.object)
     }
 
     /// Whether it is on a render node: a KMS backend then shares it
@@ -134,14 +193,14 @@ impl CursorBuffer {
     ///
     /// When GBM cannot export it.
     pub fn share(&self) -> Result<OwnedFd, Error> {
-        raw::buffer_fd(self.object.object())
+        D::share(&self.object)
     }
 
     /// Its GEM handle on the DRM device the GBM display was made on: valid
     /// while the buffer lives, and GBM's, never closed by its user (GR-13).
     #[must_use]
     pub fn handle(&self) -> u32 {
-        raw::buffer_handle(self.object.object())
+        D::handle(&self.object)
     }
 }
 
@@ -170,8 +229,248 @@ fn copy_rows(source: &[u8], row: usize, target: &mut [u8], stride: usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::{copy_rows, picture_bytes};
+    use std::cell::RefCell;
+    use std::io;
+    use std::os::fd::OwnedFd;
+    use std::rc::Rc;
+
+    use super::{CursorBuffer, CursorDevice, Granted, copy_rows, picture_bytes};
+    use crate::error::Error;
+    use crate::format::Format;
     use crate::geometry::Size;
+    use crate::{Display, Renderer};
+
+    /// What the tests' device is told to refuse, by errno, and what it was
+    /// asked: shared by the device and every object it made.
+    #[derive(Debug, Default)]
+    struct Told {
+        /// `gbm_bo_create`'s refusal.
+        create: Option<i32>,
+        /// `gbm_bo_map`'s refusal.
+        map: Option<i32>,
+        /// `gbm_bo_get_fd`'s refusal.
+        share: bool,
+        /// Every object asked for, made or refused, by its size.
+        asked: Vec<Size>,
+        /// How many mappings were asked for, made or refused.
+        mappings: usize,
+    }
+
+    /// A GBM device of the tests' own: its objects are memory of a stride
+    /// two pixels wider than a row, as a driver that pads its rows gives,
+    /// and it refuses as [`Told`] says.
+    #[derive(Debug, Clone, Default)]
+    struct Memory {
+        told: Rc<RefCell<Told>>,
+        render_node: bool,
+    }
+
+    /// An object of [`Memory`]: its size, its bytes -- had at its first
+    /// mapping, filled with `0xEE`, as a driver's memory holds what it
+    /// held --, and its handle.
+    #[derive(Debug)]
+    struct Object {
+        size: Size,
+        bytes: Vec<u8>,
+        handle: u32,
+        told: Rc<RefCell<Told>>,
+    }
+
+    impl Object {
+        /// The bytes from one row to the next: two pixels more than a row.
+        fn stride(&self) -> usize {
+            (usize::try_from(self.size.width).expect("a small width") + 2) * 4
+        }
+    }
+
+    impl CursorDevice for Memory {
+        type Object = Object;
+
+        fn create(&self, size: Size, _granted: &Granted) -> Option<Result<Object, io::Error>> {
+            let mut told = self.told.borrow_mut();
+            told.asked.push(size);
+            if let Some(errno) = told.create {
+                return Some(Err(io::Error::from_raw_os_error(errno)));
+            }
+            Some(Ok(Object {
+                size,
+                bytes: Vec::new(),
+                handle: u32::try_from(told.asked.len()).expect("a few objects"),
+                told: Rc::clone(&self.told),
+            }))
+        }
+
+        fn is_on_render_node(&self) -> bool {
+            self.render_node
+        }
+
+        fn write_mapped(
+            object: &mut Object,
+            write: impl FnOnce(&mut [u8], usize),
+        ) -> Result<(), io::Error> {
+            let mut told = object.told.borrow_mut();
+            told.mappings += 1;
+            if let Some(errno) = told.map {
+                return Err(io::Error::from_raw_os_error(errno));
+            }
+            drop(told);
+            if object.bytes.is_empty() {
+                let rows = usize::try_from(object.size.height).expect("a small height");
+                object.bytes = vec![0xEE; object.stride() * rows];
+            }
+            let stride = object.stride();
+            write(&mut object.bytes, stride);
+            Ok(())
+        }
+
+        fn stride(object: &Object) -> u32 {
+            u32::try_from(object.stride()).expect("a small stride")
+        }
+
+        fn handle(object: &Object) -> u32 {
+            object.handle
+        }
+
+        fn share(object: &Object) -> Result<OwnedFd, Error> {
+            if object.told.borrow().share {
+                return Err(Error::Share);
+            }
+            Ok(std::fs::File::open("/dev/null")
+                .expect("the null device")
+                .into())
+        }
+    }
+
+    /// A buffer's size: two pixels across, one down.
+    const SMALL: Size = Size {
+        width: 2,
+        height: 1,
+    };
+
+    /// Technique: a fault injected at each of GBM's calls. Oracle: a
+    /// renderer whose display has no GBM device -- the surfaceless one --
+    /// makes no buffer, and says what its display lacks.
+    #[test]
+    fn a_renderer_without_a_gbm_display_makes_no_cursor_buffer() {
+        let display = Display::surfaceless().expect("the surfaceless display");
+        let renderer = Renderer::new(&display).expect("a renderer");
+        let refused = CursorBuffer::new(&renderer, SMALL).expect_err("no GBM device");
+        assert!(matches!(
+            refused,
+            Error::EglExtension {
+                name: "EGL_KHR_platform_gbm"
+            }
+        ));
+    }
+
+    /// Oracle: GBM's refusal of the buffer, asked once at the buffer's
+    /// size, is said with its size and its errno, and nothing is mapped.
+    #[test]
+    fn a_buffer_gbm_refuses_is_said_with_its_size_and_why() {
+        let device = Memory::default();
+        device.told.borrow_mut().create = Some(ENOMEM);
+        let refused = CursorBuffer::new(&device, SMALL).expect_err("refused");
+        let Error::CursorBuffer { size, source } = &refused else {
+            panic!("a cursor buffer's refusal, not {refused:?}");
+        };
+        assert_eq!(*size, SMALL);
+        assert_eq!(source.raw_os_error(), Some(ENOMEM));
+        assert_eq!(
+            refused.to_string(),
+            "a cursor buffer of 2x1 could not be made or written"
+        );
+        let told = device.told.borrow();
+        assert_eq!(told.asked, [SMALL], "asked once, at its size");
+        assert_eq!(told.mappings, 0, "nothing mapped");
+    }
+
+    /// Oracle: a new buffer is written transparent at once, its padding
+    /// left; a mapping refused then refuses the buffer, and a later write
+    /// is refused the same way.
+    #[test]
+    fn a_new_buffer_is_transparent_and_a_mapping_refused_refuses_the_write() {
+        let device = Memory::default();
+        let mut buffer = CursorBuffer::new(&device, SMALL).expect("a buffer");
+        assert_eq!(
+            buffer.object.bytes,
+            [[0; 8].as_slice(), &[0xEE; 8]].concat(),
+            "the row cleared, its padding as it was"
+        );
+        device.told.borrow_mut().map = Some(EIO);
+        let refused = buffer.write(&[1; 8]).expect_err("the mapping refused");
+        assert!(matches!(
+            &refused,
+            Error::CursorBuffer { size, source }
+                if *size == SMALL && source.raw_os_error() == Some(EIO)
+        ));
+        assert_eq!(buffer.object.bytes[..8], [0; 8], "nothing written");
+        let again = CursorBuffer::new(&device, SMALL).expect_err("refused at once");
+        assert!(matches!(again, Error::CursorBuffer { .. }));
+    }
+
+    /// Technique: boundary values of the pixels' length. Oracle: pixels of
+    /// another size than the buffer's are refused, saying how many bytes
+    /// came, and the buffer keeps what it held; pixels of its size go into
+    /// its rows at its stride.
+    #[test]
+    fn pixels_of_another_size_are_refused_and_pixels_of_its_size_written() {
+        let device = Memory::default();
+        let mut buffer = CursorBuffer::new(&device, SMALL).expect("a buffer");
+        for bytes in [7, 9, 0] {
+            let refused = buffer.write(&vec![1; bytes]).expect_err("another size");
+            assert!(matches!(
+                refused,
+                Error::CursorPixels { size, bytes: said } if size == SMALL && said == bytes
+            ));
+        }
+        assert_eq!(buffer.object.bytes[..8], [0; 8]);
+        buffer
+            .write(&[1, 2, 3, 4, 5, 6, 7, 8])
+            .expect("pixels of its size");
+        assert_eq!(buffer.object.bytes[..8], [1, 2, 3, 4, 5, 6, 7, 8]);
+    }
+
+    /// Oracle: a size past the address space has no picture, and its
+    /// buffer is refused as pixels of another size: none of the pixels it
+    /// would need can be had.
+    #[test]
+    fn a_buffer_past_the_address_space_is_refused_as_pixels_of_another_size() {
+        let device = Memory::default();
+        let huge = Size {
+            width: u32::MAX,
+            height: u32::MAX,
+        };
+        let refused = CursorBuffer::new(&device, huge).expect_err("no picture");
+        assert!(matches!(refused, Error::CursorPixels { size, bytes: 0 } if size == huge));
+    }
+
+    /// Oracle: the buffer says what its device said of it -- its size and
+    /// format, its stride, its handle, whether on a render node -- and
+    /// shares it as a DMA-BUF, or says GBM could not.
+    #[test]
+    fn a_buffer_says_what_its_device_says_and_shares_it_as_a_dmabuf() {
+        let device = Memory {
+            render_node: true,
+            ..Memory::default()
+        };
+        let buffer = CursorBuffer::new(&device, SMALL).expect("a buffer");
+        assert_eq!(buffer.size(), SMALL);
+        assert_eq!(buffer.format(), Format::Argb8888);
+        assert_eq!(buffer.stride(), 16, "two pixels and two of padding");
+        assert_eq!(buffer.handle(), 1);
+        assert!(buffer.is_on_render_node());
+        assert!(buffer.share().is_ok());
+        device.told.borrow_mut().share = true;
+        assert!(matches!(buffer.share(), Err(Error::Share)));
+        let card = CursorBuffer::new(&Memory::default(), SMALL).expect("a buffer");
+        assert!(!card.is_on_render_node());
+    }
+
+    /// `ENOMEM`, as GBM leaves it where it cannot make a buffer.
+    const ENOMEM: i32 = 12;
+
+    /// `EIO`, a mapping refused.
+    const EIO: i32 = 5;
 
     /// Technique: equivalence partitioning of a target's stride against
     /// the source's row -- wider, equal. Oracle: the rows land from the
