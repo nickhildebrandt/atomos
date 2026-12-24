@@ -20,10 +20,11 @@
 
 use atomos_testkit::qemu::workspace;
 
+use crate::acceptance::booted::failed_as_told;
 use crate::acceptance::slots::{
-    Chosen, Recorded, below_the_last_proven, below_the_minimum, fell_back_below_the_last_proven,
-    fell_back_below_the_minimum, fell_back_misnamed, fell_back_unproven, held_with_the_updater,
-    on_trial_below_the_minimum, on_trial_renamed_newer,
+    BELOW_THE_RECORD, Chosen, Recorded, below_the_last_proven, below_the_minimum,
+    fell_back_below_the_last_proven, fell_back_below_the_minimum, fell_back_misnamed,
+    fell_back_unproven, held_with_the_updater, on_trial_below_the_minimum, on_trial_renamed_newer,
     on_trial_renamed_newer_without_its_manifest, recorded_again_by_an_update,
     refused_under_an_irregular_name, said_below_the_last_proven, said_the_owner_is_elsewhere,
     stayed_once_both_versions_failed, taken_with_the_minimum_ahead,
@@ -36,8 +37,12 @@ fn an_update_of_a_day_before_the_minimum_is_refused_though_newer_than_the_versio
     // Decision 0078, stage 3, QA's gap (`acceptance::slots::below_the_minimum`).
     let at = workspace();
     let update = below_the_minimum(&at);
-    let said = update.refused_below_the_minimum(&update.started(&at));
+    // The version that runs is below the minimum: its record and floor
+    // fail, as the test says, so the daemon is told and waits for neither.
+    let below = ["updates:floor", "updates:recorded"];
+    let said = update.refused_below_the_minimum(&update.started_failing(&at, &below));
     held_with_the_updater(&said, &["updates:slot"]);
+    failed_as_told(&said, &below);
 }
 
 #[test]
@@ -84,10 +89,9 @@ fn a_tpm_whose_owner_another_system_set_is_named_and_no_update_is_written() {
     // Decision 0078, stage 3: the cause the user sees, and no update.
     let at = workspace();
     let update = with_the_tpm_s_owner_elsewhere(&at);
-    said_the_owner_is_elsewhere(
-        &update,
-        &update.started_failing(&at, &["updates:floor", "updates:recorded"]),
-    );
+    let unrecorded = ["updates:floor", "updates:recorded"];
+    let said = said_the_owner_is_elsewhere(&update, &update.started_failing(&at, &unrecorded));
+    failed_as_told(&said, &unrecorded);
 }
 
 #[test]
@@ -95,7 +99,9 @@ fn a_counter_that_starts_ahead_of_the_clock_locks_no_update_out() {
     // Decision 0078, "The residual risk", stage 3.
     let at = workspace();
     let update = with_a_counter_ahead(&at);
-    taken_with_the_minimum_ahead(&update, &update.started_failing(&at, &["updates:floor"]));
+    let unenforced = ["updates:floor"];
+    let said = taken_with_the_minimum_ahead(&update, &update.started_failing(&at, &unenforced));
+    failed_as_told(&said, &unenforced);
 }
 
 #[test]
@@ -160,6 +166,5 @@ fn with_the_record_taken_away_beside_a_counter_ahead_an_update_still_taken_is_re
     // There is no record on the version on the disk, of a build of two
     // days before, held closed, until the update marked good writes it
     // again.
-    let failing = ["updates:floor", "updates:recorded"];
-    recorded_again_by_an_update(&update, update.started_failing(&at, &failing), &at);
+    recorded_again_by_an_update(&update, update.started_failing(&at, &BELOW_THE_RECORD), &at);
 }

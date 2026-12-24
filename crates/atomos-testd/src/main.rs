@@ -96,11 +96,11 @@ const UNBROKEN: &str = "/run/credentials/@system/atomos.unbroken";
 
 /// The claims a test knows fail where it boots the machine -- a world it
 /// does not stand for, a partner it boots later -- each an id, or the
-/// beginning of ids ending in `/` or `:`, apart by spaces or lines: a
-/// system credential, as
-/// [`LEFT_OUT`] is. Each is asked and said as any other, and only not waited
-/// for while the machine settles, which a claim that cannot hold there would
-/// hold up to the end every round.
+/// beginning of ids ending in `/` or `:`, apart by spaces or lines, read by
+/// the rule the test checks them by ([`atomos_test_world::selection`]): a
+/// system credential, as [`LEFT_OUT`] is. Each is asked and said as any
+/// other, and only not waited for while the machine settles, which a claim
+/// that cannot hold there would hold up to the end every round.
 const FAILING: &str = "/run/credentials/@system/atomos.failing";
 
 /// How long `systemctl reboot` is given to hand the reboot to systemd, which
@@ -356,15 +356,6 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     })
 }
 
-/// Whether the claim `id` is one of those [`FAILING`] names: itself, or
-/// one a name ending in `/` or `:` begins -- not every id a name happens to
-/// begin, which would take a claim's settling from a claim nobody named.
-fn told_failing(failing: &str, id: &str) -> bool {
-    failing
-        .split_whitespace()
-        .any(|named| id == named || (named.ends_with(['/', ':']) && id.starts_with(named)))
-}
-
 /// How a server the prober runs itself as for one request ended: what
 /// `what` could not do, said where socat leaves it.
 #[expect(
@@ -444,7 +435,7 @@ fn round(
     };
     let unsettled = |claim: &claim::Claim, answer: &answer::Answer| {
         claim.live
-            && !told_failing(failing, &claim.id)
+            && !atomos_test_world::selection::any_names(failing, &claim.id)
             && standing(answer) != settling::Standing::Settled
     };
     // The operator's own tests are asked once, as the machine has come up:
@@ -991,27 +982,5 @@ mod tests {
             exit(super::exited("serve-page", Err("no pages".to_owned()))),
             exit(std::process::ExitCode::FAILURE)
         );
-    }
-
-    #[test]
-    fn a_claim_told_failing_is_named_or_begun_by_a_word_ending_its_part() {
-        let failing = "dns:validates\nnetworks:aggregated/ boot:machine_id_kept\n";
-        for id in [
-            "dns:validates",
-            "networks:aggregated/private",
-            "boot:machine_id_kept",
-        ] {
-            assert!(super::told_failing(failing, id), "{id}");
-        }
-        for id in [
-            "dns:refuses_forgeries",
-            "networks:up/private",
-            "dns:valid",
-            "boot:machine_id_kept_after_reset",
-        ] {
-            assert!(!super::told_failing(failing, id), "{id}");
-        }
-        assert!(!super::told_failing("", "dns:validates"));
-        assert!(!super::told_failing(" \n", "dns:validates"));
     }
 }
