@@ -529,7 +529,8 @@ fn the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities() {
     // Decision 0243, point 9: not root. Its own account, no way in; its
     // unit told the user and the two capabilities its hardening bounds it
     // to; and the bus told that the user may hold its name.
-    use atomos_modules::drivers::{SUPPLICANT_ACCOUNT, SUPPLICANT_POLICY};
+    use atomos_config::schema::hardware::SUPPLICANT_ACCOUNT;
+    use atomos_modules::drivers::SUPPLICANT_POLICY;
 
     const SUPPLICANT_USER: &str =
         "/etc/systemd/system/wpa_supplicant.service.d/91-atomos-user.conf";

@@ -264,7 +264,10 @@ impl Module for Threats {
         let protected = protected_of(step, &resolved)?;
         let settings = settings_of(step, feeds, &protected)?;
         apt::install(build, &Request::declared(step)?)?;
-        account::install(build.image, &Account::service(ACCOUNT))?;
+        account::install(
+            build.image,
+            &Account::service(&atomos_config::accounts::FEEDS_FETCHER),
+        )?;
         systemfile::install(
             build.image,
             &SystemFile {
@@ -630,7 +633,10 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
 /// ([`systemd::Watch`]), each time Debian's unit loads the ruleset, which
 /// empties the sets, and each time it reloads it, by [`RELOADED`].
 fn sets(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(build.image, &Account::service(SETS))?;
+    account::install(
+        build.image,
+        &Account::service(&atomos_config::accounts::FEEDS_SETS),
+    )?;
     let (groups, writable) = taking();
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Oneshot,

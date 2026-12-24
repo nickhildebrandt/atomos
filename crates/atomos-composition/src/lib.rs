@@ -40,6 +40,8 @@
 //! - [`Catalogue`]: a machine's declarations with their [`Provenance`] in
 //!   one canonical text and its SHA-256; [`Effect`]: what publication does
 //!   outside the image.
+//! - [`Composition::met`]: the interfaces a composition's components meet,
+//!   the query an artefact is held to what the graph derives by.
 
 #![forbid(unsafe_code)]
 
@@ -48,6 +50,7 @@ mod declaration;
 mod effect;
 mod footprint;
 mod kernel;
+mod met;
 mod name;
 mod namespace;
 mod node;
