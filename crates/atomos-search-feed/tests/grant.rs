@@ -79,7 +79,7 @@ fn a_mount_root_this_process_does_not_see_whole_and_in_its_place_is_refused() {
     assert_eq!(
         granted(0, &root, &[]).map(drop),
         Err(Refusal::Unmounted {
-            id: root_mount().id
+            device: root_mount().device
         })
     );
     let part = Mount {
@@ -254,7 +254,7 @@ fn a_home_dataset_is_granted_with_the_child_datasets_beneath_it_alone() {
         ..proc_as("zfs", &child)
     };
     let moved = Mount {
-        id,
+        device: root_mount().device,
         ..proc_as("zfs", &child)
     };
     for mounts in [
@@ -287,7 +287,9 @@ fn each_refusal_is_its_reply_and_back_and_is_said() {
         Refusal::NoDirectory,
         Refusal::Foreign { owner: 1, peer: 2 },
         Refusal::NoMountRoot,
-        Refusal::Unmounted { id: 7 },
+        Refusal::Unmounted {
+            device: "0:7".to_owned(),
+        },
         Refusal::Part {
             root: PathBuf::from("/x"),
         },
@@ -322,7 +324,7 @@ fn each_refusal_is_its_reply_and_back_and_is_said() {
     for (member, parameters) in [
         ("NoHome", json!({ "passed": "two" })),
         ("Foreign", json!({ "owner": 1 })),
-        ("Unmounted", json!({})),
+        ("Unmounted", json!({ "device": 7 })),
         ("Part", json!({ "root": 1 })),
         ("NotAHome", json!({ "kind": "vfat" })),
         ("NotAHome", json!({ "kind": "vfat", "origin": 1 })),
