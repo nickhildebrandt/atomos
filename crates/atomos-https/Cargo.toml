@@ -16,6 +16,9 @@ domain = "foundation"
 # list of roots compiled in (Q-237): the one TLS client atomos has
 # (decision 0074).
 atomos-cryptography = { workspace = true }
+# A proxy's answer read, and the request line it is asked with read and
+# written, by the one reader and writer of HTTP/1.1's heads (decision 0336).
+atomos-http = { workspace = true }
 # A proxy's credentials are held as a secret: wiped when they go and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }

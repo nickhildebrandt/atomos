@@ -4,7 +4,9 @@
 //!
 //! Two things stand in for the world a build reaches: Debian's archive, as the
 //! test archive in `tests/fixtures/archive/` (made by its `make-fixtures.sh`,
-//! signed by a key of its own) served over HTTP on the loopback; and the
+//! signed by a key of its own) served over HTTP on the loopback by the
+//! testkit's server of a directory, `atomos_testkit::served::Served`, from
+//! [`fixtures`]; and the
 //! package module, as a module that lays a root from the archive's essential
 //! and required packages and installs what its step names, each chosen and
 //! fetched by the extractor and installed by dpkg in the build sandbox --
@@ -18,20 +20,9 @@
 //! a bootable file of. Debian's own root is laid the same way, and measured
 //! (docs/measurements/0091).
 
-#![expect(
-    clippy::print_stderr,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
-
-use std::io::{BufRead as _, BufReader, Write as _};
-use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
 
 use atomos_config::schema::Config;
-use atomos_cryptography::tls::Uninterrupted;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
@@ -40,7 +31,6 @@ use atomos_modulekit::packages::Chosen;
 use atomos_modulekit::sandbox::{Dpkg, Refusal};
 use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Archive, Release, Upstream};
-use atomos_testkit::timeout::Timeout;
 
 /// The kernel the root holds, as `uname -r` would say it.
 pub(crate) const KERNEL: &str = "6.12.0-atomos-amd64";
@@ -48,7 +38,8 @@ pub(crate) const KERNEL: &str = "6.12.0-atomos-amd64";
 /// The suite the test archive publishes.
 const SUITE: &str = "dists/trixie";
 
-/// Where the test archive is in the source tree.
+/// Where the test archive is in the source tree: the directory it is served
+/// from.
 pub(crate) fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/archive")
 }
@@ -98,144 +89,6 @@ pub(crate) const ROOT: &[(&str, &str)] = &[
     ("busybox", "1:1.37.0-6"),
     ("init-system-helpers", "1.69"),
 ];
-
-/// The test archive, served over HTTP on the loopback until this is dropped.
-///
-/// Not a web server: a `GET` of a file under the archive's directory, one
-/// request per connection, and anything else answered 404 -- which is all
-/// a build asks of an archive.
-#[derive(Debug)]
-pub(crate) struct Served {
-    address: SocketAddr,
-    stop: Arc<AtomicBool>,
-    /// Every file served whole, by its path under the root.
-    fetched: Arc<Mutex<Vec<String>>>,
-    thread: Option<JoinHandle<()>>,
-}
-
-impl Served {
-    /// The test archive, served from a port of its own.
-    pub(crate) fn start() -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let address = listener.local_addr().expect("the port it was given");
-        let stop = Arc::new(AtomicBool::new(false));
-        let fetched = Arc::new(Mutex::new(Vec::new()));
-        let thread = std::thread::spawn({
-            let stop = Arc::clone(&stop);
-            let fetched = Arc::clone(&fetched);
-            move || {
-                // A connection that could not be accepted is waited out as
-                // every server of atomos's waits it out; one that went wrong
-                // after is the client's to retry, and what the build made of
-                // that is what it says.
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "a refused accept's backoff, as every server of atomos's waits one out (atomos_journal::accepting): while no descriptor or memory is free the listener stays readable, and nothing says when one is"
-                )]
-                atomos_journal::accepting::serve(
-                    listener
-                        .incoming()
-                        .take_while(|_| !stop.load(Ordering::SeqCst)),
-                    "the test archive",
-                    |connection| {
-                        if let Ok(Some(path)) = answer(connection, &fixtures()) {
-                            fetched.lock().expect("held by nobody else").push(path);
-                        }
-                    },
-                    std::thread::sleep,
-                    |_, line| eprintln!("{line}"),
-                );
-            }
-        });
-        Self {
-            address,
-            stop,
-            fetched,
-            thread: Some(thread),
-        }
-    }
-
-    /// The archive's root, as a release file's address starts.
-    pub(crate) fn root(&self) -> String {
-        format!("http://{}", self.address)
-    }
-
-    /// Every file served whole, by its path under the root, as many times
-    /// as it was, in no order that matters.
-    pub(crate) fn every_fetched(&self) -> std::collections::BTreeMap<String, usize> {
-        let mut counted = std::collections::BTreeMap::new();
-        for path in self.fetched.lock().expect("held by nobody else").iter() {
-            *counted.entry(path.clone()).or_insert(0) += 1;
-        }
-        counted
-    }
-
-    /// How many times the file at `path` under the root was served whole.
-    pub(crate) fn fetched(&self, path: &str) -> usize {
-        self.fetched
-            .lock()
-            .expect("held by nobody else")
-            .iter()
-            .filter(|fetched| *fetched == path)
-            .count()
-    }
-}
-
-impl Drop for Served {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        // The listener is waiting for a connection; this is the one it gets.
-        let _ = TcpStream::connect(self.address);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
-}
-
-/// Answer one request: the file it names under `root`, or 404. The path of
-/// a file served whole.
-fn answer(mut connection: TcpStream, root: &Path) -> std::io::Result<Option<String>> {
-    let mut reader = BufReader::new(Uninterrupted::new(
-        connection.try_clone()?,
-        Timeout::Answer.duration(),
-    ));
-    let mut request = String::new();
-    reader.read_line(&mut request)?;
-    loop {
-        let mut header = String::new();
-        if reader.read_line(&mut header)? == 0 || header.trim().is_empty() {
-            break;
-        }
-    }
-    let mut words = request.split_whitespace();
-    let named = match (words.next(), words.next()) {
-        (Some("GET"), Some(target)) => target
-            .strip_prefix('/')
-            .filter(|path| {
-                path.split('/')
-                    .all(|part| !part.is_empty() && part != "." && part != "..")
-            })
-            .map(|path| (path.to_owned(), root.join(path)))
-            .filter(|(_, file)| file.is_file()),
-        _ => None,
-    };
-    let Some((path, file)) = named else {
-        write!(
-            connection,
-            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        )?;
-        return Ok(None);
-    };
-    let bytes = std::fs::read(file)?;
-    write!(
-        connection,
-        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\n\
-         Connection: close\r\n\r\n",
-        bytes.len()
-    )?;
-    connection.write_all(&bytes)?;
-    Ok(Some(path))
-}
 
 /// The package module, as far as a build is concerned: it says what it
 /// installs from -- the test archive at `root`, the components named -- and

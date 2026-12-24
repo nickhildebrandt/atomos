@@ -1,0 +1,28 @@
+[package]
+name = "atomos-http"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "HTTP/1.1's message heads (RFC 9112) read and written without any input or output: a request's line and fields, a response's status line and fields, every length bounded, a line feed alone and a field folded over lines refused, and a request's body framed (decision 0336)"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said whole in a failed case (§5d rule 39).
+atomos-error = { workspace = true }
+# The reference its reader is held to, and measured against (decision 0336):
+# never linked by the crate itself.
+httparse = { workspace = true }
+# Its readers and writers held to their laws over any head and any input
+# (§7); the afl target is fuzz/targets/read_http_head.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true
