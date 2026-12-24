@@ -676,6 +676,13 @@ fn install_settings(build: &mut Build<'_>, inputs: &Inputs<'_>) -> Result<(), Er
     Ok(())
 }
 
+/// The file of a pool's restore order as its image carries it, and as the
+/// restore's programs read it: the order's line alone ([`Order::carried`]),
+/// nothing above it.
+pub(crate) fn order_file(order: &Order) -> String {
+    format!("{}\n", order.carried())
+}
+
 /// Whose signature a machine's snapshots carry -- its own -- and the restore
 /// orders its image carries, a file a pool.
 fn signed_and_ordered(build: &mut Build<'_>, machine: &str, sent: &Sent<'_>) -> Result<(), Error> {
@@ -688,12 +695,14 @@ fn signed_and_ordered(build: &mut Build<'_>, machine: &str, sent: &Sent<'_>) -> 
                 .to_owned(),
         },
     )?;
+    // A value: the restore's programs read its first line as the order,
+    // which a comment of the build's above it would be instead.
     for order in &sent.orders {
-        systemfile::install(
+        systemfile::install_value(
             build.image,
             &SystemFile {
                 path: format!("{ORDERS}/{}", order.pool()),
-                contents: format!("{}\n", order.carried()),
+                contents: order_file(order),
                 because: format!(
                     "the restore order of the pool {} this image carries, as `atomos restore` \
                      wrote it (backup)",
