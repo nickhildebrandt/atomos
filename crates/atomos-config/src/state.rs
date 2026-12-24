@@ -86,6 +86,9 @@ pub enum Keeper {
     /// start together, which loses nothing the journal does not -- and no
     /// place is kept.
     Shipper,
+    /// The atomos Network Manager, where it runs (roadmap M21.31, decision
+    /// 0245): the persons' profiles and what each learnt.
+    NetworkManager,
     /// The shipper of the machine's own metrics, where the journal's is
     /// kept and the machine runs a producer of them (roadmap M7.2): its
     /// buffer shares the journal's fate, as the cursor does.
@@ -561,8 +564,43 @@ pub const BUFFER: Place = Place {
     loss: Loss::Upkeep,
 };
 
+/// The atomos Network Manager's place (decision 0245, roadmap M21.31): the
+/// persons' network profiles, one file each, with what each learnt of its
+/// network -- that it takes WPA3's SAE alone, the channels it was last
+/// found on. One place for everything the service keeps, which the
+/// reconciler's own kept state joins (roadmap M21.3).
+pub const NETWORK: Place = Place {
+    keeper: Keeper::NetworkManager,
+    path: "/var/lib/atomos-network-manager",
+    dataset: "atomos-network-manager",
+    unit: Some("atomos-network-manager.service"),
+    // The service's account of its own (decision 0290), as its unit's
+    // `User=` names it.
+    user: "atomos-network",
+    group: "atomos-network",
+    // The service's alone: everyone's profiles hold their secrets.
+    mode: 0o700,
+    // At most 256 profiles of a few KiB each, each written beside itself
+    // and renamed: the least room a place keeps.
+    reservation: LEAST_ROOM,
+    // Writers at once: one, the service.
+    writers: 1,
+    // A person forgets a profile as they please: the place's own outliving
+    // is what the claim asks.
+    content: None,
+    holds: "the persons' network profiles and what each learnt of its network",
+    lost: "every person's network profile and what each learnt -- that its network takes WPA3's \
+           SAE alone, so that a twin of it offering less is refused -- and everyone's profiles' \
+           secrets: each start joins a twin offering a pre-shared key again, and the persons \
+           join their networks anew",
+    reach: Reach::Required,
+    // A twin of a network offering less is joined again: somebody left
+    // unprotected.
+    loss: Loss::Holding,
+};
+
 /// Every place of the model, in the order a machine's are said.
-pub const PLACES: [Place; 8] = [
+pub const PLACES: [Place; 9] = [
     LEASES,
     FEEDS,
     CURSOR,
@@ -571,6 +609,7 @@ pub const PLACES: [Place; 8] = [
     SCANNER_KEYS,
     TIMERS,
     BUFFER,
+    NETWORK,
 ];
 
 // No place keeps less than its writers' room: refused as the crate is
@@ -770,6 +809,11 @@ impl Config {
             // The cursor where the journal is kept: in memory, the two are
             // lost together.
             Keeper::Shipper => self.ships_its_journal() && self.journal_pool().is_some(),
+            // Where the atomos Network Manager runs: on no machine of this
+            // tree -- its account and unit come with the preview that lays
+            // it (roadmap M21.3, the units), whose choice of subsystem this
+            // arm then reads, and the reconciler's kept state with it.
+            Keeper::NetworkManager => false,
             // The buffer where its shipper runs -- a producer of metrics
             // there -- and the journal is kept: both share its fate.
             Keeper::Metrics => {
@@ -814,8 +858,8 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCK, CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, Loss, OWN_DATASETS, PLACES, REBUILT,
-        Reach, SCANNER_KEYS, TIMERS, Unkept, class,
+        CLOCK, CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, Loss, NETWORK, OWN_DATASETS, PLACES,
+        REBUILT, Reach, SCANNER_KEYS, TIMERS, Unkept, class,
     };
 
     #[test]
@@ -866,6 +910,12 @@ mod tests {
             (CURSOR.user, CURSOR.group),
             (CURSOR.dataset, CURSOR.dataset)
         );
+        // The network manager's directory, as its unit names it, kept by
+        // its unit alone, the service's own: its profiles hold secrets.
+        assert_eq!(NETWORK.directory(), "atomos-network-manager");
+        assert!(NETWORK.kept_by("atomos-network-manager.service"));
+        assert!(!NETWORK.kept_by("NetworkManager.service"));
+        assert_eq!((NETWORK.mode, NETWORK.content), (0o700, None));
         // The clock's saved time: systemd-timesyncd's directory, the
         // synchronising account's, reached without its mount required.
         assert_eq!(CLOCK.directory(), "systemd/timesync");
@@ -1099,6 +1149,7 @@ mod tests {
         assert_eq!(class("atomos-node"), Some(Class::Kept(&PLACES[2])));
         assert_eq!(class("systemd/timesync"), Some(Class::Kept(&PLACES[3])));
         assert_eq!(class("systemd/timers"), Some(Class::Kept(&TIMERS)));
+        assert_eq!(class("atomos-network-manager"), Some(Class::Kept(&NETWORK)));
         assert_eq!(
             class("atomos-lease-names"),
             Some(Class::Rebuilt(&REBUILT[0]))
