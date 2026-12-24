@@ -16,8 +16,13 @@
 //! recipient SHA256:08lq… <share> <key>   <- the key, for each administrator
 //! pppoe-isp\t3sT…                         <- an entry: name, tab, sealed value
 //! wlan-office\t9kd…\tgenerated            <- one atomos made, said so
+//! compartment machines/gw01 Zp2…         <- a compartment, its body sealed
 //! sealed 8kQw…                            <- every line above, sealed
 //! ```
+//!
+//! The private keys the project keeps are in its compartments
+//! ([`crate::compartment`], Q-489): each machine's own. Nothing else keeps
+//! them.
 //!
 //! An administrator added is one line more, and nothing else changes. An
 //! administrator removed takes the key with them: the vault is sealed again
@@ -41,6 +46,7 @@ use atomos_secret::SecretBox;
 
 use crate::administrator::recipient::{self, KEY, Stanza};
 use crate::administrator::{PrivateKey, PublicKey};
+use crate::compartment::{Body, BodyName, Compartment};
 use crate::format::{self, Error};
 
 /// The first line of a project's vault.
@@ -51,6 +57,9 @@ const RECIPIENT: &str = "recipient ";
 
 /// What the anchor's line starts with.
 const ANCHOR: &str = "anchor ";
+
+/// What a compartment's line starts with.
+const COMPARTMENT: &str = "compartment ";
 
 /// What the anchor is sealed bound to: no entry's name, which has no space.
 const ANCHORED: &[u8] = b"atomos project vault anchor";
@@ -219,6 +228,8 @@ pub struct Sealed {
     anchor: Option<Vec<u8>>,
     /// The entries, by name.
     entries: BTreeMap<String, Entry>,
+    /// The compartments, each its body sealed.
+    compartments: BTreeMap<Compartment, Vec<u8>>,
     /// The seal over the whole file, and what it was made over.
     seal: (Vec<u8>, Vec<u8>),
 }
@@ -239,6 +250,11 @@ impl Sealed {
     pub fn is_generated(&self, name: &str) -> bool {
         self.entries.get(name).is_some_and(|entry| entry.generated)
     }
+
+    /// The compartments it holds, in order.
+    pub fn compartments(&self) -> impl Iterator<Item = &Compartment> {
+        self.compartments.keys()
+    }
 }
 
 /// Read a project's vault, opening nothing: what `atomos validate` resolves
@@ -256,6 +272,7 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
     let mut recipients = BTreeMap::new();
     let mut anchor = None;
     let mut entries = BTreeMap::new();
+    let mut compartments = BTreeMap::new();
     let mut seal = None;
     for raw in written.split_inclusive('\n') {
         let at = start;
@@ -280,6 +297,9 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
             let sealed = atomos_cryptography::base64::decode_unpadded(sealed)
                 .map_err(|_| damaged("the seal is not base64".to_owned()))?;
             seal = Some((sealed, format::covered(&written[..at])));
+            continue;
+        }
+        if compartment_read(line, &mut compartments)? {
             continue;
         }
         if let Some(sealed) = line.strip_prefix(ANCHOR) {
@@ -337,8 +357,51 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
         recipients,
         anchor,
         entries,
+        compartments,
         seal,
     })
+}
+
+/// Whether `line` is a compartment's, read into `compartments` where it is.
+/// Any other line after a compartment's is refused: the compartments come
+/// last, before the seal.
+fn compartment_read(
+    line: &str,
+    compartments: &mut BTreeMap<Compartment, Vec<u8>>,
+) -> Result<bool, Error> {
+    let damaged = |what: String| Error::Damaged { what };
+    if let Some(compartment) = line.strip_prefix(COMPARTMENT) {
+        let (name, sealed) = compartment_line(compartment)?;
+        if compartments.insert(name.clone(), sealed).is_some() {
+            return Err(damaged(format!("the compartment {name} is in it twice")));
+        }
+        return Ok(true);
+    }
+    if !compartments.is_empty() {
+        return Err(damaged(
+            "a line comes after a compartment, and the compartments come last, before the seal"
+                .to_owned(),
+        ));
+    }
+    Ok(false)
+}
+
+/// A compartment's line, after `compartment `: its compartment and its body,
+/// sealed.
+fn compartment_line(line: &str) -> Result<(Compartment, Vec<u8>), Error> {
+    let damaged = |what: String| Error::Damaged { what };
+    let (name, sealed) = line.split_once(' ').ok_or_else(|| {
+        damaged(format!(
+            "the compartment line {line:?} is not a name and a sealed body"
+        ))
+    })?;
+    let compartment = Compartment::named(name)?;
+    let sealed = atomos_cryptography::base64::decode_unpadded(sealed).map_err(|_| {
+        damaged(format!(
+            "the compartment {compartment}'s body is not base64"
+        ))
+    })?;
+    Ok((compartment, sealed))
 }
 
 /// A recipient's line, after `recipient `: its fingerprint and its stanza.
@@ -404,6 +467,8 @@ pub struct Vault {
     anchor: Option<Vec<u8>>,
     /// The entries, sealed.
     entries: BTreeMap<String, Entry>,
+    /// The compartments, each its body sealed.
+    compartments: BTreeMap<Compartment, Vec<u8>>,
 }
 
 impl std::fmt::Debug for Vault {
@@ -413,6 +478,10 @@ impl std::fmt::Debug for Vault {
             .debug_struct("Vault")
             .field("recipients", &self.recipients.keys().collect::<Vec<_>>())
             .field("entries", &self.entries.len())
+            .field(
+                "compartments",
+                &self.compartments.keys().collect::<Vec<_>>(),
+            )
             .finish_non_exhaustive()
     }
 }
@@ -430,6 +499,7 @@ impl Vault {
             recipients: BTreeMap::new(),
             anchor: None,
             entries: BTreeMap::new(),
+            compartments: BTreeMap::new(),
         };
         vault.encrypted_to(administrators)?;
         Ok(vault)
@@ -462,6 +532,7 @@ impl Vault {
             recipients: file.recipients,
             anchor: file.anchor,
             entries: file.entries,
+            compartments: file.compartments,
         })
     }
 
@@ -573,6 +644,60 @@ impl Vault {
         self.entries.remove(name).is_some()
     }
 
+    /// The compartments it holds, in order.
+    pub fn compartments(&self) -> impl Iterator<Item = &Compartment> {
+        self.compartments.keys()
+    }
+
+    /// The body of `compartment`, open: empty where the vault holds none.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Damaged`] where it does not open with the vault's key -- it
+    /// was sealed for another compartment, or another vault -- or opens to
+    /// bytes no body is.
+    pub fn compartment(&self, compartment: &Compartment) -> Result<Body, Error> {
+        let Some(sealed) = self.compartments.get(compartment) else {
+            return Ok(Body::default());
+        };
+        let bytes =
+            seal::unseal(&self.key, sealed, &compartment.sealed_as()).map_err(|seal::Shut| {
+                Error::Damaged {
+                    what: format!(
+                        "the compartment {compartment} does not open with this vault's key"
+                    ),
+                }
+            })?;
+        Body::read(bytes.expose_secret())
+    }
+
+    /// Keep `body` as the content of `compartment`, in place of the one it
+    /// held: sealed afresh, and its line replaced -- or taken away, for a
+    /// body of no entry. The new body's name, which the write is recorded
+    /// by; none where the compartment is taken away.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the machine cannot produce a nonce.
+    pub fn keep(
+        &mut self,
+        compartment: &Compartment,
+        body: &Body,
+    ) -> Result<Option<BodyName>, Error> {
+        if body.is_empty() {
+            self.compartments.remove(compartment);
+            return Ok(None);
+        }
+        let sealed = seal::seal(
+            &self.key,
+            body.bytes().expose_secret(),
+            &compartment.sealed_as(),
+        )?;
+        let named = BodyName::of(compartment, &sealed);
+        self.compartments.insert(compartment.clone(), sealed);
+        Ok(Some(named))
+    }
+
     /// Encrypt the key to `administrator` too: an administrator admitted.
     /// Nothing else of the file changes.
     ///
@@ -600,9 +725,13 @@ impl Vault {
             recipients: BTreeMap::new(),
             anchor: None,
             entries: BTreeMap::new(),
+            compartments: BTreeMap::new(),
         };
         for (name, entry) in &self.entries {
             vault.kept(name, &self.get(name)?, entry.generated)?;
+        }
+        for compartment in self.compartments.keys() {
+            vault.keep(compartment, &self.compartment(compartment)?)?;
         }
         if let Some(anchor) = self.anchor()? {
             vault.anchored(&anchor)?;
@@ -649,6 +778,17 @@ impl Vault {
             }
             out.push('\n');
         }
+        for (compartment, sealed) in &self.compartments {
+            for part in [
+                COMPARTMENT,
+                &compartment.name(),
+                " ",
+                &atomos_cryptography::base64::encode_unpadded(sealed),
+                "\n",
+            ] {
+                out.push_str(part);
+            }
+        }
         let sealed = seal::seal(&self.key, &[], &format::covered(&out))?;
         Ok(format::with_seal(out, &sealed))
     }
@@ -694,7 +834,7 @@ fn new_key() -> Result<SecretBox<[u8; KEY]>, Error> {
 mod tests {
     use atomos_secret::SecretBox;
 
-    use super::{Anchor, MAGIC, Vault, read, said};
+    use super::{Anchor, MAGIC, Vault, read, said, seal};
     use crate::Error;
     use crate::administrator::PrivateKey;
 
@@ -950,6 +1090,142 @@ mod tests {
             Vault::open(&written, &admins[0]),
             Err(Error::PassphraseForm)
         ));
+    }
+
+    #[test]
+    fn a_compartment_is_kept_sealed_whole_and_opens_only_where_it_was_kept() {
+        // State transition: none, kept, rewritten, rekeyed, taken away.
+        use crate::compartment::{Body, Compartment};
+
+        let admins = keys(2);
+        let mut vault = Vault::create(&public(&admins[..1])).expect("made");
+        vault.put("pppoe-isp", &secret("line")).expect("put");
+        let machine = Compartment::machine("gw01").expect("a machine's");
+        assert!(vault.compartment(&machine).expect("none").is_empty());
+        let mut body = Body::default();
+        body.put("passphrase", b"the machine's").expect("put");
+        let first = vault.keep(&machine, &body).expect("kept").expect("a body");
+        let other = Compartment::machine("fw01").expect("a machine's");
+        let mut others = Body::default();
+        others.put("vault", b"the other machine's").expect("put");
+        vault.keep(&other, &others).expect("kept");
+        // Sealed afresh at every write: another body, of the same content.
+        let second = vault.keep(&machine, &body).expect("kept").expect("a body");
+        assert_ne!(first, second);
+        let written = vault.written().expect("written");
+        assert!(
+            written.contains("\ncompartment machines/gw01 "),
+            "{written}"
+        );
+        assert!(
+            !written.contains("passphrase") && !written.contains("other machine"),
+            "a compartment's names are sealed with its values: {written}"
+        );
+        let sealed = read(&written).expect("read");
+        assert_eq!(
+            sealed.compartments().collect::<Vec<_>>(),
+            [&other, &machine]
+        );
+        assert_eq!(sealed.names().collect::<Vec<_>>(), ["pppoe-isp"]);
+        let opened = Vault::open(&written, &admins[0]).expect("it opens");
+        assert_eq!(opened.compartments().count(), 2);
+        assert_eq!(
+            opened
+                .compartment(&machine)
+                .expect("open")
+                .get("passphrase")
+                .expect("held")
+                .expose_secret(),
+            b"the machine's"
+        );
+        assert!(format!("{opened:?}").contains("machine: \"gw01\""));
+        // Through a new key, for those who stay.
+        let rekeyed = opened.rekeyed(&public(&admins[1..])).expect("rekeyed");
+        let again = Vault::open(&rekeyed.written().expect("written"), &admins[1]).expect("opens");
+        assert!(again.compartment(&other).expect("open").holds("vault"));
+        // A body of no entry is no line.
+        let mut emptied = again;
+        assert!(
+            emptied
+                .keep(&machine, &Body::default())
+                .expect("kept")
+                .is_none()
+        );
+        assert_eq!(emptied.compartments().collect::<Vec<_>>(), [&other]);
+    }
+
+    #[test]
+    fn a_body_moved_to_another_compartment_or_vault_does_not_open_there() {
+        use crate::compartment::{Body, Compartment};
+
+        let admins = keys(1);
+        let mut vault = Vault::create(&public(&admins)).expect("made");
+        let mut body = Body::default();
+        body.put("passphrase", b"the machine's").expect("put");
+        let (first, second) = (
+            Compartment::machine("first").expect("a machine's"),
+            Compartment::machine("second").expect("a machine's"),
+        );
+        vault.keep(&first, &body).expect("kept");
+        let moved = vault.compartments.get(&first).expect("sealed").clone();
+        vault.compartments.insert(second.clone(), moved.clone());
+        let refused = vault
+            .compartment(&second)
+            .expect_err("sealed for the first");
+        assert!(
+            matches!(&refused, Error::Damaged { what }
+                if what.contains("compartment machines/second does not open")),
+            "{refused:?}"
+        );
+        let mut other = Vault::create(&public(&admins)).expect("made");
+        other.compartments.insert(first.clone(), moved);
+        assert!(matches!(
+            other.compartment(&first),
+            Err(Error::Damaged { .. })
+        ));
+        // A body sealed whole that opens to no body.
+        let unread = seal::seal(&vault.key, &[9], &first.sealed_as()).expect("sealed");
+        vault.compartments.insert(first.clone(), unread);
+        assert!(
+            matches!(vault.compartment(&first), Err(Error::Damaged { what })
+            if what.contains("a compartment's body ends inside a name"))
+        );
+    }
+
+    #[test]
+    fn a_compartment_s_line_out_of_its_place_or_unread_is_no_vault() {
+        let recipient = "recipient SHA256:x AAAA AAAA";
+        let seal = "sealed AAAA";
+        let line = "compartment machines/gw AAAA";
+        for (text, said) in [
+            (
+                format!("{MAGIC}\n{recipient}\ncompartment machines/gw\n{seal}\n"),
+                "not a name and a sealed body",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\ncompartment keys AAAA\n{seal}\n"),
+                "no compartment's name",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\ncompartment machines/gw !!\n{seal}\n"),
+                "the compartment machines/gw's body is not base64",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\n{line}\n{line}\n{seal}\n"),
+                "the compartment machines/gw is in it twice",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\ncompartment machines/gw AAAA\nisp\tAAAA\n{seal}\n"),
+                "the compartments come last",
+            ),
+        ] {
+            let refused = read(&text).expect_err(said);
+            assert!(
+                matches!(&refused, Error::Damaged { what } if what.contains(said)),
+                "{said}: {}",
+                atomos_error::said(&refused)
+            );
+        }
     }
 
     #[test]

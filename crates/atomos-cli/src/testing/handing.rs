@@ -382,7 +382,7 @@ pub(super) fn copied(
 }
 
 fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow, Error> {
-    let Some(path) = asked.vault else {
+    let Some(built_with) = asked.vault else {
         bail!(
             "{display} opens its vault at boot by its {}, and a test opens a copy of it under a \
              passphrase of its own: name the vault it was built with, --vault <file>, or test \
@@ -390,7 +390,7 @@ fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow, Error
             way.word()
         );
     };
-    let (written, passphrase, vault) = crate::vault::shadow(path, asked.opened, asked.asking)
+    let (written, passphrase, vault) = crate::vault::shadow(built_with, asked.opened, asked.asking)
         .with_context(|| format!("{display}: the test's copy of its vault"))?;
     Ok(Shadow {
         written,

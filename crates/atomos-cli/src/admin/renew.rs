@@ -500,6 +500,20 @@ pub(super) fn alike(before: &project::Vault, again: &project::Vault) -> Result<(
             "the entry {name:?} of the vault encrypted anew is another"
         );
     }
+    // And what it keeps of its own, compartment by compartment (Q-489).
+    anyhow::ensure!(
+        again.compartments().eq(before.compartments()),
+        "the vault encrypted anew holds other compartments than it did"
+    );
+    for compartment in before.compartments() {
+        anyhow::ensure!(
+            atomos_cryptography::secret::equal(
+                again.compartment(compartment)?.bytes().expose_secret(),
+                before.compartment(compartment)?.bytes().expose_secret(),
+            ),
+            "the compartment {compartment} of the vault encrypted anew is another"
+        );
+    }
     Ok(())
 }
 
@@ -685,6 +699,29 @@ mod tests {
             .expect_err("other entries")
             .to_string();
         assert!(said.contains("holds other entries"), "{said}");
+        // What it keeps of its own, compartment by compartment (Q-489).
+        let compartment = atomos_vault::compartment::Compartment::machine("gw").expect("a name");
+        let kept = |vault: &mut Vault, value: &[u8]| {
+            let mut body = atomos_vault::compartment::Body::default();
+            body.put("passphrase", value).expect("put");
+            vault.keep(&compartment, &body).expect("kept");
+        };
+        let mut before = with(&[("isp", b"hunter2", false)]);
+        kept(&mut before, b"one");
+        alike(&before, &before.rekeyed(&public).expect("rekeyed")).expect("alike");
+        let said = alike(&before, &with(&[("isp", b"hunter2", false)]))
+            .expect_err("no compartment")
+            .to_string();
+        assert!(said.contains("holds other compartments"), "{said}");
+        let mut other = with(&[("isp", b"hunter2", false)]);
+        kept(&mut other, b"two");
+        let said = alike(&before, &other)
+            .expect_err("another body")
+            .to_string();
+        assert!(
+            said.contains("the compartment machines/gw of the vault encrypted anew is another"),
+            "{said}"
+        );
     }
 
     #[test]

@@ -1,0 +1,1349 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The vault commands' own tests: what an integration test cannot reach --
+//! the guard and its lock, a machine's vault in its compartment and its
+//! witness, and the checks a written vault is held to.
+
+#![cfg(test)]
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use atomos_cryptography::password::Cost;
+use atomos_secret::SecretBox;
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit::watched::Openings;
+use atomos_vault::administrator::PrivateKey;
+use atomos_vault::compartment::{Body, Compartment};
+use atomos_vault::{Runtime, Vault, project};
+
+use super::{
+    Asking, BuiltWith, Guard, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT, Reason,
+    anchor_now, beside, check, held_to, key_file_from, locked, names, of_the_machine, opened,
+    remove, secret_of, shadow, strong, witness, witnessed_as_kept,
+};
+
+/// What `strong` says of `passphrase`: `None` where it is taken.
+fn judged(passphrase: &str) -> Option<String> {
+    strong(&SecretBox::from(passphrase.to_owned().into_boxed_str()))
+        .err()
+        .map(|error| atomos_error::said(&*error))
+}
+
+#[test]
+fn an_administrator_s_passphrase_is_held_to_the_policy_s_standard() {
+    assert_eq!(judged("tulips under a violet harbour"), None);
+    let said = judged("abc123abc123").expect("refused");
+    assert!(
+        said.starts_with("that passphrase is too weak for an administrator's key")
+            && said.contains("needs at least 15")
+            && said.ends_with("; no key was made"),
+        "{said}"
+    );
+    // On the list, and a word of atomos's.
+    assert!(
+        judged("qwertyuiopasdfghjkl").is_some_and(|said| said.contains("breaches")),
+        "a listed password is taken"
+    );
+    assert!(
+        judged("atomos-atomos-2026").is_some_and(|said| said.contains("\"atomos\"")),
+        "atomos's own name is taken"
+    );
+    // Empty, and typed in another form than its normal one.
+    assert!(judged("").is_some_and(|said| said.starts_with("an empty passphrase")));
+    assert!(
+        judged("tulips under a violet \u{FB01}eld").is_some_and(|said| said.contains("OpenSSH")),
+        "a passphrase OpenSSH would read otherwise is taken"
+    );
+}
+
+fn secret(text: &str) -> SecretBox<Vec<u8>> {
+    SecretBox::new(Box::new(text.as_bytes().to_vec()))
+}
+
+fn wanted(names: &[&str]) -> BTreeMap<String, Vec<Reason>> {
+    names
+        .iter()
+        .map(|name| {
+            (
+                (*name).to_owned(),
+                vec![Reason {
+                    place: format!("{name}'s field, line 1"),
+                    floor: None,
+                }],
+            )
+        })
+        .collect()
+}
+
+/// A directory of its own, and in it a project's vault holding three
+/// machines' worth of secrets, encrypted to an administrator's key: the
+/// project's file, the asker holding the key open, and the key.
+/// A project's file of one machine, at `project`: what its vault is held
+/// to.
+fn a_project_s_file(project: &Path) {
+    std::fs::write(
+        project,
+        "name: office\nsites:\n  - name: office\n    timezone: Europe/Berlin\nmachines:\n  - \
+         name: gw\n    instances: one\n",
+    )
+    .expect("a project");
+}
+
+fn a_project_s_vault() -> (tempfile::TempDir, PathBuf, Asking, PrivateKey) {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-machine-vault-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let project = temporary.path().join("atomos.project.yaml");
+    a_project_s_file(&project);
+    let key = PrivateKey::generate().expect("a key");
+    let mut made = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+    made.anchored(&anchor_now(&project).expect("an anchor"))
+        .expect("anchored");
+    for (name, value) in [("pppoe-isp", "line"), ("tsig", "zone"), ("ca_root", "root")] {
+        made.put(name, &secret(value)).expect("put");
+    }
+    Guard::taken(&project)
+        .expect("taken")
+        .write(&made)
+        .expect("written");
+    let asking = Asking::holding(key.clone());
+    (temporary, project, asking, key)
+}
+
+/// The project's vault beside `project`, opened with `key`.
+fn the_project_s(project: &Path, key: &PrivateKey) -> project::Vault {
+    let written = std::fs::read_to_string(beside(project)).expect("the vault");
+    project::Vault::open(&written, key).expect("it opens")
+}
+
+#[test]
+fn a_vault_whose_anchor_does_not_read_is_said_with_its_path() {
+    // Only a holder of the key writes one: a word with a space in it is
+    // a line no anchor reads back.
+    let (_at, project, _, key) = a_project_s_vault();
+    let mut vault = the_project_s(&project, &key);
+    vault
+        .anchored(&project::Anchor {
+            founder: Some("two words".to_owned()),
+            ..project::Anchor::default()
+        })
+        .expect("anchored");
+    let said = format!(
+        "{:#}",
+        held_to(&project, &mut vault, &project::Anchor::default()).expect_err("unread")
+    );
+    assert!(
+        said.contains("reading what") && said.contains("atomos.project.vault keeps"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_vault_held_to_a_list_one_removed_themselves_from_keeps_that_list() {
+    // An administrator without `full` who removed themselves holds no
+    // key to the vault: the list without them is no difference, and the
+    // vault keeps it from then -- so that their admission put back is.
+    let (_at, project, _, key) = a_project_s_vault();
+    let mut vault = the_project_s(&project, &key);
+    let with = project::Anchor {
+        appointed: [("SHA256:dora".to_owned(), "right: lock".to_owned())]
+            .into_iter()
+            .collect(),
+        ..project::Anchor::default()
+    };
+    vault.anchored(&with).expect("anchored");
+    let without = project::Anchor::default();
+    held_to(&project, &mut vault, &without).expect("narrower only");
+    assert_eq!(vault.anchor().expect("reads"), Some(without.clone()));
+    let said = format!(
+        "{:#}",
+        held_to(&project, &mut vault, &with).expect_err("put back")
+    );
+    assert!(
+        said.contains("SHA256:dora, appointed as \"right: lock\" by the project's file"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_vault_s_lock_held_by_another_is_said_by_its_file_when_the_wait_is_over() {
+    let (at, project, ..) = a_project_s_vault();
+    let project = beside(&project);
+    let held = locked(&project, std::time::Duration::ZERO).expect("taken");
+    let said = format!(
+        "{:#}",
+        locked(&project, std::time::Duration::ZERO).expect_err("held")
+    );
+    assert!(
+        said.contains(&format!(
+            "{} is held by another command",
+            at.path().join("atomos.project.keys/vault.lock").display()
+        )),
+        "{said}"
+    );
+    drop(held);
+    locked(&project, std::time::Duration::ZERO).expect("let go, and taken again");
+}
+
+/// The second command asks for the lock while the first holds it, and
+/// takes it once the first lets it go -- let go when the kernel says the
+/// second opened the lock's file to ask for it.
+#[test]
+fn a_vault_s_lock_asked_for_while_another_holds_it_is_taken_once_it_is_let_go() {
+    let (at, project, ..) = a_project_s_vault();
+    let project = beside(&project);
+    let held = locked(&project, std::time::Duration::ZERO).expect("taken");
+    let mut asked = Openings::of(&at.path().join("atomos.project.keys/vault.lock"));
+    let other = std::thread::spawn(move || {
+        let reached = asked.reached(1, Timeout::Answer.duration());
+        drop(held);
+        reached
+    });
+    locked(&project, super::LOCK_WAIT).expect("waited for, and taken once let go");
+    assert!(other.join().expect("the other let it go"), "asked for");
+}
+
+/// A project's file in a directory of its own, and no vault beside it.
+fn a_project_without_a_vault() -> (tempfile::TempDir, PathBuf) {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-vault-guard-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let project = temporary.path().join("atomos.project.yaml");
+    a_project_s_file(&project);
+    (temporary, project)
+}
+
+/// Verifies: REQ-VAULT-287. Technique: state-transition. Oracle: specification.
+/// A guard takes back the vault it made, and with it what taking its
+/// lock made -- the lock's file, the keys directory -- leaving what was
+/// there before; a keys directory there before is kept with what it
+/// holds; a vault changed behind the guard is refused, and kept.
+#[test]
+fn a_vault_taken_back_by_its_guard_leaves_what_was_there_before() {
+    let (at, project) = a_project_without_a_vault();
+    let key = PrivateKey::generate().expect("a key");
+    let mut made = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+    made.anchored(&anchor_now(&project).expect("an anchor"))
+        .expect("anchored");
+    let keys = crate::material::beside(&beside(&project));
+    let mut guard = Guard::taken(&project).expect("taken");
+    guard.write_anew(&made).expect("written");
+    guard.taken_back().expect("taken back");
+    let left: Vec<_> = std::fs::read_dir(at.path())
+        .expect("readable")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    assert_eq!(left, ["atomos.project.yaml"]);
+
+    // A keys directory with its lock's file there before is kept.
+    drop(Guard::taken(&project).expect("taken"));
+    let mut guard = Guard::taken(&project).expect("taken");
+    guard.write_anew(&made).expect("written");
+    guard.taken_back().expect("taken back");
+    assert!(!beside(&project).exists(), "the vault taken back");
+    assert!(keys.join("vault.lock").is_file(), "the lock's file kept");
+
+    // A vault changed behind the guard's back is refused and kept.
+    let mut guard = Guard::taken(&project).expect("taken");
+    guard.write_anew(&made).expect("written");
+    std::fs::write(beside(&project), "another's\n").expect("changed meanwhile");
+    let said = format!("{:#}", guard.taken_back().expect_err("refused"));
+    assert!(
+        said.contains(&format!(
+            "taking back the vault at {}",
+            beside(&project).display()
+        )),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(beside(&project)).expect("kept"),
+        "another's\n"
+    );
+}
+
+/// Verifies: REQ-VAULT-287. Technique: state-transition. Oracle: specification.
+/// A guard writes the vault as its lock found it, and its next write the
+/// vault as it wrote it; a vault changed by anything that takes no lock
+/// -- a checkout, an edit by hand -- between is refused, and kept as it
+/// was changed.
+#[test]
+fn a_vault_changed_behind_its_guard_s_back_is_refused_and_kept() {
+    let (_at, project, _, key) = a_project_s_vault();
+    let mut guard = Guard::taken(&project).expect("taken");
+    let mut vault = guard.opened_with(&key).expect("opened");
+    vault.put("first", &secret("one")).expect("put");
+    guard.write(&vault).expect("written");
+    vault.put("second", &secret("two")).expect("put");
+    guard.write(&vault).expect("written again");
+    let mut names: Vec<String> = the_project_s(&project, &key)
+        .names()
+        .map(str::to_owned)
+        .collect();
+    names.sort();
+    assert_eq!(names, ["ca_root", "first", "pppoe-isp", "second", "tsig"]);
+
+    let checked_out = std::fs::read_to_string(beside(&project)).expect("the vault");
+    let changed = format!("{checked_out}\n");
+    std::fs::write(beside(&project), &changed).expect("changed by hand");
+    vault.put("third", &secret("three")).expect("put");
+    let said = format!("{:#}", guard.write(&vault).expect_err("refused"));
+    assert!(
+        said.contains(&format!(
+            "writing the vault at {}",
+            beside(&project).display()
+        )),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(beside(&project)).expect("the vault"),
+        changed
+    );
+}
+
+/// Verifies: REQ-VAULT-287. Technique: state-transition. Oracle: specification.
+/// A vault made anew is written where its guard found none; one there
+/// when the lock was taken is refused as a vault, and one made there
+/// meanwhile by anything that takes no lock is refused as it is written
+/// -- each kept as it was.
+#[test]
+fn a_vault_made_anew_is_written_only_where_none_is() {
+    let (_at, there, _, holder) = a_project_s_vault();
+    let before = std::fs::read_to_string(beside(&there)).expect("the vault");
+    let said = format!(
+        "{:#}",
+        Guard::taken(&there)
+            .expect("taken")
+            .write_anew(&the_project_s(&there, &holder))
+            .expect_err("refused")
+    );
+    assert!(
+        said.contains(&format!(
+            "{} is already a vault. Making a new one here would take every secret",
+            beside(&there).display()
+        )),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(beside(&there)).expect("kept"),
+        before
+    );
+
+    let (_at, project) = a_project_without_a_vault();
+    let key = PrivateKey::generate().expect("a key");
+    let mut made = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+    made.anchored(&anchor_now(&project).expect("an anchor"))
+        .expect("anchored");
+    let mut guard = Guard::taken(&project).expect("taken");
+    assert_eq!(guard.project(), project);
+    std::fs::write(beside(&project), "another's\n").expect("made meanwhile");
+    let said = format!("{:#}", guard.write_anew(&made).expect_err("refused"));
+    assert!(said.contains("writing the vault at"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(beside(&project)).expect("kept"),
+        "another's\n"
+    );
+    drop(guard);
+
+    std::fs::remove_file(beside(&project)).expect("taken away");
+    Guard::taken(&project)
+        .expect("taken")
+        .write_anew(&made)
+        .expect("written");
+    assert!(the_project_s(&project, &key).names().next().is_none());
+}
+
+/// Verifies: REQ-VAULT-287. Technique: partition. Oracle: specification.
+/// A guard over no vault opens none, said by its path; one over a vault
+/// that cannot be read is not taken, said by its path.
+#[test]
+fn a_guard_over_no_vault_or_one_unread_says_its_path() {
+    let (_at, project) = a_project_without_a_vault();
+    let key = PrivateKey::generate().expect("a key");
+    let said = format!(
+        "{:#}",
+        Guard::taken(&project)
+            .expect("taken")
+            .opened_with(&key)
+            .map(|_| ())
+            .expect_err("none")
+    );
+    assert!(
+        said.contains(&format!(
+            "cannot read the vault at {}: there is none",
+            beside(&project).display()
+        )),
+        "{said}"
+    );
+    std::fs::create_dir(beside(&project)).expect("a directory in its place");
+    let said = format!(
+        "{:#}",
+        Guard::taken(&project).map(|_| ()).expect_err("unread")
+    );
+    assert!(
+        said.contains(&format!(
+            "cannot read the vault at {}",
+            beside(&project).display()
+        )),
+        "{said}"
+    );
+}
+
+/// The machine `machine`'s compartment of the project's vault beside
+/// `project`.
+fn compartment_of(project: &Path, key: &PrivateKey, machine: &str) -> Body {
+    the_project_s(project, key)
+        .compartment(&Compartment::machine(machine).expect("a machine's"))
+        .expect("it opens")
+}
+
+#[test]
+fn a_machine_s_vault_holds_what_it_refers_to_under_a_passphrase_of_its_own() {
+    // State transition over the machine's compartment: none, made,
+    // unchanged, changed. The oracle: Q-489 (the project's vault the
+    // only source) and Q-128 (the runtime vault's key from the machine
+    // vault's master key, which a rebuild keeps).
+    let (_at, project, theirs, key) = a_project_s_vault();
+
+    // Made: what it refers to and nothing else, under a passphrase of its
+    // own, both kept in the machine's compartment of the project's vault.
+    let first =
+        of_the_machine(&project, &theirs, "gw", &wanted(&["pppoe-isp", "ca_root"])).expect("made");
+    assert_eq!(first.kept, Kept::Made);
+    assert_eq!(first.compartment.name(), "machines/gw");
+    assert_eq!(
+        first
+            .holds
+            .iter()
+            .map(|(entry, _)| entry.as_str())
+            .collect::<Vec<_>>(),
+        ["ca_root", "pppoe-isp"]
+    );
+    let kept = compartment_of(&project, &key, "gw");
+    assert_eq!(
+        kept.names().collect::<Vec<_>>(),
+        [MACHINE_PASSPHRASE, MACHINE_VAULT]
+    );
+    assert_eq!(
+        kept.get(MACHINE_PASSPHRASE)
+            .expect("its passphrase")
+            .expose_secret()
+            .as_slice(),
+        first.passphrase.expose_secret().as_bytes()
+    );
+    assert_eq!(
+        kept.get(MACHINE_VAULT)
+            .expect("its vault")
+            .expose_secret()
+            .as_slice(),
+        first.written.as_bytes()
+    );
+    let own = Vault::open(&first.written, &first.passphrase).expect("opens by its own");
+    assert_eq!(
+        own.get("pppoe-isp")
+            .expect("held")
+            .expose_secret()
+            .as_slice(),
+        b"line"
+    );
+    assert!(!own.holds("tsig"), "another machine's secret is not in it");
+    assert!(
+        !first.written.starts_with(project::MAGIC),
+        "a machine's vault is sealed under its passphrase, not encrypted to a key"
+    );
+    let said = first.said();
+    assert!(
+        said.contains("ca_root (for ca_root's field, line 1), pppoe-isp (for")
+            && said.contains("compartment machines/gw, made by this build"),
+        "{said}"
+    );
+
+    // Nothing changed: the same bytes, so that the image is the same, and
+    // the project's vault not written.
+    let before = std::fs::read(beside(&project)).expect("the vault");
+    let again =
+        of_the_machine(&project, &theirs, "gw", &wanted(&["pppoe-isp", "ca_root"])).expect("again");
+    assert_eq!(again.kept, Kept::Unchanged);
+    assert_eq!(again.written, first.written);
+    assert!(
+        !again.said().contains("made by this build"),
+        "{}",
+        again.said()
+    );
+    assert_eq!(std::fs::read(beside(&project)).expect("the vault"), before);
+
+    // An entry it no longer refers to goes; one changed in the project's
+    // is changed in it; and its master key -- its runtime vault's key,
+    // its pools' -- stays.
+    let mut project_s = the_project_s(&project, &key);
+    project_s.put("ca_root", &secret("renewed")).expect("put");
+    Guard::taken(&project)
+        .expect("taken")
+        .write(&project_s)
+        .expect("written");
+    let changed = of_the_machine(&project, &theirs, "gw", &wanted(&["ca_root"])).expect("changed");
+    assert_eq!(changed.kept, Kept::SealedAgain);
+    assert!(changed.said().contains("sealed again by this build"));
+    assert_ne!(changed.written, first.written);
+    assert_eq!(
+        changed.passphrase.expose_secret(),
+        first.passphrase.expose_secret()
+    );
+    let own_now = Vault::open(&changed.written, &changed.passphrase).expect("opens");
+    assert!(!own_now.holds("pppoe-isp"));
+    assert_eq!(
+        own_now
+            .get("ca_root")
+            .expect("held")
+            .expose_secret()
+            .as_slice(),
+        b"renewed"
+    );
+    assert_eq!(
+        compartment_of(&project, &key, "gw")
+            .get(MACHINE_VAULT)
+            .expect("kept")
+            .expose_secret()
+            .as_slice(),
+        changed.written.as_bytes()
+    );
+    // A rebuilt machine opens what it kept on its pool.
+    let mut runtime = Runtime::create(own.runtime_key().expect("a key")).expect("made");
+    runtime.put("ssh_host", &secret("host key")).expect("put");
+    let kept_on_the_pool = runtime.written().expect("written");
+    let reopened = Runtime::open(&kept_on_the_pool, own_now.runtime_key().expect("a key"))
+        .expect("the runtime vault opens after the change");
+    assert!(reopened.holds("ssh_host"));
+}
+
+#[test]
+fn a_machine_s_backups_open_from_the_project_s_vault_alone() {
+    // The restore claim of keys-review F-04 (roadmap M4.58): the machine
+    // dead and every file beside the project lost but its vault -- the
+    // keys directory gone -- the pool keys its backups are sealed with
+    // are had again, from the project's vault and an administrator's
+    // key alone, read as `atomos vault show <project>
+    // machines/<machine>/...` reads them, and they are the keys the
+    // machine's own vault derived.
+    let (at, project, theirs, key) = a_project_s_vault();
+    let built = of_the_machine(&project, &theirs, "gw", &wanted(&["pppoe-isp"])).expect("made");
+    let on_the_machine = Vault::open(&built.written, &built.passphrase).expect("opens");
+    let pool_key = on_the_machine.pool_key("tank").expect("its pool's key");
+    let keys = at.path().join("atomos.project.keys");
+    assert!(keys.join("gw").join(MACHINE_VAULT_KEPT).is_file());
+    std::fs::remove_dir_all(&keys).expect("the keys directory gone");
+    let project_s = the_project_s(&project, &key);
+    let shown = |name: &str| {
+        secret_of(
+            &project_s,
+            &format!("machines/gw/{name}"),
+            Some((Compartment::machine("gw").expect("a machine's"), name)),
+        )
+        .expect("shown")
+    };
+    let passphrase = std::str::from_utf8(shown(MACHINE_PASSPHRASE).expose_secret())
+        .map(SecretBox::<str>::from)
+        .expect("text");
+    let written = String::from_utf8(shown(MACHINE_VAULT).expose_secret().clone()).expect("text");
+    let restored = Vault::open(&written, &passphrase).expect("restored");
+    assert_eq!(
+        restored
+            .pool_key("tank")
+            .expect("its pool's key")
+            .expose_secret(),
+        pool_key.expose_secret()
+    );
+    // And another machine's compartment gives other keys.
+    let other = of_the_machine(&project, &theirs, "fw", &wanted(&[])).expect("made");
+    let other = Vault::open(&other.written, &other.passphrase).expect("opens");
+    assert_ne!(
+        other.pool_key("tank").expect("a key").expose_secret(),
+        pool_key.expose_secret()
+    );
+}
+
+#[test]
+fn a_compartment_lost_where_a_build_kept_it_is_refused_until_it_is_removed() {
+    // State transition: kept, lost -- the project's vault put back to
+    // one before it -- refused, removed, made anew. The oracle:
+    // effectrepro's finding (no second vault made in place of one whose
+    // pools the machine opens) and Q-489.
+    let (at, project, theirs, key) = a_project_s_vault();
+    let first = of_the_machine(&project, &theirs, "gw", &wanted(&[])).expect("made");
+    let witnessed = at
+        .path()
+        .join("atomos.project.keys/gw")
+        .join(MACHINE_VAULT_KEPT);
+    assert_eq!(
+        std::fs::read_to_string(&witnessed).expect("its witness"),
+        format!("machines/gw {}\n", identity_of(&first)),
+        "the compartment and the identity of the vault kept in it"
+    );
+    let compartment = Compartment::machine("gw").expect("a machine's");
+    let mut project_s = the_project_s(&project, &key);
+    project_s
+        .keep(&compartment, &Body::default())
+        .expect("taken out");
+    Guard::taken(&project)
+        .expect("taken")
+        .write(&project_s)
+        .expect("written");
+    let refused = of_the_machine(&project, &theirs, "gw", &wanted(&[]))
+        .map(|_| ())
+        .expect_err("refused");
+    let refused = atomos_error::said(refused.as_ref());
+    assert!(
+        refused.contains("keeps no compartment machines/gw")
+            && refused.contains(&format!(
+                "`atomos vault remove {} machines/gw`",
+                project.display()
+            )),
+        "{refused}"
+    );
+    assert!(
+        compartment_of(&project, &key, "gw").is_empty(),
+        "nothing made in its place"
+    );
+    // Removed -- its witness alone is left -- and made anew: another
+    // master key, so other pool keys.
+    let output = atomos_output::Output::new(false);
+    remove(&project, "machines/gw", Some("gw"), &theirs, &output).expect("its witness removed");
+    assert!(std::fs::symlink_metadata(&witnessed).is_err());
+    let anew = of_the_machine(&project, &theirs, "gw", &wanted(&[])).expect("made anew");
+    assert_eq!(anew.kept, Kept::Made);
+    let (before, after) = (
+        Vault::open(&first.written, &first.passphrase).expect("opens"),
+        Vault::open(&anew.written, &anew.passphrase).expect("opens"),
+    );
+    assert_ne!(
+        before.pool_key("tank").expect("a key").expose_secret(),
+        after.pool_key("tank").expect("a key").expose_secret()
+    );
+    // Removed with both there: the compartment and its witness gone.
+    remove(&project, "machines/gw", Some("gw"), &theirs, &output).expect("removed");
+    assert!(compartment_of(&project, &key, "gw").is_empty());
+    assert!(std::fs::symlink_metadata(&witnessed).is_err());
+    // Neither there, and a name no compartment has: said.
+    let said = format!(
+        "{:#}",
+        remove(&project, "machines/gw", Some("gw"), &theirs, &output).expect_err("none")
+    );
+    assert!(
+        said.contains("holds no compartment called \"machines/gw\""),
+        "{said}"
+    );
+    let said = format!(
+        "{:#}",
+        remove(&project, "signing/db", None, &Asking::new(true), &output).expect_err("no name")
+    );
+    assert!(
+        said.contains("\"signing/db\" names no compartment"),
+        "{said}"
+    );
+}
+
+/// The identity of the machine's vault `made` carries.
+fn identity_of(made: &super::MachineVault) -> atomos_vault::Identity {
+    Vault::open(&made.written, &made.passphrase)
+        .and_then(|vault| vault.identity())
+        .expect("an identity")
+}
+
+/// Another computer's copy of the project beside `project`: its file and
+/// its vault as they are now, and no keys directory -- nothing a build
+/// here kept.
+fn another_computer(project: &Path) -> (tempfile::TempDir, PathBuf) {
+    let elsewhere = tempfile::Builder::new()
+        .prefix("atomos-another-computer-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let there = elsewhere.path().join("atomos.project.yaml");
+    std::fs::copy(project, &there).expect("its file");
+    std::fs::copy(beside(project), beside(&there)).expect("its vault");
+    (elsewhere, there)
+}
+
+/// What the build in `project` is refused with, before it writes anything
+/// and under the lock, where the witness here names another vault than
+/// the one the project's vault keeps: both said, the project's vault and
+/// the witness as they were.
+fn refused_as_another(project: &Path, theirs: &Asking) -> String {
+    let witnessed = witness(project, &Compartment::machine("gw").expect("a machine's"));
+    let (vault, witness_before) = (
+        std::fs::read(beside(project)).expect("the vault"),
+        std::fs::read(&witnessed).expect("its witness"),
+    );
+    let early = witnessed_as_kept(project, "gw", theirs).expect_err("held");
+    let late = of_the_machine(project, theirs, "gw", &wanted(&["tsig"]))
+        .map(|_| ())
+        .expect_err("refused");
+    let late = atomos_error::said(late.as_ref());
+    assert_eq!(
+        atomos_error::said(early.as_ref()),
+        format!("the build stops before it writes anything: {late}")
+    );
+    assert_eq!(std::fs::read(beside(project)).expect("the vault"), vault);
+    assert_eq!(
+        std::fs::read(&witnessed).expect("its witness"),
+        witness_before
+    );
+    late
+}
+
+/// Verifies: REQ-VAULT-235. Technique: state transition. Oracle: the
+/// review's scenario (secondvault2, finding 2) -- computers A and B each
+/// make gw's first vault before either commits, and the merge keeps B's.
+#[test]
+fn a_merge_that_kept_another_computer_s_first_vault_is_refused_here() {
+    let (_here, project, theirs, _) = a_project_s_vault();
+    let (_b, there) = another_computer(&project);
+    let ours = of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"])).expect("A's");
+    let ours_kept = std::fs::read(beside(&project)).expect("A's vault");
+    let b_s = of_the_machine(&there, &theirs, "gw", &wanted(&["tsig"])).expect("B's");
+    assert_ne!(identity_of(&ours), identity_of(&b_s), "two first vaults");
+    // The merge keeps B's side.
+    std::fs::copy(beside(&there), beside(&project)).expect("merged");
+    let refused = refused_as_another(&project, &theirs);
+    assert!(
+        refused.contains(&format!(
+            "keeps in machines/gw the vault whose identity is {}",
+            identity_of(&b_s)
+        )) && refused.contains(&format!("\"machines/gw {}\"", identity_of(&ours)))
+            && refused
+                .contains("Put back the project's vault that keeps the vault this computer kept")
+            && refused.contains(&format!(
+                "take this computer's witness away, {}",
+                witness(&project, &Compartment::machine("gw").expect("a machine's")).display()
+            )),
+        "{refused}"
+    );
+    // The first way out: the vault A kept, put back.
+    std::fs::write(beside(&project), &ours_kept).expect("put back");
+    let kept = of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"])).expect("A's again");
+    assert_eq!(kept.kept, Kept::Unchanged);
+    assert_eq!(kept.written, ours.written, "the vault A's machine opens");
+}
+
+/// Verifies: REQ-VAULT-235. Technique: state transition. Oracle: the
+/// way out the refusal names for a machine set up anew elsewhere: this
+/// computer's witness taken away, the vault the project keeps now kept.
+#[test]
+fn a_machine_set_up_anew_elsewhere_is_taken_here_once_the_witness_goes() {
+    let (_here, project, theirs, _) = a_project_s_vault();
+    of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"])).expect("A's");
+    // On B: the compartment removed, a new vault made -- the machine is
+    // installed anew from it -- and the project's vault brought here.
+    let (_b, there) = another_computer(&project);
+    let output = atomos_output::Output::new(false);
+    remove(&there, "machines/gw", Some("gw"), &theirs, &output).expect("removed there");
+    let anew = of_the_machine(&there, &theirs, "gw", &wanted(&["tsig"])).expect("B's");
+    std::fs::copy(beside(&there), beside(&project)).expect("pulled");
+    refused_as_another(&project, &theirs);
+    let witnessed = witness(&project, &Compartment::machine("gw").expect("a machine's"));
+    std::fs::remove_file(&witnessed).expect("this computer's witness taken away");
+    witnessed_as_kept(&project, "gw", &theirs).expect("nothing witnessed here");
+    let kept = of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"])).expect("B's here");
+    assert_eq!(kept.kept, Kept::Unchanged);
+    assert_eq!(
+        kept.written, anew.written,
+        "the vault the machine was installed from"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&witnessed).expect("a witness of it"),
+        format!("machines/gw {}\n", identity_of(&anew))
+    );
+}
+
+/// Technique: fault injection. Oracle: effectrepro's finding -- a
+/// witness that cannot be read is said, never taken for one that
+/// matches, before a build writes anything and under the lock.
+#[test]
+fn a_witness_that_cannot_be_read_is_said_and_nothing_is_kept() {
+    let (_at, project, theirs, _) = a_project_s_vault();
+    of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"])).expect("made");
+    let witnessed = witness(&project, &Compartment::machine("gw").expect("a machine's"));
+    std::fs::remove_file(&witnessed).expect("its witness");
+    std::fs::create_dir(&witnessed).expect("a directory in its place");
+    let vault = std::fs::read(beside(&project)).expect("the vault");
+    let reading = format!("reading {}", witnessed.display());
+    let early = witnessed_as_kept(&project, "gw", &theirs).expect_err("unread");
+    let late = of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"]))
+        .map(|_| ())
+        .expect_err("unread");
+    for why in [early, late] {
+        let why = atomos_error::said(why.as_ref());
+        assert!(why.contains(&reading), "{why}");
+    }
+    assert_eq!(std::fs::read(beside(&project)).expect("the vault"), vault);
+}
+
+/// Technique: partition, the witness's form. Oracle: decision 0082 --
+/// a witness written before it named the vault's identity is no witness
+/// of this vault, refused as one of another, never read as a match.
+#[test]
+fn a_witness_that_names_no_identity_is_one_of_another_vault() {
+    let (_at, project, theirs, _) = a_project_s_vault();
+    let made = of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"])).expect("made");
+    let witnessed = witness(&project, &Compartment::machine("gw").expect("a machine's"));
+    std::fs::write(&witnessed, "machines/gw\n").expect("a witness of before");
+    let refused = refused_as_another(&project, &theirs);
+    assert!(
+        refused.contains(&format!(
+            "the vault whose identity is {}",
+            identity_of(&made)
+        )) && refused.contains("says a build here kept another: \"machines/gw\""),
+        "{refused}"
+    );
+}
+
+/// Verifies: REQ-VAULT-235. Technique: state transition. Oracle: the
+/// refusal under the lock (`of_the_machine`), the same words said before
+/// a build writes anything; effectrepro's finding.
+#[test]
+fn a_compartment_lost_is_held_by_the_vault_s_names_before_anything_is_written() {
+    // Read by the vault's names alone, which need no key.
+    let (_at, project, theirs, key) = a_project_s_vault();
+    // Nothing kept yet, no witness: nothing to hold.
+    witnessed_as_kept(&project, "gw", &theirs).expect("no witness");
+    of_the_machine(&project, &theirs, "gw", &wanted(&[])).expect("made");
+    witnessed_as_kept(&project, "gw", &theirs).expect("kept, and witnessed");
+    let mut project_s = the_project_s(&project, &key);
+    project_s
+        .keep(
+            &Compartment::machine("gw").expect("a machine's"),
+            &Body::default(),
+        )
+        .expect("taken out");
+    Guard::taken(&project)
+        .expect("taken")
+        .write(&project_s)
+        .expect("written");
+    let before = std::fs::read(beside(&project)).expect("the vault");
+    let early = witnessed_as_kept(&project, "gw", &theirs).expect_err("held");
+    let late = of_the_machine(&project, &theirs, "gw", &wanted(&[]))
+        .map(|_| ())
+        .expect_err("refused");
+    assert_eq!(
+        atomos_error::said(early.as_ref()),
+        format!(
+            "the build stops before it writes anything: {}",
+            atomos_error::said(late.as_ref())
+        )
+    );
+    assert_eq!(std::fs::read(beside(&project)).expect("the vault"), before);
+    // Another machine of the project, which no build here kept: nothing
+    // to hold.
+    witnessed_as_kept(&project, "fw", &theirs).expect("not witnessed");
+    // A name no compartment can have, and a vault that does not read.
+    let said = format!(
+        "{:#}",
+        witnessed_as_kept(&project, "GW", &theirs).expect_err("no name")
+    );
+    assert!(said.contains("GW"), "{said}");
+    std::fs::write(beside(&project), "not a vault\n").expect("damaged");
+    let said = format!(
+        "{:#}",
+        witnessed_as_kept(&project, "gw", &theirs).expect_err("unread")
+    );
+    assert!(
+        said.contains(&format!("reading {}", beside(&project).display())),
+        "{said}"
+    );
+    std::fs::remove_file(beside(&project)).expect("gone");
+    let said = format!(
+        "{:#}",
+        witnessed_as_kept(&project, "gw", &theirs).expect_err("absent")
+    );
+    assert!(
+        said.contains(&format!(
+            "cannot read the vault at {}",
+            beside(&project).display()
+        )),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_machine_s_vault_is_removed_only_by_its_machine_s_name() {
+    // Technique: decision table over `--yes` and the name it is given.
+    // Oracle: `atomos installer write`'s confirmation by the disk's name
+    // -- a vault made anew is a machine installed anew. Nothing changes
+    // but for the machine's own name.
+    let (at, project, theirs, key) = a_project_s_vault();
+    of_the_machine(&project, &theirs, "gw", &wanted(&[])).expect("made");
+    let witnessed = at
+        .path()
+        .join("atomos.project.keys/gw")
+        .join(MACHINE_VAULT_KEPT);
+    let output = atomos_output::Output::new(false);
+    let before = std::fs::read(beside(&project)).expect("the vault");
+    for (named, said) in [
+        (
+            None,
+            "removing machines/gw, the machine gw's own vault, is confirmed by the machine's \
+             name, under --yes as well: --yes=gw -- nothing was changed",
+        ),
+        (
+            Some("fw"),
+            "--yes=fw names another machine than gw, whose own vault machines/gw keeps: \
+             nothing was changed",
+        ),
+    ] {
+        let refused =
+            remove(&project, "machines/gw", named, &theirs, &output).expect_err("not confirmed");
+        assert_eq!(atomos_error::said(refused.as_ref()), said);
+        assert_eq!(std::fs::read(beside(&project)).expect("the vault"), before);
+        assert!(witnessed.is_file());
+    }
+    // A name for an entry, which no name confirms.
+    let refused = remove(&project, "tsig", Some("gw"), &theirs, &output).expect_err("an entry");
+    assert_eq!(
+        atomos_error::said(refused.as_ref()),
+        "--yes=gw confirms the removal of a machine's vault by the machine's name, and tsig \
+         is an entry of the vault, which no name confirms: --yes alone says nobody is there"
+    );
+    assert!(the_project_s(&project, &key).holds("tsig"));
+    // Its own name: removed.
+    remove(&project, "machines/gw", Some("gw"), &theirs, &output).expect("confirmed");
+    assert!(compartment_of(&project, &key, "gw").is_empty());
+    assert!(!witnessed.exists());
+}
+
+#[test]
+fn a_witness_that_cannot_be_taken_away_is_said_and_the_build_still_refuses() {
+    // The compartment is written out first: a witness left behind --
+    // here one that is a directory, which no file removal takes --
+    // keeps the build refusing until the removal is done again.
+    let (at, project, theirs, key) = a_project_s_vault();
+    of_the_machine(&project, &theirs, "gw", &wanted(&[])).expect("made");
+    let witnessed = at
+        .path()
+        .join("atomos.project.keys/gw")
+        .join(MACHINE_VAULT_KEPT);
+    std::fs::remove_file(&witnessed).expect("its witness");
+    std::fs::create_dir(&witnessed).expect("a directory in its place");
+    let output = atomos_output::Output::new(false);
+    let said = format!(
+        "{:#}",
+        remove(&project, "machines/gw", Some("gw"), &theirs, &output).expect_err("not taken away")
+    );
+    assert!(
+        said.contains(&format!("taking {} away", witnessed.display())),
+        "{said}"
+    );
+    assert!(compartment_of(&project, &key, "gw").is_empty());
+    let refused = of_the_machine(&project, &theirs, "gw", &wanted(&[]))
+        .map(|_| ())
+        .expect_err("refused");
+    assert!(
+        atomos_error::said(refused.as_ref()).contains("keeps no compartment machines/gw"),
+        "{}",
+        atomos_error::said(refused.as_ref())
+    );
+}
+
+#[test]
+fn two_builds_at_once_keep_each_other_s_compartment() {
+    // Concurrency: two machines of one project built at once, each
+    // writing the project's vault under its lock -- both compartments
+    // kept, neither write lost.
+    let (_at, project, _, key) = a_project_s_vault();
+    let builds: Vec<_> = ["gw", "fw"]
+        .into_iter()
+        .map(|machine| {
+            let (project, key) = (project.clone(), key.clone());
+            std::thread::spawn(move || {
+                of_the_machine(&project, &Asking::holding(key), machine, &wanted(&[]))
+                    .map(|_| ())
+                    .map_err(|error| atomos_error::said(error.as_ref()))
+            })
+        })
+        .collect();
+    for build in builds {
+        build.join().expect("the build ran").expect("built");
+    }
+    assert_eq!(
+        the_project_s(&project, &key)
+            .compartments()
+            .map(Compartment::name)
+            .collect::<Vec<_>>(),
+        ["machines/fw", "machines/gw"]
+    );
+}
+
+#[test]
+fn a_check_opens_every_compartment_and_the_vault_it_keeps() {
+    let (_at, project, theirs, key) = a_project_s_vault();
+    let output = atomos_output::Output::new(false);
+    check(&project, &theirs, &output).expect("no compartment yet");
+    of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"])).expect("made");
+    check(&project, &theirs, &output).expect("its compartment opens");
+    // A compartment whose passphrase is no text, or whose vault is gone.
+    let compartment = Compartment::machine("gw").expect("a machine's");
+    let whole = compartment_of(&project, &key, "gw");
+    for (changed, said) in [
+        (
+            [(MACHINE_PASSPHRASE, &b"\xff"[..])],
+            "the passphrase of machines/gw is no text",
+        ),
+        (
+            [(MACHINE_VAULT, &b"no vault"[..])],
+            "opening the machine's vault machines/gw keeps",
+        ),
+    ] {
+        let mut body = compartment_of(&project, &key, "gw");
+        for (name, value) in changed {
+            body.put(name, value).expect("put");
+        }
+        let mut project_s = the_project_s(&project, &key);
+        project_s.keep(&compartment, &body).expect("kept");
+        Guard::taken(&project)
+            .expect("taken")
+            .write(&project_s)
+            .expect("written");
+        let refused = format!(
+            "{:#}",
+            check(&project, &theirs, &output).expect_err("refused")
+        );
+        assert!(refused.contains(said), "{refused}");
+        let refused = format!(
+            "{:#}",
+            of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"]))
+                .map(|_| ())
+                .expect_err("and the build")
+        );
+        assert!(refused.contains(said), "{refused}");
+        let mut project_s = the_project_s(&project, &key);
+        project_s.keep(&compartment, &whole).expect("put back");
+        Guard::taken(&project)
+            .expect("taken")
+            .write(&project_s)
+            .expect("written");
+    }
+    // Other entries alone.
+    let mut body = Body::default();
+    body.put("other", b"x").expect("put");
+    let mut project_s = the_project_s(&project, &key);
+    project_s.keep(&compartment, &body).expect("kept");
+    Guard::taken(&project)
+        .expect("taken")
+        .write(&project_s)
+        .expect("written");
+    let refused = format!(
+        "{:#}",
+        check(&project, &theirs, &output).expect_err("refused")
+    );
+    assert!(
+        refused.contains(
+            "keeps the entries [\"other\"] and neither the machine's passphrase nor its vault"
+        ),
+        "{refused}"
+    );
+    let mut project_s = the_project_s(&project, &key);
+    project_s.keep(&compartment, &whole).expect("put back");
+    Guard::taken(&project)
+        .expect("taken")
+        .write(&project_s)
+        .expect("written");
+    check(&project, &theirs, &output).expect("whole again");
+}
+
+#[test]
+fn a_compartment_that_keeps_the_passphrase_or_the_vault_alone_is_refused() {
+    // Atomos writes the two together; one without the other is a vault
+    // changed by something else, and no second vault is made in place of
+    // the one whose key is lost (effectrepro's finding).
+    let (_at, project, theirs, key) = a_project_s_vault();
+    of_the_machine(&project, &theirs, "gw", &wanted(&[])).expect("made");
+    let compartment = Compartment::machine("gw").expect("a machine's");
+    for (taken, said) in [
+        (
+            MACHINE_VAULT,
+            "keeps the machine's passphrase and not its vault",
+        ),
+        (
+            MACHINE_PASSPHRASE,
+            "keeps the machine's vault and not its passphrase",
+        ),
+    ] {
+        let mut project_s = the_project_s(&project, &key);
+        let mut body = compartment_of(&project, &key, "gw");
+        let whole = compartment_of(&project, &key, "gw");
+        assert!(body.remove(taken));
+        project_s.keep(&compartment, &body).expect("kept");
+        Guard::taken(&project)
+            .expect("taken")
+            .write(&project_s)
+            .expect("written");
+        let refused = of_the_machine(&project, &theirs, "gw", &wanted(&[]))
+            .map(|_| ())
+            .expect_err("refused");
+        let refused = atomos_error::said(refused.as_ref());
+        assert!(refused.contains(said), "{refused}");
+        assert_eq!(
+            compartment_of(&project, &key, "gw").names().count(),
+            1,
+            "nothing made in its place"
+        );
+        project_s.keep(&compartment, &whole).expect("put back");
+        Guard::taken(&project)
+            .expect("taken")
+            .write(&project_s)
+            .expect("written");
+    }
+}
+
+/// Verifies: REQ-VAULT-235. Technique: state transition. Oracle:
+/// effectrepro's finding -- a compartment whose passphrase is not the one
+/// its vault was sealed under (changed by something else than atomos) is
+/// refused, never sealed anew under the passphrase there now.
+#[test]
+fn a_compartment_whose_vault_does_not_open_by_its_passphrase_is_refused() {
+    let (_at, project, theirs, key) = a_project_s_vault();
+    of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"])).expect("made");
+    let compartment = Compartment::machine("gw").expect("a machine's");
+    let mut body = compartment_of(&project, &key, "gw");
+    body.put(MACHINE_PASSPHRASE, b"the passphrase of another pair")
+        .expect("put");
+    let mut project_s = the_project_s(&project, &key);
+    project_s.keep(&compartment, &body).expect("kept");
+    Guard::taken(&project)
+        .expect("taken")
+        .write(&project_s)
+        .expect("written");
+    let before = std::fs::read(beside(&project)).expect("the vault");
+    let refused = of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"]))
+        .map(|_| ())
+        .expect_err("no pair");
+    let refused = atomos_error::said(refused.as_ref());
+    assert!(
+        refused.contains("opening the machine's vault machines/gw keeps"),
+        "{refused}"
+    );
+    assert_eq!(
+        std::fs::read(beside(&project)).expect("the vault"),
+        before,
+        "nothing sealed anew in its place"
+    );
+}
+
+/// Technique: fault injection. Oracle: effectrepro's finding -- a
+/// witness that cannot be looked at is never taken for none, before a
+/// build writes anything or under the lock.
+#[test]
+fn a_witness_that_cannot_be_looked_at_is_said_and_nothing_is_made() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (at, project, theirs, key) = a_project_s_vault();
+    // The machine's directory shut, the project's keys directory -- where
+    // the vault's lock is -- open.
+    let keys = at.path().join("atomos.project.keys");
+    std::fs::create_dir_all(keys.join("gw")).expect("its directory");
+    let mode = std::fs::Permissions::from_mode;
+    std::fs::set_permissions(keys.join("gw"), mode(0o000)).expect("shut");
+    let early = witnessed_as_kept(&project, "gw", &theirs)
+        .map_err(|error| atomos_error::said(error.as_ref()));
+    let late = of_the_machine(&project, &theirs, "gw", &wanted(&[]))
+        .map(|_| ())
+        .map_err(|error| atomos_error::said(error.as_ref()));
+    std::fs::set_permissions(keys.join("gw"), mode(0o700)).expect("open again");
+    let looking = format!("looking for {}", keys.join("gw/vault.kept").display());
+    for why in [early, late] {
+        let why = why.expect_err("not looked at");
+        assert!(why.contains(&looking), "{why}");
+    }
+    assert!(
+        compartment_of(&project, &key, "gw").is_empty(),
+        "no vault made anew"
+    );
+}
+
+/// Technique: fault injection. Oracle: the compartment and the vault are
+/// one write, the witness after it -- a build stopped there leaves
+/// nothing a later build refuses.
+#[test]
+fn a_first_build_whose_vault_cannot_be_written_keeps_nothing_and_no_witness() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (at, project, theirs, key) = a_project_s_vault();
+    locked(&beside(&project), std::time::Duration::ZERO).expect("the lock's file made");
+    let directory = std::fs::Permissions::from_mode;
+    std::fs::set_permissions(at.path(), directory(0o500)).expect("read-only");
+    let stopped = of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"]))
+        .map(|_| ())
+        .expect_err("the project's vault is not written");
+    std::fs::set_permissions(at.path(), directory(0o700)).expect("writable again");
+    let stopped = atomos_error::said(stopped.as_ref());
+    assert!(stopped.contains("writing the vault at"), "{stopped}");
+    assert!(compartment_of(&project, &key, "gw").is_empty(), "{stopped}");
+    assert!(
+        !at.path().join("atomos.project.keys/gw").exists(),
+        "no witness: {stopped}"
+    );
+    let made = of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"]))
+        .expect("made by the next build");
+    assert_eq!(made.kept, Kept::Made);
+}
+
+#[test]
+fn a_secret_short_of_its_field_s_floor_is_refused_as_the_build_reads_it() {
+    // The SAE floor (the cryptography standard of 2026-12-13): eleven
+    // characters refused, naming the entry and the field and never the
+    // secret, nothing kept; twelve taken. The same entry under a field
+    // without a floor is taken as it is.
+    use atomos_config::schema::secret_floor::{Floor, WIFI_PASSPHRASE};
+    let (at, project, theirs, key) = a_project_s_vault();
+    let as_a_passphrase = |floor| {
+        BTreeMap::from([(
+            "home-wifi".to_owned(),
+            vec![Reason {
+                place: "networks.wifi.passphrase, line 9".to_owned(),
+                floor,
+            }],
+        )])
+    };
+    let floor = Floor::of(WIFI_PASSPHRASE);
+    assert!(floor.is_some(), "the SAE floor");
+    let mut project_s = the_project_s(&project, &key);
+    project_s
+        .put("home-wifi", &secret("eleven char"))
+        .expect("put");
+    Guard::taken(&project)
+        .expect("taken")
+        .write(&project_s)
+        .expect("written");
+    let said = of_the_machine(&project, &theirs, "gw", &as_a_passphrase(floor))
+        .map(|_| ())
+        .expect_err("refused");
+    let said = format!("{said:#}");
+    assert!(
+        said.contains("\"home-wifi\", which networks.wifi.passphrase, line 9 refers to")
+            && said.contains("shorter than the 12 characters"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("eleven char"),
+        "the secret is never said: {said}"
+    );
+    assert!(
+        compartment_of(&project, &key, "gw").is_empty(),
+        "nothing kept"
+    );
+    assert!(
+        !at.path().join("atomos.project.keys/gw").exists(),
+        "no witness, nor its directory"
+    );
+    of_the_machine(&project, &theirs, "gw", &as_a_passphrase(None))
+        .expect("no floor where the field has none");
+
+    let mut project_s = the_project_s(&project, &key);
+    project_s
+        .put("home-wifi", &secret("twelve chars"))
+        .expect("put");
+    Guard::taken(&project)
+        .expect("taken")
+        .write(&project_s)
+        .expect("written");
+    of_the_machine(&project, &theirs, "gw", &as_a_passphrase(floor))
+        .expect("twelve characters reach it");
+}
+
+#[test]
+fn the_administrator_s_key_is_where_the_variable_or_home_says() {
+    assert_eq!(
+        key_file_from(Some("/keys/mine".into()), Some("/home/ada".into())).expect("named"),
+        PathBuf::from("/keys/mine")
+    );
+    assert_eq!(
+        key_file_from(Some("".into()), Some("/home/ada".into())).expect("home"),
+        PathBuf::from("/home/ada/.ssh/id_atomos")
+    );
+    let said = format!("{:#}", key_file_from(None, None).expect_err("nowhere"));
+    assert!(said.contains("ATOMOS_ADMIN_KEY"), "{said}");
+}
+
+#[test]
+fn a_machine_s_vault_says_what_it_holds_and_what_it_lacks() {
+    let (_at, project, theirs, _) = a_project_s_vault();
+    let empty = of_the_machine(&project, &theirs, "fw", &wanted(&[])).expect("made");
+    assert!(empty.said().contains("holds nothing"), "{}", empty.said());
+    let again = of_the_machine(&project, &theirs, "fw", &wanted(&[])).expect("kept");
+    assert!(
+        !again.said().contains("made by this build"),
+        "{}",
+        again.said()
+    );
+    let error = of_the_machine(&project, &theirs, "fw", &wanted(&["absent"]))
+        .map(|_| ())
+        .expect_err("not held");
+    assert!(
+        atomos_error::said(error.as_ref()).contains("holds no entry called \"absent\""),
+        "{}",
+        atomos_error::said(error.as_ref())
+    );
+}
+
+#[test]
+fn a_test_s_copy_of_a_machine_s_vault_opens_under_its_own_passphrase_only() {
+    let own = SecretBox::new(Box::from("the machine's own passphrase"));
+    let mut made = Vault::create(&own, Cost::DEFAULT).expect("a vault");
+    made.put("isp", &secret("the line")).expect("put");
+    let written = made.written().expect("written");
+    // Partition: the build's text, and the same vault as a file.
+    let at = tempfile::tempdir().expect("a directory");
+    let file = at.path().join("gw.vault");
+    std::fs::write(&file, &written).expect("written");
+    for built_with in [BuiltWith::Written(&written), BuiltWith::File(&file)] {
+        let (copy, run, opened) =
+            shadow(built_with, Some(&own), &Asking::new(true)).expect("copied");
+        assert!(opened.holds("isp"));
+        let reopened = Vault::open(&copy, &run).expect("the copy opens with the run's");
+        assert!(reopened.holds("isp"));
+        assert!(
+            Vault::open(&copy, &own).is_err(),
+            "and not with the machine's"
+        );
+    }
+    let missing = at.path().join("none.vault");
+    let refused = shadow(BuiltWith::File(&missing), Some(&own), &Asking::new(true))
+        .map(|_| ())
+        .expect_err("nothing to copy");
+    assert!(
+        atomos_error::said(refused.as_ref()).contains("cannot read the vault at"),
+        "{}",
+        atomos_error::said(refused.as_ref())
+    );
+}
+
+#[test]
+fn a_vault_not_there_or_damaged_is_said_by_its_file() {
+    let at = tempfile::Builder::new()
+        .prefix("atomos-vault-unread-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let project = at.path().join("atomos.project.yaml");
+    let asking = Asking::holding(PrivateKey::generate().expect("a key"));
+    let said = format!(
+        "{:#}",
+        opened(&project, &asking).map(|_| ()).expect_err("none")
+    );
+    assert!(said.contains("cannot read the vault at"), "{said}");
+    assert!(names(&beside(&project)).is_err());
+    std::fs::write(beside(&project), "atomos project vault\nnot a line\n").expect("written");
+    let said = format!("{:#}", names(&beside(&project)).expect_err("damaged"));
+    assert!(said.contains("reading"), "{said}");
+}
+
+#[test]
+fn a_vault_that_cannot_be_read_is_named_before_any_passphrase_is_tried() {
+    let at = tempfile::tempdir().expect("a directory");
+    let missing = at.path().join("atomos.project.vault");
+    let refused = super::read_vault(&missing).expect_err("nothing to open");
+    assert!(
+        refused
+            .to_string()
+            .starts_with(&format!("cannot read the vault at {}", missing.display())),
+        "{}",
+        atomos_error::said(refused.as_ref())
+    );
+}

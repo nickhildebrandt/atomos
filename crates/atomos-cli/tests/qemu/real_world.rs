@@ -80,7 +80,7 @@ fn a_router_asks_the_real_quad9_over_tls() {
     let at = workspace();
     let (project, settings) = the_router_s_project(&at);
     router_building(&at, &project, &settings);
-    let own = vault_secret(&project, "passphrase_router");
+    let own = vault_secret(&project, "machines/router/passphrase");
     let in_the_real_world = named(IN_THE_REAL_WORLD);
     let router = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),

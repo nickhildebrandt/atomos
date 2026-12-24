@@ -94,6 +94,36 @@ pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given, Error> {
     Ok(found)
 }
 
+/// What a machine's own vault was kept as in its keys directory, before its
+/// project's vault kept it, in the machine's compartment (Q-489).
+const FORMER_MACHINE_VAULT: &str = "vault";
+
+/// Refused where `directory`, a keys directory a build reads, holds a
+/// machine's own vault as an atomos before kept it there: its project's
+/// vault keeps it now, in the compartment `machines/<machine>` (Q-489), and
+/// one left here is a second vault nothing reads -- which an operator would
+/// go on keeping and copying as though it were the one the machine opens.
+/// No keys directory of an atomos before is read (decision 0082): it is
+/// neither taken into the project's vault nor passed over.
+///
+/// # Errors
+///
+/// A vault there, named with what to do.
+pub(crate) fn no_machine_vault(directory: &Path) -> Result<(), Error> {
+    let path = directory.join(FORMER_MACHINE_VAULT);
+    if std::fs::symlink_metadata(&path).is_ok() {
+        bail!(
+            "{} is the machine's own vault as an atomos before kept it, beside its keys; its \
+             project's vault keeps it now, in the machine's compartment, and is the only one \
+             (Q-489). No keys directory of an atomos before is read, nor its vault taken in \
+             (decision 0082): move it away -- the next build makes the machine's vault anew, \
+             and a machine installed with the old one is installed anew",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
 /// What the Secure Boot db key is kept as, in a machine's keys directory.
 pub(crate) const SECURE_BOOT_KEY: &str = "secure-boot-db.key";
 
@@ -689,6 +719,28 @@ mod tests {
             std::fs::read_dir(&some.path).expect("readable").count(),
             0,
             "and nothing left in it by the check"
+        );
+    }
+
+    #[test]
+    fn a_machine_s_vault_left_beside_its_keys_is_refused_and_not_read() {
+        // Q-489 with decision 0082: the project's vault is the only one; a
+        // machine's vault an atomos before kept in the keys directory is
+        // named, with what to do, and the directory otherwise taken as it is.
+        let directory = Directory::new("left");
+        private_dir(&directory);
+        super::no_machine_vault(&directory.path).expect("none there");
+        std::fs::write(directory.path.join("vault"), "atomos vault\n").expect("left");
+        let said = format!(
+            "{:#}",
+            super::no_machine_vault(&directory.path).expect_err("refused")
+        );
+        assert!(
+            said.contains("the machine's own vault as an atomos before kept it")
+                && said.contains("(Q-489)")
+                && said.contains("(decision 0082)")
+                && said.contains("move it away"),
+            "{said}"
         );
     }
 
