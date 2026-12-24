@@ -37,7 +37,7 @@ use atomos_config::makeshift::{Finding, Kind, Makeshift, an_interpreter};
 use atomos_config::schema::services::Service;
 use atomos_config::warnings::{self, Warning};
 use atomos_config::wrapped::{DEPTH, MOVING, Wrapped, wrapped};
-use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
+use atomos_modulekit::rootfs::{Content, Entry, Rootfs, Unresolvable};
 
 use crate::units::SEARCHED;
 use files::{
@@ -189,14 +189,17 @@ pub fn declared_units(services: &[Service]) -> BTreeSet<String> {
 /// ([`declared_units`]). A finding in a link is the finding of the file the
 /// link names, another name for it: the member that covers that file covers
 /// it, and removes it with the file.
-#[must_use]
-pub fn audited(image: &Rootfs, declared: &BTreeSet<String>) -> Audited {
+///
+/// # Errors
+///
+/// As [`found`].
+pub fn audited(image: &Rootfs, declared: &BTreeSet<String>) -> Result<Audited, Unresolvable> {
     let mut audited = Audited::default();
     for Found {
         finding,
         declared,
         target,
-    } in found(image, declared)
+    } in found(image, declared)?
     {
         let covering = Makeshift::covering(&finding).or_else(|| {
             target.and_then(|target| {
@@ -212,18 +215,25 @@ pub fn audited(image: &Rootfs, declared: &BTreeSet<String>) -> Audited {
             None => audited.unlisted.push(finding),
         }
     }
-    audited
+    Ok(audited)
 }
 
 /// Every makeshift `image` holds, in the order of the files that carry
 /// them, one finding a file and a kind; `declared` the units of the
-/// services the project declares ([`declared_units`]).
-#[must_use]
-pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
-    let entries = image.entries();
-    let files = files(entries);
+/// services the project declares ([`declared_units`]). Every path is
+/// followed through the tree's links as the kernel follows them
+/// ([`Rootfs::resolve`]).
+///
+/// # Errors
+///
+/// [`Unresolvable`], the first path met whose walk goes round the tree's
+/// links, naming them: a fault of whatever laid them, said rather than
+/// read as no file.
+pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Result<Vec<Found>, Unresolvable> {
+    let tree = &Tree::of(image);
+    let files = files(tree);
     let elsewhere = Elsewhere::of(&files);
-    let commanded = commanded(entries);
+    let commanded = commanded(tree);
     let mut found = Findings::default();
     for file in &files {
         let path = file.path.as_str();
@@ -242,7 +252,7 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
         if !file.through_a_directory
             && !in_a_command_directory(path)
             && !commanded.contains(path)
-            && let Some(line) = interpreter_line(mode(entries, &file.at), file.bytes)
+            && let Some(line) = interpreter_line(mode(tree.entries, &file.at), file.bytes)
         {
             found.add(path, Kind::Script, line);
         }
@@ -252,13 +262,13 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
             let unit = Unit::of(path, &file.at);
             let lookup = elsewhere.lookup(&unit);
             for (line, commands) in unit_starts(&text, &unit) {
-                found.unit_line(entries, (path, &lookup), line, commands);
+                found.unit_line(tree, (path, &lookup), line, commands);
             }
         } else if a_udev_rule(path) {
             for (line, command) in udev_programs(&text) {
                 match command {
                     Ok(command) => found.started(
-                        entries,
+                        tree,
                         (path, &line),
                         &udev_words(&command),
                         (Searched::Udev, &Lookup::pathed()),
@@ -269,7 +279,7 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
         } else if a_pam_stack(path) {
             for (line, command) in pam_programs(&text) {
                 let searched = (Searched::Absolute, &Lookup::pathed());
-                found.started(entries, (path, &line), &command, searched);
+                found.started(tree, (path, &line), &command, searched);
             }
         } else if an_sshd_configuration(path) {
             for line in forced_commands(&text) {
@@ -277,7 +287,7 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
             }
             for (line, command) in key_commands(&text) {
                 let searched = (Searched::Absolute, &Lookup::default());
-                found.started(entries, (path, &line), &command, searched);
+                found.started(tree, (path, &line), &command, searched);
             }
         } else if an_sshrc(path) {
             found.add(
@@ -288,7 +298,7 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
         } else if a_bus_configuration(path) {
             for (line, command) in service_helpers(&text) {
                 let searched = (Searched::Absolute, &Lookup::default());
-                found.started(entries, (path, &line), &command, searched);
+                found.started(tree, (path, &line), &command, searched);
             }
         } else if a_file_of_keys(path) {
             for line in keyed_commands(&text) {
@@ -310,7 +320,7 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
                 };
                 match read {
                     Ok(command) => {
-                        found.started(entries, (path, &line), &command, (searched, &lookup));
+                        found.started(tree, (path, &line), &command, (searched, &lookup));
                     }
                     Err(_) => found.add(path, Kind::Unreadable, line),
                 }
@@ -323,11 +333,61 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
             // A login shell is a shell: a person's, or the rescue's. Only
             // a script there is a makeshift.
             for shell in login_shells(&text) {
-                found.script(entries, &shell);
+                found.script(tree, &shell);
             }
         }
     }
-    found.all.into_values().collect()
+    match tree.round.take() {
+        Some(error) => Err(error),
+        None => Ok(found.all.into_values().collect()),
+    }
+}
+
+/// A file followed through the tree's links: where it is, its bytes, and
+/// each link on the way, by its key and what it says.
+type Followed<'a> = (String, &'a [u8], Vec<(String, String)>);
+
+/// The tree being read, and the first path met whose walk goes round its
+/// links: a reader asks for one file after another and goes on past one
+/// that is not there, and a loop ends the reading once it is done.
+struct Tree<'a> {
+    image: &'a Rootfs,
+    entries: &'a BTreeMap<String, Entry>,
+    round: std::cell::RefCell<Option<Unresolvable>>,
+}
+
+impl<'a> Tree<'a> {
+    fn of(image: &'a Rootfs) -> Self {
+        Self {
+            image,
+            entries: image.entries(),
+            round: std::cell::RefCell::default(),
+        }
+    }
+
+    /// The file at `path`, every link followed ([`crate::deliver::file`]):
+    /// where it is, its bytes, and each link on the way. `None` where the
+    /// path names no file, and where its walk goes round the links, which
+    /// is kept.
+    fn file(&self, path: &str) -> Option<Followed<'a>> {
+        let found = crate::deliver::file(self.image, path);
+        self.kept(found)
+            .map(|(resolved, bytes)| (resolved.key, bytes, resolved.links))
+    }
+
+    /// The directory at `path`, every link followed
+    /// ([`crate::deliver::directory`]), as [`Self::file`] answers a file.
+    fn directory(&self, path: &str) -> Option<String> {
+        self.kept(crate::deliver::directory(self.image, path))
+    }
+
+    /// What a walk answered, its loop kept where it is the first.
+    fn kept<T>(&self, walked: Result<Option<T>, Unresolvable>) -> Option<T> {
+        walked.unwrap_or_else(|error| {
+            self.round.borrow_mut().get_or_insert(error);
+            None
+        })
+    }
 }
 
 /// A file of the tree as its readers find it: at `path`, which is the file
@@ -340,20 +400,20 @@ struct File<'a> {
     through_a_directory: bool,
 }
 
-/// Every file of `entries`, at its own path and at each path a link to a
+/// Every file of the tree, at its own path and at each path a link to a
 /// directory gives it where a reader reads it: a drop-in directory, a
 /// directory of rules or of a unit's, linked elsewhere. A path a linked
 /// directory gives a file that the same reader reads already by the same
 /// name -- `/lib/systemd/system` where `/lib` is `/usr/lib` -- is the file
 /// its reader reads once.
-fn files(entries: &BTreeMap<String, Entry>) -> Vec<File<'_>> {
+fn files<'a>(tree: &Tree<'a>) -> Vec<File<'a>> {
     let mut files = Vec::new();
-    for (path, entry) in entries {
+    for (path, entry) in tree.entries {
         if matches!(entry.content, Content::Directory) {
             continue;
         }
         if matches!(entry.content, Content::Symlink(_))
-            && let Some(directory) = crate::deliver::directory(entries, path)
+            && let Some(directory) = tree.directory(path)
         {
             // The root's entries begin with no slash of its own.
             let inside = if directory.is_empty() {
@@ -361,7 +421,8 @@ fn files(entries: &BTreeMap<String, Entry>) -> Vec<File<'_>> {
             } else {
                 format!("{directory}/")
             };
-            for (held, what) in entries
+            for (held, what) in tree
+                .entries
                 .range(inside.clone()..)
                 .take_while(|(held, _)| held.starts_with(&inside))
             {
@@ -375,7 +436,7 @@ fn files(entries: &BTreeMap<String, Entry>) -> Vec<File<'_>> {
                 if read_as(held).as_ref() == Some(&reader) {
                     continue;
                 }
-                if let Some((at, bytes, _)) = crate::deliver::followed(entries, &through) {
+                if let Some((at, bytes, _)) = tree.file(&through) {
                     files.push(File {
                         path: through,
                         at,
@@ -388,7 +449,7 @@ fn files(entries: &BTreeMap<String, Entry>) -> Vec<File<'_>> {
         // A link is read as what it names, under its own path: where the
         // reader of its kind finds it. One that names no file of the tree
         // -- a unit masked to /dev/null -- is nothing.
-        if let Some((at, bytes, _)) = crate::deliver::followed(entries, path) {
+        if let Some((at, bytes, _)) = tree.file(path) {
             files.push(File {
                 path: path.clone(),
                 at,
@@ -635,7 +696,7 @@ impl Lookup {
     /// the tree's: a path bound over is one the program is at, one its
     /// links go through, or the file they end at; a path hidden is one a
     /// name is searched for at.
-    fn moves(&self, entries: &BTreeMap<String, Entry>, program: &str, searched: Searched) -> bool {
+    fn moves(&self, tree: &Tree<'_>, program: &str, searched: Searched) -> bool {
         let named = !program.contains('/');
         if self.moved
             || (self.searched && named)
@@ -658,9 +719,10 @@ impl Lookup {
                 .iter()
                 .flat_map(|place| {
                     let place = simplified(place);
-                    let real = crate::deliver::followed(entries, &place)
+                    let real = tree
+                        .file(&place)
                         .map(|(at, _, _)| at)
-                        .or_else(|| crate::deliver::directory(entries, &place))
+                        .or_else(|| tree.directory(&place))
                         .map(|at| simplified(&at));
                     std::iter::once(place).chain(real)
                 })
@@ -673,7 +735,7 @@ impl Lookup {
         // way, and the file they end at.
         let reached = |candidate: &String| {
             let mut paths = vec![simplified(candidate)];
-            if let Some((at, _, links)) = crate::deliver::followed(entries, candidate) {
+            if let Some((at, _, links)) = tree.file(candidate) {
                 paths.push(simplified(&at));
                 paths.extend(links.into_iter().map(|(here, _)| simplified(&here)));
             }
@@ -727,16 +789,12 @@ enum Located<'a> {
 
 /// The file `program` names, followed through every link, with its bytes:
 /// by its path, or looked for as `searched` says.
-fn located<'a>(
-    entries: &'a BTreeMap<String, Entry>,
-    program: &str,
-    searched: Searched,
-) -> Located<'a> {
+fn located<'a>(tree: &Tree<'a>, program: &str, searched: Searched) -> Located<'a> {
     // A file no one may run is passed over by a lookup, and runs nothing
     // where it is named by its path.
     let file = |path: &str| {
-        crate::deliver::followed(entries, path)
-            .filter(|(at, _, _)| mode(entries, at) & 0o111 != 0)
+        tree.file(path)
+            .filter(|(at, _, _)| mode(tree.entries, at) & 0o111 != 0)
             .map(|(at, bytes, _)| (at, bytes))
     };
     let found = if program.starts_with('/') {
@@ -800,7 +858,7 @@ impl Findings {
     /// program is.
     fn unit_line(
         &mut self,
-        entries: &BTreeMap<String, Entry>,
+        tree: &Tree<'_>,
         (path, lookup): UnitRead<'_>,
         line: String,
         commands: Result<Vec<UnitCommand>, Error>,
@@ -816,7 +874,7 @@ impl Findings {
                 self.add(path, Kind::Interpreted, line.clone());
                 continue;
             }
-            self.program(entries, (path, &line), &words, (Searched::Unit, lookup), 0);
+            self.program(tree, (path, &line), &words, (Searched::Unit, lookup), 0);
         }
     }
 
@@ -824,12 +882,12 @@ impl Findings {
     /// found as `searched` says, and a wrapper's as `lookup` says.
     fn started(
         &mut self,
-        entries: &BTreeMap<String, Entry>,
+        tree: &Tree<'_>,
         (path, line): (&str, &str),
         words: &[String],
         (searched, lookup): (Searched, &Lookup),
     ) {
-        self.program(entries, (path, line), words, (searched, lookup), 0);
+        self.program(tree, (path, line), words, (searched, lookup), 0);
     }
 
     /// What the command `words` of the line `line` of `path` runs: an
@@ -841,7 +899,7 @@ impl Findings {
     /// interpreter.
     fn program(
         &mut self,
-        entries: &BTreeMap<String, Entry>,
+        tree: &Tree<'_>,
         (path, line): (&str, &str),
         words: &[String],
         (searched, lookup): (Searched, &Lookup),
@@ -859,10 +917,10 @@ impl Findings {
         if an_interpreter(named) {
             return self.add(path, Kind::Interpreted, line.to_owned());
         }
-        if lookup.moves(entries, program, searched) {
+        if lookup.moves(tree, program, searched) {
             return unreadable(self);
         }
-        let (found, resolved) = match located(entries, program, searched) {
+        let (found, resolved) = match located(tree, program, searched) {
             Located::Undetermined => return unreadable(self),
             Located::Absent => (None, None),
             Located::File(at, bytes) => {
@@ -874,7 +932,7 @@ impl Findings {
         // A hard link is the file it shares, by that file's name too.
         let shared = found
             .as_ref()
-            .and_then(|(at, _)| match &entries.get(at)?.content {
+            .and_then(|(at, _)| match &tree.entries.get(at)?.content {
                 Content::HardLink(file) => Some(file_name(file).to_owned()),
                 _ => None,
             });
@@ -914,12 +972,12 @@ impl Findings {
                     let mut lookup = lookup.clone();
                     lookup.pathed |= sets_the_path(named, own_words(arguments, &inner));
                     let searched = (Searched::Path, &lookup);
-                    self.program(entries, (path, line), &inner, searched, depth + 1);
+                    self.program(tree, (path, line), &inner, searched, depth + 1);
                 }
             }
             // A program no grammar reads, handed an interpreter among its
             // words: whether it runs it, the tree does not say.
-            Wrapped::Not if found.is_some() && hands_on_an_interpreter(entries, arguments) => {
+            Wrapped::Not if found.is_some() && hands_on_an_interpreter(tree, arguments) => {
                 unreadable(self);
             }
             Wrapped::Not | Wrapped::Nothing => {}
@@ -927,8 +985,8 @@ impl Findings {
     }
 
     /// The login shell `shell`, where it is a script.
-    fn script(&mut self, entries: &BTreeMap<String, Entry>, shell: &str) {
-        if let Located::File(at, bytes) = located(entries, shell, Searched::Absolute) {
+    fn script(&mut self, tree: &Tree<'_>, shell: &str) {
+        if let Located::File(at, bytes) = located(tree, shell, Searched::Absolute) {
             self.script_at(&at, bytes);
         }
     }
@@ -944,11 +1002,12 @@ impl Findings {
 /// Whether one of `arguments` names an interpreter: by its name alone, or
 /// by its path, through every link of the tree -- as a word, an option's
 /// value, or a path attached to a short option ([`handed`]).
-fn hands_on_an_interpreter(entries: &BTreeMap<String, Entry>, arguments: &[String]) -> bool {
+fn hands_on_an_interpreter(tree: &Tree<'_>, arguments: &[String]) -> bool {
     arguments.iter().flat_map(|word| handed(word)).any(|word| {
         if word.starts_with('/') {
             an_interpreter(file_name(word))
-                || crate::deliver::followed(entries, word)
+                || tree
+                    .file(word)
                     .is_some_and(|(at, _, _)| an_interpreter(file_name(&at)))
         } else {
             !word.contains('/') && an_interpreter(word)
@@ -1029,13 +1088,13 @@ fn first_line(bytes: &[u8]) -> Option<String> {
 /// file -- `/etc/alternatives/which` of `/usr/bin/which` -- which name
 /// nothing but that command. Any other link to a script is the script of
 /// the place it is at, which may run it.
-fn commanded(entries: &BTreeMap<String, Entry>) -> BTreeSet<String> {
-    entries
+fn commanded(tree: &Tree<'_>) -> BTreeSet<String> {
+    tree.entries
         .iter()
         .filter(|(path, entry)| {
             in_a_command_directory(path) && matches!(entry.content, Content::Symlink(_))
         })
-        .filter_map(|(path, _)| crate::deliver::followed(entries, path))
+        .filter_map(|(path, _)| tree.file(path))
         .flat_map(|(_, _, links)| links.into_iter().map(|(here, _)| here))
         .filter(|here| here.starts_with("etc/alternatives/"))
         .collect()
@@ -1210,6 +1269,42 @@ mod tests {
         Rootfs::seeded(entries).expect("a tree the image can hold")
     }
 
+    /// Verifies: REQ-ENGINE-5. Technique: partition -- a link to itself
+    /// among the tree's files, one a unit's program lies below, a link that
+    /// names nothing. Oracle: specification.
+    #[test]
+    fn a_path_round_the_tree_s_links_ends_the_reading_naming_them() {
+        use atomos_modulekit::rootfs::Unresolvable;
+        let unit = |program: &str| {
+            (
+                "etc/systemd/system/a.service",
+                0o644,
+                format!("[Service]\nExecStart={program}\n"),
+            )
+        };
+        for (program, round) in [
+            ("/usr/bin/true", "etc/systemd/system/b.service"),
+            ("/opt/round/x", "opt/round"),
+        ] {
+            let (path, mode, text) = unit(program);
+            let image = linked(&[(path, mode, &text)], &[(round, &format!("/{round}"))]);
+            let Err(Unresolvable::Loop { links, .. }) = found(&image, &BTreeSet::new()) else {
+                panic!("{round}: read past the loop");
+            };
+            assert!(links.iter().all(|(key, _)| key == round), "{links:?}");
+            assert!(
+                matches!(
+                    audited(&image, &BTreeSet::new()),
+                    Err(Unresolvable::Loop { .. })
+                ),
+                "{round}"
+            );
+        }
+        // A link that names nothing is no file: nothing to read, as before.
+        let image = linked(&[], &[("etc/systemd/system/c.service", "/dev/null")]);
+        assert_eq!(found(&image, &BTreeSet::new()), Ok(Vec::new()));
+    }
+
     /// What `files` hold: each finding's file and kind.
     fn kinds(files: &[(&str, u32, &str)]) -> Vec<(String, Kind)> {
         kinds_of(&tree(files))
@@ -1217,6 +1312,7 @@ mod tests {
 
     fn kinds_of(image: &Rootfs) -> Vec<(String, Kind)> {
         found(image, &BTreeSet::new())
+            .expect("no loop")
             .into_iter()
             .map(|Found { finding, .. }| (finding.path, finding.kind))
             .collect()
@@ -1540,7 +1636,7 @@ mod tests {
             "services:\n  - name: mine\n    command: [/usr/bin/true]\n",
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let audited = audited(&image, &declared_units(&config.services));
+        let audited = audited(&image, &declared_units(&config.services)).expect("no loop");
         assert_eq!(audited.members(), [Makeshift::Sensors]);
         assert_eq!(
             audited
@@ -2313,7 +2409,7 @@ mod tests {
                 ("usr/lib/x/hook", "/usr/share/x/hook"),
             ],
         );
-        let audited = audited(&image, &BTreeSet::new());
+        let audited = audited(&image, &BTreeSet::new()).expect("no loop");
         // The link to a listed script is listed with it; a link on the way
         // from a person's command to its file is that command; a link to an
         // unlisted script is as unlisted as the script.
@@ -2607,7 +2703,7 @@ mod tests {
                 "/usr/lib/systemd/system/a.service.d",
             )],
         );
-        let through = found(&image, &BTreeSet::new());
+        let through = found(&image, &BTreeSet::new()).expect("no loop");
         let linked_in = through
             .iter()
             .find(|found| found.finding.path == "etc/systemd/system/sshd.service.d/x.conf")

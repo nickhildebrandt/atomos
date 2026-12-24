@@ -31,10 +31,36 @@
 //! argument §11b makes about the configuration, one level down: a check that a
 //! path stays inside the root can be forgotten at the next call site, and a
 //! handle that cannot leave cannot be forgotten.
+//!
+//! ## A path read through the links, as the image will run
+//!
+//! A write never goes through a link. A question about the finished image
+//! does: which file `/bin/sh` is, which library the loader finds, which
+//! program a unit starts. [`Rootfs::resolve`] is the one answer to it, and it
+//! is the kernel's on the running machine, under a root that is the tree's
+//! (`path_resolution(7)`, as `openat2(2)` walks with `RESOLVE_IN_ROOT`):
+//!
+//! - a path is walked from the tree's root, with or without its leading
+//!   slash; an empty component is no component, and a trailing slash asks
+//!   for a directory, as `/.` does;
+//! - `.` is the directory reached; `..` is the parent of the directory
+//!   reached -- after the links on the way to it, never by the path's text --
+//!   and at the root, the root;
+//! - every symbolic link on the way is followed: an absolute target from the
+//!   root, a relative one from the directory that holds the link. The last
+//!   component is followed or kept, as the caller asks ([`LastComponent`]);
+//! - forty links are followed in one walk and the forty-first is refused
+//!   ([`MAXSYMLINKS`]), as Linux refuses it with `ELOOP`: a loop is a fault
+//!   of whatever laid it, said as one ([`Unresolvable::Loop`]), never a path
+//!   taken as it stands;
+//! - a component on the way that is missing, or is no directory, is refused,
+//!   as the kernel's `ENOENT` and `ENOTDIR`; a last component that is
+//!   missing is not: its key is where a write would make it, as `open(2)`'s
+//!   `O_CREAT` makes it -- through a link that names nothing yet, too.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::packages::Built;
+use crate::packages::{Built, Implied};
 
 /// Who owns something in the image.
 ///
@@ -170,6 +196,12 @@ pub struct Rootfs {
     /// it or change it: only [`Self::note_built`] can.
     built: Vec<Built>,
 
+    /// The directories laying a package's archive made below a link that
+    /// names nothing, since somebody last asked ([`Implied`]): held beside
+    /// the tree as [`Self::built`] is, for the build to say each, whether the
+    /// step ran or came from the cache. Only [`Self::note_implied`] adds to it.
+    implied: Vec<Implied>,
+
     /// The directories that appeared where there were none, since somebody
     /// last asked, without a module making them itself: on the way to a path
     /// written below them, or in a tree that came back from the sandbox.
@@ -283,6 +315,161 @@ pub enum Error {
     },
 }
 
+/// How many symbolic links one walk of a path follows at most: Linux's
+/// `MAXSYMLINKS` (`include/linux/namei.h`). The one more is refused.
+pub const MAXSYMLINKS: usize = 40;
+
+/// Whether a symbolic link as a path's last component is followed
+/// ([`Rootfs::resolve`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LastComponent {
+    /// Followed, as `open(2)` follows it: the question is about the file the
+    /// path reaches -- a program a unit starts, a library the loader finds.
+    Follow,
+    /// Kept, as `O_NOFOLLOW` or `lstat(2)` keep it: the question is about
+    /// the name itself -- the path a package lists, where a member of its
+    /// archive is laid, the file a hard link names.
+    Keep,
+}
+
+/// A path resolved through the tree's symbolic links ([`Rootfs::resolve`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resolved {
+    /// The key the path names: that of the entry there, or, where there is
+    /// none, that of the entry a write there would make. Empty for the
+    /// tree's root.
+    pub key: String,
+    /// Each symbolic link followed, in the order the walk followed it: its
+    /// key, and its target as the link holds it.
+    pub links: Vec<(String, String)>,
+    /// Where the entry at [`Self::key`] is a hard link: the key of the file
+    /// it is another name for, which holds what the file holds.
+    pub file: Option<String>,
+}
+
+impl Resolved {
+    /// The key of the entry that holds what is at the path: the file a hard
+    /// link names, or the key itself.
+    #[must_use]
+    pub fn holder(&self) -> &str {
+        self.file.as_deref().unwrap_or(&self.key)
+    }
+}
+
+/// Why a path does not resolve to a place in the tree ([`Rootfs::resolve`]):
+/// the kernel's refusals, each naming the path, the part that ended the
+/// walk and the links followed on the way to it.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unresolvable {
+    /// More symbolic links than Linux follows in one walk ([`MAXSYMLINKS`],
+    /// `ELOOP`): a loop, or a chain longer than forty.
+    #[error(
+        "rootfs: {path:?} does not resolve: it follows more than the {MAXSYMLINKS} symbolic \
+         links Linux follows, through {}",
+        chain(links)
+    )]
+    Loop {
+        /// The path as it was asked.
+        path: String,
+        /// Every link the walk followed, the one refused last: each its key
+        /// and its target.
+        links: Vec<(String, String)>,
+    },
+
+    /// A component on the way is not there (`ENOENT`).
+    #[error(
+        "rootfs: {path:?} does not resolve: it passes through /{component}, which is not \
+         there{}",
+        by_way_of(links)
+    )]
+    Missing {
+        /// The path as it was asked.
+        path: String,
+        /// The key of the component that is missing.
+        component: String,
+        /// Every link the walk followed before it: each its key and its
+        /// target.
+        links: Vec<(String, String)>,
+    },
+
+    /// A component on the way is something other than a directory
+    /// (`ENOTDIR`).
+    #[error(
+        "rootfs: {path:?} does not resolve: it passes through /{component}, which is {what} \
+         and no directory{}",
+        by_way_of(links)
+    )]
+    NotDirectory {
+        /// The path as it was asked.
+        path: String,
+        /// The key of the component in the way.
+        component: String,
+        /// What it is instead.
+        what: &'static str,
+        /// Every link the walk followed before it: each its key and its
+        /// target.
+        links: Vec<(String, String)>,
+    },
+
+    /// A symbolic link on the way whose target is empty, which names
+    /// nothing (`ENOENT`): a link no Linux filesystem can hold.
+    #[error(
+        "rootfs: {path:?} does not resolve: it follows {}, the last a symbolic link with an \
+         empty target, which names nothing",
+        chain(links)
+    )]
+    Empty {
+        /// The path as it was asked.
+        path: String,
+        /// Every link the walk followed, the one with the empty target last:
+        /// each its key and its target.
+        links: Vec<(String, String)>,
+    },
+}
+
+impl Unresolvable {
+    /// Whether the path names nothing in the tree -- a component on the way
+    /// is missing or no directory, or a link names nothing -- as against a
+    /// walk that goes round the tree's links, which is a fault of whatever
+    /// laid them, and which a caller says rather than answers for.
+    #[must_use]
+    pub fn names_nothing(&self) -> bool {
+        !matches!(self, Self::Loop { .. })
+    }
+}
+
+/// Links as an error says them: each distinct one once, in the order the
+/// walk first followed it.
+fn chain(links: &[(String, String)]) -> String {
+    let mut said = BTreeSet::new();
+    links
+        .iter()
+        .filter(|link| said.insert(*link))
+        .map(|(key, target)| format!("/{key} -> {target}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The links a walk followed before what ended it, as an error says them
+/// after its cause: nothing where it followed none.
+fn by_way_of(links: &[(String, String)]) -> String {
+    if links.is_empty() {
+        String::new()
+    } else {
+        format!(", by way of {}", chain(links))
+    }
+}
+
+/// The components of a path or a link's target in the order they are
+/// walked, its empty ones left out, and a trailing slash read as the `.` it
+/// asks for.
+fn components(text: &str) -> impl DoubleEndedIterator<Item = &str> {
+    let trailing = (text.len() > 1 && text.ends_with('/')).then_some(".");
+    text.split('/')
+        .filter(|part| !part.is_empty())
+        .chain(trailing)
+}
+
 impl Rootfs {
     /// An empty image.
     #[must_use]
@@ -336,6 +523,7 @@ impl Rootfs {
             changed: BTreeSet::new(),
             by_modules: BTreeSet::new(),
             built: Vec::new(),
+            implied: Vec::new(),
             new_directories: BTreeSet::new(),
             looked_at: std::sync::Mutex::default(),
             tree: Tree::default(),
@@ -424,6 +612,25 @@ impl Rootfs {
     /// forgotten. The caller is the engine, once per step.
     pub fn take_built(&mut self) -> Vec<Built> {
         std::mem::take(&mut self.built)
+    }
+
+    /// Note a directory laying a package's archive made below a link that
+    /// names nothing: the one way an [`Implied`] gets to what the build says.
+    pub fn note_implied(&mut self, implied: Implied) {
+        self.implied.push(implied);
+    }
+
+    /// The directories noted since the last [`Self::take_implied`], in the
+    /// order they were made: what the cache keeps beside a step's changes.
+    #[must_use]
+    pub fn implied(&self) -> &[Implied] {
+        &self.implied
+    }
+
+    /// The directories noted since the last time this was asked, and then
+    /// forgotten. The caller is the engine, once per step.
+    pub fn take_implied(&mut self) -> Vec<Implied> {
+        std::mem::take(&mut self.implied)
     }
 
     /// Take back the record of what modules wrote, to what it was before.
@@ -851,6 +1058,125 @@ impl Rootfs {
     #[must_use]
     pub fn exists(&self, path: &str) -> bool {
         self.entry(path).is_some()
+    }
+
+    /// `path` resolved through the tree's symbolic links, as the kernel
+    /// resolves it on the running machine (the module's documentation, "A
+    /// path read through the links"), its last component followed or kept as
+    /// `last` says.
+    ///
+    /// What the walk reads is a read of the step's, as [`Self::entry`]'s is,
+    /// whatever it answers: each link it follows, and the entry at the key
+    /// it reaches or the component that ends it -- an answer that something
+    /// is not there depends on it as much as one that it is.
+    ///
+    /// # Errors
+    ///
+    /// [`Unresolvable`], naming the path and what ended the walk: more links
+    /// than [`MAXSYMLINKS`], a component on the way that is missing or no
+    /// directory, or a link with an empty target.
+    pub fn resolve(&self, path: &str, last: LastComponent) -> Result<Resolved, Unresolvable> {
+        let walked = self.walk(path, last);
+        let (links, reached) = match &walked {
+            Ok(resolved) => (&resolved.links, Some(&resolved.key)),
+            Err(
+                Unresolvable::Missing {
+                    links, component, ..
+                }
+                | Unresolvable::NotDirectory {
+                    links, component, ..
+                },
+            ) => (links, Some(component)),
+            Err(Unresolvable::Loop { links, .. } | Unresolvable::Empty { links, .. }) => {
+                (links, None)
+            }
+        };
+        let mut looking = self.looking();
+        // The root is no entry, and what the step changed is its own work.
+        for read in links
+            .iter()
+            .map(|(link, _)| link)
+            .chain(reached)
+            .filter(|read| !read.is_empty() && !self.changed.contains(*read))
+        {
+            looking.paths.insert(read.clone());
+        }
+        drop(looking);
+        walked
+    }
+
+    /// [`Self::resolve`]'s walk, before what it read is noted.
+    fn walk(&self, path: &str, last: LastComponent) -> Result<Resolved, Unresolvable> {
+        // What is still to walk, the next component last; and the directory
+        // reached, by its components, every one of them a directory.
+        let mut left: Vec<&str> = components(path).rev().collect();
+        let mut at: Vec<&str> = Vec::new();
+        let mut links: Vec<(String, String)> = Vec::new();
+        while let Some(part) = left.pop() {
+            match part {
+                "." => continue,
+                ".." => {
+                    at.pop();
+                    continue;
+                }
+                _ => at.push(part),
+            }
+            let key = at.join("/");
+            let is_last = left.is_empty();
+            let content = self.entries.get(&key).map(|entry| &entry.content);
+            match content {
+                Some(Content::Symlink(target)) if !is_last || last == LastComponent::Follow => {
+                    links.push((key.clone(), target.clone()));
+                    if links.len() > MAXSYMLINKS {
+                        return Err(Unresolvable::Loop {
+                            path: path.to_owned(),
+                            links,
+                        });
+                    }
+                    if target.is_empty() {
+                        return Err(Unresolvable::Empty {
+                            path: path.to_owned(),
+                            links,
+                        });
+                    }
+                    at.pop();
+                    if target.starts_with('/') {
+                        at.clear();
+                    }
+                    left.extend(components(target).rev());
+                }
+                _ if is_last => {}
+                Some(Content::Directory) => {}
+                None => {
+                    return Err(Unresolvable::Missing {
+                        path: path.to_owned(),
+                        component: key,
+                        links,
+                    });
+                }
+                // A link before the last component is followed above, so
+                // what stands in the way here is a file, or another name
+                // for one.
+                Some(other) => {
+                    return Err(Unresolvable::NotDirectory {
+                        path: path.to_owned(),
+                        component: key,
+                        what: if matches!(other, Content::File(_)) {
+                            "a file"
+                        } else {
+                            "a hard link"
+                        },
+                        links,
+                    });
+                }
+            }
+        }
+        let key = at.join("/");
+        let file = match self.entries.get(&key).map(|entry| &entry.content) {
+            Some(Content::HardLink(file)) => Some(file.clone()),
+            _ => None,
+        };
+        Ok(Resolved { key, links, file })
     }
 
     /// Take a path out of the image, with everything under it.

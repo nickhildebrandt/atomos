@@ -25,12 +25,14 @@
 //! Before the paths, the packages atomos built that the step installed
 //! ([`Built`]): what the build's record names each by, which the image holds
 //! beside its tree rather than in it, so a step from the cache has to bring
-//! them back as a step that ran would have noted them.
+//! them back as a step that ran would have noted them. After them, for the
+//! same reason, the directories laying a package's archive made below a link
+//! that names nothing ([`Implied`]), which the build says.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 
-use atomos_modulekit::packages::Built;
+use atomos_modulekit::packages::{Built, Implied};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
 /// What the bytes start with, so that something else is refused rather than
@@ -140,6 +142,17 @@ pub fn encoded_len(image: &Rootfs, changed: &BTreeSet<String>) -> usize {
                 .iter()
                 .map(|text| field(text.len()))
                 .sum::<usize>()
+            })
+            .sum::<usize>()
+        + 8
+        + image
+            .implied()
+            .iter()
+            .map(|implied| {
+                implied_fields(implied)
+                    .iter()
+                    .map(|text| field(text.len()))
+                    .sum::<usize>()
             })
             .sum::<usize>()
         + changed
@@ -254,6 +267,12 @@ fn encoded(
             field(out, text.as_bytes());
         }
     }
+    out.put(&(image.implied().len() as u64).to_le_bytes());
+    for implied in image.implied() {
+        for text in implied_fields(implied) {
+            field(out, text.as_bytes());
+        }
+    }
 
     for path in changed {
         field(out, path.as_bytes());
@@ -313,7 +332,8 @@ fn encoded(
 /// layer, which leaves it untouched.
 ///
 /// Answers which of the paths the step's module wrote itself. The packages
-/// atomos built that the step noted are noted in the image again.
+/// atomos built that the step noted, and the directories it made below a
+/// link that names nothing, are noted in the image again.
 pub fn apply(image: &mut Rootfs, bytes: &[u8]) -> Result<BTreeSet<String>, Error> {
     apply_from(image, bytes, bytes.len() as u64)
 }
@@ -331,12 +351,16 @@ pub fn apply_from(
 ) -> Result<BTreeSet<String>, Error> {
     let Said {
         built,
+        implied,
         gone,
         kept,
         by_module,
     } = read(Reader { from, left: length })?;
     for built in built {
         image.note_built(built);
+    }
+    for implied in implied {
+        image.note_implied(implied);
     }
     for path in gone.iter().rev() {
         midway(path, image.remove(&absolute(path)))?;
@@ -369,8 +393,9 @@ pub(crate) type Record = (Vec<String>, Vec<(String, Entry)>);
 /// What a layer says was taken away and what it left, read from `from` as it
 /// arrives, without putting it anywhere: for what the sandbox hands back, which
 /// the image [undergoes](atomos_modulekit::rootfs::Rootfs::undergo) rather than has
-/// restored. Notes of built packages are not among it: a program in the
-/// sandbox notes none, and nothing it hands back is taken for one.
+/// restored. Notes of built packages and of directories made below a link
+/// are not among it: a program in the sandbox notes none, and nothing it
+/// hands back is taken for one.
 ///
 /// # Errors
 ///
@@ -384,6 +409,8 @@ pub(crate) fn read_from(from: impl Read, length: u64) -> Result<Record, Error> {
 struct Said {
     /// The packages atomos built that the step noted.
     built: Vec<Built>,
+    /// The directories it made below a link that names nothing.
+    implied: Vec<Implied>,
     /// The paths a step removed.
     gone: Vec<String>,
     /// The entries it left, with their paths.
@@ -402,6 +429,16 @@ fn read(mut reader: Reader<impl Read>) -> Result<Said, Error> {
     let mut built = Vec::new();
     for _ in 0..reader.count("the packages atomos built")? {
         built.push(noted(&mut reader)?);
+    }
+    let mut implied = Vec::new();
+    for _ in 0..reader.count("the directories made below a link")? {
+        implied.push(Implied {
+            package: reader.string("a made directory's package")?,
+            member: reader.string("a made directory's member")?,
+            link: reader.string("a made directory's link")?,
+            target: reader.string("a made directory's link's target")?,
+            directory: reader.string("a made directory's path")?,
+        });
     }
     let (mut gone, mut kept, mut by_module) = (Vec::new(), Vec::new(), BTreeSet::new());
 
@@ -455,6 +492,7 @@ fn read(mut reader: Reader<impl Read>) -> Result<Said, Error> {
     }
     Ok(Said {
         built,
+        implied,
         gone,
         kept,
         by_module,
@@ -495,6 +533,18 @@ fn noted(reader: &mut Reader<impl Read>) -> Result<Built, Error> {
         return Err(unnoted("a field left empty"));
     }
     Ok(built)
+}
+
+/// The fields of a directory made below a link, in the order a layer holds
+/// them.
+fn implied_fields(implied: &Implied) -> [&String; 5] {
+    [
+        &implied.package,
+        &implied.member,
+        &implied.link,
+        &implied.target,
+        &implied.directory,
+    ]
 }
 
 /// A layer names paths the way the image keeps them; the image is written
