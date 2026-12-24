@@ -151,7 +151,7 @@ impl Bed {
             passwd: root.join("passwd"),
             confdir: Some(pam),
             throttle: Mutex::new(Throttle::open(&attempts, NOW).0),
-            list: Blocklist::shipped().expect("the shipped list reads"),
+            list: Blocklist::common().expect("the common list reads"),
             sessions: Box::new(Shared(Arc::clone(&started))),
             clock: || NOW,
             answer_within: made.answer_within,

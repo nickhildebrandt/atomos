@@ -6,9 +6,14 @@ console and graphical login equally strict; block passwordpolicy);
 **amended 2026-12-23** (block tonightrecords): the way in when the daemon
 is down and two administrator keys on record, the owner's evening item 9.1
 (2026-12-22 ~20:47), and a second key of the same person counting (his
-decision of 2026-12-23 02:48), decision point 3 and the amendment below ·
+decision of 2026-12-23 02:48), decision point 3 and the amendment below;
+**amended 2026-12-23** (block passwordlist): three lists, the extensive
+one where passwords are set, and the forced change (the owner, 07:33 and
+07:42), the administrator key's passphrase (the coordinator's ruling on
+the review), and the password manager's use (the owner, 2026-12-24) ·
 **Amended by:** Q-645 ·
-**Paragraphs:** §3, §5, §6a, §7, §12 · roadmap M6.28, M6.29, M6.30, M22.16
+**Paragraphs:** §3, §5, §6a, §7, §12 · roadmap M6.28, M6.29, M6.30,
+M6.34, M22.16
 · **Builds on:** [0059](0059-the-test-strategy.md),
 [0074](0074-the-cryptography-crate.md),
 [0154](0154-one-taxonomy-of-findings.md),
@@ -72,19 +77,24 @@ What existed (2026-12-22, develop `b653c876f`):
      person's, the machine's or project's, `atomos`: alone, repeated, or
      with only digits and punctuation added), and is not on the list.
      Nothing else: no class of character, no expiry.
-   - **The list of compromised passwords** ships with every release,
-     compiled into the crate (`data/blocklist`): every password of the
-     lists it is built from that a policy can take at all (8 to 120
-     characters, no control character), in its normal form, as a 48-bit
-     fingerprint (the first 48 bits of SHA-256) -- 500,463 passwords, 2.2
-     MB, a false match about once in 560 million lookups. Built from
-     SecLists' `xato-net-10-million-passwords-1000000.txt` and
+   - **The lists of compromised passwords** ship with every release,
+     compiled into the crate: every password of the lists each is built
+     from that a policy can take at all (8 to 120 characters, no control
+     character), in its normal form, as a 48-bit fingerprint (the first 48
+     bits of SHA-256). Every machine's login daemon carries the common
+     list, 500,463 passwords of SecLists'
+     `xato-net-10-million-passwords-1000000.txt` and
      `100k-most-used-passwords-NCSC.txt` (MIT; the NCSC's list is the most
-     frequent 100,000 of Have I Been Pwned's corpus) at a pinned commit,
-     each held to its SHA-256 (`data/blocklist-sources.tsv`); a test of
-     the crate, run with the lists downloaded (`--ignored`, it is a
-     measurement), rebuilds it from them and compares. No lookup ever
-     leaves the machine.
+     frequent 100,000 of Have I Been Pwned's corpus); Identity carries the
+     extensive list of the amendment below, the `atomos` tool its
+     passwords of 15 characters and more. The sources are pinned at a
+     commit, each held to its SHA-256 (`data/sources.tsv`); stage 3's
+     `mechanism` stage builds every list again from them -- each source
+     taken from the person's cache on the machine that runs it where its
+     SHA-256 is the one pinned and fetched again otherwise, a source that
+     cannot be had failing the stage, never skipped -- by the crate's
+     ignored test, which holds each shipped file to what its sources make,
+     byte for byte (REQ-CI-607). No lookup ever leaves the machine.
    - **The throttle**: an account's first five failures in a row cost
      nothing; then each further attempt waits 30 s, doubling with every
      failure up to an hour; a success ends the run, and so does a day
@@ -93,8 +103,10 @@ What existed (2026-12-22, develop `b653c876f`):
      and kept in one file a line an account, so that a restart buys
      nothing and every way to the machine counts against the same line.
    - **Evidence of compromise**: a password that was right is looked up in
-     the list again at every login -- the list grows with every release --
-     and a person whose password is on it is told to change it.
+     the list again at every login -- the lists change when a source is
+     adopted or a newer version of one is, so a password clean before may
+     be listed then -- and a person whose password is on it changes it at
+     that login, before the session starts (the amendment below).
 2. **The project writes one field**, `passwords.minimum_length`, 8 to 64.
    A project that writes none has 15, and 15 written is the standard
    written, turned away (D6). Below 15 is the held finding
@@ -207,7 +219,9 @@ What existed (2026-12-22, develop `b653c876f`):
   implementation without any `unsafe`.
 - **Have I Been Pwned's range API**: a network lookup, excluded. Its whole
   corpus offline is about a thousand million SHA-1 hashes, far beyond an
-  image; a top slice of it is M6.30.
+  image, and a top slice of it would be looked up by SHA-1, which the
+  cryptography standard does not admit; the extensive list of the
+  amendment below comes from a corpus published in plain text instead.
 - **A per-machine lockout** (storage design §7.6, as built until now): four
   typing errors locked every person out for an hour -- the denial of
   service "login 1" ended.
@@ -235,8 +249,8 @@ What existed (2026-12-22, develop `b653c876f`):
   accounts: M6.27 keeps it in its own step (Identity verifies first;
   offline, the TPM's counter itself is the bound).
 - Rows: M6.28 (this), M6.29 (the image's PAM stacks and the QEMU claims,
-  built as M22.16's acceptance with its login wiring), M6.30 (the list from
-  Have I Been Pwned's corpus). Until M6.29, a project's written
+  built as M22.16's acceptance with its login wiring), M6.30 (the
+  extensive list, amended below). Until M6.29, a project's written
   `passwords` block changes nothing on a machine, and says so as the held
   finding `unbuilt-password-policy`. The brief asked for the QEMU claims
   with the policy; they wait for the wiring -- a departure the coordinator
@@ -264,3 +278,79 @@ leaves to build: the recovery console's question for an administrator's
 token or signed challenge (M6.32), the refusal of fewer than two keys
 (M18.49, carried by the block adminseed with the key set's type), and the
 proportionate finding (the block findingsmodel).
+
+## Amendment (2026-12-23, block passwordlist): the extensive list, where passwords are set, and the forced change
+
+The owner decided on 2026-12-23 (07:33) that the large list of compromised
+passwords belongs where passwords are set -- in Identity and in the vault --
+not in every image, stored as compactly as possible; and (07:42) that a
+password found later on a list has to be changed at the next login, before
+anything else. Measured in [measurement 0239](../measurements/0239-the-list-of-compromised-passwords.md).
+
+1. **Three lists, one format, one reader** (`atomos-password-policy`'s
+   `blocklist`), each a function over a file of its own, so that the linker
+   puts into a program only the list it calls:
+   - `Blocklist::common()` -- the list above, every machine's login daemon:
+     500,463 passwords in 1.9 MB (2.2 MB before);
+   - `Blocklist::extensive()` -- Identity's: Pwdb-Public's ten million most
+     frequent passwords of a thousand million leaked credentials (MIT, as
+     SecLists carries it, `Pwdb_top-10000000.txt`) with the common list's
+     sources, of 8 characters and more: 7,177,785 passwords in 24.2 MB,
+     where the ten million at 6 bytes each were the owner's 60 MB and the
+     former format would have taken 40.3 MB (29.0 MB for the same 7,177,785);
+   - `Blocklist::extensive_standard()` -- the `atomos` tool's, for an
+     administrator's key passphrase (§5), which the standard's 15
+     characters always bind: the extensive list's passwords of 15
+     characters and more, 133,836 in 0.55 MB. NIST SP 800-63B-4's appendix
+     A: the list "only needs to include entries that meet" the minimum
+     length. The common list holds 11,157 such passwords.
+   A list records the fewest characters it holds, and `Policy::judge`
+   takes no password shorter than the list it is given can judge
+   (`Refusal::Unjudged`), so that a list of the standard never passes a
+   shorter password unjudged.
+2. **The format**: the fingerprints sorted and written by their gaps in a
+   Golomb-Rice code, in 2^b buckets of 128 to 256 by their first bits, the
+   whole sealed by its own SHA-256 and decoded whole when it is read: a list
+   changed anywhere is refused before any lookup, and a program that cannot
+   read its list does not start (the daemon) or makes nothing (the tool).
+   A lookup decodes one bucket, about a microsecond. The fingerprint is
+   unchanged, 48 bits of SHA-256, so a false match stays a chance of the
+   list's size over 2^48: about 1 in 560 million for the common list, 1 in
+   40 million for the extensive one -- a person whose password is refused
+   as listed though nobody ever chose it is that rare; and as a fingerprint
+   depends on the password alone, a password judged clean is matched later
+   only by a password the list newly gains, never by the list being built
+   again. A listed password is always found.
+3. **No SHA-1**: Have I Been Pwned publishes its corpus as SHA-1 and NTLM
+   only. Pwdb-Public publishes its ranked list in plain text, so every list
+   is looked up by SHA-256, as before; M6.30's question of SHA-1 as a
+   lookup key falls away.
+4. **The forced change** (answering what M6.29 left open): a password that
+   was right and is on the machine's list -- the common list, or
+   Identity's for an Identity account -- is changed at that login before
+   the session starts: the daemon answers the right password with the
+   demand for a new one, judged by `Policy::judge` against the same list,
+   and starts the session only once it is set. The change is offered only
+   after the right password, so a list that grows locks nobody out, the
+   machine's owner included; until the change is made the person has no
+   session, but loses nothing they had. Built with M6.29's change path.
+
+   An administrator's key passphrase (§5) is held alike, as it is used
+   wherever the key is opened: after a right opening, `atomos` judges the
+   passphrase by `Policy::judge` against the list the tool carries, and
+   where it is on it asks for a new one before the command goes on, and
+   writes the key under it through the writer `atomos admin renew` writes
+   a key with -- beside itself and renamed, the key before put back where
+   the writing fails. As with a login, only a right passphrase is ever
+   asked to change, so nobody loses their key to a list that grew
+   (roadmap M6.34; the coordinator's ruling of 2026-12-23 on the
+   passwordlist review, finding 2). Until M6.34 is built, `atomos admin
+   renew` carries a passphrase into the renewed key without judging it
+   again.
+5. **The password manager** (the owner, 2026-12-24) refuses to store a
+   password on a list for a person's own new entry -- such a password is
+   not to be stored at all -- through the same reader: a password
+   normalised, then `Blocklist::contains`, which asks nothing of the
+   login daemon. What it does with an imported password is the password
+   manager's own study's to settle: refusing one would lose a person's
+   access.
