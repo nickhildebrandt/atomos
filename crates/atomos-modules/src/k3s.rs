@@ -61,7 +61,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::download::Wanted;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_node::cluster::{CREDENTIAL, DROP_INS, RUNTIME, TOKEN};
 
@@ -71,7 +71,7 @@ use crate::systemd::{
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "k3s";
+pub const ID: ModuleId = ModuleId::new("k3s");
 
 /// The release of k3s a member runs ([`K3S_VERSION`]).
 pub const VERSION: &str = K3S_VERSION;
@@ -165,11 +165,11 @@ const OTHERS: &str = "others";
 pub struct K3s;
 
 impl Module for K3s {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, systemd::ID]
     }
 

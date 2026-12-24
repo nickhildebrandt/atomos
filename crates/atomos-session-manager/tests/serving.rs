@@ -77,7 +77,7 @@ fn a_second_service_finds_the_name_held_and_ends() {
     let mut journal = Journal::default();
     assert!(matches!(
         Service::start(&places, &mut journal),
-        Err(Error::Taken { name: NAME })
+        Err(Error::Taken { name }) if name == NAME.word()
     ));
 }
 

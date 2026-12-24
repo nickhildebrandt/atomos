@@ -37,12 +37,14 @@ use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::names::{self, ObjectPath};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{self, Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::ending::{End, Mode};
 use crate::inhibition::{Flags, Held, Inhibition, Refusal};
 
 /// The service's name on the session bus.
-pub const NAME: &str = "org.gnome.SessionManager";
+pub const NAME: ReverseDomainName =
+    ReverseDomainName::standard(Standard::Gnome, "org.gnome.SessionManager");
 
 /// Its object.
 pub const PATH: &str = "/org/gnome/SessionManager";

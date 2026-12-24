@@ -9,7 +9,7 @@
 // refuses a mount point it cannot name a unit after before anything is built.
 use atomos_config::schema::mounts::escaped_path;
 use atomos_modulekit::effects::Place;
-use atomos_modulekit::module::Error;
+use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::{DIRECTORY, ID};
@@ -67,7 +67,7 @@ const DEVICES_TOLD: &str = "systemd-udev-trigger.service";
 /// [`Error::Unsupported`] for a path that is not absolute, something mounted
 /// that is not a device, a line that is not one, or an option a mount unit
 /// cannot list as given; [`Error::Tree`], naming the unit.
-pub fn mount(rootfs: &mut Rootfs, module: &str, mount: &Mount) -> Result<(), Error> {
+pub fn mount(rootfs: &mut Rootfs, module: ModuleId, mount: &Mount) -> Result<(), Error> {
     let refused = |problem: String| Error::Unsupported {
         module: ID,
         problem: format!("the mount at {}: {problem}", mount.path),
@@ -181,7 +181,7 @@ const DATASET_PATIENCE: &str = "10s";
 /// dataset of a pool, a unit it needs that is no unit's name, a line that is
 /// not one, or an option a mount unit cannot list as given; [`Error::Tree`],
 /// naming the unit.
-pub fn dataset(rootfs: &mut Rootfs, module: &str, dataset: &Dataset) -> Result<(), Error> {
+pub fn dataset(rootfs: &mut Rootfs, module: ModuleId, dataset: &Dataset) -> Result<(), Error> {
     let refused = |problem: String| Error::Unsupported {
         module: ID,
         problem: format!("the mount at {}: {problem}", dataset.path),
@@ -274,7 +274,7 @@ pub struct Held {
 /// neither a dataset of a pool nor a snapshot of one, a holder that is no
 /// unit's name, a line that is not one, or an option a mount unit cannot
 /// list as given; [`Error::Tree`], naming the unit.
-pub fn held(rootfs: &mut Rootfs, module: &str, held: &Held) -> Result<String, Error> {
+pub fn held(rootfs: &mut Rootfs, module: ModuleId, held: &Held) -> Result<String, Error> {
     let refused = |problem: String| Error::Unsupported {
         module: ID,
         problem: format!("the mount at {}: {problem}", held.path),
@@ -343,7 +343,7 @@ fn is_unit(unit: &str) -> bool {
 /// [`Error::Tree`], naming the unit.
 pub fn in_memory(
     rootfs: &mut Rootfs,
-    module: &str,
+    module: ModuleId,
     path: &str,
     share: u8,
     because: &str,
@@ -385,7 +385,7 @@ pub fn in_memory(
 /// not one line; [`Error::Tree`], naming the unit.
 pub fn bpf(
     rootfs: &mut Rootfs,
-    module: &str,
+    module: ModuleId,
     path: &str,
     owner: (u32, u32),
     because: &str,
@@ -436,7 +436,7 @@ fn unmountable<'a>(path: &'a str, lines: impl IntoIterator<Item = &'a str>) -> O
 /// what needs it, enable it for the local filesystems; say its name.
 fn mount_unit(
     rootfs: &mut Rootfs,
-    module: &str,
+    module: ModuleId,
     path: &str,
     because: &str,
     (what, kind): (&str, &str),

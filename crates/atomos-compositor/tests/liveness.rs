@@ -715,7 +715,7 @@ fn a_privileged_client_or_a_kiosk_s_program_that_does_not_answer_is_said_alone()
             height: common::world::HEIGHT,
         },
         60_000,
-        now_us().expect("the clock"),
+        atomos_compositor::time::Monotonic,
     )
     .expect("a headless screen");
     let session = atomos_compositor::session::Session::new(screen, common::keyboard::us(), None)
