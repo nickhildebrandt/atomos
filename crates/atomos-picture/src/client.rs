@@ -341,6 +341,14 @@ impl Loader {
         while recvmsg(&self.channel, &mut buffer, RecvFlags::DONTWAIT).is_ok() {}
     }
 
+    /// The helper's pidfd, which names it for as long as the loader lives:
+    /// to watch it end, or to tell it among the processes this one started.
+    /// It is never waited on: the loader waits for its helper itself.
+    #[must_use]
+    pub fn pidfd(&self) -> BorrowedFd<'_> {
+        self.helper.pidfd()
+    }
+
     /// The helper ended and waited for: how it ended.
     ///
     /// # Errors
