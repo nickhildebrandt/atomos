@@ -187,13 +187,16 @@ fn serving(
     atomos_journal::accepting::serve(
         connections,
         "the served directory",
-        |connection| {
-            if let Ok(Some(name)) = answer(connection, directory)
+        |mut connection| {
+            // Noted while the connection is still open: a client that reads
+            // its answer to the end sees the end only once the fetch counts.
+            if let Ok(Some(name)) = answer(&mut connection, directory)
                 && let Ok(mut names) = fetched.names.lock()
             {
                 names.push(name);
                 fetched.arrived.notify_all();
             }
+            drop(connection);
         },
         pause,
         |_, _| {},
@@ -222,9 +225,10 @@ fn content_type(name: &str) -> &'static str {
     }
 }
 
-/// Answer one request, its head read within [`Timeout::Answer`]. The name
-/// of the file, for a `GET` of one answered to the end.
-fn answer(mut connection: TcpStream, directory: &Path) -> Result<Option<String>, std::io::Error> {
+/// Answer one request, its head read within [`Timeout::Answer`], leaving
+/// the connection open for the caller to close. The name of the file, for
+/// a `GET` of one answered to the end.
+fn answer(connection: &mut TcpStream, directory: &Path) -> Result<Option<String>, std::io::Error> {
     let mut reader = BufReader::new(Uninterrupted::new(
         connection.try_clone()?,
         Timeout::Answer.duration(),
@@ -260,7 +264,7 @@ fn answer(mut connection: TcpStream, directory: &Path) -> Result<Option<String>,
     if method == "HEAD" {
         return Ok(None);
     }
-    std::io::copy(&mut File::open(&path)?, &mut connection)?;
+    std::io::copy(&mut File::open(&path)?, connection)?;
     Ok(Some(name))
 }
 
@@ -367,6 +371,15 @@ mod tests {
         let served = Served::start(temporary.path());
         assert_eq!(served.fetches(), 0);
         asked(&served, "GET /ready HTTP/1.1\r\n\r\n");
+        // The server's thread notes a fetch before it closes the
+        // connection: a client that read its answer to the end finds it
+        // counted at once, and a wait for it ends at once.
+        assert_eq!(served.fetches(), 1, "counted before the answer ended");
+        let patience = Timeout::Answer.duration();
+        assert_eq!(
+            served.next_of(0, &["ready"], patience).as_deref(),
+            Some("ready")
+        );
         let since = served.fetches();
         assert_eq!(since, 1);
         // Fetched before the wait began, and its patience none: nothing.
@@ -379,7 +392,6 @@ mod tests {
         asked(&served, "HEAD /answered HTTP/1.1\r\n\r\n");
         asked(&served, "GET /missing HTTP/1.1\r\n\r\n");
         assert_eq!(served.fetches(), 1);
-        let patience = Timeout::Answer.duration();
         let waited = Instant::now();
         let woken = std::thread::scope(|scope| {
             let waiting = scope.spawn(|| served.next_of(since, &["ready", "answered"], patience));
