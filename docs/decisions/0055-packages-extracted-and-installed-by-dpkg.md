@@ -3,11 +3,15 @@
 **Date:** 2026-12-12 · **Status:** superseded; accepted 2026-12-12, by voice
 (Q-374, Q-375; the daily check for security updates, Q-390); the nightly raise of
 the lock list within the pinned release (Q-372), the base image from the
-extractor and each build's own copy from the global cache the builder's, as
-implementation details; the subordinate ids built and the emulation removed
-(M15.20, M15.23); the extractor built, with no base image anywhere (M15.21,
-M15.28, 2026-12-13; Q-400, agreed by voice 2026-12-13) · **Supersedes:**
-[0050](0050-owners-as-data.md) · **Supersedes in part:**
+extractor and each build's own copy from the global cache the builder's,
+as implementation details; the subordinate ids built and the emulation
+removed (M15.20, M15.23); the extractor built, with no base image anywhere
+(M15.21, M15.28, 2026-12-13; Q-400, agreed by voice 2026-12-13); amended
+2026-12-23: the subordinate ids are the package path's alone, and a
+recipe builds under the builder's own id
+([below](#amendment-2026-12-23-a-recipe-builds-under-one-id-m246),
+roadmap M24.6) ·
+**Supersedes:** [0050](0050-owners-as-data.md) · **Supersedes in part:**
 [0034](0034-apt-reaches-no-network.md) (apt's path) and
 [0044](0044-one-debian-trixie.md) (`debian:trixie-slim` as the base) ·
 **Paragraphs:** §3, §12a, §13, §14 ("The build sandbox"), §15's fourth and
@@ -193,3 +197,38 @@ in a user namespace of subordinate ids.**
   busybox standing in for Debian's dpkg and shell (`crates/atomos-engine/
   tests/fixtures/archive`, `crates/atomos-modules/tests/policy.rs`); Debian's
   own dpkg is exercised by the network tests.
+
+## Amendment 2026-12-23: a recipe builds under one id (M24.6)
+
+The owner's exit from Debian (2026-12-23, 02:06; roadmap M24) leaves the
+subordinate ids one reason: dpkg and the maintainer scripts it runs, which
+give files to real ids themselves. A recipe of the build facility -- a
+project's own build system over its official release -- gives nothing away.
+So, from 2026-12-23, the facility builds a recipe in a sandbox of another
+shape, reviving [decision 0050](0050-owners-as-data.md)'s single id without
+its emulation:
+
+- **One id.** The user namespace maps the person building, as root, and no
+  other id; the build writes the map itself for a namespace it owns
+  (`user_namespaces(7)`), so no set-user-ID helper is asked, and a recipe
+  builds under `no_new_privs`, in a rootless container and in a unit with
+  `NoNewPrivileges=yes`, on a machine without `/etc/subuid`. A program's
+  `chown` to any other id is refused by the kernel (`EINVAL`).
+- **Owners and modes as data.** What the programs make is root's; the
+  recipe declares the owner and mode of any path that is to be otherwise
+  (`atomos_modulekit::facility::Declared`). A set-ID bit nobody declared,
+  or a file capability, refuses the build; so does a declaration of a path
+  the programs did not make.
+- **A read-only root and one output directory.** The recipe's root -- its
+  toolchain -- is bound read-only, without set-ID files or devices; its
+  sources are in `/build`; `/out`, empty, is the one directory that comes
+  back, read inside the namespace and every path the builder's on disk, so
+  the build takes everything away without a namespace of its own.
+- **The rest kept**: the PID, mount, UTS, IPC and empty network namespaces,
+  the sandbox's own `/proc`, `/dev` and `/sys`, the withheld capabilities,
+  `no_new_privs` for the programs, the AppArmor change, and the one place
+  a run starts (`Sandbox::enter`), where the watchdog of decision 0051 finds
+  what to end.
+
+dpkg keeps the subordinate ids, the overlay and the kept tree until the
+exit's stage B5 (M24.29) removes the package path, and them with it.
