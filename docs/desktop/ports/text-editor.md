@@ -140,7 +140,8 @@ module with bounded sizes:
   pages (file URI, draft identifier, the document's character set, the
   language a person chose, the selection, which page is shown);
 - the drafts: identifier, title, the URI of the file they belong to, when
-  they were stashed;
+  they were stashed, and whether the draft holds only the part a read in
+  part took in of a file gone since (a remnant, item 19);
 - the recent documents: URI, last visit, cursor position, the language a
   person chose, a spelling language (unused while spell checking is
   dropped), at most 1000, newest first.
@@ -841,11 +842,23 @@ departs from upstream.
     loader holds one user action from its first write to its close
     (`gtksourcebufferoutputstream.c`), and the view's edits fall within it.
     The text read from standard input, typed into or not, is drafted as
-    its read ends (item 45); a draft's text typed into during its read is
-    drafted with the next edit, and asked about at closing meanwhile; a
-    file's is taken as the file's text, unmodified, as upstream's is -- an
-    open point, which only making the view read-only while it reads would
-    close.
+    its read ends (item 45), and so is the text typed into a page whose
+    read finds nothing to put in -- a draft listed that is gone, a file
+    named that is not there yet -- or the part an earlier read in part
+    took in, Retry finding its draft and its file gone since: held nowhere
+    else, it is then modified too (`Document::load_in`, M12.96), and is a
+    remnant until it is saved or read from its file (`Document::remnant`):
+    a banner over the text says that the file could be read only in part
+    and is gone, and so does its row in the question at closing; it is not
+    saved by itself; its draft is listed as a remnant's, the list's entry
+    following the state, and read back -- at the next start, from the open
+    popover, by its file's name -- it is a remnant again, but for the
+    drafts of a refused session file, which are offered untitled and as no
+    remnant's (`Session::adopt_drafts`); a draft's text
+    typed into during its read is drafted with the next edit, and asked
+    about at closing meanwhile; a file's is taken as the file's text,
+    unmodified, as upstream's is -- an open point, which only making the
+    view read-only while it reads would close.
 20. **D** #578 no binary, FIFO or device check. Kept; recommendation:
     refuse non-regular files and ask before opening binary content.
 21. **F** a temporary `GtkSourceFile` loses the compression. Port: the
@@ -1008,7 +1021,8 @@ departs from upstream.
     (`Document::write_draft_once`). As a read ends, a draft due then is
     queued (`Session::reading_changed`, from `Document::read_ended`): the
     text of standard input, held nowhere else, with what a person typed
-    into it while it was read, whose changes queued none meanwhile; a
+    into it while it was read, or what was typed into a page whose read
+    found neither draft nor file, whose changes queued none meanwhile; a
     restored draft read whole is not written again. Before a document's
     first draft is
     written the session file lists it (`Session::list_first_draft`): a

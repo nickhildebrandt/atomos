@@ -130,7 +130,9 @@ fn alert(
 }
 
 /// Adds `document`'s row to `group`: its title, the folder it is saved
-/// in, and the check that it is saved, checked. Returns the check.
+/// in -- and, for a remnant, that it was read only in part and its file is
+/// gone ([`Document::remnant`]) -- and the check that it is saved,
+/// checked. Returns the check.
 fn row(group: &adw::PreferencesGroup, document: &Document) -> gtk::CheckButton {
     let check = gtk::CheckButton::builder()
         .active(true)
@@ -139,7 +141,7 @@ fn row(group: &adw::PreferencesGroup, document: &Document) -> gtk::CheckButton {
     let row = adw::ActionRow::new();
     row.set_use_markup(false);
     row.set_title(&title(document));
-    row.set_subtitle(&folder(document));
+    row.set_subtitle(&subtitle(document));
     row.add_prefix(&check);
     row.set_activatable_widget(Some(&check));
     // The check is named by its row's title, which says what it saves.
@@ -156,6 +158,17 @@ pub fn title(document: &Document) -> String {
         title
     } else {
         filled(messages::NEW_FILE, &[&title])
+    }
+}
+
+/// What a document's row says below its title: the folder it is saved in,
+/// and for a remnant, on a line of its own, that it is one.
+fn subtitle(document: &Document) -> String {
+    let folder = folder(document);
+    if document.remnant() {
+        format!("{folder}\n{}", translated(messages::REMNANT_UNSAVED))
+    } else {
+        folder
     }
 }
 

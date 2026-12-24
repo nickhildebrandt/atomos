@@ -99,6 +99,9 @@ pub struct Page {
     /// The banner that says the unsaved changes could not be kept as a
     /// draft, made the first time they could not.
     pub(super) draft_banner: OnceCell<adw::Banner>,
+    /// The banner that says the text is only the part a read in part took
+    /// in, made the first time it is.
+    pub(super) remnant_banner: OnceCell<adw::Banner>,
     /// The banner that says why the document is in the large-file mode,
     /// made the first time it is.
     pub(super) large_file_banner: OnceCell<adw::Banner>,
