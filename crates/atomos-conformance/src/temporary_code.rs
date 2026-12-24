@@ -113,11 +113,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
         return vec![absent];
     }
     let (list, mut findings) = Listed::read(tree, LIST, 1, PARAGRAPH, FORM);
+    // A row's key is its one column, the path.
     for (key, line) in list.rows() {
-        let Some(path) = key.first() else {
-            continue;
-        };
-        if !holds(tree, path) {
+        let path = key.concat();
+        if !holds(tree, &path) {
             findings.push(Finding {
                 path: LIST.to_owned(),
                 line,
