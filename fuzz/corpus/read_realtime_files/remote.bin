@@ -1,6 +1,7 @@
 UID=1000
 ACTIVE=1
 STATE=active
+REMOTE=1
 CLASS=user
 SCOPE=session-4.scope
 SERVICE=sshd

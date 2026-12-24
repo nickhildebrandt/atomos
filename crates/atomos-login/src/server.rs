@@ -150,17 +150,15 @@ impl Hush {
 
 /// Who `stream`'s process is, as the kernel, the control groups and logind
 /// say, judged under `roots` -- the machine's, [`Roots::machine`], but in a
-/// test: by the user it ran as, [`Caller::Root`] where that is `root`,
-/// [`caller::ROOT`] but in a test; the greeter where that is the
-/// greeter's account, `greeter`, and the process is of the login screen's
-/// unit in that account's session slice (`atomos_peer::Caller::
-/// judged_in_session`, [`caller::greeter_unit`]); and otherwise the
-/// session of [`caller::SESSIONS`] it leads (`atomos_peer::Caller::
-/// judged_session`), as `caller::of` reads it. A process that cannot be
-/// judged -- of no unit or session answered, ended while it was judged,
-/// outside the daemon's PID namespace -- is nobody it answers, and why is
-/// said in `journal`, as `hush` lets it: once a minute, with how many more
-/// were refused.
+/// test -- by [`caller::rules`] of `root` -- [`caller::ROOT`] but in a
+/// test -- and of the login screen's unit, [`caller::greeter_unit`], as
+/// `caller::of` reads the verdict (`atomos_peer::Caller::admitted`): the
+/// greeter where the user is the greeter's account, `greeter`, and the
+/// process is of that unit in the account's session slice. A process that
+/// cannot be judged -- of no unit or session answered, not its leader,
+/// ended while it was judged, outside the daemon's PID namespace -- is
+/// nobody it answers, and why is said in `journal`, as `hush` lets it:
+/// once a minute, with how many more were refused.
 #[must_use]
 pub fn identified(
     stream: &UnixStream,
@@ -170,35 +168,26 @@ pub fn identified(
     hush: &Hush,
     journal: &mut dyn Journal,
 ) -> Caller {
-    let judged = atomos_peer::Caller::of(stream).and_then(|named| {
-        let uid = named.user().uid();
-        if uid == root {
-            Ok(Caller::Root)
-        } else if greeter == Some(uid) {
-            named
-                .judged_in_session(roots, &caller::greeter_unit())
-                .map(|_| Caller::Greeter)
-        } else {
-            named
-                .judged_session(roots, &caller::SESSIONS)
-                .map(|judged| caller::of(judged.verdict(), judged.user().uid(), people))
-        }
-    });
+    let screen = caller::greeter_unit();
+    let judged = atomos_peer::Caller::of(stream)
+        .and_then(|named| named.admitted(roots, &caller::rules(root, &screen)));
     match judged {
-        Ok(caller) => caller,
-        Err(refusal) => {
-            if let Some(passed) = hush.heard(Instant::now()) {
-                let text = format!(
-                    "a connection is not answered: {}{}",
-                    atomos_error::said(&refusal),
-                    passed_over(passed)
-                );
-                let passed = passed.to_string();
-                journal.record(
-                    &Entry::new(Priority::Info, &LOGIN_CONNECTION_NOT_ANSWERED, &text)
-                        .with(&[(PASSED_OVER, passed.as_str())]),
-                );
+        Ok(judged) => {
+            let (rule, uid) = (judged.rule(), judged.user().uid());
+            let answered = caller::of(rule, uid, greeter, people);
+            if answered == Caller::Other {
+                let why = if rule == caller::GREETER_RULE {
+                    "runs in the login screen's unit but is not the greeter's account"
+                } else {
+                    "leads a desktop session but is the greeter's account or no person \
+                     of this machine"
+                };
+                unanswered(hush, journal, &format!("user {uid} {why}"));
             }
+            answered
+        }
+        Err(refusal) => {
+            unanswered(hush, journal, &atomos_error::said(&refusal));
             Caller::Other
         }
     }
@@ -211,6 +200,19 @@ fn passed_over(passed: u64) -> String {
         format!(" ({passed} more since the last line)")
     } else {
         String::new()
+    }
+}
+
+/// A connection not answered, and `why`, said in `journal` as `hush`
+/// lets it.
+fn unanswered(hush: &Hush, journal: &mut dyn Journal, why: &str) {
+    if let Some(passed) = hush.heard(Instant::now()) {
+        let text = format!("a connection is not answered: {why}{}", passed_over(passed));
+        let passed = passed.to_string();
+        journal.record(
+            &Entry::new(Priority::Info, &LOGIN_CONNECTION_NOT_ANSWERED, &text)
+                .with(&[(PASSED_OVER, passed.as_str())]),
+        );
     }
 }
 
