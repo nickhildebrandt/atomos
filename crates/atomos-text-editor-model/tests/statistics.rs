@@ -228,7 +228,7 @@ fn tailored(character: char) -> bool {
 }
 
 #[test]
-#[ignore = "an oracle: needs python3 with Pango, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned python3 and Pango, and the mechanism stage runs it"]
 fn every_character_starts_continues_or_ends_a_word_as_pango_says() {
     let characters: Vec<char> = (1..=0x10_FFFF)
         .filter_map(char::from_u32)
@@ -255,7 +255,7 @@ fn every_character_starts_continues_or_ends_a_word_as_pango_says() {
 }
 
 #[test]
-#[ignore = "an oracle: needs python3 with Pango, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned python3 and Pango, and the mechanism stage runs it"]
 fn pango_counts_random_texts_as_the_port() {
     let alphabet = prop::sample::select(vec![
         'a',

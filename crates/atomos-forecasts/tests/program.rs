@@ -515,10 +515,12 @@ fn nobody_connecting_ends_the_program_after_the_idle_time() {
     assert!(began.elapsed() >= IDLE);
 }
 
-/// `varlinkctl` with `arguments`: whether it succeeded, and what it
-/// printed and said.
+/// The image's `varlinkctl` -- Debian's, pinned (decision 0077) -- with
+/// `arguments`: whether it succeeded, and what it printed and said.
 fn varlinkctl(arguments: &[&str]) -> (bool, String) {
-    let output = atomos_testkit::run::Run::new("varlinkctl")
+    let pinned = atomos_testkit::oracle::words("varlinkctl");
+    let output = atomos_testkit::run::Run::new(&pinned[0])
+        .args(&pinned[1..])
         .args(arguments)
         .timeout(Timeout::Answer)
         .output()
@@ -534,7 +536,7 @@ fn varlinkctl(arguments: &[&str]) -> (bool, String) {
 }
 
 #[test]
-#[ignore = "an oracle: needs varlinkctl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned varlinkctl, and the mechanism stage runs it"]
 fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("data/de.ts13.atomos.Forecasts.varlink");
@@ -543,7 +545,7 @@ fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
 }
 
 #[test]
-#[ignore = "an oracle: needs varlinkctl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned varlinkctl, and the mechanism stage runs it"]
 fn systemd_s_varlinkctl_speaks_with_the_socket() {
     let published = Published::start();
     published.publish(&path_of(&oslo()), forecast_document());

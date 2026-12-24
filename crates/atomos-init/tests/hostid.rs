@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The host ID `atomos-init` writes to `/etc/hostid` (decision 0054), read
-//! back by the C library -- `gethostid(3)`, through coreutils' `hostid`, in a
-//! namespace of the test's own whose `/etc` holds the file and nothing else.
+//! back by the C library -- `gethostid(3)`, through coreutils' `hostid`, the
+//! image's, Debian's pinned (decision 0077), in a namespace of the test's own
+//! whose `/etc` holds the file and nothing else.
 //! OpenZFS reads the same four bytes in the same order.
 
 #[test]
-#[ignore = "an oracle: needs unshare, mount and hostid, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned hostid, and unshare and mount, and the mechanism stage runs it"]
 fn the_c_library_reads_back_the_host_id_atomos_init_writes() {
     let directory = tempfile::Builder::new()
         .prefix("atomos-init-hostid-")
@@ -28,7 +29,10 @@ fn the_c_library_reads_back_the_host_id_atomos_init_writes() {
                 "--mount",
                 "sh",
                 "-c",
-                "mount -t tmpfs none /etc && cp \"$1\" /etc/hostid && hostid",
+                &format!(
+                    "{}; mount -t tmpfs none /etc && cp \"$1\" /etc/hostid && hostid",
+                    atomos_testkit::oracle::laid_over()
+                ),
                 "sh",
             ])
             .arg(&file)

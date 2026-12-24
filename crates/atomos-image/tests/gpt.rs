@@ -7,7 +7,8 @@
 //! a disk whose table says a partition is where it is not is one every tool reads
 //! differently. So the structural claims are here, and the tests marked
 //! `#[ignore]` — which the `mechanism` stage runs — hand the bytes to `partx`,
-//! which is somebody else's implementation of reading one (§7).
+//! which is somebody else's implementation of reading one (§7), and to
+//! `sfdisk`, which writes one too: Debian's, pinned (decision 0077).
 
 mod common;
 
@@ -406,15 +407,15 @@ fn table_on_disk(name: &str, table: &Table) -> tempfile::NamedTempFile {
 }
 
 #[test]
-#[ignore = "an oracle: needs partx, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned partx, and the mechanism stage runs it"]
 fn partx_reads_back_the_partitions_that_were_written() {
     let disk = table_on_disk("partx", &two());
     let at = disk.path();
-    let found = atomos_testkit::run::command("partx")
+    let found = atomos_testkit::run::pinned("partx")
         .args(["--show", "--bytes", "--noheadings"])
         .arg(at)
         .output()
-        .expect("partx runs");
+        .expect("unshare runs");
     let listed = String::from_utf8_lossy(&found.stdout).into_owned();
     assert!(
         found.status.success(),
@@ -598,7 +599,7 @@ fn a_table_that_is_none_fails_its_checksums_or_is_laid_out_unusually_is_not_edit
 }
 
 #[test]
-#[ignore = "an oracle: needs sfdisk, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned sfdisk, and the mechanism stage runs it"]
 fn a_table_sfdisk_wrote_takes_the_slots_and_sfdisk_reads_every_partition_as_it_was() {
     // A disk partitioned by another system's tool: an ESP and a Microsoft
     // basic data partition, with its attributes, and free space after.
@@ -608,12 +609,12 @@ fn a_table_sfdisk_wrote_takes_the_slots_and_sfdisk_reads_every_partition_as_it_w
                   start=2048, size=65536, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=\"EFI\"\n\
                   start=67584, size=32768, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, \
                   name=\"Basic data partition\", attrs=\"RequiredPartition GUID:63\"\n";
-    let mut sfdisk = atomos_testkit::run::command("/usr/sbin/sfdisk")
+    let mut sfdisk = atomos_testkit::run::pinned("/usr/sbin/sfdisk")
         .arg(&at)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
         .spawn()
-        .expect("sfdisk runs");
+        .expect("unshare runs");
     sfdisk
         .stdin
         .take()
@@ -622,10 +623,10 @@ fn a_table_sfdisk_wrote_takes_the_slots_and_sfdisk_reads_every_partition_as_it_w
         .expect("written");
     assert!(sfdisk.wait().expect("ran").success());
     let listed = |at: &str| {
-        let produced = atomos_testkit::run::command("/usr/sbin/sfdisk")
+        let produced = atomos_testkit::run::pinned("/usr/sbin/sfdisk")
             .args(["--dump", at])
             .output()
-            .expect("sfdisk runs");
+            .expect("unshare runs");
         assert!(produced.status.success());
         String::from_utf8_lossy(&produced.stdout).into_owned()
     };
@@ -639,10 +640,10 @@ fn a_table_sfdisk_wrote_takes_the_slots_and_sfdisk_reads_every_partition_as_it_w
     let end = edited.len() - added.back.len();
     edited[end..].copy_from_slice(&added.back);
     std::fs::write(&at, &edited).expect("written");
-    let verified = atomos_testkit::run::command("/usr/sbin/sfdisk")
+    let verified = atomos_testkit::run::pinned("/usr/sbin/sfdisk")
         .args(["--verify", &at])
         .output()
-        .expect("sfdisk runs");
+        .expect("unshare runs");
     assert!(
         verified.status.success(),
         "{}",
@@ -1358,7 +1359,7 @@ proptest::proptest! {
 }
 
 #[test]
-#[ignore = "an oracle: needs sfdisk, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned sfdisk, and the mechanism stage runs it"]
 fn sfdisk_reads_a_table_of_4096_byte_sectors_as_it_was_written() {
     // Another's reader of a table, told the disk's sectors are 4096 bytes,
     // as the kernel tells it of a 4Kn disk: the partitions at the sectors
@@ -1367,10 +1368,10 @@ fn sfdisk_reads_a_table_of_4096_byte_sectors_as_it_was_written() {
     table.partitions.push(third_large("atomos"));
     let disk = table_on_disk("sfdisk-4096", &table);
     let at = disk.path().to_string_lossy().into_owned();
-    let verified = atomos_testkit::run::command("/usr/sbin/sfdisk")
+    let verified = atomos_testkit::run::pinned("/usr/sbin/sfdisk")
         .args(["--sector-size", "4096", "--verify", &at])
         .output()
-        .expect("sfdisk runs");
+        .expect("unshare runs");
     let said = |output: &std::process::Output| {
         format!(
             "{}{}",
@@ -1379,10 +1380,10 @@ fn sfdisk_reads_a_table_of_4096_byte_sectors_as_it_was_written() {
         )
     };
     assert!(verified.status.success(), "{}", said(&verified));
-    let dumped = atomos_testkit::run::command("/usr/sbin/sfdisk")
+    let dumped = atomos_testkit::run::pinned("/usr/sbin/sfdisk")
         .args(["--sector-size", "4096", "--dump", &at])
         .output()
-        .expect("sfdisk runs");
+        .expect("unshare runs");
     assert!(dumped.status.success(), "{}", said(&dumped));
     let listed = String::from_utf8_lossy(&dumped.stdout).into_owned();
     for line in [
@@ -1397,10 +1398,10 @@ fn sfdisk_reads_a_table_of_4096_byte_sectors_as_it_was_written() {
     }
     // Told the sectors are 512 bytes, it finds a disk with no table where
     // the header would be -- only the protective MBR.
-    let misread = atomos_testkit::run::command("/usr/sbin/sfdisk")
+    let misread = atomos_testkit::run::pinned("/usr/sbin/sfdisk")
         .args(["--sector-size", "512", "--dump", &at])
         .output()
-        .expect("sfdisk runs");
+        .expect("unshare runs");
     assert!(
         !String::from_utf8_lossy(&misread.stdout).contains("first-lba: 6"),
         "{}",

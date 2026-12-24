@@ -118,7 +118,7 @@ fn the_service_may_start_a_thread_for_each_connection_and_each_printer() {
 /// Verifies: §7 (generated configuration validated by the tool that reads
 /// it). Technique: oracle test. Oracle: `systemd-analyze verify`.
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_the_socket_and_the_service() {
     let directory = tempfile::Builder::new()
         .prefix("atomos-printd-units-")
