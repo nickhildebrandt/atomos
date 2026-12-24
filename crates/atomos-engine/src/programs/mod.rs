@@ -99,9 +99,17 @@ pub const PROGRAMS: [&str; 5] = [
 /// What the environment is given besides Debian's root: the compiler and
 /// the linker, `pkg-config`, and the development files of the C libraries
 /// the programs link -- OpenSSL, for the keyring, the vault, HTTPS and the
-/// pools' checksums, and libdbus, for the keyring (§3, decisions 0040 and
-/// 0041). What a program links is checked against it after the compile.
-pub const ENVIRONMENT: [&str; 4] = ["build-essential", "libdbus-1-dev", "libssl-dev", "pkgconf"];
+/// pools' checksums, libdbus, for the keyring, and the TPM Software Stack,
+/// for the keyring that opens a vault the TPM keeps (§3, decisions 0040,
+/// 0041 and 0074). What a program links is checked against it after the
+/// compile.
+pub const ENVIRONMENT: [&str; 5] = [
+    "build-essential",
+    "libdbus-1-dev",
+    "libssl-dev",
+    "libtss2-dev",
+    "pkgconf",
+];
 
 /// The name the environment's lock list pins its packages under, where a
 /// project's names its machines.
@@ -176,7 +184,7 @@ pub const STAGES: [(&str, Limit); 8] = [
     ("Verify signed Debian archive release", Limit::minutes(5)),
     ("Read package indexes", Limit::minutes(10)),
     (
-        "Lay the build environment: Debian's root, build-essential, libssl-dev, libdbus-1-dev",
+        "Lay the build environment: Debian's root, build-essential, libssl-dev, libdbus-1-dev, libtss2-dev",
         Limit::minutes(40),
     ),
     (

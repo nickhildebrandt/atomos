@@ -59,9 +59,10 @@ mod desktop_session;
 // re-keyed too, and refused foreign or revoked (decision 0268).
 #[path = "qemu/certified.rs"]
 mod certified;
-// The vault a machine's TPM opens: staged, sealed in full at the first
-// start, opened by each version pushed after, and shut by another Secure
-// Boot state (decision 0258).
+// The vault a machine's TPM opens: sealed once at the first start by the
+// stand-in for atomos Setup, opened by the keyring at every start after and
+// by each version pushed after, the first start writing nothing, and shut
+// by another Secure Boot state (decision 0258 as amended 2026-12-23).
 #[path = "qemu/vault_sealed.rs"]
 mod vault_sealed;
 
@@ -2211,7 +2212,7 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
                 breaking: true,
                 short: false,
                 aired: &[],
-                setup: false,
+                setup: None,
             },
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),

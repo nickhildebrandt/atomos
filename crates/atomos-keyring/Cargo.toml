@@ -9,8 +9,10 @@ rust-version.workspace = true
 description = "The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access"
 
 [dependencies]
-# The cost an early key is sealed at (decision 0001), the policy's.
-atomos-cryptography = { workspace = true }
+# The cost an early key is sealed at (decision 0001), the policy's; and
+# the TPM the keyring opens the vault's seal through itself (decision 0258
+# as amended 2026-12-23), the one binding (decision 0074).
+atomos-cryptography = { workspace = true, features = ["tpm"] }
 # NetworkManager asks for a profile's secret over D-Bus (decision 0032), and
 # systemd is asked to restart a unit: atomos's own client, synchronous, on
 # the keyring's own thread (decision 0150, amending decision 0041).
@@ -27,6 +29,9 @@ atomos-peer = { workspace = true }
 atomos-secret = { workspace = true }
 # The filesystem the runtime vault is on (decision 0033).
 atomos-syscall = { workspace = true }
+# The vault's seal on the ESP, held to the moment of this start and opened
+# in it (decision 0258 as amended 2026-12-23).
+atomos-tpm = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).

@@ -738,6 +738,10 @@ struct Boot<'a> {
     /// M3.151).
     testd: fixtures::Daemon<'a>,
     shadow: Option<&'a Shadow>,
+    /// The stand-in for atomos Setup's program, where its TPM opens its
+    /// vault (decision 0258 as amended 2026-12-23): `atomos-test-setup`,
+    /// beside the daemon.
+    setup: Option<&'a [u8]>,
     /// The prober: its disk, the UKI it is started from and its firmware.
     prober: Option<&'a building::Prober>,
     /// What the prober is handed from the keys directory.

@@ -22,7 +22,7 @@ crates/atomos-cli/src/testing/mod.rs	161
 crates/atomos-cli/src/testing/plan.rs	3
 crates/atomos-cli/src/testing/qemu.rs	49
 crates/atomos-cli/src/testing/report.rs	6
-crates/atomos-cli/src/testing/running.rs	184
+crates/atomos-cli/src/testing/running.rs	163
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	63
 crates/atomos-cli/src/testing/traffic.rs	19
@@ -35,8 +35,8 @@ crates/atomos-config/src/schema/units.rs	23
 crates/atomos-cryptography/src/tls/mod.rs	1
 crates/atomos-cryptography/src/tpm/context.rs	5
 crates/atomos-cryptography/src/tpm/object.rs	4
-crates/atomos-cryptography/src/tpm/policy.rs	14
-crates/atomos-device-signer/src/main.rs	37
+crates/atomos-cryptography/src/tpm/policy.rs	11
+crates/atomos-device-signer/src/main.rs	21
 crates/atomos-dyndns/src/address.rs	8
 crates/atomos-dyndns/src/main.rs	116
 crates/atomos-dyndns/src/settings.rs	1

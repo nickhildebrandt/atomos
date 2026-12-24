@@ -718,6 +718,7 @@ dependencies = [
  "atomos-peer",
  "atomos-secret",
  "atomos-syscall",
+ "atomos-tpm",
  "atomos-vault",
  "atomos-version",
  "thiserror",
@@ -1434,7 +1435,9 @@ name = "atomos-tpm"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-init",
+ "atomos-secret",
  "hex",
  "serde",
  "serde_json",

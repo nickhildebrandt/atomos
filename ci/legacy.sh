@@ -1523,8 +1523,10 @@ check_dependency_direction() {
         # The keyring holds the open vault (Q-115): the vault's own reader, and
         # nothing from the build side; and NetworkManager and systemd asked
         # over D-Bus through atomos's own client (decision 0150); and which
-        # system unit asks it, by the asker's pidfd (decision 0216).
-        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-dbus atomos-error atomos-secret atomos-peer"
+        # system unit asks it, by the asker's pidfd (decision 0216); and the
+        # vault's seal it opens through the TPM itself (decision 0258 as
+        # amended 2026-12-23).
+        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-dbus atomos-error atomos-secret atomos-peer atomos-tpm"
         # The dynamic DNS client (decision 0038): its update and its
         # signature's framing by DNS's one codec (decision 0271).
         "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography atomos-dns atomos-syscall atomos-error atomos-syscall-process atomos-secret"
@@ -1558,7 +1560,9 @@ check_dependency_direction() {
         # atomos's own objects in the TPM (roadmap M18.4, decision 0065):
         # the binding in the cryptography crate's module, and the PCRs the
         # moment binds, as PID 1 defines them; nothing from the build side.
-        "atomos-tpm: atomos-cryptography atomos-init"
+        # And the vault's seal (decision 0258 as amended 2026-12-23): an
+        # error said with its causes, and the secret it opens, wiped.
+        "atomos-tpm: atomos-cryptography atomos-init atomos-error atomos-secret"
         # The device signer's protocol, admissions and client (roadmap
         # M4.69): the socket each read of which is bounded, and the kernel's
         # socket calls; pure, and linking no TPM.
@@ -1568,6 +1572,11 @@ check_dependency_direction() {
         # image's policy, the journal's backoff, its version; nothing from
         # the build side.
         "atomos-device-signer: atomos-cryptography atomos-error atomos-init atomos-journal atomos-peer atomos-signer atomos-syscall atomos-tpm atomos-version"
+        # `atomos test`'s stand-in for atomos Setup (decision 0258 as
+        # amended 2026-12-23): the TPM, the one seal function, the line the
+        # test waits for, what it says and its version; nothing from the
+        # build side.
+        "atomos-test-setup: atomos-cryptography atomos-error atomos-journal atomos-secret atomos-test-world atomos-tpm atomos-version"
         # The settings daemon of a person's session (decision 0215): the
         # buses it serves and calls over, the power service's Varlink, what
         # it says, its version, the poll(2) and timer it waits on, and
@@ -6885,7 +6894,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|device-signer|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|test-setup|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|device-signer|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -9418,6 +9427,12 @@ oracle_groups() {
         # unit's operations done in the moment, every other caller refused by
         # name.
         "atomos-device-signer:/usr/bin/swtpm openssl tpm2_pcrextend tpm2_createprimary tpm2_evictcontrol tpm2_flushcontext"
+        # The vault's seal (decision 0258 as amended 2026-12-23): opened by
+        # the keyring from the first ESP whose seal opens, each state
+        # without a passphrase said by its kind; and sealed once by `atomos
+        # test`'s stand-in for atomos Setup on each place it is named.
+        "atomos-keyring:/usr/bin/swtpm openssl tpm2_pcrextend tpm2_createprimary tpm2_evictcontrol tpm2_flushcontext"
+        "atomos-test-setup:/usr/bin/swtpm openssl tpm2_pcrextend tpm2_createprimary tpm2_evictcontrol tpm2_flushcontext"
         # The minimum version a machine's TPM holds (decision 0078): the
         # units' commands against a software TPM -- the counter defined,
         # raised to a target, never lowered by its index defined again, and
@@ -10176,7 +10191,7 @@ COVERAGE_MACHINES="$REPO_ROOT/ci/coverage-machines.tsv"
 # lines are held to those oracles' assertions as every other line is to its
 # tests' -- never listed as gaps. A crate's general group alone, as the
 # mechanism stage runs it (oracle_group_resolved).
-COVERAGE_ORACLES=(atomos-tpm atomos-device-signer)
+COVERAGE_ORACLES=(atomos-tpm atomos-device-signer atomos-keyring atomos-test-setup)
 
 # The runs coverage_oracles resolved for the measurement, each a crate and
 # the arguments its test programs are handed, the words separated by the
@@ -10452,7 +10467,7 @@ PYEOF
 # alone, its programs named with the workspace's.
 #
 # The run's directory is made anew, and the report reads it alone
-# (coverage_report): a link to each program cargo's messages name, under
+# (coverage_report): a hard link to each program cargo's messages name, under
 # debug/, and the profiles the tests write. cargo-llvm-cov's report would
 # read every program it finds in the build directory, and a build directory
 # keeps what earlier builds made: units of a crate the workspace no longer
@@ -10488,18 +10503,35 @@ coverage_measure() {
         eval "$shown"
         export __CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS="$__CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS"$'\x1f'"-C"$'\x1f'"llvm-args=-runtime-counter-relocation"
         export LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw"
-        cargo test --workspace --tests --no-run --message-format=json-render-diagnostics \
-            >"$run/messages.json" || exit
+        # Each build's programs linked into the run's directory as soon as
+        # that build ends, by a hard link: a crate an oracle group builds
+        # alone, with other features than the workspace's, is uplifted to the
+        # very paths the workspace's build of it was, and every `cargo test`
+        # of the batch uplifts its own build there again. A link to the path
+        # would read whichever build was uplifted last, and the profiles of
+        # the other's runs would match no program read -- the crate's
+        # `main` read as uncovered, though its tests ran it (2026-12-23,
+        # atomos-keyring and atomos-test-setup). A hard link keeps each
+        # build's program, which cargo replaces and never writes into.
+        builds=(--workspace)
         for oracle in "${COVERAGE_ORACLE_RUNS[@]}"; do
-            cargo test -p "${oracle%%$'\x1f'*}" --tests --no-run \
-                --message-format=json-render-diagnostics >>"$run/messages.json" || exit
+            builds+=("--package=${oracle%%$'\x1f'*}")
         done
-        coverage_programs "$run/messages.json" >"$run/programs" || exit
+        : >"$run/messages.json"
+        : >"$run/programs"
         count=0
-        while IFS= read -r program; do
-            count=$((count + 1))
-            mkdir -- "$run/debug/$count" && ln -s -- "$program" "$run/debug/$count/" || exit
-        done <"$run/programs"
+        for built in "${builds[@]}"; do
+            cargo test "$built" --tests --no-run --message-format=json-render-diagnostics \
+                >"$run/built.json" || exit
+            coverage_programs "$run/built.json" >"$run/built" || exit
+            while IFS= read -r program; do
+                count=$((count + 1))
+                mkdir -- "$run/debug/$count" && ln -- "$program" "$run/debug/$count/" || exit
+            done <"$run/built"
+            cat -- "$run/built.json" >>"$run/messages.json" || exit
+            cat -- "$run/built" >>"$run/programs" || exit
+        done
+        rm -f -- "$run/built.json" "$run/built"
         test_steps_begin || exit 1
         test_step_record 0 "$step" "" cargo test --workspace --tests -- "$@"
         for oracle in "${COVERAGE_ORACLE_RUNS[@]}"; do

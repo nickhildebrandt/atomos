@@ -929,6 +929,23 @@ fn shipped_at(named: Option<&PathBuf>, program: &str) -> Result<PathBuf> {
     }
 }
 
+/// The program `program` beside `daemon` -- where `named` says it is, or
+/// beside this program -- read and held to be one the machine runs, as
+/// [`shipped_program`] holds it: a program of the test's layer, which a
+/// release lays beside the daemon that layer carries.
+///
+/// # Errors
+///
+/// As [`shipped_program`].
+pub(crate) fn shipped_beside(
+    named: Option<&PathBuf>,
+    daemon: &str,
+    program: &str,
+) -> Result<Vec<u8>> {
+    let beside = shipped_at(named, daemon)?.with_file_name(program);
+    shipped_program(Some(&beside), program)
+}
+
 /// What the program `program` -- where `named` says, or beside this
 /// program -- is built from: the list the release that built it wrote
 /// beside it, named as its file is ([`atomos_engine::sbom::crates`]).
@@ -1015,6 +1032,10 @@ const INIT: &str = "atomos-init";
 
 /// And the one that answers a test image's claims.
 const TESTD: &str = "atomos-testd";
+
+/// And the one that stands in for atomos Setup on a test machine whose TPM
+/// opens its vault: found beside [`TESTD`], as a release lays them.
+const TEST_SETUP: &str = "atomos-test-setup";
 
 /// And the one that opens a machine's vault at boot and holds it.
 const KEYRING: &str = "atomos-keyring";

@@ -359,7 +359,7 @@ fn each_command_s_programs_are_the_ones_its_grammar_takes_and_names() {
                 apart.is_none(),
                 "{command} --{option}"
             );
-            if apart == Some(Apart::NotTaken) {
+            if matches!(apart, Some(Apart::NotTaken | Apart::BesideTheDaemon)) {
                 assert!(
                     !taken.iter().any(|own| own == option),
                     "{command} takes --{option}, which COMMANDS says it does not"

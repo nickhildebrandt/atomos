@@ -483,10 +483,14 @@ fn version_built_braked(
     } else {
         atomos_engine::deliver::tested
     };
+    // atomos Setup's seal, stood in for at the first start by the program a
+    // release lays beside the daemon (decision 0258 as amended 2026-12-23).
+    let setup = fitted.sealed.then(|| {
+        std::fs::read(super::building::shipped("atomos-test-setup")).expect("the stand-in")
+    });
     let parts = atomos_engine::deliver::TestParts {
         breaking: fitted.breaking,
-        // atomos Setup's staged seal, stood in for at the first start.
-        setup: fitted.sealed,
+        setup: setup.as_deref(),
         ..atomos_engine::deliver::TestParts::default()
     };
     let image = signed_as_built(
@@ -2615,6 +2619,20 @@ impl Sealed {
     /// takes it -- and nothing else: no credential the keyring opens the
     /// vault by, and nothing typed.
     pub(crate) fn started(&self, at: &Path, firmware: &qemu::Firmware) -> Started {
+        self.started_as(at, firmware, machine::Reboot::Restarts)
+    }
+
+    /// atomos Setup's start of the machine, as [`Self::started`] starts it,
+    /// up to where it starts again, which ends it here: what it said, so
+    /// that what the stand-in for Setup left is read before the first start
+    /// of the system it installed.
+    pub(crate) fn sealing_start(&self, at: &Path, firmware: &qemu::Firmware) -> String {
+        let Started { mut machine, .. } = self.started_as(at, firmware, machine::Reboot::Ends);
+        machine.finished(Timeout::Boot.duration() * 2)
+    }
+
+    /// [`Self::started`], its machine starting again as `reboot` says.
+    fn started_as(&self, at: &Path, firmware: &qemu::Firmware, reboot: machine::Reboot) -> Started {
         let own = its_vault_s_passphrase(at);
         let (machine, port) = with_the_receiver_forwarded(|network| {
             Machine::start(
@@ -2627,11 +2645,65 @@ impl Sealed {
                     }],
                     cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
                     credentials: vec![credential(atomos_engine::deliver::SETUP_CREDENTIAL, &own)],
+                    reboot,
                     ..described(at)
                 },
             )
         });
         Started { machine, port }
+    }
+
+    /// The bytes of the vault's seal on its disk's ESP, read by mtools
+    /// with the machine off.
+    pub(crate) fn seal(&self, at: &Path) -> Vec<u8> {
+        let read = at.join("seal.read");
+        let sealed = atomos_config::schema::vault::SEALED
+            .strip_prefix("/efi")
+            .expect("the seal is on the ESP");
+        on_the_esp(
+            &self.disk,
+            &[(
+                "/usr/bin/mcopy",
+                vec![
+                    "-o".to_owned(),
+                    format!("::{sealed}"),
+                    read.display().to_string(),
+                ],
+            )],
+        );
+        let bytes = std::fs::read(&read).expect("the seal, read");
+        std::fs::remove_file(&read).expect("the copy removed");
+        bytes
+    }
+
+    /// The NV indices the machine's TPM keeps, as `tpm2_getcap
+    /// handles-nv-index` lists them: asked of a copy of its state, with
+    /// the machine off, so that nothing the asking does reaches the
+    /// machine's own TPM.
+    pub(crate) fn nv_indices(at: &Path) -> std::collections::BTreeSet<u32> {
+        let state = atomos_qemu::tpm::Tpm::named(at, "tpm")
+            .expect("the TPM's name")
+            .state();
+        let copy = at.join("nv-read");
+        std::fs::create_dir_all(&copy).expect("a directory");
+        for entry in std::fs::read_dir(&state).expect("the TPM's state") {
+            let entry = entry.expect("an entry");
+            std::fs::copy(entry.path(), copy.join(entry.file_name())).expect("copied");
+        }
+        let emulator = atomos_testkit::tpm::Emulator::on(copy.clone());
+        let listed = emulator.asked("tpm2_getcap", &["handles-nv-index"]);
+        drop(emulator);
+        std::fs::remove_dir_all(&copy).expect("the copy removed");
+        String::from_utf8(listed.stdout)
+            .expect("text")
+            .lines()
+            .map(|line| {
+                let index = line
+                    .strip_prefix("- 0x")
+                    .expect("an index, as YAML lists it");
+                u32::from_str_radix(index, 16).expect("hexadecimal")
+            })
+            .collect()
     }
 
     /// `atomos publish` of `version` to the machine behind `port`.

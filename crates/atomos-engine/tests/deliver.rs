@@ -600,7 +600,7 @@ fn aired_layer(aired: &[deliver::Aired<'_>]) -> Vec<u8> {
             breaking: false,
             short: false,
             aired,
-            setup: false,
+            setup: None,
         },
     )
     .expect("a test image");
@@ -939,7 +939,7 @@ fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
                 breaking: false,
                 short: false,
                 aired: &[],
-                setup: false,
+                setup: None,
             },
         )
         .expect("a test image");
@@ -970,12 +970,15 @@ fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
 
 #[test]
 fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_and_nowhere_else() {
-    // Decision 0258: the stand-in seals the credential the test hands it as
-    // atomos Setup stages it -- the image's signed policy for PCR 11, PCR 7
-    // by its value -- where Setup puts it, and hands it on as atomos-init
-    // hands a staged one on, before the unit that opens it, at the first
-    // start alone; wanted where sysinit.target is.
-    use atomos_config::schema::vault::{CREDENTIAL, HANDED, OPEN_UNIT, SEALED, SEALING, STAGED};
+    // Decision 0258 as amended 2026-12-23: the stand-in is a program of the
+    // test's layer that seals the credential the test hands it once,
+    // through atomos-tpm's one seal function, under the moment of the next
+    // start, where Setup puts it -- at the first start alone, before the
+    // keyring's units, after systemd's that measure into a PCR; wanted
+    // where sysinit.target is, and the machine started again after it.
+    // Technique: equivalence partitions (with a program, without). Oracle:
+    // the test layer itself, read as cpio(5) with each entry's mode.
+    use atomos_config::schema::vault::{EARLY_UNIT, KEYRING_UNIT, SEALED};
     let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
     let layer = |setup| {
         let tested = deliver::tested(
@@ -988,53 +991,62 @@ fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_and_nowhere_else() {
         )
         .expect("a test image");
         let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-        entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+        moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
     };
-    let standing = layer(true);
-    let unit = laid_at(&standing, "/etc/systemd/system/atomos-test-setup.service");
+    let standing = layer(Some(&b"the stand-in"[..]));
+    let laid = |path: &str| format!("{}{path}", deliver::TEST_LAYER);
+    assert!(
+        standing.contains(&(
+            laid(deliver::SETUP_PROGRAM),
+            0o100_755,
+            b"the stand-in".to_vec()
+        )),
+        "the program, as handed, executable: {:?}",
+        standing
+            .iter()
+            .map(|(name, mode, _)| (name, mode))
+            .collect::<Vec<_>>()
+    );
+    let unit = standing
+        .iter()
+        .find(|(name, _, _)| *name == laid("/etc/systemd/system/atomos-test-setup.service"))
+        .map(|(_, _, content)| String::from_utf8_lossy(content).into_owned())
+        .expect("the stand-in's unit");
     for line in [
         "DefaultDependencies=no".to_owned(),
-        format!("Before={OPEN_UNIT} sysinit.target"),
+        format!("Before={KEYRING_UNIT} {EARLY_UNIT} sysinit.target"),
         format!("ConditionPathExists=!{SEALED}"),
-        // Started again once it staged the seal, as Setup's installation
-        // ends, so that atomos-init hands it on (decision 0258).
+        // Started again once it sealed, as Setup's installation ends.
         "SuccessAction=reboot".to_owned(),
         format!("ImportCredential={}", deliver::SETUP_CREDENTIAL),
         format!(
-            "ExecStart=/usr/bin/systemd-creds encrypt --name={CREDENTIAL} \
-             --with-key=tpm2-with-public-key --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem \
-             --tpm2-public-key-pcrs=11 --tpm2-pcrs=7 ${{CREDENTIALS_DIRECTORY}}/{} {SEALING}",
+            "ExecStart={} ${{CREDENTIALS_DIRECTORY}}/{} \
+             /run/systemd/tpm2-pcr-public-key.pem {SEALED}",
+            deliver::SETUP_PROGRAM,
             deliver::SETUP_CREDENTIAL
         ),
-        // Written under a name of its own, synced, and renamed, as Setup
-        // writes it (decision 0258).
-        format!("ExecStart=/usr/bin/sync -f {SEALING}"),
-        format!("ExecStart=/usr/bin/mv -T {SEALING} {SEALED}"),
-        format!("ExecStart=/usr/bin/sync -f {SEALED}"),
-        format!("ExecStart=/bin/echo '{}'", deliver::SETUP_STAGED),
         // Root's, in a PID namespace of its own (hardening:root_in_its_own_pids).
         "PrivatePIDs=yes".to_owned(),
         "WantedBy=sysinit.target".to_owned(),
     ] {
         assert!(unit.contains(&format!("{line}\n")), "{line}\n{unit}");
     }
-    // It hands nothing on itself and says nothing staged: atomos-init does,
-    // as it does for what Setup staged; nor is it left active, which would
-    // keep its success from starting the machine again.
-    for unhanded in [HANDED, STAGED, "RemainAfterExit"] {
-        assert!(!unit.contains(unhanded), "{unhanded}\n{unit}");
-    }
-    assert_eq!(
-        laid_at(
-            &standing,
-            "/etc/systemd/system/sysinit.target.wants/atomos-test-setup.service"
-        ),
-        "/etc/systemd/system/atomos-test-setup.service"
+    // One program, one ExecStart: nothing of a shell, and not left active,
+    // which would keep its success from starting the machine again.
+    assert_eq!(unit.matches("ExecStart=").count(), 1, "{unit}");
+    assert!(!unit.contains("RemainAfterExit"), "{unit}");
+    assert!(
+        standing.contains(&(
+            laid("/etc/systemd/system/sysinit.target.wants/atomos-test-setup.service"),
+            0o120_777,
+            b"/etc/systemd/system/atomos-test-setup.service".to_vec()
+        )),
+        "linked where sysinit.target wants it"
     );
     assert!(
-        layer(false)
+        layer(None)
             .iter()
-            .all(|(entry, _)| !entry.contains("atomos-test-setup")),
+            .all(|(entry, _, _)| !entry.contains("atomos-test-setup")),
         "no stand-in where the test says none"
     );
 }
@@ -1058,7 +1070,7 @@ fn the_stand_in_for_setup_leaves_a_test_s_files_root_s_alone_with_their_modes() 
         }],
     };
     let directory = format!("{}{}", deliver::TEST_LAYER, atomos_test_world::FIXTURES);
-    for setup in [true, false] {
+    for setup in [Some(&b"the stand-in"[..]), None] {
         let tested = deliver::tested(
             &shipped,
             &daemon,
@@ -1073,7 +1085,7 @@ fn the_stand_in_for_setup_leaves_a_test_s_files_root_s_alone_with_their_modes() 
             moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..]);
         assert!(
             laid.contains(&(directory.clone(), 0o040_700, Vec::new())),
-            "{setup}: {directory} is no directory of root's alone"
+            "{setup:?}: {directory} is no directory of root's alone"
         );
         let below: Vec<(&str, u32)> = laid
             .iter()
@@ -1083,7 +1095,7 @@ fn the_stand_in_for_setup_leaves_a_test_s_files_root_s_alone_with_their_modes() 
         let token = format!("{directory}/srv/import/token");
         assert!(
             below.contains(&(token.as_str(), 0o100_600)),
-            "{setup}: {below:?}"
+            "{setup:?}: {below:?}"
         );
         // The file and the directories down to it, and nothing of the
         // stand-in's.
@@ -1091,7 +1103,7 @@ fn the_stand_in_for_setup_leaves_a_test_s_files_root_s_alone_with_their_modes() 
             below
                 .iter()
                 .all(|(name, _)| token.starts_with(name) && !name.contains("setup")),
-            "{setup}: {below:?}"
+            "{setup:?}: {below:?}"
         );
     }
 }
@@ -1111,7 +1123,7 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
             breaking: true,
             short: false,
             aired: &[],
-            setup: false,
+            setup: None,
         },
     )
     .expect("a test image");
