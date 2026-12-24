@@ -67,6 +67,18 @@ pub fn ioctl_blksszget(device: impl AsFd) -> Result<u32, Errno> {
     raw::fs::ioctl_int(device.as_fd(), raw::fs::IntRequest::BlockSize)
 }
 
+/// `ioctl(FIONREAD)`: the bytes waiting to be read from a pipe, a socket
+/// or a terminal -- on a socket, whatever holds a copy of the descriptor
+/// asks it, what its peer sent that nobody read yet.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOTTY`] for a file that keeps no
+/// such count, a directory.
+pub fn ioctl_fionread(file: impl AsFd) -> Result<u32, Errno> {
+    raw::fs::ioctl_int(file.as_fd(), raw::fs::IntRequest::Waiting)
+}
+
 /// `ioctl(FBIOPUT_CON2FBMAP)`, asked of a framebuffer `device`: the
 /// virtual console `console`, numbered from 1, drawn on the framebuffer
 /// numbered `framebuffer`. Where the framebuffer console drew no console
@@ -274,6 +286,20 @@ mod tests {
         assert_eq!(ioctl_int(reader.as_fd(), IntRequest::Waiting), Ok(0));
         writer.write_all(b"seven b").expect("written");
         assert_eq!(ioctl_int(reader.as_fd(), IntRequest::Waiting), Ok(7));
+    }
+
+    #[test]
+    fn what_a_socket_s_peer_sent_waits_until_it_is_read() {
+        let (mut reading, mut peer) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        assert_eq!(super::ioctl_fionread(&reading), Ok(0));
+        peer.write_all(b"seven b").expect("sent");
+        assert_eq!(super::ioctl_fionread(&reading), Ok(7));
+        let mut read = [0; 7];
+        reading.read_exact(&mut read).expect("read");
+        assert_eq!(super::ioctl_fionread(&reading), Ok(0));
+        let directory = tempfile::tempdir().expect("a directory");
+        let directory = std::fs::File::open(directory.path()).expect("opened");
+        assert_eq!(super::ioctl_fionread(&directory), Err(Errno::NOTTY));
     }
 
     #[test]
