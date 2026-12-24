@@ -156,22 +156,23 @@ pub fn delete(epoll: impl AsFd, file: impl AsFd) -> Result<(), Errno> {
 /// thread's timer slack (prctl(2), `PR_SET_TIMERSLACK`; 50 µs by default) or
 /// a thousandth of the timeout -- a two-hundredth for a thread of positive
 /// nice value -- whichever is more, at most 100 ms: a wait that must end on
-/// time waits for a timerfd instead (measurement 0137).
+/// time waits for a timerfd instead (measurement 0137). A signal never ends
+/// the wait sooner, and one that interrupts it -- the kernel never restarts
+/// an epoll wait -- leaves it what is left (the [module](super)'s words).
 ///
 /// # Errors
 ///
-/// What the kernel answered: [`Errno::INTR`] where a signal came first --
-/// a handler's, or a stop and a continue, which interrupt it with no
-/// handler installed (signal(7)) -- and [`Errno::INVAL`] for a timeout out
-/// of range. `events` then holds none.
+/// What the kernel answered: [`Errno::INVAL`] for a timeout out of range,
+/// `events` then holding none; never [`Errno::INTR`].
 pub fn wait(
     epoll: impl AsFd,
     events: &mut Events,
     timeout: Option<&Timespec>,
 ) -> Result<usize, Errno> {
     events.told = 0;
-    let timeout = timeout.map(|timeout| timeout.raw());
-    let told = raw::event::epoll_pwait2(epoll.as_fd(), &mut events.raw, timeout.as_ref())?;
+    let told = super::uninterrupted(timeout, |left| {
+        raw::event::epoll_pwait2(epoll.as_fd(), &mut events.raw, left)
+    })?;
     events.told = told;
     Ok(told)
 }
@@ -179,17 +180,16 @@ pub fn wait(
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
-    use std::os::fd::OwnedFd;
-    use std::sync::mpsc::RecvTimeoutError;
     use std::time::{Duration, Instant};
 
     use atomos_syscall_process::Errno;
-    use atomos_syscall_process::process::Signal;
     use proptest::prelude::*;
 
     use super::{Event, EventFlags, Events};
-    use crate::process::PidfdFlags;
     use crate::time::Timespec;
+
+    /// The timeout of the waits signals fall on, a test's subject.
+    const HELD: Duration = Duration::from_millis(40);
 
     /// No time at all: the wait only looks.
     const LOOK: Timespec = Timespec {
@@ -307,181 +307,86 @@ mod tests {
         assert_eq!(events.iter().count(), 2);
     }
 
-    /// What this thread has waited for a processor since it began: the
-    /// second field of its `schedstat`, which the kernel counts up each time
-    /// the thread is given a processor, and so whole for the thread itself.
-    fn queued() -> Duration {
-        let schedstat =
-            std::fs::read_to_string("/proc/thread-self/schedstat").expect("its schedstat");
-        let nanoseconds = schedstat
-            .split_whitespace()
-            .nth(1)
-            .and_then(|field| field.parse().ok())
-            .expect("its wait for a processor");
-        Duration::from_nanos(nanoseconds)
-    }
-
-    /// What this thread has waited for a processor since it had waited
-    /// `before`.
-    fn queued_since(before: Duration) -> Duration {
-        queued().saturating_sub(before)
-    }
-
-    /// The timeout [`whole_waits`] waits for, as a length and as the wait
-    /// takes it.
+    /// The timeout [`a_timeout_is_kept_below_a_millisecond`]'s waits wait
+    /// for, as a length and as the wait takes it.
     const ASKED: Duration = Duration::from_micros(300);
     const TIMEOUT: Timespec = Timespec {
         tv_sec: 0,
         tv_nsec: 300_000,
     };
 
-    /// The shortest of `count` waits of [`TIMEOUT`] on `epoll`, which
-    /// watches nothing, each counted in the thread's own time -- the clock
-    /// less what it waited for a processor once its timer had fired, which
-    /// a loaded machine's run queue adds and the wait does not (§5d rule
-    /// 45; atomos-testkit's `own_time`, which this crate's tests cannot
-    /// reach: the testkit depends on it).
-    ///
-    /// Each counts only whole: one a signal ended (`EINTR`), with no event,
-    /// measured no timeout and is made again. A test's process is
-    /// interrupted so without any handler of its own: glibc's
-    /// `posix_spawn(3)` blocks every signal in the spawning thread until
-    /// its child has executed its program, so a child whose `execve` fails
-    /// -- `spawn`'s test of a program that is not there -- ends with its
-    /// `SIGCHLD` blocked by the thread it is the child of; the kernel then
-    /// queues the signal, where it drops an ignored one, wakes another
-    /// thread for it, and that thread's epoll wait answers `EINTR` before
-    /// the signal is found ignored and dropped. A thread that started a
-    /// missing program by `pidfd_spawn(3)` 20,000 times in two seconds ended
-    /// a sibling's wait so 14,268 times, against none for 4,400 starts of
-    /// `/bin/true` (atomos-build3, 2026-12-23).
-    fn whole_waits(epoll: &OwnedFd, count: usize) -> Duration {
-        let mut events = Events::with_capacity(1);
-        (0..count)
-            .map(|_| {
-                crate::io::retry_on_intr(|| {
-                    let queued = queued();
-                    let started = Instant::now();
-                    let waited = super::wait(epoll, &mut events, Some(&TIMEOUT));
-                    let took = started.elapsed();
-                    assert_eq!(events.iter().count(), 0);
-                    waited.map(|told| {
-                        assert_eq!(told, 0);
-                        assert!(took >= ASKED, "{took:?}");
-                        took.saturating_sub(queued_since(queued))
-                    })
-                })
-                .expect("a whole wait")
-            })
-            .min()
-            .expect("a wait at least")
-    }
-
     #[test]
     fn a_timeout_is_kept_below_a_millisecond() {
         let epoll = super::create().expect("an instance");
-        let shortest = whole_waits(&epoll, 20);
+        let mut events = Events::with_capacity(1);
+        // The shortest of twenty waits on an instance that watches nothing,
+        // each counted in the thread's own time: the clock less what it
+        // waited for a processor once its timer had fired, which a loaded
+        // machine's run queue adds and the wait does not.
+        let shortest = (0..20)
+            .map(|_| {
+                let ((answered, took), own) = atomos_testkit::own_time::own_time(|| {
+                    let started = Instant::now();
+                    (
+                        super::wait(&epoll, &mut events, Some(&TIMEOUT)),
+                        started.elapsed(),
+                    )
+                });
+                assert_eq!(answered, Ok(0));
+                assert!(took >= ASKED, "{took:?}");
+                own
+            })
+            .min()
+            .expect("twenty waits");
         // epoll_wait(2) would have waited a whole millisecond at least.
         assert!(shortest < Duration::from_millis(1), "{shortest:?}");
     }
 
-    /// `SIGUSR1` caught, its calls restarted where the kernel restarts
-    /// them -- which an epoll wait it never is (signal(7)) -- by
-    /// atomos-syscall-process's handler, which only counts: no other test of
-    /// this crate's sends it.
-    fn caught() {
-        atomos_syscall_process::process::note_signals(&[Signal::USR1]).expect("caught");
-    }
-
-    /// The calling thread's descriptor (`PIDFD_THREAD`), which a signal is
-    /// sent to that thread alone through.
-    fn this_thread() -> OwnedFd {
-        let thread = crate::thread::gettid().expect("its ID");
-        crate::process::pidfd_open(thread, PidfdFlags::THREAD).expect("its descriptor")
-    }
-
-    #[test]
-    fn a_signal_that_comes_first_ends_the_wait_with_no_event() {
-        caught();
+    /// An epoll wait on an instance that watches nothing.
+    fn waited_for_nothing(timeout: &Timespec) -> Result<usize, Errno> {
         let epoll = super::create().expect("an instance");
-        let (handing, handed) = std::sync::mpsc::channel();
-        let (answered, heard) = std::sync::mpsc::channel();
-        let waiter = std::thread::spawn(move || {
-            handing.send(this_thread()).expect("told");
-            let mut events = Events::with_capacity(1);
-            let started = Instant::now();
-            let answer = super::wait(
-                &epoll,
-                &mut events,
-                Some(&Timespec::from(answered_within())),
-            );
-            let took = started.elapsed();
-            answered.send(()).expect("told");
-            (answer, events.iter().count(), took)
-        });
-        let thread = handed.recv().expect("its descriptor");
-        // A signal that comes before the thread is inside its wait is taken
-        // by the handler there and ends nothing; nothing tells when it is
-        // inside, so the signal is sent again each millisecond until the
-        // wait answers -- within its timeout, whether a signal ended it or
-        // not. A thread that has ended is no longer there to be sent one.
-        loop {
-            let sent = crate::process::pidfd_send_signal(&thread, Signal::USR1);
-            assert!(matches!(sent, Ok(()) | Err(Errno::SRCH)), "{sent:?}");
-            if heard.recv_timeout(Duration::from_millis(1)) != Err(RecvTimeoutError::Timeout) {
-                break;
-            }
-        }
-        let (answer, told, took) = waiter.join().expect("the waiter ended well");
-        assert_eq!(answer, Err(Errno::INTR));
-        assert_eq!(told, 0);
-        assert!(took < answered_within(), "{took:?}");
+        super::wait(&epoll, &mut Events::with_capacity(1), Some(timeout))
     }
 
-    /// The timeout of the wait a signal is to end: a thread's answer
-    /// (§5d rule 35).
-    fn answered_within() -> Duration {
-        atomos_testkit::timeout::Timeout::Answer.duration()
+    /// An epoll wait that signals keep interrupting -- which the
+    /// kernel never restarts -- ends at its timeout. Technique: state
+    /// transition under load, as poll's storm. Oracle: the module's words;
+    /// nothing ready, never sooner than its timeout, within four times it
+    /// in its own time, where a wait given its whole timeout again after
+    /// each signal would last eleven times it.
+    #[test]
+    fn a_storm_of_signals_neither_ends_an_epoll_wait_nor_holds_it_past_its_timeout() {
+        let seen = crate::event::tests::signalled_wait(
+            HELD,
+            crate::event::tests::storm(HELD),
+            waited_for_nothing,
+        );
+        assert_eq!(seen.answered, Ok(0), "{}", seen.said);
+        assert!(seen.took >= HELD, "{}", seen.said);
+        assert!(seen.own < 4 * HELD, "{}", seen.said);
     }
 
     proptest! {
-        // Each case is twenty waits and up to seven signals, some
-        // milliseconds of the test's; sixteen cases place signals before,
-        // inside and after the waits many times over (§5d rule 34).
+        // Each case is a whole wait of `HELD`, 40 ms; sixteen place signals
+        // before, inside and after it many times over (§5d rule 34).
         #![proptest_config(atomos_testkit::properties::with_cases(16))]
 
-        /// However the signals fall on the waits -- each before, inside or
-        /// after one -- every whole wait lasts its timeout at least, and the
-        /// shortest still less than a millisecond.
+        /// No signal ends an epoll wait sooner than its timeout,
+        /// or makes it answer anything but that nothing is ready.
+        /// Technique: property, signals at moments drawn before, inside and
+        /// after the wait. Oracle: the module's words.
         #[test]
-        fn signals_at_any_moment_leave_the_timeout_kept_below_a_millisecond(
-            moments in prop::collection::vec(0_u64..8_000, 1..8),
+        fn signals_at_any_moment_never_end_an_epoll_wait_before_its_timeout(
+            moments in prop::collection::vec(0..2 * HELD.as_micros(), 1..8),
         ) {
-            caught();
-            let epoll = super::create().expect("an instance");
-            let (handing, handed) = std::sync::mpsc::channel();
-            let mut moments = moments;
-            moments.sort_unstable();
-            let sender = std::thread::spawn(move || {
-                let thread: OwnedFd = handed.recv().expect("its descriptor");
-                let started = Instant::now();
-                for moment in moments {
-                    // The waits' own schedule: microseconds from the first.
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "the case's subject: signals at the moments the case drew, \
-                                  which no event marks"
-                    )]
-                    std::thread::sleep(
-                        Duration::from_micros(moment).saturating_sub(started.elapsed()),
-                    );
-                    crate::process::pidfd_send_signal(&thread, Signal::USR1).expect("sent");
-                }
-            });
-            handing.send(this_thread()).expect("told");
-            let shortest = whole_waits(&epoll, 20);
-            sender.join().expect("the sender ended well");
-            prop_assert!(shortest < Duration::from_millis(1), "{:?}", shortest);
+            let moments = moments
+                .into_iter()
+                .filter_map(|moment| u64::try_from(moment).ok())
+                .map(Duration::from_micros)
+                .collect();
+            let seen = crate::event::tests::signalled_wait(HELD, moments, waited_for_nothing);
+            prop_assert_eq!(seen.answered, Ok(0), "{}", seen.said);
+            prop_assert!(seen.took >= HELD, "{}", seen.said);
         }
     }
 

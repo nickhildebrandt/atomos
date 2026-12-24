@@ -50,7 +50,7 @@ use atomos_picture_loader::decode;
 use atomos_picture_loader::{LIMITS, answer, given, memory, resize, serve, system_calls};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::fcntl_getfl;
-use atomos_syscall::io::{fcntl_getfd, retry_on_intr};
+use atomos_syscall::io::fcntl_getfd;
 use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
 use atomos_syscall::process::{ChildStatus, sched_getaffinity, sched_setaffinity};
 use atomos_syscall::seccomp::SystemCall;
@@ -435,7 +435,7 @@ fn heard(channel: &UnixDatagram, helper: &mut Helper, bound: &Bound) -> Result<(
                 PollFd::new(channel, PollFlags::IN),
                 PollFd::new(&pidfd, PollFlags::IN),
             ];
-            retry_on_intr(|| poll(&mut waited, Some(&rest))).expect("polled");
+            poll(&mut waited, Some(&rest)).expect("polled");
             // What it said before it ended is read before its end. A poll
             // looks at the channel before the pidfd, so a helper that sent
             // and ended between the two looks is found by a second look at
@@ -465,7 +465,7 @@ fn heard(channel: &UnixDatagram, helper: &mut Helper, bound: &Bound) -> Result<(
 /// Whether `channel` has something to read now, without waiting.
 fn readable_now(channel: &UnixDatagram) -> bool {
     let mut waited = [PollFd::new(channel, PollFlags::IN)];
-    retry_on_intr(|| poll(&mut waited, Some(&Timespec::from(Duration::ZERO)))).expect("polled");
+    poll(&mut waited, Some(&Timespec::from(Duration::ZERO))).expect("polled");
     waited[0].revents().contains(PollFlags::IN)
 }
 

@@ -50,7 +50,6 @@ use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
 use atomos_secret::SecretString;
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
@@ -547,13 +546,8 @@ fn wait(
         }
         descriptors.push(PollFd::new(&connection.connection, events));
     }
-    retry_on_intr(|| {
-        let timeout = timeout.map(|left| Timespec {
-            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(left.subsec_nanos()),
-        });
-        atomos_syscall::event::poll(&mut descriptors, timeout.as_ref())
-    })?;
+    let timeout = timeout.map(Timespec::from);
+    atomos_syscall::event::poll(&mut descriptors, timeout.as_ref())?;
     let ready = |descriptor: &PollFd<'_>| !descriptor.revents().is_empty();
     Ok((
         ready(&descriptors[0]),

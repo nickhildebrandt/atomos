@@ -181,7 +181,7 @@ impl Broker {
                 .values()
                 .map(|timer| PollFd::new(timer, PollFlags::IN)),
         );
-        atomos_syscall::io::retry_on_intr(|| atomos_syscall::event::poll(&mut watched, None))?;
+        atomos_syscall::event::poll(&mut watched, None)?;
         if watched[0]
             .revents()
             .intersects(PollFlags::HUP | PollFlags::ERROR | PollFlags::NVAL)

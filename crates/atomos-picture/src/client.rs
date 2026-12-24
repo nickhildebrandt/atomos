@@ -56,7 +56,6 @@ use atomos_confinement::launch::{self, Helper, Program};
 use atomos_metadata::Record;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::time::Timespec;
@@ -493,16 +492,10 @@ impl Exchange<'_> {
             PollFd::new(&self.channel, PollFlags::IN),
             PollFd::new(&self.ended, PollFlags::IN),
         ];
-        retry_on_intr(|| {
-            let left = self.deadline.map(|deadline| {
-                let left = deadline.saturating_duration_since(Instant::now());
-                Timespec {
-                    tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-                    tv_nsec: i64::from(left.subsec_nanos()),
-                }
-            });
-            poll(&mut waited, left.as_ref())
-        })?;
+        let left = self
+            .deadline
+            .map(|deadline| Timespec::from(deadline.saturating_duration_since(Instant::now())));
+        poll(&mut waited, left.as_ref())?;
         looked_again(
             self.channel,
             waited[0].revents().contains(PollFlags::IN),
@@ -525,7 +518,7 @@ fn looked_again(
         return Ok((readable, ended));
     }
     let mut again = [PollFd::new(&channel, PollFlags::IN)];
-    retry_on_intr(|| poll(&mut again, Some(&Timespec::from(Duration::ZERO))))?;
+    poll(&mut again, Some(&Timespec::from(Duration::ZERO)))?;
     Ok((again[0].revents().contains(PollFlags::IN), ended))
 }
 

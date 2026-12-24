@@ -444,6 +444,17 @@ crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(2000)	how lo
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(1000)	a wait's timeout, which the stop must come within and last past
 crates/atomos-syscall/src/event/epoll.rs	Duration::from_micros(300)	the timeout asked, which the wait must last
 crates/atomos-syscall/src/event/epoll.rs	Duration::from_millis(1)	the whole millisecond epoll_wait(2) would round the timeout to, which the shortest wait must stay below
+crates/atomos-syscall/src/event/epoll.rs	Duration::from_millis(40)	the timeout under test, which a wait that signals interrupt must last, and in a storm of them not outlast four times over
+crates/atomos-syscall/src/event/mod.rs	Duration::from_millis(40)	the timeout under test, which a poll that signals interrupt must last, and in a storm of them not outlast four times over
+crates/atomos-syscall/src/event/mod.rs	Duration::from_secs(5)	the timeout handed to a stood-in wait, the subject: never waited, only made smaller by what passed
+crates/atomos-syscall/src/event/mod.rs	Duration::from_millis(1)	the least each stood-in wait lasts, by which each timeout handed after it must be shorter
+crates/atomos-syscall/src/event/mod.rs	Duration::from_millis(1500)	a signal's moment drawn first but falling after the timeout, which must not hold back the earlier one
+crates/atomos-syscall/src/event/mod.rs	Duration::from_millis(200)	a signal's moment drawn second, inside the timeout, after the wait has begun on a loaded runner
+crates/atomos-syscall/src/event/mod.rs	Duration::from_secs(1)	the timeout of the one wait of the kernel's own the earlier signal must end
+crates/atomos-syscall/src/time.rs	Duration::from_millis(700)	a length passed, less than the length asked: what is left of it, the subject
+crates/atomos-syscall/src/time.rs	Duration::from_secs(60)	a length passed, more than the length asked: nought is left, the subject
+crates/atomos-syscall/src/time.rs	Duration::from_nanos(1)	a length passed, the least there is: taken from the longest length a timespec holds, the subject
+crates/atomos-syscall/src/time.rs	Duration::from_secs(1)	a length passed, which a value that is no length stays as it is across, the subject
 crates/atomos-network-pppoe/src/drawn.rs	Duration::from_secs(10)	the period a spread is drawn around, which the test checks the spread of
 crates/atomos-network-pppoe/src/drawn.rs	Duration::from_secs(8)	the least of a 20 % spread around 10 s: the value the test expects
 crates/atomos-network-pppoe/src/drawn.rs	Duration::from_secs(12)	the most of a 20 % spread around 10 s: the value the test expects

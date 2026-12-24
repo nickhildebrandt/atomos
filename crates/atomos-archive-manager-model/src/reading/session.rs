@@ -303,13 +303,8 @@ impl Session {
             self.helper.end().map_err(Failure::Ending)?;
             return Err(Failure::Deadline { quiet: self.quiet }.into());
         }
-        let wait = left.map_or(TICK, |left| left.min(TICK));
-        let timeout = Timespec {
-            tv_sec: i64::try_from(wait.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(wait.subsec_nanos()),
-        };
-        retry_on_intr(|| poll(&mut [PollFd::new(&self.channel, ready)], Some(&timeout)))
-            .map_err(Failure::Channel)?;
+        let timeout = Timespec::from(left.map_or(TICK, |left| left.min(TICK)));
+        poll(&mut [PollFd::new(&self.channel, ready)], Some(&timeout)).map_err(Failure::Channel)?;
         Ok(())
     }
 }
