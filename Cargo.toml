@@ -556,6 +556,7 @@ atomos-wayland-protocols = { path = "crates/atomos-wayland-protocols", version =
 atomos-wayland-scanner = { path = "crates/atomos-wayland-scanner", version = "0.1.0" }
 atomos-weather-model = { path = "crates/atomos-weather-model", version = "0.1.0" }
 atomos-openssl = { path = "crates/atomos-openssl", version = "0.1.0" }
+atomos-hardware-harness = { path = "crates/atomos-hardware-harness", version = "0.1.0" }
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code

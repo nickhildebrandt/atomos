@@ -1,0 +1,47 @@
+# What the atomos Desktop may hold in memory on the desktop QEMU test's
+# machine (2 processors, 3 GiB, no GPU: every app draws through Mesa's
+# llvmpipe), each a budget in MiB that the test
+# a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws
+# fails past (rulebook R22.7, R22.9):
+#
+# - an app: the proportional set size of its unit's processes once it has
+#   drawn its window and is idle, alone in the session;
+# - session-idle: what the machine holds once the session idles with no
+#   app, the screen still -- MemTotal less MemAvailable, less the free pages
+#   on the processors' own lists, which MemAvailable counts as used though
+#   they are free and which vary between runs by up to 60 MiB: what the
+#   kernel, the services and the session hold, and what the zones'
+#   watermarks keep free;
+# - compositor: the proportional set size of the compositor's login
+#   session then -- its control group, the compositor and its PAM helper --
+#   judged apart, so that the compositor's growth is its own;
+# - session-processes: the proportional set size of the person's other
+#   processes then.
+#
+# The test measures in the person's second login, after a logout, and so
+# do the runs every row rests on. Each budget is a regression budget of
+# today's state, not a goal: the apps' wait for the owner's Q-655 and
+# Q-656, the compositor's and the other processes' for M22.322.
+#
+# A row changes only with a reason, and with the measurement it rests on
+# (R22.7): the columns are what, the budget, the median measured, the
+# measurement, and why the budget is where it is. The noise model: the
+# proportional set size of an idle app and the memory a settled machine
+# holds vary between runs by what was paged in and what the allocator kept;
+# measured over the runs the measurement names (each app's shader cache warm,
+# as the session's start fills it), each budget is the largest run plus a
+# tenth, rounded up to the next 5 MiB.
+what	budget_mib	measured_mib	measurement	reason
+atomos-archive-manager	155	138.0	docs/measurements/0186-the-desktop-apps-memory.md	a regression budget of today's state, not a goal, past R22.9's 150 MiB: every app draws through Mesa's llvmpipe here (no GPU), whose IR, LLVM and threads are about 100 MiB of it, GNOME's apps' too (0186); R22.9's own number waits for the owner's Q-655 and Q-656 (ESC-2, M0.142)
+atomos-calculator	175	156.3	docs/measurements/0186-the-desktop-apps-memory.md	a regression budget of today's state, not a goal, past R22.9's 150 MiB: every app draws through Mesa's llvmpipe here (no GPU), whose IR, LLVM and threads are about 100 MiB of it, GNOME's apps' too (0186); R22.9's own number waits for the owner's Q-655 and Q-656 (ESC-2, M0.142)
+atomos-camera	175	146.6	docs/measurements/0186-the-desktop-apps-memory.md	a regression budget of today's state, not a goal, past R22.9's 150 MiB: every app draws through Mesa's llvmpipe here (no GPU), whose IR, LLVM and threads are about 100 MiB of it, GNOME's apps' too (0186); R22.9's own number waits for the owner's Q-655 and Q-656 (ESC-2, M0.142); 156.1 MiB in run 22 against 146.2 to 146.8, its heap varying with the GL programs llvmpipe keeps for it by then
+atomos-clocks	160	141.2	docs/measurements/0186-the-desktop-apps-memory.md	a regression budget of today's state, not a goal, past R22.9's 150 MiB: every app draws through Mesa's llvmpipe here (no GPU), whose IR, LLVM and threads are about 100 MiB of it, GNOME's apps' too (0186); R22.9's own number waits for the owner's Q-655 and Q-656 (ESC-2, M0.142)
+atomos-console	170	145.7	docs/measurements/0186-the-desktop-apps-memory.md	a regression budget of today's state, not a goal, past R22.9's 150 MiB: every app draws through Mesa's llvmpipe here (no GPU), whose IR, LLVM and threads are about 100 MiB of it, GNOME's apps' too (0186); R22.9's own number waits for the owner's Q-655 and Q-656 (ESC-2, M0.142); 143.8 to 153.9 MiB, its heap varying with the GL programs llvmpipe keeps for it by then
+atomos-files	180	148.7	docs/measurements/0186-the-desktop-apps-memory.md	a regression budget of today's state, not a goal, past R22.9's 150 MiB: every app draws through Mesa's llvmpipe here (no GPU), whose IR, LLVM and threads are about 100 MiB of it, GNOME's apps' too (0186); R22.9's own number waits for the owner's Q-655 and Q-656 (ESC-2, M0.142); 162.4 MiB in run 24 against 138.5 to 149.7, its heap 59.6 MiB against 41.1 in run 21, varying with the GL programs llvmpipe keeps for it by then
+atomos-sound-recorder	160	140.7	docs/measurements/0186-the-desktop-apps-memory.md	a regression budget of today's state, not a goal, past R22.9's 150 MiB: every app draws through Mesa's llvmpipe here (no GPU), whose IR, LLVM and threads are about 100 MiB of it, GNOME's apps' too (0186); R22.9's own number waits for the owner's Q-655 and Q-656 (ESC-2, M0.142)
+atomos-system-monitor	170	145.5	docs/measurements/0186-the-desktop-apps-memory.md	a regression budget of today's state, not a goal, past R22.9's 150 MiB: every app draws through Mesa's llvmpipe here (no GPU), whose IR, LLVM and threads are about 100 MiB of it, GNOME's apps' too (0186); R22.9's own number waits for the owner's Q-655 and Q-656 (ESC-2, M0.142); 153.7 MiB in run 22 against 144.3 to 146.4, its heap varying with the GL programs llvmpipe keeps for it by then
+atomos-system-settings	175	141.8	docs/measurements/0186-the-desktop-apps-memory.md	a regression budget of today's state, not a goal, past R22.9's 150 MiB: every app draws through Mesa's llvmpipe here (no GPU), whose IR, LLVM and threads are about 100 MiB of it, GNOME's apps' too (0186); R22.9's own number waits for the owner's Q-655 and Q-656 (ESC-2, M0.142); 155.6 MiB in run 19 against 140.3 to 142.4, its heap varying with the GL programs llvmpipe keeps for it by then
+atomos-text-editor	165	147.7	docs/measurements/0186-the-desktop-apps-memory.md	a regression budget of today's state, not a goal, past R22.9's 150 MiB: every app draws through Mesa's llvmpipe here (no GPU), whose IR, LLVM and threads are about 100 MiB of it, GNOME's apps' too (0186); R22.9's own number waits for the owner's Q-655 and Q-656 (ESC-2, M0.142)
+session-idle	655	576.7	docs/measurements/0186-the-desktop-apps-memory.md	what the machine holds with the session idle and no app in the second login, on 3 GiB, without the processors' free lists (34 to 66 MiB here, the kernel's to fill): 227 MiB of it the zones' watermarks MemAvailable leaves out (transparent huge pages raise min_free_kbytes), the compositor's login session 185 to 198 MiB; a regression budget of today's state, not a goal, that M22.322 lowers with the compositor's row (0186)
+session-processes	40	31.6	docs/measurements/0186-the-desktop-apps-memory.md	the person's processes outside the compositor's login session with the session idle and no app, read as root: the sound server 19.9 MiB (WirePlumber 9.0, PipeWire 6.4 and its filter chain 1.2, pipewire-pulse 3.3), her service manager and its PAM helper 6.4, atomos's Secret Service 2.6 (not dumpable: closed to the person), dconf 1.5, the bus 1.2; 31.4 to 31.9 MiB, whose tenth rounds up to 40; a regression budget of today's state, not a goal, which M22.322 lowers with the compositor's row (0186)
+compositor	220	194.8	docs/measurements/0186-the-desktop-apps-memory.md	the compositor's login session -- the compositor and its PAM helper, 1.8 MiB -- with the session idle and no app: 185 to 198 MiB on softpipe, of it 41 MiB of libLLVM's pages it has paged in since line K with no llvmpipe thread and 99 to 112 MiB of anonymous memory that varies with what it has drawn (0186's finding); a regression budget of today's state, not a goal: M22.322 profiles it and lowers this row

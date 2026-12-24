@@ -14,6 +14,16 @@
 //! and what the kernel did to it -- so that a run is read back, not only
 //! judged; and two readouts are compared only of one control group, its id
 //! the same in both.
+//!
+//! The one reader of a desktop machine's memory (architecture review R10-2):
+//! the desktop's budgets (`memory_budgets`, measurement 0186) read through
+//! it too. For them it says, beside the control groups, the zones'
+//! watermarks and the free pages on the processors' own lists, dm-bufio's
+//! cache and the tmpfs mounts, the machine's render nodes, the compositor --
+//! the main process of the session's unit -- and every process of the
+//! logins and the person's session: its owner and control group, its
+//! proportional set size, its threads, the DRM devices it holds with the
+//! work their engines ran for it, and its largest mappings.
 
 #![expect(
     clippy::print_stdout,
@@ -23,6 +33,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_hardware_harness::claims::gpu;
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
@@ -54,7 +65,10 @@ const COUNTED: &str = "memory.current memory.peak memory.swap.current memory.swa
                        memory.min memory.low memory.max memory.swap.max memory.events";
 
 /// Everything the kernel says of the memory now, as root reads it: printed
-/// under `READ memory <when>`, and answered.
+/// under `READ memory <when>`, and answered. Beside the control groups,
+/// [`KERNEL`]'s lines, [`RENDER_NODES`]'s, the compositor's process
+/// ([`COMPOSITOR_PROCESS`]), and every process of the logins and the
+/// person's session as [`PROCESS`] says it.
 pub(crate) fn readout(port: u16, root: &Path, when: &str) -> String {
     let script = format!(
         "for f in /proc/meminfo /proc/pressure/memory /sys/block/zram0/mm_stat; do echo \"== $f\"; \
@@ -64,7 +78,7 @@ pub(crate) fn readout(port: u16, root: &Path, when: &str) -> String {
          system.slice/*.service system.slice/*.slice system.slice/*.slice/*.service; do [ -d \"$g\" ] || continue; printf '== %s id=%s' \"$g\" \"$(stat -c %i \"$g\")\"; for f in \
          {COUNTED}; do printf ' %s=' \"${{f#memory.}}\"; tr '\\n ' ',:' < \"$g/$f\"; done; echo; \
          grep -E '^(anon|file|shmem|kernel|swapcached|pgscan|pgsteal|pgmajfault)(_[a-z]+)? ' \
-         \"$g/memory.stat\" | tr '\\n' ' '; echo; done"
+         \"$g/memory.stat\" | tr '\\n' ' '; echo; done\n{KERNEL}{RENDER_NODES}\n{PROCESS}echo \"compositor $({COMPOSITOR_PROCESS})\"\n{PROCESSES}"
     );
     let (ran, said) = logged_in_as("root", port, root, &script);
     assert!(ran, "the memory could not be read ({when}): {said}");
@@ -72,6 +86,173 @@ pub(crate) fn readout(port: u16, root: &Path, when: &str) -> String {
         println!("{READ} {when}: {line}");
     }
     said
+}
+
+/// The lines of the kernel's own that the control groups do not say: how
+/// much it keeps free (`min_free_kbytes`, which transparent huge pages
+/// raise, and each zone's watermarks), the free pages on the processors'
+/// own lists -- which `MemAvailable` counts as used -- dm-bufio's cache of
+/// dm-verity's hash blocks, on no list and in no counter of `meminfo`, and
+/// what each tmpfs mount holds.
+const KERNEL: &str = "echo \"min_free_kbytes $(cat /proc/sys/vm/min_free_kbytes)\"
+echo \"transparent-hugepages $(cat /sys/kernel/mm/transparent_hugepage/enabled)\"
+grep -E '^Node|^ +(min|low|high|managed) ' /proc/zoneinfo | tr -s ' ' | sed 's/^/zone /'
+awk '/^ +count: /{c+=$2} END{print \"processors-free-pages\", c}' /proc/zoneinfo
+echo \"dm-bufio $(cat /sys/module/dm_bufio/parameters/current_allocated_bytes 2>/dev/null || echo 0)\"
+df -k -t tmpfs --output=used,target | tail -n +2 | sed 's/^/tmpfs /'
+";
+
+/// The line of each render node of the machine and its driver.
+const RENDER_NODES: &str = "for n in /sys/class/drm/renderD*; do [ -e \"$n\" ] && \
+     echo \"render-node ${n##*/} $(basename \"$(readlink -f $n/device/driver)\")\"; done; true";
+
+/// The shell function that says what [`Process`] reads, of the process
+/// `$1`: one line each, every line starting with a word and the process.
+const PROCESS: &str = r#"said() {
+  p=$1
+  echo "process $p $(cat /proc/$p/comm 2>/dev/null)"
+  echo "owner $p $(stat -c %u /proc/$p 2>/dev/null)"
+  echo "cgroup $p $(cut -d: -f3 /proc/$p/cgroup 2>/dev/null)"
+  grep -E '^(Rss|Pss|Pss_Anon|Pss_File|Pss_Shmem|Private_Dirty|Swap|SwapPss):' /proc/$p/smaps_rollup 2>/dev/null | tr -s ' ' | sed "s/^/rollup $p /"
+  echo "threads $p $(for t in /proc/$p/task/*; do cat $t/comm; done 2>/dev/null | sort | tr '\n' ' ')"
+  for f in /proc/$p/fd/*; do
+    case "$(readlink $f 2>/dev/null)" in /dev/dri/*)
+      echo "drm $p $(readlink $f) $(tr '\n' ';' 2>/dev/null < /proc/$p/fdinfo/${f##*/})";;
+    esac
+  done
+  awk '/^[0-9a-f]+-[0-9a-f]+ /{n=$6; if(n=="")n="[anonymous]"} /^Pss:/{s[n]+=$2} END{for(n in s) print s[n], n}' /proc/$p/smaps 2>/dev/null | sort -rn | head -12 | sed "s/^/mapping $p /"
+}
+"#;
+
+/// The command that says the compositor's process: the main process of the
+/// session's unit, which PAM moves into the person's login session.
+const COMPOSITOR_PROCESS: &str = "systemctl show -p MainPID --value atomos-desktop.service";
+
+/// Every process of the logins and the person's session, said by
+/// [`PROCESS`].
+const PROCESSES: &str = "for p in $(find /sys/fs/cgroup/user.slice -name cgroup.procs -exec cat {} + | sort -un); do said $p; done; true";
+
+/// What the readout says of a process, by [`PROCESS`]'s lines: its memory,
+/// its threads, and the DRM devices it holds.
+#[derive(Debug, Default)]
+pub(crate) struct Process {
+    /// Its number.
+    pub(crate) pid: String,
+    /// Its name, as the kernel cuts it to 15 bytes; empty where the process
+    /// ended before it was read.
+    pub(crate) name: String,
+    /// The user it runs as, by number; empty where it was not read.
+    pub(crate) owner: String,
+    /// Its control group, from the hierarchy's root: the path of its unit
+    /// or its login's scope; empty where it was not read.
+    pub(crate) cgroup: String,
+    /// Its proportional set size, in KiB; `None` where it was not read.
+    pub(crate) pss: Option<u64>,
+    /// Its threads, by name.
+    pub(crate) threads: Vec<String>,
+    /// The DRM devices it holds open, one for each descriptor.
+    pub(crate) devices: Vec<Device>,
+}
+
+/// A DRM device a process holds open, as its descriptor's `fdinfo` says,
+/// read by the one reader of `drm-usage-stats`
+/// ([`gpu::read`]).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Device {
+    /// Its driver; [`UNNAMED`] where the `fdinfo` names none: a driver
+    /// that keeps no statistics, as bochs-drm, a display's alone, does.
+    pub(crate) driver: String,
+    /// The work its render engine ran for the process, in nanoseconds or
+    /// cycles as the driver counts ([`gpu::render`]); `None` where the
+    /// driver's render engine is not known, or it keeps no statistics.
+    pub(crate) render: Option<u64>,
+}
+
+/// The driver of a DRM device whose `fdinfo` names none.
+pub(crate) const UNNAMED: &str = "unnamed";
+
+/// The device a descriptor's `fdinfo` says, given as the readout's line
+/// says it, its lines parted by `;`: `None` where the descriptor was
+/// closed before it was read, which leaves it empty. `line` is the
+/// readout's line, for a failure's message.
+fn device(fdinfo: &str, line: &str) -> Option<Device> {
+    if fdinfo.trim().is_empty() {
+        return None;
+    }
+    match gpu::read(&fdinfo.replace(';', "\n")) {
+        Ok(client) => Some(Device {
+            render: gpu::render(&client).map(|(_, work)| work),
+            driver: client.driver,
+        }),
+        Err(gpu::Error::NoDriver) => Some(Device {
+            driver: UNNAMED.to_owned(),
+            render: None,
+        }),
+        Err(error) => panic!(
+            "a DRM descriptor unread ({}): {line:?}",
+            atomos_error::said(&error)
+        ),
+    }
+}
+
+/// The processes a readout says, in the order said.
+pub(crate) fn processes(said: &str) -> Vec<Process> {
+    let mut all: Vec<Process> = Vec::new();
+    for line in said.lines() {
+        let mut words = line.split_whitespace();
+        let (Some(kind), Some(pid)) = (words.next(), words.next()) else {
+            continue;
+        };
+        if kind == "process" {
+            all.push(Process {
+                pid: pid.to_owned(),
+                name: words.collect::<Vec<_>>().join(" "),
+                ..Process::default()
+            });
+            continue;
+        }
+        let Some(process) = all.iter_mut().rev().find(|process| process.pid == pid) else {
+            continue;
+        };
+        match kind {
+            "owner" => process.owner = words.collect(),
+            "cgroup" => process.cgroup = words.collect(),
+            "rollup" if words.next() == Some("Pss:") => {
+                process.pss = Some(
+                    words
+                        .next()
+                        .and_then(|kib| kib.parse().ok())
+                        .unwrap_or_else(|| panic!("a proportional set size unread: {line:?}")),
+                );
+            }
+            "threads" => process.threads = words.map(str::to_owned).collect(),
+            "drm" => {
+                // `drm <pid> <node> <fdinfo>`: the fdinfo's own lines hold
+                // spaces and tabs.
+                let fdinfo = line.splitn(4, ' ').nth(3).unwrap_or_default();
+                process.devices.extend(device(fdinfo, line));
+            }
+            _ => {}
+        }
+    }
+    all
+}
+
+/// A value of `/proc/meminfo` in a readout, in KiB.
+pub(crate) fn meminfo(said: &str, field: &str) -> u64 {
+    said.lines()
+        .find_map(|line| line.strip_prefix(&format!("{field}:")))
+        .and_then(|value| value.split_whitespace().next()?.parse().ok())
+        .unwrap_or_else(|| panic!("/proc/meminfo's {field} unread:\n{said}"))
+}
+
+/// The compositor's process in a readout: the main process of the
+/// session's unit.
+pub(crate) fn compositor(said: &str) -> &str {
+    said.lines()
+        .find_map(|line| line.strip_prefix("compositor "))
+        .filter(|pid| !pid.is_empty() && *pid != "0")
+        .unwrap_or_else(|| panic!("the session unit's main process unread:\n{said}"))
 }
 
 /// The readout's line for control group `group`.
@@ -145,12 +326,7 @@ fn numbers_between(before: &str, after: &str, group: &str, name: &str) -> (u64, 
 /// Who the person's session is: the compositor's process, which the
 /// session's unit names, and each app's, which its own does.
 fn the_session_s_processes(port: u16, key: &Path, root: &Path, units: &[String]) -> Vec<String> {
-    let (ran, compositor) = logged_in_as(
-        "root",
-        port,
-        root,
-        "systemctl show --value -p MainPID atomos-desktop.service",
-    );
+    let (ran, compositor) = logged_in_as("root", port, root, COMPOSITOR_PROCESS);
     assert!(
         ran,
         "the compositor's process could not be read: {compositor}"
@@ -490,4 +666,35 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
         session,
         "the person's session lost a process to the session's program"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Device, UNNAMED, processes};
+
+    #[test]
+    fn a_descriptor_s_render_work_is_its_render_engine_s_and_never_an_engine_s_capacity() {
+        // i915 on the test laptop: two video engines, said as a capacity.
+        let readout = "process 7 atomos-composit\n\
+                       drm 7 /dev/dri/renderD128 pos:\t0;drm-driver:\ti915;drm-client-id:\t4;\
+                       drm-engine-render:\t0 ns;drm-engine-video:\t0 ns;\
+                       drm-engine-capacity-video:\t2;\n\
+                       drm 7 /dev/dri/card0 pos:\t0;flags:\t02100002;\n\
+                       drm 7 /dev/dri/card1 \n";
+        let process = processes(readout).pop().expect("the process");
+        assert_eq!(
+            process.devices,
+            [
+                Device {
+                    driver: "i915".to_owned(),
+                    render: Some(0),
+                },
+                Device {
+                    driver: UNNAMED.to_owned(),
+                    render: None,
+                },
+            ],
+            "the render engine stood still; a descriptor closed before it was read is none"
+        );
+    }
 }
