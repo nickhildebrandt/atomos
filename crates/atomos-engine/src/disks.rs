@@ -310,7 +310,6 @@ pools:
             held: written.verity,
             version: "20261209T0130Z",
             loader: b"MZ",
-            proof: None,
         }
     }
 
@@ -510,11 +509,9 @@ pools:
     }
 
     #[test]
-    fn a_virtual_machine_s_disk_carries_its_members_list_and_the_manifest_that_proves_its_version()
-    {
-        // Q-370 and decision 0078: what the ESP holds beside the UKI is
+    fn a_virtual_machine_s_disk_carries_its_members_list_beside_its_uki() {
+        // Q-370: what the ESP holds beside the UKI and its boot loader is
         // what the installer handed it -- the list of the members it drew --
-        // and the manifest its system carries under the version's name,
         // read back as a hypervisor shows the disk, in either sector size.
         let config = named("runner", TWO_POOLS);
         let list = b"data:1 ... internal\n";
@@ -522,15 +519,11 @@ pools:
             path: atomos_image::disk::MEMBERS_FILE,
             contents: list,
         }];
-        let proof = b"atomos-update 1\nproject office\n";
         for sector in [Size::Bytes512, Size::Bytes4096] {
             let layout = around_the_uki(
                 &config.name.value,
                 (b"MZ uki", &beside),
-                atomos_image::disk::System {
-                    proof: Some(proof),
-                    ..system()
-                },
+                system(),
                 virtual_data(&config.virtual_partitions()).expect("drawn"),
                 sector,
             );
@@ -553,12 +546,15 @@ pools:
                 std::path::Path::new("runner.qcow2"),
             )
             .expect("read back");
-            let laid = esp
-                .files
-                .into_iter()
-                .find(|(path, _)| *path == atomos_image::disk::boot_manifest("20261209T0130Z"))
-                .map(|(_, bytes)| bytes);
-            assert_eq!(laid.as_deref(), Some(proof.as_slice()));
+            let mut laid: Vec<String> = esp.files.into_iter().map(|(path, _)| path).collect();
+            laid.sort();
+            let mut wanted = vec![
+                atomos_image::disk::BOOT_FILE.to_owned(),
+                atomos_image::disk::boot_image("20261209T0130Z"),
+                atomos_image::disk::MEMBERS_FILE.to_owned(),
+            ];
+            wanted.sort();
+            assert_eq!(laid, wanted);
         }
     }
 

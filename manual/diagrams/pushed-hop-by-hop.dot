@@ -4,7 +4,7 @@
 // (manual/src/concepts/updates-and-boot-assessment.md): how `atomos publish`
 // brings a machine two Debian releases behind to the version asked for,
 // each release's barrier first, each hop waited for until the machine runs
-// it, proven and marked good.
+// it, marked good.
 
 digraph "How atomos publish pushes a machine hop by hop" {
     report [label="Read the machine's report\nthe machine meant, settled on what it runs", class="check"];
@@ -16,7 +16,7 @@ digraph "How atomos publish pushes a machine hop by hop" {
         push [label="Push the hop\nsigned for this machine, requiring the barrier before it"];
         written [label="The writer writes the free slot\nand the machine starts it on trial"];
         wait [label="Ask for the report\nevery 15 seconds, for an hour at most"];
-        settled [label="It runs the hop\nproven and marked good", class="good"];
+        settled [label="It runs the hop\nmarked good", class="good"];
         fell [label="It fell back\nthe version before runs, said", class="refused"];
     }
 

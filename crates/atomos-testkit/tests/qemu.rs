@@ -873,7 +873,6 @@ fn slot_disk(
                 held: written.verity,
                 version: VERSION,
                 loader: &signed(parts.loader.clone()),
-                proof: None,
             }),
             data: Vec::new(),
             whole: None,

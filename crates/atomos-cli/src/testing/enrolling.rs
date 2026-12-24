@@ -330,10 +330,16 @@ pub(crate) mod tests {
     /// this atomos carries, each a few bytes, and no signed PCR policy, as a
     /// test image has none until the run gives it its own.
     pub(crate) fn an_image_saying(cmdline: &str) -> Vec<u8> {
+        an_image_released("ID=atomos\n", cmdline)
+    }
+
+    /// [`an_image_saying`] `cmdline`, its `.osrel` `release`: what it says
+    /// it is, its version and its declaration among it.
+    pub(crate) fn an_image_released(release: &str, cmdline: &str) -> Vec<u8> {
         use atomos_image::uki::{Payload, Section, open};
         let stub = a_stub();
         let payloads: Vec<Payload<'_>> = [
-            (Section::OsRelease, &b"ID=atomos\n"[..]),
+            (Section::OsRelease, release.as_bytes()),
             (Section::Cmdline, cmdline.as_bytes()),
             (Section::Uname, b"6.12.0"),
             (Section::Claims, b"the claims\n"),

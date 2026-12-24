@@ -297,6 +297,23 @@ impl Asked {
         }
     }
 
+    /// The moment of the inputs this state locks, in seconds since the
+    /// epoch: the newest date among its release files -- the release's own
+    /// suite's, its updates' and its security suite's -- as the lock list
+    /// keeps them. What a build's version is (Q-325, amended 2026-12-23): a
+    /// function of the lock, the same for every build of the same lock, and
+    /// later for a lock that moved to a later state. None where nothing is
+    /// known.
+    #[must_use]
+    pub fn newest(&self) -> Option<u64> {
+        match self {
+            Self::Answered { releases, .. }
+            | Self::Remembered { releases, .. }
+            | Self::Recorded { releases, .. } => releases.iter().map(|release| release.date).max(),
+            Self::Nothing | Self::Unknown { .. } => None,
+        }
+    }
+
     /// The moment a build stamps for now (Q-277), which its state holds, so
     /// that one state is one moment -- `SOURCE_DATE_EPOCH` for every program
     /// a step runs, as Debian's own reproducible builds give it. `None` when

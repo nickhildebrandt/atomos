@@ -28,7 +28,7 @@
 //!   acknowledged (decision 0154), as every place is one whose loss leaves
 //!   somebody unprotected.
 //! - **Anchored**, for what must not be lost even without a pool: the last
-//!   version proven and marked good, which the TPM keeps beside the minimum
+//!   version marked good, which the TPM keeps beside the minimum
 //!   version (decision 0078) -- no place of this model.
 //!
 //! A place is kept where losing it leaves somebody unprotected -- a lease
