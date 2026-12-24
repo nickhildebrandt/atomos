@@ -1,0 +1,37 @@
+[package]
+name = "atomos-system-clock"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The machine's clocks as the atomos Desktop watches them, on GLib without GTK: the wall clock's ticks and instants, the time since boot and its deadlines, and the zone, each a kernel timer or a file monitor rather than a poll, and a fixed clock a test moves (decision 0331)"
+
+[dependencies]
+# The kernel's clocks and timers: clock_gettime(2), timerfd_create(2) and
+# timerfd_settime(2), and the read of a timer that fired.
+atomos-syscall = { workspace = true }
+# The error number a timer's read ends with.
+atomos-syscall-process = { workspace = true }
+# The zone file's monitor, and its reading off the main thread.
+gio = { workspace = true }
+glib = { workspace = true }
+# The main loop's watch on a timer's descriptor.
+glib-unix = { workspace = true }
+# The instants, the spans and the zone, read from the system's tz database.
+jiff = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said whole, with the causes under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The bounds a test waits for a timer or a read within (§5d rule 35).
+atomos-testkit = { workspace = true }
+# Any span a fixed clock is moved by and any set of deadlines.
+proptest = { workspace = true }
+# The zone file a test changes under its monitor.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

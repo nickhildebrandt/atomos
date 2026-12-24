@@ -2,22 +2,15 @@
 
 //! The wall clock's subclass.
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{Cell, RefCell};
+use std::time::Duration;
 
 use atomos_shell_model::clock::Format;
+use atomos_system_clock::SystemClock;
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-
-/// Where the clock's time comes from.
-#[derive(Debug)]
-pub(crate) enum Source {
-    /// The system's wall clock and zone, watched.
-    System(super::system::Watch),
-    /// A time a test sets.
-    Fixed(Cell<Timestamp>),
-}
 
 /// The wall clock's subclass.
 #[derive(Debug, glib::Properties)]
@@ -31,10 +24,9 @@ pub struct WallClock {
     pub(super) today: RefCell<String>,
     /// What the clock shows: the desktop's settings.
     pub(super) format: Cell<Format>,
-    /// Where the time comes from.
-    pub(super) source: OnceCell<Source>,
-    /// The machine's zone.
-    pub(super) zone: RefCell<TimeZone>,
+    /// Where the time and the zone come from: the system's clock, or a
+    /// test's fixed one.
+    pub(super) system: RefCell<SystemClock>,
     /// The desktop's settings it follows, kept while it lives.
     pub(super) settings: RefCell<Option<gio::Settings>>,
 }
@@ -45,8 +37,15 @@ impl Default for WallClock {
             text: RefCell::default(),
             today: RefCell::default(),
             format: Cell::default(),
-            source: OnceCell::new(),
-            zone: RefCell::new(TimeZone::UTC),
+            // What a clock holds before its constructor gives it its
+            // source, and a template's clock before its owner sets one: a
+            // fixed clock at the epoch, which tells nobody.
+            system: RefCell::new(SystemClock::fixed(
+                Timestamp::UNIX_EPOCH,
+                Duration::ZERO,
+                TimeZone::UTC,
+                drop,
+            )),
             settings: RefCell::default(),
         }
     }

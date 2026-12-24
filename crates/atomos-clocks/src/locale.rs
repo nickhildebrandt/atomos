@@ -4,22 +4,12 @@
 //! of the periods before and after noon, the weekdays' names, the first day
 //! of the week and the radix -- read once from GLib and the C library, as
 //! upstream read them (`GLib.DateTime.format ("%p")`, `"%a"`, `"%A"`,
-//! `clocks_cutils_get_week_start`, `printf ("%.1f")`).
-//!
-//! Upstream read the first weekday with `nl_langinfo (_NL_TIME_FIRST_WEEKDAY)`,
-//! which no safe binding offers. It falls back on GTK's own catalogue, whose
-//! translators state the week's start (`calendar:week_start:0`, as
-//! `gtkcalendar.c` reads it); that is what is read here, from GTK's domain.
+//! `clocks_cutils_get_week_start`, `printf ("%.1f")`): the first day of the
+//! week and the radix by the kit, which reads them as upstream did, with
+//! `nl_langinfo` (decision 0331).
 
 use atomos_clocks_model::locale::Words;
-use jiff::civil::Weekday;
-
-/// GTK's translation domain, which GTK binds as it starts.
-const GTK_DOMAIN: &str = "gtk40";
-
-/// The message GTK's translators state the first weekday in: `0` Sunday to
-/// `6` Saturday after its last colon.
-const WEEK_START: &str = "calendar:week_start:0";
+use atomos_desktop_kit::{calendar, numbers};
 
 /// The locale's words, as GLib and the C library write them now.
 #[must_use]
@@ -48,11 +38,8 @@ fn written_by(write: impl Fn(i32, i32, &str) -> Option<String>) -> Words {
         pm: write(1, 13, "%p").unwrap_or(english.pm),
         abbreviations,
         names,
-        first_weekday: first_weekday(&glib::dgettext(Some(GTK_DOMAIN), WEEK_START)),
-        radix: radix(&glib::format_size_full(
-            1500,
-            glib::FormatSizeFlags::LONG_FORMAT,
-        )),
+        first_weekday: calendar::first_weekday(),
+        radix: numbers::radix(),
     }
 }
 
@@ -67,57 +54,11 @@ fn formatted(day: i32, hour: i32, format: &str) -> Option<String> {
     (!written.is_empty()).then(|| written.to_string())
 }
 
-/// The first weekday GTK's translation of [`WEEK_START`] states; Sunday,
-/// GTK's own default, where it states none GTK would read.
-fn first_weekday(translated: &str) -> Weekday {
-    match translated.rsplit(':').next() {
-        Some("1") => Weekday::Monday,
-        Some("2") => Weekday::Tuesday,
-        Some("3") => Weekday::Wednesday,
-        Some("4") => Weekday::Thursday,
-        Some("5") => Weekday::Friday,
-        Some("6") => Weekday::Saturday,
-        _ => Weekday::Sunday,
-    }
-}
-
-/// The radix of a size as GLib writes it in the long format, `1.5 kB (1,500
-/// bytes)` in English, which uses the locale's radix: the character between
-/// the `1` and the `5`, a full stop where there is none.
-fn radix(written: &str) -> char {
-    let characters: Vec<char> = written.chars().collect();
-    characters
-        .windows(3)
-        .find(|window| window[0] == '1' && window[2] == '5' && !window[1].is_ascii_digit())
-        .map_or('.', |window| window[1])
-}
-
 #[cfg(test)]
 mod tests {
-    use jiff::civil::Weekday;
+    use atomos_desktop_kit::{calendar, numbers};
 
-    use super::{first_weekday, formatted, radix, words, written_by};
-
-    #[test]
-    fn the_first_weekday_is_gtk_s_translators_word() {
-        assert_eq!(first_weekday("calendar:week_start:1"), Weekday::Monday);
-        assert_eq!(first_weekday("calendar:week_start:2"), Weekday::Tuesday);
-        assert_eq!(first_weekday("calendar:week_start:3"), Weekday::Wednesday);
-        assert_eq!(first_weekday("calendar:week_start:4"), Weekday::Thursday);
-        assert_eq!(first_weekday("calendar:week_start:5"), Weekday::Friday);
-        assert_eq!(first_weekday("calendar:week_start:6"), Weekday::Saturday);
-        assert_eq!(first_weekday("calendar:week_start:0"), Weekday::Sunday);
-        // A translation GTK would not read either.
-        assert_eq!(first_weekday("calendar:week_start:9"), Weekday::Sunday);
-        assert_eq!(first_weekday("Montag"), Weekday::Sunday);
-    }
-
-    #[test]
-    fn the_radix_is_the_character_between_one_and_five() {
-        assert_eq!(radix("1.5 kB (1,500 bytes)"), '.');
-        assert_eq!(radix("1,5 kB (1.500 Bytes)"), ',');
-        assert_eq!(radix("15 kB"), '.');
-    }
+    use super::{formatted, words, written_by};
 
     #[test]
     fn the_words_of_the_test_locale_are_english() {
@@ -127,7 +68,10 @@ mod tests {
         assert_eq!(read.pm, "PM");
         assert_eq!(read.abbreviations[0], "Mon");
         assert_eq!(read.names[6], "Sunday");
-        assert_eq!(read.radix, '.');
+        // The radix and the week's first day are the locale's, as the kit
+        // reads them from the C library.
+        assert_eq!(read.radix, numbers::radix());
+        assert_eq!(read.first_weekday, calendar::first_weekday());
     }
 
     #[test]

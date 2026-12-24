@@ -13,23 +13,24 @@
 //! shows the same time on every run.
 //!
 //! A deadline -- a timer's end, the next change of its countdown -- is a
-//! [`Schedule`]: a `timerfd` on the time since boot for the system's clock,
-//! a moment met by [`Clock::advance`] for a fixed one. Dropping it cancels
-//! it (R12.3).
+//! [`Schedule`]: the desktop's one system clock's deadline
+//! (`atomos-system-clock`, decision 0331), a `timerfd` on the time since
+//! boot for the system's clock, a moment met by [`Clock::advance`] for a
+//! fixed one. Dropping it cancels it (R12.3).
 
 mod imp;
-mod system;
 
 use std::time::Duration;
 
 use atomos_clocks_model::clock_face::Format;
 use atomos_clocks_model::locale::Words;
+use atomos_desktop_kit::journal;
+use atomos_journal::Priority;
+use atomos_system_clock::{Deadline, Error, Event, Period, SystemClock, Wall};
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
-
-pub use system::Error;
 
 glib::wrapper! {
     /// The clock the faces read.
@@ -52,8 +53,9 @@ impl Clock {
     pub fn system(words: Words) -> Result<Self, Error> {
         let clock: Self = glib::Object::new();
         let _ = clock.imp().words.set(words);
-        let watch = system::Watch::start(&clock)?;
-        let _ = clock.imp().source.set(imp::Source::System(watch));
+        let system = SystemClock::system(TimeZone::UTC, clock.listener())?;
+        system.set_wall(Wall::Every(Period::Minute));
+        clock.imp().system.replace(system);
         clock.reread_zone();
         Ok(clock)
     }
@@ -63,55 +65,72 @@ impl Clock {
     #[must_use]
     pub fn fixed(wall: Timestamp, zone: TimeZone, boot: Duration, words: Words) -> Self {
         let clock: Self = glib::Object::new();
-        clock.imp().zone.replace(zone);
         let _ = clock.imp().words.set(words);
-        let _ = clock.imp().source.set(imp::Source::Fixed {
-            wall: std::cell::Cell::new(wall),
-            boot: std::cell::Cell::new(boot),
-            withheld: std::cell::Cell::new(false),
-        });
         clock
+            .imp()
+            .system
+            .replace(SystemClock::fixed(wall, boot, zone, clock.listener()));
+        clock
+    }
+
+    /// What the system clock tells the clock: a tick, a setting of the time
+    /// and a change of zone each make every face read the time anew, the
+    /// last rescheduling every alarm too; a fault is said to the journal.
+    fn listener(&self) -> impl Fn(Event) + 'static {
+        let weak = self.downgrade();
+        move |event| {
+            let Some(clock) = weak.upgrade() else {
+                return;
+            };
+            match event {
+                Event::Wall | Event::WallSet => clock.tick(),
+                Event::Zone => {
+                    journal::say(
+                        Priority::Info,
+                        &atomos_system_clock::zone_change_said(&clock.zone()),
+                    );
+                    clock.emit_by_name::<()>("zone-changed", &[]);
+                    clock.tick();
+                }
+                Event::Fault(fault) => {
+                    journal::say(Priority::Warning, &atomos_error::said(&fault));
+                }
+            }
+        }
+    }
+
+    /// The clock's system clock.
+    fn system_clock(&self) -> SystemClock {
+        self.imp().system.borrow().clone()
     }
 
     /// Withholds a fixed clock's time since boot while `withheld`, as a
     /// kernel that would not say it does: [`Clock::boot`] is then none. A
     /// system clock is not changed.
     pub fn withhold_boot(&self, withheld: bool) {
-        if let Some(imp::Source::Fixed { withheld: kept, .. }) = self.imp_source() {
-            kept.set(withheld);
-        }
-    }
-
-    /// The clock's source of time.
-    fn imp_source(&self) -> Option<&imp::Source> {
-        self.imp().source.get()
+        self.system_clock().refuse(withheld);
     }
 
     /// The wall-clock instant.
     #[must_use]
     pub fn timestamp(&self) -> Timestamp {
-        match self.imp_source() {
-            Some(imp::Source::Fixed { wall, .. }) => wall.get(),
-            _ => Timestamp::now(),
-        }
+        self.system_clock().now()
     }
 
     /// The time since the machine booted, sleep included; none where the
     /// kernel would not say it, which is said to the journal.
     #[must_use]
     pub fn boot(&self) -> Option<Duration> {
-        match self.imp_source() {
-            Some(imp::Source::Fixed { boot, withheld, .. }) => {
-                (!withheld.get()).then(|| boot.get())
-            }
-            _ => system::since_boot(),
-        }
+        self.system_clock()
+            .since_boot()
+            .inspect_err(|error| journal::say(Priority::Warning, &atomos_error::said(error)))
+            .ok()
     }
 
     /// The machine's zone.
     #[must_use]
     pub fn zone(&self) -> TimeZone {
-        self.imp().zone.borrow().clone()
+        self.system_clock().zone()
     }
 
     /// The wall-clock time in the machine's zone.
@@ -143,12 +162,7 @@ impl Clock {
     /// Moves the machine to `zone`: every time shown is in it from now on,
     /// and alarms are rescheduled in it (F6).
     pub fn set_zone(&self, zone: TimeZone) {
-        if *self.imp().zone.borrow() == zone {
-            return;
-        }
-        self.imp().zone.replace(zone);
-        self.emit_by_name::<()>("zone-changed", &[]);
-        self.tick();
+        self.system_clock().set_zone(zone);
     }
 
     /// Reads the machine's zone again, off the main thread; where it
@@ -156,7 +170,7 @@ impl Clock {
     /// clock does this whenever `/etc/localtime` changes.
     pub fn reread_zone(&self) {
         // The task goes on without its handle.
-        drop(system::reread_zone(self));
+        drop(self.system_clock().reread_zone());
     }
 
     /// Says that the time moved on.
@@ -189,131 +203,89 @@ impl Clock {
     ///
     /// [`Error::Timer`] where the kernel refuses the system clock's timer.
     pub fn schedule(&self, at: Duration, then: Box<dyn Fn()>) -> Result<Schedule, Error> {
-        match self.imp_source() {
-            Some(imp::Source::Fixed { .. }) => {
-                let imp = self.imp();
-                let identifier = imp.next_identifier.get();
-                imp.next_identifier.set(identifier + 1);
-                imp.pending.borrow_mut().push(imp::Pending {
-                    identifier,
-                    at,
-                    then,
-                });
-                Ok(Schedule {
-                    _kind: Kind::Pending {
-                        identifier,
-                        clock: self.downgrade(),
-                    },
-                })
-            }
-            _ => Ok(Schedule {
-                _kind: Kind::Watched {
-                    _deadline: system::Deadline::new(at, then)?,
-                },
-            }),
-        }
+        Ok(Schedule {
+            _deadline: self.system_clock().deadline(Some(at), then)?,
+        })
     }
 
     /// Moves a fixed clock on by `by`: its wall clock and its time since
     /// boot. Every deadline met on the way is called, the earliest first,
     /// then the clock ticks. A system clock does not move.
     pub fn advance(&self, by: Duration) {
-        let Some(imp::Source::Fixed { wall, boot, .. }) = self.imp_source() else {
-            return;
-        };
-        let signed = jiff::SignedDuration::try_from(by).unwrap_or(jiff::SignedDuration::MAX);
-        wall.set(wall.get().saturating_add(signed).unwrap_or(wall.get()));
-        boot.set(boot.get().saturating_add(by));
-        let now = boot.get();
-        loop {
-            let due = {
-                let mut pending = self.imp().pending.borrow_mut();
-                let earliest = pending
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, deadline)| deadline.at <= now)
-                    .min_by_key(|(_, deadline)| deadline.at)
-                    .map(|(index, _)| index);
-                earliest.map(|index| pending.remove(index))
-            };
-            match due {
-                Some(deadline) => (deadline.then)(),
-                None => break,
-            }
+        let system = self.system_clock();
+        if system.is_fixed() {
+            system.pass(by);
+            self.tick();
         }
-        self.tick();
-    }
-
-    /// Takes back a fixed clock's deadline.
-    fn cancel(&self, identifier: u64) {
-        self.imp()
-            .pending
-            .borrow_mut()
-            .retain(|deadline| deadline.identifier != identifier);
     }
 }
 
 /// A deadline waiting to be met; dropped, it is cancelled.
 #[derive(Debug)]
 pub struct Schedule {
-    /// The deadline, cancelled when it is dropped.
-    _kind: Kind,
-}
-
-/// Whose deadline a schedule is.
-#[derive(Debug)]
-enum Kind {
-    /// The system clock's: a timer the main loop watches.
-    Watched {
-        /// The timer, its source removed when it is dropped.
-        _deadline: system::Deadline,
-    },
-    /// A fixed clock's: a moment it meets when it is moved.
-    Pending {
-        /// Which of the clock's deadlines it is.
-        identifier: u64,
-        /// The clock.
-        clock: glib::WeakRef<Clock>,
-    },
-}
-
-impl Drop for Kind {
-    fn drop(&mut self) {
-        if let Self::Pending { identifier, clock } = self
-            && let Some(clock) = clock.upgrade()
-        {
-            clock.cancel(*identifier);
-        }
-    }
+    /// The system clock's deadline, cancelled when it is dropped.
+    _deadline: Deadline,
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
     use std::time::Duration;
 
     use atomos_clocks_model::locale::Words;
-    use glib::subclass::prelude::*;
+    use atomos_system_clock::{Event, Fault};
     use jiff::Timestamp;
     use jiff::tz::TimeZone;
 
     use super::Clock;
 
     #[test]
-    fn a_fixed_clock_says_its_waiting_deadlines() {
+    fn the_system_clock_s_events_tick_its_faults_are_said_and_a_gone_clock_hears_none() {
         let clock = Clock::fixed(
             Timestamp::UNIX_EPOCH,
             TimeZone::UTC,
             Duration::from_secs(5),
             Words::english(),
         );
-        let _schedule = clock
-            .schedule(Duration::from_secs(7), Box::new(|| ()))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let said = format!("{:?}", clock.imp());
-        assert!(
-            said.contains("Pending { identifier: 0, at: 7s, .. }"),
-            "{said}"
+        let ticks = Rc::new(Cell::new(0));
+        let counted = Rc::clone(&ticks);
+        clock.connect_tick(move |_| counted.set(counted.get() + 1));
+        let rezoned = Rc::new(Cell::new(0));
+        let noted = Rc::clone(&rezoned);
+        clock.connect_zone_changed(move |_| noted.set(noted.get() + 1));
+        let listener = clock.listener();
+        listener(Event::Fault(Fault::Panicked));
+        assert_eq!(ticks.get(), 0, "a fault does not tick");
+        listener(Event::WallSet);
+        listener(Event::Zone);
+        assert_eq!((ticks.get(), rezoned.get()), (2, 1));
+        drop(clock);
+        listener(Event::Wall);
+    }
+
+    #[test]
+    fn a_fixed_clock_meets_its_deadline_as_it_is_advanced_and_ticks() {
+        let clock = Clock::fixed(
+            Timestamp::UNIX_EPOCH,
+            TimeZone::UTC,
+            Duration::from_secs(5),
+            Words::english(),
         );
+        let met = Rc::new(Cell::new(false));
+        let noted = Rc::clone(&met);
+        let _schedule = clock
+            .schedule(Duration::from_secs(7), Box::new(move || noted.set(true)))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let ticks = Rc::new(Cell::new(0));
+        let counted = Rc::clone(&ticks);
+        clock.connect_tick(move |_| counted.set(counted.get() + 1));
+        clock.advance(Duration::from_secs(1));
+        assert!(!met.get());
+        clock.advance(Duration::from_secs(1));
+        assert!(met.get());
+        assert_eq!(ticks.get(), 2);
+        assert_eq!(clock.timestamp().as_second(), 2);
     }
 
     #[test]

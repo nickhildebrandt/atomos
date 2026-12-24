@@ -318,7 +318,13 @@ impl Engine {
             match fired {
                 Fired::Time => {}
                 Fired::WallSet => schedule.wall_set(&now),
-                Fired::Zone => schedule.rezoned(&now),
+                Fired::Zone => {
+                    journal::say(
+                        Priority::Info,
+                        &atomos_system_clock::zone_change_said(&now.zone),
+                    );
+                    schedule.rezoned(&now);
+                }
             }
             schedule.advance(&now)
         };

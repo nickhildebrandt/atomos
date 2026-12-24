@@ -303,7 +303,7 @@ fn started() {
 fn a_refused_clock_ends_the_panel() {
     let application = crate::quitting();
     let state = State::new();
-    let refused = wall_clock::Error::Timer(std::io::Error::from_raw_os_error(24));
+    let refused = atomos_system_clock::Error::Timer(std::io::Error::from_raw_os_error(24));
     application::panel(&application, &state, None, Err(refused));
     assert!(application.windows().is_empty(), "a panel without a clock");
     // Without the desktop's calendar settings, weeks are not numbered.

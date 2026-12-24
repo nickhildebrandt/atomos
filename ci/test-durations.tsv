@@ -590,3 +590,11 @@ crates/atomos-realtime/src/canary.rs	Duration::from_millis(812)	how long the can
 crates/atomos-realtime/src/canary.rs	Duration::from_secs(300)	RealtimeKit's refusal after a demotion, as the warning says it: the report's subject
 crates/atomos-realtime/tests/service.rs	Duration::from_secs(3600)	a starvation threshold no test reaches, so that the tests not about the canary never find it starved on a loaded machine
 crates/atomos-realtime/tests/service.rs	Duration::from_millis(150)	how long each thread of the review's starving scenario runs before it blocks: the canary's subject
+crates/atomos-system-clock/src/lib.rs	Duration::from_millis(10)	how soon after the time since boot read a system deadline is set to come
+crates/atomos-system-clock/src/lib.rs	Duration::from_millis(5)	how soon after a deadline came it is set to come again
+crates/atomos-system-clock/src/lib.rs	Duration::from_secs(3_600)	a deadline an hour away, which is disarmed before it comes
+crates/atomos-system-clock/src/lib.rs	Duration::from_secs(60)	the span a test asks the system's clock to pass, which it does not
+crates/atomos-system-clock/src/timer.rs	Duration::from_secs(1)	the time since boot a boot timer is set to, long past
+crates/atomos-system-clock/tests/fixed.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks by
+crates/atomos-system-clock/tests/fixed.rs	Duration::from_secs(10)	the step after which a listener arms the next instant
+crates/atomos-system-clock/src/timer.rs	Duration::from_secs(7)	the time since boot a kernel read is made to say, which the clock hands on

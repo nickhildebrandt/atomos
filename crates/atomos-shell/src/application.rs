@@ -51,13 +51,6 @@ const CALENDAR: &str = "org.gnome.desktop.calendar";
 /// `de.ts13.atomos.Shell`, which is installed with the shell.
 pub const FAVOURITES: &str = "favorite-apps";
 
-/// GTK's message that names the locale's first day of the week, in GTK's
-/// own domain (`Shell.util_get_week_start`).
-const WEEK_START: &str = "calendar:week_start:0";
-
-/// GTK's translation domain.
-const GTK_DOMAIN: &str = "gtk40";
-
 /// Runs the program with the process's arguments; its exit code.
 #[must_use]
 pub fn run() -> glib::ExitCode {
@@ -218,7 +211,7 @@ pub fn panel(
     application: &adw::Application,
     state: &State,
     interface: Option<gio::Settings>,
-    clock: Result<WallClock, wall_clock::Error>,
+    clock: Result<WallClock, atomos_system_clock::Error>,
 ) {
     match clock {
         Ok(clock) => {
@@ -287,8 +280,7 @@ fn follow_format(clock: &WallClock, interface: Option<gio::Settings>) {
 /// `settings`, where they could be read.
 #[must_use]
 pub fn calendar_of(clock: &WallClock, settings: Option<&gio::Settings>) -> Calendar {
-    let start = calendar::week_start(&translation::text(GTK_DOMAIN, WEEK_START))
-        .unwrap_or(atomos_shell_model::Weekday::Sunday);
+    let start = atomos_desktop_kit::calendar::first_weekday();
     let days_off = calendar::days_off(&translation::message(DOMAIN, &text::DAYS_OFF));
     let calendar = Calendar::new(clock.date(), start, days_off);
     if let Some(settings) = settings {
