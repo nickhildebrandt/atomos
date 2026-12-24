@@ -38,7 +38,13 @@
     },
     {
       "name": "office",
-      "kind": "wireless",
+      "kind": {
+        "wireless": {
+          "card": {
+            "path": "pci-0000:04:00.0"
+          }
+        }
+      },
       "master": null
     },
     {
@@ -52,12 +58,24 @@
     },
     {
       "name": "private_0",
-      "kind": "ethernet",
+      "kind": {
+        "ethernet": {
+          "card": {
+            "path": "pci-0000:03:00.0"
+          }
+        }
+      },
       "master": "private"
     },
     {
       "name": "private_1",
-      "kind": "ethernet",
+      "kind": {
+        "ethernet": {
+          "card": {
+            "path": "pci-0000:03:00.1"
+          }
+        }
+      },
       "master": "private"
     }
   ],
