@@ -14,8 +14,11 @@
 //! ([`compose`]), a headless screen ([`headless`]) and a DRM one
 //! ([`kms`]), the session that turns them ([`session`]), counts its frames
 //! ([`statistics`]) and ends them ([`ending`]), the shell's components it
-//! starts and keeps running ([`shell`]), and the kiosk it is instead of a
-//! desktop on a kiosk machine ([`kiosk`]). The map of what follows, and of
+//! starts and keeps running ([`shell`]), the kiosk it is instead of a
+//! desktop on a kiosk machine ([`kiosk`]), the login screen it is in greeter
+//! mode, serving its one client and nobody else ([`shell::greeter`], on
+//! the login daemon's connection it makes, [`login_daemon`]), and the lock it
+//! keeps across its own restart ([`lock_record`]). The map of what follows, and of
 //! what of Mutter each part ports, is `docs/desktop/ports/compositor.md`.
 
 #![forbid(unsafe_code)]
@@ -34,6 +37,8 @@ pub mod interfaces;
 pub mod journal;
 pub mod kiosk;
 pub mod kms;
+pub mod lock_record;
+pub mod login_daemon;
 pub mod logind;
 pub mod monitor;
 pub mod paint;

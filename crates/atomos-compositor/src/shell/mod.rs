@@ -14,8 +14,12 @@
 //! the windows' pictures in the overview itself, so that no window's
 //! content ever leaves it; a component draws only its own widgets, placed
 //! by its role.
+//!
+//! In greeter mode the compositor starts no component but the greeter, its
+//! one client, and ends with it ([`greeter`]).
 
 pub mod backoff;
+pub mod greeter;
 pub mod supervisor;
 
 use atomos_wayland_protocols::role::ShellRole;

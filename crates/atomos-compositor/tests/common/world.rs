@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::kiosk::Kiosk;
+use atomos_compositor::lock_record::Record;
 use atomos_compositor::session::{Screen, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_testkit::timeout::Timeout;
@@ -208,6 +209,24 @@ impl World {
         Self::headless(WIDTH, HEIGHT, 60_000, Some(seat))
     }
 
+    /// A headless session of the tests' size at 60 Hz whose lock is kept
+    /// in `record` and starts as it says, before any client connects
+    /// (`Session::keep_lock`), and a client as [`World::new`] makes it.
+    pub(crate) fn kept(record: Record) -> Self {
+        let screen = Headless::new(
+            atomos_graphics::Size {
+                width: WIDTH,
+                height: HEIGHT,
+            },
+            60_000,
+            now_us().expect("the clock"),
+        )
+        .expect("a headless screen");
+        let mut session = Session::new(screen, us(), None).expect("a session");
+        session.keep_lock(record);
+        Self::serving(session)
+    }
+
     /// A headless session of `width` x `height` at `refresh_millihertz`, on
     /// `seat` where it is logind's, and a client.
     fn headless(width: u32, height: u32, refresh_millihertz: u32, seat: Option<Seat>) -> Self {
@@ -247,6 +266,16 @@ impl<S: Screen> World<S> {
         session.set_kiosk(kiosk, now_us().expect("the clock"));
         let (client, server) = UnixStream::pair().expect("a socket pair");
         session.accept(Accepted::Client(server));
+        let connection = Connection::from_socket(client).expect("a connection");
+        let queue = connection.new_event_queue();
+        Self::of_client(session, connection, queue)
+    }
+
+    /// `session` made a greeter's, and a client connected to it as the
+    /// greeter is: on a socket the session serves in the greeter's role.
+    pub(crate) fn greeter(mut session: Session<S>) -> Self {
+        let (client, server) = UnixStream::pair().expect("a socket pair");
+        session.serve_greeter(server).expect("the greeter served");
         let connection = Connection::from_socket(client).expect("a connection");
         let queue = connection.new_event_queue();
         Self::of_client(session, connection, queue)
@@ -1158,4 +1187,51 @@ impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for Told {
         };
         told.heard.push(line);
     }
+}
+
+/// The keyboard's lines `world`'s client heard since the last call: the
+/// keys alone.
+pub(crate) fn keys<S: Screen>(world: &mut World<S>) -> Vec<String> {
+    world.pump();
+    world
+        .told
+        .take_heard()
+        .into_iter()
+        .filter(|line| line.starts_with("key "))
+        .collect()
+}
+
+/// `codes` pressed in order and let go in the other.
+pub(crate) fn pressed_together<S: Screen>(world: &mut World<S>, codes: &[u32]) {
+    for code in codes {
+        world.key(*code, true);
+    }
+    for code in codes.iter().rev() {
+        world.key(*code, false);
+    }
+}
+
+/// Each of `codes` pressed and let go, as the client hears them.
+pub(crate) fn heard(codes: &[u32]) -> Vec<String> {
+    codes
+        .iter()
+        .map(|code| format!("key {code} pressed"))
+        .chain(
+            codes
+                .iter()
+                .rev()
+                .map(|code| format!("key {code} released")),
+        )
+        .collect()
+}
+
+/// The interfaces of the globals `told` was shown, sorted.
+pub(crate) fn interfaces(told: &Told) -> Vec<String> {
+    let mut seen: Vec<String> = told
+        .globals
+        .iter()
+        .map(|(_, interface, _)| interface.clone())
+        .collect();
+    seen.sort();
+    seen
 }
