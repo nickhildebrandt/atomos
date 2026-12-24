@@ -6,7 +6,8 @@
 //! every login bounded, asked from inside a login (Q-229).
 
 use super::{Breaker, Check, Expectation, Level, Origin, Stopped, Why};
-use crate::memory::{SURVIVORS, Shares};
+use crate::machine::Subsystem;
+use crate::memory::Shares;
 use crate::schema::Config;
 use crate::seat::SeatSession;
 
@@ -105,7 +106,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let shares = Shares::of(config);
     out.extend(logins(shares, &from));
     out.extend(services(shares, from()));
-    out.extend(survivors(shares, from()));
+    out.extend(survivors(shares, Subsystem::of(config), from()));
     out.extend(
         seat.into_iter()
             .flat_map(|seat| accounts(config, seat, shares)),
@@ -166,10 +167,12 @@ fn accounts(config: &Config, seat: SeatSession<'_>, shares: Shares) -> Vec<Expec
 
 /// What each service that must survive is guaranteed, where the services
 /// are (Q-229, measurement 0193): asked of the kernel for each one running
-/// -- NetworkManager only where the machine has networks to run it for.
-fn survivors(shares: Shares, origin: Origin) -> Option<Expectation> {
-    let [first, ..] = SURVIVORS;
-    let each: Vec<String> = SURVIVORS
+/// -- the service that owns the links, `subsystem`'s, only where the
+/// machine has networks to run it for.
+fn survivors(shares: Shares, subsystem: Subsystem, origin: Origin) -> Option<Expectation> {
+    let kept = crate::memory::survivors(subsystem);
+    let [first, ..] = kept;
+    let each: Vec<String> = kept
         .iter()
         .map(|survivor| {
             let bytes = u64::from(survivor.mebibytes) << 20;

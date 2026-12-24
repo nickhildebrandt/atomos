@@ -88,8 +88,11 @@ const SCHEMA: &str = "schema";
 /// Where a release's programs are built.
 const RELEASE: &str = "target/release/";
 
-/// The table's sets of programs, as its derivation writes them.
-const SETS: [&str; 4] = ["desktop", "beside", "tested", "none"];
+/// The table's sets of programs, as its derivation writes them: a
+/// program of `preview` is one a test image's preview carries until a
+/// roadmap row ends it (decision 0338), and the release ships it beside
+/// the command line as one of `beside`.
+const SETS: [&str; 5] = ["desktop", "preview", "beside", "tested", "none"];
 
 /// Why the release builds a program: each kind the word of the
 /// declaration it is read from.
@@ -194,7 +197,7 @@ pub enum Unread {
     /// A line of the table that is no program's row.
     #[error(
         "line {line} of {TABLE}, {text:?}, is no program, package, directory, profile and set \
-         (desktop, beside, tested or none), each a word"
+         (desktop, preview, beside, tested or none), each a word"
     )]
     Row {
         /// Which, counting from one.
@@ -463,12 +466,13 @@ pub fn of(tree: &Tree) -> Result<Vec<Program>, Unread> {
 }
 
 /// The programs of the table `text` the release builds, each with its
-/// package, directory, profile and kind: the rows whose set is `beside` or
-/// `desktop`, in the table's order. A line is a comment (`#`) or a row of
-/// five words, tab-separated -- the program, its package, its directory,
-/// its profile and its set, one of `desktop`, `beside`, `tested` and
-/// `none`: a program of `tested` is built in a cargo run of its own, after
-/// the release's ([`tested`]), never in the release's.
+/// package, directory, profile and kind: the rows whose set is `beside`,
+/// `preview` -- shipped as one of `beside` -- or `desktop`, in the table's
+/// order. A line is a comment (`#`) or a row of five words, tab-separated
+/// -- the program, its package, its directory, its profile and its set,
+/// one of `desktop`, `preview`, `beside`, `tested` and `none`: a program
+/// of `tested` is built in a cargo run of its own, after the release's
+/// ([`tested`]), never in the release's.
 ///
 /// # Errors
 ///
@@ -478,7 +482,7 @@ pub fn released(text: &str) -> Result<Vec<Listed>, Unread> {
         .into_iter()
         .filter_map(|[program, package, directory, profile, set]| {
             let kind = match set {
-                "beside" => Kind::Beside,
+                "beside" | "preview" => Kind::Beside,
                 "desktop" => Kind::Desktop,
                 _ => return None,
             };
@@ -1195,7 +1199,7 @@ mod tests {
             program in "[a-z-]{1,12}",
             package in "[a-z-]{1,12}",
             profile in prop::sample::select(vec!["release", "release-compositor"]),
-            set in prop::sample::select(vec!["desktop", "beside", "none"]),
+            set in prop::sample::select(vec!["desktop", "preview", "beside", "none"]),
         ) {
             // Technique: property; oracle: no panic on any text, and a row
             // as the table's derivation writes it read back as that row --
@@ -1211,7 +1215,7 @@ mod tests {
             };
             let expected = match set {
                 "desktop" => vec![listed(Kind::Desktop)],
-                "beside" => vec![listed(Kind::Beside)],
+                "beside" | "preview" => vec![listed(Kind::Beside)],
                 _ => Vec::new(),
             };
             prop_assert_eq!(released(&line).expect("read"), expected);

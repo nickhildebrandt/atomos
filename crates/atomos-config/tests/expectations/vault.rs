@@ -622,3 +622,45 @@ fn what_needs_no_secret_is_claimed_to_serve_without_the_vault_and_broken_behind_
         "{breaks}"
     );
 }
+
+/// Requirement: decision 0338 item 2 with Q-499 and decision 0152 -- on an
+/// image of the preview the atomos Network Manager owns the links and
+/// NetworkManager is not in it, so the network's half of the vault's claims
+/// names the atomos Network Manager's unit: it serves without the vault, and
+/// the keyring is ordered before it never. Technique: equivalence
+/// partitioning over the two subsystems. Oracle: decision 0338 (the one
+/// subsystem an image carries) and the claims' own checks and breakers.
+#[test]
+fn on_the_preview_the_vault_s_network_claims_name_the_atomos_network_manager() {
+    use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
+    let mut previewed = vaulted("vm", "hypervisor");
+    previewed.subsystem = Subsystem::AtomosNetworkManager;
+    let derived = derive(&previewed);
+    let serving: Vec<_> = derived
+        .iter()
+        .filter_map(|expectation| expectation.id.strip_prefix("vault:serves_without/"))
+        .collect();
+    assert_eq!(serving, [NETWORK_MANAGER_UNIT, "nftables.service"]);
+    let waits = derived
+        .iter()
+        .find(|expectation| expectation.id == "vault:network_never_waits/hypervisor")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = &waits.check else {
+        panic!("{:?}", waits.check);
+    };
+    assert!(
+        argv[2].contains(
+            "for unit in atomos-network-manager.service network-pre.target network.target \
+             nss-lookup.target time-sync.target; do"
+        ),
+        "{}",
+        argv[2]
+    );
+    let Breaker::Commands { breaks, .. } = &waits.breaker else {
+        panic!("{:?}", waits.breaker);
+    };
+    assert!(
+        breaks.contains("Before=atomos-network-manager.service\n"),
+        "{breaks}"
+    );
+}

@@ -432,6 +432,7 @@ fn foreign(index: u32, name: &str, kind: KernelKind, master: Option<u32>) -> Ker
         medium: atomos_netlink::route::Medium::Shared,
         inet: None,
         port: None,
+        permanent_address: None,
     }
 }
 
@@ -682,7 +683,9 @@ fn a_wireless_card_is_said_by_the_plan_s_word() {
     let mut plan = gateway().into_plan();
     plan.links.push(Link {
         name: name("wlan0"),
-        kind: LinkKind::Wireless,
+        kind: LinkKind::Wireless {
+            card: "52:54:00:00:00:09".parse().expect("a card"),
+        },
         master: None,
     });
     let plan = plan.ordered().expect("an order");

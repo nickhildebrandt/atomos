@@ -22,6 +22,9 @@ atomos-graph = { workspace = true }
 # 0364).
 atomos-ip-address = { workspace = true }
 atomos-json = { workspace = true }
+# A card's hardware address said in hexadecimal, by the one place
+# hexadecimal is written (decision 0053).
+hex = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
