@@ -1,10 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The claims about how every image finds an account systemd makes up for a
-//! service (Q-232): the package that answers by name, and the machine's way
-//! of finding accounts asking it.
+//! The claims about how every image finds an account (Q-232, decision 0317):
+//! the package that answers by name for the accounts systemd makes up, the
+//! machine's way of finding accounts asking it, and systemd's user database
+//! answering every atomos program that asks it for a record -- its daemon
+//! held to the confinement systemd ships it with (decision 0317 point 6).
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Why};
+
+/// The user database's multiplexer, which every atomos program asks.
+const MULTIPLEXER: &str = "/run/systemd/userdb/io.systemd.Multiplexer";
+
+/// The daemon that answers on the multiplexer.
+const DAEMON: &str = "systemd-userdbd.service";
+
+/// The highest exposure `systemd-analyze security` may give the daemon, in
+/// tenths: 2.3 as systemd 257 ships it, measured on a booted image
+/// (decision 0317 point 6).
+const DAEMON_EXPOSURE: u32 = 23;
+
+/// What the daemon may hold of root's capabilities, and nothing more: to
+/// read the accounts' files and to raise its own limit of open files, as
+/// systemd ships it.
+const DAEMON_CAPABILITIES: &str = "CapabilityBoundingSet=cap_dac_read_search cap_sys_resource\n";
+
+/// Why the daemon's claims are not broken: it is stood on.
+const STOOD_ON: &str = "the database every atomos program finds an account in: restarted \
+                        unconfined to break the claim, every lookup made meanwhile would fail \
+                        with it";
 
 /// What every image claims about finding its made-up accounts.
 pub(super) fn derive() -> Vec<Expectation> {
@@ -38,6 +61,67 @@ pub(super) fn derive() -> Vec<Expectation> {
                     "^passwd:.*[[:space:]]systemd([[:space:]]|$)".to_owned(),
                     "/etc/nsswitch.conf".to_owned(),
                 ],
+            },
+        },
+        Expectation {
+            breaker: Breaker::Unbreakable(
+                Why::StoodOn,
+                "the database every atomos program finds an account in: stopped to break the \
+                 claim, the System Monitor, the login daemon and the claims about owners would \
+                 lose it with it",
+            ),
+            id: "nss:multiplexer".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("nss"),
+            // root's record, asked over the multiplexer's socket as atomos's
+            // programs ask, by systemd's own client: within five seconds in
+            // all, and printed whole on one line, where nothing but an
+            // answer names root as `userName`.
+            check: Check::CommandOutputContains {
+                argv: [
+                    "timeout",
+                    "5",
+                    "varlinkctl",
+                    "--json=short",
+                    "call",
+                    MULTIPLEXER,
+                    "io.systemd.UserDatabase.GetUserRecord",
+                    r#"{"userName":"root","service":"io.systemd.Multiplexer"}"#,
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                needle: r#""userName":"root""#.to_owned(),
+            },
+        },
+        Expectation {
+            breaker: Breaker::Unbreakable(Why::StoodOn, STOOD_ON),
+            id: "nss:multiplexer_confined".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("nss"),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "systemd-analyze".to_owned(),
+                    "security".to_owned(),
+                    format!("--threshold={DAEMON_EXPOSURE}"),
+                    DAEMON.to_owned(),
+                ],
+            },
+        },
+        Expectation {
+            breaker: Breaker::Unbreakable(Why::StoodOn, STOOD_ON),
+            id: "nss:multiplexer_capabilities".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("nss"),
+            check: Check::CommandOutputContains {
+                argv: [
+                    "systemctl",
+                    "show",
+                    "--property=CapabilityBoundingSet",
+                    DAEMON,
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                needle: DAEMON_CAPABILITIES.to_owned(),
             },
         },
     ]

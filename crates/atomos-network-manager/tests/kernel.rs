@@ -945,7 +945,7 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
                     container: nowhere,
                     udev_queue: nowhere,
                     socket: nowhere,
-                    passwd: nowhere,
+                    accounts: nowhere,
                     devices: nowhere,
                     profiles: None,
                     engines: nowhere,
@@ -984,6 +984,7 @@ fn placed(directory: &std::path::Path) -> (std::path::PathBuf, std::path::PathBu
 fn served_once() -> (u8, String) {
     let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let (plan, container) = placed(directory.path());
+    let no_agents = common::no_agents(directory.path());
     let mut journal = Vec::new();
     let served = serve(
         Places {
@@ -991,7 +992,7 @@ fn served_once() -> (u8, String) {
             container: &container,
             udev_queue: &directory.path().join("queue"),
             socket: &directory.path().join("socket"),
-            passwd: &directory.path().join("passwd"),
+            accounts: no_agents.socket(),
             devices: &directory.path().join("devices"),
             profiles: None,
             engines: &directory.path().join("engines"),
@@ -1098,6 +1099,7 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         policy_table();
         // Shallow (§5d rule 31): the service binds its socket by its path.
         let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+        let no_agents = common::no_agents(directory.path());
         let path = directory.path().join("network-plan.json");
         std::fs::write(&path, gateway().json()).expect("the plan");
         // The machine runs in a container, as systemd says it.
@@ -1108,7 +1110,7 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
             container: &container,
             udev_queue: &directory.path().join("queue"),
             socket: &directory.path().join("socket"),
-            passwd: &directory.path().join("passwd"),
+            accounts: no_agents.socket(),
             devices: &directory.path().join("devices"),
             profiles: None,
             engines: &directory.path().join("engines"),
@@ -1219,6 +1221,7 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
             // Shallow (§5d rule 31): the service binds its socket by its path.
             let directory =
                 atomos_testkit::shallow::directory("network-manager").expect("a directory");
+            let no_agents = common::no_agents(directory.path());
             let path = directory.path().join("network-plan.json");
             std::fs::write(&path, gateway().json()).expect("the plan");
             let container = directory.path().join("container");
@@ -1228,7 +1231,7 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
                 container: &container,
                 udev_queue: &directory.path().join("queue"),
                 socket: &directory.path().join("socket"),
-                passwd: &directory.path().join("passwd"),
+                accounts: no_agents.socket(),
                 devices: &directory.path().join("devices"),
                 profiles: None,
                 engines: &directory.path().join("engines"),
@@ -1402,12 +1405,14 @@ fn a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing() {
             // over.
             std::fs::write(profiles.join("1000-00.json"), b"{").expect("a broken file");
             store.save(&wired_dock("uplink")).expect("kept");
+            // A user database holding none of the table's accounts.
+            let no_agents = common::no_agents(directory.path());
             let places = Places {
                 plan: &path,
                 container: &container,
                 udev_queue: &directory.path().join("queue"),
                 socket: &directory.path().join("socket"),
-                passwd: &directory.path().join("passwd"),
+                accounts: no_agents.socket(),
                 devices: &directory.path().join("devices"),
                 profiles: Some(&profiles),
                 engines: &directory.path().join("engines"),
@@ -1478,12 +1483,14 @@ fn a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so() {
             // A profiles' directory that is not there: said, and no
             // profile taken -- the rollback stands all the same.
             let profiles = directory.path().join("profiles");
+            // A user database holding none of the table's accounts.
+            let no_agents = common::no_agents(directory.path());
             let places = Places {
                 plan: &path,
                 container: &container,
                 udev_queue: &directory.path().join("queue"),
                 socket: &directory.path().join("socket"),
-                passwd: &directory.path().join("passwd"),
+                accounts: no_agents.socket(),
                 devices: &directory.path().join("devices"),
                 profiles: Some(&profiles),
                 engines: &directory.path().join("engines"),

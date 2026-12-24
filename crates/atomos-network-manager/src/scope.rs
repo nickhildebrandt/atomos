@@ -214,15 +214,6 @@ impl Scope {
     }
 }
 
-/// The uid of `account` in `passwd`, the text of `/etc/passwd`: that of
-/// the first entry of passwd(5) whose name is the account's.
-#[must_use]
-pub fn uid_of(passwd: &str, account: &str) -> Option<u32> {
-    atomos_accounts::passwd::entries(passwd)
-        .find(|entry| entry.name == account)
-        .map(|entry| entry.uid)
-}
-
 /// The table, by uid.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Scopes {
@@ -231,16 +222,20 @@ pub struct Scopes {
 }
 
 impl Scopes {
-    /// The rows of `accounts` whose accounts `passwd` -- the text of
-    /// `/etc/passwd` -- has, by their uids. An account the image does not
-    /// have is no row; root's uid is never a row's. Accounts that share a
-    /// uid are no rows either: a connection says its uid alone, never which
-    /// of them called, so neither is granted its scope ([`Scopes::shared`]).
+    /// The rows of `accounts` whose accounts `uid_of` gives a uid -- the
+    /// image's own accounts, as systemd's user database answers for them --
+    /// by their uids. An account the image does not have is no row; root's
+    /// uid is never a row's. Accounts that share a uid are no rows either:
+    /// a connection says its uid alone, never which of them called, so
+    /// neither is granted its scope ([`Scopes::shared`]).
     #[must_use]
-    pub fn of(passwd: &str, accounts: &[(&'static str, Scope)]) -> Self {
+    pub fn of(
+        accounts: &[(&'static str, Scope)],
+        mut uid_of: impl FnMut(&str) -> Option<u32>,
+    ) -> Self {
         let mut rows: BTreeMap<u32, Vec<(&'static str, Scope)>> = BTreeMap::new();
         for (account, scope) in accounts {
-            if let Some(uid) = uid_of(passwd, account).filter(|uid| *uid != 0) {
+            if let Some(uid) = uid_of(account).filter(|uid| *uid != 0) {
                 rows.entry(uid).or_default().push((*account, *scope));
             }
         }

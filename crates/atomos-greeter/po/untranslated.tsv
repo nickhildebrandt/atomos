@@ -3,3 +3,4 @@
 # The rows follow the template's order; the list grows only by messages new in the port (the rulebook, R9.5).
 	Too many failed attempts. Try again in %s.	new in the port: the login daemon makes an account wait after its free failures (decision 0270), and gnome-shell's login screen has no line that counts the wait down
 	The session could not be started.	new in the port: the login daemon says when systemd refused the person's session (SessionFailed), where GDM's worker said it in its own words
+	The accounts cannot be read just now. Trying again…	new in the port: the login daemon says when systemd's user database does not answer it (decision 0317 point 4), and gnome-shell's login screen has no line that waits for its accounts
