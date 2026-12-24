@@ -94,7 +94,7 @@ MemorySwapMax=0
 == /etc/systemd/system/user.slice.d/20-atomos-logins.conf  file, 0644, 0:0
 # Written by atomos: what everything in user.slice holds of the memory.
 # Changes here are replaced on the next build; change the configuration instead.
-# Every login together, a desktop session's person among them, holds 60% of
+# Every login together, a seat session's account among them, holds 60% of
 # the memory and 15% more in swap -- all but the services' floor -- 30% of
 # it protected from the machine's own work (Q-229, measurement 0193).
 [Slice]
