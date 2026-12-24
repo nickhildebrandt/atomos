@@ -354,8 +354,9 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
         &["/etc/ssh/sshd_config.d"],
         HardeningPlace {
             place: "/etc/ssh/sshd_config.d",
-            read_by: "sshd takes the first value it reads for a setting, so a file that sorts \
-                      before atomos's undoes it",
+            read_by: "sshd takes the first value it reads for a setting, and atomos's \
+                      sshd_config includes this directory before its own, so a file here \
+                      undoes it",
             instead: Some("ssh"),
         },
     ),
@@ -439,8 +440,7 @@ const HARDENING_FILES: &[(&str, HardeningPlace)] = &[
         "/etc/ssh/sshd_config",
         HardeningPlace {
             place: "/etc/ssh/sshd_config",
-            read_by: "sshd reads it first, and it is what includes the directory the \
-                      hardening is in",
+            read_by: "sshd reads it, and it is where atomos writes the hardening, whole",
             instead: Some("ssh"),
         },
     ),

@@ -163,6 +163,16 @@
 //! its unit, but systemd's own: the bus waits for systemd to connect rather
 //! than starting it.
 //!
+//! **A part of sshd's configuration atomos did not write** (the
+//! coordinator's ruling, 2026-12-24, on the block rsaout). The `ssh` module
+//! writes `/etc/ssh/sshd_config` whole, and it includes OpenSSH's own
+//! directory, `/etc/ssh/sshd_config.d`, first -- where the claims' breakers
+//! lay what they break -- and `sshd` takes the first value it reads. So a
+//! file there, a package's or a copy's, overrides the policy: an RSA key, a
+//! password, a weaker cipher. atomos writes nothing there, and every file
+//! the finished image has there is refused, the package that ships it
+//! named.
+//!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
 
@@ -485,6 +495,23 @@ pub enum Carries {
         said: String,
     },
 
+    /// A file in OpenSSH's own directory of `sshd`'s configuration, which
+    /// atomos never writes and `sshd` reads before atomos's policy.
+    #[error(
+        "{path:?} in the finished image is a part of sshd's configuration atomos did not write \
+         ({by}): atomos writes /etc/ssh/sshd_config whole, which includes \
+         /etc/ssh/sshd_config.d first, and sshd takes the first value it reads, so the file \
+         would override the ssh module's policy -- a key type, a password, a cipher -- before \
+         any claim on a running machine could see it. Leave out what brings it, or ask the \
+         `ssh` block for what it sets"
+    )]
+    OverSshd {
+        /// The path, as the image shows it.
+        path: String,
+        /// The package that ships it, or that none does.
+        by: String,
+    },
+
     /// An identity the build machine or its sandbox decided.
     #[error(
         "{path:?} in the finished image says who this machine is, and it was written where the \
@@ -557,6 +584,16 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
                 mode: entry.mode,
             });
         }
+
+        if path.starts_with(SSHD_PARTS) && !matches!(entry.content, Content::Directory) {
+            return Err(Carries::OverSshd {
+                path: format!("/{path}"),
+                by: shipped_by(image, path).map_or_else(
+                    || "no package ships it".to_owned(),
+                    |package| format!("shipped by {package}"),
+                ),
+            });
+        }
         let Content::File(contents) = &entry.content else {
             continue;
         };
@@ -588,6 +625,33 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     the_kiosk_logs_in_alone(image)?;
     every_state_is_classified(image)?;
     every_credential_after_its_giver(image)
+}
+
+/// OpenSSH's own directory of `sshd`'s configuration, as the image keys
+/// what is in it.
+const SSHD_PARTS: &str = "etc/ssh/sshd_config.d/";
+
+/// Where dpkg keeps the list of each package's files.
+const LISTS: &str = "var/lib/dpkg/info/";
+
+/// The package whose list of files, as dpkg keeps it in `image`, names
+/// `path`.
+fn shipped_by(image: &Rootfs, path: &str) -> Option<String> {
+    let listed = format!("/{path}");
+    image
+        .entries()
+        .range::<str, _>((std::ops::Bound::Included(LISTS), std::ops::Bound::Unbounded))
+        .map_while(|(key, entry)| Some((key.strip_prefix(LISTS)?, entry)))
+        .find_map(|(list, entry)| {
+            let package = list.strip_suffix(".list")?;
+            let Content::File(contents) = &entry.content else {
+                return None;
+            };
+            String::from_utf8_lossy(contents)
+                .lines()
+                .any(|line| line == listed)
+                .then(|| package.to_owned())
+        })
 }
 
 /// The keyrings that give a unit its credentials: where each answers, and
