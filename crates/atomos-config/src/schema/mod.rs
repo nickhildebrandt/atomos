@@ -68,7 +68,6 @@ pub use files::{FileCopy, SET_ID, UNIT_DIRECTORIES, parse_mode};
 pub use ssh::{GENERATE, Ssh, SshUser};
 pub use system::Sleep;
 pub(crate) use users::SECURITY_KEY;
-pub use users::SHORTEST_RSA;
 pub use users::{Circles, HOMES, NOLOGIN, User, home_of, in_order};
 pub use vault_ref::VaultRef;
 
