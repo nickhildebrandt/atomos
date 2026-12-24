@@ -28,7 +28,11 @@ const DAEMON: &str = env!("CARGO_BIN_EXE_atomos-testd");
 /// discovery, which is sent once the flood's packet socket is this
 /// namespace's (`/proc/net/packet`: its header line and the socket) -- a
 /// discovery sent before it opened is one the flood never sees; what it
-/// said is its last line. A frame with a priority tag,
+/// said is its last line. The one discovery leaves by `wire`, brought up
+/// before `lan`: the end whose queue the kernel's link watch gives, a
+/// moment after it says `IFF_RUNNING`, so the script asks the test to wait
+/// until it transmits (`atomos_testkit::card::scripted`) before anything
+/// is sent out of it. A frame with a priority tag,
 /// as the double-tagged manner adds within the card's, is the server's
 /// untagged once the kernel strips the tag.
 const SCRIPT: &str = r#"
@@ -47,6 +51,7 @@ ip link set lo up; s ip link set lo up
 ip link add wire type veth peer name lan netns $server
 ip link set wire up
 s ip address add 10.30.0.1/24 dev lan; s ip link set lan up
+echo 'transmitting: wire'; read -r _
 s ip route add default dev lan
 s "$testd" serve-dhcp lan 10.30.0.1 10.30.0.50 24 /dev/null &
 tries=0
@@ -65,40 +70,81 @@ wait $flood
 cat flooded
 "#;
 
+/// Set, to the manner it floods in, where the test runs itself again as root
+/// of a user, mount and network namespace of its own.
+const INSIDE: &str = "ATOMOS_TESTD_STARVATION_MANNER";
+
+/// The test's name, which it runs itself again by.
+const NAME: &str = "a_flood_of_made_up_clients_is_sent_and_its_offers_counted";
+
 #[test]
-#[ignore = "an oracle: needs unshare, nsenter, ip and busybox, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs unshare, nsenter, ip, busybox and timeout, and the mechanism stage runs it"]
 fn a_flood_of_made_up_clients_is_sent_and_its_offers_counted() {
+    if let Ok(manner) = std::env::var(INSIDE) {
+        flooded_in(&manner);
+        return;
+    }
     for manner in ["made-up", "spoofed-source", "double-tagged"] {
-        flooded_in(manner);
+        namespaced(manner);
     }
 }
 
-/// The flood sent in `manner`, against a server nothing stands in front
-/// of: what it is answered.
-fn flooded_in(manner: &str) {
-    let scratch = tempfile::tempdir().expect("a directory");
-    let ran = atomos_testkit::run::command("unshare")
+/// The test run again as root of a user, mount and network namespace of
+/// its own, flooding in `manner`: there the wire the script makes is in
+/// the test's own network, which it waits on.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn namespaced(manner: &str) {
+    let ran = atomos_testkit::run::command("timeout")
+        .arg(Timeout::Scenario.duration().as_secs().to_string())
+        .args(["unshare", "--user", "--map-root-user", "--mount", "--net"])
+        .arg(std::env::current_exe().expect("the test's own binary"))
         .args([
-            "--user",
-            "--map-root-user",
-            "--mount",
-            "--net",
-            "--pid",
-            "--fork",
-            "--kill-child",
-            "--mount-proc",
-            "timeout",
-            &Timeout::Start.duration().as_secs().to_string(),
-            "sh",
-            "-c",
-            SCRIPT,
-            "sh",
-            DAEMON,
-            manner,
+            "--exact",
+            NAME,
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
         ])
-        .current_dir(scratch.path())
+        .env(INSIDE, manner)
         .output()
         .expect("unshare runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&ran.stdout),
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert!(ran.status.success(), "{manner}: {said}");
+    assert!(said.contains("1 passed"), "{manner}: {said}");
+    println!("{said}");
+}
+
+/// The flood sent in `manner`, against a server nothing stands in front
+/// of: what it is answered. The script runs as the first process of a PID
+/// namespace of its own, whose end ends the servers it leaves running.
+fn flooded_in(manner: &str) {
+    let scratch = tempfile::tempdir().expect("a directory");
+    let ran = atomos_testkit::card::scripted(
+        atomos_testkit::run::command("unshare")
+            .args([
+                "--pid",
+                "--fork",
+                "--kill-child",
+                "--mount-proc",
+                "timeout",
+                &Timeout::Start.duration().as_secs().to_string(),
+                "sh",
+                "-c",
+                SCRIPT,
+                "sh",
+                DAEMON,
+                manner,
+            ])
+            .current_dir(scratch.path()),
+    )
+    .unwrap_or_else(|error| panic!("{manner}: {}", atomos_error::said(&error)));
     let said = String::from_utf8_lossy(&ran.stdout);
     assert!(
         ran.status.success(),
