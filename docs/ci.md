@@ -671,8 +671,14 @@ difference between a candidate's run and one of the version before's -- and
 bounded by the exact distribution-free 99 % interval of the
 Wilcoxon-Mann-Whitney test. A scenario is **slower** where the whole
 interval of its **processor time** lies above its least change that counts
--- 3 %, and 10 % for a run of seconds, whose spread is larger -- and
-**faster** where it lies wholly below, which is said. The wall time is said
+-- 3 %, and 10 % for a run of seconds, whose spread is larger --,
+**faster** where it lies wholly below, which is said, **same** only where
+the whole interval lies within the least change either way, an
+equivalence shown, and **undecided** where it reaches past it: a change of
+that size neither shown nor ruled out, which passes the gate as `same`
+does ([decision 0343](decisions/0343-the-statistics-of-every-measurement.md);
+the estimators are `atomos-statistics`', which every measurement is said
+in). The wall time is said
 beside it with its own interval and never gates: on a shared build machine
 it varies with the others' load far beyond what a change shows, while the
 processor time of the same work varies by a few per cent

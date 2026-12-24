@@ -273,6 +273,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-output",
  "atomos-secret-patterns",
+ "atomos-statistics",
  "atomos-syscall-process",
  "atomos-toolchain-file",
  "jiff",
@@ -695,6 +696,7 @@ name = "atomos-frametrace"
 version = "0.1.0"
 dependencies = [
  "atomos-output",
+ "atomos-statistics",
  "serde",
  "serde_json",
  "thiserror",
@@ -919,6 +921,7 @@ dependencies = [
  "atomos-journal",
  "atomos-mounts",
  "atomos-node",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
@@ -1822,6 +1825,13 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-matching",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-statistics"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 

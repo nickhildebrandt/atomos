@@ -4,16 +4,21 @@
 //! logarithm of time, estimated by Hodges and Lehmann and bounded by the
 //! exact distribution-free confidence interval of the Wilcoxon-Mann-Whitney
 //! test (Hodges and Lehmann, 1963; Bauer, 1972; Hollander and Wolfe,
-//! *Nonparametric Statistical Methods*, §4.3).
+//! *Nonparametric Statistical Methods*, §4.3), the A/B regression of
+//! decision 0279, section 4.
 //!
 //! Why these, and not a ratio of medians with a bootstrap interval (the
-//! research's first design, performance-2026-12 §10):
+//! research's first design, performance-2026-12 §10), and not the
+//! sequential judgement a latency is held to ([`crate::BudgetSequence`]):
 //!
 //! - **Few runs.** A gate affords five runs a version of a build that
 //!   takes minutes. A bootstrap interval from five values is known to
 //!   cover less than it claims; the Mann-Whitney interval's coverage is
 //!   exact for any continuous distribution and any number of runs, and
 //!   needs no random numbers, so that the same times give the same verdict.
+//!   A confidence sequence pays for holding at every sample with width:
+//!   at a dozen runs it decides later than this interval does
+//!   (measurement 0344).
 //! - **Skew and outliers.** A build's time on a shared machine has a long
 //!   right tail -- one warm build of four took 46 % longer (the research's
 //!   §1) -- and the estimate is the median of every pairwise difference,
@@ -29,8 +34,16 @@
 //! run of the other) are 0.8 % -- the interval is then the range of the
 //! 25 differences. [`interval`] says the confidence it attains: at least
 //! the one asked, where the runs are enough for it, and the most they give
-//! where they are not -- which the bench, asking five runs a version at the
-//! least, never meets.
+//! where they are not.
+//!
+//! **The verdict has four outcomes, not three.** An interval wholly beyond
+//! the least change that counts is `slower` or `faster`; one wholly within
+//! it is `same`, an equivalence shown (two one-sided tests, Schuirmann,
+//! 1987); and one that reaches past it, a change of that size neither
+//! shown nor ruled out, is `undecided` -- never `same`, which it would be
+//! read as.
+
+use crate::{Level, Refused, Sample};
 
 /// The comparison of a candidate's times with the release before's.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -56,8 +69,12 @@ pub enum Verdict {
     /// The whole interval is below the least change that counts: the
     /// candidate is faster.
     Faster,
-    /// Neither: no difference this run can tell from noise.
+    /// The whole interval lies within the least change that counts either
+    /// way: the versions are the same, shown.
     Same,
+    /// The interval reaches past the least change that counts: a change
+    /// of that size is neither shown nor ruled out.
+    Undecided,
 }
 
 impl Verdict {
@@ -68,6 +85,7 @@ impl Verdict {
             Self::Slower => "slower",
             Self::Faster => "faster",
             Self::Same => "same",
+            Self::Undecided => "undecided",
         }
     }
 }
@@ -75,7 +93,8 @@ impl Verdict {
 impl Shift {
     /// The verdict against `least`, the least relative change that counts:
     /// 0.03, three per cent. Slower where the low bound is above `1 +
-    /// least`, faster where the high bound is below `1 / (1 + least)`.
+    /// least`, faster where the high bound is below `1 / (1 + least)`, the
+    /// same where the interval lies within both.
     #[must_use]
     pub fn verdict(&self, least: f64) -> Verdict {
         let bound = 1.0 + least;
@@ -83,49 +102,48 @@ impl Shift {
             Verdict::Slower
         } else if self.high < 1.0 / bound {
             Verdict::Faster
-        } else {
+        } else if self.low >= 1.0 / bound && self.high <= bound {
             Verdict::Same
+        } else {
+            Verdict::Undecided
         }
     }
 }
 
 /// The comparison of `candidate`'s times with `before`'s, each in seconds
-/// and above nought, at `confidence` (0.99): none where either has no time,
-/// or a time that is not above nought.
-#[must_use]
-pub fn compared(before: &[f64], candidate: &[f64], confidence: f64) -> Option<Shift> {
-    if before.is_empty()
-        || candidate.is_empty()
-        || before
-            .iter()
-            .chain(candidate)
-            .any(|time| !time.is_finite() || *time <= 0.0)
-    {
-        return None;
+/// and above nought, at `confidence` (0.99).
+///
+/// # Errors
+///
+/// [`Refused::Empty`] where either has no time, [`Refused::NotFinite`] or
+/// [`Refused::NotPositive`] naming the first such time of the two read
+/// one after the other, `before`'s first.
+pub fn compared(before: &[f64], candidate: &[f64], confidence: Level) -> Result<Shift, Refused> {
+    if before.is_empty() || candidate.is_empty() {
+        return Err(Refused::Empty);
     }
-    let mut differences: Vec<f64> = candidate
+    for (index, time) in before.iter().chain(candidate).enumerate() {
+        if !time.is_finite() {
+            return Err(Refused::NotFinite { index });
+        }
+        if *time <= 0.0 {
+            return Err(Refused::NotPositive { index });
+        }
+    }
+    let differences: Vec<f64> = candidate
         .iter()
         .flat_map(|later| before.iter().map(move |earlier| later.ln() - earlier.ln()))
         .collect();
-    differences.sort_by(f64::total_cmp);
-    let (rank, attained) = interval(candidate.len(), before.len(), confidence);
-    let last = differences.len() - 1;
-    Some(Shift {
-        factor: median(&differences).exp(),
-        low: differences[rank].exp(),
-        high: differences[last - rank].exp(),
+    let differences = Sample::new(&differences)?;
+    let (rank, attained) = interval(candidate.len(), before.len(), confidence.get());
+    let sorted = differences.sorted();
+    let last = sorted.len() - 1;
+    Ok(Shift {
+        factor: differences.median().exp(),
+        low: sorted[rank].exp(),
+        high: sorted[last - rank].exp(),
         confidence: attained,
     })
-}
-
-/// The median of sorted `values`, which are not empty.
-fn median(values: &[f64]) -> f64 {
-    let middle = values.len() / 2;
-    if values.len() % 2 == 1 {
-        values[middle]
-    } else {
-        f64::midpoint(values[middle - 1], values[middle])
-    }
 }
 
 /// The interval of `confidence` over the `n · m` sorted pairwise
@@ -137,8 +155,7 @@ fn median(values: &[f64]) -> f64 {
 /// statistic's exact distribution under no difference stays within half of
 /// `1 - confidence` (Bauer, 1972); where even `P(U < 1)` is above that, the
 /// widest interval, the range, and what it attains.
-#[must_use]
-pub fn interval(n: usize, m: usize, confidence: f64) -> (usize, f64) {
+fn interval(n: usize, m: usize, confidence: f64) -> (usize, f64) {
     let counts = arrangements(n, m);
     let total: u128 = counts.iter().sum();
     let tail = (1.0 - confidence) / 2.0;
@@ -213,17 +230,6 @@ fn arrangements(n: usize, m: usize) -> Vec<u128> {
     rows.swap_remove(m)
 }
 
-/// The median of `values`, in any order: none where there are none.
-#[must_use]
-pub fn median_of(values: &[f64]) -> Option<f64> {
-    if values.is_empty() {
-        return None;
-    }
-    let mut sorted = values.to_vec();
-    sorted.sort_by(f64::total_cmp);
-    Some(median(&sorted))
-}
-
 #[cfg(test)]
 mod tests {
     //! The comparison held to the textbook's tables and to its own
@@ -232,18 +238,23 @@ mod tests {
     use atomos_testkit::floats;
     use proptest::prelude::{prop, proptest};
 
-    use super::{Verdict, arrangements, compared, interval, median_of};
+    use super::{Shift, Verdict, arrangements, compared, interval};
+    use crate::{Level, Refused};
+
+    /// 99 %, the bench's confidence.
+    const NINETY_NINE: Level = Level::percent::<99>();
 
     /// C(n + m, n): every arrangement of the two groups.
     fn binomial(n: u128, k: u128) -> u128 {
         (1..=k).fold(1, |product, i| product * (n + 1 - i) / i)
     }
 
+    /// Verifies: REQ-CI-630. Technique: comparison with published
+    /// values. Oracle: Mann and Whitney's (1947) table for n = 3, m = 4
+    /// -- the counts of U from nought: 1 1 2 3 4 4 5 4 4 3 2 1 1 -- and
+    /// the total C(7, 3).
     #[test]
     fn the_distribution_is_the_mann_whitney_table() {
-        // Technique: comparison with published values. Oracle: Mann and
-        // Whitney's (1947) table for n = 3, m = 4 -- the counts of U from
-        // nought: 1 1 2 3 4 4 5 4 4 3 2 1 1 -- and the total C(7, 3).
         assert_eq!(arrangements(3, 4), [1, 1, 2, 3, 4, 4, 5, 4, 4, 3, 2, 1, 1]);
         for (n, m) in [(5, 5), (8, 8), (10, 5), (1, 1), (30, 30)] {
             let counts = arrangements(n, m);
@@ -262,12 +273,13 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-630. Technique: boundary values. Oracle: the
+    /// exact tails -- 2/252 is 0.79 %, the most extreme arrangements
+    /// alone; 8 runs a version give an inner rank, the eighth of 64
+    /// differences, as P(U <= 7) is 0.35 %, within the tail of 0.5 %,
+    /// and P(U <= 8) is not.
     #[test]
     fn five_runs_a_version_give_the_range_at_ninety_nine_per_cent() {
-        // Technique: boundary values. Oracle: the exact tails -- 2/252 is
-        // 0.79 %, the most extreme arrangements alone; 8 runs a version
-        // give an inner rank, the eighth of 64 differences, as P(U <= 7)
-        // is 0.35 %, within the tail of 0.5 %, and P(U <= 8) is not.
         let (rank, attained) = interval(5, 5, 0.99);
         assert_eq!(rank, 0);
         assert!((attained - (1.0 - 2.0 / 252.0)).abs() < 1e-12, "{attained}");
@@ -279,85 +291,107 @@ mod tests {
         assert!(attained >= 0.99, "{attained}");
     }
 
+    /// Verifies: REQ-CI-630. Technique: partition, the four verdicts and
+    /// each refusal. Oracle: the verdict's definition against a least
+    /// change of 3 %.
     #[test]
-    fn a_clear_slowdown_is_slower_and_noise_is_the_same() {
-        // Technique: example, three equivalence classes. Oracle: the
-        // verdict's definition against a least change of 3 %.
+    fn a_clear_change_is_slower_or_faster_and_only_a_narrow_interval_is_the_same() {
         let before = [100.0, 101.0, 99.5, 100.4, 100.9];
         let slower = [110.2, 111.0, 109.8, 110.5, 110.1];
-        let shift = compared(&before, &slower, 0.99).expect("times");
+        let shift = compared(&before, &slower, NINETY_NINE).expect("times");
         assert_eq!(shift.verdict(0.03), Verdict::Slower);
         assert!((shift.factor - 1.1).abs() < 0.01, "{shift:?}");
         let faster = [90.0, 90.5, 89.9, 90.2, 90.1];
         assert_eq!(
-            compared(&before, &faster, 0.99)
+            compared(&before, &faster, NINETY_NINE)
                 .expect("times")
                 .verdict(0.03),
             Verdict::Faster
         );
+        // Every run within a per cent and a half of the others: the
+        // interval lies within 3 % either way.
         let noise = [100.2, 99.8, 101.2, 100.0, 99.0];
         assert_eq!(
-            compared(&before, &noise, 0.99)
+            compared(&before, &noise, NINETY_NINE)
                 .expect("times")
                 .verdict(0.03),
             Verdict::Same
         );
-        // Overlapping groups, every run slower by 2 % alone: under the
-        // least change, the same.
-        let two = before.map(|time| time * 1.02);
+        // Overlapping groups that spread 4 % either way: a change of 3 %
+        // is neither shown nor ruled out.
+        let wide = [96.0, 104.0, 98.0, 103.5, 100.0];
         assert_eq!(
-            compared(&before, &two, 0.99).expect("times").verdict(0.03),
-            Verdict::Same
+            compared(&before, &wide, NINETY_NINE)
+                .expect("times")
+                .verdict(0.03),
+            Verdict::Undecided
         );
-        assert_eq!(compared(&[], &noise, 0.99), None);
-        assert_eq!(compared(&before, &[1.0, 0.0], 0.99), None);
-        assert_eq!(median_of(&[]), None);
-        assert_eq!(median_of(&[3.0, 1.0, 2.0, 4.0]), Some(2.5));
+        // The bounds of each outcome, exactly at the least change.
+        let at = |low: f64, high: f64| Shift {
+            factor: 1.0,
+            low,
+            high,
+            confidence: 0.99,
+        };
+        assert_eq!(at(1.03, 1.2).verdict(0.03), Verdict::Undecided);
+        assert_eq!(at(1.0 / 1.03, 1.03).verdict(0.03), Verdict::Same);
+        assert_eq!(at(0.9, 1.0 / 1.03).verdict(0.03), Verdict::Undecided);
+        assert_eq!(compared(&[], &noise, NINETY_NINE), Err(Refused::Empty));
+        assert_eq!(
+            compared(&before, &[1.0, 0.0], NINETY_NINE),
+            Err(Refused::NotPositive { index: 6 })
+        );
+        assert_eq!(
+            compared(&[f64::NAN], &[1.0], NINETY_NINE),
+            Err(Refused::NotFinite { index: 0 })
+        );
     }
 
+    /// Verifies: REQ-CI-630. Technique: example. Oracle: the words
+    /// verdicts.tsv is read by (docs/ci.md, "The performance gate").
     #[test]
     fn verdict_words_are_stable() {
-        // Technique: example. Oracle: the words verdicts.tsv is read by
-        // (docs/ci.md, "The performance gate").
         assert_eq!(Verdict::Slower.word(), "slower");
         assert_eq!(Verdict::Faster.word(), "faster");
         assert_eq!(Verdict::Same.word(), "same");
+        assert_eq!(Verdict::Undecided.word(), "undecided");
     }
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Technique: property-based. Oracle: the invariants of a shift
-        /// estimate -- equivariant under a common factor (a version twice
-        /// as slow is twice the factor), antisymmetric when the versions
-        /// swap, and the estimate inside its own interval.
+        /// Verifies: REQ-CI-630. Technique: property, metamorphic (a
+        /// common factor, the versions swapped). Oracle: the invariants
+        /// of a shift estimate -- equivariant under a common factor,
+        /// antisymmetric when the versions swap, and the estimate inside
+        /// its own interval.
         #[test]
         fn the_shift_is_scale_equivariant_antisymmetric_and_inside_its_interval(
             before in prop::collection::vec(floats::within(0.5_f64..500.0), 5..9),
             candidate in prop::collection::vec(floats::within(0.5_f64..500.0), 5..9),
             factor in floats::within(0.25_f64..4.0),
         ) {
-            let shift = compared(&before, &candidate, 0.99).expect("times");
+            let shift = compared(&before, &candidate, NINETY_NINE).expect("times");
             assert!(shift.low <= shift.factor && shift.factor <= shift.high, "{shift:?}");
             assert!(shift.confidence > 0.99 - 1e-9 || before.len().min(candidate.len()) < 5);
             let scaled: Vec<f64> = candidate.iter().map(|time| time * factor).collect();
-            let again = compared(&before, &scaled, 0.99).expect("times");
+            let again = compared(&before, &scaled, NINETY_NINE).expect("times");
             assert!((again.factor / shift.factor - factor).abs() < 1e-9 * factor);
-            let swapped = compared(&candidate, &before, 0.99).expect("times");
+            let swapped = compared(&candidate, &before, NINETY_NINE).expect("times");
             assert!((swapped.factor * shift.factor - 1.0).abs() < 1e-9);
             assert!((swapped.low * shift.high - 1.0).abs() < 1e-9);
         }
     }
 
+    /// Verifies: REQ-CI-630. Technique: Monte Carlo simulation, seeded,
+    /// of 4000 A/A comparisons of five runs a version drawn from one
+    /// continuous distribution. Oracle: the interval's exact coverage --
+    /// it leaves out the true factor, 1, in 2 of the 252 arrangements,
+    /// 0.79 % -- so that some 32 comparisons are judged slower or faster
+    /// with no least change at all (between 10 and 60, beyond five
+    /// standard deviations either way), and none with the gate's 3 % for
+    /// noise of 1 %.
     #[test]
     fn the_same_version_twice_is_judged_different_as_seldom_as_the_interval_says() {
-        // Technique: Monte Carlo simulation, seeded, of 4000 A/A
-        // comparisons of five runs a version drawn from one continuous
-        // distribution. Oracle: the interval's exact coverage -- it leaves
-        // out the true factor, 1, in 2 of the 252 arrangements, 0.79 % --
-        // so that some 32 comparisons are judged slower or faster with no
-        // least change at all (between 10 and 60, beyond five standard
-        // deviations either way), and none with the gate's 3 % for noise
-        // of 1 %.
         let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
         let mut uniform = || {
             // xorshift64* (Vigna, 2016): 53 bits of it, in [0, 1).
@@ -372,8 +406,8 @@ mod tests {
         let mut told = 0;
         for _ in 0..4000 {
             let times: Vec<f64> = (0..10).map(|_| 60.0 * (1.0 + 0.01 * uniform())).collect();
-            let shift = compared(&times[..5], &times[5..], 0.99).expect("times");
-            if shift.verdict(0.0) != Verdict::Same {
+            let shift = compared(&times[..5], &times[5..], NINETY_NINE).expect("times");
+            if matches!(shift.verdict(0.0), Verdict::Slower | Verdict::Faster) {
                 told += 1;
             }
             assert_eq!(shift.verdict(0.03), Verdict::Same, "{shift:?}");

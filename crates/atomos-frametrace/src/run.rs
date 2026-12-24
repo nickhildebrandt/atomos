@@ -43,9 +43,10 @@
 //! tenths of the duration fail the scene -- animations off look so, and
 //! the blanks without a frame are said with it.
 
+use atomos_statistics::{Level, Sample};
+
 use crate::frames::{self, Output, Refused, Vblank, blanks_between, is_before};
 use crate::marker::Marker;
-use crate::statistics::quantile;
 use crate::trace::{Kind, Trace};
 
 /// The most the vblank handlers' lateness may be at the 99th percentile
@@ -301,12 +302,7 @@ pub fn invalidities(trace: &Trace, output: &Output) -> Vec<Invalidity> {
     if !marked(trace, &Marker::Stop) {
         invalid.push(Invalidity::Unstopped);
     }
-    let handler = spread(&output.handler_lateness_ns());
-    if let Some(handler) = handler.filter(|handler| handler.p99_ns > HANDLER_MOST_NS) {
-        invalid.push(Invalidity::HandlersLate {
-            p99_ns: handler.p99_ns,
-        });
-    }
+    invalid.extend(handlers_late(&output.handler_lateness_ns()));
     if output.unreturned > 0 {
         invalid.push(Invalidity::Unreturned(output.unreturned));
     }
@@ -329,10 +325,13 @@ pub fn idled(trace: &Trace) -> Result<Idle, Refused> {
 }
 
 impl Animation {
-    /// Its slack at `per_mille` thousandths, in nanoseconds.
+    /// Its slack's quantile at `level`, in
+    /// nanoseconds ([`Sample::quantile`]); none of no frame.
     #[must_use]
-    pub fn slack(&self, per_mille: u32) -> Option<i64> {
-        quantile(&self.slack_ns, per_mille)
+    pub fn slack(&self, level: Level) -> Option<i64> {
+        Sample::of_integers(&self.slack_ns)
+            .ok()
+            .map(|sample| sample.quantile_rounded(level))
     }
 }
 
@@ -344,12 +343,24 @@ fn marked(trace: &Trace, marker: &Marker) -> bool {
         .any(|event| matches!(&event.kind, Kind::Marker(said) if said == marker))
 }
 
+/// What makes the vblank handlers' `lateness` invalidate a recording:
+/// late above [`HANDLER_MOST_NS`] at the 99th percentile.
+#[must_use]
+pub(crate) fn handlers_late(lateness: &[i64]) -> Option<Invalidity> {
+    spread(lateness)
+        .filter(|handler| handler.p99_ns > HANDLER_MOST_NS)
+        .map(|handler| Invalidity::HandlersLate {
+            p99_ns: handler.p99_ns,
+        })
+}
+
 /// The handlers' lateness, said as its spread; none of nothing.
 fn spread(lateness: &[i64]) -> Option<Spread> {
+    let sample = Sample::of_integers(lateness).ok()?;
     Some(Spread {
-        p50_ns: quantile(lateness, 500)?,
-        p99_ns: quantile(lateness, 990)?,
-        max_ns: quantile(lateness, 1000)?,
+        p50_ns: sample.median_rounded(),
+        p99_ns: sample.quantile_rounded(Level::percent::<99>()),
+        max_ns: sample.most_rounded(),
     })
 }
 

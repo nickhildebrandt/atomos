@@ -22,14 +22,14 @@
 use std::path::{Path, PathBuf};
 
 use atomos_output::{Outcome, Output, Summary};
+use atomos_statistics::{BudgetSequence, Level, QuantileSequence, Sample, Standing};
 
 use crate::batch::{self, Policy};
 use crate::compositor;
 use crate::frames::{self, Refused};
-use crate::latency;
+use crate::latency::{self, Pooled};
 use crate::marker::{self, Input, Marker};
 use crate::run::{self, Run, Settings, Verdict};
-use crate::statistics::{self, Standing};
 use crate::trace::{self, Trace};
 use crate::tracefs::{self, Tracefs};
 
@@ -243,7 +243,7 @@ fn said(run: &Run, path: &Path, output: &Output) {
             ),
             &format!(
                 "slack p50 {}, first frame {}",
-                milliseconds(animation.slack(500)),
+                milliseconds(animation.slack(Level::MEDIAN)),
                 milliseconds(Some(animation.first_frame_ns))
             ),
         ),
@@ -256,6 +256,64 @@ fn said(run: &Run, path: &Path, output: &Output) {
             output.outcome(Outcome::Failed, &format!("{name}: failed"), &joined(unmet));
         }
     }
+}
+
+/// The rows of input to latch's percentiles: its median, its 95th
+/// percentile with its confidence sequence, how the budget stands and at
+/// which input the sequence decided it, and the always-valid p-values of
+/// either side.
+fn percentiles(summary: &mut Summary, pooled: &Pooled) {
+    let judged = pooled.judged();
+    let sequence = judged.map(BudgetSequence::sequence);
+    summary
+        .row([
+            "p50".to_owned(),
+            milliseconds(
+                Sample::of_integers(pooled.samples_ns())
+                    .ok()
+                    .as_ref()
+                    .map(Sample::median_rounded),
+            ),
+        ])
+        .row([
+            "p95, 95 % confidence sequence".to_owned(),
+            format!(
+                "{} [{}, {}]",
+                milliseconds(pooled.point_ns()),
+                milliseconds(sequence.and_then(QuantileSequence::lower_rounded)),
+                milliseconds(sequence.and_then(QuantileSequence::upper_rounded))
+            ),
+        ])
+        .row([
+            "Budget".to_owned(),
+            format!(
+                "{}: {}{}",
+                milliseconds(pooled.budget_ns()),
+                judged
+                    .and_then(BudgetSequence::standing)
+                    .map_or("not measured", Standing::word),
+                judged.and_then(BudgetSequence::decided_at).map_or_else(
+                    String::new,
+                    |count| format!(
+                        ", decided at input {count} of {}",
+                        judged.map_or(0, |judged| judged.sequence().count())
+                    )
+                )
+            ),
+        ])
+        .row([
+            "Always-valid p-values".to_owned(),
+            judged.map_or_else(
+                || "not measured".to_owned(),
+                |judged| {
+                    format!(
+                        "{:.4} that it is within, {:.4} that it is above",
+                        judged.p_within(),
+                        judged.p_above()
+                    )
+                },
+            ),
+        ]);
 }
 
 /// Reasons said in one line.
@@ -275,10 +333,7 @@ fn joined<T: std::fmt::Display>(reasons: &[T]) -> String {
 ///
 /// [`Error`] where a trace could not be read or holds no one output.
 pub fn latency(traces: &[PathBuf], input: Input, output: &Output) -> Result<u8, Error> {
-    let mut samples = Vec::new();
-    let mut unanswered = 0_u32;
-    let mut refreshes = Vec::new();
-    let mut handler_p99_ns = None;
+    let mut pooled = Pooled::new(input);
     let mut invalid = Vec::new();
     let mut unmet = Vec::new();
     for path in traces {
@@ -287,33 +342,29 @@ pub fn latency(traces: &[PathBuf], input: Input, output: &Output) -> Result<u8, 
             path: path.clone(),
             source,
         })?;
-        samples.extend(latency.samples_ns);
-        unanswered += latency.unanswered;
-        refreshes.extend(latency.refresh_ns);
-        handler_p99_ns = handler_p99_ns.max(latency.handler_p99_ns);
-        if !latency.invalid.is_empty() {
-            invalid.push(format!("{}: {}", path.display(), joined(&latency.invalid)));
+        let own = pooled.take(&latency);
+        if !own.is_empty() {
+            invalid.push(format!("{}: {}", path.display(), joined(&own)));
         }
         if !latency.unmet.is_empty() {
             unmet.push(format!("{}: {}", path.display(), joined(&latency.unmet)));
         }
     }
-    let refresh_ns = statistics::median(&refreshes);
-    let estimate = statistics::interval(&samples, 950, 950);
-    let budget_ns = refresh_ns.map(|refresh_ns| latency::budget_ns(input, refresh_ns));
-    let standing = estimate
-        .zip(budget_ns)
-        .map(|(estimate, budget)| estimate.against(budget));
+    let standing = pooled.judged().and_then(BudgetSequence::standing);
     let mut summary = Summary::new(format!("Input to latch, {}", input.word()));
     summary
         .row([
             "Inputs".to_owned(),
-            format!("{} measured, {unanswered} unanswered", samples.len()),
+            format!(
+                "{} measured, {} unanswered",
+                pooled.samples_ns().len(),
+                pooled.unanswered()
+            ),
         ])
-        .row(["Refresh".to_owned(), milliseconds(refresh_ns)])
+        .row(["Refresh".to_owned(), milliseconds(pooled.refresh_ns())])
         .row([
-            "Vblank handlers' p99, the worst run's".to_owned(),
-            milliseconds(handler_p99_ns),
+            "Vblank handlers' p99, the valid runs' blanks".to_owned(),
+            milliseconds(pooled.handler_p99_ns()),
         ])
         .row([
             "Validity".to_owned(),
@@ -330,35 +381,11 @@ pub fn latency(traces: &[PathBuf], input: Input, output: &Output) -> Result<u8, 
             } else {
                 format!("failed: {}", unmet.join("; "))
             },
-        ])
-        .row([
-            "p50".to_owned(),
-            milliseconds(statistics::quantile(&samples, 500)),
-        ])
-        .row([
-            "p95, 95 % interval".to_owned(),
-            estimate.map_or_else(
-                || "none".to_owned(),
-                |estimate| {
-                    format!(
-                        "{} [{}, {}]",
-                        milliseconds(Some(estimate.point)),
-                        milliseconds(estimate.lower),
-                        milliseconds(estimate.upper)
-                    )
-                },
-            ),
-        ])
-        .row([
-            "Budget".to_owned(),
-            format!(
-                "{}: {}",
-                milliseconds(budget_ns),
-                standing.map_or("not measured", Standing::word)
-            ),
         ]);
+    percentiles(&mut summary, &pooled);
     output.summary(&summary);
-    let holds = unanswered == 0 && unmet.is_empty() && standing.is_some_and(Standing::holds);
+    let holds =
+        pooled.unanswered() == 0 && unmet.is_empty() && standing.is_some_and(Standing::holds);
     Ok(if !invalid.is_empty() {
         AGAIN
     } else if holds {
