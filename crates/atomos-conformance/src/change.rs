@@ -64,8 +64,11 @@ impl Pair {
 /// A rule of the repository over a change.
 #[derive(Debug, Clone, Copy)]
 pub struct ChangeRule {
-    /// The rule it holds, by its id beside its paragraph in
-    /// CONTRIBUTING.md: `C-LISTS-1`.
+    /// Its id (decision 0279, section 1), as [`crate::Rule::id`]: the key
+    /// its findings name it by, `C-LISTS-1`; unique across both lists of
+    /// rules, which the crate holds when it compiles.
+    pub id: &'static str,
+    /// The paragraph that states it, for the reader: `§10`. No key.
     pub paragraph: &'static str,
     /// What it holds, as a sentence.
     pub holds: &'static str,
@@ -115,23 +118,20 @@ pub fn change_places(rules: &[ChangeRule]) -> Vec<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use super::{CHANGE_RULES, Change, ChangeRule, Pair, change_places, check_change};
-    use crate::{Class, Finding, RULES};
+    use crate::{Class, Finding};
 
     /// Test registry (decision 0279 §1): every rule over a change has a
     /// breaker it finds, only with its own id, and a passer it passes; its
-    /// cases write only what it reads; its id is no other rule's.
+    /// cases write only what it reads. That its id is no other rule's the
+    /// crate holds when it compiles (`registry`).
     /// Verifies: STD-TEST-03
     #[test]
     fn every_change_rule_has_a_breaker_it_finds_and_a_passer_it_passes() {
-        let mut ids: BTreeSet<&str> = RULES.iter().map(|rule| rule.paragraph).collect();
         for rule in CHANGE_RULES {
-            assert!(ids.insert(rule.paragraph), "{} twice", rule.paragraph);
-            assert!(!rule.breakers.is_empty(), "{}: no breaker", rule.paragraph);
-            assert!(!rule.passers.is_empty(), "{}: no passer", rule.paragraph);
-            assert!(!rule.places.is_empty(), "{}: reads nothing", rule.paragraph);
+            assert!(!rule.breakers.is_empty(), "{}: no breaker", rule.id);
+            assert!(!rule.passers.is_empty(), "{}: no passer", rule.id);
+            assert!(!rule.places.is_empty(), "{}: reads nothing", rule.id);
             for breaker in rule.breakers {
                 let change = breaker.change().expect("a breaker's day is a day");
                 let found = (rule.check)(&change);
@@ -140,9 +140,9 @@ mod tests {
                         && found
                             .iter()
                             .any(|finding| finding.message.contains(breaker.says))
-                        && found.iter().all(|finding| finding.rule == rule.paragraph),
+                        && found.iter().all(|finding| finding.rule == rule.id),
                     "{}: the breaker '{}' is not found as '{}': {found:?}",
-                    rule.paragraph,
+                    rule.id,
                     breaker.name,
                     breaker.says
                 );
@@ -155,7 +155,7 @@ mod tests {
                     assert!(
                         rule.places.iter().any(|place| path.starts_with(place)),
                         "{}: '{}' writes {path}, which the rule does not read",
-                        rule.paragraph,
+                        rule.id,
                         breaker.name
                     );
                 }
@@ -166,7 +166,7 @@ mod tests {
                     (rule.check)(&change),
                     [],
                     "{}: the passer '{}' is found",
-                    rule.paragraph,
+                    rule.id,
                     passer.name
                 );
             }
@@ -183,14 +183,15 @@ mod tests {
                 path: path.to_owned(),
                 line: 0,
                 column: 0,
-                rule: "C-0",
+                rule: "C-OURS-3",
                 message: "added".to_owned(),
             })
             .collect()
     }
 
     const ADDED: ChangeRule = ChangeRule {
-        paragraph: "C-0",
+        id: "C-OURS-3",
+        paragraph: "\u{a7}0",
         holds: "no file added under ours/",
         class: Class::Budget,
         places: &["ours/", "also/"],
@@ -217,7 +218,13 @@ mod tests {
             .iter()
             .map(ToString::to_string)
             .collect();
-        assert_eq!(said, ["ours/a:0:0: added (C-0)", "ours/b:0:0: added (C-0)"]);
+        assert_eq!(
+            said,
+            [
+                "ours/a:0:0: added (C-OURS-3)",
+                "ours/b:0:0: added (C-OURS-3)"
+            ]
+        );
         assert_eq!(change_places(&[ADDED, ADDED]), ["also/", "ours/"]);
         assert_eq!(
             (ADDED.holds, ADDED.class),

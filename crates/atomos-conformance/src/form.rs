@@ -446,7 +446,8 @@ fn roots(tree: &Tree) -> Vec<Finding> {
 
 /// C-FORM-1.
 pub(crate) const MANIFESTS: Rule = Rule {
-    paragraph: MANIFESTS_ID,
+    id: MANIFESTS_ID,
+    paragraph: "\u{a7}5d.2",
     holds: "every member manifest's keys stand in the Rust Style Guide's order: [package]'s name, \
             version, the rest version-sorted, description; every other table version-sorted",
     class: Class::Positive,
@@ -538,7 +539,8 @@ pub(crate) const MANIFESTS: Rule = Rule {
 
 /// C-FORM-2.
 pub(crate) const ROOTS: Rule = Rule {
-    paragraph: ROOTS_ID,
+    id: ROOTS_ID,
+    paragraph: "\u{a7}5d.6",
     holds: "every crate root says its //!, then §3's unsafe_code attribute, then the rest, and \
             sets no other lint level",
     class: Class::Positive,

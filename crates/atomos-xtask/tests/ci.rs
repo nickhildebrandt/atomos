@@ -1234,7 +1234,8 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains(
-            "the rule of \u{a7}3 starters read no file: none of crates/, fuzz/ is in the index"
+            "the rule (C-PROCESS-2, \u{a7}3 starters) read no file: none of crates/, fuzz/ is in \
+             the index"
         ),
         "{said:?}"
     );

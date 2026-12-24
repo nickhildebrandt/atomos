@@ -22,7 +22,7 @@
 //! stopped. A finding's line is where the path is written, as a string of
 //! the manifest's text.
 
-use super::PARAGRAPH;
+use super::ID;
 use crate::manifests::{self, DEPENDENCY_TABLES};
 use crate::{Finding, Tree};
 
@@ -42,7 +42,7 @@ pub(super) fn outside(tree: &Tree) -> Vec<Finding> {
             None if path == ROOT => "",
             _ => continue,
         };
-        let manifest = match manifests::toml_of(tree, path, PARAGRAPH) {
+        let manifest = match manifests::toml_of(tree, path, ID) {
             Ok(manifest) => manifest,
             Err(unread) => {
                 findings.push(unread);
@@ -63,7 +63,7 @@ pub(super) fn outside(tree: &Tree) -> Vec<Finding> {
                 path: path.to_owned(),
                 line,
                 column: 0,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: format!(
                     "depends on the path {target}, which is no crate of the workspace under \
                      {CRATES}: deny.toml lets a path dependency go without a version \

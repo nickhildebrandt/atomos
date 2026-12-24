@@ -22,8 +22,8 @@ use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 use super::{PLACES, Source, every_file};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-pub(super) const PARAGRAPH: &str = "\u{a7}5d rule 24";
+/// The rule's id (decision 0279).
+pub(super) const ID: &str = "C-FORM-3";
 
 /// The traits std derives, in the order std documents them.
 const STD: [&str; 9] = [
@@ -43,7 +43,8 @@ const SERDE: [&str; 2] = ["Serialize", "Deserialize"];
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 24",
     holds: "a derive lists std's traits in std's order, then serde's, then any other crate's by \
             name, then the error derive",
     // Positive (decision 0279): the order is stated, and every list is
@@ -343,7 +344,7 @@ fn disordered(source: &Source<'_>) -> Vec<(Vec<Name>, Vec<String>)> {
 
 /// Every derive list out of order in every Rust file of `tree`.
 fn check(tree: &Tree) -> Vec<Finding> {
-    every_file(tree, PARAGRAPH, |path, source| {
+    every_file(tree, ID, |path, source| {
         disordered(source)
             .into_iter()
             .map(|(names, ordered)| {
@@ -353,7 +354,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     path: path.to_owned(),
                     line,
                     column,
-                    rule: PARAGRAPH,
+                    rule: ID,
                     message: format!(
                         "derives {}; the order is {}",
                         written.join(", "),

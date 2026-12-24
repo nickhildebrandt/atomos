@@ -21,8 +21,8 @@ use std::collections::BTreeSet;
 use crate::syntax::{is_rust, is_test, place, read};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph of CONTRIBUTING.md the rule holds.
-const PARAGRAPH: &str = "\u{a7}6 places";
+/// The rule's id, written beside its paragraph, CONTRIBUTING.md's §6.
+const ID: &str = "C-REFUSALS-1";
 
 /// The list of the readers, from the repository's root.
 const LIST: &str = "ci/text-readers.tsv";
@@ -54,7 +54,8 @@ const OWED: (&str, &str) = (
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}6",
     holds: "each reader of a text format ci/text-readers.tsv calls located refuses with a struct \
             that carries the one Location; each row names a type its file defines",
     // It states what each listed refusal type is, against the list.
@@ -228,7 +229,7 @@ fn in_list(line: usize, message: String) -> Finding {
         path: LIST.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     }
 }
@@ -370,7 +371,7 @@ fn unplaced(row: &Row<'_>, item: Defined<'_>) -> Option<Finding> {
         path: row.path.to_owned(),
         line,
         column,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     })
 }
@@ -392,7 +393,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             ));
             continue;
         };
-        let file = match read(row.path, bytes, PARAGRAPH) {
+        let file = match read(row.path, bytes, ID) {
             Ok(file) => file,
             Err(unread) => {
                 findings.push(unread);
@@ -416,7 +417,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests {
-    use super::{LIST, PARAGRAPH, RULE, check};
+    use super::{LIST, ID, RULE, check};
     use crate::{Finding, Tree};
 
     /// Verifies: REQ-CI-21. Technique: partition. Oracle: specification
@@ -431,7 +432,7 @@ mod tests {
                 path: "crates/atomos-a/src/lib.rs".to_owned(),
                 line: 2,
                 column: 12,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: "Refused is listed as located, and carries no field of the one place \
                           type, `Location`: give it the line and the column its reader computes"
                     .to_owned(),

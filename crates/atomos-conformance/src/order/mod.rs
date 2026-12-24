@@ -162,14 +162,14 @@ pub struct Fixed {
 /// is when asked again.
 #[must_use]
 pub fn fixed(path: &str, text: &str) -> Fixed {
-    let derived = Source::read(path, text.as_bytes(), derives::PARAGRAPH)
-        .map(|source| derives::fixed(&source));
+    let derived =
+        Source::read(path, text.as_bytes(), derives::ID).map(|source| derives::fixed(&source));
     let after_derives = match &derived {
         Ok(Some(text)) => text.as_bytes(),
         _ => text.as_bytes(),
     };
-    let imported = Source::read(path, after_derives, imports::PARAGRAPH)
-        .map(|source| imports::fixed(path, &source));
+    let imported =
+        Source::read(path, after_derives, imports::ID).map(|source| imports::fixed(path, &source));
     let mut unmended: Vec<Finding> = derived.as_ref().err().cloned().into_iter().collect();
     let (text, left) = match imported {
         Ok((Some(text), left)) => (Some(text), left),
@@ -231,12 +231,10 @@ mod tests {
         let left = fixed("a.rs", "fn f( {");
         assert_eq!(left.text, None);
         let rules: Vec<&str> = left.unmended.iter().map(|finding| finding.rule).collect();
-        assert_eq!(rules, ["\u{a7}5d rule 24", "\u{a7}5d rule 25"]);
+        assert_eq!(rules, [DERIVES.id, IMPORTS.id]);
         assert_eq!(
             Some(&left.unmended[0]),
-            syntax::read("a.rs", b"fn f( {", "\u{a7}5d rule 24")
-                .err()
-                .as_ref()
+            syntax::read("a.rs", b"fn f( {", DERIVES.id).err().as_ref()
         );
     }
 
@@ -255,10 +253,7 @@ mod tests {
                 )
             })
             .collect();
-        assert_eq!(
-            said,
-            [("\u{a7}5d rule 24", 0, true), ("\u{a7}5d rule 25", 0, true)]
-        );
+        assert_eq!(said, [(DERIVES.id, 0, true), (IMPORTS.id, 0, true)]);
     }
 
     #[test]

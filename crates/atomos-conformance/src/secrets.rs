@@ -44,8 +44,8 @@ use syn::visit::Visit;
 use crate::syntax::{self, is_production, is_test};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph of [`PRINTED`].
-const PRINTED_PARAGRAPH: &str = "§5d.48";
+/// The id of [`PRINTED`] (decision 0279).
+const PRINTED_ID: &str = "C-SECRET-1";
 
 /// The crates the rules read: every one.
 const PLACES: &[&str] = &["crates/"];
@@ -91,7 +91,8 @@ type Place = (usize, usize, String);
 
 /// §5d.48.
 pub(crate) const PRINTED: Rule = Rule {
-    paragraph: PRINTED_PARAGRAPH,
+    id: PRINTED_ID,
+    paragraph: "§5d.48",
     holds: "no secret printed: no derived Debug prints a field that holds a secret as plain \
             text or bytes",
     // A security invariant (decision 0279): no secret printed by a
@@ -254,7 +255,7 @@ pub(crate) const PRINTED: Rule = Rule {
 /// Every field of a derived `Debug` in the code of the crates, outside the
 /// tests, that would print a secret.
 fn printed(tree: &Tree) -> Vec<Finding> {
-    judged(tree, PRINTED_PARAGRAPH, &[], |file| {
+    judged(tree, PRINTED_ID, &[], |file| {
         let mut reader = Printed { places: Vec::new() };
         reader.visit_file(file);
         reader.places
@@ -262,11 +263,11 @@ fn printed(tree: &Tree) -> Vec<Finding> {
 }
 
 /// What `judge` finds in each file of the crates' code under [`PLACES`] but
-/// those under `exempt`, as findings of `paragraph`; a file that cannot be
-/// read is one.
+/// those under `exempt`, as findings of the rule whose id is `rule`; a file
+/// that cannot be read is one.
 fn judged(
     tree: &Tree,
-    paragraph: &'static str,
+    rule: &'static str,
     exempt: &[&str],
     judge: fn(&syn::File) -> Vec<Place>,
 ) -> Vec<Finding> {
@@ -275,7 +276,7 @@ fn judged(
         if !is_production(path) || exempt.iter().any(|place| path.starts_with(place)) {
             continue;
         }
-        match syntax::read(path, bytes, paragraph) {
+        match syntax::read(path, bytes, rule) {
             Err(finding) => findings.push(finding),
             Ok(file) => {
                 findings.extend(
@@ -285,7 +286,7 @@ fn judged(
                             path: path.to_owned(),
                             line,
                             column,
-                            rule: paragraph,
+                            rule,
                             message,
                         }),
                 );
@@ -626,7 +627,7 @@ mod tests {
                 "crates/atomos-engine/src/peers.rs:2:26: the field private of Joining is named as \
                  a secret and holds it as plain text or bytes, which the derived Debug prints; \
                  hold it in atomos_secret::SecretBox, SecretString, Bytes or Key, whose Debug \
-                 withholds it, or write the Debug by hand (§5d.48)"
+                 withholds it, or write the Debug by hand (C-SECRET-1, §5d.48)"
             ]
         );
     }

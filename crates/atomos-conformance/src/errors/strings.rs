@@ -49,8 +49,8 @@ use crate::syntax::{self, place, unraw, within_crate};
 use crate::test_code::{CRATES, TestCode};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 22 strings";
+/// The rule's id (decision 0279).
+const ID: &str = "C-ERROR-5";
 
 /// The functions that return a string as their error, each with the slice
 /// that gives it a type.
@@ -68,7 +68,8 @@ const CLI: &str = "atomos-cli";
 
 /// §5d rule 22, a library's error a type of its own crate.
 pub(crate) const STRINGS: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 22 strings",
     holds: "outside the tests and atomos-cli, no function of a library's src/ returns a String \
             or a &str as its error but those ci/string-errors.tsv lists, and the list names no \
             other",
@@ -209,13 +210,13 @@ pub(crate) const STRINGS: Rule = Rule {
 /// every row without its function or its slice.
 fn check(tree: &Tree) -> Vec<Finding> {
     let code = TestCode::of(tree);
-    let (listed, mut findings) = Listed::read(tree, LIST, 2, PARAGRAPH, FORM);
+    let (listed, mut findings) = Listed::read(tree, LIST, 2, ID, FORM);
     let mut programs: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     let libraries: Vec<(&str, &[u8])> = sources(tree, &code)
         .filter(|(path, _)| is_library(tree, path, &mut programs))
         .collect();
     let mut excepted: Vec<Vec<String>> = Vec::new();
-    let (judged, unread) = judged(tree, PLACES, libraries, PARAGRAPH, |path, file| {
+    let (judged, unread) = judged(tree, PLACES, libraries, ID, |path, file| {
         let mut places: Vec<Place> = Vec::new();
         for (owner, signature) in Declared::of(file).functions {
             if !returns_a_string_error(&signature.output) {
@@ -245,7 +246,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     });
     findings.extend(judged);
     excepted.extend(unread.iter().flat_map(|path| listed.keys_of(path)));
-    findings.extend(listed.unused(&excepted, PARAGRAPH, |key| {
+    findings.extend(listed.unused(&excepted, ID, |key| {
         format!(
             "lists {} in {}, which returns no string error",
             key.get(1).map_or("", String::as_str),
@@ -298,7 +299,7 @@ fn is_library<'a>(
 /// rule says where it reads it.
 fn declared(tree: &Tree, path: &str) -> BTreeSet<String> {
     tree.file(path)
-        .and_then(|bytes| syntax::read(path, bytes, PARAGRAPH).ok())
+        .and_then(|bytes| syntax::read(path, bytes, ID).ok())
         .map_or_default(|file| {
             file.items
                 .iter()
@@ -420,7 +421,7 @@ mod tests {
                 "crates/atomos-engine/src/lib.rs:1:5: read returns a String or a &str as its \
                  error: return an error of the crate's own, an enum Error made with thiserror, \
                  each variant named for its condition and saying its cause once \
-                 (\u{a7}5d rule 22 strings)"
+                 (C-ERROR-5, \u{a7}5d rule 22 strings)"
             ]
         );
         let named: Vec<String> = said(1)
@@ -446,7 +447,7 @@ mod tests {
             [
                 "ci/string-errors.tsv:2:0: lists read in crates/atomos-engine/src/lib.rs, which \
                  returns no string error: take the row out, the list only shrinks \
-                 (\u{a7}5d rule 22 strings)"
+                 (C-ERROR-5, \u{a7}5d rule 22 strings)"
             ]
         );
         assert_eq!(
@@ -455,7 +456,7 @@ mod tests {
                 "ci/string-errors.tsv:1:0: lists crates/atomos-engine/src/lib.rs without all of \
                  its columns: write <path>, a tab, the function -- <Type>:: before it in an impl \
                  or a trait --, a tab, the slice of docs/planning/code-structure.md that gives \
-                 it a type (\u{a7}5d rule 22 strings)"
+                 it a type (C-ERROR-5, \u{a7}5d rule 22 strings)"
             ]
         );
     }

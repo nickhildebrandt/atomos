@@ -19,8 +19,8 @@ use crate::listed::Listed;
 use crate::syntax::is_rust;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 10";
+/// The rule's id (decision 0279).
+const ID: &str = "C-LENGTH-1";
 
 /// The most lines a Rust file may have.
 const LIMIT: usize = 3000;
@@ -56,7 +56,8 @@ const AT: &str = match OVER.split_at_checked(LIMIT) {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 10",
     holds: "no Rust file is longer than 3,000 lines but those ci/long-files.tsv names with their \
             reasons, and the list names no other",
     // Positive (decision 0279): every Rust file's length is stated against
@@ -138,10 +139,10 @@ fn lines(bytes: &[u8]) -> usize {
 /// Every Rust file over the limit that the list does not name, every row
 /// of the list that names no such file, and every row it cannot take.
 fn check(tree: &Tree) -> Vec<Finding> {
-    if let Some(absent) = Listed::absent(tree, LIST, PARAGRAPH) {
+    if let Some(absent) = Listed::absent(tree, LIST, ID) {
         return vec![absent];
     }
-    let (list, mut findings) = Listed::read(tree, LIST, 1, PARAGRAPH, FORM);
+    let (list, mut findings) = Listed::read(tree, LIST, 1, ID, FORM);
     let mut kept = Vec::new();
     for (path, bytes) in tree.under(PLACES).filter(|(path, _)| is_rust(path)) {
         let length = lines(bytes);
@@ -156,14 +157,14 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path: path.to_owned(),
             line: 0,
             column: 0,
-            rule: PARAGRAPH,
+            rule: ID,
             message: format!(
                 "is {length} lines long, over {LIMIT}: split it along its seams, a module a \
                  file; a file that must be longer goes on {LIST} with why"
             ),
         });
     }
-    findings.extend(list.unused(&kept, PARAGRAPH, |key| {
+    findings.extend(list.unused(&kept, ID, |key| {
         format!("lists {}, which is no file over {LIMIT} lines now", key[0])
     }));
     findings
@@ -203,14 +204,14 @@ mod tests {
             [
                 "crates/atomos-testd/src/counter_example.rs:0:0: is 3001 lines long, over 3000: \
                  split it along its seams, a module a file; a file that must be longer goes on \
-                 ci/long-files.tsv with why (\u{a7}5d rule 10)"
+                 ci/long-files.tsv with why (C-LENGTH-1, \u{a7}5d rule 10)"
             ]
         );
         assert_eq!(
             said(2),
             [
                 "ci/long-files.tsv:1:0: lists crates/a/src/lib.rs, which is no file over 3000 \
-                 lines now: take the row out, the list only shrinks (\u{a7}5d rule 10)"
+                 lines now: take the row out, the list only shrinks (C-LENGTH-1, \u{a7}5d rule 10)"
             ]
         );
         assert_eq!(said(3).len(), 1);
@@ -227,7 +228,7 @@ mod tests {
             [
                 "ci/long-files.tsv:0:0: is no file of the tree, and the rule reads its exceptions \
                  there: restore the list -- its header alone, where nothing is excepted \
-                 (\u{a7}5d rule 10)"
+                 (C-LENGTH-1, \u{a7}5d rule 10)"
             ]
         );
     }
