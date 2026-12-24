@@ -3742,9 +3742,9 @@ again to write it (`atomos_syscall_process::file::openat2`,
     say so. A program of the workspace a test runs to its end -- `atomos`,
     which derives keys, builds and signs -- is run by
     `atomos_testkit::run`, its category counted on its own time -- the
-    clock less what its main thread waited for a processor -- not on the
-    clock alone: a category bounds what the program does, not the
-    machine's load, and the clock still ends the wait, at ten times the
+    clock less what each of its threads waited for a processor, added --
+    not on the clock alone: a category bounds what the program does, not
+    the machine's load, and the clock still ends the wait, at ten times the
     category and ten minutes past it at the most. One that overran says
     its delay accounting -- major page faults, the time it waited for
     block I/O, what it had in swap -- so that a wait for memory or a disk,
@@ -3764,13 +3764,27 @@ again to write it (`atomos_syscall_process::file::openat2`,
     answer, never the answer alone: a datagram socket whose peer closes
     wakes no poll, and a picture helper ended before its first frame was
     waited out for the clock's half minute and said only that nothing came
-    (M0.216). The own time is the clock less what the process's first
-    thread waited for a processor, so it is only as strict as the clock
-    while that thread sleeps on another of its process, or of the test's
-    -- the picture helper on the bands of its resize, a traced helper on
-    the tracer's listener: a band starved past the bound is said as a
-    hang. Own time over every thread of a process is the follow-up
-    (owntimethreads), for `Run` and `ended` alike.
+    (M0.216). Which thread's wait counts where one sleeps on another -- the
+    picture helper's first thread on the bands of its resize -- no one
+    outside the program can tell, so every thread's does: the own time is
+    the clock less what each thread of the process waited for a processor
+    (`/proc/<pid>/task/<tid>/schedstat`), added. Waits that overlapped are
+    taken away as often, so no overlap makes the own time more than the
+    truth -- a band kept from its processor does not make its program
+    overrun. The limit, plainly: while a program's threads are runnable and
+    wait for processors, its own time may not grow at all, so a program with
+    many runnable threads on a loaded machine -- one whose threads spin on
+    one another among them -- is bounded by the clock's ceiling alone, not
+    by its category; with processors to spare the category holds as strictly
+    as the clock (M0.380). The kernel adds a wait to a thread's count when
+    it ends and drops the count with the thread, so the bound looks at every
+    thread at least every `run::SAMPLING_PERIOD`: a thread that ends takes
+    with it at most what it waited since the last look; and where the bound
+    is met, a wait still under way -- a runnable thread no look has seen on
+    a processor since an earlier one -- is counted from that look before the
+    verdict, the longest such span, the stricter side. A wait on another
+    process -- one the program started, or the test's own thread, as a
+    traced helper on the tracer's listener -- is as strict as the clock.
 36. **A file a test starts is written by a process of its own** --
     `atomos_testkit::executable::write` -- never through a descriptor of the
     test process; so is a file the test hands a program to start. Every

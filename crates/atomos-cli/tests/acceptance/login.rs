@@ -221,7 +221,7 @@ pub(crate) fn greeted(user: &str, port: u16, key: &Path, shown: &str) -> String 
     });
     // Read whole, so that a `\r\n` two reads split is still one line's end.
     let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
-    let bound = atomos_testkit::run::Bound::new(ssh.id(), Timeout::Boot);
+    let mut bound = atomos_testkit::run::Bound::new(ssh.id(), Timeout::Boot);
     let mut bytes = Vec::new();
     let mut not_shown = None;
     while !text(&bytes).contains(shown) {
