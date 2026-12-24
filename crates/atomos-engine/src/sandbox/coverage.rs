@@ -13,6 +13,7 @@
 //! sandbox can at most make up numbers. A binary atomos ships is never built
 //! so.
 
+use std::ffi::OsStr;
 use std::path::Path;
 
 use super::OrUnavailable as _;
@@ -58,12 +59,12 @@ pub(super) fn as_the_runner_writes_it() -> Option<std::ffi::OsString> {
 }
 
 /// The records the programs' process wrote in `dev`, copied out to where
-/// the build keeps its own ([`copied`]).
-pub(super) fn copied_out(dev: &Path) {
-    if let Some(directory) = std::env::var_os(super::PROFILE)
-        .and_then(|path| Path::new(&path).parent().map(Path::to_path_buf))
-    {
-        copied(&dev.join(PLACE), &directory);
+/// the build keeps its own: beside `profile`, the path of this process's
+/// record as its environment names it ([`copied`]). None where it names
+/// none.
+pub(super) fn copied_out(dev: &Path, profile: Option<&OsStr>) {
+    if let Some(directory) = profile.and_then(|path| Path::new(path).parent()) {
+        copied(&dev.join(PLACE), directory);
     }
 }
 
@@ -77,14 +78,12 @@ pub(super) fn copied(place: &Path, directory: &Path) {
 
     use atomos_syscall::fs::{Mode, OFlags};
 
-    let Ok(place) = atomos_syscall::fs::open(
+    let Ok((place, entries)) = atomos_syscall::fs::open(
         place,
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
-    ) else {
-        return;
-    };
-    let Ok(entries) = atomos_syscall::fs::Dir::read_from(&place) else {
+    )
+    .and_then(|place| atomos_syscall::fs::Dir::read_from(&place).map(|entries| (place, entries))) else {
         return;
     };
     for (index, entry) in entries.flatten().enumerate() {

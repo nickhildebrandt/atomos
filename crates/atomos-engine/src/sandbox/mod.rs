@@ -1622,7 +1622,7 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
 
     let ran = run_the_programs(work, commands);
     #[cfg(coverage)]
-    coverage::copied_out(&merged.join("dev"));
+    coverage::copied_out(&merged.join("dev"), std::env::var_os(PROFILE).as_deref());
 
     // Whether the programs succeeded or not: anything a program made in the
     // packages handed to it belongs to an id of the range, which on the host
@@ -2834,6 +2834,26 @@ mod tests {
             assert_eq!(copied.len(), 1, "{copied:?}");
             assert!(copied[0].starts_with("atomos-sandbox-"), "{copied:?}");
             assert!(copied[0].ends_with(".profraw"), "{copied:?}");
+            assert_eq!(std::fs::read(into.join(&copied[0])).unwrap(), b"counts");
+        }
+
+        #[test]
+        fn the_records_go_beside_the_profile_and_nowhere_without_one() {
+            let temporary = fresh("records-out");
+            let root = temporary.path();
+            let (dev, into) = (root.join("dev"), root.join("into"));
+            std::fs::create_dir_all(dev.join(".coverage")).unwrap();
+            std::fs::create_dir(&into).unwrap();
+            std::fs::write(dev.join(".coverage/ran.profraw"), b"counts").unwrap();
+
+            // No record named: nothing is copied.
+            crate::sandbox::coverage::copied_out(&dev, None);
+            assert_eq!(names(&into), [] as [String; 0]);
+            // Named: the record lands beside it.
+            let profile = into.join("atomos-1-2.profraw");
+            crate::sandbox::coverage::copied_out(&dev, Some(profile.as_os_str()));
+            let copied = names(&into);
+            assert_eq!(copied.len(), 1, "{copied:?}");
             assert_eq!(std::fs::read(into.join(&copied[0])).unwrap(), b"counts");
         }
 

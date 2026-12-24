@@ -153,7 +153,10 @@ pub(super) fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     let merged = mount(&place)?;
     let ran = super::run_the_programs(work, commands);
     #[cfg(coverage)]
-    super::coverage::copied_out(&merged.join("dev"));
+    super::coverage::copied_out(
+        &merged.join("dev"),
+        std::env::var_os(super::PROFILE).as_deref(),
+    );
     #[cfg(not(coverage))]
     let _ = merged;
     ran?;
