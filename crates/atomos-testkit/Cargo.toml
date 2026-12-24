@@ -51,6 +51,10 @@ atomos-journal = { workspace = true }
 # and its answer read by the one netlink layer, `inet_diag`'s messages
 # written and read by netlink-packet-sock-diag (decision 0312).
 atomos-netlink = { workspace = true }
+# atomos's one table of programs: a program a test lays into a machine is
+# taken as the effect stage builds it, and one it builds for no test is
+# named (measured::program).
+atomos-programs = { workspace = true }
 # The machine the harness boots an image on: QEMU and its firmware where
 # Debian installs them, and QMP -- the product's, which the harness uses and
 # the product does not reach through it (§5d rule 3).

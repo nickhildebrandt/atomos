@@ -1853,6 +1853,7 @@ dependencies = [
  "atomos-image",
  "atomos-journal",
  "atomos-netlink",
+ "atomos-programs",
  "atomos-qemu",
  "atomos-secret",
  "atomos-syscall",
