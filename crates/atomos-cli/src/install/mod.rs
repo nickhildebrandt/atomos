@@ -1501,8 +1501,8 @@ mod tests {
                 "gw.atomos.yaml",
                 "gw",
                 &format!(
-                    "pools:\n  - name: data\n    disks: 1\n    \
-                     mirrored: false\n{external}    datasets:\n      - name: srv\n        \
+                    "pools:\n  - name: data\n    disks: \
+                     1\n{external}    datasets:\n      - name: srv\n        \
                      path: /srv\n"
                 ),
             )
@@ -1881,7 +1881,7 @@ mod tests {
         std::fs::write(
             at.join("gw.atomos.yaml"),
             "target: installation\nvault:\n  unlock: tpm\npools:\n  - name: data\n    disks: \
-             1\n    mirrored: false\n    encrypted: true\n    datasets:\n      - name: srv\n        \
+             1\n    encrypted: true\n    datasets:\n      - name: srv\n        \
              path: /srv\n",
         )
         .expect("a machine");
@@ -2016,7 +2016,7 @@ mod tests {
         ),
         (
             "gw.atomos.yaml",
-            "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      \
+            "pools:\n  - name: data\n    disks: 1\n    datasets:\n      \
              - name: srv\n        path: /srv\n",
         ),
         (
@@ -2145,7 +2145,7 @@ mod tests {
         }
         std::fs::write(
             at.join("gw.atomos.yaml"),
-            "pools:\n  - name: data\n    disks: 2\n    mirrored: true\n    datasets:\n      - \
+            "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - \
              name: srv\n        path: /srv\n",
         )
         .expect("written");

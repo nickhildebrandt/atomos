@@ -936,8 +936,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         office(at);
-        let sealed = "vault:\n  unlock: tpm\npools:\n  - name: data\n    disks: 1\n    mirrored: \
-                      false\n    encrypted: true\n    datasets:\n      - name: \
+        let sealed = "vault:\n  unlock: tpm\npools:\n  - name: data\n    disks: 1\n    \
+                      encrypted: true\n    datasets:\n      - name: \
                       srv\n        path: /srv\n";
         let written = |config: &str, destination: &Path| {
             refused(command(

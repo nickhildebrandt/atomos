@@ -43,6 +43,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.push(persistence(config));
     out.extend(state(config));
     out.extend(filesystem(config));
+    out.extend(redundancy(config));
     out.push(journal(config));
     out.extend(memory(config));
     out.push(proprietary(config));
@@ -838,6 +839,37 @@ fn filesystem(config: &Config) -> Option<Decision> {
                   Boot db key"
             .to_owned(),
     })
+}
+
+/// How many of its disks each pool survives where it does not say
+/// (Q-509): atomos's standard, the decision table's number for its count of
+/// disks ([`atomos_hardware::redundancy`]), and the layout the machine
+/// creates it with -- the most the table says over every medium its disks
+/// may be, until the installation's plan reads their medium (M19.17).
+fn redundancy(config: &Config) -> Vec<Decision> {
+    config
+        .pools
+        .iter()
+        .filter(|pool| pool.survives.is_none())
+        .map(|pool| {
+            let layout = pool.layout();
+            Decision {
+                about: "redundancy",
+                decided: format!(
+                    "the pool {} survives {} of its {} disk(s): {}",
+                    pool.name.value,
+                    layout.survives(),
+                    pool.disks.value,
+                    layout.said()
+                ),
+                because: format!(
+                    "`survives` is atomos's standard where it is not written (Q-509, decision \
+                     0100): the table says {}",
+                    crate::schema::storage::the_table_says(pool.disks.value)
+                ),
+            }
+        })
+        .collect()
 }
 
 /// Where the journal is kept, and how much of it (Q-136): on the pool that

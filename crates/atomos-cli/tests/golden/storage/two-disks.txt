@@ -1,0 +1,59 @@
+exit: 0
+--- standard output
+┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
+│ File          ./box.atomos.yaml                                                                  │
+│ Name          box                                                                                │
+│ Packages      0                                                                                  │
+│ Users         0                                                                                  │
+│ Expectations  230                                                                                │
+│ Build steps   21                                                                                 │
+├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
+│ host name    box                             because its name in the project, line 12            │
+│ timezone     UTC                             because its site's `timezone`, line 4 of the        │
+│                                              project file                                        │
+│ resolver     none: it asks nothing beyond    because it is on no network of its own making       │
+│              itself                                                                              │
+│ forwarding   off                             because it is on no network of its own making       │
+│ persistence  on the pool data                because `target: installation` has a pool, so what  │
+│                                              it keeps there -- its journal, its runtime vault,   │
+│                                              the datasets it mounts -- outlives a boot           │
+│ state        kept on the pool data: the      because the machine has a pool, so each place its   │
+│              last time the clock was known   services keep state in is a dataset of its own on   │
+│              synchronised, the timers'       it, which outlives a boot: data/atomos-timesync at  │
+│              records                         /var/lib/systemd/timesync, data/atomos-timers at    │
+│                                              /var/lib/systemd/timers                             │
+│ filesystem   ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build    │
+│              image's kernel                  compiles the OpenZFS release this atomos pins, once │
+│                                              per kernel, and signs its module with the machine's │
+│                                              Secure Boot db key                                  │
+│ redundancy   the pool data survives 1 of     because `survives` is atomos's standard where it is │
+│              its 2 disk(s): a 2-way mirror   not written (Q-509, decision 0100): the table says  │
+│                                              1 (a mirror)                                        │
+│ journal      kept on the pool data, a tenth  because it is the pool that holds the machine's     │
+│              of it at most, 90 days          state, and the journal has a dataset of its own     │
+│                                              there, which atomos's standard bounds; the journal  │
+│                                              is security evidence, and the project's             │
+│                                              `retention.security_evidence` says 90 days, line 16 │
+│                                              of its file                                         │
+│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 14  │
+│              microcode, loaded early; the    of its file                                         │
+│              general firmware                                                                    │
+│ built        uki                             because `target: installation`, line 12: an         │
+│                                              installation boots its UKI, which the installer     │
+│                                              lays onto the machine's disks                       │
+├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
+│ level    medium                                                                                  │
+│ reach    no network the internet reaches into                                                    │
+│ traffic  it carries no other machine's traffic                                                   │
+│ data     it keeps the pool data                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+--- standard error
+Validate ./box.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables                                              [..] s
+ ✓ [2/6] Check schema and coherence                                                            [..] s
+ ✓ [3/6] Check build inputs on this machine                                                    [..] s
+ ✓ [4/6] Check secret references against the vault                                             [..] s
+ ✓ [5/6] Gather the files and values the build reads                                           [..] s
+ ✓ [6/6] Derive build plan                                                                     [..] s
+warning[data-without-backup] acknowledged: a test of the storage design's examples, whose data nobody restores
+warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else

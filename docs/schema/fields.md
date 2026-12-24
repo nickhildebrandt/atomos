@@ -163,16 +163,35 @@ row of each.
 | `networks.way_out` | fact | derived where the machine has one way out, and said (D8); refused where it has several: which it goes out by, only the operator knows |
 | `packages` | fact | none |
 | `pools` | list | none, and a stateless machine |
+| `pools.accelerate` | settings | the installation's plan decides by the disks it finds (zfs-tuning §4.2); refused on a virtual machine, whose faster disks are the host's |
+| `pools.accelerate.metadata` | standard | a special vdev wherever flash is assigned to a pool of rotational disks; `true` requires one, the installation refusing a machine without the flash for it; `false` lays none out (`unbuilt-pool-acceleration` until M19.18) |
+| `pools.accelerate.reads` | fact | none: no read cache, which costs memory and helps only where the ARC's ghost lists show it would; `true` lays one out; `false` states nothing, and is turned away |
+| `pools.accelerate.sync` | tuning | the installation's plan decides: synchronous writes on log-grade flash where it finds it beside sync-heavy data; `true` requires it, `false` lays none out |
 | `pools.capacity` | fact | none; on a virtual machine, refused: the room its partition offers, which only the operator knows the machine will need; written nowhere else |
 | `pools.datasets` | list | none |
+| `pools.datasets.holds` | fact | files of every kind, the general case (D5); `media`, `archive`, `database`, `vm` or `logs` give the dataset that workload's properties (zfs-tuning §5.2; `unbuilt-dataset-properties` until M19.20), and a pool that holds a database is required to be redundant |
 | `pools.datasets.name` | identity | Refused: the dataset's name, `<pool>/<name>` |
 | `pools.datasets.path` | fact | Refused: where it is mounted; nothing else says it |
+| `pools.datasets.zfs` | settings | its pool's properties: an allow-list of ZFS's own for a workload atomos has no word for (zfs-tuning §10.3); a key it does not take refused, `mountpoint`, `canmount`, `encryption` and `keylocation` among them as atomos's |
+| `pools.datasets.zfs.compression` | tuning | the pool root's lz4; `zstd-1` to `zstd-19`; `off` is held until acknowledged (`dataset-uncompressed`) |
+| `pools.datasets.zfs.copies` | tuning | ZFS's one copy; `2` or `3` only, a copy never lowered, and `1` written turned away |
+| `pools.datasets.zfs.dedup` | removed | none: refused wherever it is written, with any value -- atomos offers no deduplication at all (Q-510); block cloning, always on, shares a copied file's blocks |
+| `pools.datasets.zfs.direct` | tuning | `standard`, ZFS's: a program's direct I/O passes the ARC by where it asks |
+| `pools.datasets.zfs.logbias` | tuning | `latency`, ZFS's |
+| `pools.datasets.zfs.primarycache` | tuning | `all`, ZFS's |
+| `pools.datasets.zfs.quota` | tuning | no limit |
+| `pools.datasets.zfs.recordsize` | tuning | 128 KiB, ZFS's; a power of two from 512 B to 16 MiB |
+| `pools.datasets.zfs.redundant_metadata` | tuning | `all`, ZFS's, written turned away; `most` and `some` are held until acknowledged (`dataset-metadata-less-redundant`); `none` is turned away too, as one bad block of metadata would lose what it describes |
+| `pools.datasets.zfs.refquota` | tuning | no limit |
+| `pools.datasets.zfs.secondarycache` | tuning | `all`, ZFS's |
+| `pools.datasets.zfs.special_small_blocks` | tuning | the pool's threshold; up to 16 MiB |
+| `pools.datasets.zfs.sync` | tuning | `standard`, ZFS's, written turned away; `always` commits every write as it is made; `disabled` is turned away too, as a program told its write is kept would lose it |
 | `pools.disks` | fact | Refused: how many disks; a wrong count silently changes what the pool keeps (D4) |
 | `pools.encrypted` | standard | false, until the vault opens at boot by a TPM and encryption is the standard (M8.4) |
 | `pools.external` | fact | false |
 | `pools.holds` | fact | nothing but its datasets; `backups` makes its machine the backup hub of its site, which pulls every single machine there with a pool (Q-454) |
-| `pools.mirrored` | standard | true, the standard: its disks keep each other's copy |
 | `pools.name` | identity | Refused: the pool's name, which the installer and the settings name it by |
+| `pools.survives` | standard | the decision table's number for its count of disks and their medium (Q-509): none for one disk, one for two, two for three -- a three-way mirror -- and from four rotational disks, RAIDZ2; the most of the media's numbers where they differ (4, 11, 22, 33, 44, 48 and more disks), which atomos applies by itself; written only below it, held until acknowledged (`pool-redundancy-lowered`); the number atomos applies, or more, turned away (storage design §5.1); created in one top-level device until M19.18, `unbuilt-pool-layout` where the table lays out several |
 | `postgres` | removed | none: refused wherever it is written -- PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16; roadmap M5.9), and the native module is removed |
 | `services` | list | none |
 | `services.command` | fact | Refused: the program it runs; nothing else says it |

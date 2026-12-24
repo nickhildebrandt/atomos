@@ -285,12 +285,10 @@ pools:
   - name: data
     capacity: 8GiB
     disks: 1
-    mirrored: false
     datasets: [{ name: work, path: /srv/work }]
   - name: cache
     capacity: 1GiB
     disks: 1
-    mirrored: false
     datasets: [{ name: cache, path: /var/cache/runner }]
 ";
 
@@ -335,7 +333,6 @@ target: installation
 pools:
   - name: data
     disks: 1
-    mirrored: false
     datasets: [{ name: work, path: /srv/work }]
 ";
 

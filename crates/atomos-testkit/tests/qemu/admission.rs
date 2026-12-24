@@ -26,7 +26,7 @@ use super::{
 /// pool chooses.
 fn a_pool_of_two() -> String {
     format!(
-        "{LAPTOP}file_cache: 50%\npools:\n  - name: data\n    disks: 2\n    mirrored: true\n    \
+        "{LAPTOP}file_cache: 50%\npools:\n  - name: data\n    disks: 2\n    \
          datasets:\n      - name: srv\n        path: /srv\n"
     )
 }

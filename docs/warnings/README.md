@@ -192,6 +192,8 @@ Each held entry's own impact:
 | [`proprietary-left-out`](proprietary-left-out.md) | medium |
 | [`state-in-memory`](state-in-memory.md) | low |
 | [`pool-without-integrity`](pool-without-integrity.md) | high |
+| [`pool-redundancy-lowered`](pool-redundancy-lowered.md) | high |
+| [`dataset-metadata-less-redundant`](dataset-metadata-less-redundant.md) | low |
 | [`data-without-backup`](data-without-backup.md) | high |
 | [`backups-held-once`](backups-held-once.md) | medium |
 | [`local-state`](local-state.md) | medium |
@@ -201,11 +203,15 @@ Each held entry's own impact:
 | [`account-id-displaced`](account-id-displaced.md) | medium |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | medium |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
+| [`dataset-uncompressed`](dataset-uncompressed.md) | low |
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | high |
 | [`unbuilt-receiver`](unbuilt-receiver.md) | high |
 | [`unbuilt-telemetry`](unbuilt-telemetry.md) | low |
 | [`unbuilt-password-policy`](unbuilt-password-policy.md) | medium |
 | [`unbuilt-workloads`](unbuilt-workloads.md) | medium |
+| [`unbuilt-pool-layout`](unbuilt-pool-layout.md) | medium |
+| [`unbuilt-pool-acceleration`](unbuilt-pool-acceleration.md) | low |
+| [`unbuilt-dataset-properties`](unbuilt-dataset-properties.md) | low |
 | [`below-recommended-memory`](below-recommended-memory.md) | medium |
 | [`below-recommended-processors`](below-recommended-processors.md) | low |
 | [`below-recommended-capabilities`](below-recommended-capabilities.md) | medium |
@@ -282,8 +288,8 @@ with the acknowledgement to copy:
 
 ```
 error[finding-not-acknowledged]: gw.atomos.yaml: warning[pool-without-integrity] holds the build until it is acknowledged
-  --> gw.atomos.yaml, line 12, pools.mirrored
-   = the pool "data" finds its checksum errors and does not repair them ...
+  --> gw.atomos.yaml, line 12, pools.disks
+   = the pool "data" is one disk (pools.disks, line 12), which finds its checksum errors and does not repair them ...
    = severity: high -- what is at stake on the machine, against its project's scale
    = mend it -- docs/warnings/pool-without-integrity.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
        acknowledge:
@@ -353,6 +359,8 @@ rather than left to answer nothing:
 | [`lock-behind-archive`](lock-behind-archive.md) | security | The lock list is behind the archive: updates published since are not in the image | operational | -- |
 | [`write-foreign`](write-foreign.md) | security | A file under a name atomos writes was not written by atomos for this user | operational | -- |
 | [`pool-without-integrity`](pool-without-integrity.md) | reliability | A pool finds its checksum errors and does not repair them | held until acknowledged | pool |
+| [`pool-redundancy-lowered`](pool-redundancy-lowered.md) | reliability | A pool survives fewer failed disks than the standard | held until acknowledged | pool |
+| [`dataset-metadata-less-redundant`](dataset-metadata-less-redundant.md) | reliability | A dataset keeps only some of its metadata twice | held until acknowledged | dataset, as ZFS names it -- `data/odd` |
 | [`data-without-backup`](data-without-backup.md) | reliability | The machine keeps data, and nothing backs it up | held until acknowledged | -- |
 | [`backups-held-once`](backups-held-once.md) | reliability | The site's backups are held in one copy, here | held until acknowledged | -- |
 | [`local-state`](local-state.md) | reliability | A workload keeps its state on a local volume and runs once | held until acknowledged | workload |
@@ -370,6 +378,7 @@ rather than left to answer nothing:
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | configuration sense | Google's terms allow the positions it finds on Google's maps alone | held until acknowledged | -- |
 | [`test-repeats-a-claim`](test-repeats-a-claim.md) | configuration sense | A test asks exactly what a claim atomos derives asks | information | -- |
 | [`retention-outlived`](retention-outlived.md) | configuration sense | A consumer reads data further back than its class keeps it | refused | -- |
+| [`dataset-uncompressed`](dataset-uncompressed.md) | configuration sense | A dataset is written uncompressed | held until acknowledged | dataset, as ZFS names it -- `data/odd` |
 | [`unbuilt-network-sockets`](unbuilt-network-sockets.md) | not built yet | A network without a socket does not come up | operational | -- |
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | not built yet | Nothing seals the vault to the TPM but atomos Setup, not built yet | held until acknowledged | -- |
 | [`unbuilt-receiver`](unbuilt-receiver.md) | not built yet | Versions an administrator pushes do not reach the machine yet | held until acknowledged | -- |
@@ -377,6 +386,9 @@ rather than left to answer nothing:
 | [`unbuilt-telemetry`](unbuilt-telemetry.md) | not built yet | The machine does not ship its journal to the project's receiver | held until acknowledged | -- |
 | [`unbuilt-password-policy`](unbuilt-password-policy.md) | not built yet | The project's password policy is not held on the machine yet | held until acknowledged | -- |
 | [`unbuilt-workloads`](unbuilt-workloads.md) | not built yet | The project's workloads and their entries are not run yet | held until acknowledged | -- |
+| [`unbuilt-pool-layout`](unbuilt-pool-layout.md) | not built yet | A pool is created in one device where the table lays out several | held until acknowledged | -- |
+| [`unbuilt-pool-acceleration`](unbuilt-pool-acceleration.md) | not built yet | No pool is accelerated by faster disks yet | held until acknowledged | -- |
+| [`unbuilt-dataset-properties`](unbuilt-dataset-properties.md) | not built yet | A dataset's workload and properties are not set on the machine yet | held until acknowledged | -- |
 | [`debian-support-ending`](debian-support-ending.md) | the run | The Debian this atomos builds on nears the end of its security support | operational | -- |
 | [`makeshift-in-a-declared-service`](makeshift-in-a-declared-service.md) | security | A service the project declares runs a makeshift | operational | -- |
 | [`systemd-walls-open`](systemd-walls-open.md) | security | The image's systemd leaves /run writable to the services it confines | operational | -- |

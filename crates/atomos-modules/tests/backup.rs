@@ -32,7 +32,7 @@ const KEEPER: &str = "networks:\n  - network: lab\n    address: 10.9.0.2\nvault:
 fn files(unlock: &str, more: &str) -> String {
     format!(
         "networks:\n  - network: lab\n    address: 10.9.0.20\nvault:\n  unlock: {unlock}\npools:\n  \
-         - name: data\n    disks: 1\n    mirrored: false\n    encrypted: true\n    datasets:\n      \
+         - name: data\n    disks: 1\n    encrypted: true\n    datasets:\n      \
          - name: srv\n        path: /srv\n{more}"
     )
 }
@@ -649,7 +649,7 @@ fn a_hub_that_pulls_nobody_admits_no_key_and_knows_no_host() {
 
 #[test]
 fn a_second_pool_lists_its_own_datasets_and_none_of_the_first_s() {
-    let second = "  - name: media\n    disks: 1\n    mirrored: false\n    encrypted: true\n    \
+    let second = "  - name: media\n    disks: 1\n    encrypted: true\n    \
                   datasets:\n      - name: photos\n        path: /var/lib/photos\n";
     let (keeper, files) = site(&files("passphrase", second), "");
     let image = imaged(&files);

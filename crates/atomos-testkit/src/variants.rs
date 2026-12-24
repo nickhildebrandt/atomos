@@ -488,7 +488,7 @@ const FACTORS: &[Factor] = &[
             ("one disk", |d| {
                 d.top.push(
                     "pools:\n  - name: data\n    disks: 1\n    \
-                     mirrored: false\n    datasets:\n      - name: srv\n        \
+                     datasets:\n      - name: srv\n        \
                      path: /srv\n"
                         .into(),
                 );

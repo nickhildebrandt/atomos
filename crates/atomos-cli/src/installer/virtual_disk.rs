@@ -440,8 +440,8 @@ mod tests {
     }
 
     /// One pool, `data`, of a gibibyte.
-    const ONE_POOL: &str = "  - name: data\n    capacity: 1GiB\n    disks: 1\n    mirrored: \
-                            false\n    datasets:\n      - name: srv\n        path: /srv\n";
+    const ONE_POOL: &str = "  - name: data\n    capacity: 1GiB\n    disks: 1\n    \
+                            datasets:\n      - name: srv\n        path: /srv\n";
 
     /// The runner's finished build in `at`, as `atomos build` writes a
     /// virtual machine's: its UKI, its system and the boot loader, each in

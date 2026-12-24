@@ -17,7 +17,8 @@
 //!   own** (Q-370, §15's twelfth exception): on the partitions the build or
 //!   the installer marked as its members, and only once `atomos-pools` found
 //!   every one of them there and empty -- never with `-f`, never without a
-//!   disk, laid out as `mirrored` says, with the properties every pool has.
+//!   disk, laid out to survive what `survives` says, with the properties
+//!   every pool has.
 //!   A creation a crash cut short leaves nothing the next start cannot
 //!   finish: labels that never committed are cleared and the pool created
 //!   again; a pool committed without the rest is completed by the units
@@ -113,7 +114,7 @@ use crate::systemfile::{self, SystemFile};
 pub const ID: ModuleId = ModuleId::new("storage");
 
 /// The input a pool is under: `pool:data`, saying `encrypted` or `plain`,
-/// how many disks it has, `mirrored` or `single`, and `internal` or
+/// how many disks it has, how many of them it survives, and `internal` or
 /// `external` -- the disks its members may be on ([`carried`]) -- apart by
 /// spaces.
 const POOL: &str = "pool:";
@@ -513,11 +514,7 @@ fn with_pool(mut step: Step, pool: &Pool) -> Step {
                     "plain"
                 },
                 pool.disks.value,
-                if pool.mirrored.value {
-                    "mirrored"
-                } else {
-                    "single"
-                },
+                pool.layout().survives(),
                 carried(pool.is_external())
             ),
         )
@@ -778,8 +775,8 @@ struct Declared<'a> {
     encrypted: bool,
     /// How many disks it has.
     disks: &'a str,
-    /// Whether every block is kept twice.
-    mirrored: bool,
+    /// How many of its disks it survives, as `atomos-pools` is told.
+    survives: &'a str,
     /// Whether its members may be on disks anybody can take out.
     external: bool,
 }
@@ -801,15 +798,17 @@ fn declared(step: &Step) -> Result<Vec<Declared<'_>>, Error> {
                 [
                     kind @ ("encrypted" | "plain"),
                     disks,
-                    layout @ ("mirrored" | "single"),
+                    survives,
                     on @ ("internal" | "external"),
-                ] if disks.parse::<u32>().is_ok() => Ok(Declared {
-                    name,
-                    encrypted: kind == "encrypted",
-                    disks,
-                    mirrored: layout == "mirrored",
-                    external: on == "external",
-                }),
+                ] if disks.parse::<u32>().is_ok() && survives.parse::<u8>().is_ok() => {
+                    Ok(Declared {
+                        name,
+                        encrypted: kind == "encrypted",
+                        disks,
+                        survives,
+                        external: on == "external",
+                    })
+                }
                 _ => Err(unplanned(&format!("the pool {name} said as {value:?}"))),
             }
         })
@@ -1145,7 +1144,7 @@ fn flagged(flag: &str, properties: &[(&str, &str)]) -> String {
 fn create(declared: &Declared<'_>) -> String {
     let pool = declared.name;
     format!(
-        "said=$({CHECKER} {pool} {disks} {layout} {carried}) || exit 1; \
+        "said=$({CHECKER} {pool} {disks} {survives} {carried}) || exit 1; \
          case \"$said\" in \
            'recorded '*|'made '*) exit 0 ;; \
            'create '*) ;; \
@@ -1155,16 +1154,12 @@ fn create(declared: &Declared<'_>) -> String {
          if ! {ZPOOL} create {pool_properties} {root_properties} {pool} ${{said#create }}; then \
            echo \"<3>the pool {pool} is not created: nothing kept on it is mounted\"; exit 1; \
          fi; \
-         guid=$({ZPOOL} get -H -o value guid {pool}) && {CHECKER} {pool} {disks} {layout} {carried} \"$guid\" >/dev/null || \
+         guid=$({ZPOOL} get -H -o value guid {pool}) && {CHECKER} {pool} {disks} {survives} {carried} \"$guid\" >/dev/null || \
          {{ {ZPOOL} export {pool}; \
            echo \"<3>the pool {pool} is created, and let go: its GUID is not kept, which the \
          next start keeps\"; exit 1; }}",
         disks = declared.disks,
-        layout = if declared.mirrored {
-            "mirrored"
-        } else {
-            "single"
-        },
+        survives = declared.survives,
         carried = carried(declared.external),
         pool_properties = flagged("o", POOL_PROPERTIES),
         root_properties = flagged("O", ROOT_PROPERTIES),
@@ -2161,14 +2156,14 @@ case \"${0##*/} $*\" in
   'atomos-pools data internal')
     [ -e \"$S/record\" ] || { echo '<3>never created' >&2; exit 1; }
     echo \"recorded $(cat \"$S/record\") /dev/vda2\" ;;
-  'atomos-pools data 1 single internal')
+  'atomos-pools data 1 0 internal')
     if [ -e \"$S/record\" ]; then echo \"recorded $(cat \"$S/record\")\"; exit 0; fi
     if [ -e \"$S/pool\" ]; then
       changed || exit 137; cp \"$S/guid\" \"$S/record\"; echo \"made $(cat \"$S/guid\")\"; exit 0
     fi
     if [ -e \"$S/labels\" ]; then changed || exit 137; rm \"$S/labels\"; fi
     echo 'create /dev/vda2' ;;
-  'atomos-pools data 1 single internal '*)
+  'atomos-pools data 1 0 internal '*)
     changed || exit 137; echo \"$5\" > \"$S/record\"; echo \"recorded $5\" ;;
   'zfs set '*)
     changed || exit 137
@@ -2229,7 +2224,7 @@ esac
             name: "data",
             encrypted: !datasets.keyed.is_empty(),
             disks: "1",
-            mirrored: false,
+            survives: "0",
             external: false,
         };
         let loading = |datasets: &[String], early: bool| {
@@ -2440,7 +2435,7 @@ esac
             name: "data",
             encrypted: false,
             disks: "1",
-            mirrored: false,
+            survives: "0",
             external: false,
         });
         let import = super::import(("data", false), &[]);
@@ -2513,7 +2508,7 @@ esac
             name: "data",
             encrypted: false,
             disks: "1",
-            mirrored: false,
+            survives: "0",
             external: false,
         })
         .replace(super::ZPOOL, &by(&zpool))
@@ -2557,11 +2552,11 @@ esac
             name: "data",
             encrypted: false,
             disks: "2",
-            mirrored: true,
+            survives: "1",
             external: true,
         });
         assert!(
-            script.contains("atomos-pools data 2 mirrored external)"),
+            script.contains("atomos-pools data 2 1 external)"),
             "{script}"
         );
         let output = atomos_testkit::run::command("sh")

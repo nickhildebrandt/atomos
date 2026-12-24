@@ -2,11 +2,12 @@
 
 //! Expectations derived from the `storage` block, on ZFS ([decision 0054]).
 //!
-//! The interesting claim is the one `mirrored` makes, and it has two
-//! halves. On: the pool's data must be on a mirror, because that is what
-//! makes a checksum error repairable. Off: it must **not** be -- a pool that
-//! quietly ended up mirrored when the file said it would not be is a surprise
-//! about where the capacity went.
+//! The interesting claim is the one `survives` makes: a pool that survives
+//! any of its disks is laid out to survive exactly that many -- a mirror of
+//! every member, or a RAIDZ of that parity -- because that is what makes a
+//! checksum error repairable and a lost disk no loss; read from OpenZFS's own
+//! vdev properties, so that a mirror of two and a spare is never taken for
+//! a three-way mirror.
 //!
 //! Encryption is the same shape. Declaring it produces a claim that every
 //! dataset atomos mounts from the pool is encrypted with `aes-256-gcm`, its
@@ -29,6 +30,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_hardware::redundancy::Layout;
 use atomos_yaml::Spanned;
 
 use super::{
@@ -146,44 +148,59 @@ fn reserved(config: &Config, first: &Pool) -> Expectation {
     }
 }
 
-/// Whether the pool keeps its data mirrored or not, as asked: whether a
-/// mirror is among its devices.
-fn integrity(pool: &Pool) -> Expectation {
+/// That the pool survives the disks it is laid out to survive
+/// ([`Pool::layout`]), where it survives any: its one top-level device is
+/// a mirror of as many members as it has, or a RAIDZ of that parity and as
+/// many members -- read from OpenZFS's own vdev properties (vdevprops(7)),
+/// `numchildren` of `mirror-0`, or `numchildren` and `parity` of
+/// `raidz<n>-0`, so that a mirror of two and a spare is told apart from a
+/// three-way mirror, and a RAIDZ created short of a member is no claim kept. None for a pool that
+/// survives nothing, which has nothing of the kind to show.
+fn integrity(pool: &Pool) -> Option<Expectation> {
     let name = &pool.name.value;
-    // Integrity, from whichever side was asked for.
-    let origin = if pool.mirrored.defined.line() > 0 {
-        Origin::declared("pools.mirrored", pool.mirrored.defined.line())
-    } else {
-        Origin::defaulted("pools.mirrored")
+    let layout = pool.layout();
+    // `zpool get` says the properties asked in the order they are asked,
+    // one line each.
+    let (properties, vdev, needle) = match layout {
+        Layout::Stripe { .. } => return None,
+        Layout::Mirror { members } => (
+            "numchildren",
+            "mirror-0".to_owned(),
+            format!("numchildren\t{members}"),
+        ),
+        Layout::Parity { members, parity } => (
+            "numchildren,parity",
+            format!("raidz{parity}-0"),
+            format!("numchildren\t{members}\nparity\t{parity}"),
+        ),
     };
-    // A mirror's line in the pool's layout, `mirror-0`, whole at the start
-    // of its line: not "anything but one disk", which a stripe of two --
-    // each block once -- would have passed.
-    let mirrors = format!(
-        "zpool list -H -v -o name {} | grep -q '^[[:space:]]*mirror-[0-9]*$'",
-        quoted(name)
-    );
-    Expectation {
+    let origin = match &pool.survives {
+        Some(written) => Origin::declared("pools.survives", written.defined.line()),
+        None => Origin::defaulted("pools.survives"),
+    };
+    Some(Expectation {
         breaker: Breaker::Unbreakable(
             Why::Data,
-            "how the pool keeps its data, mirrored or not: a disk detached to break the claim, \
-             the mirror would be resilvered whole when it came back",
+            "how the pool keeps its data: a disk detached to break the claim, the pool would be \
+             resilvered whole when it came back",
         ),
         id: format!("storage:integrity/{name}"),
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
+        check: Check::CommandOutputContains {
             argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                if pool.mirrored.value {
-                    mirrors
-                } else {
-                    format!("! {mirrors}")
-                },
+                "zpool".to_owned(),
+                "get".to_owned(),
+                "-H".to_owned(),
+                "-o".to_owned(),
+                "property,value".to_owned(),
+                properties.to_owned(),
+                name.clone(),
+                vdev,
             ],
+            needle,
         },
-    }
+    })
 }
 
 /// Whether the pool's members are on the disks its configuration allows
@@ -277,9 +294,9 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
                 ],
             },
         },
-        integrity(pool),
-        carried(pool),
     ];
+    out.extend(integrity(pool));
+    out.push(carried(pool));
     if datasets.is_empty() {
         return out;
     }
@@ -943,7 +960,7 @@ mod tests {
             "gw.atomos.yaml",
             "gw",
             "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        path: /srv\n  - name: more\n    disks: 1\n    \
-             mirrored: false\n    datasets:\n      - name: more\n        path: /more\n",
+             datasets:\n      - name: more\n        path: /more\n",
         )
         .expect("read");
         for pool in &mut config.pools {

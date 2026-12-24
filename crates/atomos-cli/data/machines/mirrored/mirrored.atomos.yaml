@@ -22,7 +22,6 @@ ssh:
 pools:
   - name: data
     disks: 2
-    mirrored: true
     datasets:
       - name: srv
         path: /srv

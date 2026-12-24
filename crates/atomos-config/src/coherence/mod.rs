@@ -61,7 +61,6 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     granted_accounts_exist(path, config)?;
 
     pools_are_named_once(path, config)?;
-    integrity_has_something_to_heal_from(path, config)?;
     datasets_are_named_once_per_pool(path, config)?;
     mount_points_are_not_shared(path, config)?;
     mount_points_do_not_cross_pools(path, config)?;
@@ -598,59 +597,6 @@ fn pools_are_named_once(path: &str, config: &Config) -> Result<(), Error> {
             .at());
         }
         seen.insert(name, here);
-    }
-    Ok(())
-}
-
-/// The canonical level-two case. On a pool of one disk ZFS detects a checksum
-/// error in a data block stored once (`copies=1`) and cannot repair it --
-/// only its metadata has ditto copies -- as repair needs a second good copy.
-/// Integrity enforcement against a single disk is therefore a request the
-/// hardware cannot satisfy, and it is worth refusing rather than silently
-/// downgrading.
-fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(), Error> {
-    for pool in &config.pools {
-        if !pool.mirrored.value || pool.disks.value >= 2 {
-            continue;
-        }
-        let declared = pool.mirrored.defined.line() > 0;
-        // A second disk is no remedy on a virtual machine, which refuses it:
-        // two copies on one virtual disk fail together.
-        let remedy = if config.target.value == Target::Vm {
-            "a pool on a virtual machine is one partition on one virtual disk, where a second \
-             copy would fail together with the first. Set mirrored: false, to say in \
-             the file that errors will be found and not fixed"
-        } else if declared {
-            "give the pool two disks, or accept detection without repair by setting \
-             mirrored: false"
-        } else {
-            "integrity enforcement is on by default, because detection without repair is not \
-             integrity. Give the pool two disks, or set mirrored: false to say in the \
-             file that errors will be found and not fixed"
-        };
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "pool {:?} must repair checksum errors and has one disk to do it from",
-                pool.name.value
-            ),
-            primary: Anchor {
-                location: location(&pool.disks),
-                field: "pools.disks".to_owned(),
-                note: "one disk: an error can be detected and not repaired".to_owned(),
-            },
-            related: if declared {
-                vec![Anchor {
-                    location: location(&pool.mirrored),
-                    field: "pools.mirrored".to_owned(),
-                    note: "integrity enforcement is on".to_owned(),
-                }]
-            } else {
-                Vec::new()
-            },
-            remedy: remedy.to_owned(),
-        }
-        .at());
     }
     Ok(())
 }
@@ -1209,8 +1155,26 @@ fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(
                     note: format!("{} disks", pool.disks.value),
                 },
                 related: target_anchor(config, "vm: one disk, one partition per pool"),
-                remedy: "write `disks: 1`, and `mirrored: false` with it: a second \
-                         copy on the same virtual disk would fail together with the first"
+                remedy: "write `disks: 1`: a second copy on the same virtual disk would fail \
+                         together with the first, and its redundancy is the hypervisor's"
+                    .to_owned(),
+            }
+            .at());
+        }
+        // No auxiliary devices: the pool is one partition of one virtual
+        // disk, and faster disks are the host's to give (zfs-tuning §4.4).
+        if let Some(accelerate) = &pool.accelerate {
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: "a pool on a virtual machine asks for faster disks".to_owned(),
+                primary: Anchor {
+                    location: location(accelerate),
+                    field: "pools.accelerate".to_owned(),
+                    note: "a special vdev, a log or a read cache on disks of their own".to_owned(),
+                },
+                related: target_anchor(config, "vm: one disk, one partition per pool"),
+                remedy: "take `accelerate` out: a virtual machine's pool is one partition of one \
+                         virtual disk, and its speed the host's storage"
                     .to_owned(),
             }
             .at());

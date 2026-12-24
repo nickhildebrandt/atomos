@@ -23,7 +23,11 @@
 //!   [`signatures`]' Secure Boot databases;
 //! - [`memory`]: a share of the memory the machine has, which the kernel's
 //!   tables an image sizes by it -- the ARC, the connection table -- are
-//!   given at every start.
+//!   given at every start;
+//! - [`redundancy`]: how many of its disks a pool survives by the standard,
+//!   for its members' medium and count, and the layout that keeps a number
+//!   -- the one table `validate`, the installation's plan and the pools'
+//!   creation read.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -45,6 +49,7 @@ pub mod judged;
 pub mod level;
 pub mod memory;
 pub mod parts;
+pub mod redundancy;
 pub mod requirements;
 pub mod signatures;
 pub mod smbios;

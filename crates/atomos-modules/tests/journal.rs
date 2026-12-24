@@ -64,13 +64,11 @@ const WITH_A_POOL: &str = "\
 pools:
   - name: system
     disks: 1
-    mirrored: false
     datasets:
       - name: srv
         path: /srv
   - name: backup
     disks: 1
-    mirrored: false
     datasets:
       - name: copies
         path: /var/lib/copies

@@ -567,10 +567,10 @@ fn a_finding_is_acknowledged_once_for_each_subject() {
     );
 }
 
-/// Two pools of one disk each, neither mirrored.
-const TWO_POOLS: &str = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    holds: \
+/// Two pools of one disk each, each surviving none.
+const TWO_POOLS: &str = "pools:\n  - name: data\n    disks: 1\n    holds: \
                          state\n    datasets:\n      - name: srv\n        path: /srv\n  - name: \
-                         scratch\n    disks: 1\n    mirrored: false\n    datasets:\n      - name: \
+                         scratch\n    disks: 1\n    datasets:\n      - name: \
                          tmp\n        path: /scratch\n";
 
 #[test]
@@ -624,11 +624,21 @@ fn a_written_weakening_holds_the_build_on_every_machine_until_acknowledged() {
             "pool-without-integrity",
             LAN_AND_WAN,
             format!(
-                "{GATEWAY}pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                "{GATEWAY}pools:\n  - name: data\n    disks: 1\n    \
                  datasets:\n      - name: srv\n        path: /srv\n"
             ),
-            "pools.mirrored",
-            12,
+            "pools.disks",
+            11,
+            Some("data"),
+        ),
+        (
+            "pool-redundancy-lowered",
+            "",
+            "pools:\n  - name: data\n    disks: 3\n    survives: 1\n    datasets:\n      - \
+             name: srv\n        path: /srv\n"
+                .to_owned(),
+            "pools.survives",
+            4,
             Some("data"),
         ),
         (
@@ -732,7 +742,7 @@ fn a_pool_without_redundancy_is_a_finding_only_where_the_risk_analysis_requires_
     // Q-337, the owner's rule of 2026-12-20: a machine nobody depends on
     // needs no mirror, and a pool of one disk could not have one; a machine
     // others depend on does.
-    let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      - \
+    let pool = "pools:\n  - name: data\n    disks: 1\n    datasets:\n      - \
                 name: srv\n        path: /srv\n";
     let lone = alone(pool).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
@@ -759,7 +769,7 @@ fn a_pool_without_redundancy_is_a_finding_only_where_the_risk_analysis_requires_
     // holds, and says that, not that others depend on it.
     let hub = alone(&format!(
         "vault:\n  unlock: passphrase\n{}",
-        pool.replace("mirrored: false\n", "mirrored: false\n    holds: backups\n")
+        pool.replace("disks: 1\n", "disks: 1\n    holds: backups\n")
     ))
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let unrepaired = atomos_config::caveats::derive(&hub)

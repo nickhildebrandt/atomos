@@ -14,7 +14,6 @@ const POOLED: &str = indoc! {"
     pools:
       - name: data
         disks: 1
-        mirrored: false
         datasets:
           - name: srv
             path: /srv

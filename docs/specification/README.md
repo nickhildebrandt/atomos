@@ -1125,6 +1125,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/lib.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md) | the crate's surface |
 | crates/atomos-hardware/src/memory.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md); [0099](../decisions/0099-hardware-requirements-per-image.md) | a share of the machine's memory, as the ARC and the connection table are sized; a wrong share starves services, visibly |
 | crates/atomos-hardware/src/parts/ | major | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md); M17.3 | the parts a machine is made of, read from its kernel and firmware -- input from outside the trust boundary -- and its bill of materials |
+| crates/atomos-hardware/src/redundancy.rs | major | Q-507; Q-509; [0100](../decisions/0100-no-implicit-choices.md) | how many disks a pool survives by the table, and the layout that keeps it; a wrong row is said in `validate`'s decisions as the pool's redundancy, visibly, and the installation's plan reads it again |
 | crates/atomos-hardware/src/requirements.rs | major | Q-289; Q-343 | what an image needs at its minimum and recommended level |
 | crates/atomos-hardware/src/signatures.rs | major | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | the Secure Boot signature databases as the firmware keeps them, read from outside the trust boundary; a misread is said |
 | crates/atomos-hardware/src/smbios.rs | major | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | a memory module as the firmware describes it in SMBIOS, read from outside the trust boundary |
@@ -1606,6 +1607,7 @@ at the rates that measurement assumes.
 | crates/atomos-pools/src/record.rs | critical | Q-370 | keeps each pool's GUID on the ESP so that the import takes that pool and no other, so an error imports a stranger's pool of the same name |
 | crates/atomos-pools/src/signatures.rs | critical | Q-370 | finds a file system, encrypted volume, RAID member or table on a member, so an error overwrites another format's data |
 | crates/atomos-pools/src/tables.rs | critical | Q-370 | reads each partition's GPT entry, so an error takes another partition for a member |
+| crates/atomos-pools/src/tests.rs | minor | Q-370 | the tests of what the program reads and decides, which no image carries: an error fails a test, never a disk |
 | crates/atomos-portal/ | major | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md); Q-592 | the portal front end every app asks; a failure refuses a portal call, visibly |
 | crates/atomos-portal/src/call.rs | major | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md), amended 2026-12-23; REQ-PERM-173 | reads every call any client sends into a closed call; a misread is the D-Bus error named for it |
 | crates/atomos-portal/src/caller.rs | critical | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md); [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); REQ-PERM-84; REQ-PERM-85; REQ-PERM-88 | tells the app a caller is by the bus and its pidfd, never by the caller, so an error gives a confined app the host's rights |

@@ -65,7 +65,7 @@ is reached by naming the network it reaches into (Q-336).
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal, quoted; absent is Git's: `0644`, or `0755` for a source its owner may execute; required for an absolute `from`), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
 | `users` | list | `name`; `service`, whether it is a program's account or a person's, a fact written on every account; `groups`; and `shell`, a choice written on a person's account -- `/bin/bash` the recommendation -- and refused on a program's, which has none |
-| `pools` | list | Pools of ZFS, each with `disks`, `mirrored` (default **true**), `encrypted`, `external` (default false: its members on the machine's own disks alone), `datasets` — each a `name` and the `path` it is mounted at —, on a virtual machine alone and there required, `capacity`: the room its partition offers on the virtual disk, sparse until written -- and `holds: backups`, which makes the pool the one its site's backups are pulled into and its machine the site's backup hub (Q-454, [`backup`](../modules/backup.md)), every pool of a machine it pulls `encrypted`; the project's `backup` says how often, `every`, and how long the hub keeps them, `keep` -- two choices, `1d` and `90d` the recommendations |
+| `pools` | list | Pools of ZFS, each with `disks`, `survives` (atomos's standard: the decision table's number for its disks, written only to depart from it), `accelerate`, `encrypted`, `external` (default false: its members on the machine's own disks alone), `datasets` — each a `name`, the `path` it is mounted at, what it `holds` and its `zfs` properties —, on a virtual machine alone and there required, `capacity`: the room its partition offers on the virtual disk, sparse until written -- and `holds: backups`, which makes the pool the one its site's backups are pulled into and its machine the site's backup hub (Q-454, [`backup`](../modules/backup.md)), every pool of a machine it pulls `encrypted`; the project's `backup` says how often, `every`, and how long the hub keeps them, `keep` -- two choices, `1d` and `90d` the recommendations |
 | `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
 | `time` | map | **The project's**: `servers`, the time servers its machines keep time from, names or IPv4 addresses, each asked over NTS: a choice written where a machine of the project reaches the internet, PTB's, Netnod's and TimeNL's, two each, the recommendation (decisions 0100 and 0207) -- never over plain NTP, which has no field (Q-243) ([the time module](../modules/time.md)) |
 | `domain` | string | **The project's**: the one name this instance answers to, inside and out -- required wherever a machine serves a network (Q-278): `home.arpa` (RFC 8375) for a home, a subdomain of the company's own for an office |
@@ -500,7 +500,6 @@ pools:
   - name: data
     capacity: 8GiB
     disks: 1
-    mirrored: false
     datasets:
       - name: work
         path: /srv/work
@@ -1339,19 +1338,67 @@ A pool declares what it needs. Which disks those are is decided by the
 installer against the machine in front of it and recorded in the settings file
 on disk, so the same configuration describes a fleet rather than one box.
 
-`mirrored` **defaults to true**, and that is a §12 decision rather than
-a convenience. ZFS can detect a checksum error on a single disk and cannot
-repair it — repair needs a second good copy. So a single-disk pool has to turn
-integrity off *by name*, which puts the trade-off in the file where a reader
-will see it:
+How many of its disks a pool may lose and keep its data, `survives`, is
+atomos's standard (Q-509, [decision 0100](../decisions/0100-no-implicit-choices.md))
+and written only to depart from it. The standard is a table of data
+(`atomos_hardware::redundancy`, the ZFS research's §4.1), by the disks'
+count and medium:
 
-```
-error[contradiction]: gw.yaml:6:14: pool "data" must repair checksum errors and has one disk to do it from
-  line 6: pools.disks: one disk: an error can be detected and not repaired
-  integrity enforcement is on by default, because detection without repair is not
-  integrity. Give the pool two disks, or set mirrored: false to say in the
-  file that errors will be found and not fixed
-```
+| Disks | Rotational | Solid-state |
+| --- | --- | --- |
+| 1 | 0, one disk | 0, one disk |
+| 2 | 1, a mirror | 1, a mirror |
+| 3 | 2, a three-way mirror | 2, a three-way mirror |
+| 4 | 2, RAIDZ2 | 1, two mirrors |
+| 5-8 | 2, RAIDZ2 | 2, RAIDZ2 |
+| 9-10 | 2, RAIDZ2 | 2, RAIDZ2 vdevs of six to eight |
+| 11 | 3, RAIDZ3 of eleven | 2, RAIDZ2 vdevs of six to eight |
+| 12-47 | 2, RAIDZ2 vdevs of six to ten; 3 where only eleven-wide vdevs divide the disks (22, 33, 44) | 2, RAIDZ2 vdevs, six to eight wide to 16 disks, eight wide above |
+| 48 and more | 2, dRAID2; 3 for members of 16 TB or more | 2, RAIDZ2 vdevs of eight |
+
+A machine's file knows its disks' count and not their medium, which the
+installation finds. So `validate` judges a written `survives` against every
+row its count may meet, and atomos applies the most of them by itself --
+where the media's numbers differ (four disks, eleven, 22, 33, 44, 48 and
+more), the higher. Written, `survives` is only ever below that: a weakening,
+held until acknowledged (`pool-redundancy-lowered`, whatever the machine
+does). The number atomos applies, written, is the standard written and
+turned away; more than it is turned away too, as a number written above the
+table would freeze while the standard moves on (storage design §5.1).
+Until the installation's plan reads the medium (M19.17), the machine creates
+a pool not written for the most the table says of its count, in one
+top-level device: a stripe for none, a mirror of every disk, or one RAIDZ of
+that parity. `validate` prints it among what follows from the file; where
+the table lays the disks out in several devices for that number -- two
+mirrors, vdevs of a width, dRAID -- it raises `unbuilt-pool-layout`, held
+until acknowledged, as a pool keeps the layout it is created with. ZFS can find
+a checksum error on a single disk and cannot repair it -- repair needs a
+second good copy -- so a pool of one disk, where the risk analysis requires
+it redundant, raises `pool-without-integrity`.
+
+`accelerate` says which of a pool's work faster disks take -- `metadata`, a
+special vdev; `sync`, synchronous writes on flash that keeps them through a
+power cut; `reads`, a read cache -- each `true`, required, or `false`, never;
+absent, the installation's plan decides by the disks it finds (zfs-tuning
+§4.2); `reads: false` says nothing, as no read cache is laid out unasked, and
+is turned away, and a virtual machine's pool takes none. A dataset's
+`holds` says what it holds where it is not files of every kind -- `media`,
+`archive`, `database`, `vm` or `logs` -- whose properties follow it, and a
+pool that holds a database is one the risk analysis requires redundant. Its
+`zfs` block is the allow-list of ZFS's own properties for a workload atomos
+has no word for: `recordsize`, `compression` (`lz4`, `zstd-1` to `zstd-19`,
+or `off`, acknowledged as `dataset-uncompressed`), `primarycache`,
+`secondarycache`, `logbias`, `special_small_blocks`, `quota`, `refquota`,
+`direct`, `copies` (2 or 3), `sync: always` and `redundant_metadata` (`most`
+or `some`, acknowledged as `dataset-metadata-less-redundant`); a key it does
+not take is refused, `dedup` with any value naming Q-510. `copies`, `sync`
+and `redundant_metadata` guard the data and are only ever raised past ZFS's
+own, which written is turned away (`copies: 1`, `sync: standard`,
+`redundant_metadata: all`) and `sync: disabled` refused; the rest are
+choices of speed and room, each value taken as written. Nothing sets
+`accelerate`, `holds` or `zfs` on the machine yet: each raises its
+`unbuilt-` finding until the plan (M19.17, M19.18) and the profiles per
+workload (M19.20) are built.
 
 Every pool is ZFS ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)):
 each of its `datasets` is the dataset `<pool>/<name>`, mounted at

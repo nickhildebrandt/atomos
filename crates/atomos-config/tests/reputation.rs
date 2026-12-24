@@ -800,7 +800,7 @@ fn a_backup_hub_needs_the_machines_it_pulls_and_they_it() {
     let file = |address: &str, extra: &str| {
         format!(
             "networks:\n  - network: lan\n    address: {address}\nvault:\n  unlock: passphrase\n\
-             pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    encrypted: true\n    \
+             pools:\n  - name: data\n    disks: 1\n    encrypted: true\n    \
              datasets:\n      - name: srv\n        path: /srv\n{extra}"
         )
     };

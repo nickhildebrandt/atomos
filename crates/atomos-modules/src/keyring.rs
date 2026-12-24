@@ -873,7 +873,7 @@ mod tests {
     /// writing one of its own that would have to pass the configuration's
     /// own rules first.
     const POOLED: &str = "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    \
-         mirrored: false\n    encrypted: true\n    datasets:\n      - name: srv\n        \
+         encrypted: true\n    datasets:\n      - name: srv\n        \
          path: /srv\n";
 
     /// The ways a vault opens at boot, which the keyring's units are written

@@ -38,6 +38,13 @@
 # file rather than a second one.
 
 keys:
+  - word: accelerate
+    sense: Which of a pool's work its machine's faster disks take, its `metadata`, its synchronous writes `sync` and a cache of what it `reads`, each required where written `true` and never where `false`.
+    form: verb
+    shape: block
+    source: english
+    not: [special, slog, l2arc, cache_devices]
+
   - word: acknowledge
     sense: The warnings a file's lines raise that it knows of, each by its identifier and the digest of the facts it answers, with why the configuration is right anyway, in the project's file for the project's lines and in a machine's file for the machine's.
     form: verb
@@ -664,7 +671,7 @@ keys:
     not: [devices, drivers, firmware]
 
   - word: holds
-    sense: What a pool holds, `backups` or `state`, and in a test whether the asserted property holds or is asked not to.
+    sense: What a pool holds, `backups` or `state`, what a dataset holds, the workload its properties follow, and in a test whether the asserted property holds or is asked not to.
     form: verb
     shape: value
     source: english
@@ -962,14 +969,6 @@ keys:
     source: standard
     reference: NIST SP 800-63B-4
     not: [min_length, min_chars]
-
-  - word: mirrored
-    sense: Whether a pool keeps every block on two disks, as a ZFS mirror, so that a checksum error is repaired from the other copy and not merely found.
-    form: participle
-    shape: value
-    source: tool
-    reference: ZFS
-    not: [redundant, raid1]
 
   - word: mode
     sense: A file's permission bits in octal, quoted, `0644`, as POSIX writes them, or a bond's mode, one of the bonding modes the Linux kernel's driver names.
@@ -1602,6 +1601,13 @@ keys:
     reference: Btrfs
     not: [subvol, dataset]
 
+  - word: survives
+    sense: How many of a pool's disks may fail with nothing lost, written only below the number the decision table gives for its count of disks and their medium, and then acknowledged.
+    form: verb
+    shape: value
+    source: english
+    not: [mirrored, redundancy, parity, raidz]
+
   - word: sysctl
     sense: In a test, a kernel parameter asked to hold `value`, by its sysctl name (`net.ipv4.ip_forward`).
     form: singular
@@ -1920,6 +1926,15 @@ keys:
     shape: entries
     source: english
     not: [apps, services, deployments, containers]
+
+  - word: zfs
+    sense: A dataset's ZFS properties from atomos's allow-list, each by the name ZFS gives it, `recordsize` or `compression` among them; deduplication is refused.
+    form: singular
+    shape: block
+    variations: [owner_term]
+    source: tool
+    reference: ZFS
+    not: [properties, options, tuning]
 
 values:
   - value: allowed

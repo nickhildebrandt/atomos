@@ -13,13 +13,16 @@
 //! in front of it, and recorded in the settings file on disk. A configuration
 //! that named `/dev/sda` would be a configuration for one machine.
 //!
-//! [decision 0054]: ../../../../docs/decisions/0054-zfs-the-one-filesystem.md
+//! [decision 0054]: ../../../../../docs/decisions/0054-zfs-the-one-filesystem.md
 
+use atomos_hardware::redundancy::{self, Layout};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+
+pub mod zfs;
 
 /// A set of disks managed as one ZFS pool.
 #[derive(Debug, Deserialize)]
@@ -33,15 +36,24 @@ pub struct Pool {
     /// with fewer.
     pub disks: Spanned<u32>,
 
-    /// Whether every block is kept twice, on two disks, so that a checksum
-    /// error is *repaired* from the other copy, not merely found.
-    ///
-    /// Defaults to **true**, which is why a single-disk pool has to say
-    /// `mirrored: false` by name: ZFS can only heal a block from a second good
-    /// copy, so one disk means errors are found and not fixed. §12 says the
-    /// safe setting is the default and the unsafe one is explicit.
-    #[serde(default = "default_mirrored")]
-    pub mirrored: Spanned<bool>,
+    /// How many of its disks the pool may lose and keep its data: atomos's
+    /// standard (decision 0100), the decision table's number for its count
+    /// of disks and their medium ([`atomos_hardware::redundancy`]; Q-509: a
+    /// three-way mirror at three disks, RAIDZ2 from four rotational ones),
+    /// and written only below it: a weakening, held until acknowledged
+    /// ([`crate::warnings::POOL_REDUNDANCY_LOWERED`]); the standard itself,
+    /// or more, is refused (storage design §5.1). Read it through
+    /// [`Pool::survives`].
+    #[serde(default)]
+    pub survives: Option<Spanned<u8>>,
+
+    /// Which of the pool's work its machine's faster disks take
+    /// (zfs-tuning §4.2, §10): each written `true`, required -- the
+    /// installation refuses a machine without the disks for it -- or
+    /// `false`, never; absent, the installation's plan decides by the disks
+    /// it finds.
+    #[serde(default)]
+    pub accelerate: Option<Spanned<Accelerate>>,
 
     /// ZFS's own encryption (Q-369): `aes-256-gcm`, with a key of the
     /// pool's own derived from the vault (Q-131), loaded as a credential and
@@ -106,18 +118,80 @@ impl Pool {
             .is_some_and(|external| external.value)
     }
 
-    /// How many top-level devices -- OpenZFS's top-level vdevs, across
-    /// which it stripes -- the machine creates the pool of: a mirror of each
-    /// two members, an odd one out the pool's spare, which adds no room;
-    /// each member on its own where it is not mirrored. As `atomos-pools`
-    /// lays the members out for `zpool create`.
+    /// How many of its disks the pool survives: as written, or the most
+    /// the table says of its count of disks over every medium they may be
+    /// ([`redundancy::bounds`]) -- what the machine creates it for until
+    /// the installation's plan reads the disks' medium (M19.17), which is
+    /// never below the standard of any.
     #[must_use]
-    pub fn top_level_devices(&self) -> u64 {
-        let disks = u64::from(self.disks.value);
-        if self.mirrored.value {
-            (disks / 2).max(1)
-        } else {
-            disks
+    pub fn survives(&self) -> u8 {
+        self.survives.as_ref().map_or_else(
+            || redundancy::bounds(self.disks.value).1,
+            |written| written.value,
+        )
+    }
+
+    /// How the machine lays the pool's members out
+    /// ([`redundancy::Layout`]), as `atomos-pools` gives them to `zpool
+    /// create`: every member in one top-level device that survives
+    /// [`Self::survives`] of them, or each its own where it survives none.
+    #[must_use]
+    pub fn layout(&self) -> Layout {
+        Layout::of(self.disks.value, self.survives())
+    }
+}
+
+/// Which of a pool's work its machine's faster disks take (zfs-tuning
+/// §4.2): each key `true`, required, or `false`, never; absent, as the
+/// installation's plan decides by the disks it finds.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Accelerate {
+    /// A special vdev, a mirror on flash with one leg more than the pool
+    /// survives: its metadata, its small blocks, its databases whole and
+    /// the intent log. The plan's own on rotational disks wherever flash is
+    /// assigned, and required for dRAID.
+    #[serde(default)]
+    pub metadata: Option<Spanned<bool>>,
+    /// Synchronous writes on flash that keeps what it acknowledged through
+    /// a power cut: on the special vdev, else a log of their own. The
+    /// plan's own where log-grade flash and sync-heavy data meet.
+    #[serde(default)]
+    pub sync: Option<Spanned<bool>>,
+    /// A cache of what is read, L2ARC: never the plan's own, as it costs
+    /// memory and helps only where the ARC's ghost lists show it would hit
+    /// -- written `true` alone.
+    #[serde(default)]
+    pub reads: Option<Spanned<bool>>,
+}
+
+/// What a dataset holds, which its properties follow (zfs-tuning §5.2):
+/// none written for files of every kind, the general case.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Workload {
+    /// Large files read and written whole: video, pictures, music.
+    Media,
+    /// Written once, read rarely.
+    Archive,
+    /// A database's pages, small and written in place.
+    Database,
+    /// A virtual machine's data.
+    Vm,
+    /// Logs, appended to.
+    Logs,
+}
+
+impl Workload {
+    /// The word a file writes it with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Media => "media",
+            Self::Archive => "archive",
+            Self::Database => "database",
+            Self::Vm => "vm",
+            Self::Logs => "logs",
         }
     }
 }
@@ -132,6 +206,18 @@ pub struct Dataset {
 
     /// Absolute path it is mounted at: `path`, as a mount's is.
     pub path: Spanned<String>,
+
+    /// What it holds, where that is not files of every kind: a fact of the
+    /// data, which atomos cannot know, its properties following it.
+    #[serde(default)]
+    pub holds: Option<Spanned<Workload>>,
+
+    /// ZFS's own properties, for a workload atomos has no word for: an
+    /// allow-list ([`zfs`]), set on the machine once the profiles per
+    /// workload are built (M19.20) and held as `unbuilt-dataset-properties`
+    /// until then.
+    #[serde(default)]
+    pub zfs: Option<Spanned<zfs::Properties>>,
 }
 
 /// The field that says where a dataset is mounted.
@@ -408,8 +494,8 @@ fn pool_space(partition: u64, devices: u64) -> (u64, u64) {
     )
 }
 
-/// What `zpool get size` says of a new pool of `devices` top-level devices
-/// ([`Pool::top_level_devices`]), each on a partition of `partition` bytes:
+/// What `zpool get size` says of a new pool of `devices` members' room
+/// ([`Layout::sized_members`]), each on a partition of `partition` bytes:
 /// the space of its metaslabs, the embedded log's with the rest's
 /// (`spa_prop_get_config`), before OpenZFS keeps any back.
 #[must_use]
@@ -852,7 +938,7 @@ impl super::Config {
             return 0;
         };
         let journal = journal_reservation(
-            pool_size(partition, first.top_level_devices()),
+            pool_size(partition, u64::from(first.layout().sized_members())),
             self.journals(),
         );
         self.reserved()
@@ -875,7 +961,7 @@ impl super::Config {
     pub fn least_member(&self, pool: &str) -> u64 {
         match self.journal_pool() {
             Some(first) if first.name.value == pool => {
-                least_holding(first.top_level_devices(), |partition| {
+                least_holding(u64::from(first.layout().data_members()), |partition| {
                     self.reserved_on(partition)
                 })
             }
@@ -908,13 +994,6 @@ impl super::Config {
         }
         out
     }
-}
-
-/// `Location::UNKNOWN` reports line 0, which is how everything downstream
-/// tells a default apart from something the file actually says — and why a
-/// failure derived from a default says so instead of pointing at a line.
-fn default_mirrored() -> Spanned<bool> {
-    Spanned::new(true, atomos_yaml::Location::UNKNOWN)
 }
 
 /// Paths the image owns, with everything inside them. The root filesystem is
@@ -981,14 +1060,129 @@ pub(super) fn validate(path: &str, pools: &[Pool]) -> Result<(), Error> {
     for pool in pools {
         validate_pool_name(path, &pool.name)?;
         validate_disk_count(path, pool)?;
+        validate_survives(path, pool)?;
+        if let Some(accelerate) = &pool.accelerate {
+            validate_accelerate(path, accelerate)?;
+        }
         for dataset in &pool.datasets {
             validate_dataset_name(path, &dataset.name)?;
             let mounted_at = &dataset.path;
             super::validate_absolute_path(path, mounted_at, DATASET_PATH)?;
             super::mounts::validate_mount_point(path, mounted_at, DATASET_PATH)?;
+            if let Some(block) = &dataset.zfs {
+                zfs::validate(path, block)?;
+            }
         }
     }
     Ok(())
+}
+
+/// The table's numbers for a pool of `disks`, as a message says them: each
+/// medium's, or one where the count alone decides.
+#[must_use]
+pub fn the_table_says(disks: u32) -> String {
+    let standards = redundancy::standards(disks);
+    match standards.as_slice() {
+        [(_, first), rest @ ..] if rest.iter().all(|(_, other)| other == first) => {
+            format!("{} ({})", first.survives, first.shape)
+        }
+        _ => standards
+            .iter()
+            .map(|(medium, standard)| {
+                format!(
+                    "{} on {} ({})",
+                    standard.survives,
+                    medium.word(),
+                    standard.shape
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", "),
+    }
+}
+
+/// A written `survives` below what atomos applies by itself -- the most the
+/// table says of the pool's count of disks over every medium and size
+/// ([`redundancy::bounds`]): written only below it, and acknowledged
+/// (storage design §5.1, Q-509, decision 0100). Equal to it, it is the
+/// standard written; above it, a number the file would freeze while the
+/// standard moves on, which atomos takes from nobody.
+fn validate_survives(path: &str, pool: &Pool) -> Result<(), Error> {
+    let Some(written) = &pool.survives else {
+        return Ok(());
+    };
+    let disks = pool.disks.value;
+    let standard = redundancy::bounds(disks).1;
+    let problem = match written.value.cmp(&standard) {
+        std::cmp::Ordering::Less => return Ok(()),
+        std::cmp::Ordering::Equal => format!(
+            "the standard, written: a pool of {disks} disk(s) survives {standard} by itself"
+        ),
+        std::cmp::Ordering::Greater => format!(
+            "only below the table: a pool of {disks} disk(s) survives {standard} by itself, and \
+             `survives` is written only to lower that"
+        ),
+    };
+    let expected = if standard == 0 {
+        format!(
+            "no `survives`: the table's number is {}, and nothing is below it",
+            the_table_says(disks)
+        )
+    } else {
+        format!(
+            "no `survives`, for the table's number, {}; or one from 0 to {}, below it",
+            the_table_says(disks),
+            standard - 1
+        )
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(written),
+        field: "pools.survives".to_owned(),
+        problem,
+        expected,
+        found: written.value.to_string(),
+        remedy: "take the line out for the standard, which atomos keeps current: `survives` is \
+                 written only below the table, and acknowledged as pool-redundancy-lowered \
+                 (storage design §5.1, Q-509, decision 0100)"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// An `accelerate` that says something: a key at least, and no `reads:
+/// false`, which no plan departs from -- a read cache is never its own.
+fn validate_accelerate(path: &str, block: &Spanned<Accelerate>) -> Result<(), Error> {
+    let accelerate = &block.value;
+    let (location, problem, found) =
+        if let Some(reads) = accelerate.reads.as_ref().filter(|reads| !reads.value) {
+            (
+                at(reads),
+                "the standard written: no read cache is laid out unless asked for",
+                "reads: false",
+            )
+        } else if accelerate.metadata.is_none()
+            && accelerate.sync.is_none()
+            && accelerate.reads.is_none()
+        {
+            (at(block), "an empty accelerate says nothing", "{}")
+        } else {
+            return Ok(());
+        };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location,
+        field: "pools.accelerate".to_owned(),
+        problem: problem.to_owned(),
+        expected: "metadata, sync or reads, each true (required) or false (never); reads true \
+                   alone"
+            .to_owned(),
+        found: found.to_owned(),
+        remedy: "write a key only to depart from what the installation's plan decides by the \
+                 disks it finds (zfs-tuning §4.2, decision 0100)"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// The name becomes the pool's, which ZFS allows more characters than this
@@ -1122,17 +1316,19 @@ mod tests {
         }
     }
 
-    /// A machine whose state pool is `data`, of `disks` members `mirrored`
-    /// or not, and -- where `vault` says -- encrypted with a key of the
-    /// vault's, opened at boot, so that it keeps the runtime vault there
-    /// too.
-    fn pooled((disks, mirrored): (u32, bool), vault: bool) -> crate::schema::Config {
+    /// A machine whose state pool is `data`, of `disks` members surviving
+    /// `survives` where it is written -- the table's number where not --
+    /// and, where `vault` says, encrypted with a key of the vault's, opened
+    /// at boot, so that it keeps the runtime vault there too.
+    fn pooled((disks, survives): (u32, Option<u8>), vault: bool) -> crate::schema::Config {
         let encrypted = if vault { "    encrypted: true\n" } else { "" };
+        let survives = survives.map_or_else(String::new, |survives| {
+            format!("    survives: {survives}\n")
+        });
         let mut source = format!(
-            "pools:\n  - name: data\n    disks: {disks}\n    \
-             mirrored: {mirrored}\n{encrypted}    holds: state\n    datasets:\n      - name: srv\n        \
-             path: /srv\n  - name: tank\n    disks: 1\n    mirrored: false\n    \
-             datasets:\n      - name: more\n        path: /more\n"
+            "pools:\n  - name: data\n    disks: {disks}\n{survives}{encrypted}    holds: \
+             state\n    datasets:\n      - name: srv\n        path: /srv\n  - name: tank\n    \
+             disks: 1\n    datasets:\n      - name: more\n        path: /more\n"
         );
         if vault {
             source.push_str("vault:\n  unlock: passphrase\n");
@@ -1142,7 +1338,7 @@ mod tests {
 
     /// [`pooled`] of one disk.
     fn config(vault: bool) -> crate::schema::Config {
-        pooled((1, false), vault)
+        pooled((1, None), vault)
     }
 
     #[test]
@@ -1201,27 +1397,34 @@ mod tests {
     }
 
     #[test]
-    fn a_stripe_s_room_is_all_its_devices_and_a_mirror_s_one_member_s() {
+    fn a_pool_s_room_is_counted_by_its_layout() {
         // Two devices of 512 MiB: sixty-two metaslabs, the slop kept once.
         assert_eq!(pool_size(512 * MIB, 2), 992 * MIB);
         assert_eq!(reservable(512 * MIB, 2), 832 * MIB);
-        // As `atomos-pools` lays members out: each its own device unmirrored;
-        // mirrored, a mirror of each two, an odd one out a spare.
-        for (disks, mirrored, devices) in [
-            (1, false, 1),
-            (3, false, 3),
-            (2, true, 1),
-            (3, true, 1),
-            (4, true, 2),
-            (5, true, 2),
+        // As `atomos-pools` lays members out (`Layout`): `zpool get size`
+        // counts a stripe's and a RAIDZ's every member, a mirror's one; the
+        // datasets have a stripe's every member, a mirror's one, a RAIDZ's
+        // all but its parity.
+        for (disks, survives, sized, room) in [
+            (1, None, 1, 1),
+            (3, Some(0), 3, 3),
+            (2, None, 1, 1),
+            (3, None, 1, 1),
+            (3, Some(1), 3, 2),
+            (4, None, 4, 2),
+            (6, Some(1), 6, 5),
         ] {
-            let config = pooled((disks, mirrored), false);
-            let first = config.journal_pool().expect("a pool");
-            assert_eq!(first.top_level_devices(), devices, "{disks} {mirrored}");
+            let config = pooled((disks, survives), false);
+            let layout = config.journal_pool().expect("a pool").layout();
+            assert_eq!(
+                (layout.sized_members(), layout.data_members()),
+                (sized, room),
+                "{disks} {survives:?}"
+            );
         }
         // The journal's tenth and the runtime vault's 64 MiB: whatever the
         // layout, the least partition a pool is keeps them.
-        for (layout, devices) in [((2, true), 1), ((2, false), 2), ((4, true), 2)] {
+        for (layout, devices) in [((2, None), 1), ((2, Some(0)), 2), ((4, None), 2)] {
             let kept = pooled(layout, true);
             let least = crate::schema::vm::MINIMUM_POOL;
             assert_eq!(kept.least_member("data"), least, "{layout:?}");
@@ -1231,7 +1434,7 @@ mod tests {
         // and the least room each of the clock's saved time and the timers'
         // records keeps.
         assert_eq!(
-            pooled((2, false), false).reserved_on(512 * MIB),
+            pooled((2, Some(0)), false).reserved_on(512 * MIB),
             journal_reservation(992 * MIB, TESTED_JOURNALS) + 2 * LEAST_ROOM
         );
     }
@@ -1373,11 +1576,14 @@ mod tests {
         fn the_least_member_of_a_pool_that_keeps_the_journal_holds_it(
             vault: bool,
             disks in 1u32..=8,
-            mirrored: bool,
+            survives in proptest::option::of(0u8..=3),
         ) {
-            // A mirror of one disk is refused: it could not repair.
-            let kept = pooled((disks, mirrored && disks > 1), vault);
-            let devices = kept.journal_pool().expect("a pool").top_level_devices();
+            // Every number below the table's, which is all a file writes,
+            // and the table's.
+            let survives = survives
+                .filter(|survives| *survives < atomos_hardware::redundancy::bounds(disks).1);
+            let kept = pooled((disks, survives), vault);
+            let devices = u64::from(kept.journal_pool().expect("a pool").layout().data_members());
             let least = kept.least_member("data");
             prop_assert!(reservable(least, devices) >= kept.reserved_on(least));
         }

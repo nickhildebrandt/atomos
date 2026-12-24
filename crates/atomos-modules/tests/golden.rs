@@ -36,7 +36,6 @@ vault:
 pools:
   - name: system
     disks: 1
-    mirrored: false
     encrypted: true
     datasets:
       - name: srv
@@ -134,7 +133,7 @@ fn keyring_writes_its_goldens() {
     // is encrypted: the keyring, the early key's unit before the local
     // filesystems, and the serial line's password agent (Q-115, Q-399).
     let pooled = "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    \
-                  mirrored: false\n    encrypted: true\n    datasets:\n      - name: srv\n        \
+                  encrypted: true\n    datasets:\n      - name: srv\n        \
                   path: /srv\n";
     built(pooled).golden("keyring", "keyring/asked-on-an-encrypted-pool");
     // The same machine whose hypervisor hands the passphrase in: no agent,
@@ -485,7 +484,7 @@ fn telemetry_writes_its_goldens() {
     let shipping = "networks:\n  - network: lan\nvault:\n  unlock: passphrase\n";
     built_on(project, shipping).golden("telemetry", "telemetry/in-memory");
     let pooled = format!(
-        "{shipping}pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      \
+        "{shipping}pools:\n  - name: data\n    disks: 1\n    datasets:\n      \
          - name: srv\n        path: /srv\n"
     );
     built_on(project, &pooled).golden("telemetry", "telemetry/kept");
@@ -502,7 +501,7 @@ fn backup_writes_its_goldens() {
     let keeper = "networks:\n  - network: lab\n    address: 10.9.0.2\nvault:\n  unlock: \
                   passphrase\npools:\n  - name: backups\n    disks: 2\n    holds: backups\n";
     let files = "networks:\n  - network: lab\n    address: 10.9.0.20\nvault:\n  unlock: \
-                 passphrase\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                 passphrase\npools:\n  - name: data\n    disks: 1\n    \
                  encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n";
     let public = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
     let machines = common::projects::every(project, &[keeper, files]).expect("assembled");

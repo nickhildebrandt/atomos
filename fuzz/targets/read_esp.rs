@@ -147,7 +147,10 @@ fn exercise(data: &[u8]) {
         let _ = pools::member_of(text);
         let arguments: Vec<String> = text.split(' ').map(str::to_owned).collect();
         if let Ok(pool) = pools::Pool::of(&arguments) {
-            let _ = pools::layout(&arguments, pool.mirrored);
+            let _ = pools::laid_out(
+                &arguments,
+                atomos_hardware::redundancy::Layout::of(pool.disks, pool.survives),
+            );
         }
         let _ = pools::Asked::of(&arguments);
         // The GUIDs of the pools the machine created, as kept on the ESP.

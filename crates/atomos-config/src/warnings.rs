@@ -355,12 +355,21 @@ entries! {
     /// repository (decision 0101).
     WRITE_FOREIGN = "write-foreign", Security, Operational, Configuration, None,
         "A file under a name atomos writes was not written by atomos for this user";
-    /// `mirrored: false` where the risk analysis requires a pool's
-    /// redundancy -- a machine others depend on (Q-337, the owner's rule of
-    /// 2026-12-20): a checksum error found and not repaired, and the
-    /// machine down with its one disk.
+    /// A pool of one disk where the risk analysis requires a pool's
+    /// redundancy -- a machine others depend on, a database on it (Q-337,
+    /// the owner's rule of 2026-12-20; zfs-tuning §10.4): a checksum error
+    /// found and not repaired, and the machine down with its one disk.
     POOL_WITHOUT_INTEGRITY = "pool-without-integrity", Reliability, Held(High), Configuration, Some("pool"),
         "A pool finds its checksum errors and does not repair them";
+    /// A pool written to survive fewer of its disks than the table says
+    /// (Q-509, decision 0100): every such `survives` held, weighed by why the
+    /// risk analysis would require it redundant.
+    POOL_REDUNDANCY_LOWERED = "pool-redundancy-lowered", Reliability, Held(High), Configuration, Some("pool"),
+        "A pool survives fewer failed disks than the standard";
+    /// A dataset's `zfs` block that keeps only some of its metadata twice
+    /// (zfs-tuning §10.3).
+    DATASET_METADATA_LESS_REDUNDANT = "dataset-metadata-less-redundant", Reliability, Held(Low), Configuration, Some("dataset, as ZFS names it -- `data/odd`"),
+        "A dataset keeps only some of its metadata twice";
     /// A machine that keeps data on a pool, and no hub of its site backs it
     /// up (Q-454): what a lost disk, a theft or a mistake takes is gone.
     DATA_WITHOUT_BACKUP = "data-without-backup", Reliability, Held(High), Configuration, None,
@@ -438,6 +447,11 @@ entries! {
     /// there, or keep it past what the project agreed.
     RETENTION_OUTLIVED = "retention-outlived", Sense, Refused, Configuration, None,
         "A consumer reads data further back than its class keeps it";
+    /// A dataset's `zfs` block that writes it uncompressed (zfs-tuning
+    /// §10.3): it weighs nothing for safety, and is said, as it costs room
+    /// and saves no time.
+    DATASET_UNCOMPRESSED = "dataset-uncompressed", Sense, Held(Low), Configuration, Some("dataset, as ZFS names it -- `data/odd`"),
+        "A dataset is written uncompressed";
     /// A network without `socket:`, whose socket only the installer knows:
     /// about the build run, which was given no machine's settings to bind
     /// it -- the installer's settings, or `--settings`, end it -- never
@@ -474,6 +488,18 @@ entries! {
     /// are roadmap M5.87's part 2 (workloadcore) and the rows after it.
     UNBUILT_WORKLOADS = "unbuilt-workloads", Unbuilt, Held(Medium), Configuration, None,
         "The project's workloads and their entries are not run yet";
+    /// A pool the table lays out in several top-level devices, created in
+    /// one until the installation's plan is built (roadmap M19.17, M19.18).
+    UNBUILT_POOL_LAYOUT = "unbuilt-pool-layout", Unbuilt, Held(Medium), Configuration, None,
+        "A pool is created in one device where the table lays out several";
+    /// A pool's `accelerate`, which nothing lays out until the
+    /// installation's plan reads the disks (roadmap M19.17, M19.18).
+    UNBUILT_POOL_ACCELERATION = "unbuilt-pool-acceleration", Unbuilt, Held(Low), Configuration, None,
+        "No pool is accelerated by faster disks yet";
+    /// A dataset's `holds` or `zfs`, whose properties nothing sets until
+    /// the profiles per workload are built (roadmap M19.20).
+    UNBUILT_DATASET_PROPERTIES = "unbuilt-dataset-properties", Unbuilt, Held(Low), Configuration, None,
+        "A dataset's workload and properties are not set on the machine yet";
     /// The Debian this atomos builds on nears the end of its support, or
     /// passed it (round 15's 3.5, decision 0044).
     DEBIAN_SUPPORT_ENDING = "debian-support-ending", Build, Operational, Operation, None,

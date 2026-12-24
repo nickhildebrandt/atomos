@@ -296,7 +296,7 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
         ),
         (
             machine_file,
-            "pools:\n  - name: data\n    mirrored: maybe\n",
+            "pools:\n  - name: data\n    external: maybe\n",
             "expected true or false here",
         ),
         (

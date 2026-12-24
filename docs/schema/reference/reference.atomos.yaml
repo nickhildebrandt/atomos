@@ -257,7 +257,22 @@ pools:
   # The pool's name. Required.
   - name: system
     # How many disks it needs; the installer picks them. Required.
-    disks: 2
+    disks: 3
+    # How many of its disks it may lose and keep its data: atomos's standard
+    # where it is not written, the decision table's number for its disks --
+    # one for two, two for three, RAIDZ2's two from four rotational disks.
+    # Written only below it, held until acknowledged as
+    # pool-redundancy-lowered: here RAIDZ1 of three, for room. The table's
+    # number, or more, written is turned away.
+    survives: 1
+    # Which of its work faster disks take, each `true`, required, or `false`,
+    # never: `metadata`, a special vdev; `sync`, synchronous writes on flash
+    # that keeps them through a power cut; `reads`, a read cache, written
+    # `true` alone. Default: the installation's plan decides by the disks.
+    accelerate:
+      metadata: true
+      sync: false
+      reads: true
     # What it holds besides its datasets: `state`, the journal, the runtime
     # vault and what the services keep, on one of several pools; `backups`
     # makes the machine its site's backup hub. Nothing on the one pool of a
@@ -269,10 +284,45 @@ pools:
       - name: srv
         # Where it is mounted. Required.
         path: /srv
+        # What it holds where it is not files of every kind: `media`,
+        # `archive`, `database`, `vm` or `logs`. Default: files.
+        holds: database
+        # ZFS's own properties, for a workload atomos has no word for: an
+        # allow-list, held as unbuilt-dataset-properties until the profiles
+        # per workload set them (M19.20). Default: its pool's.
+        zfs:
+          # The largest block a file is written in. Default: 128KiB.
+          recordsize: 16KiB
+          # `lz4`, `zstd` (`zstd-1` to `zstd-19`) or `off`, warned as
+          # dataset-uncompressed. Default: the pool root's lz4.
+          compression: zstd-3
+          # What the memory cache and the read cache keep of it: `all`,
+          # `metadata` or `none`. Default: all.
+          primarycache: metadata
+          secondarycache: none
+          # Synchronous writes to the log device (`latency`) or straight to
+          # the pool (`throughput`). Default: latency.
+          logbias: throughput
+          # Blocks up to this size on the pool's special vdev. Default: 0.
+          special_small_blocks: 16KiB
+          # Bounds on its room with and without its snapshots. Default: none.
+          quota: 400GiB
+          refquota: 300GiB
+          # Reads and writes past the memory cache: `standard`, `always` or
+          # `disabled`. Default: standard.
+          direct: always
+          # Copies of every block beyond the pool's redundancy, 2 or 3.
+          # Default: 1.
+          copies: 2
+          # `always`: every write kept before it returns; ZFS's `standard`
+          # and `disabled` are refused. Default: standard.
+          sync: always
+          # How much metadata is kept twice: `most` or `some`, warned as
+          # dataset-metadata-less-redundant. Default: all.
+          redundant_metadata: most
   - name: archive
+    # One disk, which survives none by the table.
     disks: 1
-    # Whether every block is kept twice, so an error is repaired. Default: true.
-    mirrored: false
     # Encrypted by ZFS, its key derived from the vault. Default: false.
     encrypted: true
     # Whether its members may be on disks anybody can take out. Default: false.
@@ -555,12 +605,26 @@ acknowledge:
     # says it to copy: it answers those facts alone, and lapses the day they
     # change. Required of every finding of the configuration: one without
     # answers nothing, and the refusal names the digest to write.
-    digest: 5939b44bc9565b3a8ba0a33824b21049629fdde56f66d11bb2a1e9ca2667c19b
+    digest: 9acfbbfea3079d5820ac5dac50f1aa1cafdbad099c18e166301090615a17df33
     # Why, a sentence of three words at least. Required.
     because: the archive keeps copies of what the backup holds, and loses nothing alone
     # The last day it answers, YYYY-MM-DD; from the day after, the finding
     # holds again. Default: none, it answers until taken out.
     expires: 2030-12-31
+  - warning: pool-redundancy-lowered
+    subject: system
+    digest: d79c83060cf7d0fa316946de5a4cf83b5641a2c1772d3effacc675725687a4bb
+    because: two disks' room of three, and the archive pool keeps a copy of all of it
+  - warning: unbuilt-pool-acceleration
+    digest: 990c40f75c28d1fe5b9590d46624d89290ce646a84203db49860951cab2fcfef
+    because: the special vdev is laid out once the installation's plan is built
+  - warning: unbuilt-dataset-properties
+    digest: ad7b5bdcba69ca64a70c5ed443ded5c4dd6307b8ce8c059e19fda5e816ae360d
+    because: the database's profile is set once the profiles per workload are built
+  - warning: dataset-metadata-less-redundant
+    subject: system/srv
+    digest: 7503d354745070452de13b805664b58cfe11681bd3bf526cdb3cde5644abb0e2
+    because: the nightly backup restores what one lost block of its metadata would take
   - warning: pool-on-external-disks
     subject: archive
     digest: 4ac75a9ae2660dab64d48ecbe880257a741526c3a3457cfa7f28024429d255aa

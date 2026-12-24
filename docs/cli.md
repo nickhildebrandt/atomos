@@ -655,6 +655,9 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               image's kernel                  compiles the OpenZFS release this atomos pins,     │
 │                                               once per kernel, and signs its module with the     │
 │                                               machine's Secure Boot db key                       │
+│ redundancy    the pool system survives 1 of   because `survives` is atomos's standard where it   │
+│               its 2 disk(s): a 2-way mirror   is not written (Q-509, decision 0100): the table   │
+│                                               says 1 (a mirror)                                  │
 │ journal       kept on the pool system, a      because it is the pool that holds the machine's    │
 │               tenth of it at most, 90 days    state, and the journal has a dataset of its own    │
 │                                               there, which atomos's standard bounds; the journal │

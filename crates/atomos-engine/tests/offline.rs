@@ -56,7 +56,7 @@ const DIALLED: &str = "networks:\n  - name: wan\n    internet: exposed\n";
 /// keeps its runtime half on its pool.
 const VAULTED: &str = "networks:\n  - network: wan\n    pppoe:\n      \
                        username: atomos\n      password: vault:isp\npools:\n  \
-                       - name: data\n    disks: 1\n    mirrored: false\n    \
+                       - name: data\n    disks: 1\n    \
                        datasets:\n      - name: home\n        path: /srv/home\n\
                        vault:\n  unlock: passphrase\nacknowledge:\n  - warning: data-without-backup\n    \
                        digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e\n    \

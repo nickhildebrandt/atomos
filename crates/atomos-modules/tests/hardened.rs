@@ -264,7 +264,7 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
         PROJECT,
         &format!(
             "{}pools:\n  - name: data\n    disks: 1\n    \
-             mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
+             datasets:\n      - name: srv\n        path: /srv\n",
             GATEWAY.replace("hardware: [wifi]", "hardware: [wifi, bluetooth]")
         ),
         &Nothing,

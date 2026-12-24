@@ -149,6 +149,8 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(clients_isolated_on_a_wire(config));
     out.extend(pppoe_password_in_the_clear(config));
     out.extend(pools_without_integrity(config));
+    out.extend(pools_with_lowered_redundancy(config));
+    out.extend(weakened_datasets(config));
     out.extend(without_backup(config));
     out.extend(pools_on_external_disks(config));
     out.extend(root_over_ssh(config));
@@ -333,38 +335,104 @@ fn unproved(config: &Config) -> Vec<Warning> {
     out
 }
 
-/// A pool that finds its checksum errors and does not repair them (§12):
-/// what a second good copy would have mended is lost, and a failed disk
-/// takes the machine down. Raised where the risk analysis requires the
-/// machine's pools to be redundant (Q-337, decision 0154) -- a machine
-/// others depend on -- and nowhere else: a machine nobody depends on needs no
-/// mirror, and a pool of one disk could not have one.
+/// A pool of one disk that finds its checksum errors and does not repair
+/// them (§12): what a second good copy would have mended is lost, and the
+/// failed disk takes the machine down. Raised where the risk analysis
+/// requires the pool to be redundant (Q-337, decision 0154) -- a machine
+/// others depend on, a database on it (zfs-tuning §10.4) -- and nowhere
+/// else: a machine nobody depends on needs no mirror, and a pool of one disk
+/// could not have one. One disk survives nothing by the table itself
+/// (Q-509): a pool of more written to survive nothing is
+/// [`pools_with_lowered_redundancy`]'s, one finding for its one cause.
 fn pools_without_integrity(config: &Config) -> Vec<Warning> {
-    let why = crate::risk::redundancy(config);
-    if why.is_empty() {
-        return Vec::new();
-    }
     config
         .pools
         .iter()
-        .filter(|pool| !pool.mirrored.value)
-        .map(|pool| {
-            Warning::held(
-                &warnings::POOL_WITHOUT_INTEGRITY,
-                "pools.mirrored: false, redundancy required",
-                format!(
-                    "the pool {:?} finds its checksum errors and does not repair them \
-                     (pools.mirrored, line {}): a block that rots on its disk is read as an \
-                     error, and what it held is gone unless a backup has it; a disk that fails \
-                     takes the machine down -- and the risk analysis requires it to be redundant: {}",
-                    pool.name.value,
-                    pool.mirrored.defined.line(),
-                    why.join("; ")
-                ),
-            )
-            .at("pools.mirrored", crate::schema::at(&pool.mirrored))
-            .of(pool.name.value.clone())
+        .filter(|pool| pool.survives.is_none() && pool.layout().survives() == 0)
+        .filter_map(|pool| {
+            let why = crate::risk::pool_redundancy(config, pool);
+            (!why.is_empty()).then(|| {
+                Warning::held(
+                    &warnings::POOL_WITHOUT_INTEGRITY,
+                    "pools.disks: 1, redundancy required",
+                    format!(
+                        "the pool {:?} is one disk (pools.disks, line {}), which finds its \
+                         checksum errors and does not repair them: a block that rots on it is \
+                         read as an error, and what it held is gone unless a backup has it; the \
+                         disk failing takes the machine down -- and the risk analysis requires \
+                         it to be redundant: {}",
+                        pool.name.value,
+                        pool.disks.defined.line(),
+                        why.join("; ")
+                    ),
+                )
+                .at("pools.disks", crate::schema::at(&pool.disks))
+                .of(pool.name.value.clone())
+            })
         })
+        .collect()
+}
+
+/// A pool written to survive fewer of its disks than the table says
+/// (Q-509, the storage design's C4): every such `survives` held until
+/// acknowledged, whatever the machine does, and weighed by why the risk
+/// analysis would require it redundant, where it would. The table's
+/// number is the most over every medium its disks may be, as `validate`
+/// knows their count alone.
+fn pools_with_lowered_redundancy(config: &Config) -> Vec<Warning> {
+    config
+        .pools
+        .iter()
+        .filter_map(|pool| {
+            let written = pool.survives.as_ref()?;
+            let disks = pool.disks.value;
+            let (_, standard) = atomos_hardware::redundancy::bounds(disks);
+            (written.value < standard).then(|| {
+                let why = crate::risk::pool_redundancy(config, pool);
+                let weighed = if why.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        " -- and the risk analysis requires it to be redundant: {}",
+                        why.join("; ")
+                    )
+                };
+                Warning::held(
+                    &warnings::POOL_REDUNDANCY_LOWERED,
+                    format!("pools.disks: {disks}, pools.survives: {}", written.value),
+                    format!(
+                        "the pool {:?} survives {} of its {disks} disks (pools.survives, line \
+                         {}), as {}, where the table says {}: one failure more than it survives \
+                         loses every dataset on it{weighed}",
+                        pool.name.value,
+                        written.value,
+                        written.defined.line(),
+                        pool.layout().said(),
+                        crate::schema::storage::the_table_says(disks),
+                    ),
+                )
+                .at("pools.survives", crate::schema::at(written))
+                .of(pool.name.value.clone())
+            })
+        })
+        .collect()
+}
+
+/// Each weakening a dataset's `zfs` block writes (zfs-tuning §10.3).
+fn weakened_datasets(config: &Config) -> Vec<Warning> {
+    config
+        .pools
+        .iter()
+        .flat_map(|pool| {
+            pool.datasets.iter().filter_map(move |dataset| {
+                let block = dataset.zfs.as_ref()?;
+                Some(crate::schema::storage::zfs::weakenings(
+                    &crate::schema::storage::dataset(&pool.name.value, &dataset.name.value),
+                    block,
+                ))
+            })
+        })
+        .flatten()
         .collect()
 }
 

@@ -965,8 +965,8 @@ mod tests {
             "runner.atomos.yaml",
             "runner",
             "target: vm\npools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
-             mirrored: false\n    datasets: [{ name: work, path: /srv/work }]\n  - name: \
-             cache\n    capacity: 1GiB\n    disks: 1\n    mirrored: false\n    datasets: [{ \
+             datasets: [{ name: work, path: /srv/work }]\n  - name: \
+             cache\n    capacity: 1GiB\n    disks: 1\n    datasets: [{ \
              name: cache, path: /var/cache/runner }]\n",
         )
         .expect("the machine reads");

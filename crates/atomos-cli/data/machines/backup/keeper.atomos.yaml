@@ -17,7 +17,6 @@ pools:
   - name: backups
     capacity: 2GiB
     disks: 1
-    mirrored: false
     holds: backups
 
 vault:
@@ -32,7 +31,7 @@ updates:
 acknowledge:
   - warning: pool-without-integrity
     subject: backups
-    digest: ed43e624c87c951b7fd1f4c38f80d3d61e11843b5d7daefefec179a9440ff6ea
+    digest: fccbf50552d46b4686b16a4d0124c5a103427b8e07a3a96b90324ad3c653cdec
     because: the hypervisor keeps the virtual disk on redundant storage
   - warning: backups-held-once
     digest: 72e2bccd49b7cc40990732ba229f4dda80af5dbabd4618ead5654147d4706fc0

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The keys the language once had and has no more, refused with why (Q-331).
+//! The keys the language once had and has no more, refused with why (Q-331)
+//! -- and one ZFS has and atomos refuses by decision, `dedup` in a dataset's
+//! `zfs` block (Q-510), refused the same way, naming the decision.
 //!
 //! A key whose meaning went to another key is no case here: the parser
 //! refuses it as a key nobody knows and offers the keys its block has, the
@@ -56,6 +58,7 @@ pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<ThreatProtection>(),
     Refusal::of::<ProjectFirewall>(),
     Refusal::of::<ServicePorts>(),
+    Refusal::of::<Deduplication>(),
 ];
 
 /// A removal, as a value: what [`REMOVALS`] lists of each.
@@ -224,6 +227,21 @@ impl Removal for Journal {
          0160) -- and how much of its pool it takes is atomos's standard, a tenth of the pool and \
          at most 4 GiB (Q-518). Take it out";
     const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "journal")];
+}
+
+/// `dedup` in a dataset's `zfs` block: ZFS's deduplication, which atomos
+/// does not offer at all (Q-510, the owner, 2026-12-18) -- with any value.
+#[derive(Debug, Clone, Copy)]
+pub enum Deduplication {}
+
+impl Removal for Deduplication {
+    const KEY: &'static str = "dedup";
+    const WHY: &'static str = "atomos offers no deduplication at all (Q-510): its table costs \
+         memory on every write and keeps a pool slow for good once it outgrows it; block \
+         cloning, always on, shares a copied file's blocks without it -- take the key out";
+    const BESIDE: &'static [&'static str] = &["recordsize", "compression"];
+    const PATHS: &'static [(&'static str, &'static str)] =
+        &[("machine", "pools.datasets.zfs.dedup")];
 }
 
 /// `dyndns.every`, how often the public address is asked: removed on

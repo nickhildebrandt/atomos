@@ -2226,7 +2226,7 @@ pub(crate) mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let (place, settings) = laptop(
             directory.path(),
-            "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+            "pools:\n  - name: data\n    disks: 1\n    \
              datasets:\n      - name: srv\n        path: /srv\n",
         );
         let disk = directory.path().join("disk.raw");

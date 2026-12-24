@@ -491,7 +491,7 @@ fn letting_ada_in(rest: &str) -> atomos_config::schema::Config {
 /// What a machine with a pool and a vault its hypervisor opens is given, after
 /// the SSH block: one that keeps its host key.
 const KEEPING: &str = "target: vm\npools:\n  - name: data\n    disks: 1\n    \
-                       mirrored: false\n    capacity: 1GiB\n    datasets:\n      - name: home\n        \
+                       capacity: 1GiB\n    datasets:\n      - name: home\n        \
                        path: /srv/home\nvault:\n  unlock: hypervisor\n";
 
 #[test]

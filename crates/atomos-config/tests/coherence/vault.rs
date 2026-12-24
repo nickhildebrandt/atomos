@@ -55,19 +55,19 @@ fn an_encrypted_pool_s_key_is_in_a_vault_that_says_how_it_opens() {
     // Its key is derived from the vault and given at boot (decision 0054):
     // refused at the line that asked for the vault until the way is said.
     let encrypted = pool(
-        "- name: data\n  disks: 1\n  mirrored: false\n  encrypted: true\n  datasets:\n    \
+        "- name: data\n  disks: 1\n  encrypted: true\n  datasets:\n    \
          - name: srv\n      path: /srv\n",
     );
     let c = expect_contradiction(&encrypted);
     assert_eq!(c.primary.field, "pools.encrypted");
-    assert_eq!(c.primary.location.line, 5);
+    assert_eq!(c.primary.location.line, 4);
     unsaid(&c);
     accepts(&format!("{encrypted}vault:\n  unlock: passphrase\n"));
     // On a virtual machine likewise.
     let sized = encrypted.replace("disks: 1\n", "disks: 1\n    capacity: 1GiB\n");
     let c = expect_contradiction(&format!("{sized}target: vm\n"));
     assert_eq!(c.primary.field, "pools.encrypted");
-    assert_eq!(c.primary.location.line, 6);
+    assert_eq!(c.primary.location.line, 5);
     accepts(&format!(
         "{sized}target: vm\nvault:\n  unlock: hypervisor\n"
     ));
@@ -96,7 +96,7 @@ fn keeping(rest: &str) -> String {
         "networks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
          ada\n      keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse \
          ada@laptop\npools:\n  - name: data\n    disks: \
-         1\n    mirrored: false\n    datasets:\n      - name: \
+         1\n    datasets:\n      - name: \
          home\n        path: /srv/home\n{rest}"
     )
 }
@@ -114,7 +114,7 @@ fn a_host_key_kept_is_in_a_vault_that_says_how_it_opens() {
     accepts_on(
         LAN,
         &keeping("target: vm\nvault:\n  unlock: hypervisor\n")
-            .replace("mirrored: false\n", "mirrored: false\n    capacity: 1GiB\n"),
+            .replace("disks: 1\n", "disks: 1\n    capacity: 1GiB\n"),
     );
     // Without a pool there is nothing to keep it on, and no vault is needed.
     let without_a_pool = keeping("");
@@ -129,7 +129,7 @@ fn the_runtime_vault_s_dataset_is_one_no_configuration_can_declare() {
     // with -- and every other dataset of atomos's own begins with it too.
     let name = atomos_config::schema::vault::RUNTIME_DATASET;
     let refused = expect_invalid(&pool(&format!(
-        "- name: data\n  disks: 1\n  mirrored: false\n  datasets:\n    \
+        "- name: data\n  disks: 1\n  datasets:\n    \
          - name: {name}\n      path: /srv/a\n"
     )));
     assert_eq!(refused.field, "pools.datasets.name");
@@ -163,7 +163,7 @@ fn a_virtual_machine_s_pool_has_as_many_datasets_as_an_installed_machine_s() {
     let machine = |count: usize, vault: &str| {
         format!(
             "target: vm\npools:\n  - name: data\n    disks: 1\n    \
-             mirrored: false\n    capacity: 1GiB\n    datasets:\n{}{vault}",
+             capacity: 1GiB\n    datasets:\n{}{vault}",
             datasets(count)
         )
     };
@@ -173,9 +173,9 @@ fn a_virtual_machine_s_pool_has_as_many_datasets_as_an_installed_machine_s() {
         &machine(40, &dialled("vault:\n  unlock: hypervisor\n")),
     );
     let second = format!(
-        "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+        "target: vm\npools:\n  - name: data\n    disks: 1\n    \
          capacity: 1GiB\n    datasets:\n      - name: srv\n        path: /srv\n  - name: \
-         more\n    disks: 1\n    mirrored: false\n    capacity: 1GiB\n    datasets:\n{}",
+         more\n    disks: 1\n    capacity: 1GiB\n    datasets:\n{}",
         datasets(40).replace("/srv/", "/var/lib/")
     );
     accepts(&second);

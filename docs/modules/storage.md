@@ -46,8 +46,10 @@ filesystems are mounted.
 ## Parameters
 
 None of its own. It reads [`pools`](../schema/README.md#storage-says-how-many-disks-never-which):
-each pool's `name`, `disks`, `mirrored`, `encrypted`, `external` and `capacity`,
-and each dataset's `name` and `path`. And [`mounts`](../schema/README.md#a-filesystem-that-exists-already-is-mounted-by-what-it-is):
+each pool's `name`, `disks`, `survives`, `encrypted`, `external` and `capacity`,
+and each dataset's `name` and `path`. A pool's `accelerate` and a dataset's
+`holds` and `zfs` it does not read yet: each raises its `unbuilt-` finding
+until the installation's plan and the profiles per workload are built. And [`mounts`](../schema/README.md#a-filesystem-that-exists-already-is-mounted-by-what-it-is):
 each one's `path`, its `uuid` or `label`, and its `subvolume`.
 
 | Target | What it writes |
@@ -199,9 +201,12 @@ embedded log, and keeps back its slop, a thirty-second of the pool, at least
 OpenZFS 2.4.5 does -- the release atomos builds, which a test holds the
 `zfs` module to, since 2.4.5 itself changed the metaslabs -- less 32 MiB for
 the pool's metadata; `pool_size` is what `zpool get size` says, the embedded
-log's metaslab with the rest. A mirror's room is one member's, a stripe's that
-of all its devices -- a mirrored pool of four disks is two -- so each member
-of a stripe keeps its share. `Config::least_member` gives the least partition
+log's metaslab with the rest, counted by the pool's layout
+(`atomos_hardware::redundancy::Layout`): `zpool get size` counts a stripe's
+and a RAIDZ's every member, parity among them, and a mirror's one; the
+datasets have a stripe's every member, a mirror's one and a RAIDZ's all but
+its parity -- a member's room times those, a model of a RAIDZ's room that
+leaves its padding out -- so each member keeps its share. `Config::least_member` gives the least partition
 each member is, in whole mebibytes, that keeps what the state pool reserves:
 576 MiB, the least a pool is -- the journal's tenth and its room, the
 runtime vault's 64 MiB and the services' 128 MiB always fit there. `atomos install` refuses a
@@ -290,7 +295,6 @@ signed with the rest of it:
 pools:
   - name: data
     disks: 1
-    mirrored: false
     external: true        # default false: the machine's own disks alone
     datasets:
       - name: srv
@@ -363,7 +367,7 @@ as never written; any other line binds no pool, and fails the units.
 early, as root with what the import holds (below: what ZFS makes is its
 maker's):
 
-1. it asks **`atomos-pools <pool> <disks> mirrored|single
+1. it asks **`atomos-pools <pool> <disks> <survives>
    internal|external`** — the last the pool's `external`
    ([atomos-pools](../boot/atomos-pools.md)), which answers `recorded
    <guid>` where the pool's GUID is kept — every start after the first:
@@ -380,8 +384,14 @@ maker's):
      it keeps now;
    - `create <vdevs>` where every member is there, of one size within
      16 MiB and at least 64 MiB — what `zpool create` takes without `-f` —
-     and empty; laid out as `mirror a b` pairs, an odd disk a `spare`, where
-     the pool is mirrored, and a stripe where it is not;
+     and empty; laid out in one top-level device that survives what the
+     pool does -- `mirror` of every member where it survives all but one,
+     `raidz1` to `raidz3` of every member otherwise -- and a stripe where it
+     survives none: `survives` as written, else the most the decision table
+     says of its count of disks, until the installation's plan reads their
+     medium (M19.17, M19.18) -- where the table lays the count out in
+     several devices, `validate` holds it as `unbuilt-pool-layout`, as a
+     pool keeps the layout it is created with;
    - and otherwise refuses at the journal's error level: a member missing
      after its minute, twice, of another size, too small, or holding anything
      that is not a pool's label, the signature of another format, or a pool
@@ -398,7 +408,7 @@ maker's):
    made ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)); only
    the migration of a change of series raises it (roadmap M19.24);
 4. the pool's GUID, `zpool get guid`, given to **`atomos-pools <pool> <disks>
-   mirrored|single internal|external <guid>`** to keep, synced to the ESP before the import
+   <survives> internal|external <guid>`** to keep, synced to the ESP before the import
    runs; a GUID not kept lets the pool go again (`zpool export`) and fails the
    unit — the next start finds it `made`, and keeps it.
 
@@ -787,7 +797,7 @@ What was read:
   for the host ID's file and its byte order;
 - OpenZFS 2.4.5's source, for what `zpool create` refuses without `-f` —
   `zpool_in_use` (a label of an inactive pool, a transaction of nought
-  among them), `ZPOOL_FUZZ` (mirrored devices 16 MiB apart), `SPA_MINDEVSIZE`
+  among them), `ZPOOL_FUZZ` (a mirror's or a RAIDZ's devices 16 MiB apart), `SPA_MINDEVSIZE`
   (64 MiB) — and where it writes its labels and its uberblocks
   (`vdev_label.c`);
 - the [UEFI 2.10 specification](https://uefi.org/specs/UEFI/2.10/05_GUID_Partition_Table_Format.html),
@@ -866,8 +876,10 @@ and says so. The reservations' script, with stand-ins for `zpool` and `zfs`:
 a tenth of a pool of 10 GiB, 4 GiB of one of a terabyte, 64 MiB for the
 runtime vault; a reservation refused said at `<3>`, the other set, the unit
 failed; a pool not there sets nothing. The claims' scripts, run the same way
-(`crates/atomos-config/tests/expectations/storage.rs`): a mirror's line and no
-device's name with `mirror-` in it; the disks counted as a number; the cipher,
+(`crates/atomos-config/tests/expectations/storage.rs`): the layout's vdev
+property asked of the vdev the layout names, for a mirror of two and of
+three and a RAIDZ2, and none for a pool that survives nothing; the disks
+counted as a number; the cipher,
 the key loaded and raw, and none on a plain pool; the key's location
 `prompt`; the early datasets each their own encryption root, the early key
 kept sealed and in no file, and the order of the boot's moments, with a
@@ -889,7 +901,7 @@ drop-in under 2.5 and OpenZFS's unit alone over it.
 | --- | --- | --- |
 | `storage:imported/<pool>` | the pool of its name imported has the GUID kept for it in `/efi/EFI/atomos/pools.id` — the one this machine created, never another of its name | not broken: everything mounted from it stands on it |
 | `storage:disks/<pool>` | at least as many disks by their paths as declared | not broken: shown failing on a machine of its own, a mirror started with a member absent, whose member ZFS names by its GUID |
-| `storage:integrity/<pool>` | a `mirror-N` in its layout, or none where `mirrored: false` | not broken |
+| `storage:integrity/<pool>` | where it survives any disk: `numchildren` of its `mirror-0` as many as its members, or `numchildren` and `parity` of its `raidz<n>-0` its members and the number it survives (vdevprops(7)) | not broken |
 | `storage:encrypted/<pool>` | each dataset atomos mounts from it: `aes-256-gcm`, its key available, `raw` — or `off` | not broken |
 | `storage:key_not_on_disk/<pool>` | each encrypted dataset's `keylocation=prompt`, and no credentials of the key's unit left | a `keylocation` of a file, set and taken back |
 | `storage:early_encrypted/<pool>` | an encrypted first pool's journal and runtime vault datasets: `aes-256-gcm`, their key available, `raw`, each its own encryption root | not broken |
@@ -1001,7 +1013,7 @@ hold, a stray magic, data beside a label, or the signature of another
 format is anything — never what a creation cut short left. Clearing such a disk is a
 person's decision — `zpool labelclear` or `wipefs` — never the machine's.
 
-**A pool is created once.** Changing `disks` or `mirrored` of a pool that
+**A pool is created once.** Changing `disks` or `survives` of a pool that
 exists changes nothing on the machine: its creation finds the pool and
 leaves it as it is. Growing a pool is a person's, with `zpool add` or
 `zpool attach`.

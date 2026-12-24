@@ -143,8 +143,8 @@ pub(crate) const FORMS: [Form; 9] = [
 pub(crate) fn kept_encrypted(fixture: &str) -> String {
     edited(
         fixture,
-        "    mirrored: false\n",
-        "    mirrored: false\n    encrypted: true\n",
+        "    disks: 1\n",
+        "    disks: 1\n    encrypted: true\n",
     )
 }
 

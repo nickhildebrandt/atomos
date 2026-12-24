@@ -39,7 +39,7 @@ const SENTINEL: &str = "__sandbox";
 
 /// A machine with one pool: what gets OpenZFS.
 const POOLED: &str = "target: vm\npools:\n  - name: data\n    \
-                      disks: 1\n    mirrored: false\n    capacity: 2GiB\n    datasets:\n      \
+                      disks: 1\n    capacity: 2GiB\n    datasets:\n      \
                       - name: srv\n        path: /srv\nacknowledge:\n  \
                       - warning: data-without-backup\n    because: a test of OpenZFS's build\n";
 

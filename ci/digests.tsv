@@ -63,6 +63,7 @@ crates/atomos-oci/src/fetch/files.rs	standard	the OCI image specification's cont
 crates/atomos-openraster/src/container.rs	content	a layer's rendered pixels, kept beside them to know the rendering unchanged
 crates/atomos-password-policy/src/blocklist.rs	content	a password in its normal form, whose digest's first 48 bits are its fingerprint in the shipped blocklist
 crates/atomos-pools/src/labels.rs	standard	OpenZFS's label checksum: the block with its own place as the verifier
+crates/atomos-pools/src/tests.rs	standard	OpenZFS's label checksum, laid on the labels the tests make as labels.rs reads it
 crates/atomos-recipe/src/value.rs	content	a source's bytes, one value, held to the SHA-256 its recipe pins it by
 crates/atomos-s3-generator/src/pins.rs	content	a model file's bytes, as its pin names them
 crates/atomos-s3/src/chunked/chain.rs	standard	AWS SigV4's aws-chunked signing: the digests of a chunk's data and of the trailer's lines, in the string to sign it fixes for each

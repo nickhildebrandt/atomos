@@ -2175,7 +2175,7 @@ mod tests {
         use crate::build::{Error, deliver, programs_laid};
 
         const POOLED: &str = "pools:\n  - name: data\n    disks: 1\n    \
-                              mirrored: false\n    datasets:\n      - name: srv\n        \
+                              datasets:\n      - name: srv\n        \
                               path: /srv\n";
 
         /// A module that runs `atomos-pools` for a machine with a pool, root's
