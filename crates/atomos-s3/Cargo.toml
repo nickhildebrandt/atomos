@@ -1,0 +1,42 @@
+[package]
+name = "atomos-s3"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The S3 protocol as atomos serves it, adopted from s3s (decision 0348): a request read and verified without input or output -- SigV4 in its header or its query, an aws-chunked body pushed through a bounded decoder, every header and body read by a fuzzed parser -- and the operations generated from AWS's model, each one atomos does not serve refused"
+
+[dependencies]
+# SigV4's HMAC-SHA-256 and SHA-256, a signature compared in constant time,
+# and the protocol's checksums: the one cryptography crate (decision 0074).
+atomos-cryptography = { workspace = true }
+# The secret access key, held where it is wiped and never printed
+# (decision 0156).
+atomos-secret = { workspace = true }
+# The XML bodies a client sends, read by the one XML reader (decision 0348).
+atomos-xml = { workspace = true }
+# A signature and a digest written as SigV4 writes them, in lower-case
+# hexadecimal (§5d rule 28).
+hex = { workspace = true }
+# A request's head as the types the workspace reads HTTP with (decision
+# 0348).
+http = { workspace = true }
+# A request's time and a presigned URL's expiry, counted as the workspace
+# counts time (decision 0107).
+jiff = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said with every cause under it, as every test says one.
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Every parser held to any input, and to reading back what it writes (§7);
+# the afl targets are fuzz/targets/read_s3_*.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

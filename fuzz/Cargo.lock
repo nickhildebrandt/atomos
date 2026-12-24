@@ -806,6 +806,7 @@ dependencies = [
  "atomos-replication",
  "atomos-revision",
  "atomos-ruleset",
+ "atomos-s3",
  "atomos-scan",
  "atomos-scand",
  "atomos-scanner-interface",
@@ -846,6 +847,7 @@ dependencies = [
  "atomos-yaml",
  "flate2",
  "hex",
+ "http",
  "jiff",
  "netlink-packet-route",
  "netlink-packet-sock-diag",
@@ -1637,6 +1639,19 @@ dependencies = [
 name = "atomos-ruleset"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-s3"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-secret",
+ "atomos-xml",
+ "hex",
+ "http",
+ "jiff",
  "thiserror",
 ]
 

@@ -23,7 +23,8 @@
 //! - `vocabulary`: what Vale reads of `manual/terminology.yaml`;
 //! - `wayland`: the protocols' code, from the XML its pins name;
 //! - `every-construct`: the code of the protocols' crate's own protocol of
-//!   every construct, which its test `tests/every_construct.rs` compiles.
+//!   every construct, which its test `tests/every_construct.rs` compiles;
+//! - `s3`: the S3 operations' code, from the model its pins name.
 //!
 //! Verifies: STD-STRUCT-15, STD-UNI-05.
 
@@ -62,6 +63,9 @@ pub(crate) enum Error {
     /// The protocols' code.
     #[error(transparent)]
     Wayland(#[from] crate::wayland::Error),
+    /// The S3 operations' code.
+    #[error("the S3 operations' code is not generated")]
+    S3(#[from] atomos_s3_generator::Error),
     /// The requirements page holds no mark where its generated part
     /// begins.
     #[error("{0} holds no line `{1}` its generated part begins with")]
@@ -142,7 +146,23 @@ const GENERATORS: &[Generator] = &[
             directory: crate::wayland::EVERY_CONSTRUCT_CODE,
         },
     },
+    Generator {
+        name: "s3",
+        writes: Writes::Files(s3_code),
+    },
 ];
+
+/// The crate the S3 operations' code is generated into, from the
+/// workspace's root.
+const S3: &str = "crates/atomos-s3";
+
+/// The S3 operations' code, from the model the pins of `atomos-s3` name.
+fn s3_code(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
+    Ok(atomos_s3_generator::regenerated(&root.join(S3))?
+        .into_iter()
+        .map(|(path, text)| (format!("{S3}/{path}"), text.into_bytes()))
+        .collect())
+}
 
 /// The protocols' code, from the XML the pins of the crate at `root` name.
 fn protocols_code(root: &Path) -> Result<atomos_wayland_scanner::Tree, crate::wayland::Error> {
@@ -400,7 +420,7 @@ pub(crate) mod tests {
     /// What the check of the repository reads, each by its path from the
     /// repository's root and the path to it: named rather than the root,
     /// so that a change to any of them runs the check (M0.27).
-    const READS: [(&str, &str); 5] = [
+    const READS: [(&str, &str); 6] = [
         (
             REGISTRY,
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/generated.tsv"),
@@ -423,6 +443,10 @@ pub(crate) mod tests {
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../crates/atomos-wayland-protocols/"
             ),
+        ),
+        (
+            "crates/atomos-s3/",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/atomos-s3/"),
         ),
     ];
 
@@ -465,6 +489,10 @@ pub(crate) mod tests {
         manual/styles/atomos/Terminology.yml\tcargo xtask generate vocabulary\tmanual/terminology.yaml\tthe substitutions\n\
         crates/atomos-wayland-protocols/src/generated/\tcargo xtask generate wayland\tcrates/atomos-wayland-protocols/protocols/\tthe code\n\
         crates/atomos-wayland-protocols/tests/golden/every-construct/\tcargo xtask generate every-construct\tcrates/atomos-wayland-protocols/tests/fixtures/\tthe tests' code\n\
+        crates/atomos-s3/src/operation/bindings.rs\tcargo xtask generate s3\tcrates/atomos-s3/model/\tthe bindings\n\
+        crates/atomos-s3/src/operation/catalogue.rs\tcargo xtask generate s3\tcrates/atomos-s3/model/\tthe catalogue\n\
+        crates/atomos-s3/src/operation/codes.rs\tcargo xtask generate s3\tcrates/atomos-s3/model/\tthe codes\n\
+        crates/atomos-s3/src/operation/enumerations.rs\tcargo xtask generate s3\tcrates/atomos-s3/model/\tthe enumerations\n\
         docs/host-tools.md\tcargo xtask generate host-tools\tci/tools.tsv\tthe page\n\
         crates/a/po/a.pot\tcargo xtask bless a translations\tcrates/a/\tthe template\n";
 
@@ -477,6 +505,15 @@ pub(crate) mod tests {
             std::fs::copy(path, to).expect("copied");
         }
         crate::wayland::tests::protocols_crate(&root.join(crate::wayland::CRATE), "9.0.0");
+        let (_, s3) = READS[READS.len() - 1];
+        let model = root.join(super::S3).join(atomos_s3_generator::pins::MODEL);
+        std::fs::create_dir_all(&model).expect("made");
+        for entry in std::fs::read_dir(Path::new(s3).join(atomos_s3_generator::pins::MODEL))
+            .expect("the model's files listed")
+        {
+            let from = entry.expect("a file of the model").path();
+            std::fs::copy(&from, model.join(from.file_name().expect("a name"))).expect("copied");
+        }
         let registry = root.join(REGISTRY);
         std::fs::create_dir_all(registry.parent().expect("a directory")).expect("made");
         std::fs::write(registry, ROWS).expect("written");
@@ -492,7 +529,7 @@ pub(crate) mod tests {
     fn every_generated_file_of_the_repository_is_what_its_generator_writes() {
         let checked = check(repository(), every());
         let generators = checked.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(generators, 4);
+        assert_eq!(generators, 5);
     }
 
     /// State transition: a workspace's files missing, written, then each
@@ -515,7 +552,11 @@ pub(crate) mod tests {
                 .any(|path| path.starts_with("crates/atomos-wayland-protocols/src/generated/")),
             "{first:?}"
         );
-        assert_eq!(check(root, every()).expect("as generated"), 4);
+        assert!(
+            first.contains(&"crates/atomos-s3/src/operation/catalogue.rs".to_owned()),
+            "{first:?}"
+        );
+        assert_eq!(check(root, every()).expect("as generated"), 5);
         assert_eq!(
             generate(root, every()).expect("nothing to do"),
             Vec::<String>::new()
@@ -548,7 +589,7 @@ pub(crate) mod tests {
             "outside"
         );
         assert!(!extra.exists());
-        assert_eq!(check(root, every()).expect("as generated"), 4);
+        assert_eq!(check(root, every()).expect("as generated"), 5);
     }
 
     /// Generators named run alone, and a name of none is refused before
@@ -579,7 +620,7 @@ pub(crate) mod tests {
         assert_eq!(
             refused.to_string(),
             "`tools` is no generator of `cargo xtask generate`: requirements, vocabulary, wayland, \
-             every-construct"
+             every-construct, s3"
         );
     }
 

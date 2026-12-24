@@ -61,6 +61,9 @@ atomos-programs = { workspace = true }
 # An earlier list's tree taken away whole, as the command line takes a kept
 # version away (CONTRIBUTING.md §5d rule 41).
 atomos-removal = { workspace = true }
+# The S3 operations' code generated from AWS's pinned model (roadmap
+# M23.1, decision 0348).
+atomos-s3-generator = { workspace = true }
 # A laid-out tree moved into its name, the one way
 # (atomos_syscall_process::replacement::moved).
 atomos-syscall-process = { workspace = true }

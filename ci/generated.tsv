@@ -25,9 +25,14 @@ crates/atomos-wayland-protocols/tests/golden/every-construct/	cargo xtask genera
 docs/requirements.md	cargo xtask generate requirements	crates/atomos-config/src/requirements.rs	part: tail	what each part of a machine needs, from the one place the code derives it from (Q-318, STD-UNI-05)
 manual/styles/atomos/Terminology.yml	cargo xtask generate vocabulary	manual/terminology.yaml	the words to avoid, as the rule Vale reads (decision 0073)
 manual/styles/config/vocabularies/atomos/accept.txt	cargo xtask generate vocabulary	manual/terminology.yaml	the terms, as the vocabulary Vale reads (decision 0073)
+crates/atomos-s3/src/operation/bindings.rs	cargo xtask generate s3	crates/atomos-s3/model/	each served operation's input members as the model binds them to a request, each read or refused by the pins (M23.1, decision 0348)
+crates/atomos-s3/src/operation/catalogue.rs	cargo xtask generate s3	crates/atomos-s3/model/	the S3 operations atomos serves and every operation's rule, served or refused by its name, from AWS's pinned Smithy model (M23.1, decision 0348)
+crates/atomos-s3/src/operation/codes.rs	cargo xtask generate s3	crates/atomos-s3/model/	S3's error codes with their HTTP statuses, from AWS's documented table as s3s keeps it, pinned (M23.1, decision 0348)
+crates/atomos-s3/src/operation/enumerations.rs	cargo xtask generate s3	crates/atomos-s3/model/	the enumerations of the model the operations served reach, each value's word, from AWS's pinned Smithy model (M23.1, decision 0348)
 
 # Written by a test through `cargo xtask bless`; the test holds the file whenever it is not blessing.
 crates/atomos-confinement/tests/golden/probe/system-calls	cargo xtask bless atomos-confinement confinement	crates/atomos-confinement/tests/	the system calls of the probe, from its trace (decision 0139)
+crates/atomos-s3-generator/tests/golden/	cargo xtask bless atomos-s3-generator generate	crates/atomos-s3-generator/tests/fixtures/	the generator's code of a small model of every construct it reads, which tests/generate.rs holds it to (M23.1)
 crates/atomos-files-thumbnailer/data/system-calls	cargo xtask bless atomos-files-thumbnailer confined	crates/atomos-files-thumbnailer/src/	the system calls the confined helper makes, from its trace (decision 0139)
 crates/atomos-programs/src/table.rs	cargo xtask bless atomos-programs table	Cargo.toml and every member's manifest	the programs an image may carry as the library's constants, from what each crate declares (decision 0264)
 crates/atomos-programs/programs.tsv	cargo xtask bless atomos-programs table	Cargo.toml and every member's manifest	the same programs as the lines the release's shell steps read (decision 0264)

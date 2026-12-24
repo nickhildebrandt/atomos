@@ -9,7 +9,12 @@ ci/adopted.tsv names each adopted crate, the upstream crate and the version it
 was taken from, and the version its code follows now, with that .crate file's
 checksum; ci/adopted/<upstream>.sha256 is the SHA-256 of every upstream file
 the crate's code follows, at that version, as sha256sum writes it; the crate's
-ATTRIBUTION.md names the same files.
+ATTRIBUTION.md names the same files. A file the release's .crate does not
+carry -- one of the repository beside the crate, as s3s's unpublished
+generator, codegen/, is to s3s (decision 0348) -- is named by its path from
+the crate's own directory, ../ first, and read from the repository at the
+commit the release was packaged from, which the .crate's
+.cargo_vcs_info.json names with the crate's place in it.
 
 The `deps` stage judges that record, offline, in the CI driver
 (crates/atomos-ci/src/adopted.rs, `cargo xtask adopted`): whether it agrees
@@ -51,13 +56,20 @@ import hashlib
 import io
 import json
 import os
+import posixpath
 import re
 import sys
 import tarfile
+import urllib.error
 import urllib.request
 
 INDEX = "https://index.crates.io"
 DOWNLOAD = "https://static.crates.io/crates"
+# Where a repository's file is read at a commit: GitHub's raw files, the one
+# host the upstreams followed beside their crates keep their repositories on.
+RAW = "https://raw.githubusercontent.com"
+GITHUB = re.compile(r'^repository\s*=\s*"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(\.git)?/?"\s*$', re.MULTILINE)
+COMMIT = re.compile(r"[0-9a-f]{40}")
 # A generic client name: nothing of the person running it goes out.
 AGENT = "atomos-ci-upstream-watch"
 TIMEOUT = 60
@@ -183,6 +195,53 @@ def crate_contents(data):
     return files
 
 
+def outside(path):
+    """Whether `path`, as a .sha256 file names it, is a file of the
+    repository beside the crate: written from the crate's own directory,
+    ../ first."""
+    return path.startswith("../")
+
+
+def repository_files(fetch, files, paths):
+    """The files of `paths` outside the crate, by their paths, read through
+    `fetch` from the repository at the commit the release was packaged from:
+    `files` the release's .crate's, whose .cargo_vcs_info.json names the
+    commit and the crate's place in the repository, and whose Cargo.toml
+    names the repository. A file the repository does not hold at that commit
+    is absent, as a file a release removed is; ValueError where the .crate
+    does not say where it came from, or a path leaves the repository."""
+    wanted = sorted(path for path in paths if outside(path))
+    if not wanted:
+        return {}
+    try:
+        vcs = json.loads(files[".cargo_vcs_info.json"])
+        commit, place = vcs["git"]["sha1"], vcs.get("path_in_vcs", "")
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("the .crate names no commit it was packaged from (.cargo_vcs_info.json)") from None
+    found = GITHUB.search(files.get("Cargo.toml", b"").decode("utf-8", errors="replace"))
+    if not COMMIT.fullmatch(str(commit)) or not found:
+        raise ValueError("the .crate names no commit of a repository on GitHub it was packaged from")
+    owner, name = found.group(1), found.group(2)
+    read = {}
+    for path in wanted:
+        resolved = posixpath.normpath(posixpath.join(place, path))
+        if resolved.startswith("..") or resolved.startswith("/"):
+            raise ValueError(f"{path} leaves the repository the crate is {place or 'the root'} of")
+        try:
+            read[path] = fetch(f"{RAW}/{owner}/{name}/{commit}/{resolved}")
+        except FileNotFoundError:
+            continue
+    return read
+
+
+def release_files(fetch, upstream, version, checksum, paths):
+    """A release's files: its .crate's, once its SHA-256 is `checksum`, and
+    those of `paths` outside the crate, from its repository."""
+    files = crate_contents(fetch_crate(fetch, upstream, version, checksum))
+    files.update(repository_files(fetch, files, paths))
+    return files
+
+
 def digests(files):
     """Each file's SHA-256, by its path."""
     return {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
@@ -276,10 +335,10 @@ def survey(rows, kept_files, fetch):
                           f"{directory} follows {upstream} {follows}, and {wrong}: read why upstream withdrew "
                           f"or changed it, take over what matters, and follow a release that stands"))
             continue
-        base = crate_contents(fetch_crate(fetch, upstream, follows, checksum))
         # What the offline check cannot see: the files recorded as followed
         # are that version's, as adopted.py record writes them.
         recorded = kept_files[upstream]
+        base = release_files(fetch, upstream, follows, checksum, recorded)
         base_digests = digests(base)
         unlike = sorted(path for path, digest in recorded.items() if base_digests.get(path) != digest)
         problems = [wrong] if wrong else []
@@ -294,7 +353,7 @@ def survey(rows, kept_files, fetch):
                           f"take over what matters, and record a release that stands (adopted.py record)"))
         before = base
         for entry in newer(entries, follows):
-            release = crate_contents(fetch_crate(fetch, upstream, entry["vers"], entry["cksum"]))
+            release = release_files(fetch, upstream, entry["vers"], entry["cksum"], recorded)
             found.append(assess(directory, upstream, entry["vers"], recorded, before, release))
             before = release
     return found, unread
@@ -406,7 +465,12 @@ def fixture_registry():
     - `old`, followed at 2.0.0, which is yanked, and 2.1.0 after it, which
       changes the one file followed.
     - `gone`, followed at 3.0.0, which the index does not list, and 3.1.0.
-    - `rec`, followed at 4.0.0, whose recorded file is not 4.0.0's."""
+    - `rec`, followed at 4.0.0, whose recorded file is not 4.0.0's.
+    - `gen`, followed at 5.0.0 for a file of its repository beside the
+      crate, `../../codegen/src/ops.rs`, besides one of its own: 5.1.0, the
+      breaker, plants a change in that file alone; 5.2.0 changes nothing
+      followed; 5.3.0 is packaged from a commit whose repository no longer
+      holds the file."""
     soundness = b"// Soundness: a's length checked.\nfn a() {}\n"
     lib = {
         "1.0.0": {"src/a.rs": b"fn a() {}\n", "src/b.rs": b"fn b() {}\n", "CHANGES.md": b"# 1.0.0\n"},
@@ -422,7 +486,17 @@ def fixture_registry():
     gone = {"3.1.0": {"src/g.rs": b"fn g() {}\n"}}
     rec = {"4.0.0": {"src/r.rs": b"fn r() {}\n"}}
     served, index = {}, {"lib": [], "old": [], "gone": [], "rec": []}
-    for name, releases in (("lib", lib), ("old", old), ("gone", gone), ("rec", rec)):
+    gen, generator = {}, {"5.0.0": b"fn ops() {}\n", "5.1.0": b"fn ops() { routes() }\n",
+                          "5.2.0": b"fn ops() { routes() }\n", "5.3.0": None}
+    for number, (version, source) in enumerate(generator.items()):
+        commit = f"{number}" * 40
+        gen[version] = {"src/s.rs": b"fn s() {}\n",
+                        "Cargo.toml": b'[package]\nname = "gen"\nrepository = "https://github.com/up/gen"\n',
+                        ".cargo_vcs_info.json": json.dumps({"git": {"sha1": commit}, "path_in_vcs": "crates/gen"}).encode()}
+        if source is not None:
+            served[f"{RAW}/up/gen/{commit}/codegen/src/ops.rs"] = source
+    index["gen"] = []
+    for name, releases in (("lib", lib), ("old", old), ("gone", gone), ("rec", rec), ("gen", gen)):
         for version, files in releases.items():
             data = make_crate(name, version, files)
             served[f"{DOWNLOAD}/{name}/{name}-{version}.crate"] = data
@@ -435,10 +509,19 @@ def fixture_registry():
         ["crates/atomos-old", "old", "2.0.0", "2.0.0", index["old"][0]["cksum"]],
         ["crates/atomos-gone", "gone", "3.0.0", "3.0.0", "0" * 64],
         ["crates/atomos-rec", "rec", "4.0.0", "4.0.0", index["rec"][0]["cksum"]],
+        ["crates/atomos-gen", "gen", "5.0.0", "5.0.0", index["gen"][0]["cksum"]],
     ]
     kept_files = {"lib": digests({k: v for k, v in lib["1.0.0"].items() if k.startswith("src/")}),
-                  "old": digests(old["2.0.0"]), "gone": {"src/g.rs": "0" * 64}, "rec": {"src/r.rs": "1" * 64}}
-    return rows, kept_files, served.__getitem__
+                  "old": digests(old["2.0.0"]), "gone": {"src/g.rs": "0" * 64}, "rec": {"src/r.rs": "1" * 64},
+                  "gen": digests({"src/s.rs": gen["5.0.0"]["src/s.rs"],
+                                  "../../codegen/src/ops.rs": generator["5.0.0"]})}
+
+    def fetch(url):
+        if url not in served:
+            raise FileNotFoundError(url)
+        return served[url]
+
+    return rows, kept_files, fetch
 
 
 def raised(function, *args):
@@ -494,6 +577,21 @@ FIXED = [
     ("raised", (fetch_crate, lambda _url: b"x", "u", "1.0.0", "0" * 64),
      "u-1.0.0.crate is not the file of checksum " + "0" * 64),
     # The lines removed and added, hunk by hunk; a file new, or gone, whole.
+    # A repository's files are read only for paths outside the crate, and
+    # only from a .crate that names its commit and its repository, and
+    # never past the repository's root.
+    ("repository_files", (None, {}, ["src/a.rs"]), {}),
+    ("raised", (repository_files, None, {}, ["../x/src/a.rs"]),
+     "the .crate names no commit it was packaged from (.cargo_vcs_info.json)"),
+    ("raised", (repository_files, None, {".cargo_vcs_info.json": b'{"git": {"sha1": "' + b"a" * 40 + b'"}}',
+                                         "Cargo.toml": b'repository = "https://gitlab.com/a/b"\n'},
+                ["../x/src/a.rs"]),
+     "the .crate names no commit of a repository on GitHub it was packaged from"),
+    ("raised", (repository_files, None, {".cargo_vcs_info.json": b'{"git": {"sha1": "' + b"a" * 40 + b'"}, '
+                                                                  b'"path_in_vcs": "crates/a"}',
+                                         "Cargo.toml": b'repository = "https://github.com/a/b"\n'},
+                ["../../../x/src/a.rs"]),
+     "../../../x/src/a.rs leaves the repository the crate is crates/a of"),
     ("changed_lines", (b"a\nb\nc\n", b"a\nB\nc\nd\n"), ["b", "B", "d"]),
     ("changed_lines", (None, b"x\n"), ["x"]),
     ("changed_lines", (b"x\n", None), ["x"]),
@@ -533,7 +631,11 @@ FIXED = [
     # 1.4.0 yanked, nothing. A version followed that is yanked: urgent, and
     # the release after it read all the same. One the index does not list:
     # urgent, nothing read against it, and its crate unread. One whose
-    # recorded files are not its own: urgent.
+    # recorded files are not its own: urgent. A file of the repository
+    # beside the crate followed (s3s's generator, decision 0348): the
+    # breaker, a change planted in it alone, is a work item that names it;
+    # a release that changes nothing followed, routine; one whose
+    # repository no longer holds it, a change.
     ("surveyed", (), ([
         (("crates/atomos-lib", "lib", "1.1.0"), "security",
          "lib 1.1.0 changes 1 file(s) crates/atomos-lib follows (src/a.rs): read them for what "
@@ -557,6 +659,14 @@ FIXED = [
          "crates/atomos-rec follows rec 4.0.0, and ci/adopted/rec.sha256 holds 1 file(s) not as 4.0.0 has "
          "them (src/r.rs), so 4.0.0 was recorded without being read: read why, take over what matters, and "
          "record a release that stands (adopted.py record)"),
+        (("crates/atomos-gen", "gen", "5.1.0"), "routine",
+         "gen 5.1.0 changes 1 file(s) crates/atomos-gen follows (../../codegen/src/ops.rs): read them for what "
+         "crates/atomos-gen has to take over, then follow 5.1.0 (ci/adopted.tsv, adopted.py record)"),
+        (("crates/atomos-gen", "gen", "5.2.0"), "routine",
+         "gen 5.2.0 changes no file crates/atomos-gen follows: follow it (ci/adopted.tsv, adopted.py record)"),
+        (("crates/atomos-gen", "gen", "5.3.0"), "routine",
+         "gen 5.3.0 changes 1 file(s) crates/atomos-gen follows (../../codegen/src/ops.rs): read them for what "
+         "crates/atomos-gen has to take over, then follow 5.3.0 (ci/adopted.tsv, adopted.py record)"),
     ], {("crates/atomos-gone", "gone")})),
     # Items: one new, routine, due in 14 days; one new, urgent, in 2; one
     # kept keeps its day and deadline, its work said anew; one raised is
@@ -620,6 +730,7 @@ def selftest():
         "index_path": index_path,
         "version_key": version_key,
         "crate_contents": crate_contents,
+        "repository_files": repository_files,
         "raised": raised,
         "changed_lines": changed_lines,
         "security_evidence": security_evidence,
@@ -638,9 +749,16 @@ def selftest():
 
 
 def fetch(url):
+    """`url`'s bytes; FileNotFoundError where the server says it holds
+    nothing there, any other failure as urllib raises it."""
     request = urllib.request.Request(url, headers={"User-Agent": AGENT})
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        return response.read()
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            return response.read()
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            raise FileNotFoundError(url) from None
+        raise
 
 
 def watch(root, items_path):
@@ -673,7 +791,10 @@ def record(root, crate_file):
         print(f"adopted.py: {crate_file} is not the .crate of checksum {checksum}", file=sys.stderr)
         return 2
     sums = os.path.join(root, "ci/adopted", f"{upstream}.sha256")
-    files, release = kept(sums), digests(crate_contents(data))
+    files = kept(sums)
+    contents = crate_contents(data)
+    contents.update(repository_files(fetch, contents, files))
+    release = digests(contents)
     gone = sorted(set(files) - set(release))
     if gone:
         print(f"adopted.py: {name} has no {', '.join(gone)}", file=sys.stderr)

@@ -96,6 +96,7 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             Purpose::Randomness,
             Purpose::LinkKeyAgreement,
             Purpose::QuicPacketProtection,
+            Purpose::ProtocolChecksum,
         ]
     );
     // What a planned row's code does today is said too, and is not the
@@ -234,6 +235,20 @@ fn the_code_does_what_its_profile_says() {
         assert_eq!((digest.word(), digest.length()), (name, length));
     }
     assert_eq!(policy::TlsVersion::Tls13.word(), "TLS 1.3");
+    // The protocol checksums are the digests their row names, each of its
+    // length, and the row stands under the exception for what a peer
+    // dictates.
+    let row = Purpose::ProtocolChecksum.row();
+    for checksum in digest::Checksum::ALL {
+        assert!(row.primary.contains(checksum.word()), "{checksum:?}");
+        assert_eq!(
+            checksum.of(b"").expect("computed").len(),
+            checksum.length(),
+            "{checksum:?}"
+        );
+    }
+    assert_eq!(row.exception, Some(Exception::Ex5));
+    assert!(Exception::Ex5.row().place.contains("S3's checksums"));
 }
 
 #[test]
