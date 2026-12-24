@@ -396,3 +396,24 @@ numbered question 5 below as its "Q4" and question 6 as its "Q5".)
     own process alone, not for every process of its user as polkit lets
     it (an implementation detail, said here because it narrows polkit's
     interface).
+- **2026-12-24, impliedaction: an action granted through another is
+  classified too** (foldtrain4's finding, confirmed by the coordinator).
+  The classification of the review's round counts an action a person who
+  is no administrator could be granted through an action that implies it
+  (`org.freedesktop.policykit.imply`, one step, as the decision's step 5
+  takes it), and the build names both: "B, implied by A, which a person
+  who is no administrator is granted by …". The build and the decision
+  answer by one step 3 (`decide::answered_by`), the build for every rule
+  that may apply and every standing at once; a property test holds them
+  together over generated tables, subjects and temporary authorisations.
+  Step 5 now takes the implying action through steps 3 and 4 as they
+  stand: a temporary authorisation meets the implying action's challenge
+  whatever answered it -- a rule's as a default's, as the review's round
+  has it for the action itself -- and meets nothing where that action
+  would not be asked; polkit's order, written once, both halves
+  confirmed by the coordinator (2026-12-24, fix round of the block's
+  review). The one action the images' real policies newly put on a row,
+  `org.freedesktop.login1.set-wall-message` (implied by
+  `login1.power-off` and `login1.reboot`), is ordinary (the coordinator,
+  2026-12-24 19:20): it adds a line of text to the message of a shutdown
+  the same person may already start.
