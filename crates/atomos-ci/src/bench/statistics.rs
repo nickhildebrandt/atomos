@@ -89,6 +89,51 @@ impl Shift {
     }
 }
 
+/// The comparison of two groups of counts on their own scale, not their
+/// logarithm's: for counts that are often nought -- frames dropped --
+/// where a factor means nothing. The same estimate and interval as
+/// [`compared`]'s, of the differences themselves.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Difference {
+    /// The estimated difference, candidate minus before.
+    pub estimate: f64,
+    /// The interval's low bound.
+    pub low: f64,
+    /// Its high bound.
+    pub high: f64,
+    /// The confidence the interval attains.
+    pub confidence: f64,
+}
+
+/// The comparison of `candidate`'s values with `before`'s on their own
+/// scale, at `confidence`: none where either has none, or a value that is
+/// not finite.
+#[must_use]
+pub fn differed(before: &[f64], candidate: &[f64], confidence: f64) -> Option<Difference> {
+    if before.is_empty()
+        || candidate.is_empty()
+        || before
+            .iter()
+            .chain(candidate)
+            .any(|value| !value.is_finite())
+    {
+        return None;
+    }
+    let mut differences: Vec<f64> = candidate
+        .iter()
+        .flat_map(|later| before.iter().map(move |earlier| later - earlier))
+        .collect();
+    differences.sort_by(f64::total_cmp);
+    let (rank, attained) = interval(candidate.len(), before.len(), confidence);
+    let last = differences.len() - 1;
+    Some(Difference {
+        estimate: median(&differences),
+        low: differences[rank],
+        high: differences[last - rank],
+        confidence: attained,
+    })
+}
+
 /// The comparison of `candidate`'s times with `before`'s, each in seconds
 /// and above nought, at `confidence` (0.99): none where either has no time,
 /// or a time that is not above nought.
@@ -313,6 +358,23 @@ mod tests {
         assert_eq!(compared(&before, &[1.0, 0.0], 0.99), None);
         assert_eq!(median_of(&[]), None);
         assert_eq!(median_of(&[3.0, 1.0, 2.0, 4.0]), Some(2.5));
+    }
+
+    #[test]
+    fn counts_differ_on_their_own_scale() {
+        // Technique: examples. Oracle: the definition -- the median of the
+        // pairwise differences, bounded by the exact interval's ranks.
+        // Frames dropped: five batches each; two fewer every time.
+        let before = [3.0, 2.0, 4.0, 3.0, 2.0];
+        let fewer = before.map(|count| count - 2.0);
+        let difference = super::differed(&before, &fewer, 0.99).expect("counts");
+        assert!((difference.estimate + 2.0).abs() < 1e-12, "{difference:?}");
+        assert!(difference.low <= difference.estimate && difference.estimate <= difference.high);
+        assert_eq!(super::differed(&[], &fewer, 0.99), None);
+        assert_eq!(super::differed(&before, &[f64::NAN], 0.99), None);
+        // Nought against nought: no difference at all.
+        let none = super::differed(&[0.0; 5], &[0.0; 5], 0.99).expect("counts");
+        assert_eq!((none.estimate, none.low, none.high), (0.0, 0.0, 0.0));
     }
 
     #[test]
