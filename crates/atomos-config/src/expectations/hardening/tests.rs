@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The hardening expectations' own tests: the debts' days, the units' patterns,
-//! the confinement read back and the scanner's unit.
+//! The hardening expectations' own tests: the debts with their rows and
+//! days, the researched units, the unit patterns, the 32-bit program the
+//! kernel is asked to refuse, the confinement read back and the scanner's
+//! unit.
 
 #![cfg(test)]
 
