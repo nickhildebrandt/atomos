@@ -571,6 +571,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-desktop-entry"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-device-simulator"
 version = "0.1.0"
 dependencies = [
@@ -676,6 +683,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-debian",
+ "atomos-desktop-entry",
  "atomos-dns",
  "atomos-ecosystem",
  "atomos-epoch",
@@ -795,6 +803,7 @@ name = "atomos-files-model"
 version = "0.1.0"
 dependencies = [
  "atomos-confinement",
+ "atomos-desktop-entry",
  "atomos-gettext",
  "atomos-matching",
  "atomos-mounts",
@@ -888,6 +897,7 @@ dependencies = [
  "atomos-cyclonedx",
  "atomos-dbus",
  "atomos-debian",
+ "atomos-desktop-entry",
  "atomos-dhcp",
  "atomos-dns",
  "atomos-doc-model",
@@ -1795,6 +1805,7 @@ name = "atomos-portal"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-desktop-entry",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
@@ -2316,6 +2327,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-desktop-entry",
  "atomos-dhcp",
  "atomos-dns",
  "atomos-error",
