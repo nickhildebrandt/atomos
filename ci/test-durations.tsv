@@ -757,3 +757,5 @@ crates/atomos-operations/tests/confined.rs	Duration::from_millis(1)	the barrier'
 crates/atomos-operations/tests/crash.rs	Duration::from_micros(50)	the barrier's interval handed to the copy, so that its checkpoints fall between the model's steps; its end fails nothing
 crates/atomos-operations/tests/disk.rs	Duration::from_millis(1)	the barrier's interval handed to the copy, so that a copy on the disk takes checkpoints; its end fails nothing
 crates/atomos-operations/tests/service.rs	Duration::from_millis(20)	the barrier's interval the service hands its runs, so that a run takes checkpoints while a test holds it; its end fails nothing
+crates/atomos-document-store/src/protocol.rs	Duration::from_millis(2500)	how long a reply says the kernel may keep an entry, encoded and read back, never waited for
+crates/atomos-document-store/tests/mounted.rs	Duration::from_secs(1_700_000_000)	a moment, 2023-11-14T22:13:20Z, set as a file's modification time through a view

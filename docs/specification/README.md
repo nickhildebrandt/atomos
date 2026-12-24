@@ -82,6 +82,7 @@ source that owes them named in the inventory.
 | CONTAINER | Container images and the container host | `REQ-CONTAINER-<n>` | -- | `atomos-oci` |
 | MONITOR | The System Monitor: its model, which reads the processes of the machine, and its window | `REQ-MONITOR-<n>` | [system-monitor.md](system-monitor.md) | `atomos-system-monitor-model`, `atomos-system-monitor` |
 | OPS | The operations service: every app's long work of a person's, run beyond the app in one service, each job in a confined helper, journaled, staged and published whole | `REQ-OPS-<n>` | [operations.md](operations.md) | `atomos-operations` |
+| DOC | The document store: what each confined app was given of the person's files, served as the Documents portal and seen in a file system of that app's alone | `REQ-DOC-<n>` | [document-store.md](document-store.md) | `atomos-document-store` |
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
 
 ## The integrity level of every module
@@ -861,6 +862,17 @@ at the rates that measurement assumes.
 | crates/atomos-document-scanner/src/scanning.rs | major | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) | part of the Document Scanner's interface; a fault is visible and recoverable |
 | crates/atomos-document-scanner/src/settings.rs | major | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) | part of the Document Scanner's interface; a fault is visible and recoverable |
 | crates/atomos-document-scanner/src/window/ | major | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) | part of the Document Scanner's interface; a fault is visible and recoverable |
+| crates/atomos-document-store/ | major | [0334](../decisions/0334-the-document-store.md) | the document store, which decides what each confined app reaches of the person's files; a fault gives an app a file it was not given |
+| crates/atomos-document-store/src/caller.rs | critical | REQ-DOC-2 | who a caller is, by the unit its pidfd runs in; a fault takes one app for another, or a process where apps run for the host |
+| crates/atomos-document-store/src/documents.rs | critical | REQ-DOC-3; REQ-DOC-4; REQ-DOC-7; REQ-DOC-10 | the documents, each a name in a directory held open, and what each app may with each; a fault grants an app what it does not hold |
+| crates/atomos-document-store/src/inspection.rs | critical | REQ-DOC-4; REQ-DOC-11 | what a caller's descriptors are, asked by a bounded worker; a fault makes a document of another file, or holds the store up |
+| crates/atomos-document-store/src/lib.rs | major | REQ-DOC-13 | the crate's surface and its one place of saying a line |
+| crates/atomos-document-store/src/main.rs | major | REQ-DOC-13 | the program's start, its namespaces entered, its version |
+| crates/atomos-document-store/src/mount.rs | critical | REQ-DOC-9 | a view mounted in the store's own user namespace and handed over detached; a fault mounts with a privilege outside it |
+| crates/atomos-document-store/src/protocol.rs | critical | REQ-DOC-12 | the kernel's FUSE requests read and its replies written, from any bytes; a misread answers a request it was not |
+| crates/atomos-document-store/src/request.rs | critical | REQ-DOC-1; REQ-DOC-12 | a call on the bus read as a stranger's; a fault takes a call that is not of its signature |
+| crates/atomos-document-store/src/service.rs | critical | REQ-DOC-1; REQ-DOC-2; REQ-DOC-6; REQ-DOC-10; REQ-DOC-11 | every call and every view's request answered in order on one thread; a fault answers a caller it should refuse, or waits on itself |
+| crates/atomos-document-store/src/view.rs | critical | REQ-DOC-5; REQ-DOC-6; REQ-DOC-7; REQ-DOC-8 | the file system one app sees, answered request by request; a fault shows an app another's document or changes the tree |
 | crates/atomos-dyndns/ | major | Q-019; Q-135; [0038](../decisions/0038-the-dyndns-program.md) | keeps the domain pointing at the public address; a failure leaves the record stale, visible and recoverable |
 | crates/atomos-engine/ | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); CONTRIBUTING §13 | the build's planner, run loop, sandbox and delivery; most faults fail a build, visibly |
 | crates/atomos-engine/src/audit.rs | critical | [0064](../decisions/0064-the-package-free-image.md); Q-402; REQ-PERM-24; REQ-PERM-25; REQ-PERM-39; REQ-PERM-40; REQ-PERM-154 | what a finished image must not contain, asked once before packing; a false pass ships it |

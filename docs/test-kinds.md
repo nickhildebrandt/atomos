@@ -204,6 +204,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-reflect | yes | yes | yes | yes |
 | atomos-usb | yes | yes | yes | yes |
 | atomos-portal | yes | yes | yes | yes |
+| atomos-document-store | yes | yes | yes | yes |
 | atomos-scanner-interface | no -- every module held through its public interface, by the tests of `tests/`: the client against the real scan service and the eSCL simulator, and each reply read | yes | yes | yes |
 | atomos-ipp | yes | yes | yes | yes |
 | atomos-printd | yes | yes | yes | yes |

@@ -1000,6 +1000,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-document-store"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-namespace",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "bitflags",
+ "libtest-mimic",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [

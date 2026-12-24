@@ -186,6 +186,21 @@ pub const DOCUMENT_SCANNER: Program = Program {
     profile: "release",
 };
 
+/// `atomos-document-store`, built by `crates/atomos-document-store`.
+pub const DOCUMENT_STORE: Program = Program {
+    name: "atomos-document-store",
+    package: "atomos-document-store",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-document-store",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    needs: &[],
+    carried: false,
+    tested_on_machines: false,
+    profile: "release",
+};
+
 /// `atomos-dyndns`, built by `crates/atomos-dyndns`.
 pub const DYNDNS: Program = Program {
     name: "atomos-dyndns",
@@ -800,6 +815,7 @@ pub const PROGRAMS: &[Program] = &[
     CONSOLE_HOST,
     DEVICE_SIGNER,
     DOCUMENT_SCANNER,
+    DOCUMENT_STORE,
     DYNDNS,
     FEEDS,
     FILES,

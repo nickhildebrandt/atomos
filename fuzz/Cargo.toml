@@ -106,6 +106,10 @@ atomos-debian = { path = "../crates/atomos-debian" }
 # and a name (`read_dns_message`, `read_dns_name`), and the code of an
 # answer believed (`read_dns_answer`).
 atomos-dns = { path = "../crates/atomos-dns" }
+# The kernel's FUSE requests as the document store reads and its views
+# answer them, and a call to the store (`read_document_store_input`,
+# decision 0334).
+atomos-document-store = { path = "../crates/atomos-document-store" }
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
 atomos-engine = { path = "../crates/atomos-engine" }
 # MET Norway's answer, a call to the forecast service, and what it keeps
@@ -1722,6 +1726,10 @@ path = "targets/match_text.rs"
 [[bin]]
 name = "read_portal_input"
 path = "targets/read_portal_input.rs"
+
+[[bin]]
+name = "read_document_store_input"
+path = "targets/read_document_store_input.rs"
 
 [[bin]]
 name = "read_polkit_helper"

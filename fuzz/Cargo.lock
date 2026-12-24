@@ -503,6 +503,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-document-store"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-namespace",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
+ "bitflags",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
@@ -722,6 +738,7 @@ dependencies = [
  "atomos-dhcp",
  "atomos-dns",
  "atomos-document-scanner-model",
+ "atomos-document-store",
  "atomos-dyndns",
  "atomos-engine",
  "atomos-epoch",

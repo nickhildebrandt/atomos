@@ -164,6 +164,7 @@ members = [
     "crates/atomos-search",
     "crates/atomos-search-feed",
     "crates/atomos-portal",
+    "crates/atomos-document-store",
     "crates/atomos-shell-model",
     "crates/atomos-shell-interface",
     "crates/atomos-shell",

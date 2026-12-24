@@ -351,6 +351,15 @@ mod tests {
         // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
         "sysinfo",
         "Zeroable for sysinfo",
+        // the kernel's mount interface, by which the document store
+        // mounts each app's view in a user namespace of its own and an
+        // app's sandbox helper attaches it (decision 0334): a file
+        // system's context opened and configured, mounted detached, and
+        // the mount moved into place.
+        "fsopen",
+        "fsconfig",
+        "fsmount",
+        "move_mount",
         // a lock waited for until a deadline (CONTRIBUTING §5d rule 42,
         // roadmap M0.186): `flock(2)` made once, ended by a timer of the
         // waiting thread's own -- its thread's ID, the timer made with

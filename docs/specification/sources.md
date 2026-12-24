@@ -177,7 +177,7 @@ entered by the block that adds it.
 | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | amended 2026-12-22 | in force | owed: DESKTOP |
 | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | - | in force | owed: DESKTOP |
 | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | - | in force | owed: DESKTOP |
-| [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | amended 2026-12-22 | in force | REQ-LOGIN-36, REQ-LOGIN-37, REQ-PERM-68, REQ-PERM-76, REQ-PERM-77, REQ-PERM-78, REQ-PERM-79, REQ-PERM-80, REQ-PERM-81, REQ-PERM-82, REQ-PERM-83, REQ-TPM-9, REQ-VAULT-68, REQ-VAULT-70, REQ-OPS-13 |
+| [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | amended 2026-12-22 | in force | REQ-LOGIN-36, REQ-LOGIN-37, REQ-PERM-68, REQ-PERM-76, REQ-PERM-77, REQ-PERM-78, REQ-PERM-79, REQ-PERM-80, REQ-PERM-81, REQ-PERM-82, REQ-PERM-83, REQ-TPM-9, REQ-VAULT-68, REQ-VAULT-70, REQ-OPS-13, REQ-DOC-2 |
 | [0217](../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md) | amended by [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | in force | owed: DESKTOP |
 | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md) | amended by [0257](../decisions/0257-the-desktop-s-one-motion.md) | in force | REQ-NAMESPACE-7, REQ-PERM-98; owed: DESKTOP |
 | [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | amended 2026-12-22 | in force | REQ-LOGIN-59; owed: MODULE, SEC, DESKTOP |
@@ -185,7 +185,7 @@ entered by the block that adds it.
 | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | amended 2026-12-22 | in force | REQ-PERM-167; owed: DESKTOP |
 | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) | amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | in force | owed: DESKTOP, CRYPTO, NET |
 | [0225](../decisions/0225-the-fluidity-harness.md) | amended 2026-12-22 | in force | owed: TEST, DESKTOP |
-| [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md) | amended 2026-12-23 | in force | REQ-PERM-78, REQ-PERM-84, REQ-PERM-85, REQ-PERM-86, REQ-PERM-87, REQ-PERM-92, REQ-PERM-98, REQ-PERM-173, REQ-PERM-174, REQ-PERM-175, REQ-PERM-176, REQ-PERM-177, REQ-PERM-178, REQ-PERM-179, REQ-PERM-180; owed: DESKTOP |
+| [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md) | amended 2026-12-23 | in force | REQ-PERM-78, REQ-PERM-84, REQ-PERM-85, REQ-PERM-86, REQ-PERM-87, REQ-PERM-92, REQ-PERM-98, REQ-PERM-173, REQ-PERM-174, REQ-PERM-175, REQ-PERM-176, REQ-PERM-177, REQ-PERM-178, REQ-PERM-179, REQ-PERM-180, REQ-DOC-2, REQ-DOC-4; owed: DESKTOP |
 | [0228](../decisions/0228-the-d-bus-broker-s-core.md) | amended by [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | in force | REQ-PERM-112, REQ-PERM-113, REQ-PERM-114; owed: BUS |
 | [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md) | - | in force | REQ-LOGIN-92, REQ-LOGIN-126, REQ-LOGIN-127, REQ-PERM-28, REQ-PERM-29, REQ-PERM-30, REQ-PERM-127, REQ-PERM-129, REQ-PERM-130, REQ-PERM-131, REQ-PERM-132, REQ-PERM-133, REQ-PERM-134, REQ-PERM-137, REQ-PERM-138, REQ-PERM-139, REQ-PERM-140, REQ-PERM-141, REQ-VAULT-169, REQ-VAULT-175, REQ-VAULT-178, REQ-VAULT-186, REQ-VAULT-197, REQ-VAULT-198, REQ-VAULT-205, REQ-VAULT-212 |
 | [0230](../decisions/0230-the-database-standards.md) | amended 2026-12-21 | in force | owed: DATABASE |
@@ -231,6 +231,7 @@ entered by the block that adds it.
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5, REQ-BUILD-15, REQ-BUILD-694 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
+| [0334](../decisions/0334-the-document-store.md) | - | in force | REQ-DOC-1, REQ-DOC-2, REQ-DOC-3, REQ-DOC-4, REQ-DOC-5, REQ-DOC-6, REQ-DOC-7, REQ-DOC-8, REQ-DOC-9, REQ-DOC-10, REQ-DOC-11, REQ-DOC-12, REQ-DOC-13; owed: DESKTOP |
 | [0335](../decisions/0335-every-app-s-long-work-runs-in-one-operations-service-of-the-person-s.md) | - | in force | REQ-OPS-1, REQ-OPS-2, REQ-OPS-3, REQ-OPS-4, REQ-OPS-5, REQ-OPS-6, REQ-OPS-7, REQ-OPS-8, REQ-OPS-9, REQ-OPS-10, REQ-OPS-11, REQ-OPS-12, REQ-OPS-13, REQ-OPS-14, REQ-OPS-15, REQ-OPS-16, REQ-OPS-17; owed: DESKTOP |
 
 ## Settled questions
@@ -803,7 +804,7 @@ entered by the block that adds it.
 | Q-589 | - | in force | owed: DESKTOP |
 | Q-590 | amended by Q-629 | in force | REQ-PERM-112, REQ-PERM-116; owed: BUS |
 | Q-591 | - | in force | REQ-PERM-88, REQ-PERM-115; owed: SEC, DESKTOP |
-| Q-592 | - | in force | REQ-PERM-84, REQ-PERM-88, REQ-PERM-89, REQ-PERM-90, REQ-PERM-91, REQ-PERM-176; owed: DESKTOP |
+| Q-592 | - | in force | REQ-PERM-84, REQ-PERM-88, REQ-PERM-89, REQ-PERM-90, REQ-PERM-91, REQ-PERM-176, REQ-DOC-1; owed: DESKTOP |
 | Q-593 | - | in force | REQ-PERM-96; owed: DESKTOP, PERIPHERAL |
 | Q-594 | amended 2026-12-20 | in force | REQ-PERIPHERAL-2; owed: PERIPHERAL, DESKTOP |
 | Q-595 | - | in force | REQ-PERM-95; owed: DESKTOP |
@@ -2121,7 +2122,7 @@ entered by the block that adds it.
 | M21.40 | amended 2026-12-22 | in force | owed: PERIPHERAL, NET |
 | M22.1 | amended 2026-12-20 | in force | owed: DEP, DESKTOP |
 | M22.2 | amended 2026-12-22 | in force | REQ-PERM-76, REQ-PERM-82; owed: SYSCALL, DESKTOP |
-| M22.3 | amended 2026-12-21 | in force | REQ-PERM-92, REQ-PERM-93; owed: DESKTOP, SEC |
+| M22.3 | amended by [0334](../decisions/0334-the-document-store.md) | in force | REQ-PERM-92, REQ-PERM-93; owed: DESKTOP, SEC |
 | M22.4 | amended 2026-12-20 | superseded by Q-590 | owed: BUS, DESKTOP |
 | M22.5 | amended 2026-12-22 | in force | REQ-PERM-99; owed: DESKTOP |
 | M22.6 | amended 2026-12-22 | in force | owed: DESKTOP |
@@ -2161,7 +2162,7 @@ entered by the block that adds it.
 | M22.40 | - | in force | owed: BUS, TEST |
 | M22.41 | - | in force | REQ-VAULT-137; owed: BUS |
 | M22.42 | amended 2026-12-21 | in force | REQ-PERM-84; owed: DESKTOP |
-| M22.43 | - | in force | REQ-PERM-91; owed: DESKTOP |
+| M22.43 | amended by [0334](../decisions/0334-the-document-store.md) | in force | REQ-PERM-91, REQ-DOC-5, REQ-DOC-9; owed: DESKTOP |
 | M22.44 | - | in force | REQ-PERM-90, REQ-PERM-96; owed: DESKTOP |
 | M22.45 | amended 2026-12-22 | in force | owed: DESKTOP |
 | M22.101 | - | in force | REQ-SIGN-37; owed: TEST, BUILD |
@@ -2308,7 +2309,7 @@ entered by the block that adds it.
 | CONTRIBUTING §4 "Cryptography: one library, the standard, never our own" | amended 2026-12-13 | in force | REQ-SIGN-59, REQ-SIGN-93, REQ-SIGN-138; owed: CRYPTO, DEP |
 | CONTRIBUTING §4 "The one cryptography crate" | - | in force | owed: CRYPTO |
 | CONTRIBUTING §4 "Own Rust for control logic, established implementations for cryptographic protocols" | - | in force | owed: CRYPTO, NET |
-| CONTRIBUTING §5 | amended 2026-12-22 | in force | REQ-BOOT-150, REQ-CI-348, REQ-CI-504, REQ-PERM-67, REQ-PERM-70, REQ-PERM-76, REQ-PERM-80, REQ-VAULT-66 |
+| CONTRIBUTING §5 | amended 2026-12-22 | in force | REQ-BOOT-150, REQ-CI-348, REQ-CI-504, REQ-PERM-67, REQ-PERM-70, REQ-PERM-76, REQ-PERM-80, REQ-VAULT-66, REQ-DOC-13 |
 | CONTRIBUTING §5 "Shipping" | - | in force | owed: BUILD, RELEASE |
 | CONTRIBUTING §5a | - | in force | REQ-CI-536, REQ-PERM-38, REQ-PERM-52; owed: MODULE |
 | CONTRIBUTING §5a "Modules call modules through Rust, never through YAML" | - | in force | REQ-CI-536; owed: MODULE |
@@ -2340,7 +2341,7 @@ entered by the block that adds it.
 | CONTRIBUTING §6b "One switch for detail" | - | in force | owed: CLI |
 | CONTRIBUTING §6b "One terminal interface" | - | in force | REQ-CI-533; owed: CLI |
 | CONTRIBUTING §6b "Every command runs without a person" | - | in force | owed: CLI |
-| CONTRIBUTING §7 | - | in force | REQ-BOOT-136, REQ-CI-334, REQ-CI-340, REQ-CI-345, REQ-CI-362, REQ-CI-395, REQ-CI-396, REQ-CI-415, REQ-CI-430, REQ-CI-432, REQ-CI-434, REQ-CI-439, REQ-CI-440, REQ-CI-445, REQ-CI-489, REQ-CI-496, REQ-FIREWALL-19; owed: TEST |
+| CONTRIBUTING §7 | - | in force | REQ-BOOT-136, REQ-CI-334, REQ-CI-340, REQ-CI-345, REQ-CI-362, REQ-CI-395, REQ-CI-396, REQ-CI-415, REQ-CI-430, REQ-CI-432, REQ-CI-434, REQ-CI-439, REQ-CI-440, REQ-CI-445, REQ-CI-489, REQ-CI-496, REQ-FIREWALL-19, REQ-DOC-12; owed: TEST |
 | CONTRIBUTING §7 "The level hierarchy" | - | in force | REQ-CI-489, REQ-CI-554; owed: TEST |
 | CONTRIBUTING §7 "Generated configuration is validated by the tool that reads it" | - | in force | REQ-CI-371, REQ-CI-555; owed: TEST |
 | CONTRIBUTING §7 "What the installer binds, it proves" | - | in force | owed: INSTALL |

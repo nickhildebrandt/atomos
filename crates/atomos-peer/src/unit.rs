@@ -537,6 +537,58 @@ fn the_image_s(path: &str) -> bool {
     })
 }
 
+/// Who a caller of a person's service is, by where its process runs
+/// ([`Placement::app`]): the one reading every service of the person's
+/// tells an app by (decision 0227) -- the portal, the document store.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Principal {
+    /// A process of the person's outside every app's unit: unconfined.
+    Host,
+    /// The app of this id, in its own unit.
+    App(String),
+}
+
+impl Principal {
+    /// The principal a process placed so is; a process in no unit of the
+    /// person's manager -- `None` -- is the host.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NoApp`] for a placement in the apps' slice that is no app's
+    /// own unit, or an app's unit outside it ([`Placement::app`]).
+    pub fn of(placement: Option<&Placement>) -> Result<Self, Error> {
+        let id = placement.map(Placement::app).transpose()?.flatten();
+        Ok(id.map_or(Self::Host, |id| Self::App(id.to_string())))
+    }
+
+    /// The principal a service grants something by: an app only in its
+    /// own unit as the image installs it ([`Placement::granted`]) -- never
+    /// in an instance or a scope another program made under the app's
+    /// name, which bears whatever name it chose -- and the host as
+    /// [`Principal::of`] says it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotInstalled`] for a unit named as an app's that is not its
+    /// own, and as [`Principal::of`]'s.
+    pub fn granted(placement: Option<&Placement>) -> Result<Self, Error> {
+        let installed = placement.map(Placement::granted).transpose()?.flatten();
+        Ok(installed.map_or(Self::Host, |installed| {
+            Self::App(installed.app().to_string())
+        }))
+    }
+}
+
+impl std::fmt::Display for Principal {
+    /// `the host`, or `app <id>`.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Host => formatter.write_str("the host"),
+            Self::App(id) => write!(formatter, "app {id}"),
+        }
+    }
+}
+
 /// A process's control group in the unified hierarchy, as its `cgroup`
 /// file names it ([`group`]): an absolute path whose every component names
 /// a group -- the one reader of that file every service places a process
@@ -764,9 +816,92 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        APP_SLICE, AppId, Error, Installed, Placement, TERMINAL_PREFIX, Unit, app_named, app_unit,
-        app_unit_for, group, is_terminal, is_xdg_app_id, read,
+        APP_SLICE, AppId, Error, Installed, Placement, Principal, TERMINAL_PREFIX, Unit, app_named,
+        app_unit, app_unit_for, group, is_terminal, is_xdg_app_id, read,
     };
+
+    /// Verifies: R22.35. Technique: partition. Oracle: specification --
+    /// decision 0227 as amended: the unit the image names an app's by, and
+    /// an instance or a scope of the app's named by systemd's convention,
+    /// in the apps' slice, are that app.
+    #[test]
+    fn an_app_s_unit_in_the_apps_slice_is_the_app_as_principal() {
+        for name in [
+            app_unit("org.gnome.Calculator"),
+            "app-org.gnome.Calculator@2.service".to_owned(),
+            "app-org.gnome.Calculator-2.scope".to_owned(),
+        ] {
+            assert_eq!(
+                Principal::of(Some(&placed(&["app.slice"], &name))),
+                Ok(Principal::App("org.gnome.Calculator".to_owned())),
+                "{name}"
+            );
+        }
+        assert_eq!(Principal::App("org.x".to_owned()).to_string(), "app org.x");
+    }
+
+    #[test]
+    fn a_process_outside_the_apps_slice_and_no_app_s_unit_is_the_host() {
+        let session = placed(&["session.slice"], "org.gnome.Terminal.service");
+        assert_eq!(Principal::of(Some(&session)), Ok(Principal::Host));
+        // A terminal's shell, in the apps' slice: the host (Q-575).
+        let shell = format!("{}{}.service", TERMINAL_PREFIX, "7f".repeat(16));
+        assert_eq!(
+            Principal::of(Some(&placed(&["app.slice"], &shell))),
+            Ok(Principal::Host)
+        );
+        assert_eq!(Principal::of(None), Ok(Principal::Host));
+        assert_eq!(Principal::Host.to_string(), "the host");
+    }
+
+    /// Verifies: R22.35. Technique: partition -- the app's own unit, an
+    /// instance and a scope under its name, a process outside the apps'
+    /// slice. Oracle: specification -- decision 0274: a service grants an
+    /// app something only in the unit the image installs, and what another
+    /// program named as the app is refused, never the host.
+    #[test]
+    fn a_grant_goes_to_the_app_s_own_unit_alone() {
+        assert_eq!(
+            Principal::granted(Some(&placed(
+                &["app.slice"],
+                &app_unit("org.gnome.Calculator")
+            ))),
+            Ok(Principal::App("org.gnome.Calculator".to_owned()))
+        );
+        for name in [
+            "app-org.gnome.Calculator@2.service",
+            "app-org.gnome.Calculator-2.scope",
+        ] {
+            assert!(
+                matches!(
+                    Principal::granted(Some(&placed(&["app.slice"], name))),
+                    Err(Error::NotInstalled { .. })
+                ),
+                "{name}"
+            );
+        }
+        let session = placed(&["session.slice"], "org.gnome.Terminal.service");
+        assert_eq!(Principal::granted(Some(&session)), Ok(Principal::Host));
+        assert_eq!(Principal::granted(None), Ok(Principal::Host));
+    }
+
+    /// Verifies: R22.35. Technique: partition. Oracle: specification --
+    /// decision 0227: what runs where apps run as no app, and an app's unit
+    /// outside the apps' slice, is refused, never the host.
+    #[test]
+    fn a_process_where_apps_run_as_no_app_is_refused_never_the_host() {
+        for placement in [
+            placed(&["app.slice"], "run-u7.scope"),
+            placed(&["app.slice", "app-org.x.slice"], "run-u7.scope"),
+            placed(&["app.slice"], "app-chromium-12.scope"),
+            placed(&["session.slice"], "app-org.x.service"),
+        ] {
+            assert!(
+                matches!(Principal::of(Some(&placement)), Err(Error::NoApp(_))),
+                "{placement:?}"
+            );
+        }
+    }
 
     #[test]
     fn a_unit_of_the_person_s_manager_is_read_with_its_slices() {

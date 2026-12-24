@@ -26,13 +26,11 @@
 //! [`manager::described`]): whether it is transient, its file and its
 //! drop-ins, which only the manager knows.
 
-use std::os::fd::OwnedFd;
 use std::path::Path;
 
 use atomos_console_model::unit;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
-use atomos_dbus::value::Value;
 use atomos_peer::unit::Unit;
 
 use crate::manager;
@@ -53,9 +51,6 @@ pub enum Refusal {
     /// The bus could not be asked who the sender is.
     #[error("the bus could not say who called")]
     Bus(#[from] connection::Error),
-    /// The bus handed no descriptor of the caller's process.
-    #[error("the bus handed no descriptor of the caller's process")]
-    NoDescriptor,
     /// The caller runs as another user.
     #[error("the caller runs as user {0}, not as this service's")]
     OtherUser(u32),
@@ -102,13 +97,8 @@ pub fn identify(
     processes: &Path,
 ) -> Result<Caller, Refusal> {
     let sender = call.sender().ok_or(Refusal::NoSender)?.to_string();
-    let ask = Message::method_call(connection::BUS_PATH, "GetConnectionCredentials")
-        .and_then(|ask| ask.with_interface(connection::BUS))
-        .and_then(|ask| ask.with_destination(connection::BUS))
-        .and_then(|ask| ask.with_body(vec![sender.into()]))
-        .map_err(connection::Error::Message)?;
-    let mut answer = connection.call(&ask, manager::PATIENCE)?;
-    let (user, process) = credentials(&mut answer)?;
+    let connection::Credentials { user, process } =
+        connection.credentials(&sender, manager::PATIENCE)?;
     same_user(user, atomos_syscall::process::getuid().as_raw())?;
     let placed = atomos_peer::unit::placed(&process, user, processes)?.ok_or(Refusal::Outside)?;
     let object = manager::unit(connection, &placed.unit)?
@@ -146,115 +136,9 @@ fn same_user(user: u32, own: u32) -> Result<(), Refusal> {
     (user == own).then_some(()).ok_or(Refusal::OtherUser(user))
 }
 
-/// The user and the process descriptor `answer`, the bus's answer to
-/// `GetConnectionCredentials`, names.
-fn credentials(answer: &mut Message) -> Result<(u32, OwnedFd), Refusal> {
-    let (user, index) = {
-        let body = answer.body().map_err(connection::Error::Message)?;
-        let credentials = body.first().and_then(Value::array);
-        let user = credentials
-            .and_then(|credentials| credentials.entry("UnixUserID"))
-            .and_then(Value::variant)
-            .and_then(Value::uint32);
-        let index = credentials
-            .and_then(|credentials| credentials.entry("ProcessFD"))
-            .and_then(Value::variant)
-            .and_then(Value::unix_fd);
-        (user, index)
-    };
-    let index = index
-        .and_then(|index| usize::try_from(index).ok())
-        .ok_or(Refusal::NoDescriptor)?;
-    let process = answer
-        .take_fds()
-        .into_iter()
-        .nth(index)
-        .ok_or(Refusal::NoDescriptor)?;
-    Ok((user.ok_or(Refusal::NoDescriptor)?, process))
-}
-
 #[cfg(test)]
 mod tests {
-    use std::os::fd::OwnedFd;
-
-    use atomos_dbus::message::Message;
-    use atomos_dbus::signature::Type;
-    use atomos_dbus::value::{Array, Value};
-
-    use super::{Refusal, credentials, same_user};
-
-    /// The bus's answer to `GetConnectionCredentials` with `entries`, and
-    /// `fds` beside it.
-    fn answer(entries: Vec<(&str, Value)>, fds: Vec<OwnedFd>) -> Message {
-        // A call as one that came: with its serial.
-        let call = Message::method_call("/org/freedesktop/DBus", "GetConnectionCredentials")
-            .and_then(|call| call.encode(std::num::NonZeroU32::MIN))
-            .and_then(|bytes| Message::read(&bytes))
-            .expect("a call");
-        let dictionary = Array::dictionary(
-            Type::String,
-            Type::Variant,
-            entries
-                .into_iter()
-                .map(|(key, value)| (key.into(), Value::Variant(Box::new(value))))
-                .collect(),
-        )
-        .expect("a{sv}");
-        Message::method_return(&call)
-            .and_then(|answer| answer.with_body(vec![Value::Array(dictionary)]))
-            .expect("an answer")
-            .with_fds(fds)
-    }
-
-    fn own() -> OwnedFd {
-        let pid = atomos_syscall::process::getpid().expect("ours");
-        atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
-            .expect("a pidfd")
-    }
-
-    #[test]
-    fn the_credentials_name_a_user_and_a_process_by_descriptor() {
-        let mut full = answer(
-            vec![
-                ("UnixUserID", 1000_u32.into()),
-                ("ProcessFD", Value::UnixFd(0)),
-            ],
-            vec![own()],
-        );
-        let (user, process) = credentials(&mut full).expect("credentials");
-        assert_eq!(user, 1000);
-        // The descriptor handed back is the one the answer carried: a pidfd
-        // of this process.
-        let information = std::fs::read_to_string(format!(
-            "/proc/self/fdinfo/{}",
-            std::os::fd::AsRawFd::as_raw_fd(&process)
-        ))
-        .expect("the descriptor's information");
-        assert!(
-            information.contains(&format!("\nPid:\t{}\n", std::process::id())),
-            "{information}"
-        );
-        // No descriptor named, one named that did not come, no user.
-        for mut lacking in [
-            answer(
-                vec![("UnixUserID", 1000_u32.into()), ("ProcessID", 1_u32.into())],
-                Vec::new(),
-            ),
-            answer(
-                vec![
-                    ("UnixUserID", 1000_u32.into()),
-                    ("ProcessFD", Value::UnixFd(3)),
-                ],
-                vec![own()],
-            ),
-            answer(vec![("ProcessFD", Value::UnixFd(0))], vec![own()]),
-        ] {
-            assert!(matches!(
-                credentials(&mut lacking),
-                Err(Refusal::NoDescriptor)
-            ));
-        }
-    }
+    use super::same_user;
 
     #[test]
     fn a_caller_of_another_user_is_refused() {
