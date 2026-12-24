@@ -14,6 +14,20 @@
 //! with psili and ypogegrammeni -- to `"\u{3B1}\u{3B9}"`, its iota written
 //! out as the folding writes it.
 //!
+//! Every default-ignorable code point -- Unicode's property
+//! `Default_Ignorable_Code_Point`, from the same version's
+//! `DerivedCoreProperties.txt` ([`table`]) -- is dropped too, as
+//! `NFKC_Casefold` drops them: the soft hyphen a translation breaks a long
+//! word with, the zero-width space, the word joiner, the byte order mark,
+//! the marks and embeddings of bidirectional text, the variation
+//! selectors, the tag characters and the Hangul fillers. None is shown as
+//! a letter, so none decides a match: `"Bild\u{AD}schirm"` folds to
+//! `"bildschirm"`, `"\u{2764}\u{FE0F}"` to `"\u{2764}"`. Save two: the
+//! zero-width non-joiner U+200C and joiner U+200D are kept, being written
+//! on purpose and seen -- Persian's half space between a word's parts,
+//! a conjunct's half form in the scripts of India, one emoji made of
+//! several (decision 0205).
+//!
 //! A mark of class 0 is no accent but a letter's part: the vowel signs of
 //! the scripts of India and South-East Asia -- Devanagari's `\u{93F}` and
 //! `\u{93E}`, Tamil's, Thai's `\u{E31}` -- which tell `"\u{915}\u{93F}"`
@@ -23,33 +37,48 @@
 //!
 //! The case folding is Unicode's full folding (statuses C and F), from a
 //! table of the very Unicode version `unicode-normalization`'s
-//! decompositions and combining classes are of ([`table`]), so that one
-//! folding is of one version. Every step works on one character at a
-//! time, so the folding of a text is the folding of its characters, one
-//! after another: what [`Candidate`](crate::Candidate) relies on to know
-//! which character of a text made which of its folding. A character of
-//! ASCII folds to its lower case, without a lookup.
+//! decompositions and combining classes are of ([`table`]), as the
+//! default-ignorable code points are, so that one folding is of one
+//! version. Every step works on one character at a time, so the folding
+//! of a text is the folding of its characters, one after another: what
+//! [`Candidate`](crate::Candidate) relies on to know which character of a
+//! text made which of its folding. A character of ASCII folds to its lower
+//! case, without a lookup.
 
 mod table;
+
+use std::cmp::Ordering;
 
 use unicode_normalization::char::{
     canonical_combining_class, decompose_canonical, decompose_compatible,
 };
 
-use table::CASE_FOLDING;
+use table::{CASE_FOLDING, DEFAULT_IGNORABLE};
 
-// One folding, one Unicode version: the case folding's table is of the
-// version the decompositions and combining classes are of.
+// One folding, one Unicode version: the tables are of the version the
+// decompositions and combining classes are of.
 const _: () = assert!(
     table::VERSION.0 == crate::UNICODE_VERSION.0
         && table::VERSION.1 == crate::UNICODE_VERSION.1
         && table::VERSION.2 == crate::UNICODE_VERSION.2,
-    "the case folding's table is of another Unicode version than the decompositions"
+    "the folding's tables are of another Unicode version than the decompositions"
 );
 
+// A character of ASCII folds without a lookup: none is default-ignorable.
+const _: () = assert!(
+    !DEFAULT_IGNORABLE[0].0.is_ascii(),
+    "a default-ignorable code point is of ASCII"
+);
+
+/// The zero-width non-joiner, which the folding keeps.
+const ZERO_WIDTH_NON_JOINER: char = '\u{200C}';
+
+/// The zero-width joiner, which the folding keeps.
+const ZERO_WIDTH_JOINER: char = '\u{200D}';
+
 /// `text` folded: each of its characters folded on its own (the crate's
-/// folding: case folded, decomposed, its stacking marks removed), one
-/// after another.
+/// folding: its default-ignorable code points dropped, case folded,
+/// decomposed, its stacking marks removed), one after another.
 #[must_use]
 pub fn folded(text: &str) -> String {
     let mut folded = String::with_capacity(text.len());
@@ -60,10 +89,14 @@ pub fn folded(text: &str) -> String {
 }
 
 /// The folding of one character, each character it makes handed to
-/// `emit` in order: none for a stacking mark, one or more for any other.
+/// `emit` in order: none for a stacking mark or a dropped default-ignorable
+/// code point, one or more for any other.
 pub(crate) fn folded_character(character: char, emit: &mut impl FnMut(char)) {
     if character.is_ascii() {
         emit(character.to_ascii_lowercase());
+        return;
+    }
+    if is_dropped(character) {
         return;
     }
     decompose_canonical(character, |canonical| {
@@ -79,6 +112,28 @@ pub(crate) fn folded_character(character: char, emit: &mut impl FnMut(char)) {
             });
         });
     });
+}
+
+/// Whether `character` is a default-ignorable code point the folding
+/// drops: every one save the zero-width non-joiner and joiner.
+fn is_dropped(character: char) -> bool {
+    !matches!(character, ZERO_WIDTH_NON_JOINER | ZERO_WIDTH_JOINER)
+        && is_default_ignorable(character)
+}
+
+/// Whether `character` has the property `Default_Ignorable_Code_Point`.
+fn is_default_ignorable(character: char) -> bool {
+    DEFAULT_IGNORABLE
+        .binary_search_by(|&(first, last)| {
+            if last < character {
+                Ordering::Less
+            } else if first > character {
+                Ordering::Greater
+            } else {
+                Ordering::Equal
+            }
+        })
+        .is_ok()
 }
 
 /// Whether `character` is a mark that stacks on its base, which the
@@ -110,10 +165,99 @@ fn case_folded(character: char, emit: &mut impl FnMut(char)) {
 
 #[cfg(test)]
 mod tests {
-    use proptest::prelude::{any, proptest};
+    use proptest::prelude::{any, prop_assume, proptest};
+    use proptest::sample::{Index, select};
 
-    use super::table::{CASE_FOLDING, VERSION};
-    use super::{case_folded, folded};
+    use super::table::{CASE_FOLDING, DEFAULT_IGNORABLE, VERSION};
+    use super::{case_folded, folded, is_default_ignorable, is_dropped};
+
+    #[test]
+    fn a_default_ignorable_code_point_is_dropped() {
+        // The soft hyphen a translation breaks a long word with.
+        assert_eq!(folded("Bild\u{AD}schirm"), "bildschirm");
+        // The zero-width space, the word joiner, the byte order mark.
+        assert_eq!(folded("a\u{200B}b\u{2060}c\u{FEFF}"), "abc");
+        // A variation selector: an emoji's, an ideograph's, Mongolian's.
+        assert_eq!(folded("\u{2764}\u{FE0F}"), "\u{2764}");
+        assert_eq!(folded("\u{845B}\u{E0100}"), "\u{845B}");
+        assert_eq!(folded("\u{1820}\u{180B}"), "\u{1820}");
+        // The tag characters of a subdivision's flag, England's.
+        assert_eq!(
+            folded("\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"),
+            "\u{1F3F4}"
+        );
+        // The marks and embeddings of bidirectional text.
+        assert_eq!(folded("\u{202B}Ab\u{202C}\u{200F}\u{61C}"), "ab");
+        // The Hangul fillers, the half-width one dropped before it is
+        // made the full-width one by its compatibility form.
+        assert_eq!(folded("\u{3164}\u{FFA0}\u{115F}\u{1160}"), "");
+        // The combining grapheme joiner, a mark of class 0.
+        assert_eq!(folded("e\u{34F}\u{301}"), "e");
+        // Code points the property holds before they are assigned.
+        assert_eq!(folded("\u{2065}\u{E0FFF}\u{FFF0}"), "");
+    }
+
+    #[test]
+    fn the_zero_width_joiner_and_non_joiner_are_kept_and_tell_words_apart() {
+        // Persian "mikhaham", I want: the non-joiner is the half space
+        // between its prefix and its stem, typed on a key of its own.
+        let persian = "\u{645}\u{6CC}\u{200C}\u{62E}\u{648}\u{627}\u{647}\u{645}";
+        assert_eq!(folded(persian), persian);
+        // Devanagari's half form of ka before ssa, which the joiner asks
+        // for in place of the conjunct; it follows the virama, kept too.
+        let half = "\u{915}\u{94D}\u{200D}\u{937}";
+        assert_eq!(folded(half), half);
+        assert_ne!(folded(half), folded("\u{915}\u{94D}\u{937}"));
+        // A technologist, one emoji of a woman and a laptop joined.
+        assert_eq!(
+            folded("\u{1F469}\u{200D}\u{1F4BB}"),
+            "\u{1F469}\u{200D}\u{1F4BB}"
+        );
+    }
+
+    #[test]
+    fn only_the_property_is_dropped_not_every_format_character() {
+        // Format characters (Cf) the property leaves out, as shown ones:
+        // an interlinear annotation's anchor, Arabic's number sign (a
+        // prepended concatenation mark), an Egyptian hieroglyph's joiner.
+        for shown in ['\u{FFF9}', '\u{600}', '\u{13430}'] {
+            assert!(!is_default_ignorable(shown), "{shown:?}");
+            assert_eq!(folded(&shown.to_string()), shown.to_string());
+        }
+        assert!(is_default_ignorable('\u{200C}') && is_default_ignorable('\u{200D}'));
+        assert!(!is_dropped('\u{200C}') && !is_dropped('\u{200D}'));
+    }
+
+    #[test]
+    fn every_dropped_code_point_folds_to_nothing_and_no_other_to_one() {
+        let mut dropped = 0_u32;
+        for character in (0..=u32::from(char::MAX)).filter_map(char::from_u32) {
+            let made = folded(&character.to_string());
+            if is_dropped(character) {
+                assert_eq!(made, "", "{character:?}");
+                dropped += 1;
+            } else {
+                assert!(!made.chars().any(is_dropped), "{character:?}: {made:?}");
+            }
+        }
+        // Unicode 18.0's property: 4,174 code points, the two joiners kept.
+        assert_eq!(dropped, 4_172);
+    }
+
+    #[test]
+    fn the_default_ignorable_runs_are_ordered_apart_and_hold_their_ends() {
+        for pair in DEFAULT_IGNORABLE.windows(2) {
+            assert!(u32::from(pair[0].1) + 1 < u32::from(pair[1].0), "{pair:?}");
+        }
+        for &(first, last) in DEFAULT_IGNORABLE {
+            assert!(first <= last);
+            assert!(is_default_ignorable(first) && is_default_ignorable(last));
+            let before = char::from_u32(u32::from(first) - 1).expect("a character");
+            let after = char::from_u32(u32::from(last) + 1).expect("a character");
+            assert!(!is_default_ignorable(before), "{before:?}");
+            assert!(!is_default_ignorable(after), "{after:?}");
+        }
+    }
 
     #[test]
     fn case_accents_and_compatibility_forms_fold_away() {
@@ -158,7 +302,7 @@ mod tests {
     }
 
     #[test]
-    fn the_case_folding_is_of_the_decompositions_unicode_version() {
+    fn the_tables_are_of_the_decompositions_unicode_version() {
         assert_eq!(VERSION, unicode_normalization::UNICODE_VERSION);
         // Unicode 16.0's letters: Latin rams horn and S with a diagonal
         // stroke, and Garay's capitals.
@@ -191,6 +335,27 @@ mod tests {
         #[test]
         fn ascii_folds_to_its_lower_case(text in "[ -~]{0,64}") {
             assert_eq!(folded(&text), text.to_ascii_lowercase());
+        }
+
+        #[test]
+        fn a_dropped_code_point_anywhere_in_a_text_changes_nothing(
+            text in any::<String>(),
+            at in any::<Index>(),
+            run in select(DEFAULT_IGNORABLE),
+            offset in any::<u32>(),
+        ) {
+            let (first, last) = run;
+            let code = u32::from(first) + offset % (u32::from(last) - u32::from(first) + 1);
+            let ignorable = char::from_u32(code).expect("a character");
+            prop_assume!(is_dropped(ignorable));
+            let places: Vec<usize> = text
+                .char_indices()
+                .map(|(place, _)| place)
+                .chain([text.len()])
+                .collect();
+            let mut with = text.clone();
+            with.insert(places[at.index(places.len())], ignorable);
+            assert_eq!(folded(&with), folded(&text));
         }
     }
 }

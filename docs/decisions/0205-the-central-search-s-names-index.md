@@ -69,7 +69,7 @@ depends on -- a model crate may (R3.1 amended).
    alone), as the nukta and the virama do; removing every mark of the
    General_Category Mark would make such words one, and is not done.
    The full case-folding (`C` and `F` of `CaseFolding.txt`) is a table
-   that `ci/case-folding.py` writes from the Unicode Character Database's
+   that `ci/folding-tables.py` writes from the Unicode Character Database's
    own `CaseFolding.txt` of the very version `unicode-normalization`'s
    decompositions and combining classes are of (18.0.0, the file's SHA-256
    pinned in the script), so that one folding is of one Unicode version; a
@@ -83,6 +83,43 @@ depends on -- a model crate may (R3.1 amended).
    not put in canonical order first: of the marks kept, only a nukta
    written after a virama -- an order no keyboard of the scripts of India
    types, and normalization would turn round -- folds otherwise than D146.
+
+   > **Amended 2026-12-23** (roadmap M22.290): the folding drops every
+   > default-ignorable code point first, as `NFKC_Casefold` does -- the
+   > property `Default_Ignorable_Code_Point`, a second table the same
+   > script (named `ci/folding-tables.py` since, as it writes both) takes
+   > from the same version's `DerivedCoreProperties.txt`, its SHA-256
+   > pinned too: the soft hyphen a translation breaks a long word with, so
+   > that "bildschirm" finds `Bild\u{AD}schirm` as GNOME Settings does,
+   > the zero-width space, the word joiner, the byte order mark, the marks
+   > of bidirectional text, the variation selectors, the tag characters
+   > and the Hangul fillers -- none shown as a letter. Save two, which
+   > `NFKC_Casefold` drops and the folding keeps: the zero-width
+   > non-joiner U+200C and joiner U+200D. They are no formatting a text
+   > picks up on its way but part of how its words are spelled, typed on
+   > purpose and seen: Persian writes the non-joiner between a word's
+   > parts, its half space
+   > (`\u{645}\u{6CC}\u{200C}\u{62E}\u{648}\u{627}\u{647}\u{645}`, "I
+   > want", typed with a keystroke of its own on Persian keyboards), and
+   > the scripts of India write either after a virama to choose a
+   > conjunct's half or full form, a virama the folding keeps for the same
+   > reason; in an emoji sequence the joiner makes one picture of several.
+   > IDNA 2008 (RFC 5892, CONTEXTJ) keeps both in a name for these uses,
+   > where it refuses every other default-ignorable. Kept, the non-joiner
+   > also counts as no part of a word, so a Persian word's part after it
+   > earns a word start's bonus. The cost, as with the virama: a word
+   > typed without the joiner its text is spelled with is found by the
+   > fuzzy match alone, not as a contained word. Dropping the zero-width
+   > space, the word separator of Khmer, Lao, Thai and Myanmar, costs
+   > ranking alone: the character after it earns no word start's bonus,
+   > so `\u{1780}\u{200B}\u{1781}` is found by `\u{1781}` but ranks below
+   > a text where `\u{1781}` follows white space. The oracle derives the
+   > property as UAX #44 does -- Python's general category Cf with the
+   > contributory properties of `PropList.txt` -- and drops it with the
+   > same two kept. Generating a
+   > table of 17 runs from the file the case folding's version already
+   > fixes is chosen over a crate of Unicode properties, which would bring
+   > a second Unicode version.
 2. **One score**, the shape of fzf's version 2 (its constants and its bonus
    for a word's start, a delimiter, camel case; Gotoh's affine gaps),
    written anew: an exact dynamic programme over the folding, held by a
@@ -129,11 +166,10 @@ depends on -- a model crate may (R3.1 amended).
    > `g_desktop_app_info_search` with GLib's folding (M22.50), and the
    > search within a document -- the Text Editor's search bar and the
    > Console's find, with their own options of case and of regular
-   > expressions. Open: the folding keeps the default-ignorable code points
+   > expressions. The default-ignorable code points the folding kept then
    > -- the soft hyphen U+00AD among them, which GNOME Settings drops --
-   > so that "bildschirm" misses `Bild\u{AD}schirm`; block 04-foldignorables
-   > drops them, save the zero-width joiner and non-joiner, which shape
-   > Persian and Indic text, and updates the CPython oracle.
+   > it drops since 2026-12-23, save the zero-width joiner and non-joiner
+   > (the amendment to 1., roadmap M22.290).
 
 ### The names index: `atomos-search`
 
@@ -342,10 +378,11 @@ names a mount by, and the part of its file system it shows.
   alternative, generating those tables too, is the same work as the
   case-folding table three times over, for nothing a maintained crate does
   not already do; dropping it would cost exactly that. Its Unicode version
-  (18.0.0) is the case-folding table's, which is generated anew from that
-  version's `CaseFolding.txt` whenever the crate moves to another (the
-  compile-time assertion fails until it is). The table is derived from the
-  Unicode Character Database under the Unicode License v3, whose notice
+  (18.0.0) is the folding's tables', which are generated anew from that
+  version's `CaseFolding.txt` and `DerivedCoreProperties.txt` whenever the
+  crate moves to another (the compile-time assertion fails until they
+  are). The tables are derived from the Unicode Character Database under
+  the Unicode License v3, whose notice
   `atomos-matching`'s ATTRIBUTION.md carries.
 - **`memchr`** 2.8.3 (MIT or Unlicense; already in the lock beneath
   `regex` among others): the vectorised `memmem` the scan of the arena is,

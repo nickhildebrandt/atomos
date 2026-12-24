@@ -22,11 +22,12 @@
 //! folds by NFKD and case alike, but drops only the marks of the four
 //! blocks of combining diacritical marks and the soft hyphen U+00AD: the
 //! one folding drops every mark that stacks on its base -- Hebrew's
-//! points, Arabic's vowel marks and Thai's tone marks too -- and keeps a
-//! soft hyphen, so that a word typed across one does not find it. The
-//! matches keep the sidebar's sections and
-//! order, where upstream's `search_sort_function` sorts them by where the
-//! query stands in the name (the port record's D2).
+//! points, Arabic's vowel marks and Thai's tone marks too -- and every
+//! default-ignorable code point but the zero-width joiner and non-joiner,
+//! the soft hyphen a translated keyword is broken with among them, so
+//! that a word typed whole finds it. The matches keep the sidebar's
+//! sections and order, where upstream's `search_sort_function` sorts them
+//! by where the query stands in the name (the port record's D2).
 
 use atomos_gettext::Message;
 use atomos_matching::folded;
@@ -541,6 +542,18 @@ mod tests {
             keywords: String::new(),
         };
         assert!(matches(&hebrew, "\u{5E9}\u{5DC}\u{5D5}\u{5DD}"));
+        // A German keyword broken by a soft hyphen, as translations break
+        // long words: found by the word typed whole, or by its start.
+        let german = Searched {
+            panel: Panel::Displays,
+            title: String::from("Anzeigeger\u{e4}te"),
+            description: String::new(),
+            keywords: String::from("Bild\u{ad}schirm;Monitor;"),
+        };
+        assert!(matches(&german, "bildschirm"));
+        assert!(matches(&german, "Bildsch"));
+        assert!(matches(&german, "anzeigegerate monitor"));
+        assert!(!matches(&german, "schirm"));
     }
 
     proptest! {

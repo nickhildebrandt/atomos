@@ -6,7 +6,8 @@
 //! find and rank alike.
 //!
 //! - [`folded`]: the one folding of case, accents and compatibility forms
-//!   -- Unicode's compatibility caseless match, its stacking marks removed.
+//!   -- Unicode's compatibility caseless match, its stacking marks and its
+//!   default-ignorable code points but the two joiners removed.
 //! - [`Candidate`]: a text as it is matched, folded, each character
 //!   marked with the bonus its place in a word earns.
 //! - [`Pattern`]: what a person typed, its words folded, matched in a
