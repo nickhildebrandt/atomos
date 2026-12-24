@@ -19,9 +19,11 @@
 
 use std::io::Write as _;
 use std::net::Ipv4Addr;
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::DirBuilderExt as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
+
+use atomos_syscall_process::replacement;
 
 /// Where flannel writes the member's subnet at k3s's start.
 pub const SUBNET: &str = "/run/flannel/subnet.env";
@@ -235,18 +237,13 @@ pub fn lay(
     }
     // Beside it first, then in its place: nftables.service, loading the
     // ruleset meanwhile, includes the whole file or none.
-    let mut beside = written.as_os_str().to_owned();
-    beside.push(".new");
-    let beside = std::path::PathBuf::from(beside);
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&beside)
-        .and_then(|mut out| out.write_all(file(own).as_bytes()))
-        .map_err(failed("writing", &beside))?;
-    std::fs::rename(&beside, written).map_err(failed("writing", written))?;
+    replacement::replace(
+        written,
+        replacement::Attributes::mode(0o600),
+        replacement::Existing::Replaced,
+        |mut out| out.write_all(file(own).as_bytes()),
+    )
+    .map_err(failed("writing", written))?;
     Ok(own)
 }
 
@@ -341,7 +338,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Error, Network, file, laid, lay, own};
+    use super::{Error, Network, file, laid, lay, own, replacement};
 
     fn range() -> Network {
         Network::read("10.42.0.0/16").expect("a network")
@@ -563,7 +560,12 @@ mod tests {
             std::fs::write(&late, "").expect("made");
             let beside = late.with_extension("new");
             std::fs::write(&beside, "FLANNEL_SUBNET=10.42.3.1/24\n").expect("written");
-            std::fs::rename(&beside, &late).expect("moved into place");
+            replacement::moved(
+                replacement::Name::path(&beside),
+                replacement::Name::path(&late),
+                replacement::Existing::Replaced,
+            )
+            .expect("moved into place");
         });
         let laid = lay(
             range(),
