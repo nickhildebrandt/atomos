@@ -43,16 +43,12 @@ const INDICES: [Index; 4] = [
         until: None,
         id: is_numbered,
     },
-    ROADMAP_INDEX,
+    Index {
+        path: "docs/planning/roadmap.md",
+        until: Some("## Dropped or changed"),
+        id: is_roadmap_row,
+    },
 ];
-
-/// The roadmap's index: its milestones' rows, up to the table of what was
-/// dropped or changed, which names ids again.
-const ROADMAP_INDEX: Index = Index {
-    path: ROADMAP,
-    until: Some("## Dropped or changed"),
-    id: is_roadmap_row,
-};
 
 /// `Q-<n>`.
 fn is_question(cell: &str) -> bool {
@@ -91,19 +87,6 @@ fn id_of(index: &Index, line: &str) -> Option<String> {
             .map_or(cell, |(number, _)| number)
             .to_owned(),
     )
-}
-
-/// The roadmap's path.
-pub(crate) const ROADMAP: &str = "docs/planning/roadmap.md";
-
-/// The ids of the roadmap's rows in `text`, its milestones' alone: read up
-/// to the table of what was dropped or changed, which names ids again.
-pub(crate) fn roadmap_rows(text: &str) -> std::collections::BTreeSet<String> {
-    let index = &ROADMAP_INDEX;
-    text.lines()
-        .take_while(|line| !index.until.is_some_and(|until| line.starts_with(until)))
-        .filter_map(|line| id_of(index, line))
-        .collect()
 }
 
 /// Every row of an index whose id an earlier row has, and every index
