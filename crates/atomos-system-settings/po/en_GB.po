@@ -98,8 +98,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "System"
 
-msgid "Language and time settings, system information"
-msgstr "Language and time settings, system information"
+msgid "View information about your system"
+msgstr "View information about your system"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
@@ -107,8 +107,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "Date & Time"
 
-msgid "Change the date and time, including time zone"
-msgstr "Change the date and time, including time zone"
+msgid "Time zone and clock settings"
+msgstr "Time zone and clock settings"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Location;"
@@ -116,8 +116,8 @@ msgstr "Clock;Timezone;Location;"
 msgid "Users"
 msgstr "Users"
 
-msgid "Add or remove users and change your password"
-msgstr "Add or remove users and change your password"
+msgid "Your Account"
+msgstr "Your Account"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
@@ -125,8 +125,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "About"
 
-msgid "View information about your system"
-msgstr "View information about your system"
+msgid "Hardware details and software versions"
+msgstr "Hardware details and software versions"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;medium;autorun;winver;"
@@ -230,20 +230,11 @@ msgstr "Connection failed"
 msgid "_Date &amp; Time"
 msgstr "_Date &amp; Time"
 
-msgid "Time zone and clock settings"
-msgstr "Time zone and clock settings"
-
 msgid "_Users"
 msgstr "_Users"
 
-msgid "Add and remove accounts, change password"
-msgstr "Add and remove accounts, change password"
-
 msgid "_About"
 msgstr "_About"
-
-msgid "Hardware details and software versions"
-msgstr "Hardware details and software versions"
 
 msgid "Software Information"
 msgstr "Software Information"
