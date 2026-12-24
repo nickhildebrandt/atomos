@@ -5,7 +5,9 @@
 //! configuration and activation files, desktop entries, kmod's
 //! configuration, and the accounts' login shells.
 
-use super::{Error, Searched, UNKNOWN, file_name};
+use atomos_desktop_entry::{entry, exec, keyfile};
+
+use super::{Searched, UNKNOWN, file_name};
 
 /// Whether `path` is a PAM stack.
 pub(super) fn a_pam_stack(path: &str) -> bool {
@@ -322,59 +324,59 @@ pub(super) fn an_exec_file(path: &str) -> Option<Searched> {
     }
 }
 
-/// A desktop entry's value as GLib's key file decodes it before its
-/// command is split (`g_key_file_parse_value_as_string`): `\s` a space,
-/// `\n`, `\t`, `\r` and `\\`.
-///
-/// # Errors
-///
-/// An escape the key file does not decode, for which GLib refuses the
-/// value.
-pub(super) fn key_file_value(value: &str) -> Result<String, Error> {
-    let mut decoded = String::new();
-    let mut characters = value.chars();
-    while let Some(character) = characters.next() {
-        if character != '\\' {
-            decoded.push(character);
-            continue;
+/// Each command a desktop entry starts -- its own `Exec` and each action's,
+/// as GLib launches them -- with the line it is written on, its words read
+/// by the Desktop Entry Specification's one tokenizer
+/// (`atomos_desktop_entry`, decision 0342), a field code a word only the
+/// launch fills in ([`UNKNOWN`]); none for a line that does not read: the
+/// file's line the key file is refused at, or a command the specification
+/// does not allow, of which nobody can say what it runs.
+pub(super) fn entry_commands(text: &str) -> Vec<(String, Option<Vec<String>>)> {
+    let file = match keyfile::read(text) {
+        Ok(file) => file,
+        Err(refused) => {
+            let line = refused
+                .line()
+                .and_then(|number| text.split('\n').nth(number - 1))
+                .map_or_else(|| refused.to_string(), str::to_owned);
+            return vec![(line, None)];
         }
-        decoded.push(match characters.next() {
-            Some('s') => ' ',
-            Some('n') => '\n',
-            Some('t') => '\t',
-            Some('r') => '\r',
-            Some('\\') => '\\',
-            other => {
-                return Err(Error::Escape {
-                    escape: format!("{other:?} after a backslash of a key file"),
-                });
-            }
-        });
-    }
-    Ok(decoded)
+    };
+    file.pairs()
+        .filter(|(group, pair)| {
+            (*group == entry::GROUP || group.starts_with(entry::ACTION))
+                && pair.key() == "Exec"
+                && pair.locale().is_none()
+        })
+        .map(|(_, pair)| {
+            let words = pair.value().string().ok().and_then(|command| {
+                let command = exec::read(&command).ok()?;
+                let arguments = command.arguments().iter().map(word);
+                Some(
+                    std::iter::once(command.program().to_owned())
+                        .chain(arguments)
+                        .collect(),
+                )
+            });
+            (pair.to_string(), words)
+        })
+        .collect()
 }
 
-/// A desktop entry's command with its field codes as GLib expands them
-/// before it splits the command (`expand_macro`): `%%` a `%`, and every
-/// other -- a file, a URL, the entry's name or path, a code GLib drops --
-/// a word only the launch fills in ([`UNKNOWN`]).
-pub(super) fn field_codes(command: &str) -> String {
-    let mut expanded = String::new();
-    let mut characters = command.chars();
-    while let Some(character) = characters.next() {
-        if character != '%' {
-            expanded.push(character);
-            continue;
-        }
-        match characters.next() {
-            Some('%') => expanded.push('%'),
-            _ => expanded.push(UNKNOWN),
-        }
-    }
-    expanded
+/// An argument of a desktop entry's command as a word: its texts, and in
+/// place of each field code a character only the launch fills in.
+fn word(argument: &exec::Argument) -> String {
+    argument
+        .parts()
+        .iter()
+        .map(|part| match part {
+            exec::Part::Text(text) => text.clone(),
+            exec::Part::Code(_) => UNKNOWN.to_string(),
+        })
+        .collect()
 }
 
-/// Each `Exec=` line of a bus file or a desktop entry, with its command.
+/// Each `Exec=` line of a D-Bus activation file, with its command.
 pub(super) fn exec_lines(text: &str) -> Vec<(String, String)> {
     text.lines()
         .map(str::trim)

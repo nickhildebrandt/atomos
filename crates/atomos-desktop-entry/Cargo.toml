@@ -1,0 +1,23 @@
+[package]
+name = "atomos-desktop-entry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one reader of the Desktop Entry Specification's files and the one tokenizer of their command lines: a key file read as GLib reads it and written back, a desktop entry held to the specification, and Exec read, expanded and prefixed without a shell"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Key files and command lines written from any parts and read back, and
+# any text read alike by this crate and by GLib (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

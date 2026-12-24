@@ -35,6 +35,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_config::schema::Config;
 use atomos_config::schema::desktop::{CONSOLES_PROGRAM, Carried, SCHEMAS};
+use atomos_desktop_entry::entry::GROUP;
+use atomos_desktop_entry::keyfile::{self, KeyFile, Unwritable, Value};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_programs::{ICONS, Program};
 
@@ -273,7 +275,7 @@ pub(crate) fn written(
     if carried != Carried::Whole {
         return Ok(());
     }
-    let cache = mime_cache(rootfs);
+    let cache = mime_cache(rootfs).map_err(Error::MimeCache)?;
     rootfs
         .write(&format!("/{MIME_CACHE}"), &cache, 0o644)
         .map_err(|error| Error::DesktopLaid(Box::new(error)))
@@ -295,9 +297,15 @@ const APPLICATIONS: &str = "usr/share/applications";
 /// `update-desktop-database` writes it: `[MIME Cache]`, then each type its
 /// entries name, in order, with their desktop file IDs in order -- an
 /// entry's path below the directory, each `/` a `-` (the Desktop Entry
-/// Specification's "Desktop File ID") -- each ended by `;`. An entry that
-/// is hidden, or no application, names none.
-fn mime_cache(rootfs: &Rootfs) -> Vec<u8> {
+/// Specification's "Desktop File ID") -- each ended by `;`, a `;` in one
+/// escaped, as the one writer of the format writes a list (decision 0342).
+/// An entry that is hidden, or no application, names none.
+///
+/// # Errors
+///
+/// [`Unwritable`] where a desktop file ID holds a control character, which
+/// no key file writes.
+fn mime_cache(rootfs: &Rootfs) -> Result<Vec<u8>, Unwritable> {
     let mut types: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let entries: Vec<(String, String)> = rootfs
         .entries()
@@ -316,58 +324,61 @@ fn mime_cache(rootfs: &Rootfs) -> Vec<u8> {
             types.entry(mime_type).or_default().push(id.clone());
         }
     }
-    let mut cache = String::from("[MIME Cache]\n");
-    for (mime_type, ids) in types {
-        cache.push_str(&mime_type);
-        cache.push('=');
-        for id in ids {
-            cache.push_str(&id);
-            cache.push(';');
-        }
-        cache.push('\n');
+    let mut pairs = Vec::with_capacity(types.len());
+    for (mime_type, ids) in &types {
+        pairs.push((mime_type.as_str(), Value::from_list(ids)?));
     }
-    cache.into_bytes()
+    Ok(KeyFile::of_group("MIME Cache", pairs)?
+        .to_string()
+        .into_bytes())
 }
 
-/// The types an entry's `[Desktop Entry]` group names in `MimeType`: none
+/// The types an entry's `[Desktop Entry]` group names in `MimeType`, each
+/// element of the list as GLib reads it and as `update-desktop-database`
+/// takes it ([`media_type`]), one that is no media type passed over: none
 /// where it is no application, or hidden (the Desktop Entry
-/// Specification's `Type` and `Hidden`).
+/// Specification's `Type` and `Hidden`), or GLib reads the file or the list
+/// as none -- every entry read by the one reader of the format (decision
+/// 0342), as GIO reads it on the machine.
 fn mime_types(entry: &str) -> Vec<String> {
-    let mut group = "";
-    let (mut named, mut application, mut hidden) = (Vec::new(), false, false);
-    for line in entry.lines().map(str::trim) {
-        if let Some(name) = line
-            .strip_prefix('[')
-            .and_then(|rest| rest.strip_suffix(']'))
-        {
-            group = name;
-            continue;
-        }
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        if group != "Desktop Entry" {
-            continue;
-        }
-        match key.trim() {
-            "Type" => application = value.trim() == "Application",
-            "Hidden" => hidden = value.trim() == "true",
-            "MimeType" => {
-                named = value
-                    .split(';')
-                    .map(str::trim)
-                    .filter(|mime_type| !mime_type.is_empty())
-                    .map(str::to_owned)
-                    .collect();
-            }
-            _ => {}
-        }
+    let Ok(file) = keyfile::read(entry) else {
+        return Vec::new();
+    };
+    let application = file.string(GROUP, "Type") == Ok(Some("Application".to_owned()));
+    let hidden = file.value(GROUP, "Hidden").map(Value::boolean) == Some(Ok(true));
+    if !application || hidden {
+        return Vec::new();
     }
-    if application && !hidden {
-        named
-    } else {
-        Vec::new()
-    }
+    file.list(GROUP, "MimeType")
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|element| media_type(element).map(str::to_owned))
+        .collect()
+}
+
+/// `element` of a `MimeType` list as the media type it names, where it
+/// names one: its trailing blanks taken off, as `update-desktop-database`
+/// takes them off (`g_strchomp`), and held to RFC 6838's form,
+/// `type/subtype`, each a restricted name (section 4.2) -- so that each
+/// type the cache writes is a key GLib reads, with no blank, `=`, bracket
+/// or line break in it.
+fn media_type(element: &str) -> Option<&str> {
+    let media_type = element.trim_end_matches(|character: char| character.is_ascii_whitespace());
+    let (kind, subtype) = media_type.split_once('/')?;
+    (restricted_name(kind) && restricted_name(subtype)).then_some(media_type)
+}
+
+/// Whether `name` is a restricted name of RFC 6838 (section 4.2): a letter
+/// or a digit, then at most 126 letters, digits and `!#$&-^_.+`.
+fn restricted_name(name: &str) -> bool {
+    name.len() <= 127
+        && name
+            .chars()
+            .next()
+            .is_some_and(|character| character.is_ascii_alphanumeric())
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "!#$&-^_.+".contains(character))
 }
 
 /// What puts every console back on the screen, for a machine with a desktop
@@ -407,11 +418,13 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_config::schema::desktop::SCHEMAS;
+    use atomos_desktop_entry::keyfile::Unwritable;
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_programs::{ARCHIVE_MANAGER, CALCULATOR, CLOCKS, Datum, Program, Role, TEXT_EDITOR};
 
     use super::{
-        Desktop, MIME_CACHE, Placed, Unread, consoles_written, mime_types, needed, placed, written,
+        Desktop, MIME_CACHE, Placed, Unread, consoles_written, mime_cache, mime_types, needed,
+        placed, written,
     };
     use crate::build::Error;
 
@@ -668,6 +681,40 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: REQ-SEC-19. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_desktop_file_id_is_written_into_the_index_as_the_one_writer_writes_it() {
+        let rootfs = |name: &str| {
+            let mut rootfs = Rootfs::new();
+            rootfs
+                .write(
+                    &format!("/usr/share/applications/{name}"),
+                    b"[Desktop Entry]\nType=Application\nMimeType=text/plain;\n",
+                    0o644,
+                )
+                .expect("written");
+            rootfs
+        };
+        // A `;` in an ID is escaped, so that GLib reads one ID, not two.
+        assert_eq!(
+            mime_cache(&rootfs("a;b.desktop")).map(String::from_utf8),
+            Ok(Ok("[MIME Cache]\ntext/plain=a\\;b.desktop;\n".to_owned()))
+        );
+        assert_eq!(
+            mime_cache(&Rootfs::new()).map(String::from_utf8),
+            Ok(Ok("[MIME Cache]\n".to_owned()))
+        );
+        // A control character no key file writes: refused, never written.
+        assert_eq!(
+            mime_cache(&rootfs("a\u{1}b.desktop")),
+            Err(Unwritable::Control('\u{1}'))
+        );
+        assert_eq!(
+            Error::MimeCache(Unwritable::Control('\u{1}')).to_string(),
+            "the index of the apps' types cannot be written"
+        );
+    }
+
     #[test]
     fn the_image_s_applications_are_indexed_by_the_types_they_open() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -743,22 +790,40 @@ pub(crate) mod tests {
         assert!(!rootfs.exists(&format!("/{MIME_CACHE}")));
     }
 
+    /// Verifies: REQ-SEC-18. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn an_entry_names_the_types_of_its_desktop_entry_group_where_it_is_a_shown_application() {
+        // Technique: equivalence partitioning over the entry's group, type,
+        // visibility, the key file's lines and each element of the list;
+        // oracle: the Desktop Entry Specification as GLib reads it (decision
+        // 0342), each element as `update-desktop-database` takes it and RFC
+        // 6838 forms a media type.
         let entry = |text: &str| mime_types(text);
+        let long = format!("a/{}", "b".repeat(128));
         assert_eq!(
-            entry(
+            entry(&format!(
                 "# a comment\n[Desktop Entry]\nName=Editor\nType = Application\n\
-                 MimeType= text/plain ; ;application/x-zerosize;\n\
-                 [Desktop Action new]\nMimeType=image/png;\n"
-            ),
-            ["text/plain", "application/x-zerosize"]
+                 #MimeType=image/gif;\nMimeType= text/plain ; ;;application/x-zerosize;\
+                 \\stext/html;image/*;a/b/c;/a;a/;=a/b;{long};a/{};text/x-c++src\\n;\
+                 x-scheme-handler/https\t;\n[Desktop Action new]\nMimeType=image/png;\n",
+                "b".repeat(127)
+            )),
+            [
+                "text/plain".to_owned(),
+                "application/x-zerosize".to_owned(),
+                format!("a/{}", "b".repeat(127)),
+                "text/x-c++src".to_owned(),
+                "x-scheme-handler/https".to_owned(),
+            ]
         );
         for refused in [
             "[Desktop Entry]\nType=Application\nHidden=true\nMimeType=text/plain;\n",
+            "[Desktop Entry]\nType=Application\nHidden=1\nMimeType=text/plain;\n",
             "[Desktop Entry]\nType=Link\nMimeType=text/plain;\n",
             "[Desktop Entry]\nMimeType=text/plain;\n",
             "[Desktop Action new]\nType=Application\nMimeType=text/plain;\n",
+            "[Desktop Entry]\nType=Application\nMimeType=text/plain\\q;\n",
+            "[Desktop Entry]\nType=Application\nMimeType=text/plain;\nno key\n",
         ] {
             assert_eq!(entry(refused), Vec::<String>::new(), "{refused}");
         }
