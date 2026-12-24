@@ -390,19 +390,34 @@ fn log_flood() -> Expectation {
     }
 }
 
+/// How many files each place's writer makes, writes, syncs and renames in
+/// [`disk_fill`], half a second apart: six seconds, past the five a
+/// transaction group of OpenZFS is open at most (`zfs_txg_timeout`), so
+/// that what the writes leave in flight spans groups.
+const ROUNDS: u32 = 12;
+
+/// The room [`disk_fill`]'s breaker leaves each place: 16 MiB, under what
+/// OpenZFS may charge one writer on a full pool (`crate::state::room`).
+const BROKEN_ROOM: u64 = 16 << 20;
+
 /// `exhaustion:disk_fill`, where the machine keeps a pool: a dataset of the
 /// attacker's on it filled until the pool refuses it, and every dataset
 /// whose room the pool keeps -- the journal's and every other with a
 /// reservation, wherever the kernel has it mounted: at its own mount point,
 /// or by a unit of atomos's, whose dataset says `mountpoint=legacy` --
-/// still taking a write, synced, and the journal a line; the attacker's
+/// still taking writes, and the journal a line; the attacker's
 /// dataset taken away however the claim ends, and the pool waited for
 /// until it has freed what the dataset held -- ZFS frees a destroyed
 /// dataset's blocks after `zfs destroy` returns, and a claim asked again
 /// while the machine settles found its pool still full (the effect's
 /// rehearsal of 2026-12-24, gw01). A dataset that cannot be made is said
-/// with the pool's and each dataset's room. Broken by the journal's room
-/// given up, and kept again by the unit that keeps it.
+/// with the pool's and each dataset's room. Every place is written at once,
+/// one writer in each -- each the place's own writers at once, and the room
+/// is [`crate::state::room`]'s for one --, [`ROUNDS`] files made, written,
+/// synced and renamed in a row, across transaction groups; a place that
+/// refuses one says `dd`'s error and the pool's and every dataset's room.
+/// Broken by every room made 16 MiB ([`BROKEN_ROOM`]), and kept again by the
+/// unit that keeps them.
 fn disk_fill(config: &Config) -> Option<Expectation> {
     use crate::schema::storage::{dataset, reserve_unit};
     let pool = config.journal_pool()?;
@@ -427,15 +442,30 @@ fn disk_fill(config: &Config) -> Option<Expectation> {
          that refused it\"; \
          reserved=$(zfs get -Hp -r -s local -o name,value reservation {name} | awk '$2 > 0 {{ \
          print $1 }}'); \
-         for kept in {journal} $reserved; do \
+         probe() {{ at=$1; trap 'rm -f \"$at/.atomos-attack-probe\" \
+         \"$at/.atomos-attack-probe.new\"' EXIT; round=0; while [ $round -lt {ROUNDS} ]; do \
+         wrote=$(dd if=/dev/zero of=\"$at/.atomos-attack-probe.new\" bs=4k count=1 \
+         conv=fsync 2>&1) && mv -f \"$at/.atomos-attack-probe.new\" \
+         \"$at/.atomos-attack-probe\" && sync -f \"$at\" || {{ echo \"$wrote\" | head -n 1; \
+         return 1; }}; round=$((round + 1)); sleep 0.5; done; }}; \
+         writers=; for kept in $(printf '%s\\n' {journal} $reserved | sort -u); do \
          at=$(findmnt -rn -S \"$kept\" -o TARGET | head -n 1); [ -n \"$at\" ] || continue; \
-         wrote=$(dd if=/dev/zero of=\"$at/.atomos-attack-probe\" bs=4k count=1 conv=fsync \
-         2>&1) || fail \"$kept, whose room the pool keeps, took no write once the pool was \
-         filled: $(echo \"$wrote\" | head -n 1); $(zpool list -Hp -o \
-         name,size,allocated,free,freeing {name}); $(zfs list -Hp -r -o \
-         name,used,available,reservation,refreservation {name} | tr '\\n\\t' '; ')\"; \
-         rm -f \"$at/.atomos-attack-probe\"; \
-         noted \"with the pool filled from above, $kept took a write\"; done; \
+         probe \"$at\" > \"/run/atomos-attack-probe.${{kept##*/}}\" 2>&1 & \
+         writers=\"$writers $!:$kept\"; done; \
+         for writer in $writers; do kept=${{writer#*:}}; said=/run/atomos-attack-probe.${{kept##*/}}; \
+         wait \"${{writer%%:*}}\" || fail \"$kept, whose room the pool keeps, took no write once \
+         the pool was filled, every other place written at once: used, available, reservation \
+         and refreservation $(zfs get -Hp -o value used,available,reservation,refreservation \
+         \"$kept\" | paste -sd ' '); the journal's files $(du -sb /var/log/journal 2>&1 | \
+         cut -f1) bytes; \
+         the pool's dirty bytes by transaction group $(awk 'NR > 2 {{ print $1 \":\" $4 }}' \
+         /proc/spl/kstat/zfs/{name}/txgs | tail -n 4 | paste -sd ' '); $(zpool list -Hp -o \
+         name,size,allocated,free,freeing {name}); said \
+         $(cat \"$said\"); $(zfs list -Hp -r -o name,used,available,reservation,refreservation \
+         {name} | tr '\\n\\t' '; ')\"; \
+         rm -f \"$said\"; \
+         noted \"with the pool filled from above, $kept took {ROUNDS} files made, written, synced \
+         and renamed, every other place written at once\"; done; \
          systemd-run --quiet --wait --collect --slice=base-agent.slice \
          --unit=atomos-layers-marker echo atomos-marker-filled; \
          {marked} >/dev/null || fail \"the journal took no line once the pool was filled\"; \
@@ -455,7 +485,12 @@ fn disk_fill(config: &Config) -> Option<Expectation> {
     );
     Some(Expectation {
         breaker: Breaker::Commands {
-            breaks: format!("zfs set reservation=none {journal}"),
+            breaks: config
+                .reserved()
+                .into_iter()
+                .map(|(dataset, _)| format!("zfs set reservation={BROKEN_ROOM} {dataset}"))
+                .collect::<Vec<_>>()
+                .join(" && "),
             mends: format!("systemctl restart {}", reserve_unit(name)),
         },
         id: "exhaustion:disk_fill".to_owned(),

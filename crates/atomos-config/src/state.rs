@@ -162,8 +162,12 @@ pub struct Place {
     /// Its mode, as the unit's `StateDirectoryMode=` makes it: systemd's
     /// own 0755 where the unit says none.
     pub mode: u32,
-    /// The room its dataset keeps of its own (Q-287), in bytes.
+    /// The room its dataset keeps of its own (Q-287), in bytes: at least
+    /// [`room`] for its writers.
     pub reservation: u64,
+    /// How many write in it at once, each making and writing its files:
+    /// what its room is held to ([`room`]).
+    pub writers: u64,
     /// What of the service's own it holds that a reboot must not lose, as
     /// a command prints it -- a line each: what it is, and the moment, in
     /// seconds since 1970, until which it has to be there -- which the
@@ -208,6 +212,45 @@ impl Place {
 /// one open and appends every lease to it (decision 0086).
 pub const KEA_LEASES: &str = "/var/lib/kea/kea-leases4-*.csv";
 
+/// The room a place keeps for `writers` writing in it at once, in bytes:
+/// what OpenZFS 2.4.5 (the pools' own, `atomos_modules::zfs::VERSION`) may
+/// charge each a file made and written on a full pool, where the place's
+/// reservation is all there is, rounded up to a power of two. OpenZFS charges
+/// a write its worst case, not its size. Every buffer dirtied counts until
+/// its transaction group is synced, at its size times `spa_asize_inflation`,
+/// 24 (`dmu_objset_willuse_space`, `spa_get_worst_case_asize`), in each of
+/// the three groups that may be in flight at once (open, quiescing, syncing:
+/// `TXG_CONCURRENT_STATES`); and each transaction reserves its holds times
+/// 24 again (`dmu_tx_try_assign`). What passes the reservation is asked of
+/// the parent (`dsl_dir_tempreserve_impl`, `parent_delta`), and the parent of
+/// a full pool has nothing to give. A file made dirties a new dnode's block
+/// (16 KiB, `DNODE_BLOCK_SHIFT`), the meta-dnode's five indirect blocks of
+/// 128 KiB (`DN_MAX_INDBLKSHIFT`; six levels address 2^48 objects,
+/// `dmu_objset_create_impl`) and its directory's micro-ZAP block, at most
+/// 128 KiB: 784 KiB in each group. Its transaction holds two ZAPs -- its
+/// directory and the attributes' layouts --, each counted at the micro-ZAP's
+/// most and a dnode (`dmu_tx_hold_zap_impl`), and two bonus buffers of a
+/// dnode each: 258 KiB for each writer. Measured: with the pool filled from
+/// above, places of 16 MiB refused the write after the make (`ENOSPC`, `zfs`
+/// saying 16.4 MB of them available), and places of 64 MiB took it
+/// (`exhaustion:disk_fill`'s probe on a keeper's pool, QEMU, 2026-12-24).
+#[must_use]
+pub const fn room(writers: u64) -> u64 {
+    const INFLATION: u64 = 24;
+    const GROUPS: u64 = 3;
+    const DNODE: u64 = 512;
+    const INDIRECT: u64 = 128 << 10;
+    const MICRO_ZAP: u64 = 128 << 10;
+    let dirtied = (16 << 10) + 5 * INDIRECT + MICRO_ZAP;
+    let held = 2 * (MICRO_ZAP + DNODE) + 2 * DNODE;
+    (INFLATION * (GROUPS * dirtied + writers * held)).next_power_of_two()
+}
+
+/// The least room a place keeps, in bytes: [`room`] for one writer at a
+/// time, 64 MiB. No place is given less than its writers' room: checked as
+/// the crate is built.
+pub const LEAST_ROOM: u64 = room(1);
+
 /// Kea's leases (decision 0047, Q-091): RFC 2131 4.2 asks a server to keep
 /// its leases in non-volatile storage.
 pub const LEASES: Place = Place {
@@ -220,8 +263,14 @@ pub const LEASES: Place = Place {
     // Each network's Kea says `StateDirectoryMode=0750` (decision 0086).
     mode: 0o750,
     // A lease is a line of its file, and the file's cleanup writes it once
-    // more beside itself: thousands of leases are a few MiB.
-    reservation: 32 << 20,
+    // more beside itself: thousands of leases are a few MiB -- the least
+    // room a place keeps.
+    reservation: LEAST_ROOM,
+    // Writers at once: Kea, one for each network it hands addresses out on,
+    // each writing its file and the copy its cleanup makes beside it and
+    // renames -- at least one, the machine's count its room's
+    // (`Config::writers`).
+    writers: 1,
     // Each lease handed out (state 0), its address and the moment it
     // expires -- the columns of Kea 2.6's memfile, `address` and `expire` --
     // of every network's file, each file's header passed over; none where
@@ -253,6 +302,8 @@ pub const FEEDS: Place = Place {
     // The heaviest feed is 64 MiB fetched and a few MiB as a zone, each
     // zone written beside itself and renamed.
     reservation: 128 << 20,
+    // Writers at once: one, the fetcher, one feed after another.
+    writers: 1,
     // Each feed's zone the resolver loads, not empty -- to be there for as
     // long as the machine runs, a moment no clock reaches: a fetch writes a
     // zone beside itself and renames it, so its name stays.
@@ -288,7 +339,9 @@ pub const CURSOR: Place = Place {
     mode: 0o755,
     // A line for each of journald's files: a few KiB, written beside
     // itself and renamed -- the least room a place keeps.
-    reservation: 16 << 20,
+    reservation: LEAST_ROOM,
+    // Writers at once: one, the shipper.
+    writers: 1,
     // The cursor moves with every batch shipped: the place's own outliving
     // is what the claim asks.
     content: None,
@@ -317,7 +370,9 @@ pub const CLOCK: Place = Place {
     mode: 0o755,
     // One empty file, beside the witness of the place's claim: the least
     // room a place keeps.
-    reservation: 16 << 20,
+    reservation: LEAST_ROOM,
+    // Writers at once: one, the synchronising process.
+    writers: 1,
     // The file's own moment moves at every save: the place's own outliving
     // is what the claim asks.
     content: None,
@@ -353,7 +408,9 @@ pub const TIMERS: Place = Place {
     mode: 0o755,
     // An empty file for each timer, its time the record: a few KiB of
     // metadata -- the least room a place keeps.
-    reservation: 16 << 20,
+    reservation: LEAST_ROOM,
+    // Writers at once: one, PID 1, a timer's record at a time.
+    writers: 1,
     // A record is touched again at every run, and made again by a timer
     // that finds none: the place's own outliving is what the claim asks.
     content: None,
@@ -386,7 +443,9 @@ pub const BONDS: Place = Place {
     mode: 0o700,
     // A directory a controller, a file or two a paired device: a few KiB
     // for a person's devices -- the least room a place keeps.
-    reservation: 16 << 20,
+    reservation: LEAST_ROOM,
+    // Writers at once: one, bluetoothd.
+    writers: 1,
     // Each paired device's record, which holds its keys -- to be there for
     // as long as the machine runs, a moment no clock reaches: bluetoothd
     // writes a record beside itself and renames it, so its name stays.
@@ -414,7 +473,7 @@ pub const SCANNER_KEYS: Place = Place {
     keeper: Keeper::Scans,
     path: "/var/lib/atomos-scand",
     dataset: "atomos-scand",
-    unit: crate::schema::desktop::SCAND_UNIT,
+    unit: Some(crate::schema::desktop::SCAND_UNIT),
     // The scan service's own account, named as its directory is, as the
     // fetcher's is: what it keeps outlives each run (section 12b).
     user: "atomos-scand",
@@ -425,7 +484,9 @@ pub const SCANNER_KEYS: Place = Place {
     // A line for each scanner, at most 1024 of an id of 128 characters and
     // a SHA-256 fingerprint -- under 200 KiB, written beside itself and
     // renamed: the least room a place keeps.
-    reservation: 16 << 20,
+    reservation: LEAST_ROOM,
+    // Writers at once: one, the scan service.
+    writers: 1,
     // A key is confirmed and changed at a person's word, and has no moment
     // until which it is to be there: the place's own outliving is what the
     // claim asks.
@@ -442,6 +503,16 @@ pub const SCANNER_KEYS: Place = Place {
 
 /// Every place of the model, in the order a machine's are said.
 pub const PLACES: [Place; 7] = [LEASES, FEEDS, CURSOR, CLOCK, BONDS, SCANNER_KEYS, TIMERS];
+
+// No place keeps less than its writers' room: refused as the crate is
+// built.
+const _: () = {
+    let mut index = 0;
+    while index < PLACES.len() {
+        assert!(PLACES[index].reservation >= room(PLACES[index].writers));
+        index += 1;
+    }
+};
 
 /// A state directory that is not a place of the model, and why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -694,7 +765,6 @@ mod tests {
                     .count(),
                 1
             );
-            assert!(place.reservation >= 16 << 20, "{}", place.dataset);
         }
         assert!(
             LEASES

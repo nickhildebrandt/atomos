@@ -58,11 +58,26 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
         .iter()
         .find(|claim| claim.id == "exhaustion:disk_fill")
         .expect("the pool's claim");
-    assert!(
-        matches!(&filled.breaker, Breaker::Commands { breaks, .. } if breaks == "zfs set reservation=none data/atomos-journal"),
-        "broken by the journal's room given up: {:?}",
-        filled.breaker
-    );
+    // Broken by every room 16 MiB, under what OpenZFS may charge one
+    // writer on a full pool (`atomos_config::state::room`).
+    let Breaker::Commands { breaks, .. } = &filled.breaker else {
+        panic!("{:?}", filled.breaker);
+    };
+    let broken: Vec<&str> = breaks
+        .split(" && ")
+        .map(|command| {
+            command
+                .strip_prefix("zfs set reservation=16777216 ")
+                .unwrap_or_else(|| panic!("{breaks}"))
+        })
+        .collect();
+    for room in [
+        "data/atomos-journal",
+        "data/atomos-timesync",
+        "data/atomos-timers",
+    ] {
+        assert!(broken.contains(&room), "{room}: {breaks}");
+    }
 }
 
 #[test]
@@ -277,8 +292,8 @@ fn the_pool_s_kept_rooms_are_found_where_the_kernel_mounted_them() {
     let script = script_in(&claims, "exhaustion:disk_fill");
     assert!(
         script.contains(
-            "for kept in data/atomos-journal $reserved; do at=$(findmnt -rn -S \"$kept\" -o \
-             TARGET | head -n 1); [ -n \"$at\" ] || continue;"
+            "for kept in $(printf '%s\\n' data/atomos-journal $reserved | sort -u); do \
+             at=$(findmnt -rn -S \"$kept\" -o TARGET | head -n 1); [ -n \"$at\" ] || continue;"
         ),
         "{script}"
     );

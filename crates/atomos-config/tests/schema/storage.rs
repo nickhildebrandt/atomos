@@ -130,9 +130,10 @@ fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s() {
 #[test]
 fn the_state_pool_keeps_room_for_the_journal_and_the_runtime_vault() {
     // Q-287: the journal's sized by the machine from the pool (decision
-    // 0100: no field); the runtime vault's 64 MiB where the machine keeps
-    // one; and the clock's saved time's and the timers' records' 16 MiB
-    // each, which every machine keeps (decision 0094, roadmap M24.61).
+    // 0100: no field); the runtime vault's room where the machine keeps
+    // one; and the clock's saved time's and the timers' records' room, the
+    // least a place keeps, which every machine keeps (decision 0094,
+    // roadmap M24.61).
     let reserved = |source: &str| alone(source).expect("should parse").reserved();
     let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
                 datasets:\n      - name: srv\n        path: /srv\n";
