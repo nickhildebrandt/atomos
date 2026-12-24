@@ -55,6 +55,10 @@
 //! - `cargo xtask shares <shares> <run>` -- the measured machines' records
 //!   read off their shares into a coverage run, each whole
 //!   ([`crate::shares`]), which the coverage stage's machines start;
+//! - `cargo xtask withhold <from> <to>` -- the file `from` written to `to`
+//!   with every secret withheld by the one redaction of evidence
+//!   (`atomos_secret_patterns::withheld`), which the effect stage's runner
+//!   keeps a failed test's output through;
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
@@ -183,6 +187,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "adopted" => crate::adopted::main(rest),
         "conservation" => conservation(rest),
         "shares" => shares(rest),
+        "withhold" => withhold(rest),
         "setup" => setup(rest),
         "fold" => crate::fold::task(rest),
         "bless" => crate::bless::task(rest),
@@ -272,6 +277,8 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 shares <shares> <run>\n\
     \x20                    the measured machines' records read off their shares into a coverage\n\
     \x20                    run, each whole, an empty one too, and each share removed\n\
+    \x20 withhold <from> <to>\n\
+    \x20                    <from> written to <to> with every secret withheld, as evidence is\n\
     \x20 setup [--check] [--for <stage>[,...]]\n\
     \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
     \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
@@ -1967,6 +1974,33 @@ fn conservation(arguments: &[String]) -> ExitCode {
         }
         Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
     }
+}
+
+/// `cargo xtask withhold`: the file it names first written to the second
+/// with every secret withheld ([`withheld_into`]); nothing said where it
+/// was, why not where it was not.
+fn withhold(arguments: &[String]) -> ExitCode {
+    let [from, to] = arguments else {
+        usage_error("withhold takes the file to read and the file to write");
+        return ExitCode::from(USAGE);
+    };
+    match withheld_into(Path::new(from), Path::new(to)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
+    }
+}
+
+/// The file `from` written to `to` as the one redaction of evidence reads
+/// it (`atomos_secret_patterns::withheld`): what the secrets scan finds
+/// `<withheld>`. As a log it is judged by its text alone, wherever it lies.
+///
+/// # Errors
+///
+/// [`Error::Unread`] where `from` cannot be read, [`Error::Unmade`] where
+/// `to` cannot be written, each naming its path.
+fn withheld_into(from: &Path, to: &Path) -> Result<(), Error> {
+    let bytes = std::fs::read(from).map_err(unread(from))?;
+    std::fs::write(to, atomos_secret_patterns::withheld("output.log", &bytes)).map_err(unmade(to))
 }
 
 /// `cargo xtask shares`: how many records it read, or why it could not.

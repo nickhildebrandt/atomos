@@ -51,3 +51,9 @@ virtio-blk-pci,drive=disk1,addr=0x03
 dgram,local.type=unix,local.path=lan-0.card.sock,remote.type=unix,remote.path=lan-0.switch.sock,id=card0
 -device
 virtio-net-pci,netdev=card0,romfile=,mac=52:54:00:a0:00:00,speed=1000,duplex=full,addr=0x10
+-device
+virtio-serial-pci,addr=0x1e
+-chardev
+file,id=port0,path=<run>/beside/files.journal.export,append=on
+-device
+virtserialport,chardev=port0,name=de.ts13.atomos.journal
