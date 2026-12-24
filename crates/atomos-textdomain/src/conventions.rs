@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The locale's conventions for numbers and weeks, as the C library holds
+//! them and GNOME reads them: the radix and the digit group separator
+//! (`nl_langinfo (RADIXCHAR)` and `THOUSEP`, GNOME Calculator's
+//! `mp-serializer.vala`), and the first day of the week
+//! (`_NL_TIME_FIRST_WEEKDAY` counted from `_NL_TIME_WEEK_1STDAY`, GTK's
+//! `gtkcalendar.c` and gnome-shell's `shell_util_get_week_start`).
+//!
+//! The locale is the one the environment names, read as `setlocale(LC_ALL,
+//! "")` reads it -- the locale GTK runs the program in -- but into an
+//! object of its own, so that nothing here reads or sets the process's
+//! locale (decision 0331).
+
+use std::ffi::CStr;
+
+use jiff::civil::Weekday;
+
+use crate::raw;
+
+/// A locale's conventions for numbers and weeks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Conventions {
+    /// The radix: `.` in English, `,` in German.
+    pub radix: char,
+    /// The separator of digit groups; none where the locale groups no
+    /// digits, as the C locale does.
+    pub group_separator: Option<char>,
+    /// The day a week starts on in a calendar.
+    pub first_weekday: Weekday,
+}
+
+impl Conventions {
+    /// The C locale's: the conventions a program runs in where the
+    /// environment names a locale the C library does not have, as
+    /// `setlocale(3)` leaves it then. glibc's built-in C locale: a full
+    /// stop, no separator, and weeks from Sunday.
+    pub const C: Self = Self {
+        radix: '.',
+        group_separator: None,
+        first_weekday: Weekday::Sunday,
+    };
+}
+
+/// Why a locale's conventions could not be read.
+#[derive(Debug, thiserror::Error)]
+pub enum Unread {
+    /// The C library has no locale by the name the environment gives.
+    #[error(
+        "the C library has no locale by the name the environment gives (LC_ALL, then each category's variable, then LANG)"
+    )]
+    Unknown(#[source] std::io::Error),
+    /// An item of the locale is no single character of UTF-8.
+    #[error("the locale's {item} is {written:?}, where a single character of UTF-8 is read")]
+    Character {
+        /// The item.
+        item: &'static str,
+        /// What the locale holds.
+        written: Vec<u8>,
+    },
+    /// The locale's week counts from no date.
+    #[error("the locale's week counts from {origin}, which is no date YYYYMMDD")]
+    Origin {
+        /// What the locale holds.
+        origin: u32,
+    },
+    /// The locale's first weekday is no day of a week.
+    #[error("the locale's first weekday is {first}, where it is 1 to 7")]
+    FirstWeekday {
+        /// What the locale holds.
+        first: u8,
+    },
+}
+
+/// The conventions of the locale the environment names.
+///
+/// # Errors
+///
+/// [`Unread::Unknown`] where the C library has no such locale -- the
+/// program runs in the C locale then, whose conventions are
+/// [`Conventions::C`] -- and the others where the locale holds what no
+/// locale of glibc's does.
+pub fn conventions() -> Result<Conventions, Unread> {
+    conventions_of(c"")
+}
+
+/// The conventions of the locale `name` names -- `de_DE.UTF-8`, say; the
+/// empty name, the one the environment names -- read with an object of its
+/// own, so that threads read the conventions of different locales at once,
+/// none of them the process's.
+///
+/// # Errors
+///
+/// As [`conventions`]: [`Unread::Unknown`] where the C library has no such
+/// locale.
+pub fn conventions_of(name: &CStr) -> Result<Conventions, Unread> {
+    let read =
+        raw::langinfo(name).ok_or_else(|| Unread::Unknown(std::io::Error::last_os_error()))?;
+    Ok(Conventions {
+        radix: radix(&read.radix)?,
+        group_separator: character("digit group separator", &read.thousands)?,
+        first_weekday: first_weekday(read.week_origin, read.first_weekday)?,
+    })
+}
+
+/// The radix `written` holds: one character, which POSIX requires of
+/// `decimal_point`.
+fn radix(written: &[u8]) -> Result<char, Unread> {
+    character("radix", written)?.ok_or(Unread::Character {
+        item: "radix",
+        written: Vec::new(),
+    })
+}
+
+/// The one character of UTF-8 `written` holds; none where it is empty.
+fn character(item: &'static str, written: &[u8]) -> Result<Option<char>, Unread> {
+    let refused = || Unread::Character {
+        item,
+        written: written.to_vec(),
+    };
+    let text = std::str::from_utf8(written).map_err(|_| refused())?;
+    let mut characters = text.chars();
+    let first = characters.next();
+    if characters.next().is_some() {
+        return Err(refused());
+    }
+    Ok(first)
+}
+
+/// The first day of a calendar's week: the `first`th day, from 1, of the
+/// week that counts from `origin`, a date written `YYYYMMDD` -- glibc's
+/// `19971130`, a Sunday, or `19971201`, a Monday.
+fn first_weekday(origin: u32, first: u8) -> Result<Weekday, Unread> {
+    let date = i16::try_from(origin / 10_000)
+        .ok()
+        .and_then(|year| {
+            let month = i8::try_from(origin / 100 % 100).ok()?;
+            let day = i8::try_from(origin % 100).ok()?;
+            jiff::civil::Date::new(year, month, day).ok()
+        })
+        .ok_or(Unread::Origin { origin })?;
+    if !(1..=7).contains(&first) {
+        return Err(Unread::FirstWeekday { first });
+    }
+    Ok(date.weekday().wrapping_add(i64::from(first) - 1))
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::civil::Weekday;
+
+    use super::{
+        Conventions, Unread, character, conventions, conventions_of, first_weekday, radix,
+    };
+
+    #[test]
+    fn the_c_locale_s_conventions_are_glibc_s() {
+        assert_eq!(conventions_of(c"C").ok(), Some(Conventions::C));
+        assert_eq!(conventions_of(c"C.UTF-8").ok(), Some(Conventions::C));
+        assert_eq!(conventions_of(c"POSIX").ok(), Some(Conventions::C));
+    }
+
+    #[test]
+    fn the_environment_s_locale_is_read_or_said_unknown() {
+        // The test's own environment names some locale, or none: either it
+        // is read whole, or the C library has no such locale.
+        match conventions() {
+            Ok(read) => assert!(!read.radix.is_ascii_digit(), "{read:?}"),
+            Err(error) => assert!(
+                matches!(error, Unread::Unknown(_)),
+                "{}",
+                atomos_error::said(&error)
+            ),
+        }
+        let said = conventions_of(c"xx_NOWHERE.UTF-8")
+            .map(|_| ())
+            .err()
+            .map(|error| atomos_error::said(&error));
+        assert!(
+            said.as_ref().is_some_and(|said| said.starts_with(
+                "the C library has no locale by the name the environment gives (LC_ALL, then each category's variable, then LANG): "
+            )),
+            "{said:?}"
+        );
+    }
+
+    #[test]
+    fn an_item_is_one_character_of_utf_8_or_none() {
+        assert_eq!(character("radix", b",").ok(), Some(Some(',')));
+        // fa_IR's radix, U+066B ARABIC DECIMAL SEPARATOR; fr_FR's separator,
+        // U+202F NARROW NO-BREAK SPACE.
+        assert_eq!(
+            character("radix", "\u{66b}".as_bytes()).ok(),
+            Some(Some('\u{66b}'))
+        );
+        assert_eq!(
+            character("digit group separator", "\u{202f}".as_bytes()).ok(),
+            Some(Some('\u{202f}'))
+        );
+        assert_eq!(character("digit group separator", b"").ok(), Some(None));
+        for written in [&b"\xa0"[..], b"ab"] {
+            let error = character("digit group separator", written)
+                .map(|_| ())
+                .err();
+            assert!(
+                matches!(&error, Some(Unread::Character { item: "digit group separator", written: held }) if held == written),
+                "{:?}",
+                error.as_ref().map(|error| atomos_error::said(error))
+            );
+        }
+        assert_eq!(radix(b",").ok(), Some(','));
+        assert!(
+            matches!(radix(b""), Err(Unread::Character { item: "radix", written }) if written.is_empty())
+        );
+        assert_eq!(
+            character("radix", b"ab")
+                .map(|_| ())
+                .err()
+                .map(|error| error.to_string()),
+            Some(
+                "the locale's radix is [97, 98], where a single character of UTF-8 is read"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn the_first_weekday_counts_from_the_week_s_origin() {
+        // glibc's two origins (localedata's `week` lines): 1997-11-30, a
+        // Sunday, and 1997-12-01, a Monday.
+        assert_eq!(first_weekday(19_971_130, 1).ok(), Some(Weekday::Sunday));
+        assert_eq!(first_weekday(19_971_130, 2).ok(), Some(Weekday::Monday));
+        assert_eq!(first_weekday(19_971_130, 7).ok(), Some(Weekday::Saturday));
+        assert_eq!(first_weekday(19_971_201, 1).ok(), Some(Weekday::Monday));
+        assert_eq!(first_weekday(19_971_201, 7).ok(), Some(Weekday::Sunday));
+        for (origin, first, said) in [
+            (
+                19_971_131,
+                1,
+                "the locale's week counts from 19971131, which is no date YYYYMMDD",
+            ),
+            (
+                4_000_000_000,
+                1,
+                "the locale's week counts from 4000000000, which is no date YYYYMMDD",
+            ),
+            (
+                19_971_130,
+                0,
+                "the locale's first weekday is 0, where it is 1 to 7",
+            ),
+            (
+                19_971_130,
+                8,
+                "the locale's first weekday is 8, where it is 1 to 7",
+            ),
+        ] {
+            assert_eq!(
+                first_weekday(origin, first)
+                    .map(|_| ())
+                    .err()
+                    .map(|error| error.to_string())
+                    .as_deref(),
+                Some(said)
+            );
+        }
+    }
+
+    /// The days from 1970-01-01 to the civil date `year`-`month`-`day`, by
+    /// Howard Hinnant's `days_from_civil` ("chrono-Compatible Low-Level
+    /// Date Algorithms"): the oracle the weekday is counted against, apart
+    /// from jiff's own arithmetic.
+    fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+        let year = if month <= 2 { year - 1 } else { year };
+        let era = year.div_euclid(400);
+        let year_of_era = year - era * 400;
+        let day_of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
+        let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+        era * 146_097 + day_of_era - 719_468
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Every origin a locale may write and every first day: the week
+        /// starts on the origin's weekday moved on by the first day less
+        /// one, counted apart from jiff -- 1970-01-01 was a Thursday.
+        #[test]
+        fn the_first_weekday_is_the_origin_s_weekday_moved_on(
+            year in 1_i64..=9_999,
+            month in 1_i64..=12,
+            day in 1_i64..=28,
+            first in 1_u8..=7,
+        ) {
+            let origin = u32::try_from(year * 10_000 + month * 100 + day)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let read = first_weekday(origin, first)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            // Sunday 0: 1970-01-01 is 4.
+            let expected = (days_from_civil(year, month, day) + 4 + i64::from(first) - 1).rem_euclid(7);
+            proptest::prop_assert_eq!(i64::from(read.to_sunday_zero_offset()), expected);
+        }
+
+        /// Every character, written in UTF-8, is read back as itself; two
+        /// characters are refused.
+        #[test]
+        fn every_character_is_read_back_and_two_are_refused(one: char, other: char) {
+            let mut buffer = [0_u8; 4];
+            let written = one.encode_utf8(&mut buffer).as_bytes().to_vec();
+            proptest::prop_assert_eq!(character("radix", &written).ok(), Some(Some(one)));
+            let two = format!("{one}{other}");
+            proptest::prop_assert!(character("radix", two.as_bytes()).is_err());
+        }
+    }
+}

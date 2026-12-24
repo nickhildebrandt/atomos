@@ -8,8 +8,8 @@
 //! keeps its height: a month that starts on the first day of the week is
 //! padded by a week before it, and the weeks after it fill the rest. The
 //! first day of the week is the locale's, which gnome-shell asks
-//! `Shell.util_get_week_start` for -- the translation of
-//! `calendar:week_start:0` in GTK's domain, [`week_start`] here. A week's
+//! `Shell.util_get_week_start` for -- `nl_langinfo`'s, which the program
+//! reads by the kit and hands to [`month`]. A week's
 //! number is the ISO week of its Thursday, as upstream labels a row by the
 //! `%V` of the day it meets with `getDay() === 4`. The days off are the
 //! translation of `06` in the context `calendar-no-work` (`_isWorkDay`).
@@ -20,25 +20,6 @@ use crate::text;
 
 /// How many weeks the grid shows.
 pub const WEEKS: usize = 6;
-
-/// The first day of the week a translation of `calendar:week_start:0`
-/// names: `calendar:week_start:N`, `N` from 0 (Sunday) to 6; none where the
-/// translation says something else, and the program keeps Sunday, as GTK
-/// does.
-#[must_use]
-pub fn week_start(translated: &str) -> Option<Weekday> {
-    let day = translated.strip_prefix("calendar:week_start:")?;
-    match day {
-        "0" => Some(Weekday::Sunday),
-        "1" => Some(Weekday::Monday),
-        "2" => Some(Weekday::Tuesday),
-        "3" => Some(Weekday::Wednesday),
-        "4" => Some(Weekday::Thursday),
-        "5" => Some(Weekday::Friday),
-        "6" => Some(Weekday::Saturday),
-        _ => None,
-    }
-}
 
 /// The days off a translation of `06` in the context `calendar-no-work`
 /// names: each digit 0 (Sunday) to 6 one day; other characters are
@@ -153,25 +134,8 @@ pub const fn abbreviation(day: Weekday) -> atomos_gettext::Message {
 mod tests {
     use jiff::civil::{Date, Weekday, date};
 
-    use super::{abbreviation, days_off, heading, month, next, previous, week_start, weekdays};
+    use super::{abbreviation, days_off, heading, month, next, previous, weekdays};
     use crate::text;
-
-    #[test]
-    fn the_week_starts_where_the_translation_says() {
-        assert_eq!(week_start("calendar:week_start:0"), Some(Weekday::Sunday));
-        assert_eq!(week_start("calendar:week_start:1"), Some(Weekday::Monday));
-        assert_eq!(week_start("calendar:week_start:2"), Some(Weekday::Tuesday));
-        assert_eq!(
-            week_start("calendar:week_start:3"),
-            Some(Weekday::Wednesday)
-        );
-        assert_eq!(week_start("calendar:week_start:4"), Some(Weekday::Thursday));
-        assert_eq!(week_start("calendar:week_start:5"), Some(Weekday::Friday));
-        assert_eq!(week_start("calendar:week_start:6"), Some(Weekday::Saturday));
-        assert_eq!(week_start("calendar:week_start:7"), None);
-        assert_eq!(week_start("calendar:week_start:"), None);
-        assert_eq!(week_start("1"), None);
-    }
 
     #[test]
     fn the_days_off_are_the_digits_named() {

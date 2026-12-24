@@ -526,11 +526,11 @@ dependencies = [
  "atomos-shell-model",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-system-clock",
  "atomos-testkit",
  "atomos-version",
  "gio",
  "glib",
- "glib-unix",
  "gtk4",
  "jiff",
  "libadwaita",
@@ -555,14 +555,13 @@ dependencies = [
  "atomos-programs",
  "atomos-shell-interface",
  "atomos-shell-model",
- "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-system-clock",
  "atomos-testkit",
  "atomos-textdomain",
  "atomos-version",
  "gio",
  "glib",
- "glib-unix",
  "gstreamer",
  "jiff",
  "tempfile",
@@ -2872,6 +2871,7 @@ dependencies = [
  "atomos-shell-model",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-system-clock",
  "atomos-testkit",
  "atomos-version",
  "atomos-wayland",
@@ -2992,6 +2992,23 @@ dependencies = [
  "bitflags",
  "libc",
  "linux-raw-sys",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-system-clock"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "gio",
+ "glib",
+ "glib-unix",
+ "jiff",
  "proptest",
  "tempfile",
  "thiserror",
@@ -3233,6 +3250,10 @@ name = "atomos-textdomain"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-testkit",
+ "jiff",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 

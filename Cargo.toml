@@ -205,6 +205,7 @@ members = [
     "crates/atomos-code-coverage",
     "crates/atomos-s3",
     "crates/atomos-s3-generator",
+    "crates/atomos-system-clock",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -557,6 +558,7 @@ atomos-shell-model = { path = "crates/atomos-shell-model", version = "0.1.0" }
 atomos-syscall = { path = "crates/atomos-syscall", version = "0.1.0" }
 atomos-system-monitor-model = { path = "crates/atomos-system-monitor-model", version = "0.1.0" }
 atomos-syscall-process = { path = "crates/atomos-syscall-process", version = "0.1.0" }
+atomos-system-clock = { path = "crates/atomos-system-clock", version = "0.1.0" }
 atomos-template = { path = "crates/atomos-template", version = "0.1.0" }
 atomos-test-world = { path = "crates/atomos-test-world", version = "0.1.0" }
 atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }

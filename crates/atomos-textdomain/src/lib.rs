@@ -2,7 +2,10 @@
 
 //! The C library's message domains, bound: a domain to the directory its
 //! catalogues are under, and its messages to UTF-8 ([decision
-//! 0120](../../docs/decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md)).
+//! 0120](../../docs/decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md));
+//! and the locale's conventions for numbers and weeks, read from the C
+//! library as GNOME reads them ([`conventions`], [decision
+//! 0331](../../docs/decisions/0331-the-desktop-s-one-system-clock-and-the-locale-s-conventions.md)).
 //!
 //! An app of the atomos Desktop looks its messages up through GLib, which
 //! asks the C library in the app's own domain; GtkBuilder translates an
@@ -11,9 +14,11 @@
 //! a test needs for the catalogues it compiled into a directory of its own
 //! -- and that it hands the messages over in UTF-8 whatever the locale's
 //! character set is -- `bind_textdomain_codeset(3)`, which GTK needs. These
-//! two calls are this crate: one function, [`bind`], and the module of
-//! foreign calls under it, the third of CONTRIBUTING §3's granted
-//! exceptions.
+//! two calls are one function of this crate, [`bind`]; the reading of the
+//! locale's radix, digit group separator and first weekday by
+//! `nl_langinfo_l(3)` is the other, [`conventions`]; both stand on the
+//! module of foreign calls under them, the third of CONTRIBUTING §3's
+//! granted exceptions.
 //!
 //! The strings the C library is handed end at their first zero byte, so a
 //! domain or a directory that holds one is refused before the call, and so
@@ -30,11 +35,17 @@
 
 #![deny(unsafe_code)]
 
+mod conventions;
 mod raw;
 
 use std::ffi::{CStr, CString};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
+
+pub use conventions::{Conventions, Unread, conventions, conventions_of};
+/// The day a locale's week starts on is jiff's weekday, which every
+/// calendar of the desktop counts in.
+pub use jiff::civil::Weekday;
 
 /// The character set every domain's messages are handed over in.
 const CODESET: &CStr = c"UTF-8";

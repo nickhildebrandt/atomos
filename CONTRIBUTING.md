@@ -235,8 +235,22 @@ GI, OS -- the prefixes of their preconditions):
   `bindtextdomain(3)` and `bind_textdomain_codeset(3)`, which bind an app
   of the atomos Desktop's message domain to its catalogues and to UTF-8
   (the owner, 2026-12-20; decision 0120), in place of the `gettext-rs`
-  crate. Each function makes one call, and each `SAFETY:` comment names
-  the preconditions (TD-1 to TD-3) it relies on.
+  crate; and the locale's radix, digit group separator and first weekday,
+  read as GNOME reads them with `nl_langinfo` -- `RADIXCHAR`, `THOUSEP`,
+  `_NL_TIME_WEEK_1STDAY` and `_NL_TIME_FIRST_WEEKDAY` -- in place of six
+  scrapings of other programs' texts ([decision
+  0331](docs/decisions/0331-the-desktop-s-one-system-clock-and-the-locale-s-conventions.md)):
+  one reading, `newlocale(3)` into an object of its own, `nl_langinfo_l(3)`
+  for each item and `freelocale(3)`, so that the process's locale is
+  neither read nor set. The owner granted `nl_langinfo` for `RADIXCHAR`,
+  `THOUSEP` and `_NL_TIME_FIRST_WEEKDAY` (2026-12-22, D-20261222-2056-13,
+  item 14.2 (a)), and beside it `newlocale(3)`, `nl_langinfo_l(3)`,
+  `freelocale(3)` and the week's first day, `_NL_TIME_WEEK_1STDAY`, and
+  nothing else (2026-12-24, D-20261224-0545-3): one safe type owns the
+  locale object, made by `newlocale` and freed on its drop; no
+  `setlocale(3)` and no `uselocale(3)` anywhere; and a test reads two
+  languages from two threads at once. Each binding function makes one call, and each
+  `SAFETY:` comment names the preconditions (TD-1 to TD-6) it relies on.
 - `atomos-multiprecision`, its `raw` module (`src/raw.rs`): the one place
   atomos talks to Debian's GNU GMP, MPFR and MPC, which the Calculator
   counts with (the owner, 2026-12-20; decision 0131). It declares the
@@ -1202,7 +1216,14 @@ reconciler exists, so that its contract with the world -- observations in,
 fenced effects and waits with their limits out, time and chance handed in
 -- is what the deterministic simulation drives the planner and the executor
 through, and the simulation a crate of test code of its own,
-`atomos-migrate-simulator`, which no program links.
+`atomos-migrate-simulator`, which no program links;
+and [decision
+0331](docs/decisions/0331-the-desktop-s-one-system-clock-and-the-locale-s-conventions.md),
+which made the machine's clocks as the desktop watches them -- the wall
+clock's ticks and instants, the time since boot and its deadlines, the
+zone -- one crate on GLib without GTK, `atomos-system-clock`, in place of
+the three watches the shell's top bar, the Clocks and their alarm service
+each kept.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1374,7 +1395,7 @@ can test.
 | `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, and Bluetooth hosted for Settings and the shell |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, every other keyword refused |
 | `atomos-report-oracles` | The reports of atomos test held to their formats' own specifications: CTRF 0.4's normative schema written out, CTRF Stream's lifecycle and TAP 14's grammar, each reader held to its specification's own examples |
-| `atomos-textdomain` | The C library's message domains: a domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3) behind a safe interface |
+| `atomos-textdomain` | The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), and the locale's radix, digit group separator and first weekday read by nl_langinfo_l(3), behind a safe interface |
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, list scheduling by a priority under resources with a schedule's lower bounds, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
@@ -1420,6 +1441,7 @@ can test.
 | `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
 | `atomos-s3` | The S3 protocol as atomos serves it, adopted from s3s (decision 0348): a request read and verified without input or output -- SigV4 in its header or its query, an aws-chunked body pushed through a bounded decoder, every header and body read by a fuzzed parser -- and the operations generated from AWS's model, each one atomos does not serve refused |
 | `atomos-s3-generator` | Rust code generated from AWS's Smithy model of S3, the model held to its pin: the operations atomos serves and refuses, each served one's members as a request carries them, read or refused, and the errors and enumerations, adopted from s3s's generator and run by cargo xtask, never at build time |
+| `atomos-system-clock` | The machine's clocks as the atomos Desktop watches them, on GLib without GTK: the wall clock's ticks and instants, the time since boot and its deadlines, and the zone, each a kernel timer or a file monitor rather than a poll, and a fixed clock a test moves (decision 0331) |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2520,7 +2542,9 @@ inherited from the workspace, each by the crate it is:
   launcher of D-Bus activation, on GLib and GIO alone (decision 0239);
   where it provides the shell or offers the actions apps declare on files,
   on `atomos-shell-interface` and `atomos-shell-model` (decisions 0262
-  and 0329); an
+  and 0329);
+  where it watches the machine's clocks, on `atomos-system-clock`, the
+  desktop's one watch of them (decision 0331); an
   app whose data a system service of the lower layer holds, on
   `atomos-varlink`, over which it asks it -- the Weather its forecasts
   (decision 0206) -- and the Clocks and the Weather on `atomos-places`,
@@ -2544,8 +2568,12 @@ inherited from the workspace, each by the crate it is:
   GTK, which depends on the app's model, on `atomos-activation`, which it
   opens the Clocks by, on `atomos-gettext`,
   `atomos-textdomain`, `atomos-journal`, `atomos-error`, `atomos-version`,
-  and `atomos-syscall` and `atomos-syscall-process`, whose clocks it
-  watches. What the app and its service
+  and `atomos-system-clock`, by which it watches the machine's clocks as
+  the shell's top bar and the Clocks do (decision 0331).
+  `atomos-system-clock` depends on `atomos-syscall` and
+  `atomos-syscall-process`, whose timers and clocks it reads, and on GLib
+  and GIO alone, no GTK: the one watch of the wall clock, the time since
+  boot and the zone the desktop keeps. What the app and its service
   share -- the service's interface on the bus, the records' form and the
   files of a person's state -- is a library of its own,
   `atomos-clocks-interface`, on the model and `atomos-gettext` alone,
@@ -2595,8 +2623,8 @@ inherited from the workspace, each by the crate it is:
   depending on no crate of the daemon's -- the greeter's tests do, to hold
   that reader to the daemon's own replies.
   `atomos-textdomain` depends on nothing of this project: it is the C
-  library's two calls that bind a domain, behind a safe interface, and
-  nothing else (§3).
+  library's two calls that bind a domain and its one reading of the
+  locale's conventions, behind a safe interface, and nothing else (§3).
   `atomos-gettext` depends on nothing of this project: the catalogues are a
   file format both a test and, once the desktop module installs an app, the
   build write.
@@ -9776,8 +9804,11 @@ when apt left:
    syscall module, part of it moved beneath it into `atomos-syscall-process`
    by decision 0200 with nothing added but the calls named there; GR the
    owner's of 2026-12-18, decision 0113; TD, MP and GI the owner's of
-   2026-12-20, decisions 0120, 0131 and 0204; OS the owner's of 2026-12-22,
-   decision 0261).
+   2026-12-20, decisions 0120, 0131 and 0204 -- TD widened by the owner to
+   `nl_langinfo` on 2026-12-22 (D-20261222-2056-13, item 14.2 (a)) and to
+   `newlocale(3)`, `nl_langinfo_l(3)`, `freelocale(3)` and the item
+   `_NL_TIME_WEEK_1STDAY` on 2026-12-24 (D-20261224-0545-3; §3, decision
+   0331); OS the owner's of 2026-12-22, decision 0261).
 2. **Withdrawn 2026-12-20** with the live installer image (reconciliation
    R-39). The live installer system logged in automatically without a
    password and ran the TUI as the payload of PID 1, because the live system

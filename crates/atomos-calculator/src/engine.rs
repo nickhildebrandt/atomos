@@ -661,12 +661,14 @@ pub(crate) fn is_constant(name: &str) -> bool {
 }
 
 /// A session of an empty display at `settings`, writing numbers in the
-/// locale's radix and separator.
+/// locale's radix and digit group separator, as the C library holds them
+/// (upstream's `nl_langinfo`, read by the kit); the serialiser's own
+/// separator where the locale groups no digits.
 fn session(settings: Settings) -> Session {
     let mut serialiser = Serialiser::new(Format::Automatic, settings.base, 9);
-    let (radix, separator) = locale();
-    serialiser.radix = radix;
-    serialiser.separator = separator.unwrap_or(serialiser.separator);
+    serialiser.radix = atomos_desktop_kit::numbers::radix();
+    serialiser.separator =
+        atomos_desktop_kit::numbers::group_separator().unwrap_or(serialiser.separator);
     Session::new(
         editor::Editor::new(settings, serialiser),
         RandomStream::from_system(),
@@ -693,50 +695,14 @@ fn write_dms(serialiser: &Serialiser, number: &Number, limits: Limits) -> String
         .unwrap_or_else(|_| serialiser.zero())
 }
 
-/// The locale's radix and digit group separator, as the C library writes
-/// numbers (upstream read them with `nl_langinfo`): read from GLib's
-/// writing of a size, `1.5 kB (1,500 bytes)` in English, which uses the
-/// locale's radix and groups digits by the locale. A locale that groups no
-/// digits has no separator.
-fn locale() -> (char, Option<char>) {
-    separators(&glib::format_size_full(
-        1500,
-        glib::FormatSizeFlags::LONG_FORMAT,
-    ))
-}
-
-/// The radix and the digit group separator of a size as GLib writes it in
-/// the long format.
-fn separators(written: &str) -> (char, Option<char>) {
-    let characters: Vec<char> = written.chars().collect();
-    let radix = characters
-        .windows(3)
-        .find(|window| window[0] == '1' && window[2] == '5' && !window[1].is_ascii_digit())
-        .map_or('.', |window| window[1]);
-    let separator = characters
-        .windows(5)
-        .find(|window| {
-            window[0] == '1' && window[2..] == ['5', '0', '0'] && !window[1].is_ascii_digit()
-        })
-        .map(|window| window[1]);
-    (radix, separator)
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_calculator_model::text;
 
     use super::{
         Calculation, Editor, Format, Limits, Names, Number, Panicked, Serialiser, Settings,
-        messages, separators, write_dms, write_within,
+        messages, write_dms, write_within,
     };
-
-    #[test]
-    fn a_size_says_the_radix_and_the_separator() {
-        assert_eq!(separators("1.5 kB (1500 bytes)"), ('.', None));
-        assert_eq!(separators("1,5 kB (1.500 Bytes)"), (',', Some('.')));
-        assert_eq!(separators("1500 bytes"), ('.', None));
-    }
 
     #[test]
     fn a_number_beyond_the_limits_is_written_as_zero() {

@@ -21,7 +21,9 @@
 //! cursor plane, moved without a frame (decision 0289); the scan
 //! service finding ten scanners behind the machine, scanning, cancelling
 //! and outliving a lost network (decision 0224, roadmap M22.96); and an app's
-//! unsaved work holding the session's end (decision 0209).
+//! unsaved work holding the session's end (decision 0209). In the person's
+//! session, a change of the machine's zone followed by the Clocks and their
+//! alarm service (decision 0331).
 
 use std::path::Path;
 use std::time::Duration;
@@ -476,6 +478,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // button, and dragged and dropped. And an action the Console offers on
     // folders, chosen in Files's context menu, opens the folder in the
     // Console (decision 0329).
+    // A change of the machine's zone followed by the Clocks and their alarm
+    // service (decision 0331).
     // And through all of it no process killed for its memory, the memory's
     // pressure read out (Q-229, measurement 0193). Before the hostile
     // clients, ada logs out with every app open and is logged in again
@@ -574,6 +578,13 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         &key,
         &at.join("keys/ssh-root"),
     );
+    // Decision 0331: the zone changed as GNOME's Settings change it, by
+    // timedated's SetTimezone; the Clocks and their alarm service, each
+    // watching /etc/localtime through the one system clock, say the new
+    // zone, and the service's alarm at seven rings at seven of it. The top
+    // bar's clock joins once the shell's parts run in the session
+    // (00-sessioncompose).
+    acceptance::desktop::a_change_of_zone_is_followed(port, &key, &at.join("keys/ssh-root"));
     acceptance::desktop_overview::the_overview_and_the_switcher(&machine, port, &key);
     text_passes_between_two_apps(&machine, port, &key);
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);

@@ -21,8 +21,9 @@
 //! - [`layout`]: the smallest size and the three widths every window
 //!   rearranges at;
 //! - [`window_state`]: a window's size and maximised state, remembered;
-//! - [`numbers`]: a number written with the locale's radix, as
-//!   `printf(3)`'s `%.1f` writes it;
+//! - [`numbers`]: the locale's radix and digit group separator, as the C
+//!   library holds them, and a number written with one decimal in them;
+//! - [`calendar`]: the day the locale's weeks start on;
 //! - [`translation`]: the app's messages, looked up in its own domain by the
 //!   C library, as GtkBuilder looks up an interface definition's;
 //! - [`settings`]: the app's GSettings, opened without GLib's abort where a
@@ -68,6 +69,7 @@
 
 pub mod about;
 pub mod accessible;
+pub mod calendar;
 pub mod colour;
 pub mod empty_state;
 pub mod help;
@@ -90,4 +92,5 @@ pub mod window_state;
 pub mod worker;
 
 mod application;
+mod conventions;
 mod widgets;

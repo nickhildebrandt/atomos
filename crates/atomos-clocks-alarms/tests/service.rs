@@ -214,6 +214,7 @@ fn berlin() -> TimeZone {
 fn fixed() -> Clocks {
     let wall = Timestamp::from_second(START).unwrap_or_else(|error| panic!("{}", said(&error)));
     Clocks::fixed(BOOT, wall, SINCE_BOOT, berlin())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The record of the tests' alarm: 07:00 every day, snoozed for 5
@@ -572,7 +573,8 @@ fn alarms_and_timers_are_kept_across_a_restart_of_the_machine() {
     // while the machine was off rings now.
     let wall =
         Timestamp::from_second(START + 120).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let later = Clocks::fixed(NEXT_BOOT, wall, 30 * SECOND, berlin());
+    let later = Clocks::fixed(NEXT_BOOT, wall, 30 * SECOND, berlin())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let (engine, recorded) = engine_on(later, Some(file), None);
     assert_eq!(
         engine.schedule().timer(TIMER).and_then(Timer::deadline),
@@ -599,7 +601,8 @@ fn an_alarm_ringing_as_the_service_ended_is_said_and_rung_again() {
     // notification with Stop and Snooze is shown again.
     let wall =
         Timestamp::from_second(START + 90).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let again = Clocks::fixed(BOOT, wall, SINCE_BOOT + 90 * SECOND, berlin());
+    let again = Clocks::fixed(BOOT, wall, SINCE_BOOT + 90 * SECOND, berlin())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let (engine, recorded) = engine_on(again, Some(file), None);
     assert_eq!(the_alarm(&engine).state(), alarm::State::Ringing);
     assert!(engine.is_ringing(), "the bell rings again");
@@ -627,7 +630,8 @@ fn a_change_of_zone_while_the_service_did_not_run_moves_the_alarms() {
     let wall = Timestamp::from_second(START).unwrap_or_else(|error| panic!("{}", said(&error)));
     let london = TimeZone::get("Europe/London").unwrap_or_else(|error| panic!("{}", said(&error)));
     let (engine, recorded) = engine_on(
-        Clocks::fixed(BOOT, wall, SINCE_BOOT, london),
+        Clocks::fixed(BOOT, wall, SINCE_BOOT, london)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         Some(file),
         None,
     );
@@ -833,7 +837,7 @@ fn clocks_that_cannot_be_read_refuse_every_command_and_ring_nothing() {
     assert_eq!(
         started.err().map(|error| said(&error)),
         Some(
-            "the clocks could not be read: the kernel's clock could not be used: Invalid argument (os error 22)"
+            "the clocks could not be read: the system's clock could not be used: the time since boot could not be read: Invalid argument (os error 22)"
                 .to_owned()
         )
     );

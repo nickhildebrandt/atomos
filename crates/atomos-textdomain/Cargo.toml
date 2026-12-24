@@ -6,14 +6,23 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The C library's message domains: a domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3) behind a safe interface"
+description = "The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), and the locale's radix, digit group separator and first weekday read by nl_langinfo_l(3), behind a safe interface"
 
 [dependencies]
+# The weekday a locale's week starts on, counted from its origin date.
+jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The test run again in a locale of its own, and glibc's localedef, the
+# oracle's compiler, each within its bound (§5d rule 35).
+atomos-testkit = { workspace = true }
+# Every date a locale's week may count from, and every character.
+proptest = { workspace = true }
+# The directory the oracle's locales are compiled into.
+tempfile = { workspace = true }
 
 [lints]
 workspace = true
