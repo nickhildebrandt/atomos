@@ -1795,6 +1795,21 @@ mod tests {
         ),
         (
             "§5d.2 domain",
+            "a member in its place's folder that declares it too",
+            "atomos-alpha: its folder says its place",
+        ),
+        (
+            "§5d.2 domain",
+            "a member in a folder that is no place",
+            "atomos-alpha: \"system\" is no domain of the table",
+        ),
+        (
+            "§5d.2 domain",
+            "a member in a place's folder named other than its package",
+            "atomos-alpha: its folder \"alpha\" is not named as its package",
+        ),
+        (
+            "§5d.2 domain",
             "a member that declares no domain",
             "atomos-beta: declares no domain",
         ),
