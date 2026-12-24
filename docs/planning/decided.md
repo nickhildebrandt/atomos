@@ -1112,6 +1112,15 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   tenth, each account -- its logins and its service manager -- a quarter,
   but the desktop session's person's, which holds what every login together
   may; a machine without a desktop session the quarter.
+  **Amended 2026-12-24** (the coordinator's, D-20261222-2057, on
+  desktopkiosk's finding; block kioskmemory, [measurement
+  0193](../measurements/0193-the-memory-of-a-desktop-session.md)'s amendment
+  of 2026-12-24): what decides is one fact, a **seat session** -- a desktop
+  session or a kiosk, logind's session with a seat, `atomos_config::seat` --
+  never either block read by itself: a kiosk holds its logins as a desktop
+  session does, its program runs in its account's slice under `user.slice`
+  (D-20261223-0720-3) rather than among the services, and its account holds
+  what every login together may, as the desktop session's person's does.
 
 ### Dependencies
 
