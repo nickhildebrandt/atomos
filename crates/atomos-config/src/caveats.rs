@@ -7,8 +7,9 @@
 //! (decision 0154), and `validate` and `build` stop until the configuration
 //! acknowledges it with that reason -- said at every build after, and kept
 //! in its record. A written weakening is raised wherever it is written; a
-//! finding about a circumstance -- redundancy, a backup, one administrator --
-//! where the risk analysis requires what it misses ([`crate::risk`]).
+//! finding about a circumstance -- redundancy, a backup, one administrator,
+//! a place's single power feed or switch -- where the risk analysis
+//! requires what it misses ([`crate::risk`], [`crate::single_points`]).
 
 use crate::schema::Config;
 use crate::warnings::{self, Warning};
@@ -150,6 +151,12 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(pppoe_password_in_the_clear(config));
     out.extend(pools_without_integrity(config));
     out.extend(without_backup(config));
+    out.extend(
+        config
+            .single_points
+            .iter()
+            .map(crate::single_points::SinglePoint::warning),
+    );
     out.extend(pools_on_external_disks(config));
     out.extend(root_over_ssh(config));
     out.extend(updates_by_stick_alone(config));
@@ -208,7 +215,47 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         }
     }
     out.extend(state_in_memory(config));
+    out.extend(receiver_outside_retention(config));
     out
+}
+
+/// The project's security receiver, where the machine sends it its security
+/// events (decision 0356): a system of its own, a SIEM,
+/// which keeps what it is sent by its own rules, where the project's
+/// `retention` does not reach -- of the class security evidence, its
+/// period the project's (decision 0160). The journal's own receiver is the
+/// project's stores, which keep by `retention` (decision 0122, roadmap
+/// M7.6). Raised for the receiver and the period: either changed, an
+/// acknowledgement of it lapses.
+fn receiver_outside_retention(config: &Config) -> Option<Warning> {
+    let security = config
+        .telemetry
+        .as_ref()
+        .filter(|_| config.ships_its_journal())?
+        .value
+        .security()?;
+    let class = crate::schema::retention::Class::SecurityEvidence;
+    let days = config.journal_keeps();
+    Some(
+        Warning::held(
+            &warnings::RECEIVER_OUTSIDE_RETENTION,
+            format!(
+                "telemetry.security.to: {}; retention.{}: {days}d",
+                security.to.value,
+                class.key()
+            ),
+            format!(
+                "the security receiver {} (line {}) keeps the machine's security events -- {}, \
+                 which the project keeps for {days} days (retention.{}) -- by its own rules, \
+                 which the project's retention does not reach: it may keep them longer",
+                security.to.value,
+                security.to.defined.line(),
+                class.word(),
+                class.key()
+            ),
+        )
+        .at("telemetry.security.to", crate::schema::at(security.to)),
+    )
 }
 
 /// What the machine's services keep, on a machine with no pool to keep it
@@ -746,12 +793,12 @@ const SOLE_OWNER_FROM: crate::risk::Tier = crate::risk::Tier::Large;
 /// 2026-12-23 02:48, amending decision 0097): appropriate for one person, a
 /// household, a handful of people or machines or an enterprise short of
 /// large, and a finding only from [`SOLE_OWNER_FROM`]. Its own impact is
-/// its entry's -- the whole administration: what the velocity brake
-/// blocks, that one person releases alone, and their key lost or stolen is
-/// every machine's -- against the project's tier ([`crate::risk::severity`]),
-/// and no machine's exposure raises it: it is the project's, said at its
-/// line with one severity and one digest on every machine, and acknowledged
-/// once in its file.
+/// its entry's -- the whole administration: no count of the velocity brake
+/// stops that one person, only the recovery key closes its alerts, and
+/// their key lost or stolen is every machine's -- against the project's
+/// tier ([`crate::risk::severity`]), and no machine's exposure raises it:
+/// it is the project's, said at its line with one severity and one digest
+/// on every machine, and acknowledged once in its file.
 fn sole_owner(config: &Config) -> Option<Warning> {
     let administration = config.administration.as_ref()?;
     let [only] = administration.administrators.as_slice() else {
@@ -770,11 +817,11 @@ fn sole_owner(config: &Config) -> Option<Warning> {
             format!("owners: 1 ({only}); tier: {}", tier.word()),
             format!(
                 "{only} is the one administrator who holds `full` of a project of {} -- {} by \
-                 the European Commission's measure: what the velocity brake blocks, {only} or \
-                 the recovery key releases alone, and {only}'s key lost or stolen is the whole \
-                 administration -- a second owner, `atomos admin init` by them and `atomos \
-                 admin add --right full` by {only} with the recovery key's signature, brings \
-                 four eyes to every approval",
+                 the European Commission's measure: no count of the velocity brake stops \
+                 {only}, only the recovery key closes its alerts, and {only}'s key lost or \
+                 stolen is the whole administration -- a second owner, `atomos admin init` by \
+                 them and `atomos admin add --right full` by {only} with the recovery key's \
+                 signature, brings four eyes to every approval",
                 config.scale.said(),
                 tier.word()
             ),

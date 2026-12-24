@@ -115,12 +115,19 @@ sites:
     # analysis, physical security; never where a desktop session's apps are
     # told the machine is (decision 0201, amended 2026-12-22). Default: none.
     position: { latitude: 52.5200, longitude: 13.4050, radius: 200m }
+    # How many independent power feeds supply the site's machines that name
+    # no room, each machine drawing from every one: a fact of the building.
+    # Default: one is assumed, and the risk analysis says so where machines
+    # others depend on draw from it (single-power-feed).
+    power_feeds: 1
     # The site's parts and failure domains -- a building, a floor, a room --
     # each a name a machine's entry may name, with a position of its own
     # where the project writes one. Default: none.
     rooms:
       - name: server-room
         position: { latitude: 52.5203, longitude: 13.4049, radius: 20m }
+        # Its power feeds, as the site's: the server room's A and B feeds.
+        power_feeds: 2
       - name: office
     # The site's Kubernetes cluster (decision 0148). Default: none, and k3s
     # on no machine of the site.
@@ -260,6 +267,10 @@ machines:
     # The room of its site it is in: one its site's `rooms` names. Default:
     # none.
     room: server-room
+    # How many independent power feeds supply this machine, each through a
+    # supply of its own: its own alone, over its room's or site's. Default:
+    # its place's.
+    power_feeds: 2
     # `one`, a single machine, or `many`, a class. Required; no default.
     instances: one
   - name: branch
@@ -325,11 +336,13 @@ passwords:
 
 # The velocity brake (decision 0097): for each class of security-critical
 # acts, how many one administrator may make in an hour and in a day, and
-# how many every administrator together may (under `project`), before the
-# machine that executes them blocks the next until an approval names it
-# (`atomos approve`): two administrators', the one's where the project has
-# one, or the recovery key's. Bulk work is such an approval, made before
-# publishing. Each class takes a list of rates, a count of acts `/h`, `/d`
+# how many every administrator together may (under `project`). Past one,
+# the machine that executes them blocks the next of anyone but an owner
+# until an approval names it (`atomos approve`): two administrators', the
+# one's where the project has one, or the recovery key's. An owner's act
+# past one is executed and alerted, open until a second person
+# acknowledges it -- another administrator, or the recovery key. Bulk work
+# is such an approval, made before publishing. Each class takes a list of rates, a count of acts `/h`, `/d`
 # or both; a window left out keeps atomos's default, an hour's held to a
 # day written below it. A limit lowered takes effect at once; one raised
 # above its default is the warning brake-raised, and each machine holds the
@@ -437,6 +450,30 @@ telemetry:
     AgEGMAoGCCqGSM49BAMCA0cAMEQCIGWDRqI92HA0Y8dQRQKBGcj71/bTgOEJXGG+
     G6GnX7OSAiA3pvOvG964AsMrApy5Mztq/PliMRigPP4+ve4LGhk5QQ==
     -----END CERTIFICATE-----
+  # The project's security receiver, a SIEM, where it names one: sent the
+  # security events alone -- logons, their failures -- each with its OCSF
+  # class, over the same OTLP/HTTP and mutual TLS (decision 0356). Its
+  # retention is its own, which the project acknowledges with why
+  # (receiver-outside-retention). Default: none -- the journal's receiver
+  # is sent every security event already.
+  security:
+    # Its address, as the journal's is written; never the journal's
+    # receiver again. Required in the block.
+    to: https://siem.example.net:6514
+    # The authority that certifies it outside the project's domain, as the
+    # journal's. Default: none -- under the domain.
+    authority: |
+      -----BEGIN CERTIFICATE-----
+      MIIBpDCCAUugAwIBAgIUHMNRgF0GDf5b6xNPVkMth9a5jBowCgYIKoZIzj0EAwIw
+      HzEdMBsGA1UEAwwURXhhbXBsZSBMb2dzIFJvb3QgQ0EwIBcNMjYxMjIzMDgyOTQ2
+      WhgPMjEyNjExMjkwODI5NDZaMB8xHTAbBgNVBAMMFEV4YW1wbGUgTG9ncyBSb290
+      IENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo31wOG2s8FodSP39QK+N6h4d
+      sBSsQXYgI9i5sNCp1xU1cADnjJ0jxBkGgV1nBUsnbHpZMNsldPwCFDZ3Szehn6Nj
+      MGEwHQYDVR0OBBYEFGu8aQ8lmmthE063DktioTDlrPT5MB8GA1UdIwQYMBaAFGu8
+      aQ8lmmthE063DktioTDlrPT5MA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQD
+      AgEGMAoGCCqGSM49BAMCA0cAMEQCIGWDRqI92HA0Y8dQRQKBGcj71/bTgOEJXGG+
+      G6GnX7OSAiA3pvOvG964AsMrApy5Mztq/PliMRigPP4+ve4LGhk5QQ==
+      -----END CERTIFICATE-----
 
 # The project's database clusters, each a CloudNativePG cluster of its own
 # (roadmap M5.87): what holds state is an entry written here, and a workload
@@ -618,6 +655,9 @@ acknowledge:
   - warning: location-on-google-maps-only
     digest: 54c398bff9e86d629b840a428797ba6d1acc2b11653e5c6f47f7c23582ae5738
     because: the desks show positions in Google Maps alone, under the project's agreement
+  - warning: receiver-outside-retention
+    digest: ff5f01a40420cb44822e213aa7d82f8ff2a962c864f41f54727bddd9b081cfbb
+    because: the security office's SIEM keeps security events for 180 days, as the project does
   - warning: unbuilt-password-policy
     digest: 363a94b1509c36a0aeb20289f476e99db5191144313e4ec46378faead8f25aaa
     because: the minimum is held once the login daemon is in the images (M6.29)

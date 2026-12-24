@@ -855,6 +855,11 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
          written; it weighs every finding's severity, which the risk analysis's tests hold \
          (Q-617, roadmap M4.83)",
     ),
+    (
+        "single_points",
+        "derived from the project's places and every machine of it once all are assembled, \
+         never written; its findings are the risk analysis's tests' (Q-613, roadmap M4.95)",
+    ),
 ];
 
 /// Two levels the schema refuses together, each a factor's and a level's
