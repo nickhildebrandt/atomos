@@ -554,7 +554,7 @@ mod tests {
     fn every_pool_member_is_a_boot_disk_with_its_partition() {
         let pooled = config(
             "pools:\n  - name: tank\n    disks: 3\n    encrypted: true\n    datasets:\n      - \
-             name: srv\n        path: /srv\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+             name: srv\n        path: /srv\n  - name: data\n    disks: 1\n    \
              datasets:\n      - name: more\n        path: /more\nvault:\n  unlock: passphrase\n",
         );
         let needs = derived(&pooled, &image());
@@ -568,9 +568,9 @@ mod tests {
     #[test]
     fn a_virtual_machine_needs_the_one_disk_its_build_makes() {
         let vm = config(
-            "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+            "target: vm\npools:\n  - name: data\n    disks: 1\n    \
              capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n  - name: \
-             logs\n    disks: 1\n    mirrored: false\n    capacity: 1GiB\n    datasets:\n      - name: more\n        \
+             logs\n    disks: 1\n    capacity: 1GiB\n    datasets:\n      - name: more\n        \
              path: /more\n",
         );
         let needs = derived(&vm, &image());
@@ -578,7 +578,7 @@ mod tests {
         // One with a small pool is held to 20 GB like every disk, which its
         // build lays it out at.
         let small = config(
-            "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+            "target: vm\npools:\n  - name: data\n    disks: 1\n    \
              capacity: 1GiB\n    datasets:\n      - name: srv\n        path: /srv\n",
         );
         assert_eq!(derived(&small, &image()).minimum.disks, [BOOT_DISK]);

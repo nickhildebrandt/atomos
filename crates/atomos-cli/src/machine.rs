@@ -1325,7 +1325,7 @@ mod tests {
         // With a pool, the installer binds what the configuration leaves.
         let persistent = joining(
             "",
-            "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      - \
+            "pools:\n  - name: data\n    disks: 1\n    datasets:\n      - \
              name: srv\n        path: /srv\n",
         );
         every_network_is_bound("gw.yaml", &persistent, None).expect("the installer's");
