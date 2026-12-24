@@ -15,8 +15,10 @@ plugins=keyfile
 # that addressing is declared.
 no-auto-default=*
 # Only root drives NetworkManager: the keyring, which answers its
-# requests for secrets, and an administrator through sudo. Every other
-# account's request is refused, and no polkit rule can say otherwise.
+# requests for secrets, and a project administrator who holds `full`
+# on this machine, acting as root through run0 -- atomos's authority
+# behind run0 is roadmap M4.125, not built yet. Every other account's
+# request is refused, and no polkit rule can say otherwise.
 auth-polkit=root-only
 # The machine's name is the one its configuration gives it. NetworkManager
 # neither takes one from DHCP nor looks the machine's address up to find one.

@@ -171,7 +171,12 @@ direction: start with nothing, and grant each thing by name.
 - The administrators of a project are not accounts on its machines: they are
   people with keys who sign the project's changes, as
   [Administrators and their rights](../../concepts/administrators-and-rights.md)
-  explains.
+  explains. Root on a machine is theirs alone, and only theirs who hold
+  `full` there: they act as root through `run0`, under their own names. An
+  atomos machine has no `sudo`, and no group grants root, so a person's
+  account in `users` never reaches it. atomos's own authority behind `run0`
+  is not built yet, and how an administrator's login reaches it is still
+  being decided; until then nobody reaches root through it.
 
 ## Specifications
 
