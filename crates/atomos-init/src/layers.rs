@@ -112,7 +112,12 @@ pub enum Unworked {
 ///
 /// [`Unworked`]: it says no memory, or more than a byte count holds.
 pub fn memory(meminfo: &str) -> Result<Memory, Unworked> {
-    let kilobytes = crate::arc::memory(meminfo).map_err(|_| Unworked::Memory)?;
+    let kilobytes = meminfo
+        .lines()
+        .find_map(|line| line.strip_prefix("MemTotal:"))
+        .and_then(|rest| rest.trim().strip_suffix(" kB"))
+        .and_then(|kilobytes| kilobytes.trim().parse::<u64>().ok())
+        .ok_or(Unworked::Memory)?;
     let total = kilobytes
         .checked_mul(1024)
         .ok_or(Unworked::Overflow(kilobytes))?;

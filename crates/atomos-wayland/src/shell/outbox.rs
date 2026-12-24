@@ -5,10 +5,10 @@
 //!
 //! A component is told the state, never a history of it. Each thing that
 //! changes -- a window, a window's slot, the workspaces, the focus, the
-//! overview, the switcher -- is marked stale in every component's outbox,
-//! and once a component's connection has room, the next piece tells it the
-//! newest state of what is stale, in one order: the windows by number,
-//! then their slots by number, then the four values. What a component has
+//! overview, the switcher, the close dialog -- is marked stale in every
+//! component's outbox, and once a component's connection has room, the next
+//! piece tells it the newest state of what is stale, in one order: the
+//! windows by number, then their slots by number, then the five values. What a component has
 //! not read yet is never queued, so a component that reads slowly costs
 //! the compositor what the state holds and no more, however much changed:
 //! a window whose title changed a thousand times while it waited is told

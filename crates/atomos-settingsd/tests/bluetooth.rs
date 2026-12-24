@@ -133,18 +133,18 @@ fn nothing_pairs_while_the_session_is_locked_or_not_the_seat_s_active_one() {
     visible_answered(&machine, "de.ts13.atomos.Bluetooth.UnknownObject");
     machine
         .logind
-        .emit(session_changed("LockedHint", true.into()));
+        .send(session_changed("LockedHint", true.into()));
     machine.journal.heard(HELD_LOCKED, 1);
     visible_answered(&machine, "de.ts13.atomos.Bluetooth.Locked");
     machine
         .logind
-        .emit(session_changed("LockedHint", false.into()));
+        .send(session_changed("LockedHint", false.into()));
     machine.journal.heard(HELD_UNLOCKED, 1);
     visible_answered(&machine, "de.ts13.atomos.Bluetooth.UnknownObject");
-    machine.logind.emit(session_changed("Active", false.into()));
+    machine.logind.send(session_changed("Active", false.into()));
     machine.journal.heard(HELD_LOCKED, 2);
     visible_answered(&machine, "de.ts13.atomos.Bluetooth.Locked");
-    machine.logind.emit(session_changed("Active", true.into()));
+    machine.logind.send(session_changed("Active", true.into()));
     machine.journal.heard(HELD_UNLOCKED, 2);
     visible_answered(&machine, "de.ts13.atomos.Bluetooth.UnknownObject");
 }

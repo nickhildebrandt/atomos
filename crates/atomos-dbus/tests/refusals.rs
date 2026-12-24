@@ -384,7 +384,7 @@ fn a_call_to_a_unique_name_is_answered_by_that_connection_or_the_bus_alone() {
             .and_then(|answer| answer.with_body(vec![Value::from(said)]))
             .expect("an answer")
     };
-    let fake = Fake::serve(move |peer| {
+    let fake = Scripted::serve(move |peer| {
         peer.authenticate(true);
         peer.welcome();
         // A stranger's answer of the call's serial, and then the callee's.

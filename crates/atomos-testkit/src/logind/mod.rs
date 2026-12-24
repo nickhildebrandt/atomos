@@ -59,15 +59,17 @@ use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
 
-use crate::bus::{Bus, Call, Outbox, Service, answer, refusal};
+use crate::bus::{Bus, Call, Outbox, Record, Service, answer, refusal};
 use crate::changed::Changed;
 
 pub use interface::{INTERFACE, Member};
 
 /// logind's name on the bus.
-pub const NAME: &str = "org.freedesktop.login1";
+pub const NAME: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1");
 
 /// The manager's object.
 pub const PATH: &str = "/org/freedesktop/login1";
@@ -452,6 +454,13 @@ impl Logind {
         self.service.calls()
     }
 
+    /// The calls it keeps, read where the stand-in itself is not at hand
+    /// ([`Service::record`]).
+    #[must_use]
+    pub fn record(&self) -> Record {
+        self.service.record()
+    }
+
     /// The arguments of each call of `member` so far, in order.
     #[must_use]
     pub fn bodies(&self, member: &str) -> Vec<Vec<Value>> {
@@ -568,7 +577,7 @@ impl Logind {
 
     /// logind's name let go: logind left the bus.
     pub fn release(&self) {
-        self.service.release(NAME);
+        self.service.release(NAME.word());
     }
 
     /// logind gone from the bus once this returns: its connection closed,

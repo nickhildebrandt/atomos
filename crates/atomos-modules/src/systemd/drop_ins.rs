@@ -13,7 +13,7 @@ use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::FALLBACK;
 use atomos_modulekit::effects::Place;
-use atomos_modulekit::module::Error;
+use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::escaping::command_line;
@@ -251,7 +251,7 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
 /// [`Error::Tree`] naming the link or the drop-in.
 pub fn boot_critical(
     rootfs: &mut Rootfs,
-    module: &str,
+    module: ModuleId,
     unit: &str,
     failed: Failed,
 ) -> Result<(), Error> {
@@ -271,7 +271,7 @@ pub fn boot_critical(
 /// [`Error::Tree`] naming the link or the drop-in.
 pub fn boot_verdict(
     rootfs: &mut Rootfs,
-    module: &str,
+    module: ModuleId,
     unit: &str,
     failed: Failed,
 ) -> Result<(), Error> {
@@ -293,7 +293,7 @@ enum Retried {
 /// unit's line in the image's preset under `module`, and the drop-in.
 fn made_a_check(
     rootfs: &mut Rootfs,
-    (module, unit): (&str, &str),
+    (module, unit): (ModuleId, &str),
     failed: Failed,
     retried: Retried,
 ) -> Result<(), Error> {

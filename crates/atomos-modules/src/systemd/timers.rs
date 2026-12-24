@@ -4,7 +4,7 @@
 //! then, and a path unit at a request.
 
 use atomos_modulekit::effects::Place;
-use atomos_modulekit::module::Error;
+use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::{DIRECTORY, ID};
@@ -39,7 +39,7 @@ pub struct Timer<'a> {
 ///
 /// [`Error::Unsupported`] for a part that is not one line, or nothing;
 /// [`Error::Tree`], naming the unit.
-pub fn timer(rootfs: &mut Rootfs, module: &str, timer: &Timer<'_>) -> Result<(), Error> {
+pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result<(), Error> {
     if let Some(part) = [
         timer.service,
         timer.description,
@@ -120,7 +120,7 @@ pub struct Watch<'a> {
 ///
 /// [`Error::Unsupported`] for a part that is not one line, or nothing, or a
 /// file that is not an absolute path; [`Error::Tree`], naming the unit.
-pub fn watch(rootfs: &mut Rootfs, module: &str, watch: &Watch<'_>) -> Result<(), Error> {
+pub fn watch(rootfs: &mut Rootfs, module: ModuleId, watch: &Watch<'_>) -> Result<(), Error> {
     if let Some(part) = [watch.service, watch.description, watch.file]
         .into_iter()
         .find(|part| {
@@ -198,7 +198,11 @@ pub struct Deadline<'a> {
 /// unit it waits for, or the service it starts, that is no unit's name; a
 /// span systemd does not read as it is written; [`Error::Tree`], naming the
 /// unit.
-pub fn deadline(rootfs: &mut Rootfs, module: &str, deadline: &Deadline<'_>) -> Result<(), Error> {
+pub fn deadline(
+    rootfs: &mut Rootfs,
+    module: ModuleId,
+    deadline: &Deadline<'_>,
+) -> Result<(), Error> {
     if let Some(part) = [deadline.service, deadline.description, deadline.span]
         .into_iter()
         .chain(deadline.after.iter().copied())

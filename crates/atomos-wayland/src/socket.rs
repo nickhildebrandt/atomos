@@ -27,7 +27,7 @@ use atomos_event_loop::{
 use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
 use atomos_syscall::net::sockopt::socket_peerpidfd;
-use wayland_server::{BindError, ListeningSocket};
+use wayland_server::ListeningSocket;
 
 /// What the socket hands the compositor.
 #[derive(Debug)]

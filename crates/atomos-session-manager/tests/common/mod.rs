@@ -38,6 +38,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::Value;
 use atomos_journal::notify::Supervisor;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_session_manager::ending::{ASKED_AT_MOST, DIALOG, DIALOG_PATH, SHELL};
 use atomos_session_manager::interface::{INTERFACE, NAME, PATH};
 use atomos_session_manager::program::{Error, Places, Service};
@@ -140,7 +141,7 @@ impl Peer {
     /// `changed`; serving once this returns.
     pub(crate) fn start(
         bus: &Bus,
-        names: &[&str],
+        names: &[ReverseDomainName],
         changed: &Changed,
         mut answer: Answerer,
     ) -> Self {
@@ -273,7 +274,10 @@ pub(crate) fn logind(bus: &Bus, changed: &Changed, said: &Said, inhibitors: Inhi
     let said = said.clone();
     Peer::start(
         bus,
-        &["org.freedesktop.login1"],
+        &[ReverseDomainName::standard(
+            Standard::FreeDesktop,
+            "org.freedesktop.login1",
+        )],
         changed,
         Box::new(move |call| {
             let member = call.member().map_or_default(ToString::to_string);
@@ -310,7 +314,7 @@ pub(crate) fn logind(bus: &Bus, changed: &Changed, said: &Said, inhibitors: Inhi
 pub(crate) fn shell(session: &Session, refuses: bool) -> Peer {
     Peer::start(
         &session.bus,
-        &[SHELL],
+        &[const { ReverseDomainName::atomos(SHELL) }],
         &session.changed,
         Box::new(move |_| {
             if refuses {
@@ -414,7 +418,7 @@ impl Session {
                 }
             })
         };
-        owned(&session, NAME);
+        owned(&session, NAME.word());
         let app = session.connect();
         Self {
             changed,
@@ -457,7 +461,7 @@ impl Session {
     ) -> Result<Message, connection::Error> {
         let call = Message::method_call(path, member)
             .and_then(|call| call.with_interface(interface))
-            .and_then(|call| call.with_destination(NAME))
+            .and_then(|call| call.with_destination(NAME.word()))
             .and_then(|call| call.with_body(body))
             .expect("a call");
         client.call(&call, Timeout::Answer.duration())

@@ -403,11 +403,13 @@ fn the_close_dialog_s_choices_arrive() {
     // dialog; each choice arrives at the compositor's handler as sent.
     let mut world = World::new();
     world.role = ShellRole::CloseDialog;
-    assert!(
-        world
-            .server
-            .shell
-            .window(6, &server_window("test.atomos.Files", "Home"))
+    assert_eq!(
+        world.server.shell.window(
+            6,
+            &world.application,
+            &server_window("test.atomos.Files", "Home")
+        ),
+        Ok(())
     );
     world.server.shell.close_dialog(6);
     let (shell, told, lost) = client(&mut world);

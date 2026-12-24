@@ -23,6 +23,8 @@ atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # The journal's priorities, and systemd told the service is ready and alive.
 atomos-journal = { workspace = true }
+# GNOME's name the service owns, built as every owner's is (decision 0319).
+atomos-namespace = { workspace = true }
 # The process's user, and the poll of its loop.
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).

@@ -38,25 +38,25 @@ use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::systemd::slices;
 use crate::systemfile;
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "layers";
+pub const ID: ModuleId = ModuleId::new("layers");
 
 /// The module.
 #[derive(Debug)]
 pub struct Layers;
 
 impl Module for Layers {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID]
     }
 

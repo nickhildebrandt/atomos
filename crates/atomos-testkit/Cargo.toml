@@ -50,6 +50,9 @@ atomos-image = { workspace = true }
 # A failure to accept a connection, waited out as every server of atomos's
 # waits it out: the directory the harness serves a guest over HTTP.
 atomos-journal = { workspace = true }
+# The names a stand-in owns on a test's bus, each built from atomos's
+# namespace or a standard's, as every owner's is (decision 0319).
+atomos-namespace = { workspace = true }
 # The kernel's socket diagnostics asked over netlink: each request framed
 # and its answer read by the one netlink layer, `inet_diag`'s messages
 # written and read by netlink-packet-sock-diag (decision 0312).
