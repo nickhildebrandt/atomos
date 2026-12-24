@@ -18,9 +18,6 @@ atomos-error = { workspace = true }
 # build (decision 0200). The lines drawn on it, their colours and their
 # widths are written here (Q-205).
 atomos-syscall-process = { workspace = true }
-# The command's timeline, an event a JSON object of the Trace Event Format,
-# each name and argument escaped as JSON escapes it (roadmap M15.49).
-serde_json = { workspace = true }
 # The timeline's error, each condition a variant (§5d rule 22).
 thiserror = { workspace = true }
 # What every part of atomos says about itself, received and laid out here:
@@ -31,6 +28,12 @@ tracing-subscriber = { workspace = true, features = ["registry", "std"] }
 [dev-dependencies]
 # Every word of a wrapped line comes back whole, whatever the width.
 proptest = { workspace = true }
+# The timeline read back as JSON, and its strings held to how serde_json
+# quotes them. A development dependency alone: the writer quotes them
+# itself, since every crate's tests reach this one through the test kit,
+# where serde_json's comparisons of numbers with JSON values would no longer
+# infer the type of an empty array compared with bytes (roadmap M0.268).
+serde_json = { workspace = true }
 # A timeline's file, in a directory removed when the test ends (§5d rule
 # 31, decision 0052).
 tempfile = { workspace = true }

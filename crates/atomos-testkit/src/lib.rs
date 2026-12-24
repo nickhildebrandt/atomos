@@ -42,6 +42,8 @@
 //! by the kernel's clock, waited for within a liveness bound, and a boot
 //! that hangs said with its whole console and its slowest stretch:
 //! [`timed`].
+//! And a QEMU test's [`evidence`]: its phases' times and its machines'
+//! consoles, kept whether it passed or failed.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -54,6 +56,7 @@ pub mod bus;
 pub mod contention;
 pub mod credentials;
 pub mod escl;
+pub mod evidence;
 pub mod executable;
 pub mod heard;
 pub mod held;

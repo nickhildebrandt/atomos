@@ -4,7 +4,7 @@
 //! token in the repository, and a vault only sealed.
 //!
 //! What counts as a secret is `atomos-conformance`'s, a pure scan of a
-//! file's bytes ([`atomos_conformance::secret_scan`]); this module reads what
+//! file's bytes ([`atomos_secret_patterns`]); this module reads what
 //! the scan is handed, with Git:
 //!
 //! - in the commit and feature tiers, every file that changed since the
@@ -37,7 +37,7 @@ use std::os::unix::fs::DirBuilderExt as _;
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_conformance::secret_scan::{self as scan, ALLOWED, Suspect};
+use atomos_secret_patterns::{self as scan, ALLOWED, Suspect};
 
 use crate::model::Tier;
 use crate::process::Program;
@@ -678,11 +678,9 @@ mod tests {
         let root = directory.path();
         let first = key(BODY);
         let second = key(&BODY.replacen("MIIEvQIBADANBgkqhkiG", "MIIEowIBAAKCAQEAwT8x", 1));
-        let allowed = digests(&[atomos_conformance::secret_scan::fingerprint_input(
-            first.trim_end(),
-        )])
-        .expect("a digest")
-        .remove(0);
+        let allowed = digests(&[atomos_secret_patterns::fingerprint_input(first.trim_end())])
+            .expect("a digest")
+            .remove(0);
         write(
             root,
             "ci/secrets-allowed.tsv",

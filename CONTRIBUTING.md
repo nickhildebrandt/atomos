@@ -924,6 +924,7 @@ can test.
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
 | `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, the hardware test harness, what cargo resolves written down for the cache epochs, and the manual's, the desktop's, the website's, the oracles' and the Wayland protocols' code's tasks handed to their own program; never shipped |
 | `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask bench`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask features`; never shipped |
+| `atomos-secret-patterns` | The secrets scan of one file (decision 0059): what reads as a key, a password or a token, and the one redaction of evidence, each finding withheld |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files, each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
@@ -1584,6 +1585,7 @@ inherited from the workspace, each by the crate it is:
   through whatever crate between (`check_epoch_unshipped`).
 - `atomos-xtask` depends on `atomos-ci` alone, and `atomos-ci` on
   `atomos-conformance`, whose rules it runs over the index, on
+  `atomos-secret-patterns`, the secrets stage's scan of one file, on
   `atomos-output` and `atomos-error`, as every tool shows what it does
   and says its last word, on `atomos-syscall-process`, whose signals
   it notes and sends and whose children it reaps, on `atomos-frametrace`,
@@ -1596,10 +1598,12 @@ inherited from the workspace, each by the crate it is:
   the hardware harness's program on a machine under test over SSH and
   reads its records by its own copy of their format, linking nothing of
   the harness (decision 0263);
-  `atomos-conformance`, `atomos-cargo` and `atomos-debian` are leaves. None
+  `atomos-conformance`, `atomos-secret-patterns`, `atomos-cargo` and
+  `atomos-debian` are leaves. None
   of them links the product, so that the driver compiles in seconds after a
   change of it and builds while a product crate does not, as the commit-msg
-  hook needs (decisions 0059 and 0200), and nothing depends on them. The
+  hook needs (decisions 0059 and 0200), and nothing depends on them but
+  the test kit on `atomos-secret-patterns`, its records' redaction. The
   program runs in the repository, or copied into a test guest to record a
   trace there, never on a machine atomos builds.
 - `atomos-manual-build` depends on `atomos-cli`, whose grammar the manual's command
@@ -1673,8 +1677,11 @@ inherited from the workspace, each by the crate it is:
   waits out a failure to accept. Today it links the hypervisor,
   `atomos-image` and the journal's crate, and, for the D-Bus bus of a
   test's own, `atomos-bus`, the broker it hosts, and `atomos-dbus`, its
-  client; the table in `ci/legacy.sh` permits those edges alone: one to
-  `atomos-init` is added there when it is made. The publisher a scan's tests fetch their feeds from is the harness's
+  client, and, for a QEMU test's evidence, `atomos-output`, the one writer
+  of a timeline, and `atomos-secret-patterns`, the secrets scan, the one
+  redaction of evidence -- a leaf on `regex` alone, never the repository's
+  rules, which every crate's tests would reach through it; the table in `ci/legacy.sh` permits those edges
+  alone: one to `atomos-init` is added there when it is made. The publisher a scan's tests fetch their feeds from is the harness's
   too, and links what it publishes by: `atomos-cryptography`'s TLS (decision
   0074) and `atomos-archive`'s ZIP writer, OSV's archive written by the one
   writer (decision 0135). It is never linked
@@ -2383,7 +2390,13 @@ leaves a derive list as written, and its `group_imports` is unstable, which
     and locked for as long as the test holds it, so that no two runs share
     one either; a test of several machines gives each a directory of the
     workspace (`Workspace::directory`). A failed test's workspace is kept,
-    and the file beside it, `<directory>.test`, names the test.
+    and the file beside it, `<directory>.test`, names the test. Passed or
+    failed, the test keeps its record (`atomos_testkit::evidence`): its
+    phases' times and its machines' consoles, bounded and with every secret
+    withheld, in the run's evidence; what the harness cannot tell is a
+    phase a test marks itself, `evidence::phase`. A QEMU test takes its
+    workspace first, before it fetches its parts or does anything else
+    that takes time, so that the record holds it.
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
     `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`. A fixture's
     generator sits beside it as `make-fixtures.*`. A file atomos writes for
@@ -4941,7 +4954,7 @@ than after a QEMU boot, and the tiers that run each:
 | `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13) and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, and only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
-| `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
+| `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps, every module's page and its cut to atomos (§12e), the warnings catalogue, the API and database standards' tables, `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation | feature, release |
 | `clippy` | clippy, all features, every warning an error | feature, release |

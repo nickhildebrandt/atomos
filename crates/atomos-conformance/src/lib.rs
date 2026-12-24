@@ -86,16 +86,15 @@
 //!   sources, its measurement and the day it was checked; the days since are
 //!   the driver's to count ([`documents::due_again`]).
 //!
-//! Beside the rules, two checks the driver calls itself, being no rule over
-//! one tree:
-//!
-//! - [`commits`], the `commit` stage's judgement of a commit, which reads
-//!   no tree but what git says of the commit (§9, and the desktop's
-//!   rulebook, R9.5): its message a Conventional Commit that credits no
-//!   model and mentions no AI authorship, and the languages its change takes
-//!   out of an app's `po/LINGUAS` named in its trailers;
-//! - [`secret_scan`], the `secrets` stage's scan, which reads every version
-//!   of a file the history since the base wrote, as well as the tree.
+//! Beside the rules, a check the driver calls itself, being no rule over
+//! one tree: [`commits`], the `commit` stage's judgement of a commit, which
+//! reads no tree but what git says of the commit (§9, and the desktop's
+//! rulebook, R9.5): its message a Conventional Commit that credits no model
+//! and mentions no AI authorship, and the languages its change takes out of
+//! an app's `po/LINGUAS` named in its trailers. The `secrets` stage's scan,
+//! which reads every version of a file the history since the base wrote, is
+//! `atomos-secret-patterns`', a crate of its own, since the test kit's
+//! records are withheld by it too.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -112,7 +111,6 @@ mod motion;
 pub mod order;
 mod programs;
 mod records;
-pub mod secret_scan;
 mod secrets;
 pub mod syntax;
 mod unsafety;

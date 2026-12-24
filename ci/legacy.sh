@@ -15,7 +15,8 @@
 # cores the driver's ledger granted the stage (ATOMOS_CI_JOB_CORES), which
 # its checks run side by side on, the driver itself, for the judge of
 # times, the deadline of each test step and acceptance test and the tests
-# a program runs (ATOMOS_CI_DRIVER: `judge`, `deadlines`, `gating`), and a
+# a program runs (ATOMOS_CI_DRIVER: `judge`, `deadlines`, `gating`), the
+# directory the QEMU tests keep their records in (ATOMOS_CI_RECORDS), and a
 # system bus where nothing listens (DBUS_SYSTEM_BUS_ADDRESS, CONTRIBUTING
 # §7), which every program a stage starts inherits. Run by itself it
 # refuses: `ci/run-all.sh` and `cargo xtask ci` are the pipeline.
@@ -1504,8 +1505,11 @@ check_dependency_direction() {
         # archive it publishes OSV's records in, by the one writer (decision
         # 0135; the review of M4.74, 2026-12-21, item 2). And the D-Bus bus
         # of a test's own: atomos's own broker, which it hosts, and its
-        # client (the owner, 2026-12-22; CONTRIBUTING §7).
-        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus"
+        # client (the owner, 2026-12-22; CONTRIBUTING §7). And a QEMU
+        # test's evidence: its phases written by the one writer of a
+        # timeline, and every secret the repository's scan finds withheld
+        # from it (roadmap M0.268).
+        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus atomos-output atomos-secret-patterns"
         # And the kernel's error numbers by name, as atomos-syscall answers
         # them, which it links already: ENODEV, a module written for
         # hardware the machine does not have (roadmap M15.87).
@@ -1709,10 +1713,14 @@ check_dependency_direction() {
         # xtask. And dpkg's status, which its preflight reads the host's
         # tools from, by the one reader of it (decision 0273): a pure leaf, as
         # atomos-conformance.
-        "atomos-ci: atomos-cargo atomos-conformance atomos-error atomos-output atomos-syscall-process atomos-frametrace atomos-debian"
+        "atomos-ci: atomos-cargo atomos-conformance atomos-error atomos-output atomos-syscall-process atomos-frametrace atomos-debian atomos-secret-patterns"
         # The repository's rules as pure functions over a tree (decision
         # 0200): a leaf, read by the driver and by nothing shipped.
         "atomos-conformance:"
+        # The secrets scan of one file and the one redaction of evidence
+        # (decision 0059, roadmap M0.268): a leaf on regex alone, read by
+        # the driver's secrets stage and by the test kit's records.
+        "atomos-secret-patterns:"
         # The fluidity harness (decision 0225): on the right-hand side of
         # atomos-ci's line alone, whose `frametrace` task runs it, so that
         # no crate of a build depends on it -- the desktop's QEMU suites
@@ -12254,13 +12262,19 @@ acceptance_tests() {
     # Each time held to the test's own on this machine (Q-269, Q-286):
     # judged by the driver's judge (`cargo xtask judge`, decision 0200)
     # before the run is kept, which says how it is kept. A test far slower
-    # than its level fails; one above it, or one whose level moved, is said.
-    local verdicts=""
+    # than its level fails; one above it, or one whose level moved, is said,
+    # with the phase of it that grew the most: each test's record in the
+    # run's evidence (atomos-testkit's evidence module) held to the history
+    # of its phases, which the judge keeps (roadmap M0.268).
+    # The records are where the test harness puts them in a run: in the
+    # directory the driver names its run's records (ATOMOS_CI_RECORDS).
+    local verdicts="" records="$ATOMOS_CI_RECORDS/${binary##*/}"
     if [ ${#asked[@]} -gt 0 ]; then
         # A judge that could not judge is a failure, not a run with no
         # verdict: its times would be kept unjudged.
         if ! verdicts="$(printf '%s\n' "${asked[@]}" \
-            | "$ATOMOS_CI_DRIVER" judge "$history" "$KEPT")"; then
+            | "$ATOMOS_CI_DRIVER" judge "$history" "$KEPT" \
+                "$records" "$TIMES/phases-$crate-$name.tsv")"; then
             fail "$what: the tests' times could not be judged"
             failed=$((failed + 1))
             verdicts=""

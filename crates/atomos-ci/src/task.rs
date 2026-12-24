@@ -8,8 +8,10 @@
 //!   it, with the same stages, tiers and exit codes: 0 everything ran and
 //!   passed, 2 every job passed but something was skipped, 1 a job failed,
 //!   3 a usage error;
-//! - `cargo xtask judge <history> <tier>` and `judge --replay <history>
-//!   <tier>` -- the judge of times ([`crate::judge`]);
+//! - `cargo xtask judge <history> <tier> [<records> <phases>]` and `judge
+//!   --replay <history> <tier>` -- the judge of times ([`crate::judge`]),
+//!   with a run's records of its QEMU tests the phase that grew named and
+//!   each test's phases kept in the history `phases`;
 //! - `cargo xtask gating [--ignored [--module <module>]] <ignored>` -- the
 //!   tests a stage runs of a test program, from its listing on standard
 //!   input and its `--ignored` listing in the file `ignored`: those not
@@ -154,8 +156,9 @@ fn usage() -> String {
          \x20                    the pipeline (CONTRIBUTING.md \u{a7}10)\n\
          \x20 ci --fix [lint]    the lint stage's derive order and import groups mended in the\n\
          \x20                    working tree, then cargo fmt\n\
-         \x20 judge <history> <tier>, judge --replay <history> <tier>\n\
-         \x20                    a run's times judged against a machine's history\n\
+         \x20 judge <history> <tier> [<records> <phases>], judge --replay <history> <tier>\n\
+         \x20                    a run's times judged against a machine's history, and with\n\
+         \x20                    its QEMU tests' records the phase that grew named\n\
          \x20 gating [--ignored [--module <module>]] <ignored>\n\
          \x20                    the tests a stage runs of a test program: its listing, read\n\
          \x20                    from standard input, less the --ignored listing in <ignored>;\n\
@@ -650,7 +653,12 @@ fn pipeline(
         .filter(|directory| !directory.is_empty())
         .map_or_else(|| root.join("target"), PathBuf::from);
     let runs = target.join("ci");
-    run::pruned(&runs, run::KEPT_RUNS - 1).map_err(|source| Error::Unpruned {
+    let records_before = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .saturating_sub(run::RECORDS_KEPT_FOR)
+        .as_secs();
+    run::pruned(&runs, run::KEPT_RUNS - 1, records_before).map_err(|source| Error::Unpruned {
         path: runs.clone(),
         source,
     })?;
@@ -673,10 +681,10 @@ fn pipeline(
             "ATOMOS_CI_STRICT".to_owned(),
             if plan.strict { "1" } else { "0" }.to_owned(),
         ),
-        ("ATOMOS_CI_RUN".to_owned(), directory.display().to_string()),
         ("DBUS_SYSTEM_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
         ("DBUS_SESSION_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
     ];
+    environment.extend(placing(&directory));
     // The driver's own program, which a stage asks to judge its times; a
     // stage told none refuses to run, as it does outside the driver.
     let driver = std::env::current_exe().unwrap_or_default();
@@ -1030,9 +1038,18 @@ fn judge(arguments: &[String]) -> ExitCode {
         Some((first, rest)) if first == "--replay" => (true, rest),
         _ => (false, arguments),
     };
-    let [path, tier] = rest else {
-        usage_error("judge takes a history and a tier: judge [--replay] <history> <tier>");
-        return ExitCode::from(USAGE);
+    let (path, tier, recorded) = match rest {
+        [path, tier] => (path, tier, None),
+        [path, tier, records, phases] if !replay => {
+            (path, tier, Some((Path::new(records), Path::new(phases))))
+        }
+        _ => {
+            usage_error(
+                "judge takes a history and a tier, and a run's records of its tests with the \
+                 history of their phases: judge [--replay] <history> <tier> [<records> <phases>]",
+            );
+            return ExitCode::from(USAGE);
+        }
     };
     let history = match history::read_file(Path::new(path)) {
         Ok(history) => history,
@@ -1052,12 +1069,106 @@ fn judge(arguments: &[String]) -> ExitCode {
             ),
         );
     }
-    match crate::judge::judge(&history, tier, &results) {
-        Ok(answer) => {
-            atomos_output::answer(&answer);
-            ExitCode::SUCCESS
+    let phases = match recorded.map(|(records, phases)| recorded_phases(records, phases, &results))
+    {
+        Some(Err(error)) => return failed(&output, &atomos_error::said(&error)),
+        Some(Ok(phases)) => Some(phases),
+        None => None,
+    };
+    // A record that could not be read is said whatever its test's verdict:
+    // the judge holds the test to its time alone.
+    for (test, recorded) in phases.iter().flat_map(|phases| &phases.of) {
+        if let crate::judge::Recorded::Unread { why } = recorded {
+            output.note(&format!("{test}: {why}"));
         }
-        Err(error) => failed(&output, &atomos_error::said(&error)),
+    }
+    let answer = match crate::judge::judge(&history, tier, &results, phases.as_ref()) {
+        Ok(answer) => answer,
+        Err(error) => return failed(&output, &atomos_error::said(&error)),
+    };
+    if let (Some(phases), Some((_, file))) = (&phases, recorded) {
+        let when = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+            .to_string();
+        let commit: String = std::env::var("ATOMOS_COMMIT").map_or_else(
+            |_| "-".to_owned(),
+            |commit| commit.chars().take(10).collect(),
+        );
+        for row in phases.rows(&answer, tier, (&when, &commit)) {
+            if let Err(error) = history::append(file, &row) {
+                return failed(&output, &atomos_error::said(&error));
+            }
+        }
+    }
+    atomos_output::answer(&answer);
+    ExitCode::SUCCESS
+}
+
+/// Where a run in the directory `directory` keeps what it makes, as its
+/// stages are told: the run's directory, and that of its QEMU tests'
+/// records, which the test harness writes into (`run::RECORDS_VARIABLE`).
+fn placing(directory: &Path) -> [(String, String); 2] {
+    [
+        ("ATOMOS_CI_RUN".to_owned(), directory.display().to_string()),
+        (
+            crate::run::RECORDS_VARIABLE.to_owned(),
+            directory.join(crate::run::RECORDS).display().to_string(),
+        ),
+    ]
+}
+
+/// The record a test of a run keeps: its own timeline, in the directory of
+/// the run's records named after the test (atomos-testkit's evidence).
+pub(crate) const RECORDED: &str = "timeline.json";
+
+/// The phases each test of `results` -- a line a test, its name first --
+/// spent its time in, by its record under `records`, where it kept one,
+/// with the history of phases in the file `file`.
+///
+/// # Errors
+///
+/// The history cannot be read. A record that is there and cannot be read
+/// is its test's, said beside it.
+fn recorded_phases(
+    records: &Path,
+    file: &Path,
+    results: &str,
+) -> Result<crate::judge::Phases, history::Error> {
+    let history = history::read_file(file)?;
+    let mut of = Vec::new();
+    for line in results.lines() {
+        let mut fields = line.split_whitespace();
+        // A line that is no test and its seconds is the judge's to say.
+        let (Some(test), Some(Ok(seconds))) = (fields.next(), fields.next().map(str::parse)) else {
+            continue;
+        };
+        let path = records.join(test).join(RECORDED);
+        let read = match std::fs::read_to_string(&path) {
+            Ok(read) => crate::bench::timeline::read(&read)
+                .map(|timed| crate::judge::phases_of(&timed, test, seconds))
+                .map_or_else(
+                    |error| unread(&path, &error),
+                    crate::judge::Recorded::Phases,
+                ),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => unread(&path, &error),
+        };
+        of.push((test.to_owned(), read));
+    }
+    Ok(crate::judge::Phases { history, of })
+}
+
+/// The record at `path` unread, for `error`: said beside its test, which
+/// is judged as a test that kept none.
+fn unread(path: &Path, error: &dyn std::error::Error) -> crate::judge::Recorded {
+    crate::judge::Recorded::Unread {
+        why: format!(
+            "its record {} could not be read: {}",
+            path.display(),
+            atomos_error::said(error)
+        ),
     }
 }
 
