@@ -115,12 +115,19 @@ sites:
     # analysis, physical security; never where a desktop's applications are
     # told the machine is (decision 0201, amended 2026-12-22). Default: none.
     position: { latitude: 52.5200, longitude: 13.4050, radius: 200m }
+    # How many independent power feeds supply the site's machines that name
+    # no room, each machine drawing from every one: a fact of the building.
+    # Default: one is assumed, and the risk analysis says so where machines
+    # others depend on draw from it (single-power-feed).
+    power_feeds: 1
     # The site's parts -- server rooms, floors, buildings, failure domains --
     # each a name a machine's entry may name, with a position of its own
     # where the project writes one. Default: none.
     rooms:
       - name: server-room
         position: { latitude: 52.5203, longitude: 13.4049, radius: 20m }
+        # Its power feeds, as the site's: the server room's A and B feeds.
+        power_feeds: 2
       - name: office
     # The site's Kubernetes cluster (decision 0148). Default: none, and k3s
     # on no machine of the site.
@@ -260,6 +267,10 @@ machines:
     # The room of its site it is in: one its site's `rooms` names. Default:
     # none.
     room: server-room
+    # How many independent power feeds supply this machine, each through a
+    # supply of its own: its own alone, over its room's or site's. Default:
+    # its place's.
+    power_feeds: 2
     # `one`, a single machine, or `many`, a class. Required; no default.
     instances: one
   - name: branch

@@ -55,6 +55,7 @@ source that owes them named in the inventory.
 | NETLINK | Netlink: the kernel's netlink framed and read once, and the readers on it | `REQ-NETLINK-<n>` | [netlink.md](netlink.md) | `atomos-netlink` |
 | UNBOUND | Unbound's control: atomos's own client of its remote control, and the threat feeds' loader that tells Unbound through it | `REQ-UNBOUND-<n>` | [unbound.md](unbound.md) | `atomos-unbound-control`; `crates/atomos-feeds/src/reloading.rs` |
 | SERVICES | A service's protocols, what it says it speaks, and how the risk analysis judges the internet reaching it | `REQ-SERVICES-<n>` | [services.md](services.md) | `crates/atomos-config/src/protocols.rs`, `crates/atomos-config/src/schema/services.rs`, `crates/atomos-config/src/warnings.rs` |
+| RISK | The risk analysis's single points of failure: a power feed and a switch that machines others depend on share at their place | `REQ-RISK-<n>` | [risk.md](risk.md) | `crates/atomos-config/src/single_points.rs` |
 | MODULE | The module standard library and its services | `REQ-MODULE-<n>` | -- | `atomos-modules`, `atomos-modulekit` |
 | CLUSTER | Cluster, replication, high availability, pools, k3s and KubeVirt | `REQ-CLUSTER-<n>` | -- | `atomos-replication`, `atomos-pools` |
 | REPLICATION | atomos's own replication of the volumes that do not replicate themselves: one holder, takeover, fencing, the copies' order | `REQ-REPLICATION-<n>` | [replication.md](replication.md) | `atomos-replication` |
@@ -625,6 +626,7 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/schema/vault.rs | critical | Q-123; [0031](../decisions/0031-the-vault-opened-at-boot.md); REQ-VAULT-89; REQ-VAULT-260 | how the vault opens, by the TPM's sealed key or a passphrase; a misread leaves the vault open another way |
 | crates/atomos-config/src/schema/vault_ref.rs | critical | [0012](../decisions/0012-the-vault-format.md) | references into the vault, never a secret in the configuration; a fault resolves the wrong secret or takes one in clear |
 | crates/atomos-config/src/schema/wireguard.rs | critical | Q-017; Q-132 | the devices that may join a network from anywhere; a misread admits a device |
+| crates/atomos-config/src/single_points.rs | major | REQ-RISK-1; REQ-RISK-2; REQ-RISK-3; REQ-RISK-4 | the single points of failure the risk analysis finds; a fault says too much or too little, visibly, and protects nothing |
 | crates/atomos-config/src/state.rs | critical | [0094](../decisions/0094-one-state-model.md); REQ-PERM-154 | what each service keeps from one start to the next in three classes; a wrong class silently loses a service's persistent data |
 | crates/atomos-config/src/substitution.rs | critical | [0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md) section 4; Q-270 | substitutes `${name}` on the tree a file reads as; a fault lets a value add configuration nobody wrote |
 | crates/atomos-config/src/threats.rs | critical | [0089](../decisions/0089-dns-threat-feeds.md); REQ-FIREWALL-99; REQ-FIREWALL-101; REQ-FIREWALL-105; REQ-FIREWALL-113 | derives the needed addresses no set may hold |

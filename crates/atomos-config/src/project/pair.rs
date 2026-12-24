@@ -201,6 +201,7 @@ pub(super) fn expanded(
                 )),
                 site: entry.site.clone(),
                 room: entry.room.clone(),
+                power_feeds: entry.power_feeds.clone(),
                 instances: entry.instances.clone(),
                 pair: Some(Membership {
                     pair: entry.name.clone(),
