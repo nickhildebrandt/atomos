@@ -463,6 +463,120 @@ fn resolved_features_that_cannot_be_read_are_refused_and_named() {
 }
 
 #[test]
+fn a_varlink_file_named_through_the_namespace_is_followed_and_moves_the_epoch() {
+    // Technique: mutation (one edit per place the include stands on);
+    // oracle: decision 0319's one spelling -- `concat!` of literals and
+    // `atomos_namespace::reverse_domain!` of literals names the file the
+    // namespace's reverse domain makes, which the epoch reads and whose
+    // crate the code names; any other macro, and a file not there, is
+    // refused (§13).
+    let said = |error: &Error| atomos_error::said(error);
+    let directory = workspace();
+    let root = directory.path();
+    let write = |path: &str, text: &str| {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("in a directory")).expect("made");
+        std::fs::write(path, text).expect("written");
+    };
+    let edited = |path: &str, from: &str, to: &str| {
+        let text = std::fs::read_to_string(root.join(path)).expect("there");
+        assert!(text.contains(from), "{path}");
+        write(path, &text.replacen(from, to, 1));
+    };
+    // The namespace's crate, which `b` names, as the workspace's own.
+    edited(
+        "Cargo.toml",
+        "\"crates/program\"]",
+        "\"crates/program\", \"crates/atomos-namespace\"]",
+    );
+    edited(
+        "Cargo.toml",
+        "\nd = { path",
+        "\natomos-namespace = { path = \"crates/atomos-namespace\" }\nd = { path",
+    );
+    edited(
+        "Cargo.lock",
+        "[[package]]\nname = \"b\"\nversion = \"0.1.0\"\ndependencies = [\n \"c\",",
+        "[[package]]\nname = \"atomos-namespace\"\nversion = \"0.1.0\"\n\n\
+         [[package]]\nname = \"b\"\nversion = \"0.1.0\"\ndependencies = [\n \
+         \"atomos-namespace\",\n \"c\",",
+    );
+    edited(
+        "crates/b/Cargo.toml",
+        "[dependencies]\n",
+        "[dependencies]\natomos-namespace = { workspace = true }\n",
+    );
+    write(
+        "crates/atomos-namespace/Cargo.toml",
+        "[package]\nname = \"atomos-namespace\"\n",
+    );
+    write(
+        "crates/atomos-namespace/src/lib.rs",
+        "pub const REVERSE_DOMAIN: &str = \"de.ts13.atomos\";\n",
+    );
+    let interface = format!(
+        "crates/b/data/{}.Scanner.varlink",
+        atomos_namespace::REVERSE_DOMAIN
+    );
+    write(&interface, "interface de.ts13.atomos.Scanner\n");
+    let include = "include_str!(concat!(\"../data/\", \
+                   atomos_namespace::reverse_domain!(\"Scanner\"), \".varlink\"))";
+    write(
+        "crates/b/src/lib.rs",
+        &format!("pub fn thing() {{ c_renamed::y(); }}\nconst SCANNER: &str = {include};\n"),
+    );
+    let rows = format!("workspace\tatomos-namespace 0.1.0\t-\n{ROWS}");
+    resolve(root, &rows);
+    let derived = run_epoch(root).expect("followed");
+    assert!(
+        derived.ours.contains("atomos-namespace"),
+        "{:?}",
+        derived.ours
+    );
+    let before = derived.epoch;
+    // The interface's file, and the namespace's crate the prefix is
+    // spelled in: each moves the epoch.
+    for (path, text) in [
+        (
+            interface.as_str(),
+            "interface de.ts13.atomos.Scanner\n# changed\n",
+        ),
+        (
+            "crates/atomos-namespace/src/lib.rs",
+            "pub const REVERSE_DOMAIN: &str = \"de.ts13.atomos.other\";\n",
+        ),
+    ] {
+        let was = std::fs::read_to_string(root.join(path)).expect("there");
+        write(path, text);
+        resolve(root, &rows);
+        assert_ne!(run_epoch(root).expect("worked out").epoch, before, "{path}");
+        write(path, &was);
+        resolve(root, &rows);
+    }
+    assert_eq!(run_epoch(root).expect("worked out").epoch, before);
+    // The file not there: refused, by its path.
+    std::fs::remove_file(root.join(&interface)).expect("removed");
+    let refused = run_epoch(root).expect_err("an include of nothing");
+    assert!(
+        said(&refused).contains(".Scanner.varlink cannot be read"),
+        "{}",
+        said(&refused)
+    );
+    // Another macro of the namespace's: no epoch follows it.
+    write(
+        "crates/b/src/lib.rs",
+        "pub fn thing() { c_renamed::y(); }\nconst SCANNER: &str = \
+         include_str!(concat!(\"../data/\", atomos_namespace::name!(\"Scanner\")));\n",
+    );
+    let refused = run_epoch(root).expect_err("a macro no epoch follows");
+    assert!(
+        said(&refused).contains("atomos_namespace :: name !"),
+        "{}",
+        said(&refused)
+    );
+}
+
+#[test]
 fn what_no_epoch_can_be_worked_out_of_is_refused_and_named() {
     // Technique: error guessing, one refusal per cause; oracle: each
     // `Error`'s message names the place.
