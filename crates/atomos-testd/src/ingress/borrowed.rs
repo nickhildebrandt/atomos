@@ -578,7 +578,7 @@ pub(super) mod tests {
             Err("unasked".to_owned())
         }
 
-        fn shown(&mut self, _: &str) -> Result<String, String> {
+        fn program(&mut self, _: &str) -> Result<Option<(String, u64)>, String> {
             Err("unasked".to_owned())
         }
 
@@ -652,7 +652,7 @@ pub(super) mod tests {
         // The kernel's stand-ins answer nothing else.
         assert!(kernel.tag().is_err() && kernel.digest().is_err());
         assert!(kernel.port("lan").is_err() && kernel.cards("lan").is_err());
-        assert!(kernel.tried(&[], 1).is_err() && kernel.shown("lan").is_err());
+        assert!(kernel.tried(&[], 1).is_err() && kernel.program("lan").is_err());
         assert!(kernel.stopped(&[]).is_err());
     }
 

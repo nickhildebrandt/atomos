@@ -80,8 +80,31 @@ pub mod link_attribute {
     pub const FAMILY_SPECIFIC: u16 = 26;
     /// What a dump is to say beside the link (`IFLA_EXT_MASK`).
     pub const EXTENSION_MASK: u16 = 29;
+    /// The XDP programs it runs, nested (`IFLA_XDP`): [`super::xdp`].
+    pub const XDP: u16 = 43;
     /// The address its hardware was made with (`IFLA_PERM_ADDRESS`).
     pub const PERMANENT_ADDRESS: u16 = 54;
+}
+
+/// A link's link-layer types (`ifi_type`, `ARPHRD_*` of
+/// `linux/if_arp.h`) atomos tells apart.
+pub mod link_type {
+    /// Ethernet's (`ARPHRD_ETHER`).
+    pub const ETHERNET: u16 = 1;
+    /// A PPP session's (`ARPHRD_PPP`).
+    pub const PPP: u16 = 512;
+}
+
+/// The XDP programs a link runs (`IFLA_XDP_*`), nested in
+/// [`link_attribute::XDP`]: each mode's by its id, as `rtnl_xdp_fill`
+/// writes them.
+pub mod xdp {
+    /// The id of the program its driver runs, natively
+    /// (`IFLA_XDP_DRV_PROG_ID`).
+    pub const NATIVE_PROGRAM: u16 = 5;
+    /// The id of the program the kernel runs generically, on its socket
+    /// buffers (`IFLA_XDP_SKB_PROG_ID`).
+    pub const GENERIC_PROGRAM: u16 = 6;
 }
 
 /// What a link is (`IFLA_INFO_*`), nested in

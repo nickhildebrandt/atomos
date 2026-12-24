@@ -16,6 +16,7 @@
 //! choice. A bond's or a macvlan link's mode is said in the plan's words,
 //! so that a mode the plan has no word for reads as unsaid.
 
+mod asked;
 mod message;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,11 +28,12 @@ use atomos_network_plan::{BondMode, MacvlanMode};
 use crate::attributes::{self, Malformed, Overlong, Writer};
 use crate::family;
 
+pub use self::asked::{every_address, link_indexed, link_named};
 pub use self::message::{
     AddressMessage, LinkMessage, NeighbourMessage, RouteMessage, RouteNetlinkMessage, RuleMessage,
     address_attribute, bond, bond_port, bridge, bridge_port, bridge_specific, inet, ip_address,
-    link_attribute, link_flags, link_information, macvlan, neighbour_attribute, route_attribute,
-    rule_attribute, veth, vlan, vxlan,
+    link_attribute, link_flags, link_information, link_type, macvlan, neighbour_attribute,
+    route_attribute, rule_attribute, veth, vlan, vxlan, xdp,
 };
 
 /// The multicast group the kernel announces every change of a link to
@@ -149,6 +151,39 @@ pub struct KernelLink {
     /// bond took it (`IFLA_BOND_SLAVE_PERM_HWADDR`, in its data as a bond's
     /// port); none where no bond holds it.
     pub bond_address: Option<Vec<u8>>,
+    /// What its frames are, as the kernel types its link layer.
+    pub framing: Framing,
+    /// The id of the XDP program it runs natively -- by its driver,
+    /// `IFLA_XDP_DRV_PROG_ID` within `IFLA_XDP` -- or, where none does,
+    /// generically, `IFLA_XDP_SKB_PROG_ID`: the two modes atomos's ingress
+    /// loader attaches in. The kernel gives each mode's id whether its
+    /// program runs alone or beside another (`rtnl_xdp_fill`); an offloaded
+    /// one is none of these.
+    pub xdp: Option<u32>,
+}
+
+/// What a link's frames are, as the kernel types its link layer
+/// (`ifi_type`, [`link_type`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Framing {
+    /// Ethernet's (`ARPHRD_ETHER`): a card's, a bridge's, a VLAN device's.
+    Ethernet,
+    /// A PPP session's (`ARPHRD_PPP`): the link a session over a line or
+    /// over Ethernet (PPPoE) is carried on.
+    Ppp,
+    /// Any other: the loopback's, a tunnel's, a `WireGuard` link's.
+    Other,
+}
+
+impl Framing {
+    /// The framing a link's type (`ifi_type`) says.
+    fn of(link_type: u16) -> Self {
+        match link_type {
+            link_type::ETHERNET => Self::Ethernet,
+            link_type::PPP => Self::Ppp,
+            _ => Self::Other,
+        }
+    }
 }
 
 /// The most bytes a hardware address has (`MAX_ADDR_LEN`,
@@ -881,6 +916,9 @@ pub struct KernelAddress {
     /// (`IFA_F_DADFAILED`, RFC 4862, section 5.4.5): the kernel keeps it on
     /// the link and never uses it.
     pub failed: bool,
+    /// Whether its scope is the world's (`RT_SCOPE_UNIVERSE`), not the
+    /// link's or the machine's own.
+    pub global: bool,
 }
 
 /// A route, as the kernel says it.
@@ -1208,9 +1246,11 @@ pub(crate) fn read_link(message: &LinkMessage) -> Result<Option<KernelLink>, Mal
     let mut state = OperationalState::Unknown;
     let (mut port, mut bond_address) = (None, None);
     let (mut address, mut permanent_address) = (None, None);
+    let mut xdp = None;
     for attribute in attributes::read(&message.attributes)? {
         match attribute.kind {
             link_attribute::NAME => name = Some(attribute.string()?),
+            link_attribute::XDP => xdp = attached(attribute.value)?.or(xdp),
             link_attribute::OPERATIONAL_STATE => state = attribute.u8()?.into(),
             link_attribute::MASTER => master = Some(attribute.u32()?),
             link_attribute::LINK => parent = Some(attribute.u32()?),
@@ -1262,7 +1302,25 @@ pub(crate) fn read_link(message: &LinkMessage) -> Result<Option<KernelLink>, Mal
         address,
         permanent_address,
         bond_address,
+        framing: Framing::of(message.link_type),
+        xdp,
     }))
+}
+
+/// The id of the program an `IFLA_XDP` says runs natively, or else
+/// generically ([`KernelLink::xdp`]): the first of each mode's ids, as
+/// the kernel writes one. An id of another size than four bytes refuses
+/// the link.
+fn attached(value: &[u8]) -> Result<Option<u32>, Malformed> {
+    let (mut native, mut generic) = (None, None);
+    for said in attributes::read(value)? {
+        match said.kind {
+            xdp::NATIVE_PROGRAM => native = native.or(Some(said.u32()?)),
+            xdp::GENERIC_PROGRAM => generic = generic.or(Some(said.u32()?)),
+            _ => {}
+        }
+    }
+    Ok(native.or(generic))
 }
 
 /// What a link's `IFLA_LINKINFO` says of it ([`information`]).
@@ -1480,6 +1538,9 @@ pub(crate) fn read_address(message: &AddressMessage) -> Result<Option<KernelAddr
             local,
             protocol,
             failed,
+            // An address's scope (`ifa_scope`) is said in the numbers of a
+            // route's (`RT_SCOPE_*`, rtnetlink(7)).
+            global: message.scope == route_attribute::SCOPE_UNIVERSE,
         }))
 }
 
