@@ -337,12 +337,12 @@ fn unit_file(
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_the_unit_a_service_is_written_as() {
-    // §7's oracle for a unit: every directive one systemd knows, every value
-    // one it reads, and what it depends on there -- the program the build
-    // machine's own `env`, as nginx is not on it and verify asks that the
-    // program is there.
+    // §7's oracle for a unit: every directive the image's systemd knows,
+    // every value it reads, and what it depends on there -- the program
+    // `env`, which the namespace holds, as nginx is not there and verify
+    // asks that the program is there.
     for (source, name, program) in [
         (
             common::RELEASE_PAGE,
@@ -356,7 +356,7 @@ fn systemd_verifies_the_unit_a_service_is_written_as() {
         let out = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .output()
-            .expect("systemd-analyze runs");
+            .expect("unshare runs");
         let said = format!(
             "{}{}",
             String::from_utf8_lossy(&out.stdout),
@@ -370,7 +370,7 @@ fn systemd_verifies_the_unit_a_service_is_written_as() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_every_service_under_its_ceiling() {
     // The ceiling the booted machine is held to (`services:confined/<name>`),
     // asked of the unit the build writes, offline, with a stand-in for its
@@ -397,7 +397,7 @@ fn systemd_analyze_scores_every_service_under_its_ceiling() {
             built.text(&format!("/etc/systemd/system/{unit}")),
         )
         .expect("the unit");
-        let out = atomos_testkit::run::command("systemd-analyze")
+        let out = atomos_testkit::run::pinned("systemd-analyze")
             .arg("security")
             .arg("--offline=true")
             .arg(format!("--root={}", root.display()))
@@ -405,7 +405,7 @@ fn systemd_analyze_scores_every_service_under_its_ceiling() {
             .arg(&unit)
             .env("LANG", "C")
             .output()
-            .expect("systemd-analyze runs");
+            .expect("unshare runs");
         let said = String::from_utf8_lossy(&out.stdout);
         let score = said
             .lines()
