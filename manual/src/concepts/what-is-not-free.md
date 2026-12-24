@@ -53,7 +53,7 @@ else:
 | Microcode of both processor vendors | Every real machine. atomos loads it early from the unified kernel image, before the kernel uses the processor. The image does not know which processor the machine has, and the other vendor's microcode does nothing. |
 | The general firmware | Every real machine: network and storage cards that need a blob to start. |
 | A hardware category's firmware | A machine whose `hardware` names the category: graphics, audio or wireless. |
-| Hardware video decoding through VA-API and VDPAU | A machine with a graphics category. Debian builds Mesa's and Intel's drivers for both with H.264, HEVC and VC-1 in them. |
+| Hardware video decoding through VA-API | A machine with a graphics category. Debian builds Mesa's and Intel's drivers for it with H.264, HEVC and VC-1 in them. |
 
 A virtual machine takes no microcode and no general firmware. The Linux
 kernel does not load microcode when it runs under a hypervisor, because the
@@ -73,7 +73,7 @@ drivers out, and says what each machine goes without in the warning
   vendor fixed since the machine's own firmware was made;
 - no firmware, so most wireless cards, the acceleration of current
   graphics cards and Intel's audio processors do not start;
-- no video decoded through VA-API or VDPAU. Debian builds these drivers
+- no video decoded through VA-API. Debian builds these drivers
   with H.264, HEVC and VC-1 in them and cannot split them, so AV1 and VP9
   go with them.
 

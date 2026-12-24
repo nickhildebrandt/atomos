@@ -9127,6 +9127,17 @@ oracle_groups() {
         # And an index apt could not fetch whole, failed as unfetched with
         # apt's reason: a mirror that refuses, no network asked.
         "atomos-modules:apt-get network:an_index_apt_could_not_fetch_whole"
+        # The other oracles that fetch Debian's index, each in a group of
+        # its own, as only a group that needs the network builds them: what
+        # of X11 an image carries, each member with the package that needs
+        # it (roadmap M3.255); what a category and the media stack take
+        # without the project's consent; what a kiosk carries; and the media
+        # stack's names and closure (decision 0220).
+        "atomos-modules:apt-get apt-cache network:every_x11_member_of_an_image"
+        "atomos-modules:apt-get apt-cache network:what_a_project_without_consent_takes"
+        "atomos-modules:apt-get apt-cache network:a_kiosk_carries_codecs_under_patent_pools"
+        "atomos-modules:apt-get apt-cache network:every_package_of_the_media_stack"
+        "atomos-modules:apt-get apt-cache network:the_media_stack_s_closure"
         # By its full path: modprobe lives in /usr/sbin, which a user's PATH
         # need not carry, and the test calls it the same way.
         "atomos-modules:/usr/sbin/modprobe:modprobe_reads_the_blocklist"

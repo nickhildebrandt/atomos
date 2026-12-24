@@ -42,16 +42,45 @@ The categories, and what each one installs:
 | `wifi` | `firmware-iwlwifi`, `firmware-atheros`, `firmware-realtek`, `firmware-brcm80211`, `firmware-mediatek`, `firmware-ti-connectivity`, `firmware-libertas`, `wpasupplicant`, `wireless-regdb`, `iw`, `rfkill` |
 
 The **graphics stack**, installed once whichever and however many graphics
-categories are named: `libgl1-mesa-dri`, `libglx-mesa0`, `libegl-mesa0`,
-`libgbm1`, `libvulkan1`, `mesa-vulkan-drivers`, `mesa-va-drivers`,
-`mesa-vdpau-drivers`, and the four tools that answer "does any of this work" at
-a console — `mesa-utils`, `vainfo`, `vdpauinfo`, `vulkan-tools`.
+categories are named: `libgl1-mesa-dri`, `libegl-mesa0`, `libgbm1`,
+`libvulkan1`, `mesa-vulkan-drivers`, `mesa-va-drivers`, and the two tools that
+answer "does any of this work" at a console without a display server —
+`vulkan-tools` (`vulkaninfo`) and, with the video decoding, `vainfo`
+(`vainfo --display drm`). Not libglvnd's `libEGL.so.1` (`libegl1`): the
+category names Mesa's EGL driver, and a program that draws through EGL
+depends on the loader itself.
+
+**Nothing only an X client uses** (roadmap M3.255): atomos runs Wayland
+alone, with no X11 in 1.0 (Q-301, amended 2026-12-20), so no category names
+Mesa's GLX (`libglx-mesa0`), VDPAU (`mesa-vdpau-drivers`, `vdpauinfo`: its
+one device constructor, `vdp_device_create_x11`, takes an X display) or
+`mesa-utils`, whose `glxinfo` asks an X server and whose `eglinfo` comes in
+the same Debian binary package, `mesa-utils-bin`, which depends on GLX and
+libX11 all the same. What of X11 an image still carries comes with a package
+that needs it, and an oracle names each member with that package:
+
+| Image | X11 members | Brought by |
+| --- | --- | --- |
+| A machine with a graphics card alone | 16 packages, 5.0 MiB | Mesa itself (`mesa-libgallium`, `libegl-mesa0`, `mesa-vulkan-drivers` depend on `libx11-xcb1`, seven `libxcb-*` and `libxshmfence1`), and the two console diagnostics: `vulkan-tools` (`libx11-6`, `libxcb1`, for `vulkaninfo`'s and `vkcube`'s X11 surfaces) and `vainfo` (`libva-x11-2`, its X11 display, with `libxext6` and `libxfixes3`). Ten of the sixteen are the diagnostics', and stay with them when Mesa is built without X11 |
+| The laptop's atomos Desktop | 49 packages, 10.7 MiB | the above; GTK 4's X11 backend (`libx11-6` and seven X extension libraries); cairo's; Chromium's (`chromium-common` depends on `x11-utils`, which depends on `libgl1`, so GLX stays here, as GStreamer's GL library needs it too); and the media stack's (FFmpeg's `libavutil59` needs `libvdpau1` and `libva-x11-2`, GStreamer's bad set `libxkbcommon-x11-0`) |
+
+The same for each graphics kind. Measured on trixie with `apt-get -s`
+(2026-12-24, the oracle's own counts after the cut): on a machine with a
+graphics card alone the cut takes 19 packages, 13.3 MiB, out -- GLX, VDPAU,
+`mesa-utils` and what only they brought, its X11 members from 24 to 16; on
+the desktop 4 packages, 3.2 MiB (`mesa-utils`, `mesa-utils-bin`,
+`mesa-vdpau-drivers`, `vdpauinfo`), and no X11 library, since Chromium,
+GTK, GStreamer and FFmpeg keep every one. The rest goes only with atomos's
+own builds of GTK, Mesa and Chromium (`-Dx11-backend=false`,
+`-Dplatforms=wayland -Dglx=disabled`, Ozone's Wayland alone) -- but for
+what the two console diagnostics need, which stays as long as they are
+Debian's.
 
 What the project's consent decides (`proprietary`, Q-521), as
 `atomos_config::proprietary::parts` has it -- the one place that does:
 every `firmware-*` package above is the consent's firmware, and the video
-decoding -- `mesa-va-drivers`, `mesa-vdpau-drivers`, `vainfo`, `vdpauinfo`,
-and Intel's `intel-media-va-driver` and `i965-va-driver` -- its codecs;
+decoding -- `mesa-va-drivers`, `vainfo`, and Intel's
+`intel-media-va-driver` and `i965-va-driver` -- its codecs;
 each is installed only under `proprietary: true`, and the step carries
 `firmware` and `codecs`, each `taken` or `left out`, as inputs of its key.
 The rest is installed either way. Mesa's Vulkan drivers carry Vulkan
@@ -95,7 +124,7 @@ takes back what a script enables (Q-398). The firmware lives in
 `non-free-firmware`, and each category takes it, with a graphics card's video
 decoding, only where the project writes `proprietary: true`
 ([decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md),
-Q-521): Debian builds its VA-API and VDPAU drivers with H.264, HEVC and VC-1
+Q-521): Debian builds its VA-API drivers with H.264, HEVC and VC-1
 in them. A project that takes nothing proprietary gets each category's free
 parts -- Mesa, ALSA's routing, the supplicant, the regulatory database -- and is
 told in the warning [`proprietary-left-out`](../warnings/proprietary-left-out.md)
@@ -111,11 +140,11 @@ What it holds to:
 
 - **No display server, and nothing that pulls one in**
   ([§12c](../../CONTRIBUTING.md#the-display-server-is-not-ours-to-decide)). A
-  graphics category is the video path — firmware, OpenGL, Vulkan, both video
-  acceleration interfaces. The Xorg video drivers depend on the X server itself,
-  so they are not here, and a desktop that runs only Wayland does not arrive
-  with an X server it never asked for. Which display server a machine runs is
-  the business of whatever module provides one.
+  graphics category is the video path — firmware, OpenGL through EGL,
+  Vulkan, video decoding through VA-API. The Xorg video drivers depend on
+  the X server itself, so they are not here, and a desktop that runs only
+  Wayland does not arrive with an X server it never asked for. Which display
+  server a machine runs is the business of whatever module provides one.
 - **Only additions.** No category removes anything; the Debian kernel keeps
   every module it shipped.
 - **Only from Debian.** Every name is a package in the official archive, and an
@@ -184,6 +213,7 @@ records what it is asked:
 | --- | --- | --- |
 | `a_configuration_that_names_no_hardware_gets_none_of_this` | L1 | No Mesa, no PipeWire, no wireless firmware, no X server, and nothing written |
 | `a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share` | L1 | AMD's firmware and the shared stack, and not another vendor's firmware |
+| `a_graphics_category_names_its_vendor_s_part_and_the_wayland_stack_and_nothing_else` | L1 | Each graphics category's whole list, exactly: its vendor's part, the EGL, Vulkan and VA-API stack and the two console tools -- so nothing an X client alone uses |
 | `no_graphics_category_brings_a_display_server` | L1 | All three graphics categories together name no X server package, and the video path is whole |
 | `audio_names_what_recommends_would_have_brought`, `wifi_names_the_two_pieces_the_backend_only_recommends` | L1 | The packages that are only *recommends* elsewhere are named |
 | `a_project_that_takes_nothing_proprietary_gets_each_category_s_free_parts_alone` | L1 | Under `proprietary: false`, no firmware and no video decoding, every free part, and another key for the step |
@@ -191,7 +221,8 @@ records what it is asked:
 | `a_wireless_card_is_told_the_country_the_configuration_implies`, `nothing_is_written_about_a_country_for_a_machine_without_a_wireless_card`, `the_country_reaches_the_key_only_where_it_decides_something`, `a_step_that_lost_its_country_falls_back_to_the_world_domain` | L1 | `Europe/Berlin` becomes `DE`; no file without `wifi`; `00` when nothing said |
 | `a_step_that_names_something_that_is_not_a_category_is_refused`, `a_step_with_nothing_in_it_says_so`, `a_tree_that_will_not_take_the_packages_says_so` | L1 | The refusals, each naming what was wrong |
 | `every_package_a_category_names_is_a_package_debian_has` | oracle | Every name has a `Version:` record in a real package index (`apt-cache show`), and none of them depends, recursively, on `xserver-xorg-core` — Debian's own dependency graph asked, so a Mesa package that started depending on the X server is found rather than shipped. Run by the `mechanism` stage |
-| `what_a_project_without_consent_takes_is_free_by_debian_s_own_sections` | oracle | Nothing a category takes under `proprietary: false` is of a `non-free` section, what the firmware adds is all `non-free-firmware`, and what the codecs add is each refused without consent by its source or its own name (but `vainfo` and `vdpauinfo`): Debian's own records asked |
+| `what_a_project_without_consent_takes_is_free_by_debian_s_own_sections` | oracle | Nothing a category takes under `proprietary: false` is of a `non-free` section, what the firmware adds is all `non-free-firmware`, and what the codecs add is each refused without consent by its source or its own name (but `vainfo`): Debian's own records asked |
+| `every_x11_member_of_an_image_is_needed_by_a_library_of_it` | oracle | For each graphics kind, the laptop's desktop and a machine with the card alone carry exactly the X11 members their tables name -- X.Org's libraries by their sources, GLX, libva's X11 backend, VDPAU and xkbcommon's X11 keymaps by their names -- each with a package of the image that depends on it directly, every chain of needs ending at a library that is no X11 member. Prints each image's count and size |
 
 The claims, derived from the block and answered on the booted machine:
 
