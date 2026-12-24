@@ -441,6 +441,7 @@ atomos-pulseaudio = { path = "crates/atomos-pulseaudio", version = "0.1.0" }
 atomos-accounts = { path = "crates/atomos-accounts", version = "0.1.0" }
 atomos-graphics = { path = "crates/atomos-graphics", version = "0.1.0" }
 atomos-hardware = { path = "crates/atomos-hardware", version = "0.1.0" }
+atomos-hardware-harness = { path = "crates/atomos-hardware-harness", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }
