@@ -953,6 +953,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-MIGRATIONS-13, REQ-MIGRATIONS-19. Technique: property. Oracle: relation.
         #[test]
         fn two_modules_rules_applications_and_isolations_are_written_alike_exactly_when_equal(

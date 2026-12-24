@@ -476,6 +476,7 @@ fn backup_request() -> impl Strategy<Value = String> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-BACKUP-1, REQ-BACKUP-7. Technique: property. Oracle:
     /// relation -- a request generated from the grammar docs/modules/backup.md
     /// states reads, and is written again as the very line.

@@ -1285,6 +1285,7 @@ pub(crate) mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Requirement: M17.3 -- a record is read back as it was written,
         /// and written back as it was read. Technique: property, over
         /// generated machines. Oracle: identity both ways.
