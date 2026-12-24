@@ -324,6 +324,14 @@ mod openssh {
         /// A field's length runs past the end of the file.
         #[error("a field runs past its end")]
         PastItsEnd,
+        /// It holds a key of another type than Ed25519, a security key's
+        /// among them: a machine uses a kept key, and has no key to touch.
+        #[error(
+            "it holds no Ed25519 key of its own -- a key kept here is used by a machine, \
+             with no security key to touch -- and a key signs in to a machine of atomos's \
+             by Ed25519 alone (the owner's decision of 2026-12-24, D-20261224-0120-6)"
+        )]
+        NotEd25519,
     }
 
     const MAGIC: &[u8] = b"openssh-key-v1\0";
@@ -419,9 +427,10 @@ mod openssh {
         SecretString::from(std::mem::take(out))
     }
 
-    /// The `authorized_keys` line of the private key file `text`, of any
-    /// type: the public blob is in the file in the clear, the comment where
-    /// the key is not encrypted.
+    /// The `authorized_keys` line of the private key file `text`, an
+    /// Ed25519 key's -- a key of any other type signs in nowhere atomos
+    /// configures, and is refused: the public blob is in the file in the
+    /// clear, the comment where the key is not encrypted.
     pub(super) fn public_of(text: &str) -> Result<String, Error> {
         let body = text
             .trim()
@@ -445,10 +454,9 @@ mod openssh {
         }
         at = &at[4..];
         let blob = take(&mut at)?;
-        let kind = {
-            let mut inside = blob;
-            String::from_utf8_lossy(take(&mut inside)?).into_owned()
-        };
+        if take(&mut &blob[..])? != TYPE.as_bytes() {
+            return Err(Error::NotEd25519);
+        }
         let encoded = atomos_cryptography::base64::encode(blob);
         // The comment is in the private section, which is readable only where
         // the key is not encrypted.
@@ -456,25 +464,18 @@ mod openssh {
             let mut section = take(&mut at)?;
             section = section.get(8..).ok_or(Error::SectionShort)?;
             take(&mut section)?;
-            // What follows the type depends on it; the comment is the last
-            // string before the padding, so the fields are walked by type.
-            let fields = match kind.as_str() {
-                "ssh-ed25519" => 2,
-                "ssh-rsa" => 6,
-                "ecdsa-sha2-nistp256" | "ecdsa-sha2-nistp384" | "ecdsa-sha2-nistp521" => 3,
-                _ => return Ok(format!("{kind} {encoded}")),
-            };
-            for _ in 0..fields {
-                take(&mut section)?;
-            }
+            // After the type, Ed25519's two fields -- the public point and
+            // the private key -- then the comment.
+            take(&mut section)?;
+            take(&mut section)?;
             String::from_utf8_lossy(take(&mut section)?).into_owned()
         } else {
             String::new()
         };
         Ok(if comment.is_empty() {
-            format!("{kind} {encoded}")
+            format!("{TYPE} {encoded}")
         } else {
-            format!("{kind} {encoded} {comment}")
+            format!("{TYPE} {encoded} {comment}")
         })
     }
 
@@ -838,38 +839,49 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-SEC-15. Technique: partition. Oracle: specification.
+    ///
+    /// Over the key types OpenSSH writes a private key file of: Ed25519's
+    /// public line read off it, its comment where it is not enciphered;
+    /// every other type refused, whatever its file holds after it.
     #[test]
-    fn a_key_file_s_public_line_is_read_off_it_whatever_its_type() {
-        // Each type with as many fields before its comment as OpenSSH writes.
+    fn a_kept_key_signs_in_only_where_it_is_ed25519() {
+        let (text, line) = file("none", 1, ("ssh-ed25519", 2), "nick@gw01");
+        assert_eq!(openssh::public_of(&text), Ok(format!("{line} nick@gw01")));
+        // No comment where it has none, or where it is enciphered.
+        for (cipher, comment) in [("none", ""), ("aes256-ctr", "nick@gw01")] {
+            let (text, line) = file(cipher, 1, ("ssh-ed25519", 2), comment);
+            assert_eq!(openssh::public_of(&text), Ok(line), "{cipher}");
+        }
         for typed in [
-            ("ssh-ed25519", 2),
             ("ssh-rsa", 6),
             ("ecdsa-sha2-nistp256", 3),
             ("ecdsa-sha2-nistp384", 3),
             ("ecdsa-sha2-nistp521", 3),
+            ("sk-ecdsa-sha2-nistp256@openssh.com", 4),
+            ("sk-ssh-ed25519@openssh.com", 4),
+            ("ssh-dss", 4),
         ] {
-            let (text, line) = file("none", 1, typed, "nick@gw01");
-            assert_eq!(
-                openssh::public_of(&text),
-                Ok(format!("{line} nick@gw01")),
-                "{typed:?}"
-            );
+            for cipher in ["none", "aes256-ctr"] {
+                let (text, _) = file(cipher, 1, typed, "nick@gw01");
+                assert_eq!(
+                    openssh::public_of(&text),
+                    Err(openssh::Error::NotEd25519),
+                    "{cipher} {typed:?}"
+                );
+            }
         }
-        // No comment where it has none, where it is enciphered, or where
-        // its type is one whose fields this does not know.
-        for (cipher, typed) in [
-            ("none", ("ssh-ed25519", 2)),
-            ("aes256-ctr", ("ssh-ed25519", 2)),
-            ("none", ("ssh-dss", 4)),
-        ] {
-            let comment = if typed.0 == "ssh-ed25519" && cipher == "none" {
-                ""
-            } else {
-                "nick@gw01"
-            };
-            let (text, line) = file(cipher, 1, typed, comment);
-            assert_eq!(openssh::public_of(&text), Ok(line), "{cipher} {typed:?}");
-        }
+        let (rsa, _) = file("none", 1, ("ssh-rsa", 6), "nick@gw01");
+        let refused = public_half("ssh-nick", &rsa)
+            .map_or_else(|error| atomos_error::said(&error), |_| String::new());
+        assert!(
+            refused.starts_with(
+                "\"ssh-nick\" is where this build would keep a key and is not \
+                                 one: it holds no Ed25519 key"
+            ) && refused.contains("D-20261224-0120-6")
+                && refused.contains("Move it aside and build again to have a new pair made"),
+            "{refused}"
+        );
         let (two, _) = file("none", 2, ("ssh-ed25519", 2), "");
         assert_eq!(
             openssh::public_of(&two).map_err(|error| error.to_string()),

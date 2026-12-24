@@ -195,12 +195,14 @@ fn validate_peer(path: &str, peer: &Peer) -> Result<(), Error> {
 }
 
 /// A Curve25519 public key as `WireGuard` writes one: 32 bytes in standard
-/// base64, 44 characters with one `=` at the end.
+/// base64, 44 characters with one `=` at the end -- and written back the same,
+/// which nothing but that form is.
 #[must_use]
 pub fn public_key(written: &str) -> bool {
     written.len() == 44
-        && written.ends_with('=')
-        && super::users::base64(written).is_some_and(|bytes| bytes.len() == 32)
+        && atomos_cryptography::base64::decode(written).is_ok_and(|bytes| {
+            bytes.len() == 32 && atomos_cryptography::base64::encode(&bytes) == written
+        })
 }
 
 /// A refusal of one field.

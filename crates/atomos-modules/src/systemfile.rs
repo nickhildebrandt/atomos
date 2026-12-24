@@ -9,10 +9,11 @@
 //!
 //! - **Where a program reads a directory of fragments, the fragment is what
 //!   gets written**, and the package's own file stays as it was:
-//!   `/etc/ssh/sshd_config.d/`. Where it reads one file
+//!   `/etc/unbound/atomos.d/`, `/etc/sysctl.d/`. Where it reads one file
 //!   and nothing beside it — `/etc/nftables.conf`, `/etc/locale.gen` — or
 //!   where the package's file says what a fragment cannot take back, as
-//!   Unbound's tracks the root's keys by RFC 5011, that file is
+//!   Unbound's tracks the root's keys by RFC 5011 and OpenSSH's starts its
+//!   SFTP subsystem through the account's shell, that file is
 //!   configuration, and
 //!   §12a makes it ours to rewrite entirely. An image is rebuilt rather than upgraded, so no package
 //!   upgrade fights over it later, and a package step later in the same build
