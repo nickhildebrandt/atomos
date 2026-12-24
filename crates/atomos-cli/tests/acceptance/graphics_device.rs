@@ -20,13 +20,13 @@
 )]
 
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{as_ada, settled};
+use super::desktop::{as_ada, first_screen_that, settled};
 use super::login::logged_in_as;
 
 /// The compositor's program, whose process name (`comm`, 15 bytes) the
@@ -133,22 +133,38 @@ fn device_holds(port: u16, root: &Path) -> Held {
     read_held(&said)
 }
 
-/// What the cards hold once `done` holds of it, waited for within the
-/// answer's bound.
-fn held_once(port: u16, root: &Path, what: &str, done: impl Fn(&Held) -> bool) -> Held {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    loop {
-        let held = device_holds(port, root);
-        if done(&held) {
-            return held;
-        }
-        assert!(Instant::now() < deadline, "never {what}: {held:?}");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the cards' holders asked over ssh every 500 ms until they hold what the test waits for; the event it should wait on instead: the compositor's line of the card taken or let go, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    }
+/// What the compositor says once the session has left the front, its
+/// framebuffers removed (`atomos_compositor::session`).
+const LEFT: &str = "the session left the front";
+
+/// What the compositor says once the session is in front again.
+const BACK: &str = "the session is in front again";
+
+/// How many times the serial console has said `line` so far.
+fn times_said(machine: &Machine, line: &str) -> usize {
+    plain(&machine.said()).matches(line).count()
+}
+
+/// The compositor's `line`, said once more than the `before` times the
+/// console had said it, watched for on the console -- where the test
+/// image's journal is forwarded -- within the answer's bound.
+fn said_again(machine: &Machine, line: &str, before: usize) {
+    let said = plain(&machine.waiting_for(Timeout::Answer.duration(), |said| {
+        plain(said).matches(line).count() > before
+    }));
+    assert!(
+        said.matches(line).count() > before,
+        "the compositor never said {line:?} again:\n{}",
+        tail(&said)
+    );
+}
+
+/// Whether `shown` is `picture` but for less than one pixel in a hundred
+/// -- the panel's clock may have turned a minute between them.
+fn nearly(shown: &Picture, picture: &Picture) -> bool {
+    shown
+        .differing(picture, 8)
+        .is_some_and(|differing| differing * 100 < picture.pixels.len())
 }
 
 /// Rule 1, as ada's login finds it: every card refused to her, the render
@@ -328,9 +344,8 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     // In front, the session's picture is on the device -- what the
     // debugfs shows is what a master is handed -- and no buffer has a
     // global name (rule 5).
-    let front = held_once(port, root, "the session's frames", |held| {
-        !held.made_by(&comm).is_empty()
-    });
+    let front = device_holds(port, root);
+    assert!(!front.made_by(&comm).is_empty(), "{front:?}");
     assert_eq!(front.named, 0, "{front:?}");
 
     // Her own chord: the compositor asks logind first, and a switch logind
@@ -343,19 +358,28 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     // tells the session, which lets go as it is told (0293, What waits).
     // What this shows is that nothing of the session's stays, not that it
     // went first.
+    // The compositor says it left the front once its framebuffers are
+    // removed; the device is read after that line.
+    let in_front = settled(machine, "the session in front");
+    let (left, back) = (times_said(machine, LEFT), times_said(machine, BACK));
     switch_to(port, root, 2);
-    let away = held_once(port, root, "the session's frames gone", |held| {
-        held.made_by(&comm).is_empty()
-    });
+    said_again(machine, LEFT, left);
+    let away = device_holds(port, root);
+    assert!(away.made_by(&comm).is_empty(), "{away:?}");
     assert_eq!(away.named, 0, "{away:?}");
 
     // Back in front, it draws again, into new buffers; logind granted the
     // seat's devices anew as the session came to the front, and the cards
     // are refused to her still.
+    // Its first frame back is scanned out of a framebuffer of its own: the
+    // device is read once the screen shows the session's picture again.
     switch_to(port, root, 1);
-    let back = held_once(port, root, "the session drawing again", |held| {
-        !held.made_by(&comm).is_empty()
+    said_again(machine, BACK, back);
+    first_screen_that(machine, "the session's picture again", |shown| {
+        nearly(shown, &in_front)
     });
+    let back = device_holds(port, root);
+    assert!(!back.made_by(&comm).is_empty(), "{back:?}");
     assert_eq!(back.named, 0, "{back:?}");
     cards_refused_to_ada(port, key, "back in front");
 }
