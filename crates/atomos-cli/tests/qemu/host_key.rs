@@ -16,7 +16,7 @@ use crate::acceptance::building::{
     signing_keys, started_from,
 };
 use crate::acceptance::kept::{
-    KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, vault_secret,
+    KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, machine_own,
     with_ssh_forwarded,
 };
 use crate::acceptance::login::a_machine_to_log_in_to;
@@ -49,7 +49,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(&at, "passphrase_kept");
+    let (vault, own) = machine_own(&at, "kept");
     assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
     let file = its_raw_disk(&at);
 
@@ -69,7 +69,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
                     // start (D-20261224-0120).
                     credentials: vec![
                         credential("atomos.vault", &own),
-                        setup_credential(&at, &own),
+                        setup_credential(&at, &vault, &own),
                     ],
                     ..described(&workspace)
                 },

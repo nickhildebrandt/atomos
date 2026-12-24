@@ -58,7 +58,7 @@ use super::building::{
     built_answering, built_as, enrolled_firmware, output, setup_credential, started_from,
     the_keys_of,
 };
-use super::kept::vault_secret;
+use super::kept::machine_own;
 use super::login::handed_as;
 use super::pooled::as_root;
 use super::projects::BACKED_UP;
@@ -233,7 +233,7 @@ fn end(wires: &Path, own: &str, other: &str) -> Network {
 /// `keeper` started in `at`, from its disk, its card on the wire, its line
 /// to its daemon open, its vault opened by `own`, which its hypervisor hands
 /// it ([`keeper_opened_by_its_hypervisor`]).
-fn keeper_started(at: &Path, wires: &Path, own: &str) -> Machine {
+fn keeper_started(at: &Path, wires: &Path, (vault, own): (&str, &str)) -> Machine {
     Machine::start(
         &enrolled_firmware(&at.join("keys"), at),
         at,
@@ -244,7 +244,10 @@ fn keeper_started(at: &Path, wires: &Path, own: &str) -> Machine {
             // Beside its passphrase, the image's key the stand-in for atomos
             // Setup installs its vault with at the first start
             // (D-20261224-0120).
-            credentials: vec![credential("atomos.vault", own), setup_credential(at, own)],
+            credentials: vec![
+                credential("atomos.vault", own),
+                setup_credential(at, vault, own),
+            ],
             ports: vec![asked(at)],
             directory: enclosing(&[at, wires]),
             ..described(at)
@@ -261,7 +264,12 @@ fn keeper_started(at: &Path, wires: &Path, own: &str) -> Machine {
 /// is QEMU's because QEMU binds every port it forwards as it starts, and
 /// ends where one is another's -- which `listening::started` sees, and starts
 /// it again on others.
-fn files_started(first: &Path, (run, wires): (&Path, &Path), disk: &Path, own: &str) -> Files {
+fn files_started(
+    first: &Path,
+    (run, wires): (&Path, &Path),
+    disk: &Path,
+    (vault, own): (&str, &str),
+) -> Files {
     std::fs::create_dir_all(run).expect("a directory for the run");
     // A run before this one bound the machine's end of the wire: its file
     // goes with it, by its name.
@@ -314,7 +322,7 @@ fn files_started(first: &Path, (run, wires): (&Path, &Path), disk: &Path, own: &
                             // with at the first start (D-20261224-0120).
                             credentials: vec![
                                 credential("atomos.vault", own),
-                                setup_credential(first, own),
+                                setup_credential(first, vault, own),
                             ],
                             ports: vec![asked(run)],
                             directory: enclosing(&[run, wires]),
@@ -467,17 +475,15 @@ impl Site {
         let first_version = files.version.clone();
         let wires = at.join("wires");
         std::fs::create_dir_all(&wires).expect("a directory for the wire");
-        let mut keeper = keeper_started(
-            &keeper_at,
-            &wires,
-            &vault_secret(&project, &format!("passphrase_{KEEPER}")),
-        );
+        let (keeper_s, keeper_s_own) = machine_own(&project, KEEPER);
+        let mut keeper = keeper_started(&keeper_at, &wires, (&keeper_s, &keeper_s_own));
         let run = at.join("files-1");
+        let (files_s, files_s_own) = machine_own(&project, FILES);
         let files = files_started(
             &first,
             (&run, &wires),
             &started_from(&files.at),
-            &vault_secret(&project, &format!("passphrase_{FILES}")),
+            (&files_s, &files_s_own),
         );
         // The hub's daemon reads what it is asked once it has said its first
         // round, which answers the pull's claim too: asked before, an answer
@@ -689,11 +695,12 @@ impl Site {
             .unwrap_or_else(|why| panic!("files did not stop: {why}"));
         self.runs += 1;
         let run = self.at.join(format!("files-{}", self.runs));
+        let (vault, own) = machine_own(&self.project, FILES);
         self.files = files_started(
             &self.first(),
             (&run, &self.at.join("wires")),
             &started_from(&ordered.at),
-            &vault_secret(&self.project, &format!("passphrase_{FILES}")),
+            (&vault, &own),
         );
         let keeper = &mut self.keeper;
         let machine = &self.files.machine;
@@ -721,11 +728,12 @@ impl Site {
         self.runs += 1;
         let run = self.at.join(format!("files-{}", self.runs));
         let first = self.first();
+        let (vault, own) = machine_own(&self.project, FILES);
         self.files = files_started(
             &first,
             (&run, &self.at.join("wires")),
             &started_from(&first),
-            &vault_secret(&self.project, &format!("passphrase_{FILES}")),
+            (&vault, &own),
         );
         let version = atomos_engine::moment::versioned(self.first_moment);
         let keeper = &mut self.keeper;

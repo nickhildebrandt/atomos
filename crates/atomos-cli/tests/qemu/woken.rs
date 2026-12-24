@@ -17,7 +17,7 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{it_handed_over, tail};
 use crate::acceptance::building::{enrolled_firmware, wire};
-use crate::acceptance::kept::vault_secret;
+use crate::acceptance::kept::machine_own;
 use crate::acceptance::router::{router_building, the_router, the_router_s_project};
 
 /// The unit whose wakes are counted.
@@ -32,13 +32,13 @@ fn an_idle_router_s_health_watch_is_woken_as_its_hardware_asks() {
     let at = workspace();
     let (project, settings) = the_router_s_project(&at);
     router_building(&at, &project, &settings);
-    let own = vault_secret(&project, "passphrase_router");
+    let (vault, own) = machine_own(&project, "router");
     let mut router = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
         // The way out a wire nobody joins: nothing of the world reaches the
         // router, and nothing it asks of the world is answered.
-        &the_router(&at, &own, wire(&at, 2, true), &[]),
+        &the_router(&at, (&vault, &own), wire(&at, 2, true), &[]),
     );
     let said = plain(&router.until(&["TESTD summary"], Timeout::Boot.duration()));
     assert!(

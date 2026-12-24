@@ -14,8 +14,8 @@ use atomos_testkit::timeout::Timeout;
 
 use super::building::{db_certificate, enrolled_firmware, signing_keys};
 use super::slots::{
-    AFTER, AFTER_THAT, Publishing, Started, its_vault_s_passphrase, laid, on_the_esp, one_project,
-    publishable, spoiled_past_its_parity, version_built, versions, with_the_receiver_forwarded,
+    AFTER, AFTER_THAT, Publishing, Started, its_own, laid, on_the_esp, one_project, publishable,
+    spoiled_past_its_parity, version_built, versions, with_the_receiver_forwarded,
 };
 use super::slotted::{FLIPPED, Fitted};
 
@@ -205,11 +205,8 @@ pub(crate) fn sealed_started_from(
     firmware: &qemu::Firmware,
     reboot: machine::Reboot,
 ) -> Started {
-    let staged = super::building::staged_unlock_key(
-        &at.join("setup.credential"),
-        &at.join("first").join("keys"),
-        &its_vault_s_passphrase(at, &FLIPPED),
-    );
+    let (vault, own) = its_own(at, &FLIPPED);
+    let staged = super::building::staged_unlock_key(&at.join("setup.credential"), &vault, &own);
     let (machine, port) = with_the_receiver_forwarded(|network| {
         Machine::start(
             firmware,
