@@ -188,6 +188,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-wake | yes | yes | yes | yes |
 | atomos-mdns | yes | yes | yes | yes |
 | atomos-escl | yes | yes | yes | yes |
+| atomos-device-simulator | yes | no -- its integration is its callers': the eSCL scanner and the IPP printer are served by it, and the scan and print services, atomos-https's links and the eSCL and IPP clients speak HTTP to it over TCP, TLS and IPP over USB end to end in their tests | no -- test code that answers what a client under test sends; what is held to any input is the clients' reading of its answers, by atomos-https's, atomos-escl's and atomos-ipp's property tests | no -- test code: what it reads comes from the client under test, whose own readers are fuzzed |
+| atomos-escl-simulator | yes | no -- its integration is its callers': atomos-escl's client, the scan service and the Document Scanner speak eSCL to it end to end in their tests, and the scan service in QEMU to ten of it that atomos-testd stands up | no -- test code that answers what a client under test asks; what is held to any input is the client's reading of its answers, by atomos-escl's property tests | no -- test code: what it reads comes from the client under test, through atomos-escl's fuzzed readers |
 | atomos-scand | yes | yes | yes | yes |
 | atomos-reflect | yes | yes | yes | yes |
 | atomos-usb | yes | yes | yes | yes |

@@ -135,6 +135,8 @@ members = [
     "crates/atomos-mdns",
     "crates/atomos-escl",
     "crates/atomos-usb",
+    "crates/atomos-device-simulator",
+    "crates/atomos-escl-simulator",
     "crates/atomos-scand",
     "crates/atomos-files-model",
     "crates/atomos-files",
@@ -420,8 +422,10 @@ atomos-conformance = { path = "crates/atomos-conformance", version = "0.1.0" }
 atomos-cryptography = { path = "crates/atomos-cryptography", version = "0.1.0" }
 atomos-cyclonedx = { path = "crates/atomos-cyclonedx", version = "0.1.0" }
 atomos-debian = { path = "crates/atomos-debian", version = "0.1.0" }
+atomos-device-simulator = { path = "crates/atomos-device-simulator", version = "0.1.0" }
 atomos-dyndns = { path = "crates/atomos-dyndns", version = "0.1.0" }
 atomos-escl = { path = "crates/atomos-escl", version = "0.1.0" }
+atomos-escl-simulator = { path = "crates/atomos-escl-simulator", version = "0.1.0" }
 atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }
 atomos-epoch = { path = "crates/atomos-epoch", version = "0.1.0" }
 atomos-error = { path = "crates/atomos-error", version = "0.1.0" }

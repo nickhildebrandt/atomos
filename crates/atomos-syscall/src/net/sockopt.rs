@@ -125,6 +125,156 @@ pub fn set_socket_linger(socket: impl AsFd, linger: Option<Duration>) -> Result<
     raw::net::setsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_LINGER, &value)
 }
 
+/// `setsockopt(SO_KEEPALIVE)`: whether a TCP connection that has been
+/// quiet for its idle time ([`set_tcp_keepalive_idle`]) is probed, an
+/// empty segment the peer's kernel answers whatever its program does --
+/// so that a peer gone with its network is told from one that is only
+/// silent (tcp(7)).
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_socket_keepalive(socket: impl AsFd, keep: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_KEEPALIVE,
+        &flag(keep),
+    )
+}
+
+/// `getsockopt(SO_KEEPALIVE)`: whether a quiet TCP connection is probed.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn socket_keepalive(socket: impl AsFd) -> Result<bool, Errno> {
+    let kept: libc::c_int =
+        raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_KEEPALIVE)?;
+    Ok(kept != 0)
+}
+
+/// `span` in whole seconds, rounded up, as the kernel takes a keepalive's
+/// times.
+fn whole_seconds(span: Duration) -> Result<libc::c_int, Errno> {
+    if span.is_zero() {
+        return Err(Errno::INVAL);
+    }
+    let seconds = span
+        .as_secs()
+        .saturating_add(u64::from(span.subsec_nanos() > 0));
+    libc::c_int::try_from(seconds).map_err(|_| Errno::INVAL)
+}
+
+/// A keepalive's time the kernel answered, in seconds.
+fn seconds_kept(seconds: libc::c_int) -> Result<Duration, Errno> {
+    u64::try_from(seconds)
+        .map(Duration::from_secs)
+        .map_err(|_| Errno::INVAL)
+}
+
+/// `setsockopt(TCP_KEEPIDLE)`: how long a TCP connection is quiet before
+/// its first probe, where it is probed at all ([`set_socket_keepalive`]),
+/// in whole seconds rounded up.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for no time, or more seconds than an `int` holds; what
+/// the kernel answered -- [`Errno::INVAL`] beyond its own most, 32,767
+/// seconds.
+pub fn set_tcp_keepalive_idle(socket: impl AsFd, idle: Duration) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_TCP,
+        libc::TCP_KEEPIDLE,
+        &whole_seconds(idle)?,
+    )
+}
+
+/// `getsockopt(TCP_KEEPIDLE)`: how long a TCP connection is quiet before
+/// its first probe.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn tcp_keepalive_idle(socket: impl AsFd) -> Result<Duration, Errno> {
+    seconds_kept(raw::net::getsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_TCP,
+        libc::TCP_KEEPIDLE,
+    )?)
+}
+
+/// `setsockopt(TCP_KEEPINTVL)`: how long after a probe the next is sent,
+/// in whole seconds rounded up.
+///
+/// # Errors
+///
+/// As [`set_tcp_keepalive_idle`].
+pub fn set_tcp_keepalive_interval(socket: impl AsFd, interval: Duration) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_TCP,
+        libc::TCP_KEEPINTVL,
+        &whole_seconds(interval)?,
+    )
+}
+
+/// `getsockopt(TCP_KEEPINTVL)`: how long after a probe the next is sent.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn tcp_keepalive_interval(socket: impl AsFd) -> Result<Duration, Errno> {
+    seconds_kept(raw::net::getsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_TCP,
+        libc::TCP_KEEPINTVL,
+    )?)
+}
+
+/// `setsockopt(TCP_USER_TIMEOUT)` (RFC 5482): how long what was sent -- a
+/// probe among it -- may go unanswered before the kernel ends the
+/// connection, which a read or a write then fails with
+/// [`Errno::TIMEDOUT`]; in whole milliseconds rounded up, `None` for the
+/// kernel's own retries, some minutes. A probed connection is ended once it
+/// has been quiet that long and a probe is unanswered, rather than after
+/// the probes' count (`tcp_keepalive_timer`).
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for no time, or more milliseconds than an `int` holds;
+/// what the kernel answered.
+pub fn set_tcp_user_timeout(socket: impl AsFd, timeout: Option<Duration>) -> Result<(), Errno> {
+    let milliseconds = match timeout {
+        None => 0,
+        Some(timeout) if timeout.is_zero() => return Err(Errno::INVAL),
+        Some(timeout) => {
+            let rounded = timeout.as_millis() + u128::from(timeout.subsec_nanos() % 1_000_000 > 0);
+            libc::c_int::try_from(rounded).map_err(|_| Errno::INVAL)?
+        }
+    };
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_TCP,
+        libc::TCP_USER_TIMEOUT,
+        &milliseconds,
+    )
+}
+
+/// `getsockopt(TCP_USER_TIMEOUT)`: how long what was sent may go
+/// unanswered; `None` for the kernel's own retries.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn tcp_user_timeout(socket: impl AsFd) -> Result<Option<Duration>, Errno> {
+    let milliseconds: libc::c_int =
+        raw::net::getsockopt(socket.as_fd(), libc::IPPROTO_TCP, libc::TCP_USER_TIMEOUT)?;
+    let milliseconds = u64::try_from(milliseconds).map_err(|_| Errno::INVAL)?;
+    Ok((milliseconds > 0).then(|| Duration::from_millis(milliseconds)))
+}
+
 /// `setsockopt(SO_REUSEADDR)`: whether an address is bound again while a
 /// connection of it lingers.
 ///
@@ -599,6 +749,64 @@ mod tests {
             super::set_socket_timeout(&socket, Timeout::Recv, Some(Duration::from_secs(u64::MAX))),
             Err(Errno::INVAL)
         );
+    }
+
+    #[test]
+    fn a_quiet_connection_s_probes_and_its_user_timeout_are_kept_as_set_rounded_up() {
+        // Oracle: tcp(7) -- the kernel keeps a keepalive's times in whole
+        // seconds and the user timeout in milliseconds, and reads back what
+        // it keeps. Boundaries: a fraction rounds up, never down to none;
+        // none at all is refused; more than an `int` is refused before the
+        // kernel is asked.
+        let socket =
+            crate::net::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
+        assert_eq!(super::socket_keepalive(&socket), Ok(false));
+        assert_eq!(super::tcp_user_timeout(&socket), Ok(None));
+        super::set_socket_keepalive(&socket, true).expect("set");
+        super::set_tcp_keepalive_idle(&socket, Duration::from_millis(1200)).expect("set");
+        super::set_tcp_keepalive_interval(&socket, Duration::from_secs(1)).expect("set");
+        super::set_tcp_user_timeout(&socket, Some(Duration::from_micros(8_000_500))).expect("set");
+        assert_eq!(super::socket_keepalive(&socket), Ok(true));
+        assert_eq!(
+            super::tcp_keepalive_idle(&socket),
+            Ok(Duration::from_secs(2))
+        );
+        assert_eq!(
+            super::tcp_keepalive_interval(&socket),
+            Ok(Duration::from_secs(1))
+        );
+        assert_eq!(
+            super::tcp_user_timeout(&socket),
+            Ok(Some(Duration::from_millis(8001)))
+        );
+        super::set_tcp_user_timeout(&socket, None).expect("the kernel's own again");
+        assert_eq!(super::tcp_user_timeout(&socket), Ok(None));
+        super::set_socket_keepalive(&socket, false).expect("set");
+        assert_eq!(super::socket_keepalive(&socket), Ok(false));
+        for refused in [Duration::ZERO, Duration::from_secs(u64::MAX), Duration::MAX] {
+            assert_eq!(
+                super::set_tcp_keepalive_idle(&socket, refused),
+                Err(Errno::INVAL)
+            );
+            assert_eq!(
+                super::set_tcp_keepalive_interval(&socket, refused),
+                Err(Errno::INVAL)
+            );
+            assert_eq!(
+                super::set_tcp_user_timeout(&socket, Some(refused)),
+                Err(Errno::INVAL)
+            );
+        }
+        // The kernel's own most of a keepalive's times.
+        assert_eq!(
+            super::set_tcp_keepalive_idle(&socket, Duration::from_secs(32_768)),
+            Err(Errno::INVAL)
+        );
+        // Not a TCP socket: no TCP option.
+        let datagrams =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        assert!(super::set_tcp_keepalive_idle(&datagrams, Duration::from_secs(1)).is_err());
+        assert!(super::tcp_user_timeout(&datagrams).is_err());
     }
 
     #[test]

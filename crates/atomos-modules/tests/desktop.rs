@@ -656,6 +656,122 @@ fn a_desktop_session_carries_the_person_s_secret_service() {
     ));
 }
 
+/// Requirement: a desktop session's image lays the scan service -- its
+/// account, its unit and its socket -- where the machine runs it
+/// (`atomos_config::schema::desktop::scans`), and while the Desktop root does
+/// not take it, until its reach is held to the scanners a browse found,
+/// none of it; a machine without a desktop never (decision 0224, roadmap
+/// M22.96 and M22.130). What the scan service's step lays is the module's
+/// own test's, its package among it: OpenSSL, which the desktop installs
+/// for other programs too, tells no image with the service from one
+/// without. Technique: equivalence partitioning, a desktop machine and one
+/// without a desktop. Oracle: the table of programs.
+#[test]
+fn a_desktop_session_lays_the_scan_service_where_the_machine_runs_it() {
+    use atomos_modules::desktop::SCAN_SERVICE;
+
+    let runs = atomos_config::schema::desktop::scans(&common::alone(&desktop("")));
+    assert!(!runs, "not carried until its reach is held (M22.130)");
+    for source in [desktop(""), String::new()] {
+        let sandbox = Recording::default();
+        let image = build(&source, &sandbox);
+        let laid = atomos_config::schema::desktop::scans(&common::alone(&source));
+        assert_eq!(
+            atomos_modules::account::uid(&image, SCAN_SERVICE).is_some(),
+            laid
+        );
+        assert_eq!(
+            image.exists("/etc/systemd/system/atomos-scand.service"),
+            laid
+        );
+        assert_eq!(
+            image.exists("/etc/systemd/system/atomos-scand.socket"),
+            laid
+        );
+    }
+}
+
+/// Requirement: the program, its socket and its unit are where the
+/// configuration claims them and the build lays the program (decision
+/// 0224), and its state directory is the state model's place of the
+/// scanners' keys (decision 0094, roadmap M22.261). Technique: the one
+/// value each, from each side. Oracle: the program's own constants,
+/// `atomos_scand::serving`, and its keys' file, `atomos_scand::keys::FILE`.
+#[test]
+fn the_scan_service_is_where_the_configuration_claims_it() {
+    use atomos_config::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
+
+    assert_eq!(SCAND_SOCKET, atomos_scand::serving::SOCKET);
+    assert_eq!(
+        SCAND_UNIT,
+        format!("{}.service", atomos_modules::desktop::SCAN_SERVICE)
+    );
+    let service = atomos_modules::desktop::scan_service();
+    assert_eq!(service.start, [atomos_programs::SCAND.path]);
+    // The state model's place is the keys' file's directory, which the
+    // unit names as its own (decision 0094, roadmap M22.261).
+    let place = atomos_config::state::SCANNER_KEYS;
+    assert_eq!(
+        std::path::Path::new(atomos_scand::keys::FILE).parent(),
+        Some(std::path::Path::new(place.path))
+    );
+    assert_eq!(service.directories.state, [place.directory()]);
+    assert_eq!(place.unit, SCAND_UNIT);
+    assert_eq!(
+        service.listening.map(|listening| listening.path),
+        Some(SCAND_SOCKET.to_owned())
+    );
+}
+
+/// Requirement: the scan service's unit scores under the ceiling the booted
+/// machine is held to (`hardening:confined/atomos-scand.service`, SC-18's
+/// 2.0 at most). Technique: the unit as the desktop module writes it where
+/// the machine runs the service, scored offline in a tree of its own. Oracle: `systemd-analyze security`'s own
+/// `--threshold`, which fails a unit over it.
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
+    use atomos_config::expectations::SCAN_EXPOSURE;
+    use atomos_config::schema::desktop::SCAND_UNIT;
+
+    let mut image = atomos_modulekit::rootfs::Rootfs::new();
+    atomos_modules::systemd::install(&mut image, &atomos_modules::desktop::scan_service())
+        .expect("its unit and its socket");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-scand-unit-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = temporary.path();
+    let units = root.join("etc/systemd/system");
+    std::fs::create_dir_all(&units).expect("made");
+    for unit in [SCAND_UNIT, "atomos-scand.socket"] {
+        std::fs::write(
+            units.join(unit),
+            text(&image, &format!("/etc/systemd/system/{unit}")),
+        )
+        .expect("the unit");
+    }
+    let program = root.join(&atomos_programs::SCAND.path[1..]);
+    std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
+    std::fs::write(&program, b"").expect("the program");
+    let out = atomos_testkit::run::command("systemd-analyze")
+        .arg("security")
+        .arg("--offline=true")
+        .arg(format!("--root={}", root.display()))
+        .arg(format!("--threshold={SCAN_EXPOSURE}"))
+        .arg(SCAND_UNIT)
+        .env("LANG", "C")
+        .output()
+        .expect("systemd-analyze runs");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let score = said
+        .lines()
+        .find(|line| line.contains("Overall exposure level"))
+        .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
+    assert!(out.status.success(), "over {SCAN_EXPOSURE}: {score}");
+    eprintln!("{score}");
+}
+
 /// The step of the module's that holds ada's account to what every login
 /// together may, as the planner makes it, with its id set to `uid`.
 fn ada_s_bound(uid: &str) -> atomos_modulekit::step::Step {

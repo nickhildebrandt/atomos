@@ -29,6 +29,15 @@ unprotected; the warning names each the machine has, with what is lost:
   headset, keyboard and mouse is a stranger, and must be paired again -- in
   whatever place its person is, where anybody near may be the one that
   answers -- and a device that still holds the old keys is refused.
+- **The keys of the scanners a person confirmed**, where the machine runs
+  the scan service ([decision
+  0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md))
+  -- a desktop, once the Desktop root takes it, which it does not until the
+  service's reach is held to the scanners a browse found (roadmap M22.130):
+  after a reboot a scanner whose key changed since it was confirmed is no
+  longer refused as changed, but shown as one nobody confirmed, and its
+  person is asked to confirm every scanner again at every start -- and
+  learns to confirm whatever key is shown.
 
 What a service makes again at its next start is no place, on any machine.
 Nor is a place whose loss leaves nobody unprotected one this warning names:
@@ -57,7 +66,9 @@ unprotected.
 
 Give the machine a pool: each place is then kept on the first one, in a
 dataset of its own -- `<pool>/atomos-kea` at `/var/lib/kea`,
-`<pool>/atomos-feeds` at `/var/lib/atomos-feeds` -- and outlives every
-reboot, which a claim of its own holds (`state:outlived<path>`). Where the
-machine is meant to begin every start afresh -- a test bench, a router
-whose clients hold static addresses -- acknowledge the warning with why.
+`<pool>/atomos-feeds` at `/var/lib/atomos-feeds`, `<pool>/atomos-scand` at
+`/var/lib/atomos-scand` -- and outlives every reboot, which a claim of its
+own holds (`state:outlived<path>`). Where the machine is meant to begin
+every start afresh -- a test bench, a router whose clients hold static
+addresses, a desk whose person confirms a scanner again after a start --
+acknowledge the warning with why.
