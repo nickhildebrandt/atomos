@@ -60,7 +60,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use atomos_config::proprietary::Parts;
-use atomos_config::schema::hardware::{Hardware, SUPPLICANT_BUS_NAME, chosen};
+use atomos_config::schema::hardware::{Hardware, SUPPLICANT_ACCOUNT, SUPPLICANT_BUS_NAME, chosen};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -121,10 +121,6 @@ pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
     system_calls: &[],
     lifted: &[],
 };
-
-/// The user `wpa_supplicant` runs as (decision 0243, point 9): its own,
-/// not root.
-pub const SUPPLICANT_ACCOUNT: &str = "atomos-wpa-supplicant";
 
 /// Where the system bus is told who may hold the supplicant's name and who
 /// may call it: atomos's policy for the name, the one the bus reads.
@@ -326,7 +322,10 @@ pub fn support(
     // Its own user, given the name on the bus and the two capabilities its
     // hardening keeps; its group stays Debian's `netdev`, its control
     // sockets'.
-    account::install(build.image, &Account::service(SUPPLICANT_ACCOUNT))?;
+    account::install(
+        build.image,
+        &Account::service(&atomos_config::accounts::SUPPLICANT),
+    )?;
     systemd::run_as(build.image, &SUPPLICANT, SUPPLICANT_ACCOUNT)?;
     systemfile::install_value(
         build.image,

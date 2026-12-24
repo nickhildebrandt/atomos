@@ -44,6 +44,9 @@ atomos-cargo-configuration = { workspace = true }
 # The catalogue's kinds of what is known, which a finding of the tree is
 # raised as (decision 0154).
 atomos-catalogue = { workspace = true }
+# The composition model's vocabulary (decision 0264): the finished image's
+# accounts and groups held to what it derives (roadmap M15.108).
+atomos-composition = { workspace = true }
 atomos-config = { workspace = true }
 # Every cache key, every package and output digest, a member's GUID,
 # randomness and base64: the policy's (decision 0074).
@@ -55,6 +58,9 @@ atomos-debian = { workspace = true }
 # The test world's names: DNSSEC's canonical order and form (decision 0271).
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
+# The relations the finished image's composition is drawn with (decision
+# 0159), as atomos-composition's builder takes them.
+atomos-graph = { workspace = true }
 # What an image needs of a machine's hardware, which the record carries and
 # the proof signs (Q-318): a leaf.
 atomos-hardware = { workspace = true }
