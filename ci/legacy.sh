@@ -1404,7 +1404,10 @@ check_dependency_direction() {
         # the prober asks it (decision 0288): a leaf both sides reach.
         # And a kernel module's name as kmod compares one, which the module
         # blocklist is held to (roadmap M15.71, M4.144): a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian atomos-jsonpath atomos-kernel-modules atomos-catalogue"
+        # And the methods a PPPoE session admits with the word that admits
+        # PAP (A-7, Q-547's answer), the network plan's, a leaf: what the
+        # configuration admits is what the writer writes.
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian atomos-jsonpath atomos-kernel-modules atomos-catalogue atomos-network-plan"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -1617,8 +1620,9 @@ check_dependency_direction() {
         "atomos-pppoe:"
         # The Network Manager's PPPoE client (M21.9): a pure automaton on
         # the protocol, with the policy's randomness and CHAP's MD5, and the
-        # one form errors are said in.
-        "atomos-network-pppoe: atomos-cryptography atomos-pppoe atomos-secret"
+        # one form errors are said in. And the methods a session admits, the
+        # network plan's, a leaf (A-7, Q-547's answer).
+        "atomos-network-pppoe: atomos-cryptography atomos-pppoe atomos-secret atomos-network-plan"
         # The provider a machine under test dials, simulated (Q-157): run by
         # atomos test and the acceptance tests on the host, on the same
         # protocol, the policy's randomness and MD5, and the machine's

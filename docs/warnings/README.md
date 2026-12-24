@@ -181,6 +181,7 @@ Each held entry's own impact:
 | [`pool-on-external-disks`](pool-on-external-disks.md) | medium |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | low |
 | [`dns-in-the-clear`](dns-in-the-clear.md) | medium |
+| [`pppoe-password-in-the-clear`](pppoe-password-in-the-clear.md) | medium |
 | [`threat-feed-left-out`](threat-feed-left-out.md) | low |
 | [`proprietary-left-out`](proprietary-left-out.md) | medium |
 | [`state-in-memory`](state-in-memory.md) | low |
@@ -329,6 +330,7 @@ rather than left to answer nothing:
 | [`pool-on-external-disks`](pool-on-external-disks.md) | security | A pool's disks may be ones anybody can take out | held until acknowledged | pool |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | held until acknowledged | -- |
 | [`dns-in-the-clear`](dns-in-the-clear.md) | security | The resolvers upstream are asked in the clear | held until acknowledged | -- |
+| [`pppoe-password-in-the-clear`](pppoe-password-in-the-clear.md) | security | A PPPoE session may send its password in the clear | held until acknowledged | network |
 | [`threat-feed-left-out`](threat-feed-left-out.md) | security | A free threat feed is left out of the project's threats | held until acknowledged | -- |
 | [`proprietary-left-out`](proprietary-left-out.md) | security | The project takes no microcode, non-free firmware or patent-pool codecs | held until acknowledged | -- |
 | [`state-in-memory`](state-in-memory.md) | security | What the machine's services keep is in memory, and lost at every reboot | held until acknowledged | -- |

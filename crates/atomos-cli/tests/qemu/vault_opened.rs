@@ -11,7 +11,7 @@ use atomos_qemu::machine::{self, Card};
 use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::atomos_test::declined_for;
+use crate::acceptance::atomos_test::{declined_for, provider_saw};
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
@@ -40,6 +40,9 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     the_sensor_is_handed_its_file(&at);
     its_raw_disk(&at);
 
+    // A concentrator that asks for PAP first and takes CHAP where it is
+    // refused: the machine, whose file writes no method, admits CHAP alone
+    // (A-7, Q-547's answer).
     let provider = its_provider(&at, Proof::Pap);
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
     let mut machine = Machine::start(
@@ -88,10 +91,16 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         !said.contains("the ISP's password"),
         "the secret itself reached the console"
     );
+    // REQ: A-7, Q-547's answer. Technique: state transition on the wire --
+    // PAP asked for, refused by the machine toward CHAP, and the session up
+    // by CHAP. Oracle: RFC 1661 section 5.3, the decisions.
     let seen = provider.seen();
+    for step in ["LCP asked for CHAP instead", "CHAP accepted"] {
+        assert!(seen.iter().any(|saw| saw == step), "{step}: {seen:?}");
+    }
     assert!(
-        seen.iter().any(|step| step == "PAP accepted"),
-        "the provider let nobody in: {seen:?}"
+        !seen.iter().any(|saw| saw.starts_with("PAP ")),
+        "the machine sent its password in the clear: {seen:?}"
     );
     machine
         .power_off(Timeout::Boot.duration())
@@ -147,19 +156,22 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     let at = workspace();
     let configuration = vaulted(&at, |fixture| {
         let fixture = edited(&fixture, "unlock: hypervisor", "unlock: passphrase");
-        // PAP, chosen, where the other machine negotiates: the provider
-        // takes either, and each profile says what it was told.
-        edited(
+        // PAP admitted beside CHAP, acknowledged for `external` (A-7, Q-547's
+        // answer), where the other machine admits CHAP alone: each profile
+        // says what it was told, as its claims hold.
+        let fixture = edited(
             &fixture,
             "      password: vault:isp\n",
             "      password: vault:isp\n      authentication: pap\n",
-        )
+        );
+        edited(&fixture, "acknowledge:\n", PAP_ACKNOWLEDGED)
     });
     let own = vaulted_built(&at, &configuration);
     its_raw_disk(&at);
 
     // A provider that asks for MS-CHAPv1 first, which no machine may agree
-    // to: declined, and PAP taken where the machine asks for it.
+    // to: declined, and CHAP taken, which the machine asks for before PAP
+    // even where it admits PAP.
     let provider = its_provider(&at, Proof::MsChapV1);
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
     let machine = Machine::start(
@@ -214,5 +226,103 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
         );
     }
     every_claim_it_makes_about_itself(&said, BEHIND_THE_PROVIDER, 20);
-    declined_for(&provider.seen(), Proof::MsChapV1, Proof::Pap);
+    declined_for(&provider.seen(), Proof::MsChapV1, Proof::Chap);
+    assert!(
+        reported(&said)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok networks:pppoe_authentication/external ")),
+        "the profile does not admit PAP as acknowledged:\n{}",
+        tail(&said)
+    );
+    // REQ: A-7, Q-547's answer -- PAP admitted is PAP agreed to where the
+    // concentrator takes nothing else. Technique: state transition (hung
+    // up, dialled again against a concentrator that insists on PAP).
+    // Oracle: the acknowledgement written.
+    provider.hang_up_asking(Proof::PapAlone);
+    provider_saw(&provider, "PAP accepted", Timeout::Scenario.duration());
 }
+
+/// The project's acknowledgement of `pppoe-password-in-the-clear` for
+/// `external`, at the head of the vaulted machine's list: its digest the
+/// framed digest (domain "atomos finding facts") of the identifier,
+/// `external` and "networks.pppoe.authentication: pap", by an independent
+/// implementation (Python's hashlib over the length-prefixed fields).
+const PAP_ACKNOWLEDGED: &str = "acknowledge:\n  - warning: pppoe-password-in-the-clear\n    \
+     subject: external\n    digest: \
+     6b5c0d4096f55b66689e74feb92c6ea944c6fcb7c87dee3f7308050934e440b4\n    because: a test of a \
+     line whose concentrator may ask for PAP\n";
+
+/// REQ: A-7, Q-547's answer -- a line whose configuration does not
+/// acknowledge `pppoe-password-in-the-clear` never sends its password in
+/// the clear, even to a concentrator that takes PAP alone: the session stays
+/// down, the machine reports it down and its journal says the session
+/// failed. Technique: state transition against a hostile peer (PAP asked,
+/// refused toward CHAP, asked again). Oracle: the decisions, RFC 1661
+/// section 5.3. pppd says nothing of a method it refuses at its default
+/// level; NetworkManager ends each attempt after its 30 seconds and says
+/// the connection failed with the reason `ppp-failed` (seen on the run of
+/// 2026-12-23, its serial log kept with the run's evidence).
+#[test]
+fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_takes_pap_alone() {
+    let at = workspace();
+    let configuration = vaulted(&at, |fixture| fixture + FAILED_SAID);
+    let own = vaulted_built(&at, &configuration);
+    its_raw_disk(&at);
+
+    let provider = its_provider(&at, Proof::PapAlone);
+    let machine = Machine::start(
+        &enrolled_firmware(&at.join("keys"), &at),
+        &at,
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(&at))],
+            cards: vec![
+                Card {
+                    network: provider.card().clone(),
+                    ..vaulted_card()
+                },
+                vaulted_office(),
+            ],
+            credentials: vec![credential("atomos.vault", &own)],
+            ..described(&at)
+        },
+    );
+    let said = plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Timeout::Boot.duration(),
+    ));
+    let seen = provider.seen();
+    assert!(
+        seen.iter().any(|saw| saw == "LCP asked for PAP again"),
+        "the machine was never asked for PAP twice: {seen:?}"
+    );
+    assert!(
+        !seen.iter().any(|saw| saw.starts_with("PAP ")),
+        "the machine sent its password in the clear: {seen:?}"
+    );
+    let reported = reported(&said);
+    assert!(
+        reported
+            .iter()
+            .any(|line| line.starts_with("TESTD failed networks:pppoe_session/external ")),
+        "the session is not reported down:\n{}",
+        tail(&said)
+    );
+    assert!(
+        reported
+            .iter()
+            .any(|line| line.starts_with("TESTD ok tests:the-session-failed-on-the-line ")),
+        "the journal does not say the session failed:\n{}",
+        tail(&said)
+    );
+}
+
+/// The operator's test the machine of
+/// [`a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_takes_pap_alone`]
+/// answers: NetworkManager says the session's device failed for its PPP.
+/// Under pppd the journal names neither PAP nor the word, so the refusal
+/// itself is read from the provider's side until 12-netswitch (roadmap
+/// M4.29, the coordinator's ruling of 2026-12-24).
+const FAILED_SAID: &str = "\ntests:\n  - name: the-session-failed-on-the-line\n    journal: \
+     NetworkManager.service\n    contains: \"device (external): state change: config -> failed \
+     (reason 'ppp-failed'\"\n";

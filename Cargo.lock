@@ -407,6 +407,7 @@ dependencies = [
  "atomos-modules",
  "atomos-motion",
  "atomos-mounts",
+ "atomos-network-plan",
  "atomos-node",
  "atomos-oci",
  "atomos-output",
@@ -589,6 +590,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-network-plan",
  "atomos-password-policy",
  "atomos-secret",
  "atomos-syscall",
@@ -1610,6 +1612,7 @@ dependencies = [
 name = "atomos-network-plan"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "proptest",
  "serde",
  "serde_json",
@@ -1621,6 +1624,7 @@ name = "atomos-network-pppoe"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-network-plan",
  "atomos-pppoe",
  "atomos-provider-simulator",
  "atomos-qemu",

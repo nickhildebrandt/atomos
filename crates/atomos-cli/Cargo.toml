@@ -222,6 +222,9 @@ atomos-login = { workspace = true }
 # The desktop's one duration (decision 0257) the handover frame's reveal
 # is held to on a booted desktop (decision 0269).
 atomos-motion = { workspace = true }
+# The methods a PPPoE session admits, which the configuration's session
+# hands the settings unchanged (A-7, Q-547's answer).
+atomos-network-plan = { workspace = true }
 # The colours the compositor draws without a stylesheet, which the desktop's
 # acceptance looks for on the screen: the background, the overview's
 # backdrop and the accent of a highlighted window.

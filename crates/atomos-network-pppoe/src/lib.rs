@@ -50,6 +50,7 @@ mod link;
 
 use std::time::Duration;
 
+use atomos_network_plan::Authentication;
 use atomos_pppoe::ethernet::Address;
 use atomos_pppoe::negotiation;
 use atomos_pppoe::ppp::Method;
@@ -58,7 +59,6 @@ use crate::authentication::{Credentials, Policy};
 use crate::discovery::{Discovery, Outcome, Wanted};
 use crate::link::Link;
 
-pub use authentication::{PAP_ACKNOWLEDGEMENT, Pap};
 pub use discovery::Established;
 pub use ipcp::Ipv4;
 pub use link::Watch;
@@ -173,8 +173,9 @@ pub struct Settings {
     pub account: Vec<u8>,
     /// Its password.
     pub password: atomos_secret::Bytes,
-    /// Whether PAP is admitted (A-7).
-    pub pap: Pap,
+    /// The methods the session admits: PAP beside CHAP only where the
+    /// configuration acknowledges it (A-7, Q-547's answer).
+    pub authentication: Authentication,
     /// How the link is watched.
     pub watch: Watch,
 }
@@ -616,7 +617,7 @@ enum Stage {
 pub struct Client {
     wanted: Wanted,
     credentials: Credentials,
-    pap: Pap,
+    authentication: Authentication,
     watch: Watch,
     left_behind: Option<LeftBehind>,
     backoff: Backoff,
@@ -648,7 +649,7 @@ impl Client {
             larger_payload,
             account,
             password,
-            pap,
+            authentication,
             watch,
         } = settings;
         if account.len() > LONGEST_CREDENTIAL {
@@ -680,7 +681,7 @@ impl Client {
                 larger_payload,
             },
             credentials: Credentials { account, password },
-            pap,
+            authentication,
             watch,
             left_behind,
             backoff: Backoff::default(),
@@ -855,7 +856,7 @@ impl Client {
                     let initial = (established.round_trip * 2 + RENEWAL_WAIT).max(LEAST_RESTART);
                     let link = Link::open(
                         limit,
-                        Policy::new(self.pap),
+                        Policy::new(self.authentication),
                         self.watch,
                         initial,
                         random,

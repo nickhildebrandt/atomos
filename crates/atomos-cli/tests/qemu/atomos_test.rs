@@ -536,8 +536,8 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
     declined_for(&provider.seen(), Proof::EapMd5, Proof::Chap);
 
     // Hung up: dialled again at once, and handed the next address -- the
-    // provider now asking MS-CHAPv1 first, which the negotiating machine
-    // declines as it declined EAP-MD5, for CHAP.
+    // provider now asking MS-CHAPv1 first, which the machine -- admitting
+    // CHAP alone, the standard -- declines as it declined EAP-MD5, for CHAP.
     provider.hang_up_asking(Proof::MsChapV1);
     provider_saw(
         &provider,

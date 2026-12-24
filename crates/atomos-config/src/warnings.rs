@@ -160,11 +160,14 @@ impl Warning {
 
 /// An entry, declared once: its constant, and its line in [`CATALOGUE`]. A
 /// held entry names its own impact beside its kind -- `Held(High)` -- and
-/// no other entry does ([`Entry::impact`]).
+/// no other entry does ([`Entry::impact`]). Its identifier is a literal, or
+/// the constant of a crate the configuration reaches where a program that
+/// does not reach it names the entry too: one definition both read
+/// (CONTRIBUTING §5d rule 28).
 macro_rules! entries {
     (@impact) => { None };
     (@impact $impact:ident) => { Some(Severity::$impact) };
-    ($($(#[$doc:meta])* $name:ident = $id:literal, $category:ident, $kind:ident $(($impact:ident))?, $known:ident, $subject:expr, $title:literal;)+) => {
+    ($($(#[$doc:meta])* $name:ident = $id:expr, $category:ident, $kind:ident $(($impact:ident))?, $known:ident, $subject:expr, $title:literal;)+) => {
         $(
             $(#[$doc])*
             pub static $name: Entry = Entry {
@@ -274,6 +277,12 @@ entries! {
     /// and answer (M3.55, Q-518).
     DNS_IN_THE_CLEAR = "dns-in-the-clear", Security, Held(Medium), Configuration, None,
         "The resolvers upstream are asked in the clear";
+    /// `networks.pppoe.authentication: pap`: PAP admitted beside CHAP, so
+    /// that the session sends its password in the clear to whoever answers
+    /// the line's discovery first, where the concentrator insists on PAP
+    /// (A-7, Q-547's answer) -- once for the network.
+    PPPOE_PASSWORD_IN_THE_CLEAR = atomos_network_plan::PAP_ACKNOWLEDGEMENT, Security, Held(Medium), Configuration, Some("network"),
+        "A PPPoE session may send its password in the clear";
     /// A free feed of the catalogue the project's `threats` leaves out where
     /// a machine of it would take it -- or `threats: []` -- so that the
     /// resolver refuses, or the firewall drops, less than it could (Q-496,

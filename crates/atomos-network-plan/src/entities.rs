@@ -9,6 +9,7 @@ use std::net::IpAddr;
 
 use serde::{Deserialize, Serialize};
 
+use crate::authentication::Authentication;
 use crate::names::{InterfaceName, SecretReference, VlanId};
 use crate::prefixes::{Family, Prefix};
 
@@ -264,23 +265,11 @@ pub struct Session {
     pub over: InterfaceName,
     /// The account it logs in as.
     pub username: String,
-    /// The one way it proves who it is, or none for the most secure the
-    /// provider offers (A-7, owner 2026-12-18).
-    pub authentication: Option<Authentication>,
+    /// The methods it proves who it is by: CHAP, and PAP beside it only
+    /// where the configuration acknowledges it (A-7, Q-547's answer).
+    pub authentication: Authentication,
     /// The vault entry its password is.
     pub password: SecretReference,
-}
-
-/// How a session proves who it is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Authentication {
-    /// The password in the clear (RFC 1334).
-    Pap,
-    /// A challenge and a hash of it (RFC 1994).
-    Chap,
-    /// Microsoft's second version of the same idea (RFC 2759).
-    MsChapV2,
 }
 
 /// A wireless network the machine joins.

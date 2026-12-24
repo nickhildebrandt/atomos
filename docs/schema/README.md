@@ -1660,10 +1660,14 @@ address, of which one would be read and the other silently not.
 `vlan: 7` is there because German providers ask for it. The id is optional on a
 network this machine only joins, and this is the case where it usually is not.
 
-**How the password is proved** is negotiated unless a provider insists
-otherwise. `authentication: ms_chap_v2` — or `chap`, or `pap` — writes one
-method down and refuses the others, and writing one down is therefore a
-statement that somebody found out rather than a default nobody chose.
+**How the password is proved** is CHAP with MD5 alone, the standard (A-7),
+and never written: `authentication: chap` is refused as the standard
+written. Where the provider's concentrator takes PAP alone,
+`authentication: pap` admits it beside CHAP: the password crosses the line
+in the clear, a weakening held until the project acknowledges
+[`pppoe-password-in-the-clear`](../warnings/pppoe-password-in-the-clear.md)
+for the network. MS-CHAPv1, EAP and MS-CHAPv2 are refused at their line
+(the cryptography standard of 2026-12-13; Q-547's answer).
 
 ### How the vault opens
 

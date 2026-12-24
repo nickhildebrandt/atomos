@@ -1290,7 +1290,10 @@ inherited from the workspace, each by the crate it is:
   network plan's one definition -- its types, its reader and its writer --
   which the settings' writer makes at build time and the Network Manager
   reads on the machine (decision 0121): whoever reads a plan inherits
-  nothing through it.
+  nothing through it. Its methods of a PPPoE session and the word that
+  admits PAP (A-7, Q-547's answer) are read by the configuration and by
+  the PPPoE client too, so that what the configuration admits is what the
+  profile writer writes and the client agrees to.
 - `atomos-network-manager` depends on `atomos-network-plan`, the plan it
   drives the kernel towards, on `atomos-journal` and `atomos-error`,
   through which it says what it does and tells systemd, and on
@@ -1431,7 +1434,8 @@ inherited from the workspace, each by the crate it is:
   both ends of a provider's line speak, written once: the product's client
   and the test's provider are each built on it, so that neither drifts
   from the other (decision 0145).
-- `atomos-network-pppoe` depends on `atomos-pppoe`, and on
+- `atomos-network-pppoe` depends on `atomos-pppoe`, on
+  `atomos-network-plan`'s methods a session admits, and on
   `atomos-cryptography`'s secret box and CHAP's MD5. It is a pure
   automaton -- events in, actions out, no socket, no clock, randomness
   handed to each step -- that the Network Manager's engine drives over

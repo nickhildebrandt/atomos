@@ -64,7 +64,7 @@
       "network": "external",
       "over": "external_port",
       "username": "isp-user@provider",
-      "authentication": null,
+      "authentication": "chap",
       "password": "isp"
     }
   ],
