@@ -103,6 +103,10 @@ pub(crate) fn path_tests() -> Vec<Test> {
             "the_viewfinder_draws_each_turn_as_the_model_corrects_a_frame",
             every_turn,
         ),
+        Test::new(
+            "a_paintable_without_an_orientation_is_not_turned",
+            unturnable,
+        ),
         Test::ignored(
             "the_viewfinder_shows_the_camera_s_frames_at_its_rate",
             "a measurement: run it with --ignored when the viewfinder's frame rate is in \
@@ -615,6 +619,28 @@ fn every_turn() {
         assert!(best.0 * 4 < next, "{asked:?}: {distances:?}");
     }
     closed(&window);
+}
+
+/// A paintable that is not the viewfinder sink's has no orientation to be
+/// drawn in: the turn asked is named in the failure. Here and not among
+/// the unit tests: GDK's paintable registers its value transformations in
+/// GLib's one table as its interface is first used, which GLib writes
+/// without a lock, and the unit tests' program starts `GStreamer` -- which
+/// writes the same table -- on many threads at once beside it, which
+/// corrupted the heap (`realloc(): invalid old size`, measurement 0345).
+/// This program makes GDK's objects on GTK's thread alone, but starts
+/// `GStreamer` on a worker beside it as the Camera does: that race is
+/// roadmap M22.386's, not closed by this test's place.
+fn unturnable() {
+    let paintable = gtk::gdk::Paintable::new_empty(4, 3);
+    let turned = Orientation {
+        rotation: Rotation::Quarter,
+        mirrored: true,
+    };
+    assert!(matches!(
+        pipeline::orient(&paintable, turned),
+        Err(pipeline::Error::Unturned("flip-rotate-90"))
+    ));
 }
 
 /// The frame rate, a measurement (rule 45): the camera's 30 frames a
