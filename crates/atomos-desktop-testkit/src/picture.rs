@@ -432,6 +432,10 @@ pub fn compare_keeping(
 }
 
 /// [`compare_keeping`] in `evidence`, or keeping nothing without one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a reference picture of the repository's, which this kit wrote when it was blessed"
+)]
 fn compared(drawn: &gdk::Texture, reference: &Path, evidence: Option<&Path>) -> Result<(), Error> {
     if atomos_testkit::golden::Mode::asked().blesses() {
         return blessed(drawn, reference);

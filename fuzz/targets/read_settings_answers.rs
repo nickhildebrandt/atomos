@@ -25,16 +25,20 @@
 //!   the server's defaults and as its sinks and sources (decision 0241):
 //!   each reads or is refused, the Sound page shown after each has its own
 //!   keys, and every device's volume set to its own level reads as that
-//!   level again.
+//!   level again;
+//! - `5`: the rest as a person's picture, through `users::generated`
+//!   (decision 0241, amended 2026-12-24): told without a panic, and only a
+//!   PNG, by its signature, is ever GNOME's picture of the initials.
 
 use std::collections::BTreeSet;
 
+use atomos_pulseaudio::{self as pulse, Direction, Packet};
 use atomos_system_settings_model::keyboard::{self, Registry};
 use atomos_system_settings_model::network::{self, Networks};
 use atomos_system_settings_model::panel::{self, ALL, Searched};
 use atomos_system_settings_model::power;
-use atomos_pulseaudio::{self as pulse, Direction, Packet};
 use atomos_system_settings_model::sound::{self, Devices};
+use atomos_system_settings_model::users;
 use atomos_system_settings_model::view::View;
 
 /// A page's groups and each group's rows have their own keys.
@@ -54,7 +58,7 @@ fn exercise(data: &[u8]) {
     let Some((&choice, rest)) = data.split_first() else {
         return;
     };
-    match choice % 5 {
+    match choice % 6 {
         0 => {
             if let Ok(state) = power::read(rest) {
                 keyed(&power::view(&state));
@@ -116,6 +120,14 @@ fn exercise(data: &[u8]) {
                         );
                     }
                 }
+            }
+        }
+        5 => {
+            if users::generated(rest) {
+                assert!(
+                    rest.starts_with(b"\x89PNG\r\n\x1a\n"),
+                    "only a PNG is GNOME's picture"
+                );
             }
         }
         _ => {

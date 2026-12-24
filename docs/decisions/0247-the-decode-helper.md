@@ -254,6 +254,42 @@ loaders, adopted and started through the confinement helper.
   its own (§3). Written with `write(2)`, the frame costs one copy of a
   screen's pixels.
 
+## Amended 2026-12-24
+
+- **A sealed copy for a program that has read the picture already.** The
+  Settings look at a person's picture before it is decoded (GNOME's mark
+  of the initials, decision 0241 amended the same day), so they hold its
+  bytes: `Loader::start_copied` hands the helper those bytes as descriptor
+  0, a memory file written by position and sealed against writing,
+  growing, shrinking and further seals, in place of the person's file.
+  The helper reads it as it reads a file; it never holds the person's
+  file, nor a descriptor it could write through, and decodes exactly the
+  bytes the program looked at. This closes "The person's file in the
+  helper" below for that program; `Loader::start` keeps handing the file,
+  as the Image Viewer's pictures may reach the helper's bound of 256 MiB.
+- **The first program on the helper** is the Settings (roadmap M22.291),
+  and the desktop image carries the helper at
+  `/usr/libexec/atomos/atomos-picture-loader` (`atomos_config`'s
+  `PICTURE_LOADER`, held to `client::PROGRAM` by `atomos-picture`'s test).
+- **No program decodes a picture in its own process: a ban in every
+  crate.** What this decision builds on -- decision 0235, no C decoder
+  reads a picture a program must not trust -- is held by construction:
+  GdkPixbuf's loaders, and GDK's and GTK's functions that decode a file,
+  a stream or bytes, 26 in all, are refused by Clippy at their resolved
+  paths, however they are imported, in every crate of the workspace. A
+  check of class S (decision 0279, section 2) of the desktop's rule
+  R22.16: keeping those decoders out of a program's process is the
+  security property. Each is a row of the owner table, `ci/owners.tsv`,
+  written into `clippy.toml`; the desktop kit's test
+  `every_decoder_the_workspace_refuses_is_named_and_decodes_a_picture`
+  names each under an `expect` and has it decode a picture, so that no
+  row names a function gone or stops firing unnoticed, and a test that
+  reads a reference picture of its own is granted it by its row. A
+  program that meets the refusal decodes through `Loader` here. What no
+  path reaches -- a file set as a property, a loader made as any GObject,
+  a header read, a file's icon, a pasted or dropped picture -- the table
+  names as not refused; atomos uses none of them today.
+
 ## Open
 
 - **`zune-jpeg`'s reduced decode on its fast loop.** The decode is now
@@ -274,7 +310,8 @@ loaders, adopted and started through the confinement helper.
   has checked, sealed against growing, the helper writing into it and the
   program sealing it against writes: `memfd_create` leaves the helper's
   list. A later row.
-- **The person's file in the helper.** Descriptor 0 is the picture's own
+- **The person's file in the helper** (closed for the Settings on
+  2026-12-24, above). Descriptor 0 is the picture's own
   file, so a helper taken over could take a lease or a lock on it
   (`fcntl` is on its list for the seals). The program handing over a
   sealed copy in a memory file instead takes the file out of the helper.

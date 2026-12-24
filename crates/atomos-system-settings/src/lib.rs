@@ -18,6 +18,7 @@ pub mod feeds;
 pub mod keys;
 pub mod messages;
 pub mod page;
+pub mod portrait;
 pub mod pulse;
 pub mod resources;
 pub mod row_item;

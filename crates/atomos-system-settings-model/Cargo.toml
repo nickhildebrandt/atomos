@@ -18,6 +18,10 @@ atomos-matching = { workspace = true }
 # The settings daemon's Bluetooth methods, named from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# The one reader of a PNG's framing (decision 0251): a person's picture
+# walked to its pixels for GNOME's mark of the initials, nothing decoded
+# (decision 0241, amended 2026-12-24).
+atomos-png = { workspace = true }
 # The `PulseAudio` native protocol (decision 0241): the devices and the
 # defaults the Sound page shows, and the requests it makes of them.
 atomos-pulseaudio = { workspace = true }

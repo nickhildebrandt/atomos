@@ -150,6 +150,10 @@ pub(crate) struct Image {
 
 impl Image {
     /// The image of the file at `path`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a picture the Camera wrote in the test, read back by GDK as its oracle"
+    )]
     pub(crate) fn read(path: &Path) -> Self {
         let texture = gtk::gdk::Texture::from_filename(path)
             .unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)));

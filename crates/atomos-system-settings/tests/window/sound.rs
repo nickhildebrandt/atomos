@@ -553,7 +553,7 @@ fn shown_at(level: u8, muted: bool) -> View {
 /// device unmuted, a silent one raised to a quarter, any other muted; its
 /// tooltip "Unmute" where the scale stands at nothing.
 fn pressed() {
-    let page = Page::new(Panel::Sound);
+    let page = Page::new(Panel::Sound, Sources::machine());
     let asked: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
     let group = gio::SimpleActionGroup::new();
     for (name, kind) in [("output-volume", "(su)"), ("output-mute", "(sb)")] {
@@ -624,7 +624,7 @@ fn pressed() {
 /// scale holds back while the pointer may still be on it, and shows once
 /// the person has let it be.
 fn volume_refused() {
-    let page = Page::new(Panel::Sound);
+    let page = Page::new(Panel::Sound, Sources::machine());
     let group = gio::SimpleActionGroup::new();
     group.add_action(&gio::SimpleAction::new(
         "output-volume",

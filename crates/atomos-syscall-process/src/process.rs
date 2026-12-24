@@ -61,6 +61,9 @@ impl Signal {
     /// `SIGSYS`: a system call a seccomp filter refuses, which ends the
     /// process.
     pub const SYS: Self = Self(libc::SIGSYS);
+    /// `SIGABRT`: the process aborted itself, as a failed check or a panic
+    /// of a program built to abort ends it.
+    pub const ABRT: Self = Self(libc::SIGABRT);
     /// `SIGXFSZ`: a file written beyond the process's limit of a file's
     /// size, which ends the process.
     pub const XFSZ: Self = Self(libc::SIGXFSZ);

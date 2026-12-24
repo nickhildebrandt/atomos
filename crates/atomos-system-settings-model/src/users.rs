@@ -89,6 +89,70 @@ pub fn view(person: &Person) -> View {
     }
 }
 
+/// The keyword of the text GNOME marks the picture it makes of a person's
+/// initials with (`tEXt::source`, upstream's `user-utils.c`).
+pub const SOURCE: &[u8] = b"source";
+
+/// The text of [`SOURCE`] on GNOME's picture of the initials.
+pub const GENERATED: &[u8] = b"gnome-generated";
+
+/// Whether `picture` is the picture GNOME made of a person's initials,
+/// which upstream leaves to the avatar to draw (`setup_avatar_for_user`):
+/// a PNG whose first text of the keyword [`SOURCE`] before its first
+/// `IDAT` is [`GENERATED`]. That is where and how `GdkPixbuf`, which
+/// upstream reads it with, takes a picture's options: the texts libpng
+/// has read when the pixels begin, `tEXt`, `zTXt` and `iTXt` alike, the
+/// first of a keyword kept. The chunks are walked by the one reader of a
+/// PNG's framing (`atomos_png`, decision 0251) and nothing is decoded: a
+/// compressed text -- a `zTXt`, a compressed `iTXt` -- is passed over, as
+/// no inflater runs in the Settings' process, and the walk ends at the
+/// first chunk the reader refuses, where libpng would pass over an
+/// ancillary chunk whose CRC-32 is wrong. GNOME writes the mark as a
+/// `tEXt`; either narrowing can only show GNOME's own picture of the
+/// initials in place of the avatar's. The picture is decoded, if at all,
+/// in the decode helper (decision 0247).
+#[must_use]
+pub fn generated(picture: &[u8]) -> bool {
+    let Ok(chunks) = atomos_png::read(picture) else {
+        return false;
+    };
+    chunks
+        .map_while(Result::ok)
+        .take_while(|chunk| &chunk.kind != b"IDAT")
+        .find_map(|chunk| source(&chunk))
+        .is_some_and(|text| text == GENERATED)
+}
+
+/// The text of `chunk` where it is a text of the keyword [`SOURCE`] that is
+/// stored uncompressed: a `tEXt`'s (W3C PNG, third edition, 11.3.3.2), or
+/// an `iTXt`'s without compression (11.3.3.4) -- its keyword, a NUL, the
+/// compression's flag and method, a language tag and a translated keyword
+/// each ended by a NUL, and the text.
+fn source<'a>(chunk: &atomos_png::Chunk<'a>) -> Option<&'a [u8]> {
+    let (keyword, rest) = nul_ended(chunk.data)?;
+    if keyword != SOURCE {
+        return None;
+    }
+    match &chunk.kind {
+        b"tEXt" => Some(rest),
+        b"iTXt" => match rest {
+            [0, _, rest @ ..] => {
+                let (_language, rest) = nul_ended(rest)?;
+                let (_translated, text) = nul_ended(rest)?;
+                Some(text)
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// `bytes` up to their first NUL, and what follows it; none without one.
+fn nul_ended(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+    let end = bytes.iter().position(|byte| *byte == 0)?;
+    Some((&bytes[..end], &bytes[end + 1..]))
+}
+
 /// Every message the page can show.
 #[must_use]
 pub fn all() -> Vec<Message> {
@@ -97,9 +161,124 @@ pub fn all() -> Vec<Message> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Person, all, messages, view};
+    use proptest::prelude::*;
+
+    use super::{Person, all, generated, messages, view};
     use crate::text::Text;
     use crate::view::Kind;
+
+    /// A PNG of the chunks `before` its one `IDAT` and `after` it, each a
+    /// kind and its data.
+    fn png(before: &[(&[u8; 4], &[u8])], after: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
+        let mut png = atomos_png::SIGNATURE.to_vec();
+        let header = [0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0];
+        let chunks = [(b"IHDR", header.as_slice())]
+            .iter()
+            .chain(before)
+            .chain(&[(b"IDAT", b"pixels".as_slice())])
+            .chain(after)
+            .chain(&[(b"IEND", b"".as_slice())])
+            .copied()
+            .collect::<Vec<_>>();
+        for (kind, data) in chunks {
+            png.extend(atomos_png::framed(*kind, data).unwrap_or_else(|| panic!("a chunk")));
+        }
+        png
+    }
+
+    /// GNOME's mark, `source` = `gnome-generated`, as a `tEXt`'s data.
+    const MARK: &[u8] = b"source\0gnome-generated";
+
+    /// The mark as an `iTXt`'s data, its compression's flag `compressed`.
+    fn international(compressed: u8) -> Vec<u8> {
+        [
+            b"source\0".as_slice(),
+            &[compressed, 0],
+            b"en\0Quelle\0gnome-generated",
+        ]
+        .concat()
+    }
+
+    #[test]
+    fn gnome_s_picture_of_the_initials_is_told_by_its_first_source_before_the_pixels() {
+        // Partitions of the text's kind, place, order and content, each
+        // against GdkPixbuf's options as upstream reads them.
+        assert!(generated(&png(&[(b"tEXt", MARK)], &[])));
+        assert!(generated(&png(
+            &[(b"tEXt", b"Comment\0a picture"), (b"tEXt", MARK)],
+            &[]
+        )));
+        assert!(generated(&png(&[(b"iTXt", &international(0))], &[])));
+        // After the pixels, where GdkPixbuf does not take it from.
+        assert!(!generated(&png(&[], &[(b"tEXt", MARK)])));
+        // The first text of the keyword is the one kept.
+        assert!(!generated(&png(
+            &[(b"tEXt", b"source\0camera"), (b"tEXt", MARK)],
+            &[]
+        )));
+        assert!(generated(&png(
+            &[(b"tEXt", MARK), (b"tEXt", b"source\0camera")],
+            &[]
+        )));
+        // Another keyword, another text, no NUL, a cut iTXt.
+        assert!(!generated(&png(
+            &[(b"tEXt", b"Source\0gnome-generated")],
+            &[]
+        )));
+        assert!(!generated(&png(
+            &[(b"tEXt", b"source gnome-generated")],
+            &[]
+        )));
+        assert!(!generated(&png(&[(b"iTXt", b"source\0\0")], &[])));
+        assert!(!generated(&png(&[(b"iTXt", b"source\0\0\0en")], &[])));
+        // A compressed text is passed over, never inflated: a later
+        // uncompressed one of the keyword decides.
+        assert!(!generated(&png(&[(b"zTXt", MARK)], &[])));
+        assert!(!generated(&png(&[(b"iTXt", &international(1))], &[])));
+        assert!(generated(&png(
+            &[(b"zTXt", b"source\0\0compressed"), (b"tEXt", MARK)],
+            &[]
+        )));
+        // No PNG at all, and a chunk the framing refuses before the mark.
+        assert!(!generated(b"\xff\xd8\xff\xe0 a JPEG"));
+        assert!(!generated(b""));
+        let mut broken = png(&[(b"tEXt", MARK)], &[]);
+        // The header's CRC-32 broken: the walk stops before the mark.
+        broken[29] ^= 1;
+        assert!(!generated(&broken));
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Any bytes are told without a panic, and only a PNG, by its
+        /// signature, is ever GNOME's picture.
+        #[test]
+        fn any_bytes_are_told_and_only_a_png_is_generated(bytes in proptest::collection::vec(any::<u8>(), 0..512)) {
+            if generated(&bytes) {
+                prop_assert!(bytes.starts_with(&atomos_png::SIGNATURE));
+            }
+        }
+
+        /// The mark is found wherever it stands among texts of other
+        /// keywords before the pixels, and nowhere after them (a metamorphic relation of the
+        /// chunks' order).
+        #[test]
+        fn the_mark_counts_before_the_pixels_wherever_among_texts(
+            texts in proptest::collection::vec("[a-z]{1,8}\0[a-z ]{0,16}", 0..4),
+            place in 0_usize..5,
+        ) {
+            // Another text of the keyword before the mark would be the one
+            // kept: none is drawn.
+            prop_assume!(texts.iter().all(|text| !text.starts_with("source\0")));
+            let mut chunks: Vec<(&[u8; 4], &[u8])> =
+                texts.iter().map(|text| (b"tEXt", text.as_bytes())).collect();
+            let place = place.min(chunks.len());
+            chunks.insert(place, (b"tEXt", MARK));
+            prop_assert!(generated(&png(&chunks, &[])));
+            prop_assert!(!generated(&png(&chunks[..place], &chunks[place..])));
+        }
+    }
 
     #[test]
     fn the_person_s_picture_and_name_are_shown() {
