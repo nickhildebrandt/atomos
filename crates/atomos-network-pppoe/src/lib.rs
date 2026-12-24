@@ -984,14 +984,13 @@ mod tests {
     use std::collections::VecDeque;
     use std::net::Ipv4Addr;
 
+    use atomos_network_plan::Authentication;
     use atomos_pppoe::negotiation::concentrator::{AddressOptions, Addressing, Link, LinkOptions};
     use atomos_pppoe::negotiation::{Event, Negotiator, Options, Output, State};
     use atomos_pppoe::ppp::lcp::{DEFAULT_MRU, LEAST_MRU, PPPOE_MRU};
     use atomos_pppoe::ppp::{Method, control};
     use proptest::sample::{select, subsequence};
     use proptest::strategy::Strategy as _;
-
-    use atomos_network_plan::Authentication;
 
     use crate::authentication::Policy;
     use crate::{Randomness, drawn, ipcp, lcp};
