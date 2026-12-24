@@ -844,19 +844,31 @@ mod tests {
     /// the workspace holds the binding, and its dependents are the policy.
     #[test]
     fn atomos_s_own_workspace_holds_the_binding_and_the_rule_judges_it() {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-        let mut paths = vec![super::ROOT.to_owned(), super::FUZZ.to_owned()];
-        for entry in std::fs::read_dir(format!("{root}/crates")).expect("the crates listed") {
-            let name = entry.expect("an entry").file_name();
-            let path = format!("crates/{}/Cargo.toml", name.to_string_lossy());
-            if std::path::Path::new(&format!("{root}/{path}")).is_file() {
-                paths.push(path);
-            }
-        }
+        // The manifests it reads, each named beneath the repository: the
+        // workspace's, the fuzz workspace's and every crate's.
         let mut tree = Tree::new();
-        for path in paths {
-            let bytes = std::fs::read(format!("{root}/{path}")).expect("a manifest");
-            tree.insert(path, bytes);
+        for (path, file) in [
+            (
+                super::ROOT,
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml"),
+            ),
+            (
+                super::FUZZ,
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../fuzz/Cargo.toml"),
+            ),
+        ] {
+            tree.insert(path.to_owned(), std::fs::read(file).expect("a manifest"));
+        }
+        let crates = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
+        for entry in std::fs::read_dir(crates).expect("the crates listed") {
+            let name = entry.expect("an entry").file_name();
+            let file = std::path::Path::new(crates).join(&name).join("Cargo.toml");
+            if file.is_file() {
+                tree.insert(
+                    format!("crates/{}/Cargo.toml", name.to_string_lossy()),
+                    std::fs::read(file).expect("a manifest"),
+                );
+            }
         }
         let mut found = Vec::new();
         let read = super::read_manifests(&tree, super::BOUNDARY, &mut found);
