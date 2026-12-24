@@ -97,8 +97,13 @@ pub fn send(
     domain: &str,
     address: Ipv4Addr,
 ) -> Result<Outcome, Error> {
-    // Each text that holds the password is made at its length at once and
-    // wiped when it goes: one that grows leaves it behind where it was.
+    // Each text of ours that holds the password is made at its length at
+    // once and wiped when it goes: one that grows leaves it behind where it
+    // was. The HTTP client's copies are not ours to wipe: ureq copies the
+    // header into the request it builds, which it holds beside the answer
+    // until both are dropped -- when this function returns, at the latest --
+    // and writes the request's head through its connection's buffer; neither
+    // is wiped.
     let pair = SecretString::from([username, ":", password].concat());
     let credentials = SecretString::from(atomos_cryptography::base64::encode(
         pair.expose_secret().as_bytes(),

@@ -1,7 +1,8 @@
 # 0038 — atomos-dyndns speaks HTTPS and TSIG with the crates the build has
 
 **Date:** 2026-10-18 · **Status:** superseded in part; amended 2026-12-23
-(RFC 2136 over DNS over TLS); accepted; since
+(RFC 2136 over DNS over TLS) and 2026-12-24 (the zone's answer signed);
+accepted; since
 2026-10-19 built for the GNU target and linked against the image's
 libraries, so that no C is compiled for it ([decision
 0039](0039-linked-against-debian.md)), and its cryptography superseded by
@@ -12,6 +13,22 @@ HTTPS is OpenSSL's too since [Q-237](../QUESTIONS.md#settled), through
 0033](0033-the-runtime-vault.md), [Q-135](../QUESTIONS.md#settled) ·
 **Superseded in part by:** [0040](0040-openssl-everywhere.md);
 [0125](0125-atomos-syscall.md)
+
+> **Amended 2026-12-24** (block codecresidue, roadmap M3.240; the
+> architecture review's round 18, R18-21): the SOA question that finds the
+> zone is signed with the update's key and its answer believed only where
+> the key signed it (RFC 8945 signs any message), as the update's answer
+> is -- one forged SOA could otherwise send every update after it to a zone
+> of the forger's choosing until the program starts anew. A zone kept from
+> an earlier update that the server answers NOTZONE is asked for once more
+> and the update sent there; only NOTZONE for a zone just asked for stops
+> the keeping. FORMERR and NOTIMP stop it as REFUSED and NOTAUTH do: only
+> a person mends them. An error code this client has no answer for -- a
+> prerequisite's (NXDOMAIN, YXDOMAIN, YXRRSET, NXRRSET), which it never
+> asks, or one RFC 2136 does not give -- is no reason to stop: it is asked
+> again after dyndns2's wait for an answer it does not know. Each message
+> goes over the stream after its two octets of length by `atomos_dns::tcp`,
+> DNS's one framing (decision 0271).
 
 > **Amended 2026-12-23** (block dnsintheclear; the coordinator's ruling of
 > that day under STD-SEC-59, the owner's "everything leaving a machine is

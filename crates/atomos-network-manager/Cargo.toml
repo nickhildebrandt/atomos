@@ -39,6 +39,9 @@ atomos-cryptography = { workspace = true }
 # 0150): the Wi-Fi station's one way to the program that holds Wi-Fi's
 # cryptography (roadmap M21.12).
 atomos-dbus = { workspace = true }
+# A served client's host name read as DNS's one reader of a host name's
+# text reads it (decision 0271).
+atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
 # Its interface's name, its socket's and its errors', built from atomos's
