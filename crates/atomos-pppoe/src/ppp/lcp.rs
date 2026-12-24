@@ -18,7 +18,9 @@ pub const MAGIC: u8 = 5;
 pub const DEFAULT_MRU: u16 = 1500;
 
 /// The MRU over PPPoE without RFC 4638: an Ethernet payload of 1500 less
-/// the PPPoE header and PPP's protocol field (RFC 2516 section 7).
+/// the PPPoE header and PPP's protocol field (RFC 2516 section 7) -- and so
+/// what every peer of a session must receive, whatever smaller MRU it asked
+/// for (RFC 1661 section 6.1).
 pub const PPPOE_MRU: u16 = 1492;
 
 /// The least MRU a peer may ask to be sent: the datagram every IPv4 host
