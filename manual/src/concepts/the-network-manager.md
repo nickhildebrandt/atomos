@@ -132,6 +132,52 @@ the names `model-a` and `model-b`, the newer stored before the older is
 removed. If a stop fell between the two, the service is handed both, takes
 up the newer, and stores its next model in place of the older.
 
+## A person's own networks
+
+On a machine with a desktop session, the person at it joins networks the
+configuration does not declare: a wireless network, a cable plugged into a
+socket no declared network uses, a WireGuard client. These are their
+profiles, kept one file each in `/var/lib/atomos-network-manager/profiles`
+-- a person's own without any secret, which their Secret Service keeps; one
+for everyone with its own, readable by the service alone.
+
+- **What the configuration declares stays the configuration's.** A profile
+  of a wireless network the plan joins, or on a link the plan declares, is
+  refused, and so is joining one on such a link, and a WireGuard client
+  whose address lies in a network the configuration declares. However a
+  person's
+  profiles change, the links, addresses, routes and rules the configuration
+  declares are the same.
+- **A cable just works, privately.** Every card the configuration does not
+  declare is brought up, so that a plugged-in cable is seen; a wired card
+  with a carrier that nothing is joined on gets a profile of its own, made
+  for it
+  and kept nowhere -- or the person's kept profile of that card, where they
+  made one. Its network is somebody else's until a cryptographic proof
+  (802.1X) says it is the project's own: the machine then tells it as
+  little about itself as it can.
+- **A change can be tried and taken back.** A change of the profiles may be
+  made under a checkpoint with a time to confirm it in. Until it is
+  confirmed nothing of it is written to the profiles' directory; not
+  confirmed in time, rolled back on request, or the service restarted in
+  between, the profiles return to what the directory holds and the network
+  follows. One checkpoint is open at a time: while it is open only the
+  person who took it changes the profiles, and only they or root confirm
+  it or roll it back; a person's checkpoint lasts ten minutes at most, so
+  that nobody holds the network from the others for long. What a
+  wireless profile learnt by being joined -- that its network asks a
+  secret, that it takes WPA3's SAE, the channels it was last found on -- is
+  kept at once; no rollback takes it away, and no later change of the
+  profile for the same network lowers it.
+- **A restart changes nothing.** The service keeps which profile is joined
+  on which link with its model, and joins them again when it restarts. A
+  profile whose network or card the configuration has declared since is
+  not taken, and the journal says why.
+
+On a machine without a desktop session none of this exists: the
+configuration is the whole of the network, and a socket no declared network
+uses stays down.
+
 ## What is not there yet
 
 - The engines that learn leases, dial sessions and hold a router pair's
@@ -140,8 +186,14 @@ up the newer, and stores its next model in place of the older.
 - A link protected by the ingress filter (XDP) before it goes up, and a
   bridge port's flags: until then a link is protected by being in its bond
   or bridge before it goes up.
-- The D-Bus interface GNOME and its applets use, and the profiles a desktop
-  user adds.
+- The desktop's own interface to the profiles -- the networks a person may
+  see, scans, joining and leaving, airplane mode --, the prompt for a
+  secret, and the plan's word that a machine has a desktop session, which
+  switches its persons' profiles on: until it comes, a person's profiles
+  are off on every machine, and what a wireless network taught its profile
+  reaches it once the wireless engine hands it on.
+- A joined network's own address from its DHCP server, and a WireGuard
+  client's link, which come with their engine and with WireGuard's writer.
 - A support document with addresses and names replaced, which root can hand
   to someone else.
 
