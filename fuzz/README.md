@@ -18,6 +18,12 @@ parser boundary):
 | `decode_xz` | A stream compressed by LZMA -- xz of any number of streams, or lzma -- as `decode_deflate` reads its, and a dictionary past the decoder's memory refused | Debian's indexes and packages, a toolchain's tarball, the journal's fields, kernel modules, a file the Archive Manager opens |
 | `decode_zstd` | A stream of Zstandard frames, skippable ones among them, as `decode_deflate` reads its, and a window past the decoder's memory refused | An image's squashfs blocks, the journal's fields, a file the Archive Manager opens |
 | `decode_bzip2` | A stream of bzip2 streams, as `decode_deflate` reads its | A file the Archive Manager opens |
+| `read_rar` | A RAR archive, RAR 4's or RAR 5's: every header held to its CRC, then every entry's data decoded -- stored, LZSS, PPMd, filters, solid streams -- forwards and backwards | A file the Archive Manager opens |
+| `read_rar_headers` | A RAR archive's headers alone, also after an executable stub and from the middle of a larger stream | A file the Archive Manager opens |
+| `decode_rar4` | RAR 4's decoder alone on a raw compressed stream: LZSS and its Huffman tables, PPMd blocks, the standard filters | An entry of a RAR archive |
+| `decode_rar5` | RAR 5's decoder alone on a raw compressed stream, a solid stream's further entries from the same bytes | An entry of a RAR archive |
+| `decode_ppmd` | PPMd variant H with RAR's range decoder, alone | An entry of a RAR 4 archive |
+| `decode_rar_parts` | RAR 4's standard filters, its filter code, its prefix codes and its names, and RAR 5's decoding tables, each alone | An entry of a RAR archive |
 | `read_deb` | A Debian package: the `ar` archive, its members laid out as deb(5) says, its `data.tar` in each form, and each file's kind, mode and owners | Debian's archive, through the package cache |
 | `read_deb_members` | A package's members as deb(5) lays them out: `debian-binary` and its format, `control.tar` and `data.tar` in the forms dpkg writes, dpkg's own members skipped; laid out again, read as the same package | Debian's archive, through the package cache |
 | `pin_release_content` | A release's archive named by its content (`atomos_engine::content`): gzip or xz, the tar under it, each member's path below the one top directory, its kind and its bytes, named as git's tree and atomos's canonical SHA-256 -- read or refused, never a panic, the same each time | A forge's or a mirror's snapshot of a branch's commit |

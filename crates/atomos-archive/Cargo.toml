@@ -15,8 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# Deflate, ZIP's method 8, encoded, and the CRC-32 every ZIP entry is
-# written with, through Debian's zlib (decision 0039).
+# The one CRC-32 (decision 0234), which every ZIP entry is written with.
+atomos-crc = { workspace = true }
+# Deflate, ZIP's method 8, encoded through Debian's zlib (decision 0039).
 flate2 = { workspace = true }
 thiserror = { workspace = true }
 
@@ -34,6 +35,12 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+
+[features]
+# The RAR decoders' ways in for the fuzz targets (`rar::harness`), past the
+# headers' CRCs that a whole archive puts before them: no program enables
+# it.
+harness = []
 
 [lints]
 workspace = true

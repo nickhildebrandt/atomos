@@ -153,6 +153,7 @@ name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-read",
+ "atomos-crc",
  "atomos-error",
  "atomos-testkit",
  "flate2",
@@ -233,9 +234,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-crc",
  "atomos-error",
  "atomos-testkit",
- "flate2",
  "proptest",
  "tempfile",
  "thiserror",
