@@ -162,12 +162,12 @@ pub(crate) fn on_every_core<T: Sync, R: Send>(
     std::thread::scope(|scope| {
         let shares: Vec<_> = (0..cores)
             .map(|first| {
-                scope.spawn(move || {
+                scope.spawn(crate::threads::inherited(move || {
                     (first..items.len())
                         .step_by(cores)
                         .map(|index| (index, work(&items[index])))
                         .collect::<Vec<_>>()
-                })
+                }))
             })
             .collect();
         for share in shares {

@@ -957,7 +957,7 @@ fn noted(name: &str, entry: &[u8]) -> [u8; NOTED] {
     let first = shares.next();
     std::thread::scope(|scope| {
         for (pieces, hashes) in shares {
-            scope.spawn(move || hash(pieces, hashes));
+            scope.spawn(crate::threads::inherited(move || hash(pieces, hashes)));
         }
         // The calling thread takes a share too, rather than waiting idle.
         if let Some((pieces, hashes)) = first {
@@ -1308,7 +1308,7 @@ mod tests {
         // lock. Oracle: `recipe_making`'s documentation: none held where
         // the cache serves nothing, and an unholdable key said, with why,
         // and not held -- which only costs a build twice.
-        atomos_testkit::heard::listen();
+        let log = atomos_testkit::heard::listen();
         let temporary = tempfile::Builder::new()
             .prefix("atomos-making-")
             .tempdir()
@@ -1329,7 +1329,7 @@ mod tests {
             "the recipe {}: not held, so another build may make it too: ",
             hex::encode(key)
         );
-        let heard = atomos_testkit::heard::heard();
+        let heard = log.heard();
         assert!(
             heard
                 .iter()

@@ -711,7 +711,7 @@ mod tests {
     #[test]
     fn a_store_that_cannot_keep_costs_a_fetch_or_a_build_and_fails_nothing() {
         use std::os::unix::fs::PermissionsExt as _;
-        atomos_testkit::heard::listen();
+        let log = atomos_testkit::heard::listen();
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
         // A result kept whole that is no layer: read, and built again.
@@ -754,10 +754,7 @@ mod tests {
         super::keep(&cache, &[3; 32], &result);
         assert!(super::built(&cache, &[3; 32]).is_none(), "nothing kept");
         // Each said with why, every cause under it (§5d rule 39).
-        let heard: Vec<String> = atomos_testkit::heard::heard()
-            .into_iter()
-            .map(|(_, line)| line)
-            .collect();
+        let heard: Vec<String> = log.heard().into_iter().map(|(_, line)| line).collect();
         let said = |start: &str| {
             heard
                 .iter()
@@ -805,7 +802,7 @@ mod tests {
         // and a build that fails. Oracle: `recipe`'s documentation and the
         // lines docs/build/cache.md shows a build saying of its recipes.
         use atomos_modulekit::facility::Made;
-        atomos_testkit::heard::listen();
+        let log = atomos_testkit::heard::listen();
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
         let result = || {
@@ -840,10 +837,7 @@ mod tests {
         let (_, made) =
             super::recipe(&cache, (what, &[6; 32]), &mut || Ok(result())).expect("built");
         assert_eq!(made, Made::Built);
-        let heard: Vec<String> = atomos_testkit::heard::heard()
-            .into_iter()
-            .map(|(_, line)| line)
-            .collect();
+        let heard: Vec<String> = log.heard().into_iter().map(|(_, line)| line).collect();
         let named = |key: u8| format!("the recipe {what} ({}): ", hex::encode([key; 32]));
         let built_in = |line: &String, key| {
             line.strip_prefix(&named(key))

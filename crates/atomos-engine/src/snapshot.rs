@@ -854,12 +854,11 @@ mod tests {
 
     #[test]
     fn an_import_made_while_the_build_waits_is_taken() {
-        atomos_testkit::heard::listen();
-        // Listed from the third question on. Signed a minute later than the
-        // test that is never imported, so that the lines heard are its own.
+        let log = atomos_testkit::heard::listen();
+        // Listed from the third question on.
         let trixie = [release(
             "http://deb.debian.org/debian/dists/trixie/InRelease",
-            TRIXIE + 60,
+            TRIXIE,
         )];
         let asked = AtomicU32::new(0);
         let located = Snapshot::locate(
@@ -882,13 +881,14 @@ mod tests {
             ))
         );
         // Each wait said, with its reason, in the running step's line.
-        let waits: Vec<String> = atomos_testkit::heard::heard()
+        let waits: Vec<String> = log
+            .heard()
             .into_iter()
             .filter(|(level, line)| {
                 *level == tracing::Level::INFO
                     && line.starts_with(
                         "snapshot.debian.org has not imported debian as signed at 2026-11-21 \
-                         09:16 UTC",
+                         09:15 UTC",
                     )
             })
             .map(|(_, line)| line)
@@ -896,7 +896,7 @@ mod tests {
         assert_eq!(waits.len(), 2, "{waits:?}");
         assert!(
             waits[0].starts_with(
-                "snapshot.debian.org has not imported debian as signed at 2026-11-21 09:16 UTC \
+                "snapshot.debian.org has not imported debian as signed at 2026-11-21 09:15 UTC \
                  yet: asked again in 1ms, 0ns of at most 60s waited"
             ),
             "{waits:?}"
@@ -953,7 +953,7 @@ mod tests {
 
     #[test]
     fn a_release_file_of_an_import_not_yet_served_is_waited_for() {
-        atomos_testkit::heard::listen();
+        let log = atomos_testkit::heard::listen();
         let releases = [release(
             "http://deb.debian.org/debian-security/dists/trixie-security/InRelease",
             TRIXIE,
@@ -973,7 +973,8 @@ mod tests {
             Some(address.clone().into_bytes())
         );
         assert_eq!(asked.load(Ordering::Relaxed), 4);
-        let waits: Vec<String> = atomos_testkit::heard::heard()
+        let waits: Vec<String> = log
+            .heard()
             .into_iter()
             .filter(|(level, line)| {
                 *level == tracing::Level::INFO

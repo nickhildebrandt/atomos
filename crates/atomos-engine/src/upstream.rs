@@ -749,7 +749,9 @@ fn said_by(archive: &Archive, fetch: Fetch<'_>, at: &Moments) -> Result<Said, Er
             .iter()
             .map(|release| {
                 let keyring = &keyring;
-                scope.spawn(move || one(release, keyring, fetch, at.of(&release.url)))
+                scope.spawn(crate::threads::inherited(move || {
+                    one(release, keyring, fetch, at.of(&release.url))
+                }))
             })
             .collect();
         asked

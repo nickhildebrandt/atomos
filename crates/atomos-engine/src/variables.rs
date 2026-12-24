@@ -473,7 +473,7 @@ fn read_both(
     ] {
         let said = said.clone();
         let too_much = std::sync::Arc::clone(too_much);
-        std::thread::spawn(move || {
+        std::thread::spawn(crate::threads::inherited(move || {
             let mut bytes = Vec::new();
             if let Some(pipe) = pipe {
                 let _ = std::io::Read::take(pipe, LARGEST + 1).read_to_end(&mut bytes);
@@ -482,7 +482,7 @@ fn read_both(
                 too_much.store(true, std::sync::atomic::Ordering::Relaxed);
             }
             let _ = said.send((which, bytes));
-        });
+        }));
     }
     heard
 }

@@ -151,20 +151,19 @@ fn main() -> ExitCode {
         return common::sandbox_inside(&arguments);
     }
 
-    // What a build says of what it did is logged, some of it from threads of
-    // its own, so whatever listens has to listen everywhere.
-    atomos_testkit::heard::listen();
-
     let mut failed = 0;
     let mut passed = 0;
     for (name, test) in TESTS {
         let temporary = common::directory(name);
+        // Each test's log its own, and shown with it where it failed.
+        let log = atomos_testkit::heard::listen();
         let outcome = std::panic::catch_unwind(|| test(temporary.path()));
         if outcome.is_ok() {
             println!("ok: {name}");
             passed += 1;
         } else {
             println!("FAILED: {name}");
+            print!("{log}");
             failed += 1;
         }
     }
@@ -518,14 +517,10 @@ fn installed_the_root_and_the_greeting(built: &Built) {
 fn installs_and_says(work: &Path) {
     let served = Served::start();
     let (cache, lock) = empty_cache(work);
-    let before = atomos_testkit::heard::heard().len();
+    let log = atomos_testkit::heard::listen();
     let outcome = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let built = finished(&outcome);
-    let logged: Vec<String> = atomos_testkit::heard::heard()
-        .split_off(before)
-        .into_iter()
-        .map(|(_, line)| line)
-        .collect();
+    let logged: Vec<String> = log.heard().into_iter().map(|(_, line)| line).collect();
 
     // Of the one Debian, as the root's base-files says in /etc/debian_version.
     assert_eq!(built.release, "trixie");
@@ -1456,8 +1451,12 @@ fn two_at_once(work: &Path) {
     };
     std::thread::scope(|scope| {
         let both = [
-            scope.spawn(|| built_and_collected_by(work, of("gw", greeting), &strict)),
-            scope.spawn(|| built_and_collected_by(work, of("ap", rescue), &strict)),
+            scope.spawn(atomos_testkit::heard::inherited(|| {
+                built_and_collected_by(work, of("gw", greeting), &strict)
+            })),
+            scope.spawn(atomos_testkit::heard::inherited(|| {
+                built_and_collected_by(work, of("ap", rescue), &strict)
+            })),
         ];
         for one in both {
             let (outcome, collected) = one.join().expect("built");
