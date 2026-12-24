@@ -20,6 +20,7 @@ use std::thread::JoinHandle;
 use atomos_cryptography::tls::{self, Client, Uninterrupted};
 use atomos_dns::message::{self, CLASS_ANY, CLASS_IN, Data, HEADER, Record, TYPE_SOA, TYPE_TSIG};
 use atomos_dns::name::{self, Name};
+use atomos_dns::tcp;
 use atomos_dns::tsig::hmac_sha256;
 use atomos_dyndns::tsig::{self, FUDGE, Key, Unbelieved};
 use atomos_dyndns::update::{self, Error, Server};
@@ -61,12 +62,10 @@ fn serve_dns(
                 Timeout::Answer.duration(),
             ))
             .expect("the client's TLS");
-        let request = read_message(&mut stream);
-        let answered = answer(&request);
-        let length = u16::try_from(answered.len()).expect("short");
-        stream
-            .write_all(&[&length.to_be_bytes()[..], &answered].concat())
-            .expect("answered");
+        let request = tcp::read(&mut stream)
+            .expect("a message")
+            .expect("one before the end");
+        tcp::write(&mut stream, &answer(&request)).expect("answered");
         // Until the client has read it and gone.
         let mut rest = Vec::new();
         let _ = stream.read_to_end(&mut rest);
@@ -102,14 +101,6 @@ fn accepting() -> (u16, JoinHandle<TcpStream>) {
 /// A client that trusts `certificate` alone.
 fn client(certificate: &str) -> Client {
     Client::trusting_only(certificate.as_bytes()).expect("a client")
-}
-
-fn read_message(stream: &mut impl Read) -> Vec<u8> {
-    let mut prefix = [0u8; 2];
-    stream.read_exact(&mut prefix).expect("a length");
-    let mut message = vec![0u8; usize::from(u16::from_be_bytes(prefix))];
-    stream.read_exact(&mut message).expect("a message");
-    message
 }
 
 /// A message's TSIG record, read: when it was signed, its MAC, and the
@@ -149,6 +140,14 @@ fn answer(request: &[u8], rcode: u8, error: u16, time: u64) -> Vec<u8> {
     answer[2] = 0x80 | (asked.unsigned[2] & 0x78);
     answer[3] = rcode;
     answer[4..12].copy_from_slice(&[0, 1, 0, 0, 0, 0, 0, 0]);
+    signed_as_a_server(&asked, answer, error, time)
+}
+
+/// `answer`, a message with no additional record, signed as RFC 8945 §5.3
+/// has a server sign one to the request `asked` -- or, for an error that
+/// says the request could not be believed, unsigned (§5.3.2) -- `error`
+/// in its signature and `time` its time.
+fn signed_as_a_server(asked: &Signature, mut answer: Vec<u8>, error: u16, time: u64) -> Vec<u8> {
     let key_name = wire(KEY_NAME);
     let algorithm = hmac_sha256().wire().to_vec();
     let time48 = &time.to_be_bytes()[2..];
@@ -363,21 +362,40 @@ fn a_signed_answer_that_says_done_is_done() {
     sent(0, 0, |time| time).expect("kept");
 }
 
+/// Every RCODE RFC 2136 section 2.2 gives, signed, and one it gives none
+/// (equivalence classes, the RFC's table the oracle: refusals that only a
+/// changed key, zone or server mend -- FORMERR, NOTIMP, REFUSED, NOTAUTH;
+/// NOTZONE, which a zone asked for again may mend; the prerequisites'
+/// codes, which this client never asks and so does not know; and a code
+/// no update is answered with). SERVFAIL is the server's own trouble, below.
 #[test]
 fn a_signed_refusal_says_why() {
-    // YXDOMAIN (RFC 2136 section 2.2) answers a prerequisite, which this
-    // client never sends: a code it does not know, and a refusal still.
     for (rcode, why) in [
+        (1, "FORMERR"),
+        (4, "NOTIMP"),
         (5, "REFUSED"),
         (9, "NOTAUTH"),
-        (10, "NOTZONE"),
-        (6, "an error this client does not know"),
     ] {
         match sent(rcode, 0, |time| time) {
             Err(Error::Refused(said)) => assert!(said.starts_with(why), "{said}"),
             other => panic!("rcode {rcode}: {other:?}"),
         }
     }
+    let not_zone = sent(10, 0, |time| time);
+    assert!(matches!(not_zone, Err(Error::NotZone)), "{not_zone:?}");
+    // NXDOMAIN, YXDOMAIN, YXRRSET and NXRRSET answer a prerequisite, which
+    // this client never sends; 15 is a code IANA has assigned nothing.
+    for rcode in [3, 6, 7, 8, 15] {
+        let unknown = sent(rcode, 0, |time| time);
+        assert!(
+            matches!(unknown, Err(Error::Unknown(code)) if code == rcode),
+            "{unknown:?}"
+        );
+    }
+    assert_eq!(
+        sent(6, 0, |time| time).map_err(|error| error.to_string()),
+        Err("the server answered with an error this client does not know (RCODE 6)".to_owned())
+    );
 }
 
 #[test]
@@ -467,36 +485,103 @@ fn an_answer_signed_with_another_key_or_unsigned_is_not_believed() {
     );
 }
 
+/// The zone's question for `DOMAIN`, signed as this crate signs an update
+/// (the request's MAC recomputed over what it carries, RFC 8945 section
+/// 4.3), answered with the zone's SOA in the authority section -- signed
+/// as a server signs an answer where `signing`, unsigned where not.
+fn soa_answer(query: &[u8], signing: bool) -> Vec<u8> {
+    let asked = signature(query);
+    let (again, _) = tsig::sign(&asked.unsigned, &key(), asked.time).expect("signed");
+    assert_eq!(
+        again, query,
+        "the zone's question signed as this crate signs"
+    );
+    let unsigned = &asked.unsigned;
+    let (name, after) = name::read(unsigned, HEADER, HEADER).expect("a question");
+    assert_eq!(name.to_string(), DOMAIN);
+    assert_eq!(
+        unsigned[after..after + 4],
+        [&TYPE_SOA.to_be_bytes()[..], &CLASS_IN.to_be_bytes()].concat()
+    );
+    let mut answered = unsigned[..after + 4].to_vec();
+    answered[2] = 0x84;
+    answered[3] = 0x03;
+    answered[8..10].copy_from_slice(&1u16.to_be_bytes());
+    answered.extend_from_slice(&wire(ZONE));
+    answered.extend_from_slice(&TYPE_SOA.to_be_bytes());
+    answered.extend_from_slice(&CLASS_IN.to_be_bytes());
+    answered.extend_from_slice(&3600u32.to_be_bytes());
+    let mut soa = wire("ns1.example.com");
+    soa.extend_from_slice(&wire("hostmaster.example.com"));
+    for value in [1u32, 3600, 600, 86400, 60] {
+        soa.extend_from_slice(&value.to_be_bytes());
+    }
+    answered.extend_from_slice(&u16::try_from(soa.len()).expect("short").to_be_bytes());
+    answered.extend_from_slice(&soa);
+    if signing {
+        let time = asked.time;
+        signed_as_a_server(&asked, answered, 0, time)
+    } else {
+        answered
+    }
+}
+
+/// A primary that holds the TLS, takes the question and ends the stream
+/// where its answer would begin (equivalence class: a stream that ends
+/// between messages, RFC 1035 section 4.2.2) has not answered: said as out
+/// of reach, with why -- never as an answer.
+#[test]
+fn a_primary_that_ends_the_stream_before_its_answer_is_said_out_of_reach() {
+    let tls = tls::Server::self_certified(HOST).expect("a server's certificate");
+    let certificate = tls.certificate().to_owned();
+    let (port, accepted) = accepting();
+    let listening = std::thread::spawn(move || {
+        let mut stream = tls
+            .accept(Uninterrupted::new(
+                accepted.join().expect("accepted"),
+                Timeout::Answer.duration(),
+            ))
+            .expect("the client's TLS");
+        tcp::read(&mut stream)
+            .expect("the question")
+            .expect("one before the end");
+        stream.close();
+    });
+    let server = Server {
+        host: HOST.to_owned(),
+        port,
+    };
+    let unanswered = update::zone_of(&server, &client(&certificate), &key(), DOMAIN, (10, now()));
+    listening.join().expect("served");
+    let Err(Error::Unreachable { source, .. }) = unanswered else {
+        panic!("{unanswered:?}");
+    };
+    assert_eq!(source.kind(), std::io::ErrorKind::UnexpectedEof);
+    assert_eq!(
+        source.to_string(),
+        "the server ended the connection without an answer"
+    );
+}
+
 #[test]
 fn the_zone_is_the_one_whose_soa_the_server_answers_with() {
     // A name within the zone: the SOA comes in the authority section.
-    let (server, certificate, listening) = serve_dns(|query| {
-        let (asked, after) = name::read(query, HEADER, HEADER).expect("a question");
-        assert_eq!(asked.to_string(), DOMAIN);
-        assert_eq!(
-            query[after..after + 4],
-            [&TYPE_SOA.to_be_bytes()[..], &CLASS_IN.to_be_bytes()].concat()
-        );
-        let mut answered = query[..after + 4].to_vec();
-        answered[2] = 0x84;
-        answered[3] = 0x03;
-        answered[8..10].copy_from_slice(&1u16.to_be_bytes());
-        answered.extend_from_slice(&wire(ZONE));
-        answered.extend_from_slice(&TYPE_SOA.to_be_bytes());
-        answered.extend_from_slice(&CLASS_IN.to_be_bytes());
-        answered.extend_from_slice(&3600u32.to_be_bytes());
-        let mut soa = wire("ns1.example.com");
-        soa.extend_from_slice(&wire("hostmaster.example.com"));
-        for value in [1u32, 3600, 600, 86400, 60] {
-            soa.extend_from_slice(&value.to_be_bytes());
-        }
-        answered.extend_from_slice(&u16::try_from(soa.len()).expect("short").to_be_bytes());
-        answered.extend_from_slice(&soa);
-        answered
-    });
+    let (server, certificate, listening) = serve_dns(|query| soa_answer(query, true));
     assert_eq!(
-        update::zone_of(&server, &client(&certificate), DOMAIN, 7).expect("a zone"),
+        update::zone_of(&server, &client(&certificate), &key(), DOMAIN, (7, now()))
+            .expect("a zone"),
         ZONE
+    );
+    listening.join().expect("served");
+
+    // The same SOA unsigned is anybody's, and names no zone: one forged
+    // answer must not send every update after it elsewhere (RFC 8945
+    // section 5.4: an unsigned answer is not acceptable).
+    let (server, certificate, listening) = serve_dns(|query| soa_answer(query, false));
+    let unsigned = update::zone_of(&server, &client(&certificate), &key(), DOMAIN, (9, now()));
+    assert!(
+        matches!(unsigned, Err(Error::Unbelieved(Unbelieved::Unsigned))),
+        "{unsigned:?}"
     );
     listening.join().expect("served");
 
@@ -507,7 +592,7 @@ fn the_zone_is_the_one_whose_soa_the_server_answers_with() {
         answered
     });
     assert!(matches!(
-        update::zone_of(&server, &client(&certificate), DOMAIN, 8),
+        update::zone_of(&server, &client(&certificate), &key(), DOMAIN, (8, now())),
         Err(Error::Stranger)
     ));
     listening.join().expect("served");
@@ -547,7 +632,7 @@ fn the_zone_s_question_and_the_update_open_with_tls() {
                 (3, now()),
             )
         } else {
-            update::zone_of(&server, &client, DOMAIN, 3).map(|_| ())
+            update::zone_of(&server, &client, &key(), DOMAIN, (3, now())).map(|_| ())
         };
         let first = heard.join().expect("heard");
         assert_eq!(first[..2], [22, 3], "{asked}: a TLS handshake record");
@@ -586,7 +671,7 @@ fn a_primary_whose_certificate_does_not_prove_its_name_is_told_nothing() {
                 host: HOST.to_owned(),
                 port,
             };
-            let result = update::zone_of(&server, &client(&trusted), DOMAIN, 4);
+            let result = update::zone_of(&server, &client(&trusted), &key(), DOMAIN, (4, now()));
             assert!(serving.join().expect("served").is_err(), "no handshake");
             result
         });
@@ -623,7 +708,13 @@ fn a_primary_with_nothing_on_its_port_is_said_to_need_dns_over_tls() {
         port,
     };
     let unseen = tls::Server::self_certified(HOST).expect("a certificate");
-    let Err(error) = update::zone_of(&server, &client(unseen.certificate()), DOMAIN, 5) else {
+    let Err(error) = update::zone_of(
+        &server,
+        &client(unseen.certificate()),
+        &key(),
+        DOMAIN,
+        (5, now()),
+    ) else {
         panic!("a zone from a port nothing listens on");
     };
     assert!(
@@ -653,7 +744,13 @@ fn a_primary_out_of_reach_is_said_with_what_the_system_said() {
         port: update::PORT,
     };
     let unseen = tls::Server::self_certified(HOST).expect("a certificate");
-    let Err(error) = update::zone_of(&server, &client(unseen.certificate()), DOMAIN, 6) else {
+    let Err(error) = update::zone_of(
+        &server,
+        &client(unseen.certificate()),
+        &key(),
+        DOMAIN,
+        (6, now()),
+    ) else {
         panic!("a zone from an address no stream reaches");
     };
     assert!(

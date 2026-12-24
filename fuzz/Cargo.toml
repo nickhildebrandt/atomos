@@ -120,9 +120,13 @@ atomos-systemd-client = { path = "../crates/atomos-systemd-client" }
 # `read_release_file`, `read_packages_index`, `read_deb_members`).
 atomos-debian = { path = "../crates/atomos-debian" }
 # DNS's wire format, read once for the project (decision 0271): a message
-# and a name (`read_dns_message`, `read_dns_name`), and the code of an
-# answer believed (`read_dns_answer`).
+# and a name (`read_dns_message`, `read_dns_name`), the code of an
+# answer believed (`read_dns_answer`), and messages on a stream after their
+# lengths (`read_dns_frames`).
 atomos-dns = { path = "../crates/atomos-dns" }
+# What the dynamic DNS client reads from servers somebody else runs: a
+# zone's primary's answers (`read_dns_answer`), and a dyndns2 provider's
+# answer and an address service's body (`read_dyndns_answer`).
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
 atomos-engine = { path = "../crates/atomos-engine" }
 # MET Norway's answer, a call to the forecast service, and what it keeps
@@ -273,7 +277,8 @@ atomos-pipewire = { path = "../crates/atomos-pipewire" }
 atomos-polkit-agent-model = { path = "../crates/atomos-polkit-agent-model" }
 atomos-pools = { path = "../crates/atomos-pools" }
 # The pooler's engine driven by its clients' and servers' bytes
-# (`drive_pooler_engine`).
+# (`drive_pooler_engine`), and the rows it reads off its servers' answers
+# (`read_pooler_rows`).
 atomos-pooler = { path = "../crates/atomos-pooler" }
 # The portal front end's readers of the person's settings: GVariant, GVDB,
 # dconf's profile and the compiled schemas; of a call, and of the tokens in
@@ -338,10 +343,9 @@ atomos-template = { path = "../crates/atomos-template" }
 # (`read_answer_line`).
 atomos-test-world = { path = "../crates/atomos-test-world" }
 # A TCP segment as the prober reads it off a wire (`read_tcp_segment`),
-# DNS messages on a stream as the world's resolvers read them
-# (`read_dns_frames`), and a desktop session's key files and manual pages
-# as its claims read them (`read_key_file`, `read_manual_page`): the test
-# daemon's library, which holds those alone.
+# and a desktop session's key files and manual pages as its claims read
+# them (`read_key_file`, `read_manual_page`): the test daemon's library,
+# which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # The kernel's socket diagnostics, as a test's server's port is proven by
 # them (`read_socket_diagnostics`).
@@ -499,9 +503,10 @@ wayland-server = "0.31.14"
 # `read_position`).
 atomos-text-editor-model = { path = "../crates/atomos-text-editor-model" }
 atomos-update = { path = "../crates/atomos-update" }
-# A Varlink message, a call or a reply (`read_varlink_message`), the
-# login daemon's replies read back (`read_login_call`), and the frame of a
-# reply the greeter reads (`read_login_reply`).
+# A Varlink message, a call or a reply (`read_varlink_message`), a
+# stream of them cut at their NULs by the one framer (`read_varlink_stream`),
+# the login daemon's replies read back (`read_login_call`), and the frame of
+# a reply the greeter reads (`read_login_reply`).
 atomos-varlink = { path = "../crates/atomos-varlink" }
 # The location service's calls, a geolocation service's answer, its
 # settings and the offset it keeps (`read_location_call`,
@@ -758,6 +763,10 @@ path = "targets/substitute_variables.rs"
 [[bin]]
 name = "read_dns_answer"
 path = "targets/read_dns_answer.rs"
+
+[[bin]]
+name = "read_dyndns_answer"
+path = "targets/read_dyndns_answer.rs"
 
 [[bin]]
 name = "read_dns_message"
@@ -1059,6 +1068,10 @@ path = "targets/read_control_messages.rs"
 [[bin]]
 name = "read_varlink_message"
 path = "targets/read_varlink_message.rs"
+
+[[bin]]
+name = "read_varlink_stream"
+path = "targets/read_varlink_stream.rs"
 
 [[bin]]
 name = "read_power_supply"
@@ -1395,6 +1408,10 @@ path = "targets/lex_sql.rs"
 [[bin]]
 name = "drive_pooler_engine"
 path = "targets/drive_pooler_engine.rs"
+
+[[bin]]
+name = "read_pooler_rows"
+path = "targets/read_pooler_rows.rs"
 
 [[bin]]
 name = "read_socket_address"

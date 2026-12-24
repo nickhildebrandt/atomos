@@ -17,7 +17,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use atomos_error::said;
 use atomos_network_manager::control::{
     CAUSE, Called, DESCRIPTION, ElementRequest, Error, Fact, INTERFACE, KEY, LONGEST, MOST,
-    REFUSED, RESYNC_REQUIRED, Request, TOO_MANY, called, is_host_name, is_set_name, read,
+    REFUSED, RESYNC_REQUIRED, Request, TOO_MANY, called, is_set_name, read,
 };
 use atomos_network_manager::intended::{Hardware, Lease, LeaseRoute, Served};
 use atomos_network_manager::model::Kind;
@@ -561,25 +561,6 @@ fn a_set_s_name_is_what_nftables_names_one_with() {
     assert!(!is_set_name("a-b"));
     assert!(!is_set_name("a b"));
     assert!(!is_set_name("\u{e4}"));
-}
-
-#[test]
-fn a_host_name_is_rfc_1123_s() {
-    let label = "a".repeat(63);
-    assert!(is_host_name("printer"));
-    assert!(is_host_name("printer-2.lan"));
-    assert!(is_host_name("9printer"));
-    assert!(is_host_name(&label));
-    assert!(!is_host_name(&"a".repeat(64)));
-    let longest = [label.as_str(), &label, &label, &"a".repeat(61)].join(".");
-    assert_eq!(longest.len(), 253);
-    assert!(is_host_name(&longest));
-    assert!(!is_host_name(&format!("{longest}a")));
-    for refused in [
-        "", ".", "printer.", ".printer", "a..b", "-a", "a-", "a_b", "a b", "\u{e4}",
-    ] {
-        assert!(!is_host_name(refused), "{refused:?}");
-    }
 }
 
 #[test]

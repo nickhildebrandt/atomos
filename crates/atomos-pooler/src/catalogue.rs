@@ -186,32 +186,56 @@ pub enum Row {
 }
 
 impl Row {
-    /// A row as [`QUERY`] returns it, its columns as the server sent them;
-    /// `None` for a row that is no row of the query's.
+    /// A row as [`QUERY`] returns it, its six columns as the server sent
+    /// them -- NULL where its `SELECT` writes NULL, an object identifier as
+    /// the decimal text `oid` is written in, whether an extension
+    /// installed a routine as `boolean` is cast to text; `None` for a row
+    /// that is no row of the query's.
     #[must_use]
     pub fn read(values: &[Option<&[u8]>]) -> Option<Row> {
-        let text = |at: usize| values.get(at).copied().flatten();
-        let words = |at: usize| text(at).and_then(|bytes| std::str::from_utf8(bytes).ok());
-        let oid = |at: usize| words(at).and_then(|word| word.parse::<u32>().ok());
-        Some(match text(0)? {
-            b"routine" => Row::Routine {
-                oid: oid(1)?,
-                name: words(2)?.to_owned(),
-                language: words(3)?.to_owned(),
-                extension: words(4)? == "true",
-                body: text(5).map(<[u8]>::to_vec),
+        let words = |bytes: &[u8]| std::str::from_utf8(bytes).ok().map(str::to_owned);
+        Some(match *values {
+            [
+                Some(b"routine"),
+                Some(oid),
+                Some(name),
+                Some(language),
+                Some(extension),
+                body,
+            ] => Row::Routine {
+                oid: object(oid)?,
+                name: words(name)?,
+                language: words(language)?,
+                extension: match extension {
+                    b"true" => true,
+                    b"false" => false,
+                    _ => return None,
+                },
+                body: body.map(<[u8]>::to_vec),
             },
-            b"edge" => Row::Edge {
-                from: oid(1)?,
-                to: oid(2)?,
+            [Some(b"edge"), Some(from), Some(to), None, None, None] => Row::Edge {
+                from: object(from)?,
+                to: object(to)?,
             },
-            b"depended" => Row::Depended { oid: oid(1)? },
-            b"implicit" => Row::Implicit {
-                text: text(5).map_or_default(<[u8]>::to_vec),
+            [Some(b"depended"), Some(oid), None, None, None, None] => {
+                Row::Depended { oid: object(oid)? }
+            }
+            [Some(b"implicit"), None, None, None, None, text] => Row::Implicit {
+                text: text.map_or_default(<[u8]>::to_vec),
             },
             _ => return None,
         })
     }
+}
+
+/// An object identifier as PostgreSQL writes `oid` as text: its decimal
+/// digits, no sign and no leading zero -- `+5` and `05` are no text it
+/// writes, though Rust's reading of a number would take them.
+fn object(text: &[u8]) -> Option<u32> {
+    let word = std::str::from_utf8(text).ok()?;
+    word.parse::<u32>()
+        .ok()
+        .filter(|oid| oid.to_string() == word)
 }
 
 /// What the catalogue says.
@@ -536,6 +560,75 @@ mod tests {
         assert_eq!(Row::read(&[Some(b"other")]), None);
         assert_eq!(Row::read(&[Some(b"edge"), Some(b"x"), Some(b"2")]), None);
         assert_eq!(Row::read(&[]), None);
+    }
+
+    /// Partition of what is no row of [`QUERY`] (oracle: its `SELECT`s --
+    /// six columns, NULL where a `SELECT` writes NULL, `oid` and `boolean`
+    /// cast to text as PostgreSQL writes them): each is refused, and the
+    /// same row as the query writes it is read.
+    #[test]
+    fn a_row_the_query_never_writes_is_refused() {
+        let edge = |from: &'static [u8], to: &'static [u8]| {
+            Row::read(&[Some(b"edge"), Some(from), Some(to), None, None, None])
+        };
+        assert_eq!(
+            edge(b"5", b"4294967295"),
+            Some(Row::Edge {
+                from: 5,
+                to: u32::MAX
+            })
+        );
+        assert_eq!(edge(b"0", b"6"), Some(Row::Edge { from: 0, to: 6 }));
+        for oid in [&b"+5"[..], b"05", b"-1", b"4294967296", b" 5", b""] {
+            assert_eq!(edge(oid, b"6"), None, "{oid:?}");
+        }
+        assert_eq!(
+            Row::read(&[
+                Some(b"edge"),
+                Some(b"1"),
+                Some(b"2"),
+                Some(b"x"),
+                None,
+                None
+            ]),
+            None,
+            "a value where the query writes NULL"
+        );
+        assert_eq!(
+            Row::read(&[Some(b"depended"), Some(b"7"), None, None, None]),
+            None,
+            "five columns"
+        );
+        assert_eq!(
+            Row::read(&[Some(b"implicit"), None, None, None, None, None, None]),
+            None,
+            "seven columns"
+        );
+        let routine = |extension: &'static [u8]| {
+            Row::read(&[
+                Some(b"routine"),
+                Some(b"16384"),
+                Some(b"f"),
+                Some(b"c"),
+                Some(extension),
+                None,
+            ])
+        };
+        assert!(matches!(
+            routine(b"true"),
+            Some(Row::Routine {
+                extension: true,
+                ..
+            })
+        ));
+        assert!(matches!(
+            routine(b"false"),
+            Some(Row::Routine {
+                extension: false,
+                ..
+            })
+        ));
+        assert_eq!(routine(b"t"), None, "boolean's text output, not its cast");
     }
 
     #[test]

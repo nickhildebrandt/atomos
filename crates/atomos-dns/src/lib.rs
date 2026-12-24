@@ -11,6 +11,8 @@
 //! - [`tsig`]: a transaction signature's framing (RFC 8945): the record
 //!   split off a message, what its MAC is computed over, and a message
 //!   signed with one -- the MAC itself is the caller's.
+//! - [`tcp`]: a message on a stream after its two octets of length (RFC
+//!   1035 section 4.2.2), as DNS over TCP and DNS over TLS carry it.
 //!
 //! Every byte a reader here is handed may come from anyone on a network: a
 //! resolver's answer, a zone's primary server, a printer on the link, a
@@ -22,15 +24,17 @@
 //! follows at most [`name::MOST_POINTERS`] of them and is at most 255
 //! bytes on the wire, a label at most 63.
 //!
-//! The crate does no input or output and holds no state: mDNS's browse,
-//! dyndns's update, the threat feeds' questions, DHCP's option 119, the
-//! test daemon's resolvers and provider and the engine's test world each
-//! do their own and hand it bytes.
+//! The crate opens nothing and holds no state: mDNS's browse, dyndns's
+//! update, the threat feeds' questions, DHCP's option 119, the test
+//! daemon's resolvers and provider and the engine's test world each open
+//! their own socket and hand it bytes -- or, for [`tcp`]'s framing, the
+//! stream, which it reads and writes and does nothing else with.
 
 #![forbid(unsafe_code)]
 
 pub mod message;
 pub mod name;
+pub mod tcp;
 pub mod tsig;
 
 /// Why bytes or text are no DNS message or name, or a value is none a
@@ -98,6 +102,13 @@ pub enum Fault {
     /// A label longer than 63 bytes (RFC 1035 section 2.3.4).
     #[error("a label longer than 63 bytes")]
     LabelTooLong,
+    /// A character a host name has none of: letters, digits and hyphens
+    /// alone, apart by dots (RFC 1123 section 2.1).
+    #[error("a character no host name has")]
+    HostCharacter,
+    /// A host name's label that begins or ends with a hyphen (RFC 952).
+    #[error("a host name's label that begins or ends with a hyphen")]
+    HyphenAtLabelEdge,
     /// A backslash in a name's text followed by neither a character nor
     /// three digits.
     #[error("a backslash that escapes nothing")]

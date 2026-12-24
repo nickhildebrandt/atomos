@@ -1316,7 +1316,7 @@ can test.
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-ruleset` | The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
-| `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds, the header, questions and the records atomos reads, and the framing of a transaction signature, with no input or output |
+| `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds and a host name's text to RFC 1123's, the header, questions and the records atomos reads, the framing of a transaction signature, and a message's two octets of length on a stream the caller hands it, with no socket, clock or state of its own |
 | `atomos-cbor` | CBOR (RFC 8949), read and written once (decision 0322): definite-length items read strictly, within the bounds, tags and floats their caller admits and with no key twice, and written by one writer in RFC 8949's deterministic form or CTAP2's canonical form, with no input or output |
 | `atomos-netlink` | Netlink, framed and read once (decision 0312): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; and the route family's links, addresses, routes, rules and neighbours as the kernel says them |
 | `atomos-publicsuffix` | The Public Suffix List as Debian's `publicsuffix` installs it: its one reader, which tells whether a name is a public suffix -- refused as a search domain by the DHCP client -- and the registrable domain a name lies in, a time server's operator (decision 0207) |
@@ -1326,7 +1326,7 @@ can test.
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), the profiles a person keeps (decision 0245), and a link's engine: the parser of one link's protocols, with no capability, on the sockets the reconciler hands it at fixed slots, confined so that none of them sends by another card (roadmap M21.6) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
-| `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
+| `atomos-varlink` | Varlink (decision 0136): its messages read and written, a stream cut into them by one framer that does no input or output, a synchronous connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-metrics` | A program's metrics as `io.systemd.Metrics` carries them (decision 0324): the family type, its names and labels checked by construction, the one writer and reader of `Describe` and `List` replies, bounded and fuzzed, a provider's server for one connection, the reader's client by one deadline, and the record a program keeps between its runs |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
 | `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected |
@@ -1977,11 +1977,13 @@ inherited from the workspace, each by the crate it is:
   each network (decision 0137), and on `hex`, the SSID and the file name
   of a person's profile in hexadecimal (decision 0245); and on
   `atomos-accounts`, by which it reads the uids of the accounts its scopes
-  are granted to (decision 0290); and on `atomos-confinement`, by which a
-  link's engine confines itself, its list restricted by arguments to its
-  slots, starting no helper (decision 0139 as amended 2026-12-24, roadmap
-  M21.6). It runs on the target, the one writer of a machine's links, their
-  addresses, routes and rules, and nothing from the build side reaches it.
+  are granted to (decision 0290); on `atomos-dns`, DNS's one reader of a
+  host name's text, by which it reads a served client's host name
+  (decision 0271); and on `atomos-confinement`, by which a link's engine
+  confines itself, its list restricted by arguments to its slots, starting
+  no helper (decision 0139 as amended 2026-12-24, roadmap M21.6). It runs
+  on the target, the one writer of a machine's links, their addresses,
+  routes and rules, and nothing from the build side reaches it.
 - `atomos-location` depends on `atomos-varlink`, over which it serves
   `de.ts13.atomos.Location`, on `atomos-peer`, by which it judges a caller
   (decision 0216), on `atomos-syscall` and `atomos-syscall-process`, the
@@ -1996,9 +1998,10 @@ inherited from the workspace, each by the crate it is:
 - `atomos-dns` depends on nothing of this project. It reads and writes
   DNS's wire format and does nothing else -- no socket, no clock, no
   cryptography: a transaction signature's MAC is computed by its caller
-  over what the crate says is covered (decision 0271) -- so that every
-  crate that speaks DNS reads with one reader and inherits nothing through
-  it.
+  over what the crate says is covered (decision 0271), and the length
+  framing of DNS over TCP and TLS reads and writes a stream its caller
+  opened -- so that every crate that speaks DNS reads with one reader and
+  inherits nothing through it.
 - `atomos-cbor` depends on nothing of this project. It reads and writes
   CBOR and does nothing else -- no input or output, no cryptography: a
   signature over what it writes is its caller's (decision 0322) -- so
@@ -2562,18 +2565,22 @@ inherited from the workspace, each by the crate it is:
   of a lock a fold's merge of one reads each side with and whose writer of
   the resolved features `cargo xtask features` writes with, and on
   `atomos-debian`, the one reader of dpkg's status, which its preflight
-  reads the host's tools from (decision 0273); its `hardware` task starts
+  reads the host's tools from (decision 0273), and on `atomos-dns`, DNS's
+  one reader of a host name's text, by which it reads the name a machine's
+  key is made of (decision 0271); its `hardware` task starts
   the hardware harness's program on a machine under test over SSH and
   reads its records by its own copy of their format, linking nothing of
   the harness (decision 0263);
-  `atomos-conformance`, `atomos-secret-patterns`, `atomos-cargo` and
-  `atomos-debian` are leaves. None
-  of them links the product, so that the driver compiles in seconds after a
-  change of it and builds while a product crate does not, as the commit-msg
-  hook needs (decisions 0059 and 0200), and nothing depends on them but
-  the test kit on `atomos-secret-patterns`, its records' redaction. The
-  program runs in the repository, or copied into a test guest to record a
-  trace there, never on a machine atomos builds.
+  `atomos-conformance`, `atomos-secret-patterns`, `atomos-cargo`,
+  `atomos-debian` and `atomos-dns` are leaves. None of them links the
+  product, so that the driver compiles in seconds after a change of it and
+  builds while a product crate does not, as the commit-msg hook needs
+  (decisions 0059 and 0200); nothing depends on the first four but the
+  test kit on `atomos-secret-patterns`, its records' redaction, while
+  product crates depend on `atomos-dns`, whose own edit alone can keep the
+  driver from building (decision 0200, amended 2026-12-24). The program
+  runs in the repository, or copied into a test guest to record a trace
+  there, never on a machine atomos builds.
 - `atomos-manual-build` depends on `atomos-cli`, whose grammar the manual's command
   reference is written from and whose manual pages it holds to that grammar
   (decision 0071), on `atomos-output`, on `atomos-error`, whose one line

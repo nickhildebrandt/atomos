@@ -773,23 +773,13 @@ pub fn is_mail(text: &str) -> bool {
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-/=?^_`{|}~".contains(&byte))
     };
-    let label = |part: &str| {
-        !part.is_empty()
-            && part.len() <= NAME
-            && !part.starts_with('-')
-            && !part.ends_with('-')
-            && part
-                .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-    };
     let Some((local, domain)) = text.split_once('@') else {
         return false;
     };
     text.len() <= MAIL
         && local.len() <= 64
         && local.split('.').all(atom)
-        && domain.contains('.')
-        && domain.split('.').all(label)
+        && super::lower_case_host(domain).is_some_and(|name| name.label_count() >= 2)
 }
 
 /// The longest name of an account: what `useradd` takes.

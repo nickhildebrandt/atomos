@@ -3,11 +3,13 @@
 //! A DNS name as atomos-dns reads it (§7: every parser boundary; decision
 //! 0271): from the wire, through compression pointers that each point
 //! before the last, and before where names begin none (RFC 1035 section
-//! 4.1.4, RFC 9267 section 2), at most 255 bytes and 128 pointers; and from
-//! its text (RFC 1035 section 5.1), escapes and all. The first byte says
-//! where names begin, the second where the name starts; the rest is the
-//! bytes, which are also read as text. Whatever is read is within the
-//! bounds, and its text names it again.
+//! 4.1.4, RFC 9267 section 2), at most 255 bytes and 128 pointers; from
+//! its text (RFC 1035 section 5.1), escapes and all; and from a host name's
+//! text (RFC 1123 section 2.1). The first byte says where names begin, the
+//! second where the name starts; the rest is the bytes, which are also read
+//! as text both ways. Whatever is read is within the bounds, and its text
+//! names it again; a host name's text is that text exactly, and every label
+//! of it a host label.
 
 use atomos_dns::name::{self, Name};
 
@@ -29,10 +31,15 @@ fn exercise(data: &[u8]) {
         assert!(after > at && after <= bytes.len());
         holds(&read);
     }
-    if let Ok(text) = std::str::from_utf8(bytes)
-        && let Ok(read) = text.parse::<Name>()
-    {
-        holds(&read);
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        if let Ok(read) = text.parse::<Name>() {
+            holds(&read);
+        }
+        if let Ok(host) = name::host(text) {
+            holds(&host);
+            assert_eq!(host.to_string(), text, "a host name's text kept");
+            assert!(host.labels().all(name::is_host_label), "{text}");
+        }
     }
 }
 

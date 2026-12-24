@@ -247,6 +247,77 @@ impl FromStr for Name {
     }
 }
 
+/// The most characters of a host name's text: the 255 bytes of its wire
+/// less the first label's length byte and the root's zero, every other
+/// length byte standing where a dot stands in the text.
+pub const LONGEST_HOST: usize = LONGEST - 2;
+
+/// The name `text` writes as a host name (RFC 952 as RFC 1123 section 2.1
+/// amends it, RFC 1034 section 3.5's preferred syntax): labels of ASCII
+/// letters, digits and hyphens, none empty, none beginning or ending with a
+/// hyphen, none longer than [`LONGEST_LABEL`], apart by single dots, no
+/// final dot, [`LONGEST_HOST`] characters at most. Its case is kept as
+/// written, and compared without regard to it as every name is.
+///
+/// What a person writes for a host -- in a configuration, a certificate's
+/// name, the kernel's host name -- is read so, and nothing else is a host
+/// name: [`Name`]'s `FromStr` reads a master file's text, which escapes any
+/// byte and takes a final dot, and a host name has neither.
+///
+/// # Errors
+///
+/// [`Error`] for the first rule broken, the rules taken in this order: the
+/// whole text's length ([`Fault::NameTooLong`] at [`LONGEST_HOST`]); then
+/// label by label, from the left, a character no host name has
+/// ([`Fault::HostCharacter`] at it), an empty label ([`Fault::EmptyLabel`]
+/// where it would begin), a label too long ([`Fault::LabelTooLong`] at its
+/// 64th character) and a hyphen at a label's edge
+/// ([`Fault::HyphenAtLabelEdge`] at it).
+pub fn host(text: &str) -> Result<Name, Error> {
+    if text.len() > LONGEST_HOST {
+        return Err(Error::new(LONGEST_HOST, Fault::NameTooLong));
+    }
+    let mut at = 0;
+    let mut labels = Vec::new();
+    for label in text.split('.') {
+        if let Some((place, fault)) = host_label_fault(label.as_bytes()) {
+            return Err(Error::new(at + place, fault));
+        }
+        labels.push(label);
+        at += label.len() + 1;
+    }
+    // Each label held to its bounds and the whole to LONGEST_HOST above:
+    // the wire this makes is within its own.
+    Name::from_labels(labels)
+}
+
+/// Whether `label` is a host name's label (RFC 1123 section 2.1): one to
+/// [`LONGEST_LABEL`] ASCII letters, digits and hyphens, neither beginning
+/// nor ending with a hyphen -- the rule [`host`] holds each label of a text
+/// to, for a name read off the wire (DHCP's option 119).
+#[must_use]
+pub fn is_host_label(label: &[u8]) -> bool {
+    host_label_fault(label).is_none()
+}
+
+/// Where in `label` and how it breaks a host name's label, the rules taken
+/// in [`host`]'s order; none where it is one.
+fn host_label_fault(label: &[u8]) -> Option<(usize, Fault)> {
+    if let Some(place) = label
+        .iter()
+        .position(|byte| !byte.is_ascii_alphanumeric() && *byte != b'-')
+    {
+        return Some((place, Fault::HostCharacter));
+    }
+    match label {
+        [] => Some((0, Fault::EmptyLabel)),
+        _ if label.len() > LONGEST_LABEL => Some((LONGEST_LABEL, Fault::LabelTooLong)),
+        [b'-', ..] => Some((0, Fault::HyphenAtLabelEdge)),
+        [.., b'-'] => Some((label.len() - 1, Fault::HyphenAtLabelEdge)),
+        _ => None,
+    }
+}
+
 /// The byte the backslash at `at` in `text` escapes, and where what follows
 /// the escape begins: three decimal digits, or any one byte that is no digit.
 fn unescaped(text: &[u8], at: usize) -> Result<(u8, usize), Error> {

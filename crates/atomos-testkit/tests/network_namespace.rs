@@ -20,6 +20,7 @@ use std::process::ExitCode;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dns::message::{self, CLASS_IN, Data, Flag, Flags, Message, Question, TYPE_NS};
 use atomos_dns::name::Name;
+use atomos_dns::tcp;
 use atomos_testkit::network_namespace::{PORT, Resolver, Test};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -89,7 +90,14 @@ fn main() -> ExitCode {
 
 /// A query for the root's name servers, after its length, with `id`.
 fn framed(id: u16, flags: Flags) -> Vec<u8> {
-    let query = Message {
+    let mut framed = Vec::new();
+    tcp::write(&mut framed, &query(id, flags)).expect("a short query");
+    framed
+}
+
+/// A query for the root's name servers, with `id`.
+fn query(id: u16, flags: Flags) -> Vec<u8> {
+    Message {
         id,
         flags,
         questions: vec![Question {
@@ -100,21 +108,14 @@ fn framed(id: u16, flags: Flags) -> Vec<u8> {
         ..Message::default()
     }
     .bytes()
-    .expect("a query");
-    let mut framed = u16::try_from(query.len())
-        .expect("a short query")
-        .to_be_bytes()
-        .to_vec();
-    framed.extend_from_slice(&query);
-    framed
+    .expect("a query")
 }
 
 /// The message `stream` answers with next, after its length.
 fn heard(stream: &mut Uninterrupted<TcpStream>) -> Message {
-    let mut length = [0_u8; 2];
-    stream.read_exact(&mut length).expect("a length");
-    let mut answer = vec![0; usize::from(u16::from_be_bytes(length))];
-    stream.read_exact(&mut answer).expect("an answer");
+    let answer = tcp::read(stream)
+        .expect("an answer")
+        .expect("one before the end");
     message::read(&answer).expect("a message")
 }
 
@@ -142,6 +143,21 @@ fn an_answering_stand_in_answers_each_query_and_ends_at_what_is_no_query() {
     asking
         .write_all(&framed(2, Flags::default().with(Flag::Response, true)))
         .expect("sent");
+    let mut rest = Vec::new();
+    assert_eq!(asking.read_to_end(&mut rest).expect("its end"), 0);
+    // An asker that ends its stream between two queries is answered what
+    // it asked, and the stand-in ends the connection in turn (a stream that
+    // ends where a message would begin, RFC 1035 section 4.2.2).
+    let stream = TcpStream::connect(SocketAddr::new(ANSWERING, PORT)).expect("a connection");
+    let mut asking = Uninterrupted::new(
+        stream.try_clone().expect("its other end"),
+        Timeout::Answer.duration(),
+    );
+    asking.write_all(&framed(0x0002, recursive)).expect("asked");
+    stream
+        .shutdown(std::net::Shutdown::Write)
+        .expect("ended between queries");
+    assert_eq!(heard(&mut asking).id, 0x0002);
     let mut rest = Vec::new();
     assert_eq!(asking.read_to_end(&mut rest).expect("its end"), 0);
 }

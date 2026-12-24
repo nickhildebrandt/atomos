@@ -44,7 +44,8 @@ use atomos_syscall::time::Timespec;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
-use atomos_varlink::connection::{AHEAD, Error as ConnectionError};
+use atomos_varlink::connection::Error as ConnectionError;
+use atomos_varlink::framer::AHEAD;
 use atomos_varlink::message::{Call, Reply};
 use serde_json::{Value, json};
 

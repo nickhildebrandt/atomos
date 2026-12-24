@@ -1122,15 +1122,7 @@ pub(crate) fn validate_label(
     label: &Spanned<String>,
     field: &str,
 ) -> Result<(), Error> {
-    let value = &label.value;
-    let ok = !value.is_empty()
-        && value.len() <= 63
-        && !value.starts_with('-')
-        && !value.ends_with('-')
-        && value
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-    if ok {
+    if super::lower_case_host(&label.value).is_some_and(|name| name.label_count() == 1) {
         return Ok(());
     }
     Err(crate::error::Invalid {
@@ -1139,7 +1131,7 @@ pub(crate) fn validate_label(
         field: field.to_owned(),
         problem: "not a usable DNS label".to_owned(),
         expected: "one label of a-z, 0-9 and hyphen, at most 63 characters".to_owned(),
-        found: format!("{value:?}"),
+        found: format!("{:?}", label.value),
         remedy: "write the label alone; it is placed under the instance's domain, so a dot \
                  here would make a name nobody declared"
             .to_owned(),

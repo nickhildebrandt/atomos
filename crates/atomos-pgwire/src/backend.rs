@@ -468,11 +468,13 @@ mod tests {
         write_ready_for_query,
     };
     use crate::body::{Error, Tag};
-    use crate::frame::{LONGEST, next};
+    use crate::frame::{LONGEST, Next, next};
     use crate::startup::{CancelKey, Version};
 
     fn back(written: &[u8]) -> Message<'_> {
-        let frame = next(written, LONGEST).unwrap().unwrap();
+        let Next::Whole(frame) = next(written, LONGEST).unwrap() else {
+            panic!("a whole message");
+        };
         read(frame.tag, frame.body).unwrap()
     }
 

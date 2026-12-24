@@ -46,7 +46,7 @@ pub(crate) type Said = (u8, Vec<u8>);
 pub(crate) fn messages(bytes: &[u8]) -> Vec<Said> {
     let mut rest = bytes;
     let mut said = Vec::new();
-    while let Some(frame) = frame::next(rest, frame::LONGEST).unwrap() {
+    while let frame::Next::Whole(frame) = frame::next(rest, frame::LONGEST).unwrap() {
         said.push((frame.tag, frame.body.to_vec()));
         rest = &rest[frame.size()..];
     }

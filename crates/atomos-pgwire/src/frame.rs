@@ -4,10 +4,10 @@
 //! a four-byte length that counts itself and the body but not the type, and
 //! the body (PostgreSQL's protocol, "Message Formats").
 //!
-//! [`next`] cuts the first whole message off a stream's bytes, or says that
-//! more are needed. It reads the five bytes of the header and nothing of
-//! the body: what a message says is [`crate::frontend`]'s and
-//! [`crate::backend`]'s.
+//! [`next`] cuts the first whole message off a stream's bytes, or says how
+//! long it is while it still arrives, or that its header has not. It reads
+//! the five bytes of the header and nothing of the body: what a message
+//! says is [`crate::frontend`]'s and [`crate::backend`]'s.
 
 /// The bytes before a message's body: its type and its length.
 pub const HEADER: usize = 5;
@@ -50,17 +50,32 @@ pub enum Error {
     },
 }
 
-/// The first whole message of `bytes`, or `None` where the stream has not
-/// yet delivered all of it. A body longer than `limit` -- at most
-/// [`LONGEST`] -- is refused as soon as its header is read.
+/// What the first message of a stream's bytes is so far.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Next<'a> {
+    /// Fewer bytes than a header: how long it is is not known yet.
+    Headerless,
+    /// Its header is there and its body is not all there: the message
+    /// takes `size` bytes of the stream, its header included.
+    Arriving {
+        /// Its size, the header included.
+        size: usize,
+    },
+    /// The whole message.
+    Whole(Frame<'a>),
+}
+
+/// The first message of `bytes`, so far as the stream has delivered it. A
+/// body longer than `limit` -- at most [`LONGEST`] -- is refused as soon as
+/// its header is there, before any of it need be held.
 ///
 /// # Errors
 ///
 /// [`Error::Short`] for a length below its own four bytes, and
 /// [`Error::Long`] for a body longer than the bound.
-pub fn next(bytes: &[u8], limit: usize) -> Result<Option<Frame<'_>>, Error> {
+pub fn next(bytes: &[u8], limit: usize) -> Result<Next<'_>, Error> {
     let Some(&[tag, a, b, c, d]) = bytes.get(..HEADER) else {
-        return Ok(None);
+        return Ok(Next::Headerless);
     };
     let length = u32::from_be_bytes([a, b, c, d]);
     let Some(body) = length.checked_sub(4) else {
@@ -74,9 +89,12 @@ pub fn next(bytes: &[u8], limit: usize) -> Result<Option<Frame<'_>>, Error> {
             limit,
         });
     }
+    let size = HEADER + body;
     Ok(bytes
-        .get(HEADER..HEADER + body)
-        .map(|body| Frame { tag, body }))
+        .get(HEADER..size)
+        .map_or(Next::Arriving { size }, |body| {
+            Next::Whole(Frame { tag, body })
+        }))
 }
 
 /// A message written: its type byte, its length and `body`.
@@ -108,13 +126,15 @@ pub(crate) fn length(body: usize) -> u32 {
 mod tests {
     use proptest::prelude::{any, proptest};
 
-    use super::{Error, Frame, HEADER, LONGEST, next, write};
+    use super::{Error, Frame, HEADER, LONGEST, Next, next, write};
 
     #[test]
     fn a_whole_message_is_cut_off_the_stream() {
         let mut stream = write(b'Q', b"SELECT 1\0");
         stream.extend_from_slice(b"Z\0\0");
-        let frame = next(&stream, LONGEST).unwrap().unwrap();
+        let Next::Whole(frame) = next(&stream, LONGEST).unwrap() else {
+            panic!("a whole message");
+        };
         assert_eq!(
             frame,
             Frame {
@@ -128,8 +148,37 @@ mod tests {
     #[test]
     fn a_partial_message_asks_for_more() {
         let stream = write(b'Q', b"SELECT 1\0");
-        assert_eq!(next(&stream[..3], LONGEST), Ok(None));
-        assert_eq!(next(&stream[..HEADER + 2], LONGEST), Ok(None));
+        assert_eq!(next(&stream[..3], LONGEST), Ok(Next::Headerless));
+        assert_eq!(
+            next(&stream[..HEADER + 2], LONGEST),
+            Ok(Next::Arriving { size: HEADER + 9 })
+        );
+    }
+
+    /// Boundary values of the header (the protocol's "Message Formats":
+    /// the length counts itself and the body, not the type): the size is
+    /// known from the fifth byte on, before any of the body, and is the
+    /// whole message's; at the bound it is taken, one past it refused.
+    #[test]
+    fn a_message_s_size_is_known_from_its_header_alone() {
+        let stream = write(b'B', &[7; 300]);
+        assert_eq!(next(&stream[..HEADER - 1], LONGEST), Ok(Next::Headerless));
+        assert_eq!(
+            next(&stream[..HEADER], LONGEST),
+            Ok(Next::Arriving { size: HEADER + 300 })
+        );
+        assert_eq!(
+            next(&stream[..HEADER], 300),
+            Ok(Next::Arriving { size: HEADER + 300 })
+        );
+        assert_eq!(
+            next(&stream[..HEADER], 299),
+            Err(Error::Long {
+                length: 300,
+                limit: 299
+            })
+        );
+        assert_eq!(next(b"S\0\0\0\x03", LONGEST), Err(Error::Short(3)));
     }
 
     #[test]
@@ -166,7 +215,9 @@ mod tests {
         #[test]
         fn any_frame_written_is_read_back(tag in any::<u8>(), body in proptest::collection::vec(any::<u8>(), 0..64)) {
             let written = write(tag, &body);
-            let frame = next(&written, LONGEST).unwrap().unwrap();
+            let Next::Whole(frame) = next(&written, LONGEST).unwrap() else {
+                panic!("a whole message");
+            };
             proptest::prop_assert_eq!(frame.tag, tag);
             proptest::prop_assert_eq!(frame.body, &body[..]);
             proptest::prop_assert_eq!(frame.size(), written.len());
