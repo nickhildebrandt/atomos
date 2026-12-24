@@ -148,7 +148,7 @@ atomos-password-policy = { workspace = true }
 # The machine's view of its disks (Q-370): what carries a disk `atomos
 # install` writes is read where the machine reads it again when it takes the
 # disk's member, through atomos-hardware -- one reading on both sides.
-atomos-pools = { workspace = true }
+atomos-pools-model = { workspace = true }
 # The provider `atomos test` stands in front of an image that dials one
 # (Q-157).
 atomos-provider-simulator = { workspace = true }

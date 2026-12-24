@@ -128,6 +128,9 @@ atomos-wake = { workspace = true }
 # Where a value of the configuration was written, which a step's refusal
 # names (decision 0126).
 atomos-yaml = { workspace = true }
+# The OpenZFS release the `zfs` module builds: the one pin the binding is
+# generated from and links against as well.
+atomos-zfs-model = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key (decision 0053).
 hex = { workspace = true }
 # A signed kernel module compressed as Debian's are, by Debian's liblzma

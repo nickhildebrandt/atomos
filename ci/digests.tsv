@@ -58,7 +58,7 @@ crates/atomos-oci/src/digest.rs	standard	the OCI image specification's content d
 crates/atomos-oci/src/fetch/files.rs	standard	the OCI image specification's content digest of a blob, read as it arrives
 crates/atomos-openraster/src/container.rs	content	a layer's rendered pixels, kept beside them to know the rendering unchanged
 crates/atomos-password-policy/src/blocklist.rs	content	a password in its normal form, whose digest's first 48 bits are its fingerprint in the shipped blocklist
-crates/atomos-pools/src/labels.rs	standard	OpenZFS's label checksum: the block with its own place as the verifier
+crates/atomos-pools-model/src/labels.rs	standard	OpenZFS's label checksum: the block with its own place as the verifier; and atomos's writing marker, the digest of its sector's own bytes
 crates/atomos-scan/src/fetch/arrival.rs	content	a feed's bytes as they arrive, held to the SHA-256 its metadata names
 crates/atomos-scand/src/found.rs	content	a device's instance name, whose digest is its id where it has no UUID
 crates/atomos-sysroot/src/laid.rs	content	a laid file's own bytes, held to the SHA-256 its pin names

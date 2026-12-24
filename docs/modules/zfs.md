@@ -100,17 +100,15 @@ machine signed with another key installs the same kept result signed anew.
 
 ## What it ships, and what it leaves out
 
-**Everything OpenZFS has but the Python diagnostics** (the owner,
-2026-12-20): the programs and libraries, the units, their presets, the
+**Everything OpenZFS has but the Python diagnostics and its test suite**
+(the owner, 2026-12-20): the programs and libraries, the units, their presets, the
 mount generator and `modules-load.d/zfs.conf`, the `udev` rules, `zed`'s
 scripts, the manual pages -- `man zpool` and `man zfsprops` answer on every
 pool machine (Q-055: manual pages stay) -- the `zpool status -c` and
 `zpool iostat -c` scripts of `zpool.d`, which `zpool` runs from
 `/etc/zfs/zpool.d`, links into `/usr/libexec/zfs/zpool.d`, the feature sets
 `zpool create -o compatibility=` reads from
-`/usr/share/zfs/compatibility.d`, `zpool_influxdb`, `zhack`, OpenZFS's own
-test suite with `ztest` and `raidz_test`, the headers, `/usr/src` and the
-libraries a compiler reads, the PAM module `pam_zfs_key`, the shell's
+`/usr/share/zfs/compatibility.d`, `zpool_influxdb`, `zhack`, the headers, `/usr/src` and the libraries a compiler reads, the PAM module `pam_zfs_key`, the shell's
 completions, `/etc/default/zfs` and the example configurations.
 
 The pages, the feature sets and the scripts are each claimed on the running
@@ -136,6 +134,7 @@ otherwise; the build's log (`-v`) says each path left out and why:
 | The modules as `make install` puts them under `/lib/modules` | Unsigned: the package carries the ones the build signed |
 | The hooks of initramfs-tools and dracut, and dracut's page | An image's initramfs is atomos's own, in the UKI; no generator runs (`INITRD=No`) |
 | The PAM module's `pam-auth-update` profile, not the module | The profile says `Default: yes`, and the `pam-auth-update` that Debian's packages run while the image is built would put `pam_zfs_key` into every login's stack; a dataset's key is the vault's (the coordinator, 2026-12-20) |
+| OpenZFS's own test suite: `/usr/share/zfs/zfs-tests`, `test-runner` and `runfiles`, the scripts beside them (`zfs-tests.sh`, `zfs.sh`, `zimport.sh`, `zloop.sh`, `zfs-helpers.sh`, `common.sh`) and `test-runner(1)`, `ztest` and `raidz_test` with their pages -- what OpenZFS's own packages put in their test package | No part of the suite is in an image (the owner, 2026-12-20, Q-598 amending Q-519; D-20261220-2110-2). `zhack` stays: OpenZFS ships it with its utilities |
 
 The modules and programs carry no debugging information (`strip
 --strip-debug`, `make install-strip`; [measurement
@@ -173,6 +172,9 @@ is `atomos-init`'s ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
 | `atomos-engine` `tests/facility.rs` | L1 | The environment's packages closed over what they need from the verified indexes, and held to; OpenZFS's own signed list of checksums believed under its key and nothing else; a source from the store or fetched and held to its hash; a result kept and found whole, and one whole result of builds that keep it at once; a step's result kept apart by the key that signed it |
 | `tests/zfs_built.rs` (`--features network`) | L3 | A real build against Debian's headers: the signature believed by `openssl cms -verify` with the db certificate alone and refused over a changed module; dpkg installs the package and `depmod` lists `zfs` with `spl`; every library the programs need, by `readelf`, is the package's or a dependency's; no compiler in the image; a second build in a store of its own makes the same modules byte for byte; a third with another db key builds nothing and signs anew |
 | `a_machine_with_a_pool_loads_the_openzfs_its_build_signed` (QEMU) | L4 | Under Secure Boot with only the firmware's keys, `modprobe zfs` loads it, its signer is the db certificate, nothing is tainted as unsigned, and `zpool version` names the same release for the programs and the module |
+| `a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force` (QEMU, `crates/atomos-cli/tests/qemu/pools.rs`) | L4 | A machine whose pool was imported and never exported -- its power cut while it ran -- starts again and imports its own pool through ZFS's libraries, without a question and without force, its host ID that of the machine ID on its ESP (roadmap M19.51) |
+| `a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted` (QEMU, `crates/atomos-cli/tests/qemu/pools.rs`) | L4 | A pool another host left imported and never exported is refused at the start, never forced: the import unit fails, the pool, its GUID and the other host ID said at the journal's error level, and nothing of it mounted, as the machine's mount table says (roadmap M19.52) |
+| `a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it` (QEMU, `crates/atomos-cli/tests/qemu/pools.rs`) | L4 | Ctrl-Alt-Del at the console as the first start creates the pool, the reboot it asks for: the stop, which comes while the pool is created since the act's lines reach the journal as they are said, waits for the creation and is said at the info level, nothing is said at the error level and no unit fails, and the next start imports the pool that start made, never creating it again (roadmap M19.58) |
 
 ## Pitfalls
 

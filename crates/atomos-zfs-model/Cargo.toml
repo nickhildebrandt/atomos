@@ -1,0 +1,19 @@
+[package]
+name = "atomos-zfs-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What atomos gives OpenZFS's libraries and reads of their answers, without them: the name-value list in its packed form, a pool's vdev tree, its state and its history, each typed and read by a reader held to any input (decision 0054, the binding's half that links nothing)"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Its reader and writer held to any input and to each other (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

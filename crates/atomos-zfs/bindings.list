@@ -1,0 +1,57 @@
+# The symbols the binding declares, and nothing else (generate/generate.sh):
+# what the safe layer calls, and the types and constants their declarations
+# and answers name. A symbol is added here and generated, never by hand.
+# libnvpair: a list crosses in its packed form alone.
+nvlist_free
+nvlist_pack
+nvlist_size
+nvlist_unpack
+# libzfs: the library and its errors.
+libzfs_init
+libzfs_fini
+libzfs_errno
+libzfs_error_description
+libzfs_print_on_error
+zfs_version_userland
+zfs_get_user_props
+# libzfs: pools.
+zpool_open_canfail
+zpool_close
+zpool_get_config
+zpool_refresh_stats
+zpool_get_status
+zpool_get_prop_int
+zpool_scan
+zpool_wait
+zpool_trim
+zpool_create
+# libzfs: the pool features, `libzfs_init` filling the table with each one's
+# name and whether the module loaded supports it.
+spa_feature_table
+zpool_export
+zpool_search_import
+zpool_import_props
+libzfs_config_ops
+zpool_get_history
+# libzfs: datasets, by their handles.
+zfs_open
+zfs_close
+zfs_prop_set
+zfs_prop_get
+# libzfs_core: datasets.
+libzfs_core_init
+libzfs_core_fini
+lzc_exists
+lzc_create
+lzc_load_key
+# The enumerations an answer is read against: every libzfs error
+# (`zfs_error_t`, EZFS_*) and every error of the kernel's own beyond errno
+# (`zfs_errno_t`, ZFS_ERR_*), each mapped completely by the safe layer.
+zfs_error_t
+zfs_errno_t
+# The constants a call is given that its declaration types as an integer.
+zfs_type_t
+zio_encrypt
+zfs_keyformat
+ZFS_IMPORT_NORMAL
+NV_ENCODE_XDR

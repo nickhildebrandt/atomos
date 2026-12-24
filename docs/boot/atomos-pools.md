@@ -1,31 +1,83 @@
 # atomos-pools
 
-The check the unit that creates a pool at the machine's first start asks
-before it creates anything (Q-370,
+The program every unit of a pool runs, the one that creates it at the
+machine's first start among them (Q-370,
 [`storage`](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded)):
-`atomos-pools <pool> <disks> mirrored|single internal|external`; and the
-keeper of the GUID each pool was created with, which binds the pool to the
-machine — given after the creation as `atomos-pools <pool> <disks>
-mirrored|single internal|external <guid>`, asked by the import as
-`atomos-pools <pool> internal|external`. The last word is the pool's
-configuration's, `external: true` or not, which the unit carries in the
-signed image: whether the pool's members may be on disks anybody can take
-out. An image with a pool carries
-it as `/usr/lib/atomos/atomos-pools`, root's alone, linked against the image's
-own libraries — the C library and OpenSSL's libcrypto, which OpenZFS's own
-programs link on the same machine — which the build checks. It creates
-nothing itself: it reads the disks, decides, clears only what a creation
-of its own machine cut short left, and keeps the GUIDs.
+each asks it for an act in one argument vector, and it does the act through
+ZFS's own libraries (`atomos-zfs`, [decision
+0054](../decisions/0054-zfs-the-one-filesystem.md) as amended 2026-12-23),
+never through a shell, `zpool` or `zfs`. It checks the members before it
+creates anything, creates the pool on them, and keeps the GUID each pool
+was created with, which binds the pool to the machine; the import takes
+the pool by that GUID from the members alone. The word `internal` or
+`external` is the pool's configuration's, `external: true` or not, which
+the unit carries in the signed image: whether the pool's members may be on
+disks anybody can take out. An image with a pool carries it as
+`/usr/lib/atomos/atomos-pools`, anybody's to run as `zpool` is -- what it
+may do is its caller's: root's units create and import, and users of the
+moment, with the right to administer or none and `/dev/zfs` alone of the
+devices, scrub, trim and watch -- linked against the image's
+own libraries — the C library, OpenSSL's libcrypto and OpenZFS's libzfs,
+`libzfs_core` and libnvpair, which atomos builds from the release it pins —
+which the build checks. Of a disk it writes nothing itself but to clear
+what a creation of its own machine cut short left; ZFS writes the pool.
 
-## Why it is a program of its own
+## What it is asked
+
+Each act's first word is its verb (`atomos_pools_model::acts`):
+
+- `create <pool> <disks> <mirrored|single> <internal|external>
+  [<property>=<value>...]` — the pool created on its members with its own
+  properties (the unit gives `ashift=12 cachefile=none`), where its GUID is
+  not kept yet, and its GUID then kept; nothing where it is kept
+  ([What it does at the creation](#what-it-does-at-the-creation));
+- `import <pool> <internal|external> [<property>=<value>...]
+  [<dataset>...]` — the pool imported by the GUID kept from its members
+  alone, its root dataset given the properties before any dataset is made,
+  and each dataset that has no key of its own made where it is not there;
+- `reserve <pool> <most> (<dataset> <bytes|tenth>)...` — the room each
+  dataset keeps;
+- `key <pool> <encryption> <dataset>...` and `early-key <pool> <encryption>
+  <property> <dataset>...` — the key handed as a credential loaded into each
+  dataset, or the dataset made with it;
+- `scrub <pool>`, `trim <pool>`, `health <pool>` and `room <pool> <full>` —
+  a pool looked after.
+
+What an act says, it says on its standard error, each line at its journal
+priority and as it is said -- the line that announces a step is in the
+journal before the step, and nothing said is lost where a stop's timeout
+kills the act; it exits 1 where the act failed. Besides the acts, one question:
+`recorded <pool> <internal|external>`, which a claim of the pool's asks, is
+answered on its standard output as `recorded <guid> /dev/<name>...` — the
+GUID kept and the devices of the members the import would take — or
+refused at the journal's error level on its standard error, and 1. Its verb
+is one no act has, so that no pool's name, `internal` or `external` among
+them, reads as another question.
+
+## Why it is a program, and two crates
 
 It was `atomos-init`'s, which reads a disk's partition table already to find
 the ESP. A label's checksum is a SHA-256, and every hash atomos takes is
 OpenSSL's ([CONTRIBUTING §4](../../CONTRIBUTING.md)); PID 1 links the C
-library alone, which its initramfs carries. So the check is a crate and a
-program of its own on the target side, reading a table's entries with
-`atomos-init`'s reader, and running no other program (§3): what libblkid
-would say of a member, it says itself, from a table of signatures of its own.
+library alone, which its initramfs carries. So the check is a program of its
+own on the target side, reading a table's entries with `atomos-init`'s
+reader, and running no other program (§3): what libblkid would say of a
+member, it says itself, from a table of signatures of its own; what `zpool`
+and `zfs` would do, it asks ZFS's libraries.
+
+It is two crates. `atomos-pools-model` (`crates/atomos-pools-model`) decides
+— the members, the labels, the signatures, the record, the layout, the
+acts' words and what each makes of ZFS's answers — and links no ZFS.
+`atomos-pools` (`crates/atomos-pools`) is the program alone, `src/main.rs`
+and the calls of each act through `atomos-zfs` (`src/acted/`). The build,
+the installer, the engine and the fuzz targets link the model alone, for the
+members' type, names and list: `cargo xtask sysroot lay` builds
+`atomos-manual-build`, which links `atomos-cli`, and with `atomos-zfs`,
+whose build script links ZFS's libraries from the
+[sysroot](../build/sysroot.md), beneath the library they link, the sysroot
+could not be laid before it existed. The package name `atomos-pools` stays
+the program's, as every program a release ships is built by its crate's
+name.
 
 ## What it reads
 
@@ -56,15 +108,15 @@ configuration's, signed with the image. One listed and found `external` of a
 pool that says `external` is taken, and said once at the journal's notice
 level, naming what carries it. And a listed GUID **on more than one
 partition** refuses the pool, every partition named: one is a copy, and none
-is picked. The import, `atomos-pools <pool> internal|external`, asks every
+is picked. The import asks every
 look of the creation's too, and one more: the four labels of **every other
 partition**, and of every disk without one, read, and the import refused,
 naming it, where one carries the pool's labels of the GUID kept — a member
 copied onto a stick under another partition GUID, which ZFS, looking at every
 device, would take into the pool; one that cannot be read refuses it as well,
-never taken for one that holds none. Then it says `recorded <guid>` and the
-devices of the members it took, `/dev/<name>` each, which the import names to
-`zpool import -d` one by one, so that ZFS looks at nothing else.
+never taken for one that holds none. Then it hands ZFS the devices of the
+members it took, `/dev/<name>` each, one by one (`zpool_search_import()`),
+so that ZFS looks at nothing else.
 The GUIDs
 on the list are ones nobody foresees — the build derives them from a key of
 the machine's own, the installer and `atomos test` draw them at random
@@ -107,7 +159,7 @@ independent of each other.
 
 ## The GUIDs it keeps
 
-The GUID `zpool create` drew for each pool the machine created, in
+The GUID ZFS drew for each pool the machine created, in
 `/efi/EFI/atomos/pools.id` — on the ESP the machine booted from, beside its
 ID, which `atomos-init` mounts at `/efi` for an image that carries this
 program, root's alone — a line per pool, `<pool> <guid>`, in decimal. The
@@ -120,33 +172,62 @@ its end is a write a crash cut short, read as never written and written over;
 any other line that is not a pool and its GUID binds no pool, and every
 answer fails.
 
-## What it says
+## What it does at the creation
 
-Asked about a pool whose GUID is kept, it says `recorded <guid>` and looks at
-nothing: the pool was created, and **is never created again**. Otherwise,
-on a machine with a host ID and its ESP at `/efi`, it waits for every member
-from one to `<disks>`, looking once a second, a minute at most, and then says
-on its standard output `made <guid>` — a member holds the pool, of its name
-and last had by this machine's host ID, every such member one GUID, which it
-keeps now — or `create <vdevs>`: every member there, once, empty or cut
-short, of one size within 16 MiB and at least 64 MiB, laid out as `zpool
-create` takes it (`mirror a b` pairs, an odd disk a `spare`, or a stripe).
-Before it says `create`, it clears what a creation cut short left — noughts
-at the four places, as `zpool labelclear` writes — and nothing else ever.
+Where the pool's GUID is kept, it does nothing and looks at nothing: the
+pool was created, and **is never created again**, whether its disks are
+there or not. Otherwise, on a machine with a host ID and its ESP at `/efi`,
+it waits for every member from one to `<disks>`, looking once a second, a
+minute at most, and then decides (`atomos_pools_model::creation`):
+
+- **made** — a member holds the pool, of its name and last had by this
+  machine's host ID, every such member one GUID: a start ended before the
+  GUID was kept, which it keeps now, said at the journal's notice level;
+- **create** — every member there, once, empty or cut short, of one size
+  within 16 MiB and at least 64 MiB: it clears what a creation cut short
+  left — noughts at the four places, as `zpool labelclear` writes, after
+  a marker of its own at each and before it takes the markers away, each
+  step flushed — and nothing else ever; marks each member's four places
+  before the creation, so that a label torn as ZFS writes it is still the
+  creation's at the next start, and takes the markers away, flushed, once
+  the pool committed and before its GUID is kept -- a pool made at a start
+  cut short in between is unmarked as the next keeps it; says `creating the pool <pool> on <layout>` -- the
+  layout as `zpool create` is told it, `mirror /dev/vda6 /dev/vdb6` -- at
+  the journal's info level, and creates the pool (`zpool_create()`, never
+  forced) with the properties it was given and every feature of the
+  pinned release enabled, as `zpool create` enables them, laid out as
+  `atomos_pools_model::layout` lays it out: mirrors of two, an odd disk the
+  pool's spare, where the pool is mirrored, and each partition on its own
+  where it is not. The root dataset's properties are the import's, set at
+  every start before any dataset is made. Then it keeps the pool's GUID
+  (`atomos_pools_model::kept`); where it cannot, it lets the pool go
+  (`zpool_export()`, never forced) and fails: `the pool <pool> is created,
+  and let go: its GUID is not kept, which the next start keeps (<why>)` —
+  the next start finds it made. A stop of the unit -- a shutdown, a reboot
+  -- is no cut: the program, the first process of a PID namespace of its
+  own, holds `SIGTERM` off for the whole act (blocked, and read from a
+  signalfd) and asks for it where the act may end. While a member is waited
+  for, once a round, it ends the act: `the pool <pool> is not created yet:
+  the unit was stopped while a member was waited for, nothing is written,
+  and the next start creates it`. Once the pool is created and its GUID
+  kept: `the pool <pool> is created and its GUID kept: the stop asked while
+  it was created waited for it`. Both at the info level, the unit ending
+  well; never while labels are cleared or the pool is created. The unit's
+  stop timeout, systemd's default of 90 seconds, bounds the wait: a
+  creation hanging past it is killed and the unit failed at the error level
+  (roadmap M19.58).
+
 Everything else it refuses, at the journal's error level on its standard
 error, and exits 1: a member missing after its minute, two of one number, of
 other sizes, too small, or holding anything — a format by name, a pool of
 another name, of another host ID or of none, or two pools' GUIDs; a machine
-without a host ID; an ESP not there, or a record it cannot read.
-
-Given a GUID after the creation, it keeps it and says `recorded <guid>`.
-Asked by the import, `atomos-pools <pool>`, it says `recorded <guid>`, or
-refuses a pool whose GUID is not kept — one this machine never created.
+without a host ID; an ESP not there, or a record it cannot read; a creation
+ZFS refuses.
 
 ## How it is proven
 
 Against a machine of files — a sysfs and a `/dev` of the test's own — in
-`crates/atomos-pools/src/lib.rs`: labels written as `zpool create` writes
+`crates/atomos-pools-model/src/lib.rs`: labels written as `zpool create` writes
 them, with their checksums, cut short, committed, moved, changed by a byte,
 and beside a RAID member's superblock; of another machine's host ID, of none
 and of another name, refused and never cleared; a member listed as external
@@ -159,8 +240,9 @@ both named; one marked and not listed passed over, one listed of another type
 refused, no list and a list without the transport refused; a GUID kept,
 asked for, never
 kept over, and a pool whose GUID is kept never created again, its disks
-there or not. Each signature of the table found on its own, in
-`crates/atomos-pools/src/signatures.rs`; a configuration's pairs read, and
+there or not; a mirror laid out in pairs and an odd disk its spare. Each
+signature of the table found on its own, in
+`crates/atomos-pools-model/src/signatures.rs`; a configuration's pairs read, and
 every malformed list refused, in `src/configuration.rs`; the record read,
 written, a line cut short written over, in `src/record.rs`; the list of
 members read, every malformed one refused, in `src/members.rs`; and the list
@@ -168,8 +250,13 @@ the `vm` target and `atomos test` write read back as this reads it, in
 `crates/atomos-image/tests/disk.rs` and `atomos test`'s stand-ins. The readers of a
 table's entries, a member's name, the labels, their configuration, the
 signatures, the arguments and the record are fuzzed
-(`fuzz/targets/read_esp.rs`). What it is linked against is held by
-`tests/linked.rs`.
+(`fuzz/targets/read_esp.rs`). Each act's words are read in
+`crates/atomos-pools-model/src/acts/`, and what each act decides of ZFS's
+answers is tested there without ZFS; the program's arguments that ask for
+nothing in `crates/atomos-pools/tests/program.rs`, and what it is linked
+against in `crates/atomos-pools/tests/linked.rs`. What the acts do on a
+machine, through ZFS's libraries, is the pools' QEMU tests'
+([REQ-ZFS](../specification/zfs.md)).
 
 ## Related
 

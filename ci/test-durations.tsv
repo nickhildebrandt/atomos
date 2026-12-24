@@ -567,3 +567,4 @@ crates/atomos-realtime/src/canary.rs	Duration::from_millis(812)	how long the can
 crates/atomos-realtime/src/canary.rs	Duration::from_secs(300)	RealtimeKit's refusal after a demotion, as the warning says it: the report's subject
 crates/atomos-realtime/tests/service.rs	Duration::from_secs(3600)	a starvation threshold no test reaches, so that the tests not about the canary never find it starved on a loaded machine
 crates/atomos-realtime/tests/service.rs	Duration::from_millis(150)	how long each thread of the review's starving scenario runs before it blocks: the canary's subject
+crates/atomos-pools-model/src/acts/import.rs	Duration::from_nanos(1)	the least moment before a patience ends, the boundary the import's watch is tested at

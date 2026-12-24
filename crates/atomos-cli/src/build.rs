@@ -1962,8 +1962,8 @@ mod tests {
         // The units the build writes run the program where `atomos-init`
         // looks for it, and may write where it keeps the GUIDs (Q-370).
         use atomos_config::schema::storage::{CHECKER, RECORD};
-        assert_eq!(CHECKER, format!("/{}", atomos_pools::PROGRAM));
-        assert_eq!(atomos_pools::record::FILE, RECORD);
+        assert_eq!(CHECKER, format!("/{}", atomos_pools_model::PROGRAM));
+        assert_eq!(atomos_pools_model::record::FILE, RECORD);
     }
 
     #[test]

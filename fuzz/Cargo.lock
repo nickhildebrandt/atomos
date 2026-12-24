@@ -670,7 +670,7 @@ dependencies = [
  "atomos-png",
  "atomos-polkit-agent-model",
  "atomos-pooler",
- "atomos-pools",
+ "atomos-pools-model",
  "atomos-portal",
  "atomos-power",
  "atomos-pppoe",
@@ -713,6 +713,7 @@ dependencies = [
  "atomos-weather-model",
  "atomos-xml",
  "atomos-yaml",
+ "atomos-zfs-model",
  "flate2",
  "jiff",
  "serde",
@@ -1226,7 +1227,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-pools"
+name = "atomos-pools-model"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
@@ -1235,7 +1236,7 @@ dependencies = [
  "atomos-init",
  "atomos-journal",
  "atomos-syscall-process",
- "atomos-version",
+ "atomos-zfs-model",
  "thiserror",
 ]
 
@@ -1799,6 +1800,13 @@ name = "atomos-yaml"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-zfs-model"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 

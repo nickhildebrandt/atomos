@@ -1378,7 +1378,7 @@ check_dependency_direction() {
         # build issues anew from the days before its end it warns of
         # (decision 0122). And the catalogue's entries a finding is said by
         # (decision 0154): a leaf.
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-catalogue"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools-model atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-catalogue"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -1429,7 +1429,7 @@ check_dependency_direction() {
         # read by the one reader of each (decision 0273).
         # And the catalogue's entries a finding is raised by (decision 0154):
         # a leaf.
-        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-toolchain-file atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init atomos-kernel-modules atomos-catalogue"
+        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-toolchain-file atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init atomos-kernel-modules atomos-catalogue atomos-pools-model"
         # The module kit names a line of an image's account databases that
         # is no entry in a module's error (decision 0290).
         "atomos-modulekit: atomos-accounts atomos-config atomos-graph"
@@ -1464,7 +1464,9 @@ check_dependency_direction() {
         # one reader of the account databases (decision 0290).
         # And the bus name the realtime grant owns, which its policy and
         # activation file name (decision 0253).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime atomos-kernel-modules"
+        # And the OpenZFS release the zfs module builds, the one pin the
+        # binding is of too (decision 0054).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime atomos-kernel-modules atomos-zfs-model"
         "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -1477,7 +1479,7 @@ check_dependency_direction() {
         # the ESP with before mounting it, as atomos-pools reads a partition
         # table by PID 1's reader (§5). And a GPT's and btrfs's checksums
         # by the one CRC-32 (§5d rule 28).
-        "atomos-image: atomos-cryptography atomos-init atomos-crc"
+        "atomos-image: atomos-cryptography atomos-init atomos-crc atomos-pools-model"
         # The machine the harness boots on, and what a program is linked
         # against, read by atomos-image; and a failure to accept a
         # connection, waited out as atomos-journal decides it, in what it
@@ -1499,11 +1501,26 @@ check_dependency_direction() {
         # And the initramfs's modules, loaded in modprobe's order by the
         # one reader of the kernel's module files (roadmap M15.71).
         "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error atomos-syscall-process atomos-kernel-modules"
-        # The check of a pool's members (Q-370): a table's entries by PID 1's
+        # The decision on a pool's members (Q-370): a table's entries by PID 1's
         # own reader, what carries a disk by the one definition the
         # installer and the inventory read (atomos-hardware's leaf, decision
         # 0099), and nothing from the build side.
-        "atomos-pools: atomos-init atomos-journal atomos-version atomos-cryptography atomos-hardware atomos-syscall-process atomos-error"
+        # And the layout a pool is created with and the state it is read in,
+        # without ZFS's libraries (decision 0054): the model's.
+        "atomos-pools-model: atomos-init atomos-journal atomos-cryptography atomos-hardware atomos-error atomos-syscall-process atomos-zfs-model"
+        # The program of a pool's units: what the model decides, done through
+        # ZFS's own libraries (decision 0054), the one crate that links them
+        # beneath it; a key read from a credential into memory that is wiped
+        # as it goes; the disks the import waits on heard arrive under /dev
+        # by inotify; and what it says to --version.
+        "atomos-pools: atomos-pools-model atomos-journal atomos-version atomos-error atomos-secret atomos-syscall atomos-syscall-process atomos-zfs atomos-zfs-model"
+        # OpenZFS's libraries, through one generated binding and one checked
+        # wrapper (decision 0054, §3): the wrapper over the model, which
+        # reads and writes what crosses without them and links nothing; and
+        # the project's sysroot, whose pinned libraries its build script
+        # links (a build edge, docs/build/sysroot.md).
+        "atomos-zfs: atomos-zfs-model atomos-error atomos-sysroot"
+        "atomos-zfs-model:"
         # The updater (decision 0067): the slots of a table by the image
         # crate's pure reader, which udev's slot-of reads the boot disk with,
         # the HTTPS client it fetches over, the vault's reader of keys and
@@ -7290,7 +7307,11 @@ check_test_kinds() {
                 unit) has="$(grep -rlE '#\[test\]' "$dir/src" 2>/dev/null | head -n 1)" ;;
                 integration) has="$(find "$dir/tests" -maxdepth 1 -name '*.rs' 2>/dev/null | head -n 1)" ;;
                 property) has="$(grep -rl 'proptest!' "$dir" 2>/dev/null | head -n 1)" ;;
-                fuzz) has="$(grep -l "${crate//-/_}" "$REPO_ROOT"/fuzz/targets/*.rs 2>/dev/null | head -n 1)" ;;
+                # The crate's name as a path's first segment: atomos_zfs is
+                # not atomos_zfs_model, whose target fuzzes the model and not
+                # the crate beside it, and atomos_shell is not the protocol
+                # module atomos_wayland_protocols::atomos_shell.
+                fuzz) has="$(grep -lE "(^|[^:[:alnum:]_])${crate//-/_}([^[:alnum:]_]|\$)" "$REPO_ROOT"/fuzz/targets/*.rs 2>/dev/null | head -n 1)" ;;
             esac
             case "$cell" in
                 yes) said=yes ;;
@@ -7744,6 +7765,7 @@ check_version_identity() {
     # journal (atomos-init's identity()).
     local -A unasked=([atomos-init]="PID 1, whose arguments are the kernel's")
     local shipped package program programs=() packages=()
+    local -A package_of=()
     # shellcheck source=ci/release-flags.sh
     . "$REPO_ROOT/ci/release-flags.sh"
     if ! shipped="$(release_programs "$REPO_ROOT")"; then
@@ -7761,6 +7783,7 @@ check_version_identity() {
         [ -n "${unasked[$program]:-}" ] && continue
         programs+=("$program")
         packages+=(-p "$package")
+        package_of[$program]="$package"
     done <<<"$shipped"
     if [ -z "${ATOMOS_COMMIT:-}" ] || [ -z "${ATOMOS_COMMIT_DATE:-}" ]; then
         fail "version identity: the run stated no revision (the driver states it by ci/revision.py, decision 0068)"
@@ -7794,7 +7817,10 @@ check_version_identity() {
         return
     fi
     for program in "${programs[@]}"; do
-        said="$("$REPO_ROOT/target/debug/$program" --version)"
+        # Run as Cargo runs what it built: with the libraries a build script
+        # links from within the target directory -- atomos-pools', OpenZFS's
+        # of the project's sysroot -- where the loader finds them.
+        said="$(cargo run --quiet --package "${package_of[$program]}" --bin "$program" -- --version)"
         expected="$program $version ($ATOMOS_COMMIT $ATOMOS_COMMIT_DATE)"
         if [ "$said" != "$expected" ]; then
             fail "$program --version says another revision than the run stated (decision 0068)"

@@ -62,7 +62,10 @@ fn a_pool_s_members_are_claimed_on_the_disks_its_configuration_allows() {
         let Check::CommandSucceeds { argv } = inside(&carried.check) else {
             panic!("a yes or no: {:?}", carried.check);
         };
-        let asked = format!("{} 'data' {word})", atomos_config::schema::storage::CHECKER);
+        let asked = format!(
+            "{} recorded 'data' {word})",
+            atomos_config::schema::storage::CHECKER
+        );
         assert!(argv[2].contains(&asked), "{argv:?}");
         assert!(matches!(carried.breaker, Breaker::Unbreakable(..)));
         let stood_in = Check::CommandSucceeds {

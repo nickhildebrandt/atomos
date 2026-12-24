@@ -1331,8 +1331,11 @@ fn fit_out(
 
 /// `atomos-pools` written where the unit that creates a pool asks it
 /// whether every member is there and empty (Q-370), for a machine with a
-/// pool: as root's alone to run, and linked against the image's own
-/// libraries (decision 0039), or the build stops here rather than the
+/// pool: anybody's to run, as `zpool` is -- what it may do is its caller's,
+/// the right to administer and `/dev/zfs` each unit hands it, and the units
+/// that scrub, trim and watch a pool run it as users of the moment, which a
+/// program of root's alone would refuse -- and linked against the image's
+/// own libraries (decision 0039), or the build stops here rather than the
 /// machine at its first start. Nothing for a machine without one; a program
 /// handed for the one and missing for the other is the caller's mistake,
 /// said.
@@ -1348,7 +1351,7 @@ fn checker_written(
     };
     deliver::loadable(rootfs, program, "atomos-pools")?;
     rootfs
-        .write(atomos_config::schema::storage::CHECKER, program, 0o700)
+        .write(atomos_config::schema::storage::CHECKER, program, 0o755)
         .map_err(|error| Error::Checker(Box::new(error)))
 }
 
@@ -2163,13 +2166,13 @@ mod tests {
         }
 
         #[test]
-        fn a_machine_with_a_pool_carries_atomos_pools_for_root_alone() {
+        fn a_machine_with_a_pool_carries_atomos_pools_for_its_users_of_the_moment_too() {
             let program = super::dyndns::program();
             let rootfs = written(POOLED, Some(&program)).expect("written");
             assert_eq!(rootfs.read(CHECKER), Some(&program[..]));
             assert_eq!(
                 rootfs.entries().get(&CHECKER[1..]).map(|entry| entry.mode),
-                Some(0o700)
+                Some(0o755)
             );
             // A machine without one carries nothing of it.
             let rootfs = written("", None).expect("written");

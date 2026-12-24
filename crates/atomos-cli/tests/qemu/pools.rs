@@ -2,8 +2,10 @@
 
 //! A machine on its pool (decisions 0054, 0094; Q-370): the pool encrypted,
 //! its early datasets opened before the vault and the rest after (Q-399);
-//! the OpenZFS its build signed loaded under Secure Boot (M19.2); a reboot
-//! asked while the pool is created; a mirror started without a member,
+//! the OpenZFS its build signed loaded under Secure Boot (M19.2); its power
+//! cut and its own pool imported again without force (M19.51); a pool
+//! another host left imported refused (M19.52); a reboot asked while the
+//! pool is created (M19.58); a mirror started without a member,
 //! imported degraded and healed once it is back (Q-296); the journal kept
 //! on the pool across a restart of journald (Q-136); and a router's kept
 //! places, its leases and its threat zones, through a reboot.
@@ -23,8 +25,9 @@ use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, vault_secret, wi
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
 use crate::acceptance::pooled::{
-    keeps_its_journal_on_the_pool_across_a_restart,
-    kept_as_its_own_after_a_reboot_asked_while_it_is_created, loads_the_openzfs_its_build_signed,
+    imports_its_own_pool_after_its_power_is_cut, keeps_its_journal_on_the_pool_across_a_restart,
+    loads_the_openzfs_its_build_signed, refuses_a_pool_another_host_left_imported,
+    waits_for_its_pools_creation_when_it_is_stopped,
 };
 use crate::acceptance::threats::kept_through_a_reboot;
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -140,11 +143,33 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
 }
 
 #[test]
-fn a_machine_rebooted_while_it_creates_its_pool_keeps_it_as_its_own_at_the_next_start() {
-    // Q-370 against a reboot asked at the first start while the pool is
-    // created: nothing fails to start in the shutdown nor after, and the
-    // start after imports the pool by the GUID its ESP keeps.
-    kept_as_its_own_after_a_reboot_asked_while_it_is_created(&workspace());
+fn a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force() {
+    // Roadmap M19.51: the import's claim, case 2. A pool the machine
+    // imported and never exported -- its power cut -- is its own: imported
+    // again at the next start through ZFS's libraries, never forced, the
+    // host ID the machine ID's on its ESP. And the binding's own tests
+    // passing on the machine, where `/dev/zfs` opens (CONTRIBUTING §3,
+    // ZF-2, ZF-9, ZF-10).
+    imports_its_own_pool_after_its_power_is_cut(&workspace());
+}
+
+#[test]
+fn a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted() {
+    // Roadmap M19.52: the import's claim, case 3. A pool another host
+    // imported last and did not export -- its disks moved after a failure --
+    // is refused at start by name, GUID and that host's ID, never forced,
+    // and nothing of it is mounted: taking it over is a person's (M19.37).
+    refuses_a_pool_another_host_left_imported(&workspace());
+}
+
+#[test]
+fn a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it() {
+    // Roadmap M19.58 and Q-370: a reboot asked by Ctrl-Alt-Del as the first
+    // start creates the pool never cuts the creation and fails nothing to
+    // start in the shutdown nor after -- the import, still to start, is
+    // cancelled rather than started with the ESP gone -- and the start
+    // after imports the pool made, by the GUID its ESP keeps.
+    waits_for_its_pools_creation_when_it_is_stopped(&workspace());
 }
 
 #[test]
@@ -153,11 +178,10 @@ fn a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_b
     // mirror of two disks started with one absent is imported without it,
     // never forced, and said at the error level; the health check fails
     // with OpenZFS's own reason, and exactly the claims of its health and
-    // its disks fail. The member back, ZFS resilvers it and every claim
-    // holds. Then Q-265: every place it writes to filled, the pool's room
-    // watch failing with its warning while it is full, and every claim
-    // holding again once it is emptied. And what OpenZFS printed held to
-    // the texts the host tests of the scripts run against.
+    // its disks fail, the trim trimming the disk it can write. The member
+    // back, ZFS resilvers it and every claim holds. Then Q-265: every place
+    // it writes to filled, and every claim holding again once it is
+    // emptied.
     a_mirror_absent_a_member_and_back(&workspace());
 }
 

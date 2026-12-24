@@ -14,7 +14,7 @@
 //! stops before it can say why.
 
 use atomos_init::esp;
-use atomos_pools as pools;
+use atomos_pools_model as pools;
 
 /// One run: every reader, on the same bytes.
 fn exercise(data: &[u8]) {

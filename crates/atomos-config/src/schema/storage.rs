@@ -166,7 +166,7 @@ pub const LONGEST_POOL_NAME: usize = 32;
 /// The name of the partition that is the `number`th member of the pool
 /// `pool`, counted from one (Q-370): the pool's name, a colon, the number --
 /// as the build and the installer name it (`atomos_image::disk::member`)
-/// and the machine finds it (`atomos_pools::member`), held to this by a
+/// and the machine finds it (`atomos_pools_model::member`), held to this by a
 /// test of the engine's, which reaches all three; and as a
 /// claim finds it on the running machine, which numbers partitions by
 /// their place in a table the slots make longer.

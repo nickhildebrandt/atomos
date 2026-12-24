@@ -985,13 +985,13 @@ struct Told {
 /// # Errors
 ///
 /// A list the machine could not read.
-fn held(image: &mut read::Image) -> Result<Vec<atomos_pools::members::Listed>, Error> {
+fn held(image: &mut read::Image) -> Result<Vec<atomos_pools_model::members::Listed>, Error> {
     let Some(bytes) = &image.members else {
         return Ok(Vec::new());
     };
     let text = std::str::from_utf8(bytes)
         .map_err(|_| anyhow!("the list of its pools' members is not text"))?;
-    let listed = atomos_pools::members::read(text)
+    let listed = atomos_pools_model::members::read(text)
         .map_err(|why| anyhow!("the list of its pools' members, {why}"))?;
     // The reader takes a line for each member, in their order.
     let (lines, own): (String, Vec<_>) = text
@@ -1909,11 +1909,11 @@ mod tests {
                 data.name
             );
         }
-        let listed = atomos_pools::members::read(
+        let listed = atomos_pools_model::members::read(
             &String::from_utf8(read.members.expect("listed")).expect("text"),
         )
         .expect("a list");
-        let listed: Vec<(String, u32, atomos_pools::members::Transport)> = listed
+        let listed: Vec<(String, u32, atomos_pools_model::members::Transport)> = listed
             .into_iter()
             .map(|member| (member.pool, member.number, member.transport))
             .collect();
@@ -1923,12 +1923,12 @@ mod tests {
                 (
                     "data".to_owned(),
                     1,
-                    atomos_pools::members::Transport::Internal
+                    atomos_pools_model::members::Transport::Internal
                 ),
                 (
                     "cache".to_owned(),
                     1,
-                    atomos_pools::members::Transport::Internal
+                    atomos_pools_model::members::Transport::Internal
                 )
             ]
         );
@@ -1939,7 +1939,7 @@ mod tests {
         assert!(again.partitions.is_empty(), "nothing drawn for a disk");
         assert!(again.members.is_empty(), "no disk stood in");
         // So the list over it is the disk's own, which names each once.
-        let own = atomos_pools::members::read(
+        let own = atomos_pools_model::members::read(
             &String::from_utf8(again.image.members.clone().expect("listed")).expect("text"),
         )
         .expect("a list that names each member once");
@@ -2036,7 +2036,7 @@ mod tests {
         assert_eq!(filled.claims, carried.claims);
         assert_eq!(carried.world, world);
         let members: Vec<(String, u32)> =
-            atomos_pools::members::read(&super::stand_in::listed(&carried.members))
+            atomos_pools_model::members::read(&super::stand_in::listed(&carried.members))
                 .expect("a list")
                 .into_iter()
                 .map(|listed| (listed.pool, listed.number))
@@ -2194,7 +2194,7 @@ mod tests {
                     .expect("written");
                 let list = started_over(&start, image).members.expect("a list");
                 let mut read: Vec<(String, u32, bool)> =
-                    atomos_pools::members::read(std::str::from_utf8(&list).expect("text"))
+                    atomos_pools_model::members::read(std::str::from_utf8(&list).expect("text"))
                         .expect("each member once")
                         .into_iter()
                         .map(|member| {
@@ -2208,7 +2208,7 @@ mod tests {
         // The members the test stands in, by pool and number, and their
         // partitions' GUIDs.
         let stood = |carried: &super::Carried| -> (Vec<(String, u32)>, Vec<[u8; 16]>) {
-            atomos_pools::members::read(&super::stand_in::listed(&carried.members))
+            atomos_pools_model::members::read(&super::stand_in::listed(&carried.members))
                 .expect("a list")
                 .into_iter()
                 .map(|member| ((member.pool, member.number), member.partition))

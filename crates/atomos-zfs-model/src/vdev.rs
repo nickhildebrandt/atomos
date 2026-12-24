@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A pool's layout as `zpool_create()` (`<libzfs.h>`, OpenZFS 2.4.5) takes
+//! it: the vdev tree, a list whose root is of type `root` and whose
+//! children are the top-level vdevs -- a mirror of partitions, or a
+//! partition alone -- and whose spares are partitions, as `zpool create`
+//! builds it from its command line (`construct_spec` and `make_leaf_vdev`
+//! of `cmd/zpool/zpool_vdev.c`).
+//!
+//! atomos decides the layout itself and partitions the disks itself
+//! (decision 0054, Q-370), so it builds the tree from what it knows -- the
+//! kind of each top-level vdev and the device of each member -- and never
+//! from a command line; a member is a partition, never a whole disk ZFS
+//! would partition itself (`whole_disk` 0).
+
+use crate::nvlist::{NvList, Value};
+
+/// `ZPOOL_CONFIG_TYPE`, `<sys/fs/zfs.h>`.
+pub const TYPE: &str = "type";
+
+/// `ZPOOL_CONFIG_CHILDREN`.
+pub const CHILDREN: &str = "children";
+
+/// `ZPOOL_CONFIG_PATH`.
+pub const PATH: &str = "path";
+
+/// `ZPOOL_CONFIG_WHOLE_DISK`.
+pub const WHOLE_DISK: &str = "whole_disk";
+
+/// `ZPOOL_CONFIG_SPARES`.
+pub const SPARES: &str = "spares";
+
+/// `ZPOOL_CONFIG_IS_LOG`.
+pub const IS_LOG: &str = "is_log";
+
+/// `VDEV_TYPE_ROOT`.
+pub const ROOT: &str = "root";
+
+/// `VDEV_TYPE_MIRROR`.
+pub const MIRROR: &str = "mirror";
+
+/// `VDEV_TYPE_DISK`.
+pub const DISK: &str = "disk";
+
+/// The layout of a pool: its top-level vdevs, and its spares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tree {
+    /// The top-level vdevs, in their order.
+    pub top: Vec<Top>,
+    /// The spares, each a partition's path, which takes the place of a
+    /// member that fails.
+    pub spares: Vec<String>,
+}
+
+/// A top-level vdev.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Top {
+    /// A partition alone: what is written to it is kept once.
+    Partition(String),
+    /// A mirror of the partitions: what is written is kept on each.
+    Mirror(Vec<String>),
+}
+
+impl Tree {
+    /// The tree as `zpool_create()` takes it, its `nvroot`: a list of type
+    /// `root` whose children are the top-level vdevs, each said not to be
+    /// a log (`is_log` 0), as `construct_spec` says it of each, and whose
+    /// spares, where it has any, are leaves of their own (`spares`).
+    #[must_use]
+    pub fn nvroot(&self) -> NvList {
+        let children = self
+            .top
+            .iter()
+            .map(|top| match top {
+                Top::Partition(path) => leaf(path).with(IS_LOG, Value::Uint64(0)),
+                Top::Mirror(paths) => NvList::new()
+                    .with(TYPE, Value::String(MIRROR.to_owned()))
+                    .with(IS_LOG, Value::Uint64(0))
+                    .with(
+                        CHILDREN,
+                        Value::NvListArray(paths.iter().map(|path| leaf(path)).collect()),
+                    ),
+            })
+            .collect();
+        let root = NvList::new()
+            .with(TYPE, Value::String(ROOT.to_owned()))
+            .with(CHILDREN, Value::NvListArray(children));
+        if self.spares.is_empty() {
+            return root;
+        }
+        root.with(
+            SPARES,
+            Value::NvListArray(self.spares.iter().map(|path| leaf(path)).collect()),
+        )
+    }
+
+    /// Every member's device, in the tree's order, the spares last.
+    #[must_use]
+    pub fn devices(&self) -> Vec<&str> {
+        self.top
+            .iter()
+            .flat_map(|top| match top {
+                Top::Partition(path) => std::slice::from_ref(path),
+                Top::Mirror(paths) => paths.as_slice(),
+            })
+            .chain(&self.spares)
+            .map(String::as_str)
+            .collect()
+    }
+
+    /// The layout as `zpool create` is told it on its command line: each
+    /// mirror `mirror` and its partitions, each partition alone by itself,
+    /// and the spares after `spare`.
+    #[must_use]
+    pub fn words(&self) -> Vec<&str> {
+        let mut words = Vec::new();
+        for top in &self.top {
+            match top {
+                Top::Partition(path) => words.push(path.as_str()),
+                Top::Mirror(paths) => {
+                    words.push(MIRROR);
+                    words.extend(paths.iter().map(String::as_str));
+                }
+            }
+        }
+        if !self.spares.is_empty() {
+            words.push("spare");
+            words.extend(self.spares.iter().map(String::as_str));
+        }
+        words
+    }
+}
+
+/// A partition as a leaf vdev, as `make_leaf_vdev` makes one of a block
+/// device that is not a whole disk: its path, its type, `whole_disk` 0.
+fn leaf(path: &str) -> NvList {
+    NvList::new()
+        .with(PATH, Value::String(path.to_owned()))
+        .with(TYPE, Value::String(DISK.to_owned()))
+        .with(WHOLE_DISK, Value::Uint64(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Top, Tree};
+    use crate::nvlist::{NvList, Value};
+
+    /// The devices `names` as paths.
+    fn devices(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| format!("/dev/{name}")).collect()
+    }
+
+    /// A leaf as `make_leaf_vdev` makes it, said not to be a log where it
+    /// is a top-level vdev.
+    fn leaf(path: &str, top: bool) -> NvList {
+        let leaf = NvList::new()
+            .with("path", Value::String(path.to_owned()))
+            .with("type", Value::String("disk".to_owned()))
+            .with("whole_disk", Value::Uint64(0));
+        if top {
+            leaf.with("is_log", Value::Uint64(0))
+        } else {
+            leaf
+        }
+    }
+
+    /// Verifies: REQ-ZFS-2. Technique: equivalence partitioning, a mirror
+    /// with a spare and partitions alone. Oracle: specification
+    /// (`construct_spec`, `make_leaf_vdev`, `make_root_vdev` of
+    /// `cmd/zpool/zpool_vdev.c`, OpenZFS 2.4.5: `zpool create p mirror a b
+    /// spare c` and `zpool create p a b`).
+    #[test]
+    fn a_layout_is_the_tree_zpool_create_builds_of_its_command_line() {
+        let mirrored = Tree {
+            top: vec![Top::Mirror(devices(&["vdb1", "vdc1"]))],
+            spares: devices(&["vdd1"]),
+        };
+        assert_eq!(
+            mirrored.nvroot(),
+            NvList::new()
+                .with("type", Value::String("root".to_owned()))
+                .with(
+                    "children",
+                    Value::NvListArray(vec![
+                        NvList::new()
+                            .with("type", Value::String("mirror".to_owned()))
+                            .with("is_log", Value::Uint64(0))
+                            .with(
+                                "children",
+                                Value::NvListArray(vec![
+                                    leaf("/dev/vdb1", false),
+                                    leaf("/dev/vdc1", false)
+                                ])
+                            )
+                    ])
+                )
+                .with("spares", Value::NvListArray(vec![leaf("/dev/vdd1", false)]))
+        );
+        let single = Tree {
+            top: devices(&["vdb1", "vdc1"])
+                .into_iter()
+                .map(Top::Partition)
+                .collect(),
+            spares: Vec::new(),
+        };
+        assert_eq!(
+            single.nvroot(),
+            NvList::new()
+                .with("type", Value::String("root".to_owned()))
+                .with(
+                    "children",
+                    Value::NvListArray(vec![leaf("/dev/vdb1", true), leaf("/dev/vdc1", true)])
+                )
+        );
+        assert_eq!(single.devices(), vec!["/dev/vdb1", "/dev/vdc1"]);
+        assert_eq!(
+            mirrored.devices(),
+            vec!["/dev/vdb1", "/dev/vdc1", "/dev/vdd1"]
+        );
+        assert_eq!(single.words(), vec!["/dev/vdb1", "/dev/vdc1"]);
+        assert_eq!(
+            mirrored.words(),
+            vec!["mirror", "/dev/vdb1", "/dev/vdc1", "spare", "/dev/vdd1"]
+        );
+    }
+}

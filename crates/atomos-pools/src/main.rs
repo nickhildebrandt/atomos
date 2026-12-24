@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos-pools <pool> <disks> <mirrored|single> <internal|external>
-//! [<guid>]` and `atomos-pools <pool> <internal|external>`: the check of a pool's members before the machine
-//! creates the pool at its first start, the GUID it was created with kept,
-//! and that GUID said for its import (Q-370), which the pool's units run. It
-//! says `recorded <guid>`, `made <guid>` or `create <vdevs>` on its standard
-//! output, or why not at the journal's error level on its standard error,
-//! and exits 1 ([`atomos_pools`]).
+//! `atomos-pools <act> <pool> ...`: what a pool's root units ask -- its
+//! creation at the machine's first start, its import, the room its
+//! datasets keep, its keys, its scrub, its trim, the check of its health
+//! and of its room ([`atomos_pools_model::acts`]) -- done through ZFS's own
+//! libraries (`src/acted`), each line said at its priority on its standard
+//! error as it is said; it exits 1 where the act failed. `atomos-pools recorded <pool>
+//! <internal|external>`: the GUID kept and the members' devices, as a
+//! claim asks it, on its standard output ([`atomos_pools_model::answered`]),
+//! or why not at the journal's error level on its standard error, and 1.
+//!
+//! What the program decides is `atomos-pools-model`'s, which links no ZFS,
+//! so that the build and the installer, which link it, link none either;
+//! this crate holds the calls.
 
 #![forbid(unsafe_code)]
+
+mod acted;
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -16,15 +24,16 @@ fn main() {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
         return;
     }
-    let until = std::time::Instant::now() + atomos_pools::PATIENCE;
-    let mut noticed = atomos_pools::Noticed::default();
-    let answered = atomos_pools::answered(
-        &arguments,
-        &atomos_pools::Machine::this(),
-        until,
-        &mut noticed,
-    );
-    let (out, said, code) = atomos_pools::told(&noticed, answered);
+    if let Some(act) = atomos_pools_model::acts::Act::of(&arguments) {
+        // Each line on the standard error as it is said: the journal has it
+        // before what it announces is done, and keeps it where a stop's
+        // timeout kills the act.
+        let heard = atomos_pools_model::acts::Told::to(Box::new(std::io::stderr()));
+        let told = acted::acted(&act, &atomos_pools_model::Machine::this(), heard);
+        std::process::exit(i32::from(told.failed()));
+    }
+    let answered = atomos_pools_model::answered(&arguments, &atomos_pools_model::Machine::this());
+    let (out, said, code) = atomos_pools_model::told(answered);
     print!("{out}");
     eprint!("{said}");
     std::process::exit(code);
