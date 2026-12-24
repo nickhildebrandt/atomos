@@ -42,6 +42,7 @@ crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(7 * 24)	the fault i
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(24)	the fault injected: the time saved a day ahead of the true time, the real-time clock dead, which one step back corrects
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(48)	the least the time saved lies after the image's date, which the world is dated by so that a raise is told from PID 1's start
 crates/atomos-config/src/advisories.rs	Duration::from_secs(3)	until: 2027-01-31	row: M0.162	the claim: silence runs out within it
+crates/atomos-cryptography/src/tls/mod.rs	Duration::from_millis(200)	the stream's bound under test, which a peer that never answers outlasts
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(20)	until: 2027-01-31	row: M0.162	a window: nothing more is to arrive within it; and how often a scripted peer gives a byte
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(30)	until: 2027-01-31	row: M0.162	the bound under test, which a scripted answer outlasts
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(40)	how long a scripted socket takes to answer, past the bound under test

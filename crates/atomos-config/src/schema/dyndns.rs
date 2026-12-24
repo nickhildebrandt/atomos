@@ -89,16 +89,12 @@ pub fn url_at(url: &str) -> Option<(String, u16, String)> {
     Some((host, port, path))
 }
 
-/// DNS over TLS's port (RFC 7858 section 3.1), where `rfc2136`'s zone's
-/// primary is asked when the block names no other: an update goes over TLS
-/// alone, its server proved by the name the block gives it.
-pub const PRIMARY_PORT: u16 = 853;
-
 /// Where `rfc2136`'s zone's primary server is reached: its host, in lower
-/// case, and its port, [`PRIMARY_PORT`] where it names none.
+/// case, and its port, DNS over TLS's ([`super::dns::TLS_PORT`]) where it
+/// names none.
 #[must_use]
 pub fn primary_at(server: &str) -> Option<(String, u16)> {
-    host_and_port(server, PRIMARY_PORT)
+    host_and_port(server, super::dns::TLS_PORT)
 }
 
 /// A host and a port after a colon, `default` where there is none.
@@ -121,8 +117,9 @@ pub struct Dyndns {
     pub dyndns2: Option<Spanned<String>>,
 
     /// The record kept by a DNS UPDATE (RFC 2136) over TLS (RFC 7858) to
-    /// this server, the zone's primary: its name, which its certificate
-    /// proves, and a port where it is not 853.
+    /// this server, the zone's primary: a name or an IPv4 address, which its
+    /// certificate proves, and a port where it is not 853 -- never 53, DNS's
+    /// port in the clear.
     #[serde(default)]
     pub rfc2136: Option<Spanned<String>>,
 
@@ -325,12 +322,14 @@ fn where_it_is_kept(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
                  it -- the service writes those itself",
             ),
             Protocol::Rfc2136 => (
-                "the zone's primary server by its name, and :port where it is not 853: \
-                 ns1.example.net, ns1.example.net:8853",
-                "the name of the server the zone's updates go to over TLS (RFC 7858), which its \
-                 certificate proves -- an address alone proves nothing a certificate names; \
-                 where the zone's provider takes no update over TLS, keep the domain by \
-                 `dyndns2` over HTTPS where it offers that, or with a provider that does",
+                "the zone's primary server, a name or an IPv4 address, and :port where it is not \
+                 853, never 53: ns1.example.net, 192.0.2.53:8853",
+                "the server the zone's updates go to over DNS over TLS (RFC 7858), as its \
+                 certificate names it -- a DNS name, or an IPv4 address in full among its \
+                 certificate's address names -- on 853 or the port its TLS listens on, never \
+                 53, DNS's port in the clear; where the zone's provider takes no update over \
+                 TLS, keep the domain by `dyndns2` over HTTPS where it offers that, or with a \
+                 provider that does",
             ),
         };
         return Err(invalid(
@@ -434,19 +433,33 @@ fn invalid(
     .at()
 }
 
-/// A name, never an address alone -- the name is what the server's
-/// certificate proves over TLS -- and a port where it is not 853. A name's
-/// top label is never all digits (RFC 3696 section 2), which is what tells
-/// it from an IPv4 address written as a name's labels are.
+/// A name or an IPv4 address -- what the server's certificate proves over
+/// TLS, as a DNS name or an address name (RFC 5280 section 4.2.1.6) -- and a
+/// port where it is not 853, never DNS's port in the clear. A name's top
+/// label is never all digits (RFC 3696 section 2): a host whose top label is
+/// all digits is an IPv4 address in full, four decimal octets without a
+/// leading zero, or none -- `192.0.2.053` is no name, and no address the
+/// check takes.
 fn server(written: &str) -> bool {
     let host = match written.rsplit_once(':') {
-        Some((host, port)) if port.parse::<u16>().is_ok_and(|port| port > 0) => host,
+        Some((host, port))
+            if port
+                .parse::<u16>()
+                .is_ok_and(|port| port > 0 && port != super::dns::CLEAR_PORT) =>
+        {
+            host
+        }
         Some(_) => return false,
         None => written,
     };
-    super::dns_name(host)
-        && host
-            .rsplit('.')
-            .next()
-            .is_some_and(|top| !top.bytes().all(|byte| byte.is_ascii_digit()))
+    match super::networks::parse_octets(host) {
+        Some(_) => true,
+        None => {
+            super::dns_name(host)
+                && host
+                    .rsplit('.')
+                    .next()
+                    .is_some_and(|top| !top.bytes().all(|byte| byte.is_ascii_digit()))
+        }
+    }
 }

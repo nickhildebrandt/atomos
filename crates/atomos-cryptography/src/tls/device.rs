@@ -44,7 +44,7 @@ use atomos_openssl::ssl::{SslConnector, SslVerifyMode, SslVersion};
 use atomos_openssl::x509::X509StoreContextRef;
 use atomos_openssl::x509::store::X509StoreBuilder;
 
-use super::{Error, Stream, builder, unmade, unmet};
+use super::{Error, Stream, builder, failed, unmade};
 
 /// The fingerprint of a device's key: the SHA-256 of its certificate's
 /// `SubjectPublicKeyInfo`, DER-encoded. Written as OpenSSH writes a key's,
@@ -191,7 +191,8 @@ impl Device {
     ///
     /// [`Error::Unconfirmed`] where nothing is confirmed for the device,
     /// with the fingerprint it showed; [`Error::Changed`] where it showed
-    /// another than the one confirmed; [`Error::Unmet`] where the handshake
+    /// another than the one confirmed; [`Error::Transport`] where the stream
+    /// failed inside the handshake; [`Error::Unmet`] where the handshake
     /// failed otherwise; [`Error::Unmade`] where OpenSSL would not configure
     /// it.
     pub fn connect<S: Read + Write>(
@@ -250,10 +251,7 @@ impl Device {
             // authority trusted OpenSSL's own verification would too.
             (Ok(stream), _) => Ok(Stream(stream)),
             (Err(_), Some((presented, false))) => Err(refused(presented)),
-            (Err(error), _) => Err(Error::Unmet {
-                host: name.to_owned(),
-                why: unmet(error),
-            }),
+            (Err(error), _) => Err(failed(name, error)),
         }
     }
 }

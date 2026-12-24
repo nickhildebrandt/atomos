@@ -33,6 +33,7 @@ use std::time::Duration;
 use atomos_cryptography::tls::Uninterrupted;
 
 use crate::schema::Config;
+use crate::schema::dns::CLEAR_PORT;
 use crate::warnings::{self, Warning};
 
 /// How long to wait for a resolver before saying nothing came back.
@@ -98,7 +99,7 @@ fn resolvers_that_do_not_answer(
                     resolver
                         .value
                         .parse::<IpAddr>()
-                        .is_ok_and(|address| answering(SocketAddr::new(address, PORT)))
+                        .is_ok_and(|address| answering(SocketAddr::new(address, CLEAR_PORT)))
                 })
             })
             .collect();
@@ -134,9 +135,6 @@ fn resolvers_that_do_not_answer(
         })
         .collect()
 }
-
-/// Where a resolver listens.
-const PORT: u16 = 53;
 
 /// Whether something is listening where a resolver should be.
 ///
@@ -209,7 +207,9 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
 
-    use super::{PORT, QUERY_ID, answered, answers, gather, query, resolvers_that_do_not_answer};
+    use super::{
+        CLEAR_PORT, QUERY_ID, answered, answers, gather, query, resolvers_that_do_not_answer,
+    };
 
     /// Something that listens on a port of its own and answers the way the
     /// test tells it to. A real resolver is not needed to find out whether a
@@ -413,7 +413,7 @@ mod tests {
         asked.sort();
         assert_eq!(
             asked,
-            [1, 2, 3].map(|last| SocketAddr::from(([192, 0, 2, last], PORT)))
+            [1, 2, 3].map(|last| SocketAddr::from(([192, 0, 2, last], CLEAR_PORT)))
         );
         assert_eq!(noticed.len(), 2, "{noticed:?}");
         assert!(
