@@ -139,7 +139,12 @@ fn what_atomos_writes_is_all_listed_and_every_member_of_its_own_is_written() {
         if let Some(reference) = REFERENCE.iter().find(|file| from.ends_with(*file)) {
             references.insert(*reference);
         }
-        let audited = atomos_engine::makeshift::audited(&image, &declared);
+        // The sandbox installs no package: none is the person's own.
+        let audited = atomos_engine::makeshift::audited(
+            &image,
+            &declared,
+            &std::collections::BTreeMap::new(),
+        );
         held.extend(audited.members());
         unlisted.extend(audited.unlisted.into_iter().map(|finding| {
             format!(

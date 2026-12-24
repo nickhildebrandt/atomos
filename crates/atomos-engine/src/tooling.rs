@@ -726,23 +726,34 @@ fn lists(image: &Rootfs, packages: &[Package<'_>]) -> Lists {
         .iter()
         .filter_map(|package| {
             let name = package.name();
-            let architecture = package.field("Architecture");
-            let list = [format!("{name}:{architecture}"), name.to_owned()]
-                .iter()
-                .find_map(|stem| {
-                    match &image.entries().get(&format!("{INFO}{stem}.list"))?.content {
-                        Content::File(list) => Some(String::from_utf8_lossy(list).into_owned()),
-                        _ => None,
-                    }
-                })?;
-            let paths = list
-                .lines()
-                .filter(|line| line.starts_with('/') && *line != "/.")
-                .map(|line| (resolved(image, line), line.to_owned()))
-                .collect();
+            let paths = list(image, name, &package.field("Architecture"))?;
             Some((name.to_owned(), paths))
         })
         .collect()
+}
+
+/// The list of the files of the package `name`, built for `architecture`,
+/// each path as the image keys it -- every link above it followed -- and as
+/// dpkg names it: none where dpkg keeps no list of it.
+pub(crate) fn list(
+    image: &Rootfs,
+    name: &str,
+    architecture: &str,
+) -> Option<Vec<(String, String)>> {
+    let list = [format!("{name}:{architecture}"), name.to_owned()]
+        .iter()
+        .find_map(
+            |stem| match &image.entries().get(&format!("{INFO}{stem}.list"))?.content {
+                Content::File(list) => Some(String::from_utf8_lossy(list).into_owned()),
+                _ => None,
+            },
+        )?;
+    Some(
+        list.lines()
+            .filter(|line| line.starts_with('/') && *line != "/.")
+            .map(|line| (resolved(image, line), line.to_owned()))
+            .collect(),
+    )
 }
 
 /// What to take out of `image` for the packages `removed`, as it keys them:

@@ -15,8 +15,8 @@ the audit cannot read, and the warning names the unit's file and its lines.
 
 ## Why it warns
 
-atomos ships no such start of its own, and no package's start it has not
-listed with the roadmap rows that remove it and the day it goes (the
+atomos ships no such start of its own, and no start of a package it needs
+that it has not listed with the roadmap rows that remove it and the day it goes (the
 owner's hard rule of 2026-12-23, [CONTRIBUTING
 §3](../../CONTRIBUTING.md)): a shell line hides what is run
 from every reader of the unit, a script is a program no test of atomos's

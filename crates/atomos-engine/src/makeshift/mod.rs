@@ -25,8 +25,15 @@
 //! variable, a specifier) where it decides what runs, a wrapper's words its
 //! grammar does not read -- is a finding of its own ([`Kind::Unreadable`]),
 //! never passed by.
+//!
+//! What no member covers is refused, but for the person's own, which is
+//! said: a service the project declares, by the path of its unit
+//! ([`declared_units`]), and a package the project names that atomos does
+//! not need, by dpkg's lists ([`named_packages`]) -- each known from the
+//! configuration and the package database, never from what a file says.
 
 mod files;
+mod named;
 mod udev;
 mod unit;
 
@@ -46,6 +53,8 @@ use files::{
 };
 use udev::{a_udev_rule, udev_programs, udev_words};
 use unit::{Unit, UnitCommand, a_unit, unit_commands, unit_lines};
+
+pub use named::named_packages;
 
 /// Why a reader does not take a line as its program reads it: what
 /// systemd, udev or GLib refuses, warns of, or reads otherwise than
@@ -133,7 +142,9 @@ const BLANKS: [char; 4] = [' ', '\t', '\n', '\r'];
 const UNKNOWN: char = atomos_config::wrapped::UNKNOWN;
 
 /// A finding of the tree's, and whether only a service the project declares
-/// (`services:`) reaches it: the person's own, said and not refused.
+/// (`services:`) reaches it: the person's own, said and not refused. Whether
+/// its file is of a package the project names ([`named_packages`]) is
+/// [`audited`]'s to decide, from the paths dpkg's database gave.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
     /// The finding.
@@ -155,8 +166,12 @@ pub struct Audited {
     /// Each finding no member covers of a service the project declares:
     /// the person's own, said as a warning.
     pub declared: Vec<Finding>,
-    /// Each finding no member covers of atomos's or of a package's: what
-    /// the image is refused for.
+    /// Each finding no member covers in a file of a package the project
+    /// names and atomos does not need ([`named_packages`]), with the
+    /// package: the person's own, said as a warning, once a package.
+    pub named: Vec<(String, Finding)>,
+    /// Each finding no member covers of atomos's, or of a package atomos
+    /// installs or needs: what the image is refused for.
     pub unlisted: Vec<Finding>,
 }
 
@@ -171,10 +186,29 @@ impl Audited {
             .collect()
     }
 
-    /// What the build says of the project's own services: each of their
-    /// findings a warning, never a refusal.
+    /// What the build says of the project's own services and packages,
+    /// never a refusal: each finding of a service a warning, and each
+    /// package one warning, with how many it carries and where.
     #[must_use]
     pub fn warnings(&self) -> Vec<Warning> {
+        let mut packages: BTreeMap<&str, Vec<&Finding>> = BTreeMap::new();
+        for (package, finding) in &self.named {
+            packages.entry(package).or_default().push(finding);
+        }
+        let named = packages.into_iter().map(|(package, findings)| {
+            Warning::new(
+                &warnings::MAKESHIFT_IN_A_NAMED_PACKAGE,
+                format!(
+                    "{package}, a package the project names, carries {} makeshift(s): {}",
+                    findings.len(),
+                    findings
+                        .iter()
+                        .map(|finding| format!("/{} ({})", finding.path, finding.kind.said()))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            )
+        });
         self.declared
             .iter()
             .map(|finding| {
@@ -188,14 +222,16 @@ impl Audited {
                     ),
                 )
             })
+            .chain(named)
             .collect()
     }
 }
 
 /// The units of the services a project declares (`services:`), each by the
-/// path the build writes it at: the only units whose findings are the
-/// person's own. Taken from the configuration, never from a file's text,
-/// which anybody's unit could copy.
+/// path the build writes it at: the only units the build writes whose
+/// findings are the person's own -- a package's units are by the package
+/// ([`named_packages`]). Taken from the configuration, never from a file's
+/// text, which anybody's unit could copy.
 #[must_use]
 pub fn declared_units(services: &[Service]) -> BTreeSet<String> {
     services
@@ -206,11 +242,18 @@ pub fn declared_units(services: &[Service]) -> BTreeSet<String> {
 
 /// Every makeshift `image` holds, judged against the closed list, with
 /// `declared` the units of the services the project declares
-/// ([`declared_units`]). A finding in a link is the finding of the file the
-/// link names, another name for it: the member that covers that file covers
-/// it, and removes it with the file.
+/// ([`declared_units`]) and `named` the paths of the packages it names that
+/// atomos does not need, each with its package ([`named_packages`]). A
+/// finding in a link is the finding of the file the link names, another
+/// name for it: the member that covers that file covers it, and removes it
+/// with the file; and it is of a package the project names only where the
+/// link and the file it names both are.
 #[must_use]
-pub fn audited(image: &Rootfs, declared: &BTreeSet<String>) -> Audited {
+pub fn audited(
+    image: &Rootfs,
+    declared: &BTreeSet<String>,
+    named: &BTreeMap<String, String>,
+) -> Audited {
     let mut audited = Audited::default();
     for Found {
         finding,
@@ -219,17 +262,23 @@ pub fn audited(image: &Rootfs, declared: &BTreeSet<String>) -> Audited {
     } in found(image, declared)
     {
         let covering = Makeshift::covering(&finding).or_else(|| {
-            target.and_then(|target| {
+            target.as_ref().and_then(|target| {
                 Makeshift::covering(&Finding {
-                    path: target,
+                    path: target.clone(),
                     ..finding.clone()
                 })
             })
         });
-        match covering {
-            Some(member) => audited.listed.push((member, finding)),
-            None if declared => audited.declared.push(finding),
-            None => audited.unlisted.push(finding),
+        let package = named.get(&finding.path).filter(|_| {
+            target
+                .as_ref()
+                .is_none_or(|target| named.contains_key(target))
+        });
+        match (covering, package) {
+            (Some(member), _) => audited.listed.push((member, finding)),
+            (None, _) if declared => audited.declared.push(finding),
+            (None, Some(package)) => audited.named.push((package.clone(), finding)),
+            (None, None) => audited.unlisted.push(finding),
         }
     }
     audited
@@ -1549,7 +1598,7 @@ mod tests {
             "services:\n  - name: mine\n    command: [/usr/bin/true]\n",
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let audited = audited(&image, &declared_units(&config.services));
+        let audited = audited(&image, &declared_units(&config.services), &BTreeMap::new());
         assert_eq!(audited.members(), [Makeshift::Sensors]);
         assert_eq!(
             audited
@@ -2322,7 +2371,7 @@ mod tests {
                 ("usr/lib/x/hook", "/usr/share/x/hook"),
             ],
         );
-        let audited = audited(&image, &BTreeSet::new());
+        let audited = audited(&image, &BTreeSet::new(), &BTreeMap::new());
         // The link to a listed script is listed with it; a link on the way
         // from a person's command to its file is that command; a link to an
         // unlisted script is as unlisted as the script.

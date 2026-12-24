@@ -658,9 +658,11 @@ fn held(
     })?;
     // The inventory was the last reader of dpkg's database: the package
     // tooling goes, and the list of what the image carries is written in its
-    // place (Q-402).
+    // place (Q-402) -- once the packages the project's `packages:` alone
+    // brought in are known by their files, from that database.
+    let named = named_packages(config, &assembled, &packages)?;
     let tooling = without_tooling(&mut assembled, &packages, watching, at)?;
-    let makeshifts = makeshifts(config, &mut assembled)?;
+    let makeshifts = makeshifts(config, &mut assembled, &named)?;
     // Whether the indexes were read, not whether the archive answered: an
     // archive that answered and indexes that could not be fetched are already
     // a warning of their own, and every package would otherwise be said to
@@ -1100,16 +1102,61 @@ type Inventory = (
 /// ([`audit::every_makeshift_is_listed`]). A service the project declares
 /// is the person's own: what its unit -- the one at the path the build
 /// writes it at, by the configuration -- starts through a shell is said,
-/// never refused.
+/// never refused; and so is what a package the project names carries,
+/// where atomos does not need the package (`named`, [`named_packages`]).
 fn makeshifts(
     config: &Config,
     assembled: &mut Assembled,
+    named: &BTreeMap<String, String>,
 ) -> Result<Vec<atomos_config::makeshift::Makeshift>, Error> {
     let declared = crate::makeshift::declared_units(&config.services);
-    let audited = audit::every_makeshift_is_listed(&assembled.rootfs, &declared)?;
+    let audited = audit::every_makeshift_is_listed(&assembled.rootfs, &declared, named)?;
     assembled.warnings.extend(audited.warnings());
     Ok(audited.members())
 }
+
+/// Each path of the packages the project names (`packages:`) that are the
+/// person's own, with its package ([`crate::makeshift::named_packages`]):
+/// what atomos's own steps install -- every step but the one the project's
+/// `packages:` asks for -- and the packages atomos built are atomos's,
+/// whatever the project names. Read from dpkg's database, before the
+/// package tooling takes it out.
+fn named_packages(
+    config: &Config,
+    assembled: &Assembled,
+    packages: &[manifest::Package],
+) -> Result<BTreeMap<String, String>, Error> {
+    let named: std::collections::BTreeSet<&str> = config
+        .packages
+        .iter()
+        .map(|package| package.value.as_str())
+        .collect();
+    let atomos: std::collections::BTreeSet<&str> = assembled
+        .plan
+        .steps
+        .iter()
+        .filter(|planned| {
+            planned
+                .step
+                .declared
+                .as_ref()
+                .is_none_or(|declared| declared.field != PACKAGES)
+        })
+        .flat_map(|planned| planned.step.installs.iter().map(String::as_str))
+        .chain(
+            packages
+                .iter()
+                .filter(|package| package.built_from.is_some())
+                .map(|package| package.name.as_str()),
+        )
+        .collect();
+    crate::makeshift::named_packages(&assembled.rootfs, &named, &atomos)
+        .map_err(|error| Error::from(tooling::Refusal::Database(error)))
+}
+
+/// The field of the configuration that names the packages a project
+/// installs, as the step it asks for declares it.
+const PACKAGES: &str = "packages";
 
 /// The package tooling taken out of the assembled tree, after the inventory
 /// ([`tooling`]), what a step installed by name kept: for the record, what

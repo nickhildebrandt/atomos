@@ -554,7 +554,9 @@ while the list is not empty ([the
 CI](docs/ci.md#a-release-signed-only-where-an-independent-rebuild-agrees)).
 A service the project declares itself is the person's -- its unit by the
 path the configuration gives it, never by what a file says -- and what it
-runs is said as a warning, not refused.
+runs is said as a warning, not refused; so is what a package the project
+names (`packages:`) carries, and what only such packages bring in, where
+atomos installs or needs none of it, by dpkg's database.
 
 ## §4 Dependencies
 

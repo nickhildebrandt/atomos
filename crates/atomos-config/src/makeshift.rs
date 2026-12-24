@@ -36,7 +36,9 @@
 //! contract (`atomos_conformance::makeshift`), as does a day later than
 //! the base's, a day past, or a row the roadmap does not have. Nobody adds
 //! one, or moves its day, but the owner. A person's own services, those a project declares (`services:`),
-//! are the person's: their findings are said, not refused.
+//! are the person's: their findings are said, not refused. So are the
+//! packages a project names (`packages:`) and what only they bring in,
+//! where atomos installs or needs none of them.
 
 use crate::wrapped::Wrapped;
 

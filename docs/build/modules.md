@@ -506,7 +506,15 @@ person's -- its unit known by the path the configuration gives it,
 `/etc/systemd/system/<name>.service`, never by a mark in a file, which
 anybody's unit could carry -- and what it runs is said as a warning
 ([`makeshift-in-a-declared-service`](../warnings/makeshift-in-a-declared-service.md)),
-not refused.
+not refused. So is a package the project names under `packages:`, and what
+only such packages bring in, where atomos itself needs none of it -- not of
+Debian's root, not installed by a step of atomos's own, not needed by a
+package the project's names do not bring in, each path shipped by no
+package of atomos's: worked out from the configuration and dpkg's database
+before the package tooling takes the database out, and said once a package
+with how many makeshifts it carries
+([`makeshift-in-a-named-package`](../warnings/makeshift-in-a-named-package.md)).
+Naming a package atomos needs does not make it the person's.
 
 What the audit reads is closed against each starter's own list of the
 settings that start a program. **systemd**: every `Exec*=` of

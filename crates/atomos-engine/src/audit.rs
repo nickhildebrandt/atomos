@@ -576,11 +576,13 @@ pub fn every_credential_after_its_giver(image: &Rootfs) -> Result<(), Carries> {
 }
 
 /// The twelfth rule: every makeshift `image` holds is a member of the
-/// closed list, or a service's the project declares, whose units are
-/// `declared` ([`crate::makeshift::declared_units`]). The build asks it of
-/// the tree the package tooling left, after dpkg's database and the
-/// maintainer scripts in it went: the tree that ships. Unlike the others,
-/// it names every one at once, being one list's.
+/// closed list, a service's the project declares, whose units are
+/// `declared` ([`crate::makeshift::declared_units`]), or in a file of a
+/// package the project names that atomos does not need, each of `named`
+/// ([`crate::makeshift::named_packages`]). The build asks it of the tree
+/// the package tooling left, after dpkg's database and the maintainer
+/// scripts in it went: the tree that ships. Unlike the others, it names
+/// every one at once, being one list's.
 ///
 /// # Errors
 ///
@@ -588,8 +590,9 @@ pub fn every_credential_after_its_giver(image: &Rootfs) -> Result<(), Carries> {
 pub fn every_makeshift_is_listed(
     image: &Rootfs,
     declared: &std::collections::BTreeSet<String>,
+    named: &std::collections::BTreeMap<String, String>,
 ) -> Result<Audited, Carries> {
-    let audited = crate::makeshift::audited(image, declared);
+    let audited = crate::makeshift::audited(image, declared, named);
     if audited.unlisted.is_empty() {
         return Ok(audited);
     }
