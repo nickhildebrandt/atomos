@@ -382,6 +382,7 @@ pub(crate) mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_config::schema::desktop::{APPS, COMPOSITOR, INTERNAL_PROGRAMS, SCHEMAS};
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
         COMPOSITOR_PROFILE, DATA, Error, PROGRAM, RELEASE_PROFILE, entry, languages, profile, tree,
@@ -676,9 +677,10 @@ pub(crate) mod tests {
         // it, and never taken from release, which aborts.
         std::fs::write(&clocks, "atomos-clocks").expect("written");
         let compositor = programs.path().join("release-compositor/atomos-compositor");
-        std::fs::rename(
-            &compositor,
-            programs.path().join("release/atomos-compositor"),
+        moved(
+            Name::path(&compositor),
+            Name::path(&programs.path().join("release/atomos-compositor")),
+            Existing::Replaced,
         )
         .expect("moved");
         assert_eq!(
@@ -692,9 +694,10 @@ pub(crate) mod tests {
             )
         );
         // A program that is there and cannot be read is said as a file.
-        std::fs::rename(
-            programs.path().join("release/atomos-compositor"),
-            &compositor,
+        moved(
+            Name::path(&programs.path().join("release/atomos-compositor")),
+            Name::path(&compositor),
+            Existing::Replaced,
         )
         .expect("moved back");
         std::fs::remove_file(&clocks).expect("removed");

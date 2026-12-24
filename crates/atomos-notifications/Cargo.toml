@@ -20,7 +20,9 @@ atomos-error = { workspace = true }
 atomos-event-loop = { workspace = true }
 # The priority of a line the journal is told.
 atomos-journal = { workspace = true }
-# The stop signals, by the type the loop hands them in (decision 0200).
+# The stop signals, by the type the loop hands them in (decision 0200), and
+# the record's content replaced whole, the one way
+# (atomos_syscall_process::replacement::replace).
 atomos-syscall-process = { workspace = true }
 # The version GetServerInformation and --version say (decision 0068).
 atomos-version = { workspace = true }

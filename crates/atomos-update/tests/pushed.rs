@@ -22,6 +22,7 @@ use std::process::Stdio;
 
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{self, Identity, Pin, Pinned, Uninterrupted};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::run;
 use atomos_testkit::timeout::Timeout;
 use atomos_update::manifest::Part;
@@ -284,7 +285,12 @@ fn the_machine_reports_its_version_proven_and_where_it_is_in_its_life() {
     // On trial: its UKI still counting its boots.
     let running = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}.efi"));
     let counted = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}+2-1.efi"));
-    std::fs::rename(&running, &counted).expect("counted");
+    moved(
+        Name::path(&running),
+        Name::path(&counted),
+        Existing::Refused,
+    )
+    .expect("counted");
     let (_, report, _) = reported(&context);
     assert_eq!(report.boot, Boot::OnTrial);
     assert!(!report.settled_on(RUNNING));

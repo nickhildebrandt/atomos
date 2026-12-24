@@ -32,6 +32,7 @@ use atomos_archive_manager_model::reading;
 use atomos_archive_manager_model::sources::{self, AdditionKind};
 use atomos_archive_manager_model::time::{Civil, Modified, Utc};
 use atomos_archive_manager_model::writing;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use common::{Node, created, entry_path, lay_out, opened, said, scratch, tar_at, tree, zip_at};
 
@@ -325,15 +326,21 @@ fn partials(folder: &Path) -> Vec<PathBuf> {
         .filter(|path| {
             path.file_name()
                 .and_then(std::ffi::OsStr::to_str)
-                .is_some_and(|name| {
-                    name.starts_with(".atomos-extract-") && name.ends_with(".partial")
-                })
+                .is_some_and(|name| name.starts_with(".atomos-extract-"))
         })
         .collect();
     found.sort();
     found
 }
 
+/// Verifies: REQ-FILE-1, REQ-FILE-2, REQ-FILE-4. Technique: state
+/// transition -- files staged and added to a batch, the batch named, a name
+/// taken meanwhile, a file dropped before it is whole, and what a writer
+/// killed between a file's two names leaves. Oracle: specification -- the
+/// folder is in the holder's mark before a file is made there; no file has
+/// its name, and what it replaces stays, until its batch is named; a name
+/// taken meanwhile stops the batch and nothing of what it did not name
+/// stays; a hidden name of the mark's token is swept once its holder ended.
 #[test]
 fn a_file_takes_its_name_only_once_whole_and_a_killed_one_is_swept() {
     let root = scratch();
@@ -356,22 +363,21 @@ fn a_file_takes_its_name_only_once_whole_and_a_killed_one_is_swept() {
             .add(staged)
             .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
     };
-    // Written, it is under a hidden name of the ledger's token, its folder
-    // marked before; its own name is not there, and not in its batch either.
+    // Written, it is unnamed or under a hidden name of the ledger's token,
+    // its folder marked before; its own name is not there, and not in its
+    // batch either.
     let mut batch = destination.batch(Some(&ledger));
     added(&mut batch, staged("in/new.txt", false, b"new"));
     let token = marks(&ledger_folder)
         .pop()
         .unwrap_or_else(|| panic!("no mark"));
-    let hidden = partials(&folder);
-    assert_eq!(hidden.len(), 1, "{hidden:?}");
-    let name = hidden[0]
-        .file_name()
-        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-    assert!(
-        name.starts_with(&Partial::Extracted.prefix(&token)),
-        "{name}"
-    );
+    let prefix = Partial::Extracted.prefix(&token);
+    for hidden in partials(&folder) {
+        let name = hidden
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        assert!(name.starts_with(&prefix), "{name}");
+    }
     let mut listed = vec![0];
     listed.extend_from_slice(folder.as_os_str().as_bytes());
     listed.push(0);
@@ -417,12 +423,13 @@ fn a_file_takes_its_name_only_once_whole_and_a_killed_one_is_swept() {
     // One stopped before it is whole is removed.
     drop(staged("in/stopped.txt", false, b"half"));
     assert_eq!(partials(&folder), Vec::<PathBuf>::new());
-    // One whose process is killed stays hidden, and its mark with it,
-    // which a living holder's lock keeps from any sweep.
-    std::mem::forget(staged("in/killed.txt", false, b"half"));
+    // One whose process is killed between its two names leaves a file of
+    // a hidden name of its own, and its mark with it, which a living
+    // holder's lock keeps from any sweep.
+    let killed = folder.join(format!("{prefix}00000000000000f1"));
+    fs::write(&killed, b"half").unwrap_or_else(|error| panic!("{}", said(&error)));
     let left = partials(&folder);
-    assert_eq!(left.len(), 1, "{left:?}");
-    assert!(!folder.join("killed.txt").exists());
+    assert_eq!(left, [killed]);
     assert_eq!(Ledger::at(&ledger_folder).swept().ok(), Some(Vec::new()));
     // Killed, the holder leaves its mark unlocked: what the next start
     // finds, and sweeps.
@@ -441,13 +448,16 @@ fn a_file_takes_its_name_only_once_whole_and_a_killed_one_is_swept() {
     );
 }
 
+/// Verifies: REQ-FILE-2. Technique: boundary value -- a batch one file
+/// short of full, and full. Oracle: specification -- no file of a batch
+/// has its name before its 128th is added, every one once it is, whole.
 #[test]
 fn a_batch_names_its_files_the_moment_it_is_full() {
     let root = scratch();
     let destination =
         Destination::open(root.path()).unwrap_or_else(|error| panic!("{}", said(&error)));
     let mut batch = destination.batch(None);
-    let names: Vec<String> = (0..256).map(|index| format!("{index:03}.txt")).collect();
+    let names: Vec<String> = (0..128).map(|index| format!("{index:03}.txt")).collect();
     for (index, name) in names.iter().enumerate() {
         let mut staged = destination
             .file(&entry_path(name), 0o644, false, None)
@@ -457,9 +467,9 @@ fn a_batch_names_its_files_the_moment_it_is_full() {
         batch
             .add(staged)
             .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
-        // Before its 256th file, none is named; with it, every one is.
+        // Before its 128th file, none is named; with it, every one is.
         let first_shown = root.path().join(&names[0]).exists();
-        assert_eq!(first_shown, index == 255, "after {} files", index + 1);
+        assert_eq!(first_shown, index == 127, "after {} files", index + 1);
     }
     assert_eq!(partials(root.path()), Vec::<PathBuf>::new());
     for name in &names {
@@ -566,6 +576,13 @@ fn the_whole_files_before_a_damaged_entry_are_kept_as_they_were_written() {
     );
 }
 
+/// Verifies: REQ-FILE-4. Technique: fault injection -- a link waiting
+/// under a hidden name in a batch dropped while its folder may not be
+/// written, with no ledger and with one, and while its folder was moved
+/// away. Oracle: specification -- the hidden name stays, unrecorded with
+/// no ledger; with one the mark is kept, and the next start sweeps the
+/// hidden name and the mark; a folder that cannot be looked in keeps the
+/// mark too.
 #[test]
 fn a_hidden_file_that_cannot_be_removed_keeps_its_mark_for_the_next_start() {
     let root = scratch();
@@ -574,59 +591,66 @@ fn a_hidden_file_that_cannot_be_removed_keeps_its_mark_for_the_next_start() {
     lay_out(&out, &[("in/", "")]);
     let folder = out.join("in");
     let destination = Destination::open(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
-    // With no ledger, nothing is kept: the hidden file stays, unrecorded.
-    let mut unrecorded = destination
-        .file(&entry_path("in/a.txt"), 0o644, false, None)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::io::Write::write_all(unrecorded.file(), b"half")
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let linked = |batch: &mut Batch<'_>| {
+        batch
+            .link(&entry_path("in/a.txt"), b"elsewhere", true)
+            .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
+    };
+    // With no ledger, nothing is kept: the hidden link stays, unrecorded.
+    let mut unrecorded = destination.batch(None);
+    linked(&mut unrecorded);
     chmod(&folder, 0o555);
     drop(unrecorded);
     chmod(&folder, 0o755);
-    for left in partials(&folder) {
+    let left = partials(&folder);
+    assert_eq!(left.len(), 1, "{left:?}");
+    for left in left {
         fs::remove_file(left).unwrap_or_else(|error| panic!("{}", said(&error)));
     }
     assert_eq!(marks(&ledger_folder), Vec::<String>::new());
-    // Dropped alone, and dropped in a batch: the folder may not be written
-    // meanwhile, so the hidden file stays, and so does the mark naming it.
-    for batched in [false, true] {
-        let ledger = Ledger::at(&ledger_folder);
-        let mut staged = destination
-            .file(&entry_path("in/a.txt"), 0o644, false, Some(&ledger))
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-        std::io::Write::write_all(staged.file(), b"half")
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-        let mut batch = destination.batch(Some(&ledger));
-        if batched {
-            batch
-                .add(staged)
-                .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
-            chmod(&folder, 0o555);
-            drop(batch);
-        } else {
-            chmod(&folder, 0o555);
-            drop(staged);
-            drop(batch);
-        }
-        chmod(&folder, 0o755);
-        let left = partials(&folder);
-        assert_eq!(left.len(), 1, "{left:?}");
-        drop(ledger);
-        assert_eq!(marks(&ledger_folder).len(), 1);
-        assert_eq!(Ledger::at(&ledger_folder).swept().ok(), Some(left));
-        assert_eq!(marks(&ledger_folder), Vec::<String>::new());
-    }
+    // With a ledger, the hidden link stays, and so does the mark naming it.
+    let ledger = Ledger::at(&ledger_folder);
+    let mut batch = destination.batch(Some(&ledger));
+    linked(&mut batch);
+    chmod(&folder, 0o555);
+    drop(batch);
+    chmod(&folder, 0o755);
+    let left = partials(&folder);
+    assert_eq!(left.len(), 1, "{left:?}");
+    drop(ledger);
+    assert_eq!(marks(&ledger_folder).len(), 1);
+    assert_eq!(Ledger::at(&ledger_folder).swept().ok(), Some(left));
+    assert_eq!(marks(&ledger_folder), Vec::<String>::new());
+    // A folder moved away meanwhile cannot be looked in: the mark is kept,
+    // and the next start finds nothing left where it was.
+    let ledger = Ledger::at(&ledger_folder);
+    let mut batch = destination.batch(Some(&ledger));
+    linked(&mut batch);
+    let away = out.join("away");
+    moved(Name::path(&folder), Name::path(&away), Existing::Refused)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drop(batch);
+    assert_eq!(partials(&away), Vec::<PathBuf>::new());
+    drop(ledger);
+    assert_eq!(marks(&ledger_folder).len(), 1);
+    assert_eq!(Ledger::at(&ledger_folder).swept().ok(), Some(Vec::new()));
+    assert_eq!(marks(&ledger_folder), Vec::<String>::new());
 }
 
+/// Verifies: REQ-FILE-4. Technique: state transition -- a dead holder's
+/// mark whose lock another process holds, then lets go. Oracle:
+/// specification -- its hidden file stays while the lock is held, and is
+/// swept once it is not.
 #[test]
 fn a_mark_another_process_holds_is_left_to_it() {
     let root = scratch();
     let ledger_folder = root.path().join("ledger");
     fs::create_dir_all(&ledger_folder).unwrap_or_else(|error| panic!("{}", said(&error)));
     let token = "4294967295.00000000000000e1";
-    let writing = root
-        .path()
-        .join(format!("{}0.partial", Partial::Extracted.prefix(token)));
+    let writing = root.path().join(format!(
+        "{}00000000000000e2",
+        Partial::Extracted.prefix(token)
+    ));
     fs::write(&writing, "half").unwrap_or_else(|error| panic!("{}", said(&error)));
     let mut listed = vec![0];
     listed.extend_from_slice(root.path().as_os_str().as_bytes());
@@ -1540,7 +1564,9 @@ fn an_archive_that_lost_an_entry_since_it_was_listed_is_said_as_damaged() {
         let path = archive_of(root.path(), name, format, &[("a", "a"), ("b", "b")]);
         let archive = opened(&path);
         let shorter = archive_of(root.path(), &format!("short-{name}"), format, &[("a", "a")]);
-        fs::rename(&shorter, &path).unwrap_or_else(|error| panic!("{}", said(&error)));
+        // The archive replaced by another, as a person's other program may.
+        moved(Name::path(&shorter), Name::path(&path), Existing::Replaced)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
         let out = root.path().join(format!("out-{name}"));
         fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
         let destination =

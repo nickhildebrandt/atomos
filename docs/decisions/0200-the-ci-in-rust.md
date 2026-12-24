@@ -430,3 +430,15 @@ adoptedwatch's. The dependency direction (D6 -- an edge renamed, or under
 CI-4's proof: it is a `contract` rule read from `cargo metadata`, and
 moves to CI-5c (M0.86), which reads the metadata rules from it (the
 coordinator, 2026-12-22), so that one row owns it.
+
+## Amendment of 2026-12-24: the one replacement beneath `atomos-syscall`
+
+The one replacement of a file's content, the one move of a name and the
+temporary directory (CONTRIBUTING §5d rule 52) moved into
+`atomos-syscall-process`, with the calls they make (`openat`, `mkdirat`,
+`linkat`, `unlinkat`, `renameat2`, `fstatfs`, `syncfs`, `getrandom`),
+which `atomos-syscall`'s functions of those names hand on: the reason of
+this decision -- the driver links no `atomos-syscall`, so that it builds
+while `atomos-syscall` does not -- stays met, and the driver and
+`atomos-removal` replace and move as every program does, with no `expect`
+of their own (review filereplace-1 finding 4; the coordinator, 2026-12-24).

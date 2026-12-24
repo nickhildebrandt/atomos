@@ -11,6 +11,7 @@
 mod common;
 
 use atomos_image::disk;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_update::esp;
 use atomos_update::judged::Refusal;
 use atomos_update::machine::SlotName;
@@ -261,7 +262,12 @@ fn nothing_is_written_while_the_version_that_runs_is_on_trial() {
     let machine = Machine::new(Some(BEFORE));
     let running = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}.efi"));
     let counted = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}+2-1.efi"));
-    std::fs::rename(&running, &counted).expect("counted");
+    moved(
+        Name::path(&running),
+        Name::path(&counted),
+        Existing::Refused,
+    )
+    .expect("counted");
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
     let error = written::written(
@@ -286,7 +292,12 @@ fn nothing_is_written_while_the_version_that_runs_is_on_trial() {
     assert_eq!(machine.esp_hashed(), esp);
     assert!(machine.slot_b() == slot_b, "slot B changed");
     // Marked good, it is written.
-    std::fs::rename(&counted, &running).expect("blessed");
+    moved(
+        Name::path(&counted),
+        Name::path(&running),
+        Existing::Refused,
+    )
+    .expect("blessed");
     written::written(
         &machine.updater(),
         &handing,
@@ -544,9 +555,10 @@ fn a_version_older_than_the_minimum_takes_no_version_below_it_proven_or_not() {
     // good, refuses it, and nothing is written.
     let machine = Machine::new(Some(BEFORE));
     let lowered = "20261102T0000Z";
-    std::fs::rename(
-        machine.path(&format!("efi/{}", disk::boot_image(RUNNING))),
-        machine.path(&format!("efi/{}", disk::boot_image(lowered))),
+    moved(
+        Name::path(&machine.path(&format!("efi/{}", disk::boot_image(RUNNING)))),
+        Name::path(&machine.path(&format!("efi/{}", disk::boot_image(lowered)))),
+        Existing::Refused,
     )
     .expect("renamed");
     machine.write(
@@ -1074,9 +1086,10 @@ fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_fetche
     )
     .expect("written");
     let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
-    std::fs::rename(
-        linux(&format!("atomos_{RUNNING}+1.efi")),
-        linux(&format!("atomos_{RUNNING}.efi")),
+    moved(
+        Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
+        Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
+        Existing::Refused,
     )
     .expect("the ranking undone");
     let slot_b = machine.slot_b();
@@ -1129,9 +1142,10 @@ fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_fetche
         atomos_error::said(&error)
     );
     // And an alias a cut power left beside: nothing is ranked.
-    std::fs::rename(
-        linux(&format!("atomos_{RUNNING}+1.efi")),
-        linux(&format!("atomos_{RUNNING}.efi")),
+    moved(
+        Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
+        Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
+        Existing::Refused,
     )
     .expect("the ranking undone");
     std::fs::write(linux("ATOMOS~1.EFI"), b"MZ").expect("an alias");
@@ -1370,9 +1384,10 @@ fn a_staged_uki_under_an_alias_keeps_anything_from_being_taken_away_or_written()
     assert_eq!(machine.esp_hashed(), esp);
     assert!(machine.slot_b() == slot_b, "slot B changed");
     // In small letters, as the driver may show it, too.
-    std::fs::rename(
-        machine.path(alias),
-        machine.path("efi/EFI/Linux/20261~1.new"),
+    moved(
+        Name::path(&machine.path(alias)),
+        Name::path(&machine.path("efi/EFI/Linux/20261~1.new")),
+        Existing::Refused,
     )
     .expect("renamed");
     assert!(
@@ -1436,7 +1451,7 @@ fn a_version_written_and_passed_over_is_neither_written_nor_started_again() {
     // systemd-boot may name an entry, the version that runs the same too.
     let placed = machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi"));
     let blessed = machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}.efi"));
-    std::fs::rename(&placed, &blessed).expect("blessed");
+    moved(Name::path(&placed), Name::path(&blessed), Existing::Refused).expect("blessed");
     machine.write(
         "etc/os-release",
         format!("IMAGE_VERSION={}\n", RUNNING.to_ascii_lowercase()),
@@ -1463,9 +1478,10 @@ fn a_version_written_and_passed_over_is_neither_written_nor_started_again() {
         atomos_error::said(&error)
     );
     // Out of tries: failed, as before.
-    std::fs::rename(
-        &blessed,
-        machine.path(&format!("efi/EFI/Linux/ATOMOS_{NEWER}+0-3.EFI")),
+    moved(
+        Name::path(&blessed),
+        Name::path(&machine.path(&format!("efi/EFI/Linux/ATOMOS_{NEWER}+0-3.EFI"))),
+        Existing::Refused,
     )
     .expect("used up");
     assert!(matches!(

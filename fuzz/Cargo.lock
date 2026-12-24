@@ -104,7 +104,6 @@ dependencies = [
  "bzip2",
  "flate2",
  "liblzma",
- "tempfile",
  "thiserror",
  "zstd",
 ]
@@ -150,6 +149,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-matching",
  "atomos-multiprecision",
+ "atomos-syscall-process",
  "thiserror",
 ]
 
@@ -472,7 +472,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "jiff",
- "tempfile",
  "thiserror",
  "unicode-normalization",
 ]
@@ -746,6 +745,7 @@ dependencies = [
  "atomos-error",
  "atomos-journal",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-version",
  "hex",
  "thiserror",
@@ -774,6 +774,7 @@ dependencies = [
  "atomos-peer",
  "atomos-secret",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-vault",
  "atomos-version",
  "thiserror",
@@ -984,6 +985,7 @@ dependencies = [
  "atomos-https",
  "atomos-secret",
  "atomos-syscall",
+ "atomos-syscall-process",
  "flate2",
  "hex",
  "serde",
@@ -1025,6 +1027,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-matching",
  "atomos-secret",
+ "atomos-syscall-process",
  "thiserror",
  "unicode-normalization",
 ]
@@ -1303,6 +1306,7 @@ dependencies = [
  "atomos-peer",
  "atomos-secret",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-version",
  "hex",
  "thiserror",

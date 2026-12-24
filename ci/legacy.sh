@@ -1456,7 +1456,7 @@ check_dependency_direction() {
         # the cache's lock a file arriving in a place of it is written under,
         # which its collection takes part in (PF-3).
         # And a layer's tar, read by the one tar reader (decision 0135).
-        "atomos-oci: atomos-cache atomos-https atomos-cryptography atomos-syscall atomos-archive atomos-error atomos-secret"
+        "atomos-oci: atomos-cache atomos-https atomos-cryptography atomos-syscall atomos-archive atomos-error atomos-secret atomos-syscall-process"
         # The ESP read and written in place, its long names and the disk it
         # goes through: atomos-init's, the lower crate, which PID 1 repairs
         # the ESP with before mounting it, as atomos-pools reads a partition
@@ -1478,7 +1478,7 @@ check_dependency_direction() {
         # by the one crate of its wire format (decision 0271; 2026-12-23,
         # M0.262).
         "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus atomos-dns"
-        "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error"
+        "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error atomos-syscall-process"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, what carries a disk by the one definition the
         # installer and the inventory read (atomos-hardware's leaf, decision
@@ -1525,7 +1525,7 @@ check_dependency_direction() {
         # nothing from the build side; and NetworkManager and systemd asked
         # over D-Bus through atomos's own client (decision 0150); and which
         # system unit asks it, by the asker's pidfd (decision 0216).
-        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-dbus atomos-error atomos-secret atomos-peer"
+        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-dbus atomos-error atomos-secret atomos-peer atomos-syscall-process"
         # The dynamic DNS client (decision 0038): its update and its
         # signature's framing by DNS's one codec (decision 0271).
         "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography atomos-dns atomos-syscall atomos-error atomos-syscall-process atomos-secret"
@@ -1647,7 +1647,7 @@ check_dependency_direction() {
         # and its own peers' connections through atomos-dbus, the caller
         # judged and named by its pidfd through atomos-peer, an error said
         # whole; atomos-keyring's family, and nothing of the machine's vault.
-        "atomos-secret-service: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-version atomos-secret"
+        "atomos-secret-service: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-version atomos-secret atomos-syscall-process"
         # The one entry to the workspace's own tasks, `cargo xtask`
         # (decision 0200): the CI's driver and nothing else. Nothing
         # depends on it.
@@ -1705,7 +1705,7 @@ check_dependency_direction() {
         # The Wayland protocols' code generated from its pins and updated
         # from a release's tarball, read by the archive reader (roadmap
         # M22.74). Nothing depends on it.
-        "atomos-manual-build: atomos-cli atomos-output atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-error atomos-gettext atomos-jinja atomos-png atomos-wayland-scanner atomos-archive"
+        "atomos-manual-build: atomos-cli atomos-output atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-error atomos-gettext atomos-jinja atomos-png atomos-wayland-scanner atomos-archive atomos-syscall-process"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -1788,7 +1788,7 @@ check_dependency_direction() {
         "atomos-test-world:"
         # A directory taken away whole (§5d rule 41): the command line's kept
         # versions and test runs, and the oracles' tree. A leaf.
-        "atomos-removal:"
+        "atomos-removal: atomos-syscall-process"
         # The one dependency model's engine (decision 0159): the order, its
         # cycles, closures and the structure function, pure. A leaf the
         # registry orders its modules with and the modules' build script
@@ -1893,8 +1893,8 @@ check_dependency_direction() {
         "atomos-giac:"
         # The Calculator's model: its history's search by the desktop's one
         # matching (decision 0205).
-        "atomos-calculator-model: atomos-gettext atomos-matching atomos-multiprecision"
-        "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error"
+        "atomos-calculator-model: atomos-gettext atomos-matching atomos-multiprecision atomos-syscall-process"
+        "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error atomos-syscall-process"
         # The desktop's places, libgweather's table, its reader and its
         # search (decisions 0108 and 0206), the search by the desktop's one
         # matching (decision 0205): which the Clocks', the Weather's and
@@ -1913,7 +1913,7 @@ check_dependency_direction() {
         # The Sound Recorder: its search by the desktop's one matching
         # (decision 0205).
         "atomos-sound-recorder-model: atomos-gettext atomos-matching"
-        "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-microphones atomos-sound-recorder-model atomos-version atomos-error"
+        "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-microphones atomos-sound-recorder-model atomos-version atomos-error atomos-syscall-process"
         # The Image Viewer's model (M22.27 extended by the editor research):
         # GTK-free, as every model is; a PNG's chunks walked by the one
         # reader of its framing.
@@ -1941,7 +1941,7 @@ check_dependency_direction() {
         # bounds.
         "atomos-archive:"
         "atomos-archive-manager-model: atomos-syscall atomos-archive atomos-matching atomos-syscall-process"
-        "atomos-archive-manager: atomos-archive-manager-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error"
+        "atomos-archive-manager: atomos-archive-manager-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error atomos-syscall-process"
         # The compositor (decision 0112): Mesa behind the graphics exception
         # crate, on the kernel's interface alone, which asks a client's
         # DMA-BUF what it is and how long before EGL imports it (decision
@@ -1980,7 +1980,7 @@ check_dependency_direction() {
         # development dependency -- atomos-engine's tests hold every bill a
         # build writes to it -- and depending on nothing of this project.
         "atomos-cyclonedx:"
-        # The Text Editor: the model on nothing of this project, the program
+        # The Text Editor: the model on the desktop's one matching alone, the program
         # GPL as it ports GNOME Text Editor, on the desktop kit, and on the
         # kernel's interface, which opens an .editorconfig file without waiting.
         "atomos-text-editor-model: atomos-matching"
@@ -2003,7 +2003,7 @@ check_dependency_direction() {
         # the policy's crate, the folding of names from atomos-matching; its
         # judgement and its list decide and do nothing, its throttle writes
         # the one file it is given, and both sides ask it.
-        "atomos-password-policy: atomos-cryptography atomos-matching atomos-secret"
+        "atomos-password-policy: atomos-cryptography atomos-matching atomos-secret atomos-syscall-process"
         "atomos-search: atomos-matching atomos-search-feed atomos-syscall atomos-syscall-process"
         "atomos-search-feed: atomos-error atomos-journal atomos-mounts atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
         # The System Monitor: the model reads the kernel's files under /proc
@@ -2079,7 +2079,7 @@ check_dependency_direction() {
         # on both and the kit.
         "atomos-document-scanner-model: atomos-gettext"
         "atomos-scanner-interface: atomos-document-scanner-model atomos-varlink"
-        "atomos-document-scanner: atomos-desktop-kit atomos-document-scanner-model atomos-error atomos-gettext atomos-journal atomos-scanner-interface atomos-version"
+        "atomos-document-scanner: atomos-desktop-kit atomos-document-scanner-model atomos-error atomos-gettext atomos-journal atomos-scanner-interface atomos-version atomos-syscall-process"
     )
     # The edges as Cargo reads them (D6): a dependency renamed with
     # `package =`, one under [target.'cfg(...)'.dependencies], one inherited

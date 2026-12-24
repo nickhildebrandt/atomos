@@ -23,12 +23,14 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, VecDeque};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use atomos_sound_recorder_model::deletions::Deletions;
 use atomos_sound_recorder_model::peaks::{self, Cache, LONGEST, Origin, amplitude};
 use atomos_sound_recorder_model::{listing, naming};
+use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
 use gio::prelude::*;
 use gstreamer::prelude::*;
 
@@ -591,7 +593,20 @@ impl RecordingList {
         let path = self.shared.places.cache_of(&recording.file_name());
         let directory = self.shared.places.cache().to_owned();
         glib::spawn_future_local(async move {
-            let writing = move || written(&directory, &path, &cache.bytes()).map_err(Error::Cache);
+            // Its directory made where it is missing, and the cache
+            // replaced whole, so that a reader never sees half of one.
+            let writing = move || {
+                std::fs::create_dir_all(&directory)
+                    .and_then(|()| {
+                        replace(
+                            &path,
+                            Attributes::masked(0o666),
+                            Existing::Replaced,
+                            |mut file| file.write_all(&cache.bytes()),
+                        )
+                    })
+                    .map_err(Error::Cache)
+            };
             if let Err(error) = joined(gio::spawn_blocking(writing).await) {
                 atomos_desktop_kit::journal::failed(
                     atomos_journal::Priority::Warning,
@@ -650,8 +665,12 @@ impl RecordingList {
             .await?;
         recording.moved_to(&recording.path().with_file_name(file));
         let new = self.shared.places.cache_of(&recording.file_name());
-        // A cache that cannot move is decoded again.
-        let moving = move || std::fs::rename(old, new).map_err(Error::Cache);
+        // A cache that cannot move is decoded again. It moves over a cache
+        // a former recording of the new name left: the name is this
+        // recording's now.
+        let moving = move || {
+            moved(Name::path(&old), Name::path(&new), Existing::Replaced).map_err(Error::Cache)
+        };
         tidied(
             "a waveform's cache could not be moved",
             joined(gio::spawn_blocking(moving).await),
@@ -754,16 +773,6 @@ fn recording(path: &Path, info: &gio::FileInfo) -> Recording {
         modified,
     };
     Recording::new(path, origin, info.content_type().as_deref())
-}
-
-/// Writes `bytes` to `path` in `directory`, which it makes: through a file
-/// beside it and a rename, so that a reader never sees half a cache.
-fn written(directory: &Path, path: &PathBuf, bytes: &[u8]) -> std::io::Result<()> {
-    std::fs::create_dir_all(directory)?;
-    let mut partial = path.clone().into_os_string();
-    partial.push(".partial");
-    std::fs::write(&partial, bytes)?;
-    std::fs::rename(&partial, path)
 }
 
 /// The duration of the recording at `uri`, in nanoseconds, as `GStreamer`'s

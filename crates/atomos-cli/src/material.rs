@@ -23,11 +23,13 @@
 //! and used again, and a file that is not a key stops the build instead of
 //! being replaced ([`atomos_engine::material::Error::NotAKey`]).
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 use atomos_engine::material::{Given, Material, Want};
 use atomos_secret::SecretString;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// Where a configuration's material is kept when nobody says otherwise.
 #[must_use]
@@ -513,70 +515,27 @@ pub(crate) fn make(directory: &Path) -> Result<()> {
 
 /// One file `file` in `directory`, at the mode it must have, and only if it
 /// is not there -- whole or not at all, and on the disk once it is said
-/// written.
+/// written ([`replace`], [`Existing::Refused`]).
 ///
-/// Written beside it under a name of its own, synced, and linked into
-/// place: a link never replaces what is there, so two builds at once cannot
-/// both keep a key -- the second answers that it was not written, and reads
-/// the first's -- and nobody reads a key half written, nor does a crash
-/// leave an empty one. Then the directory is synced: the image that trusts
-/// the key is put in place right after, and a crash between the two must
-/// not keep the image and lose the key's name. Answers whether it was
-/// written.
+/// What is there is never replaced, so two builds at once cannot both keep
+/// a key -- the second answers that it was not written, and reads the
+/// first's -- and nobody reads a key half written, nor does a crash leave
+/// an empty one. The directory is synced before this returns: the image
+/// that trusts the key is put in place right after, and a crash between
+/// the two must not keep the image and lose the key's name. Answers whether
+/// it was written.
 fn write(directory: &Path, file: &str, contents: &[u8], mode: u32) -> Result<bool> {
     let path = directory.join(file);
-    let partial = written_beside(directory, file, contents, mode)?;
-    match std::fs::hard_link(&partial.path, &path) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
-        Err(error) => {
-            return Err(error).with_context(|| format!("writing {}", path.display()));
-        }
+    match replace(
+        &path,
+        Attributes::mode(mode),
+        Existing::Refused,
+        |mut written| written.write_all(contents),
+    ) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error).with_context(|| format!("writing {}", path.display())),
     }
-    synced(directory)?;
-    Ok(true)
-}
-
-/// A file written beside its place under a name of its own: the name taken
-/// away again when this is dropped -- once the file is linked or renamed
-/// into place, or could not be written whole.
-struct Partial {
-    path: PathBuf,
-}
-
-impl Drop for Partial {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
-    }
-}
-
-/// `contents` at `mode` in a file of its own in `directory`, on the disk,
-/// for `file`: a hidden name this process has not used, made new, never one
-/// that is there -- and shorter than any name it is put in place as.
-fn written_beside(directory: &Path, file: &str, contents: &[u8], mode: u32) -> Result<Partial> {
-    use std::io::Write as _;
-    use std::os::unix::fs::OpenOptionsExt as _;
-    use std::sync::atomic::{AtomicU32, Ordering};
-
-    static WRITTEN: AtomicU32 = AtomicU32::new(0);
-    let path = directory.join(format!(
-        ".atomos-{}-{}.partial",
-        std::process::id(),
-        WRITTEN.fetch_add(1, Ordering::Relaxed)
-    ));
-    let said = || format!("writing {}", directory.join(file).display());
-    let mut opened = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(mode)
-        .open(&path)
-        .with_context(said)?;
-    let partial = Partial { path };
-    opened
-        .write_all(contents)
-        .and_then(|()| opened.sync_all())
-        .with_context(said)?;
-    Ok(partial)
 }
 
 /// `directory` synced: the names in it on the disk, as the files are.

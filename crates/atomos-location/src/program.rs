@@ -51,6 +51,7 @@ use atomos_secret::SecretString;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
 use atomos_varlink::service::{Failure, Info};
@@ -317,19 +318,14 @@ pub fn kept_offset(
 }
 
 /// `offset` written to `path`, readable by the service alone, whole or
-/// not at all.
+/// not at all ([`atomos_syscall_process::replacement::replace`]).
 fn keep(path: &std::path::Path, offset: &Offset) -> Result<(), std::io::Error> {
-    use std::os::unix::fs::OpenOptionsExt as _;
-    let partial = path.with_extension("partial");
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&partial)?;
-    file.write_all(offset.written().as_bytes())?;
-    file.sync_all()?;
-    std::fs::rename(&partial, path)
+    replace(
+        path,
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        |mut file| file.write_all(offset.written().as_bytes()),
+    )
 }
 
 /// Sixteen bytes of the machine's private randomness.

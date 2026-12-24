@@ -141,6 +141,10 @@ bitflags! {
         /// `AT_SYMLINK_NOFOLLOW`: a symbolic link as the last name is
         /// itself what is asked about.
         const SYMLINK_NOFOLLOW = libc::AT_SYMLINK_NOFOLLOW as u32;
+        /// `AT_SYMLINK_FOLLOW`: [`linkat`](super::linkat) links what a
+        /// symbolic link as the last name leads to -- a descriptor's name
+        /// in `/proc` among them.
+        const SYMLINK_FOLLOW = libc::AT_SYMLINK_FOLLOW as u32;
         /// `AT_REMOVEDIR`: [`unlinkat`](super::unlinkat) removes a
         /// directory.
         const REMOVEDIR = libc::AT_REMOVEDIR as u32;
@@ -201,15 +205,6 @@ bitflags! {
         /// `RESOLVE_NO_XDEV`: no mount point is crossed, the directory's
         /// own file system alone is walked (`EXDEV` where one would be).
         const NO_XDEV = libc::RESOLVE_NO_XDEV;
-    }
-}
-
-bitflags! {
-    /// `RENAME_*`: how [`renameat_with`](super::renameat_with) renames.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    pub struct RenameFlags: u32 {
-        /// `RENAME_NOREPLACE`: a name that is taken is not replaced.
-        const NOREPLACE = libc::RENAME_NOREPLACE;
     }
 }
 
@@ -297,8 +292,8 @@ pub enum SeekFrom {
 #[cfg(test)]
 mod tests {
     use super::{
-        Access, AtFlags, FallocateFlags, FileType, MemfdFlags, Mode, OFlags, RenameFlags,
-        ResolveFlags, SealFlags, StatxAttributes, StatxFlags,
+        Access, AtFlags, FallocateFlags, FileType, MemfdFlags, Mode, OFlags, ResolveFlags,
+        SealFlags, StatxAttributes, StatxFlags,
     };
 
     #[test]
@@ -324,13 +319,13 @@ mod tests {
                 AtFlags::SYMLINK_NOFOLLOW.bits(),
                 kernel::AT_SYMLINK_NOFOLLOW,
             ),
+            (AtFlags::SYMLINK_FOLLOW.bits(), kernel::AT_SYMLINK_FOLLOW),
             (AtFlags::REMOVEDIR.bits(), kernel::AT_REMOVEDIR),
             (AtFlags::EACCESS.bits(), kernel::AT_EACCESS),
             (AtFlags::EMPTY_PATH.bits(), kernel::AT_EMPTY_PATH),
             (StatxFlags::TYPE.bits(), kernel::STATX_TYPE),
             (StatxFlags::DIOALIGN.bits(), kernel::STATX_DIOALIGN),
             (StatxFlags::MNT_ID.bits(), kernel::STATX_MNT_ID),
-            (RenameFlags::NOREPLACE.bits(), kernel::RENAME_NOREPLACE),
             (Access::WRITE_OK.bits(), kernel::W_OK),
             (MemfdFlags::CLOEXEC.bits(), kernel::MFD_CLOEXEC),
             (MemfdFlags::ALLOW_SEALING.bits(), kernel::MFD_ALLOW_SEALING),

@@ -11,6 +11,7 @@
 mod common;
 
 use atomos_image::disk;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_update::machine::Error;
 use atomos_update::proof::Unproven;
 use atomos_vault::administrator::PrivateKey;
@@ -377,7 +378,12 @@ fn an_older_uki_renamed_newer_with_its_own_manifest_is_the_version_its_manifest_
         (image_at(RUNNING), image_at(newer)),
         (manifest_at(), format!("efi/{}", disk::boot_manifest(newer))),
     ] {
-        std::fs::rename(machine.path(&from), machine.path(&to)).expect("renamed");
+        moved(
+            Name::path(&machine.path(&from)),
+            Name::path(&machine.path(&to)),
+            Existing::Refused,
+        )
+        .expect("renamed");
     }
     machine.write("etc/os-release", format!("IMAGE_VERSION={newer}\n"));
     let misnamed = unproven(&machine);

@@ -33,6 +33,7 @@
 //! approval where it asks. Nothing waits: an approval is complete the
 //! moment its last signature is made.
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
@@ -40,6 +41,7 @@ use atomos_brake::approval::{self, Approval, Named, Refusal, Statement};
 use atomos_brake::decision::Decided;
 use atomos_cli::arguments::ApproveArguments;
 use atomos_output::{Output, Summary};
+use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
 use atomos_update::manifest::{Declared, Signed};
 use atomos_update::verifier::Verifier as _;
 use atomos_vault::administrator::{Day, PrivateKey, PublicKey};
@@ -737,19 +739,21 @@ fn approval_file(statement: [u8; 32]) -> String {
 }
 
 /// `text`, the approval of the manifest whose SHA-256 is `statement`,
-/// written into `directory` whole: staged, synced, and renamed into place.
+/// written into `directory` whole and durable ([`replace`]), readable by
+/// all as every published file is.
 ///
 /// # Errors
 ///
 /// What the file system said.
 fn written(directory: &Path, statement: [u8; 32], text: &str) -> Result<()> {
     let at = directory.join(approval_file(statement));
-    let staged = PathBuf::from(format!("{}.new", at.display()));
-    std::fs::write(&staged, text)
-        .and_then(|()| std::fs::File::open(&staged)?.sync_all())
-        .and_then(|()| std::fs::rename(&staged, &at))
-        .and_then(|()| std::fs::File::open(directory)?.sync_all())
-        .with_context(|| format!("writing {}", at.display()))
+    replace(
+        &at,
+        Attributes::mode(0o644),
+        Existing::Replaced,
+        |mut file| file.write_all(text.as_bytes()),
+    )
+    .with_context(|| format!("writing {}", at.display()))
 }
 
 /// The publication held back in `directory` put in place: the manifest
@@ -763,9 +767,15 @@ fn written(directory: &Path, statement: [u8; 32], text: &str) -> Result<()> {
 fn published(directory: &Path) -> Result<()> {
     store::kept_before(directory)?;
     let at = directory.join(MANIFEST);
-    std::fs::rename(directory.join(PLANNED), &at)
-        .and_then(|()| std::fs::File::open(directory)?.sync_all())
-        .with_context(|| format!("putting {} in place", at.display()))
+    // Over the manifest published, kept as the one before just now: the
+    // held-back one is published, and held back no longer, in one step.
+    moved(
+        Name::path(&directory.join(PLANNED)),
+        Name::path(&at),
+        Existing::Replaced,
+    )
+    .and_then(|()| std::fs::File::open(directory)?.sync_all())
+    .with_context(|| format!("putting {} in place", at.display()))
 }
 
 #[cfg(test)]

@@ -24,6 +24,7 @@ use atomos_ci::release::sign::{
     REQUEST, Refusal, SECOND, SUMS, request, sign,
 };
 use atomos_ci::release::sums::{Digest, Entry};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::{ProptestConfig, Strategy, prop, prop_assert, prop_assert_eq};
@@ -642,7 +643,12 @@ fn handed(exchange: &Path, commit: &str, first: &[Entry], second: &[Entry]) {
     fs::write(request.join(COMMIT), format!("{commit}\n")).expect("written");
     for (side, host, listed) in [(FIRST, "atomos-build4", first), (SECOND, "router", second)] {
         let made = builder(&request, host, commit, listed);
-        fs::rename(made, request.join(side)).expect("moved");
+        moved(
+            Name::path(&made),
+            Name::path(&request.join(side)),
+            Existing::Refused,
+        )
+        .expect("moved");
     }
 }
 
@@ -1089,7 +1095,12 @@ fn a_signer_that_refuses_is_said_by_the_lane_and_an_answer_of_another_list_is_re
                 for (file, bytes) in answer {
                     fs::write(part.join(file), bytes).expect("written");
                 }
-                fs::rename(part, exchange.join(ANSWER)).expect("moved");
+                moved(
+                    Name::path(&part),
+                    Name::path(&exchange.join(ANSWER)),
+                    Existing::Refused,
+                )
+                .expect("moved");
             })
         };
         let outcome = request(&Asked {

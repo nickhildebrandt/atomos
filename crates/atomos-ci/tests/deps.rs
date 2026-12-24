@@ -1024,6 +1024,83 @@ fn a_ported_crate_attributed_granted_and_licensed_passes_the_boundary() {
     );
 }
 
+/// Verifies: REQ-DEP-11. Technique: equivalence partitioning over how a
+/// member declares `tempfile` -- built into a program, a development
+/// dependency, the test kit's own. Oracle: specification -- the program
+/// alone is found, named, and the graph without it passes saying who
+/// may build it in.
+#[test]
+fn tempfile_built_into_a_program_is_found_and_a_test_s_is_not() {
+    let repository = Repository::new();
+    repository.write(
+        "Cargo.toml",
+        &root(
+            "\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-testkit\", \"crates/tempfile\"",
+            "",
+        ),
+    );
+    repository.write(
+        "crates/tempfile/Cargo.toml",
+        &member("tempfile", "A test's directory.", ""),
+    );
+    repository.write("crates/tempfile/src/lib.rs", "");
+    repository.write(
+        "crates/atomos-testkit/Cargo.toml",
+        &member(
+            "atomos-testkit",
+            "The test kit.",
+            "\n[dependencies]\ntempfile = { path = \"../tempfile\" }\n",
+        ),
+    );
+    repository.write("crates/atomos-testkit/src/lib.rs", "");
+    repository.write(
+        "crates/atomos-alpha/Cargo.toml",
+        &member(
+            "atomos-alpha",
+            "The library.",
+            "\n[dev-dependencies]\natomos-testkit = { path = \"../atomos-testkit\" }\ntempfile = { path = \"../tempfile\" }\n",
+        ),
+    );
+    let program = |more: &str| {
+        cli().replace(
+            "\n[package.metadata.deb]",
+            &format!("\n[dependencies]\natomos-alpha = {{ path = \"../atomos-alpha\" }}\n{more}\n[package.metadata.deb]"),
+        )
+    };
+    repository.write(
+        "crates/atomos-cli/Cargo.toml",
+        &program("tempfile = { path = \"../tempfile\" }\n"),
+    );
+    repository.lock(".");
+    repository.git(&["add", "."]);
+    let cargo = repository.cargo(&[]);
+    let graph = judged(&repository, |root, log| {
+        deps::graph(root, &Program::new(&cargo), log)
+    });
+    assert_eq!(
+        graph.failed,
+        [
+            "atomos-cli builds tempfile in, which only a test may (decision 0052, REQ-DEP-11): a test's directory is a development dependency; a program's temporary directory and the files it replaces are atomos_syscall::fs's (CONTRIBUTING §5d rule 52)"
+        ],
+        "{}",
+        graph.log
+    );
+    repository.write("crates/atomos-cli/Cargo.toml", &program(""));
+    repository.lock(".");
+    repository.git(&["add", "."]);
+    let graph = judged(&repository, |root, log| {
+        deps::graph(root, &Program::new(&cargo), log)
+    });
+    assert_eq!(graph.outcome, Outcome::Passed, "{}", graph.log);
+    assert!(
+        graph.log.contains(
+            "tempfile is built into no member but atomos-ci, atomos-desktop-testkit, atomos-manual-build, atomos-testkit, atomos-xtask"
+        ),
+        "{}",
+        graph.log
+    );
+}
+
 /// Verifies: REQ-DEP-2. Technique: equivalence partitions, a path package
 /// whose manifest no file system holds. Oracle: specification -- the
 /// graph's finding, the path as Cargo said it.

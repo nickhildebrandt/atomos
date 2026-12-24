@@ -90,7 +90,7 @@ impl Holder {
 pub(crate) fn sink<'a>(
     holder: Holder,
     level: Level,
-    file: File,
+    file: &'a File,
     path: &Path,
     clock: &'a dyn Clock,
     control: &'a Control,
@@ -121,7 +121,7 @@ pub(crate) fn compressed(
     size: u64,
     compression: Compression,
     level: Level,
-    file: File,
+    file: &File,
     path: &Path,
     control: &Control,
 ) -> Result<(), Error> {
@@ -140,16 +140,14 @@ pub(crate) fn compressed(
         &unreadable,
         &unwritable,
     )?;
-    encoder
-        .finish()
-        .and_then(|file| file.sync_all())
-        .map_err(unwritable)
+    encoder.finish().map_err(unwritable)?;
+    Ok(())
 }
 
 /// The sink of a ZIP archive already being written by `writer`: a rewrite
 /// copies the entries it keeps first, as they are stored.
 pub(crate) fn zip<'a>(
-    writer: zip::Writer<File>,
+    writer: zip::Writer<&'a File>,
     level: Level,
     path: &Path,
     clock: &'a dyn Clock,
@@ -197,7 +195,7 @@ fn as_path(path: &EntryPath) -> &Path {
 /// A tar archive being written.
 struct Tar<'a> {
     /// The archive, through its compression.
-    writer: tar::Writer<Encoder<File>>,
+    writer: tar::Writer<Encoder<&'a File>>,
     /// Its path.
     path: PathBuf,
     /// The operation's control.
@@ -301,16 +299,12 @@ impl Sink for Tar<'_> {
     }
 
     fn finish(self: Box<Self>) -> Result<(), Error> {
-        let unwritable = writer_error(&self.path);
         let encoder = self
             .writer
             .finish()
             .map_err(|error| tar_error(&self.path, error))?;
-        encoder
-            .finish()
-            .map_err(&unwritable)?
-            .sync_all()
-            .map_err(unwritable)
+        encoder.finish().map_err(writer_error(&self.path))?;
+        Ok(())
     }
 }
 
@@ -376,7 +370,7 @@ impl Read for Bounded<'_, '_> {
 /// A ZIP archive being written.
 struct Zip<'a> {
     /// The archive.
-    writer: zip::Writer<File>,
+    writer: zip::Writer<&'a File>,
     /// How hard it compresses.
     level: Level,
     /// Its path.
@@ -464,12 +458,10 @@ impl Sink for Zip<'_> {
     }
 
     fn finish(self: Box<Self>) -> Result<(), Error> {
-        let unwritable = writer_error(&self.path);
         self.writer
             .finish()
-            .map_err(|error| zip_error(&self.path, error))?
-            .sync_all()
-            .map_err(unwritable)
+            .map_err(|error| zip_error(&self.path, error))?;
+        Ok(())
     }
 
     fn hard_link(&mut self, _: &EntryPath, _: Meta, _: &EntryPath) -> Result<bool, Error> {
@@ -500,10 +492,13 @@ mod tests {
     use crate::path::EntryPath;
     use crate::time::Utc;
 
-    /// A sink of `holder` into a file of the test's own.
-    fn opened<'a>(holder: Holder, control: &'a Control) -> Box<dyn Sink + 'a> {
-        let file =
-            tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    /// A file of the test's own.
+    fn scratch_file() -> File {
+        tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// A sink of `holder` into `file`.
+    fn opened<'a>(holder: Holder, file: &'a File, control: &'a Control) -> Box<dyn Sink + 'a> {
         sink(
             holder,
             Level::Fast,
@@ -559,7 +554,8 @@ mod tests {
     fn a_file_shorter_than_its_size_is_said_to_have_changed() {
         for holder in [Holder::Tar(Compression::None), Holder::Zip] {
             let control = Control::new();
-            let mut sink = opened(holder, &control);
+            let file = scratch_file();
+            let mut sink = opened(holder, &file, &control);
             let result = put(sink.as_mut(), 10, &mut &b"short"[..]);
             assert!(
                 matches!(result, Err(Error::Changed { .. })),
@@ -572,7 +568,8 @@ mod tests {
     fn a_file_that_cannot_be_read_is_said_as_its_own_failure() {
         for holder in [Holder::Tar(Compression::Gzip), Holder::Zip] {
             let control = Control::new();
-            let mut sink = opened(holder, &control);
+            let file = scratch_file();
+            let mut sink = opened(holder, &file, &control);
             let result = put(sink.as_mut(), 10, &mut Broken);
             assert!(
                 matches!(result, Err(Error::Source { .. })),
@@ -584,19 +581,22 @@ mod tests {
     #[test]
     fn a_stopped_operation_stops_a_tar_entry() {
         let control = Control::new();
-        let mut sink = opened(Holder::Tar(Compression::None), &control);
+        let file = scratch_file();
+        let mut sink = opened(Holder::Tar(Compression::None), &file, &control);
         control.cancel();
         let result = put(sink.as_mut(), 5, &mut &b"words"[..]);
         assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
     }
 
-    /// A sink of `holder` into a file opened for reading alone, which every
-    /// write fails.
-    fn unwritable<'a>(holder: Holder, control: &'a Control) -> Box<dyn Sink + 'a> {
+    /// A file opened for reading alone, which every write fails.
+    fn read_only() -> File {
         let named = tempfile::NamedTempFile::new()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let file = File::open(named.path())
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        File::open(named.path()).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// A sink of `holder` into `file`, opened for reading alone.
+    fn unwritable<'a>(holder: Holder, file: &'a File, control: &'a Control) -> Box<dyn Sink + 'a> {
         sink(
             holder,
             Level::Fast,
@@ -616,14 +616,19 @@ mod tests {
         };
         for holder in [Holder::Tar(Compression::None), Holder::Zip] {
             let control = Control::new();
+            let file = read_only();
             let results = [
-                unwritable(holder, &control).put(&name(), meta, Payload::Folder),
-                put(unwritable(holder, &control).as_mut(), 1, &mut &b"a"[..]),
-                unwritable(holder, &control).put(&name(), meta, Payload::Link(b"b")),
-                unwritable(holder, &control)
+                unwritable(holder, &file, &control).put(&name(), meta, Payload::Folder),
+                put(
+                    unwritable(holder, &file, &control).as_mut(),
+                    1,
+                    &mut &b"a"[..],
+                ),
+                unwritable(holder, &file, &control).put(&name(), meta, Payload::Link(b"b")),
+                unwritable(holder, &file, &control)
                     .hard_link(&name(), meta, &name())
                     .map(drop),
-                unwritable(holder, &control).finish(),
+                unwritable(holder, &file, &control).finish(),
             ];
             for (at, result) in results.iter().enumerate() {
                 // A ZIP archive holds no hard link: nothing is written.

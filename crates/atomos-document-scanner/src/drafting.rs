@@ -7,8 +7,9 @@
 //! document is saved or a new one begun.
 //!
 //! Each page's bytes are written once, into a file of their own, the first
-//! time the page is kept; the index is written beside it whole, synced and
-//! renamed over the last, so that a draft is always one that was kept.
+//! time the page is kept; the index is replaced whole, durable before it
+//! takes its name ([`atomos_syscall_process::replacement::replace`]), so that a draft is
+//! always one that was kept.
 //! The directory is the person's alone (mode 0700). A page file the index
 //! no longer names is removed, and nothing else in the directory is
 //! touched. All of it runs on one worker thread of its own, so that what
@@ -28,6 +29,7 @@ use atomos_document_scanner_model::page::{self, Page};
 use atomos_document_scanner_model::pixels::Undecodable;
 use atomos_journal::Priority;
 use atomos_scanner_interface::service::MAXIMUM_PAGE_BYTES;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// What keeping or reading a draft failed with.
 #[derive(Debug, thiserror::Error)]
@@ -208,18 +210,13 @@ pub fn keep(
         .map(|(page, file)| Entry::of(page, file))
         .collect();
     let index = directory.join(draft::INDEX);
-    let beside = directory.join(format!("{}.partial", draft::INDEX));
-    let mut out = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&beside)
-        .map_err(at(&beside))?;
-    out.write_all(draft::write(&entries).as_bytes())
-        .map_err(at(&beside))?;
-    out.sync_all().map_err(at(&beside))?;
-    fs::rename(&beside, &index).map_err(at(&index))?;
+    replace(
+        &index,
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        |mut file| file.write_all(draft::write(&entries).as_bytes()),
+    )
+    .map_err(at(&index))?;
     for listed in fs::read_dir(directory).map_err(at(directory))? {
         let name = listed.map_err(at(directory))?.file_name();
         let name = name.to_string_lossy();

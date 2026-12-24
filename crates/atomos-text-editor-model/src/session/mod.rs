@@ -119,9 +119,16 @@ pub const FILE_NAME: &str = "session.json";
 /// file in it is named by [`DraftId::file_name`].
 pub const DRAFTS_DIRECTORY: &str = "drafts";
 
-/// How the temporary file of a GIO write that replaces its destination
-/// begins, the file a crash leaves behind in the drafts directory.
-pub const INTERRUPTED_WRITE: &str = ".goutputstream-";
+/// How the name begins that the program writes a draft's new content under
+/// where it is written under one -- on a file system without unnamed
+/// files, or killed between its two names -- before it takes the draft's:
+/// this prefix and 16 lowercase hexadecimal digits, which the drafts'
+/// sweep deletes ([`State::unused_drafts`]).
+pub const DRAFT_STAGING: &str = ".atomos-draft-";
+
+/// The number of hexadecimal digits after [`DRAFT_STAGING`]: 64 random
+/// bits.
+const STAGING_DIGITS: usize = 16;
 
 /// The most windows a session holds. Upstream kept any number; a person
 /// works in far fewer than sixty-four.
@@ -521,10 +528,11 @@ impl State {
     /// The files of the drafts directory no draft of the session needs,
     /// which the program deletes: the drafts, by their identifier's form,
     /// that the session lists neither as a draft nor as a page's, whether
-    /// or not the start restores the page; and what GIO leaves of a write a
-    /// crash cut short (`.goutputstream-*`), no write running while the
-    /// directory is listed. A file of any other name is no draft's and is
-    /// left alone -- upstream deleted every name it did not know
+    /// or not the start restores the page; and what a draft's write a
+    /// crash cut short left ([`DRAFT_STAGING`] and 16 lowercase hexadecimal
+    /// digits), no write running while the directory is listed. A file of
+    /// any other name is no draft's and is left alone -- upstream deleted
+    /// every name it did not know
     /// (src/editor-session.c:1890).
     ///
     /// The program lists the directory before it makes a document of its
@@ -550,7 +558,7 @@ impl State {
             .into_iter()
             .filter(|name| {
                 let draft = name.parse::<DraftId>().is_ok() && !kept.contains(name);
-                draft || name.starts_with(INTERRUPTED_WRITE)
+                draft || staged(name)
             })
             .collect()
     }
@@ -633,4 +641,15 @@ pub fn frequent_languages<'a>(languages: impl IntoIterator<Item = &'a str>) -> V
     let mut ranked: Vec<(&str, usize)> = counts.into_iter().collect();
     ranked.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
     ranked.into_iter().map(|(language, _)| language).collect()
+}
+
+/// Whether `name` is one a draft's write is staged under: [`DRAFT_STAGING`]
+/// and 16 lowercase hexadecimal digits.
+fn staged(name: &str) -> bool {
+    name.strip_prefix(DRAFT_STAGING).is_some_and(|digits| {
+        digits.len() == STAGING_DIGITS
+            && digits
+                .bytes()
+                .all(|digit| digit.is_ascii_digit() || (b'a'..=b'f').contains(&digit))
+    })
 }

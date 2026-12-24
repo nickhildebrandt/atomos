@@ -4,10 +4,16 @@
 // contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
 //! Files by their names and by their descriptors: opened, made, linked,
-//! removed, renamed, asked about, their extended attributes, a directory's
-//! entries, their handles ([`FileHandle`]), inotify(7) and fanotify(7). The
-//! locks held on them are atomos-syscall-process's
-//! ([`atomos_syscall_process::locked`]).
+//! removed, asked about, their extended attributes, a directory's entries,
+//! their handles ([`FileHandle`]), inotify(7) and fanotify(7). A file's
+//! content replaced whole, a name moved and a program's temporary
+//! directory are atomos-syscall-process's
+//! ([`atomos_syscall_process::replacement`],
+//! [`atomos_syscall_process::temporary`]), and so are the locks held on
+//! them ([`atomos_syscall_process::locked`]); the calls this module shares
+//! with the replacement -- `openat`, `mkdirat`, `linkat`, `unlinkat`,
+//! `fstatfs`, `syncfs` -- it makes through
+//! [`atomos_syscall_process::file`], where each is made once.
 //!
 //! A `*at` call takes the directory a relative name is looked up in: an
 //! open descriptor, or [`CWD`], the working directory. `CWD` is no
@@ -28,6 +34,7 @@ use std::os::unix::ffi::OsStringExt as _;
 use std::path::PathBuf;
 
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::file::{self, At};
 
 use crate::path::Argument;
 use crate::raw;
@@ -39,8 +46,8 @@ pub use descriptor::{
 };
 pub use directory::{Dir, DirEntry};
 pub use flags::{
-    Access, Advice, AtFlags, FallocateFlags, FileType, MemfdFlags, Mode, OFlags, RenameFlags,
-    ResolveFlags, SealFlags, SeekFrom, StatxAttributes, StatxFlags,
+    Access, Advice, AtFlags, FallocateFlags, FileType, MemfdFlags, Mode, OFlags, ResolveFlags,
+    SealFlags, SeekFrom, StatxAttributes, StatxFlags,
 };
 pub use handle::FileHandle;
 pub use status::{
@@ -69,6 +76,13 @@ pub trait Directory: sealed::Sealed {
     /// is.
     #[doc(hidden)]
     fn raw_directory(self) -> RawFd;
+
+    /// The directory as atomos-syscall-process's calls take it, borrowed
+    /// for as long as what it was taken from is.
+    #[doc(hidden)]
+    fn at<'a>(self) -> At<'a>
+    where
+        Self: 'a;
 }
 
 mod sealed {
@@ -82,6 +96,13 @@ impl<T: AsFd + ?Sized> Directory for &T {
     fn raw_directory(self) -> RawFd {
         self.as_fd().as_raw_fd()
     }
+
+    fn at<'a>(self) -> At<'a>
+    where
+        Self: 'a,
+    {
+        At::Directory(self.as_fd())
+    }
 }
 
 impl sealed::Sealed for BorrowedFd<'_> {}
@@ -90,6 +111,13 @@ impl Directory for BorrowedFd<'_> {
     fn raw_directory(self) -> RawFd {
         self.as_raw_fd()
     }
+
+    fn at<'a>(self) -> At<'a>
+    where
+        Self: 'a,
+    {
+        At::Directory(self)
+    }
 }
 
 impl sealed::Sealed for CurrentDirectory {}
@@ -97,6 +125,13 @@ impl sealed::Sealed for CurrentDirectory {}
 impl Directory for CurrentDirectory {
     fn raw_directory(self) -> RawFd {
         libc::AT_FDCWD
+    }
+
+    fn at<'a>(self) -> At<'a>
+    where
+        Self: 'a,
+    {
+        At::WorkingDirectory
     }
 }
 
@@ -130,9 +165,7 @@ pub fn openat(
     flags: OFlags,
     mode: Mode,
 ) -> Result<OwnedFd, Errno> {
-    path.with_c_str(|path| {
-        raw::fs::openat(directory.raw_directory(), path, flags.bits(), mode.bits())
-    })
+    path.with_c_str(|path| file::openat(directory.at(), path, flags.bits(), mode.bits()))
 }
 
 /// `openat2(2)`: [`openat`], walking the path as `resolve` says.
@@ -162,7 +195,7 @@ pub fn openat2(
 ///
 /// What the kernel answered.
 pub fn mkdirat(directory: impl Directory, path: impl Argument, mode: Mode) -> Result<(), Errno> {
-    path.with_c_str(|path| raw::fs::mkdirat(directory.raw_directory(), path, mode.bits()))
+    path.with_c_str(|path| file::mkdirat(directory.at(), path, mode.bits()))
 }
 
 /// `mknodat(2)`: a file of `kind` made -- a named pipe, a device.
@@ -250,10 +283,10 @@ pub fn linkat(
 ) -> Result<(), Errno> {
     from.with_c_str(|from| {
         to.with_c_str(|to| {
-            raw::fs::linkat(
-                from_directory.raw_directory(),
+            file::linkat(
+                from_directory.at(),
                 from,
-                to_directory.raw_directory(),
+                to_directory.at(),
                 to,
                 flags.bits(),
             )
@@ -272,32 +305,7 @@ pub fn unlinkat(
     path: impl Argument,
     flags: AtFlags,
 ) -> Result<(), Errno> {
-    path.with_c_str(|path| raw::fs::unlinkat(directory.raw_directory(), path, flags.bits()))
-}
-
-/// `renameat2(2)`: a name moved, as `flags` says.
-///
-/// # Errors
-///
-/// What the kernel answered.
-pub fn renameat_with(
-    from_directory: impl Directory,
-    from: impl Argument,
-    to_directory: impl Directory,
-    to: impl Argument,
-    flags: RenameFlags,
-) -> Result<(), Errno> {
-    from.with_c_str(|from| {
-        to.with_c_str(|to| {
-            raw::fs::renameat2(
-                from_directory.raw_directory(),
-                from,
-                to_directory.raw_directory(),
-                to,
-                flags.bits(),
-            )
-        })
-    })
+    path.with_c_str(|path| file::unlinkat(directory.at(), path, flags.bits()))
 }
 
 /// `faccessat(2)`: whether this process may do `access` to a name.
@@ -351,10 +359,9 @@ mod tests {
     use std::os::unix::fs::MetadataExt as _;
 
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::file::At;
 
-    use super::{
-        AtFlags, CWD, Directory as _, FileType, Mode, OFlags, RenameFlags, ResolveFlags, Timestamps,
-    };
+    use super::{AtFlags, CWD, Directory as _, FileType, Mode, OFlags, ResolveFlags, Timestamps};
     use crate::time::Timespec;
 
     #[test]
@@ -369,10 +376,18 @@ mod tests {
         .expect("opened");
         assert_eq!((&opened).raw_directory(), opened.as_raw_fd());
         assert_eq!(opened.as_fd().raw_directory(), opened.as_raw_fd());
+        // As atomos-syscall-process's calls take them, the same.
+        assert!(matches!(CWD.at(), At::WorkingDirectory));
+        for at in [(&opened).at(), opened.as_fd().at()] {
+            assert!(
+                matches!(at, At::Directory(fd) if fd.as_raw_fd() == opened.as_raw_fd()),
+                "{at:?}"
+            );
+        }
     }
 
     #[test]
-    fn a_file_is_made_opened_linked_renamed_and_removed_by_its_names() {
+    fn a_file_is_made_opened_linked_and_removed_by_its_names() {
         let directory = tempfile::tempdir().expect("a directory");
         let folder = super::open(
             directory.path(),
@@ -408,21 +423,13 @@ mod tests {
                 .nlink(),
             2
         );
-        // No name replaced where NOREPLACE is asked.
+        // A second name that is taken is refused.
         assert_eq!(
-            super::renameat_with(&folder, "linked", &folder, "made", RenameFlags::NOREPLACE),
+            super::linkat(&folder, "linked", &folder, "made", AtFlags::empty()),
             Err(Errno::EXIST)
         );
-        super::renameat_with(
-            &folder,
-            "linked",
-            &folder,
-            "renamed",
-            RenameFlags::NOREPLACE,
-        )
-        .expect("renamed");
-        super::unlinkat(&folder, "renamed", AtFlags::empty()).expect("removed");
-        assert!(!directory.path().join("renamed").exists());
+        super::unlinkat(&folder, "linked", AtFlags::empty()).expect("removed");
+        assert!(!directory.path().join("linked").exists());
         super::mkdirat(&folder, "inner", Mode::from_raw_mode(0o700)).expect("a directory made");
         assert_eq!(
             super::unlinkat(&folder, "inner", AtFlags::empty()),

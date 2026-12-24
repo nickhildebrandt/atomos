@@ -19,6 +19,11 @@ atomos-matching = { workspace = true }
 # openat2(2)'s RESOLVE_BENEATH and the *at(2) calls on one name (decision
 # 0114).
 atomos-syscall = { workspace = true }
+# The error number those calls fail with (decision 0200); each file
+# extracted, and a new archive put in place of the old one, written whole
+# the one way (atomos_syscall_process::replacement), the extraction's files
+# in one batch synced by one syncfs, so that a failed change never leaves
+# half an archive and a crash never half a file.
 atomos-syscall-process = { workspace = true }
 # bzip2's streams, of .bz2 and .tar.bz2 (decision 0114).
 bzip2 = { workspace = true }
@@ -26,9 +31,6 @@ bzip2 = { workspace = true }
 flate2 = { workspace = true }
 # xz's and lzma's streams, through Debian's liblzma (decision 0039).
 liblzma = { workspace = true }
-# The new archive written beside the old and renamed over it, so that a
-# failed change never leaves half an archive (decision 0114).
-tempfile = { workspace = true }
 thiserror = { workspace = true }
 # zstd's streams, through Debian's libzstd (decision 0039).
 zstd = { workspace = true }
@@ -40,6 +42,8 @@ atomos-error = { workspace = true }
 # in a namespace of the oracle test's own (decision 0077).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
+# The directories the tests write into (§5d rule 31).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

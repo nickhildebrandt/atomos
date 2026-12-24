@@ -20,6 +20,7 @@ use atomos_cache::collection::{
 use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Registration, Root, Roots};
 use atomos_cache::usage::Reference;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 /// The places of the caches these tests collect: a store, and two
 /// directories of files.
@@ -226,7 +227,7 @@ fn a_root_dies_with_its_record_and_what_only_it_reached_goes() {
     fs::remove_file(&gw).expect("taken away");
     let again = cache.path().join(".ap.partial");
     fs::write(&again, "another build's record").expect("written");
-    fs::rename(&again, &ap).expect("in its place");
+    moved(Name::path(&again), Name::path(&ap), Existing::Replaced).expect("in its place");
     let collected = cache
         .domain()
         .collect(&Policy::reached(None))
@@ -261,7 +262,7 @@ fn a_build_replaces_its_root_and_a_test_extends_it() {
     // which dies with them.
     let again = cache.path().join(".gw.partial");
     fs::write(&again, "the next build's record").expect("written");
-    fs::rename(&again, &record).expect("in its place");
+    moved(Name::path(&again), Name::path(&record), Existing::Replaced).expect("in its place");
     cache.register(&anchor, &[("steps", &old)], Registration::Extending);
     assert_eq!(
         Roots::of(cache.path()).all().len(),
@@ -401,7 +402,12 @@ fn a_record_touched_copied_back_or_kept_elsewhere_keeps_its_root() {
     let archive = cache.path().join("archive");
     fs::create_dir(&archive).expect("made");
     let archived = archive.join("gw.manifest.json");
-    fs::rename(&record, &archived).expect("moved");
+    moved(
+        Name::path(&record),
+        Name::path(&archived),
+        Existing::Refused,
+    )
+    .expect("moved");
     assert_eq!(
         Roots::of(cache.path()).kept(&archived).expect("kept"),
         Some(1)

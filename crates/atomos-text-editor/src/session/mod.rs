@@ -1085,16 +1085,9 @@ impl Session {
         crate::document::private_directory(&self.directory())
             .await
             .map_err(Error::Directory)?;
-        gio::File::for_path(self.directory().join(model::FILE_NAME))
-            .replace_contents_future(
-                json,
-                None,
-                false,
-                gio::FileCreateFlags::PRIVATE | gio::FileCreateFlags::REPLACE_DESTINATION,
-            )
+        crate::worker::replaced_privately(self.directory().join(model::FILE_NAME), json)
             .await
-            .map(|_| ())
-            .map_err(|(_, error)| Error::Write(error))
+            .map_err(Error::Write)
     }
 
     /// What the session file keeps of the open windows, as they are now
@@ -1140,7 +1133,7 @@ pub enum Error {
     Directory(#[source] glib::Error),
     /// The file could not be written.
     #[error("the session file could not be written")]
-    Write(#[source] glib::Error),
+    Write(#[source] std::io::Error),
 }
 
 impl Error {

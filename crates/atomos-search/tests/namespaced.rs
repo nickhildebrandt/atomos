@@ -46,6 +46,7 @@ use atomos_search_feed::service::{Scope, serve};
 use atomos_syscall::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
 use atomos_syscall::thread::UnshareFlags;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use libtest_mimic::{Arguments, Failed, Trial};
 
 /// The tmpfs the test mounts over `/tmp` in its own mount namespace: what
@@ -324,7 +325,12 @@ fn session(server: i32) {
 
     // The directory above the deeper dataset renamed: the mount moves with
     // it, and the dataset is walked where it went, and followed there.
-    fs::rename(format!("{HOME}/nest"), format!("{HOME}/moved")).expect("renamed");
+    moved(
+        Name::path(&format!("{HOME}/nest")),
+        Name::path(&format!("{HOME}/moved")),
+        Existing::Refused,
+    )
+    .expect("renamed");
     index.follow(&mut feed).expect("followed");
     fs::write(format!("{HOME}/moved/inner/after"), b"").expect("a file in it");
     index.follow(&mut feed).expect("followed");

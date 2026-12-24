@@ -32,9 +32,7 @@
 
 use std::ffi::OsString;
 use std::io::{Read as _, Write as _};
-use std::os::unix::fs::{
-    DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _,
-};
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -267,45 +265,26 @@ impl Keyring {
         let directory = file.parent().unwrap_or(Path::new("/"));
         made_directory(directory)?;
         let key = JournalKey::generated()?;
-        let partial = directory.join(format!(
-            ".{FILE}.{}-{}",
-            std::process::id(),
-            hex::encode(random::public_array::<16>().map_err(seal::Error::from)?)
-        ));
-        placed(&key, &partial, file).map_err(|error| unkeyed(file, error))?;
+        placed(&key, file).map_err(|error| unkeyed(file, error))?;
         let made = self.read()?;
         made.ok_or_else(|| unkeyed(file, std::io::ErrorKind::NotFound.into()))
     }
 }
 
-/// `key` written whole to `partial`, a name of its own, synced, and renamed
-/// to `file` where nothing is there -- where another command made one
-/// first, theirs is the key, and `partial` is taken away.
-fn placed(key: &JournalKey, partial: &Path, file: &Path) -> std::io::Result<()> {
-    let written = (|| {
-        let mut made = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(partial)?;
-        // Whatever the umask took away: its owner's to read and write.
-        made.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-        made.write_all(key.0.expose_secret())?;
-        made.sync_all()?;
-        match atomos_syscall::fs::renameat_with(
-            atomos_syscall::fs::CWD,
-            partial,
-            atomos_syscall::fs::CWD,
-            file,
-            atomos_syscall::fs::RenameFlags::NOREPLACE,
-        ) {
-            Err(atomos_syscall_process::Errno::EXIST) => {}
-            renamed => renamed?,
-        }
-        std::fs::File::open(file.parent().unwrap_or(Path::new("/")))?.sync_all()
-    })();
-    let _ = std::fs::remove_file(partial);
-    written
+/// `key` made `file`, its owner's alone to read and write, whole and on
+/// the disk, where nothing is there -- where another command made one
+/// first, theirs is the key, and nothing of this one is left
+/// ([`atomos_syscall_process::replacement::replace`], never replacing).
+fn placed(key: &JournalKey, file: &Path) -> std::io::Result<()> {
+    match atomos_syscall_process::replacement::replace(
+        file,
+        atomos_syscall_process::replacement::Attributes::mode(0o600),
+        atomos_syscall_process::replacement::Existing::Refused,
+        |mut made| made.write_all(key.0.expose_secret()),
+    ) {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        placed => placed,
+    }
 }
 
 /// The directory `directory`, made at `0700` where it is not there, its
@@ -431,9 +410,7 @@ mod tests {
         let keyring = Keyring::at(state.path().join("atomos/journal.key"));
         let first = keyring.made().expect("made");
         let second = JournalKey::generated().expect("a key");
-        let partial = state.path().join("atomos/.journal.key.second");
-        super::placed(&second, &partial, &state.path().join("atomos/journal.key"))
-            .expect("placed second");
+        super::placed(&second, &state.path().join("atomos/journal.key")).expect("placed second");
         assert_eq!(
             bytes(&keyring.read().expect("read").expect("there")),
             bytes(&first)

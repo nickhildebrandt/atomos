@@ -5,16 +5,18 @@
 //! break, and the breaking run after it.
 
 use std::collections::BTreeMap;
+use std::io::Write as _;
 use std::path::Path;
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_cli::arguments::{LeftOut, Report};
 use atomos_config::warnings::{self, Warning};
 use atomos_output::Output;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use super::booting::asked_by_both;
 use super::breaking::{broken_by, broken_summary};
-use super::building::{prober, whole};
+use super::building::prober;
 use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, stood_for};
 use super::report::{Answer, Broken};
@@ -140,8 +142,7 @@ pub(super) fn tested(
     output.summary(&summary(&display, plan::networks(&carried.wires), &claims));
     // Whether every claim held or not: a CI reads it either way.
     if let Some(Report::Junit(file)) = asked.report {
-        whole(file, &report::junit(&display, &claims, started.elapsed()))
-            .with_context(|| format!("writing the JUnit report to {}", file.display()))?;
+        reported(file, &report::junit(&display, &claims, started.elapsed()))?;
     }
     if prober_doubts_itself(&prober_said) {
         crate::reading::warn(
@@ -174,6 +175,23 @@ pub(super) fn tested(
 /// The claim the run answers itself, of what crossed the wires (round 14's
 /// security scan): neither daemon sees them.
 pub(super) const WIRES: &str = "traffic:encrypted";
+
+/// The JUnit report `junit` written to `file` whole, or not at all: one
+/// cut short by a full disk would read as a run of fewer claims
+/// ([`replace`]).
+///
+/// # Errors
+///
+/// What the file system said, naming the report.
+fn reported(file: &Path, junit: &str) -> Result<()> {
+    replace(
+        file,
+        Attributes::mode(0o644),
+        Existing::Replaced,
+        |mut new| new.write_all(junit.as_bytes()),
+    )
+    .with_context(|| format!("writing the JUnit report to {}", file.display()))
+}
 
 /// Whether the run keeps every frame of the image's cards, in its first
 /// boot: where the image claims what crosses them is encrypted, the claim is
@@ -308,7 +326,44 @@ fn came_back(output: &Output, display: &str, disturbed: &[Disturbed], run: &Path
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
     use super::super::tests::{asked_plainly, wire, wired};
+    use super::reported;
+
+    /// Verifies: REQ-FILE-1, REQ-FILE-3 for the JUnit report. Technique:
+    /// equivalence partitioning -- a report made, replaced by a shorter
+    /// one, and one whose name a directory holds. Oracle: specification --
+    /// each read back whole, readable by all as every report; the refusal
+    /// names the report and leaves the directory as it was.
+    #[test]
+    fn a_junit_report_is_written_whole_or_said_with_its_name() {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-reported-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let file = directory.path().join("junit.xml");
+        for junit in ["<testsuites>two claims</testsuites>", "<testsuites/>"] {
+            reported(&file, junit).expect("reported");
+            assert_eq!(std::fs::read_to_string(&file).expect("read"), junit);
+            let mode = std::fs::metadata(&file)
+                .expect("there")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o7777, 0o644);
+        }
+        let taken = directory.path().join("taken.xml");
+        std::fs::create_dir_all(taken.join("inside")).expect("a directory in its place");
+        let said = format!(
+            "{:#}",
+            reported(&taken, "<testsuites/>").expect_err("refused")
+        );
+        assert!(
+            said.starts_with(&format!("writing the JUnit report to {}", taken.display())),
+            "{said}"
+        );
+        assert!(taken.join("inside").is_dir());
+    }
 
     #[test]
     fn an_image_made_for_a_test_already_is_never_broken_and_one_that_ships_is_as_asked() {

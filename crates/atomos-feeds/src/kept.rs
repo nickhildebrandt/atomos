@@ -55,15 +55,16 @@
 //!
 //! A version is believed for [`Feed::oldest`] after it was last confirmed.
 //! Past it, it is withdrawn: the zone refuses the canary alone
-//! ([`withdrawn`]). Every file is written beside its place and renamed over
-//! it, so that the resolver reads the old version or the new one, never half
-//! of either, and readable by every user, the resolver's among them: what a
+//! ([`withdrawn`]). Every file's content is replaced whole ([`replaced`]),
+//! so that the resolver reads the old version or the new one, never half of
+//! either, and readable by every user, the resolver's among them: what a
 //! feed lists is public.
 
 use std::fmt;
 use std::io::Write as _;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
+
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::feed::Feed;
 
@@ -688,35 +689,23 @@ fn removed(place: &Path) -> std::io::Result<bool> {
     }
 }
 
-/// Write `bytes` beside `place`, readable by everyone, and rename it over
-/// `place`.
-///
-/// The file beside is made afresh, never opened as it is found: a stale
-/// one is unlinked first, and the new one is created exclusively, which
-/// fails on a symbolic link rather than following it. A directory shared
-/// with other accounts -- the loaders' requests -- can therefore never
-/// make the fetcher write through a link one of them planted.
+/// `bytes` kept at `place`, its content replaced whole
+/// ([`atomos_syscall_process::replacement::replace`]) and readable by everyone, the
+/// resolver and the firewall's loader among them: what a feed lists is
+/// public. The new content is never written through a name another
+/// account could plant beside it in a directory it shares -- the
+/// loaders' requests.
 ///
 /// # Errors
 ///
-/// What the system says, and `AlreadyExists` when something is planted
-/// beside `place` between the unlink and the creation.
+/// What the system says.
 pub fn replaced(place: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut beside = place.as_os_str().to_owned();
-    beside.push(".new");
-    let beside = PathBuf::from(beside);
-    match std::fs::remove_file(&beside) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&beside)?;
-    file.write_all(bytes)?;
-    file.set_permissions(std::fs::Permissions::from_mode(0o644))?;
-    file.sync_all()?;
-    std::fs::rename(&beside, place)
+    replace(
+        place,
+        Attributes::mode(0o644),
+        Existing::Replaced,
+        |mut file| file.write_all(bytes),
+    )
 }
 
 #[cfg(test)]
@@ -1293,38 +1282,5 @@ mod tests {
             .is_err()
         );
         assert!(wait(&at.join("absent"), Feed::Feodo, 1).is_err());
-    }
-
-    #[test]
-    fn a_link_planted_beside_is_never_written_through() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let target = directory.path().join("target");
-        std::fs::write(&target, "untouched").expect("the target");
-        let place = directory.path().join("listed");
-        std::os::unix::fs::symlink(&target, directory.path().join("listed.new"))
-            .expect("the planted link");
-        super::replaced(&place, b"42\n").expect("replaced");
-        assert_eq!(
-            std::fs::read_to_string(&target).expect("the target"),
-            "untouched"
-        );
-        assert_eq!(std::fs::read_to_string(&place).expect("the place"), "42\n");
-        assert!(!directory.path().join("listed.new").exists());
-    }
-
-    #[test]
-    fn a_stale_file_beside_is_replaced() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let place = directory.path().join("changed");
-        std::fs::write(directory.path().join("changed.new"), "stale").expect("the stale file");
-        super::replaced(&place, b"7\n").expect("replaced");
-        assert_eq!(std::fs::read_to_string(&place).expect("the place"), "7\n");
-    }
-
-    #[test]
-    fn a_directory_beside_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
-        std::fs::create_dir(directory.path().join("kept.new")).expect("the directory");
-        assert!(super::replaced(&directory.path().join("kept"), b"x").is_err());
     }
 }

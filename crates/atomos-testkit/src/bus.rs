@@ -154,7 +154,7 @@ impl Configuration {
         // Drawn at random, as a broker draws its own: the specification's
         // GUID tells one server from every other.
         let mut guid = [0; 16];
-        atomos_syscall::random::fill(&mut guid).expect("the kernel's randomness");
+        atomos_syscall_process::random::fill(&mut guid).expect("the kernel's randomness");
         Self {
             options: Options {
                 guid: Guid::new(guid),
@@ -368,6 +368,7 @@ mod tests {
     use atomos_dbus::message::Message;
     use atomos_dbus::signature::Type;
     use atomos_dbus::value::{Array, Value};
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{Bus, CLOSED, Configuration, MACHINE_ID};
     use crate::timeout::Timeout;
@@ -754,7 +755,7 @@ mod tests {
             let bus = Bus::start("bus-killed");
             let partial = std::path::PathBuf::from(&told).with_extension("partial");
             std::fs::write(&partial, bus.path().as_os_str().as_encoded_bytes()).expect("written");
-            std::fs::rename(&partial, &told).expect("told");
+            moved(Name::path(&partial), Name::path(&told), Existing::Refused).expect("told");
             loop {
                 std::thread::park();
             }

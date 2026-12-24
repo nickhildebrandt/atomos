@@ -35,6 +35,7 @@ use atomos_brake::ledger::Ledger;
 use atomos_cryptography::digest::Sha256;
 use atomos_image::disk;
 use atomos_init::esp::boot_count::{self, Count};
+use atomos_syscall_process::replacement::{Attributes, Existing, Name, Replacement, moved};
 use atomos_vault::administrator::Day;
 
 use crate::manifest::Held;
@@ -52,8 +53,9 @@ const REFUSED_IN: &str = "EFI/atomos";
 /// writes, so that a restart reads it again, a pool or none.
 pub const LEDGER: &str = "EFI/atomos/brake-ledger";
 
-/// Where a ledger is written whole before it is renamed into place.
-pub const LEDGER_STAGED: &str = "EFI/atomos/brake-ledger.new";
+/// How the name a new ledger is written under begins, in [`LEDGER`]'s
+/// directory, where the file system has no unnamed file -- FAT has none.
+pub const LEDGER_STAGING: &str = ".brake-ledger-";
 
 /// Where a ledger that did not read is put aside, as it was.
 pub const LEDGER_ASIDE: &str = "EFI/atomos/brake-ledger.unread";
@@ -546,7 +548,12 @@ impl Esp {
             });
         }
         let ranked = self.counted_as(version, Some(Count::fallback()));
-        std::fs::rename(&uncounted, &ranked).map_err(io("counting the boots of", &ranked))?;
+        moved(
+            Name::path(&uncounted),
+            Name::path(&ranked),
+            Existing::Refused,
+        )
+        .map_err(io("counting the boots of", &ranked))?;
         self.settled()
     }
 
@@ -565,7 +572,12 @@ impl Esp {
             return Ok(());
         }
         let uncounted = self.counted_as(version, None);
-        std::fs::rename(&ranked, &uncounted).map_err(io("counting no boots of", &uncounted))?;
+        moved(
+            Name::path(&ranked),
+            Name::path(&uncounted),
+            Existing::Refused,
+        )
+        .map_err(io("counting no boots of", &uncounted))?;
         self.settled()
     }
 
@@ -867,23 +879,51 @@ impl Esp {
             .map_err(io("locking the brake's ledger in", &directory))
     }
 
-    /// `ledger` kept on the ESP: written whole beside the one kept
-    /// ([`LEDGER_STAGED`]), synced, renamed over it, and the directory
+    /// `ledger` kept on the ESP, under [`Self::locked`]: its content
+    /// replaced whole ([`atomos_syscall_process::replacement::Replacement`]) -- written
+    /// beside the one kept, synced, renamed over it, and the directory
     /// synced -- so that a power cut leaves the one before or this one, and
-    /// only a rename the file system itself cut short a ledger that does
-    /// not read, which holds every act until approved.
+    /// only a rename the file system itself cut short a ledger that does not
+    /// read, which holds every act until approved. FAT has no unnamed file:
+    /// the new content is written under a name of its own beside it,
+    /// beginning [`LEDGER_STAGING`], and what a pass cut short left so the
+    /// next removes first -- under the lock, no other pass writes one.
     ///
     /// # Errors
     ///
     /// [`Error::Io`].
     pub fn keep_ledger(&self, ledger: &Ledger) -> Result<(), Error> {
-        self.noted(LEDGER_STAGED, &ledger.text())?;
-        let (staged, kept) = (self.at.join(LEDGER_STAGED), self.at.join(LEDGER));
-        std::fs::rename(&staged, &kept).map_err(io("renaming into place", &kept))?;
+        let kept = self.at.join(LEDGER);
         let directory = self.at.join(REFUSED_IN);
-        std::fs::File::open(&directory)
-            .and_then(|opened| opened.sync_all())
-            .map_err(io("syncing", &directory))
+        std::fs::create_dir_all(&directory).map_err(io("making the directory of", &kept))?;
+        for entry in std::fs::read_dir(&directory)
+            .map_err(io("listing", &directory))?
+            .flatten()
+        {
+            if entry
+                .file_name()
+                .as_encoded_bytes()
+                .starts_with(LEDGER_STAGING.as_bytes())
+            {
+                let left = entry.path();
+                std::fs::remove_file(&left).map_err(io("removing a ledger cut short at", &left))?;
+            }
+        }
+        let text = ledger.text();
+        // The mode FAT shows is the mount's; this is what a file system
+        // with modes keeps.
+        let replacement = Replacement::beside_with_prefix(
+            &kept,
+            Attributes::mode(0o644),
+            Existing::Replaced,
+            LEDGER_STAGING,
+        )
+        .map_err(io("keeping the ledger as", &kept))?;
+        replacement
+            .file()
+            .write_all(text.as_bytes())
+            .and_then(|()| replacement.commit())
+            .map_err(io("keeping the ledger as", &kept))
     }
 
     /// `text` written whole at `file` under the ESP, and synced.
@@ -948,16 +988,24 @@ impl Esp {
     /// [`Error::Io`]; the file is taken away again under both its names,
     /// and the directory synced -- a rename that went through and a sync
     /// that did not leaves no UKI that starts the slot the writer then
-    /// clears.
+    /// clears. A name that is taken is never renamed over -- a UKI of the
+    /// version in place is not written again ([`Self::in_place`]) -- and is
+    /// left as it is, the staged file taken away.
     pub fn put_in_place(&self, version: &str) -> Result<PathBuf, Error> {
         let staged = self.staged(version);
         let path = self.counted_as(version, Some(Count::new_version()));
-        let placed = std::fs::rename(&staged, &path)
+        let renamed = moved(Name::path(&staged), Name::path(&path), Existing::Refused);
+        let taken = renamed
+            .as_ref()
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::AlreadyExists);
+        let placed = renamed
             .map_err(io("putting the UKI in place as", &path))
             .and_then(|()| self.settled());
         if placed.is_err() {
             let _ = std::fs::remove_file(&staged);
-            let _ = std::fs::remove_file(&path);
+            if !taken {
+                let _ = std::fs::remove_file(&path);
+            }
             let _ = self.settled();
         }
         placed.map(|()| path)
@@ -1121,7 +1169,7 @@ impl Esp {
             if !kept.contains(&version.as_str()) {
                 for placed in placed.into_iter().filter(|_| !aside.exists()) {
                     said.push(
-                        std::fs::rename(placed, &aside)
+                        moved(Name::path(&placed), Name::path(&aside), Existing::Refused)
                             .map(|()| aside.clone())
                             .map_err(io("renaming aside", placed)),
                     );
@@ -1157,6 +1205,7 @@ impl Esp {
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
     use atomos_vault::administrator::Day;
 
     use super::{Error, Esp, Unheld, streamed};
@@ -1503,9 +1552,10 @@ mod tests {
             "{}",
             atomos_error::said(&refused)
         );
-        std::fs::rename(
-            linux.join("atomos_20261110T0800Z.efi"),
-            linux.join("atomos_20261110T0800Z+1.efi"),
+        moved(
+            Name::path(&linux.join("atomos_20261110T0800Z.efi")),
+            Name::path(&linux.join("atomos_20261110T0800Z+1.efi")),
+            Existing::Refused,
         )
         .expect("renamed");
         mode(0o555);
@@ -1563,8 +1613,12 @@ mod tests {
             Trial::Restarted
         );
         // Its fallback boot, its one try counted: none left anywhere.
-        std::fs::rename(linux.join("atomos_1+1.efi"), linux.join("atomos_1+0-1.efi"))
-            .expect("counted");
+        moved(
+            Name::path(&linux.join("atomos_1+1.efi")),
+            Name::path(&linux.join("atomos_1+0-1.efi")),
+            Existing::Refused,
+        )
+        .expect("counted");
         assert_eq!(
             esp.trial(Some("atomos_1+0-1.efi")).expect("asked"),
             Trial::Exhausted
@@ -1866,6 +1920,71 @@ mod tests {
             blocked
                 .stage("20261213T1200Z", held(b""), &mut &b""[..])
                 .is_err()
+        );
+    }
+
+    /// Verifies: REQ-FILE-3 for a UKI put in place. Technique: equivalence
+    /// partitioning -- the name free and taken. Oracle: specification --
+    /// a taken name is refused (`AlreadyExists`), the file there left as it
+    /// was and the staged one taken away.
+    #[test]
+    fn a_uki_is_never_put_in_place_over_one_under_its_name() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let esp = Esp::at(directory.path());
+        let uki = b"MZ, staged".to_vec();
+        esp.stage("20261213T1200Z", held(&uki), &mut uki.as_slice())
+            .expect("staged");
+        let there = directory
+            .path()
+            .join("EFI/Linux/atomos_20261213T1200Z+3-0.efi");
+        std::fs::write(&there, b"MZ, in place").expect("written");
+        let refused = esp.put_in_place("20261213T1200Z").expect_err("taken");
+        assert!(
+            matches!(
+                &refused,
+                Error::Io { source, .. } if source.kind() == std::io::ErrorKind::AlreadyExists
+            ),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        // The one there left as it was, and the staged one taken away.
+        assert_eq!(std::fs::read(&there).expect("there"), b"MZ, in place");
+        assert!(!esp.staged("20261213T1200Z").exists());
+    }
+
+    /// Verifies: REQ-FILE-4 on the ESP. Technique: state transition -- a
+    /// pass cut short on FAT, which has no unnamed file, leaves its ledger
+    /// under a name of its own; the next pass keeps one. Oracle:
+    /// specification -- what was left is removed, a name of another form
+    /// stays, and the ledger kept reads as the one given.
+    #[test]
+    fn a_ledger_a_pass_left_cut_short_is_removed_by_the_next() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let esp = Esp::at(directory.path());
+        let held = directory.path().join(super::REFUSED_IN);
+        std::fs::create_dir_all(&held).expect("the directory");
+        let left = held.join(format!("{}0123456789abcdef", super::LEDGER_STAGING));
+        let other = held.join("brake-ledger.notes");
+        std::fs::write(&left, b"half a ledger").expect("left");
+        std::fs::write(&other, b"kept").expect("other");
+        let _lock = esp.locked().expect("locked");
+        esp.keep_ledger(&atomos_brake::ledger::Ledger::default())
+            .expect("kept");
+        let mut names: Vec<String> = std::fs::read_dir(&held)
+            .expect("listed")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        assert_eq!(names, ["brake-ledger", "brake-ledger.notes"]);
+        assert_eq!(
+            esp.read_ledger().expect("read").expect("a ledger"),
+            atomos_brake::ledger::Ledger::default()
         );
     }
 

@@ -1445,8 +1445,7 @@ mod tests {
         let (_, said) = world.run(Feed::Drop.interval());
         assert!(!world.requests().join(LISTED).exists(), "{said}");
         std::fs::remove_file(world.state().join(kept::RESOLVED)).expect("removed");
-        std::fs::create_dir(world.state().join(format!("{}.new", kept::RESOLVED)))
-            .expect("in the way");
+        std::fs::create_dir(world.state().join(kept::RESOLVED)).expect("a directory in its place");
         let (status, said) = world.run(2 * Feed::Drop.interval());
         assert_eq!(status, 0);
         assert!(
@@ -1731,25 +1730,25 @@ mod tests {
             },
         );
         assert_eq!(world.run(0).0, 0);
-        // A directory where what is known goes, once it is read.
+        // What is known read, and nothing written where it goes: the state
+        // directory closed to writing for one run.
         let state = world.state();
-        let kept_file = kept::kept_file(&state, Feed::Feodo);
-        let text = World::read(&kept_file);
-        std::fs::remove_file(&kept_file).expect("removed");
-        std::fs::create_dir(format!("{}.new", kept_file.display())).expect("in the way");
-        std::fs::write(&kept_file, &text).expect("kept again");
+        let mode = |bits| {
+            std::fs::set_permissions(&state, std::os::unix::fs::PermissionsExt::from_mode(bits))
+                .expect("a mode");
+        };
+        mode(0o555);
         let (_, said) = world.run(60);
+        mode(0o755);
         assert!(
             said.contains("<4>atomos-feeds: feodo: the version kept: "),
             "{said}"
         );
         // Past belief, with the zone's place taken.
         world.serve(Feed::Feodo, "nonsense\n");
-        std::fs::create_dir(format!(
-            "{}.new",
-            kept::zone_file(&state, Feed::Feodo).display()
-        ))
-        .expect("in the way");
+        let zone_file = kept::zone_file(&state, Feed::Feodo);
+        std::fs::remove_file(&zone_file).expect("removed");
+        std::fs::create_dir(&zone_file).expect("a directory in its place");
         let (_, said) = world.run(Feed::Feodo.oldest() + 1);
         assert!(
             said.contains("could not be withdrawn: the version kept: "),

@@ -54,6 +54,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use atomos_syscall_process::locked::{Locked, Untaken};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 /// The writer: GNU coreutils' `install`, where Debian installs it, so that
 /// no `PATH` decides which program writes.
@@ -210,10 +211,17 @@ fn made(directory: &Path, program: &Path, (content, bytes): (&str, &[u8])) -> Op
         let making = held(&directory.join(MAKING), Held::Alone, WAITED)?;
         if std::fs::symlink_metadata(program).is_err() {
             // Named by the process too: an `install` a killed maker left
-            // running writes a name nobody renames into place.
+            // running writes a name nobody renames into place. Moved, not
+            // replaced: another process wrote it (§5d rule 36), and nothing is
+            // under the program's name to replace.
             let partial = directory.join(format!("{content}.{}.partial", std::process::id()));
             write(&partial, bytes, 0o755);
-            std::fs::rename(&partial, program).expect("the copy, put in place");
+            moved(
+                Name::path(&partial),
+                Name::path(&program),
+                Existing::Refused,
+            )
+            .expect("the copy, put in place");
         }
         drop(making);
     }
@@ -317,7 +325,10 @@ fn taken_away(path: &Path, lock: std::fs::File, under: &Path) {
             std::process::id(),
             TAKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
-        let _ = std::fs::rename(path, &removed).and_then(|()| std::fs::remove_dir_all(&removed));
+        // Moved, then removed: a path that could not be moved leaves
+        // nothing at the other name to remove.
+        let _ = moved(Name::path(&path), Name::path(&removed), Existing::Refused);
+        let _ = std::fs::remove_dir_all(&removed);
     }
 }
 
@@ -329,6 +340,8 @@ mod tests {
     use std::process::Stdio;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Instant;
+
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{alone, write};
     use crate::timeout::Timeout;
@@ -427,7 +440,7 @@ mod tests {
         );
         // A rename moves the name, not the file: still busy.
         let renamed = temporary.path().join("renamed");
-        std::fs::rename(&path, &renamed).expect("renamed");
+        moved(Name::path(&path), Name::path(&renamed), Existing::Refused).expect("renamed");
         let refused = started(&renamed).expect_err("busy under its new name");
         assert_eq!(
             refused.kind(),

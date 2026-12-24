@@ -16,7 +16,7 @@
 //!   without a panic, the popover's entries newest first.
 
 use atomos_text_editor_model::session::{
-    self, LARGEST_FILE, MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, State,
+    self, DRAFT_STAGING, LARGEST_FILE, MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, State,
 };
 
 /// The bounds and the order a session read holds to.
@@ -61,12 +61,15 @@ fn decide(state: &State) {
             .map(|page| page.draft.to_string()),
     );
     let listed: Vec<String> = listed.collect();
+    // A draft's write a crash cut short, and another writer's.
+    let staged = format!("{DRAFT_STAGING}{:016x}", 0x5eed_u64);
     let names: Vec<String> = listed
         .iter()
         .cloned()
         .chain([
             STRAY.to_owned(),
-            ".goutputstream-x".to_owned(),
+            staged.clone(),
+            ".replacing-x".to_owned(),
             "notes.txt".to_owned(),
         ])
         .collect();
@@ -75,7 +78,7 @@ fn decide(state: &State) {
     if !listed.iter().any(|name| name == STRAY) {
         expected.push(STRAY);
     }
-    expected.push(".goutputstream-x");
+    expected.push(staged.as_str());
     assert_eq!(
         unused, expected,
         "a listed draft and a file of no draft's name are never unused"

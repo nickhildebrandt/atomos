@@ -823,15 +823,19 @@ fn a_change_of_the_state_that_could_not_be_kept_is_kept_at_the_run_s_end() {
     let directory = tempfile::tempdir().expect("a directory");
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
-    // A directory where the state's temporary file is to be written: the
-    // cell counted stays in memory, and the call is refused.
-    let blocking = directory.path().join(format!(".{}.partial", cache::STATE));
-    std::fs::create_dir(&blocking).expect("a directory");
-    assert_eq!(
-        service.answer(Request::Forecast(oslo()), USER),
-        Answer::Unavailable(Cause::State)
-    );
-    std::fs::remove_dir(&blocking).expect("removed");
+    // A directory the state cannot be written in: the cell counted stays
+    // in memory, and the call is refused.
+    let permitted = |mode| {
+        std::fs::set_permissions(
+            directory.path(),
+            std::os::unix::fs::PermissionsExt::from_mode(mode),
+        )
+        .expect("its mode");
+    };
+    permitted(0o500);
+    let refused = service.answer(Request::Forecast(oslo()), USER);
+    permitted(0o700);
+    assert_eq!(refused, Answer::Unavailable(Cause::State));
     assert!(!directory.path().join(cache::STATE).exists());
     // The run's end keeps it, and the next start counts it.
     service.stopped();
@@ -1185,9 +1189,15 @@ fn a_state_that_cannot_be_kept_refuses_every_request_until_it_can() {
     let directory = tempfile::tempdir().expect("a directory");
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
-    // A directory where the state's temporary file is to be written.
-    let blocking = directory.path().join(format!(".{}.partial", cache::STATE));
-    std::fs::create_dir(&blocking).expect("a directory");
+    // A directory the state cannot be written in.
+    let permitted = |mode| {
+        std::fs::set_permissions(
+            directory.path(),
+            std::os::unix::fs::PermissionsExt::from_mode(mode),
+        )
+        .expect("its mode");
+    };
+    permitted(0o500);
     assert_eq!(
         service.answer(Request::Forecast(oslo()), USER),
         Answer::Unavailable(Cause::State)
@@ -1196,14 +1206,14 @@ fn a_state_that_cannot_be_kept_refuses_every_request_until_it_can() {
     assert!(
         said.lines().contains(
             "<3>atomos-forecasts: the state could not be kept: a file being written could not \
-             be read or written: is a directory\n"
+             be read or written: permission denied\n"
         ),
         "{}",
         said.lines()
     );
     // Once it can be kept, what the refused call counted is kept with the
     // next, and MET is asked.
-    std::fs::remove_dir(&blocking).expect("removed");
+    permitted(0o700);
     assert!(matches!(
         service.answer(Request::Forecast(oslo()), USER),
         Answer::Forecast(_)
@@ -1220,19 +1230,21 @@ fn a_forecast_that_cannot_be_kept_is_said_and_given() {
     let directory = tempfile::tempdir().expect("a directory");
     let (said, clock) = (Said::default(), Moved::new());
     let service = service(directory.path(), &published, &clock, &said);
-    let blocking = directory
-        .path()
-        .join("1000-person1000")
-        .join(format!(".{}.partial", oslo().file_name()));
-    std::fs::create_dir_all(&blocking).expect("a directory");
-    assert!(matches!(
-        service.answer(Request::Forecast(oslo()), USER),
-        Answer::Forecast(_)
-    ));
+    // The person's directory, which no file can be written in.
+    let person = directory.path().join("1000-person1000");
+    std::fs::create_dir(&person).expect("a directory");
+    let permitted = |mode| {
+        std::fs::set_permissions(&person, std::os::unix::fs::PermissionsExt::from_mode(mode))
+            .expect("its mode");
+    };
+    permitted(0o500);
+    let given = service.answer(Request::Forecast(oslo()), USER);
+    permitted(0o700);
+    assert!(matches!(given, Answer::Forecast(_)));
     assert!(
         said.lines().contains(
             "<3>atomos-forecasts: the forecast could not be kept: a file being written could \
-             not be read or written: is a directory\n"
+             not be read or written: permission denied\n"
         ),
         "{}",
         said.lines()
@@ -1240,7 +1252,6 @@ fn a_forecast_that_cannot_be_kept_is_said_and_given() {
     // Nothing is kept for the user, so Held tells nothing.
     assert_eq!(service.answer(Request::Held(oslo()), USER), Answer::NotHeld);
     // Kept, but its file not to be marked: given all the same, and said.
-    std::fs::remove_dir(&blocking).expect("removed");
     assert!(matches!(
         service.answer(Request::Forecast(oslo()), USER),
         Answer::Forecast(_)

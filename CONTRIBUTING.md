@@ -173,7 +173,12 @@ module that cannot do its job without `unsafe`:
   not ([decision 0200](docs/decisions/0200-the-ci-in-rust.md)). The same
   calls and the same `unsafe`, in one more place: a test of the crate holds
   the count of `unsafe` sites under both `raw` modules to the count before
-  the move, and names each one the move added.
+  the move, and names each one the move added. The calls a file's
+  replacement and a name's move make -- `openat`, `mkdirat`, `linkat`,
+  `unlinkat`, `renameat2`, `fstatfs`, `syncfs`, `getrandom` -- moved the
+  same way on 2026-12-24, so that the CI's driver replaces and moves as
+  every program does (§5d rule 52); `atomos-syscall`'s own functions of
+  those names hand them on.
 - `atomos-graphics`, its `raw` module (`src/raw.rs`): the one place atomos
   talks to Mesa -- EGL, GLES and GBM -- which the atomos Desktop's
   compositor draws through (the owner, 2026-12-18; decision 0113). Each of
@@ -913,7 +918,7 @@ can test.
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces |
-| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal; moved there so that the CI's driver builds while atomos-syscall does not (§3, decision 0200) |
+| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
@@ -1321,8 +1326,10 @@ inherited from the workspace, each by the crate it is:
   one grammar and one bound in a leaf both reach, or two readers drift
   apart and what the configuration accepted is what the kiosk's compositor
   refuses at its start.
-- `atomos-removal` depends on nothing of this project. The command line
-  takes a kept version and a test's run away whole by it, and `cargo
+- `atomos-removal` depends on `atomos-syscall-process` alone of this
+  project, whose one move takes the directory out of its name (§5d rule
+  52), and which the CI's driver links as well (decision 0200). The command
+  line takes a kept version and a test's run away whole by it, and `cargo
   xtask` the oracles' tree: one rule of taking a directory away (§5d rule
   41) that no crate both may reach held (§5d rule 28).
 - `atomos-error`, `atomos-mounts` and `atomos-test-world` depend on nothing
@@ -1563,7 +1570,9 @@ inherited from the workspace, each by the crate it is:
   too, whose numbers it counts with, the Archive Manager's on
   `atomos-archive`, the formats it reads and writes (decision 0135), and
   the Clocks' and the Weather's on `atomos-places`, the one table of
-  places they both show (decision 0206) --
+  places they both show (decision 0206), and a model that keeps a file or
+  a directory of its own on `atomos-syscall-process`, whose replacement,
+  move and temporary directory are the one way (§5d rule 52) --
   what the app knows without a screen, tested to every line and fuzzed --
   and its program, `atomos-<app>`, which may depend
   on its model, on `atomos-gettext` for the same filler, on
@@ -1576,7 +1585,10 @@ inherited from the workspace, each by the crate it is:
   app whose data a system service of the lower layer holds, on
   `atomos-varlink`, over which it asks it -- the Weather its forecasts
   (decision 0206) -- and the Clocks and the Weather on `atomos-places`,
-  whose places they keep by identifier; no app depends on another app.
+  whose places they keep by identifier; an app that keeps a file or a
+  directory of its own, on `atomos-syscall-process`, whose replacement,
+  move and temporary directory are the one way (§5d rule 52); no app
+  depends on another app.
   `atomos-places` depends on `atomos-matching` alone of this project, by
   which its search matches (decision 0205): the table, its reader, its
   search and the sun, without GTK, licensed GPL as libgweather's data is. The kit depends on
@@ -1624,8 +1636,10 @@ inherited from the workspace, each by the crate it is:
   score are pure.
   `atomos-password-policy` depends on `atomos-cryptography`, whose SHA-256
   fingerprints its list, and on `atomos-matching`, whose folding compares a
-  password with the names it must not be made of, and on nothing else of
-  this project. Its judgement and its list decide and do nothing; its
+  password with the names it must not be made of, on `atomos-secret`,
+  whose type holds a password, and on `atomos-syscall-process`, whose one
+  replacement writes its throttle's file (§5d rule 52), and on nothing else
+  of this project. Its judgement and its list decide and do nothing; its
   throttle writes the one file its caller gives it. It is the one judge of
   a password, which `atomos-login`,
   `atomos-config` and `atomos-cli` ask, and every place a password is set
@@ -2830,6 +2844,82 @@ Beyond the reading, and held by review: a motion computed by hand without
 a curve's name -- a value stepped on a timer, an opacity set on each tick
 (R20.12).
 
+52. **A file's content is replaced one way: whole, and on the disk once
+    it is said written; a name is moved one way.** A program that gives a
+    name new content -- a state file, a key, a record, a document saved,
+    a file a copy or an extraction writes -- writes it through
+    `atomos_syscall_process::replacement::replace` (or `Replacement`, for
+    a writer that streams): the new content is written into a file of the
+    target's own directory that no name reaches (`O_TMPFILE`, or a name of
+    its own, `.replacing-<random>` or a prefix its caller sweeps by, where
+    the file system has no unnamed file or the process no `/proc`), given
+    the owner and the mode its caller states -- exactly
+    (`Permissions::Exactly`) for a program's own state, the umask taken
+    off (`Permissions::Masked`) for a file a person keeps, as every
+    program writes one -- synced, and only then given the target's name:
+    by `renameat2(2)` over the target where it is to be
+    (`Existing::Replaced`), and, where the caller asks that nothing be
+    replaced (`Existing::Refused`), by `linkat(2)` or `RENAME_NOREPLACE`.
+    The directory is synced last. Its durability is one of two, each with
+    its own rule of when it holds: `Durability::Synced`, a replacement by
+    itself, durable when the call returns; and `Durability::Batched`, the
+    files of one operation -- the copies of a paste, the members of an
+    extraction -- whose data one `syncfs(2)` of each file system puts on
+    the disk before the first of them is named (`Batch::synced`; each
+    file's own sync on FUSE, whose `syncfs` may do nothing), and whose
+    names are durable once the operation syncs each directory it named
+    them in, before it says it is done. A reader meets the old content or
+    the new, whole, at every point a writer may stop -- an error, a
+    crash, a power cut (REQ-FILE-1 to REQ-FILE-4,
+    `docs/specification/files.md`). There is no third durability: what a
+    program writes is worth one of these syncs or is not written to a
+    file. A move of what exists already -- a file renamed by a person, a
+    directory into the trash, a laid tree into its name, a folder an
+    operation made under a hidden name -- is the same module's `moved`,
+    `Existing::Refused` where nothing may be overwritten. A file system
+    that refuses `RENAME_NOREPLACE` (NFS, 9p, FUSE) is answered by its one
+    fallback, and no program writes another: a file or a link takes the
+    name by `linkat(2)`, which a name taken in between refuses, and then
+    loses its old one; a directory by `mkdirat(2)`, which a name taken in
+    between refuses, and `rename(2)` over the empty directory made, which
+    fails rather than replace one filled meanwhile (REQ-FILE-6). A cache
+    entry is such a move: its name, the digest of what it holds, is known
+    only once it is written, its header says its length, and a reader
+    drops one a crash cut short -- syncing each cost what [measurement
+    0018](docs/measurements/0018-a-walk-per-write.md) found, for nothing a
+    fetch again does not give back. A program's temporary directory is
+    `atomos_syscall_process::temporary::TemporaryDirectory`, its owner's
+    alone and removed with what it holds; a test's stays a
+    `tempfile::TempDir` (rule 31), and `tempfile` is in no program an
+    image ships ([decision 0052](docs/decisions/0052-tempfile.md)). The
+    module is `atomos-syscall-process`'s, beneath `atomos-syscall`, so
+    that the CI's driver, which builds while `atomos-syscall` does not
+    ([decision 0200](docs/decisions/0200-the-ci-in-rust.md)), replaces
+    and moves by it too. GIO's `g_file_replace`, measured on GLib 2.84.4,
+    writes a new file in place unsynced and syncs no directory: the GLib
+    programs' own state -- a session, a draft, a list of alarms, laps
+    kept -- is replaced the one way too. Two writes stay GIO's until the
+    one way covers what they need: the Text Editor's save of a document,
+    whose `GtkSourceFileSaver` converts the encoding, compresses and
+    reaches `admin://` and remote locations, and the Clocks' export of
+    laps to a place the person chooses through the portal, which may be
+    no local path.
+
+**Enforcement of rule 52:** `disallowed-methods` in `clippy.toml` refuses
+`std::fs::rename`, the C library's `rename`, `renameat` and `renameat2`,
+and `tempfile`'s `persist` and `persist_noclobber` in every crate: no crate
+calls them but the module's one call of `renameat2(2)`, in
+`atomos-syscall-process`'s `raw` module, under its `expect`. The `deps`
+stage's graph job holds the second half over the resolved graph
+(REQ-DEP-11): `tempfile` is a development dependency, or a dependency of
+the test kits, the CI's driver and the manual's build alone, which no
+shipped program reaches. The replacement's own tests inject a crash
+before each of its steps and hold the target to its old or its new
+content, whole; hold a batch to one `syncfs` before its first name; and
+take each fallback through a file system that refuses
+`RENAME_NOREPLACE`, on tmpfs and on the disk's, with a name taken
+between its two calls.
+
 ### The glossary
 
 | Concept | The word | Not |
@@ -2848,6 +2938,8 @@ a curve's name -- a value stepped on a timer, an opacity set on each tick
 | The module of `atomos test` | `testing`: `test` is Rust's own test crate and attribute, and a module of that name reads as tests | `test` |
 | An American spelling, a name another API fixes (`Serialize`) | as that API spells it, on `ci/foreign-words.tsv` | a spelling of our own |
 | A test's scratch directory | `TempDir` | `Workspace`, `Scratch` |
+| A file given new content whole, synced before it is named | `replace`, `Replacement` (`atomos_syscall::fs`) | `write_atomic`, `persist`, `save_atomically` |
+| A program's own directory for a while | `TemporaryDirectory` | `TempDir` (a test's), `scratch` |
 | The kernel command line | `cmdline` (the kernel's word) | `command_line` |
 | The module of the operator's `tests:` block | `operator_tests` | `tests` |
 | Jinja's `is` tests, in the template engine | `predicates` | `tests` |

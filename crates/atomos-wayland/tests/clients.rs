@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use atomos_syscall::thread;
 use atomos_syscall::time::{self, ClockId};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
 use atomos_wayland::clients::machine::Machine;
@@ -149,7 +150,8 @@ impl Stalling {
         ] {
             let written = path.with_extension("new");
             std::fs::write(&written, text).expect("written");
-            std::fs::rename(&written, path).expect("replaced");
+            // Over what was said before.
+            moved(Name::path(&written), Name::path(&path), Existing::Replaced).expect("replaced");
         }
     }
 }

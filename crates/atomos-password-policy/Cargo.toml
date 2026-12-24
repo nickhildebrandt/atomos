@@ -19,6 +19,9 @@ atomos-matching = { workspace = true }
 # A password normalised, held in the one secret type: wiped when it goes and
 # never printed (decision 0156).
 atomos-secret = { workspace = true }
+# The attempts' file's content replaced whole, the one way
+# (atomos_syscall_process::replacement::replace).
+atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 # A password's normal form, NFKC (NIST SP 800-63B-4, 3.1.1.2).
 unicode-normalization = { workspace = true }

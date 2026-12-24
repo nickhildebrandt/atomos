@@ -7,11 +7,11 @@
 //! The kernel's randomness, for what is not secret: an identifier, a
 //! name. What stays secret is drawn from `atomos-cryptography`'s generator
 //! (decision 0074), as `ci/cryptography-crates.tsv` says of the kernel's
-//! randomness through the `getrandom` crate.
+//! randomness through the `getrandom` crate. Moved here from
+//! atomos-syscall, where the one replacement names its files (decision
+//! 0200, its amendment of 2026-12-24).
 
-use atomos_syscall_process::Errno;
-
-use crate::{io, raw};
+use crate::{Errno, raw};
 
 /// `buffer` filled to its last byte from the kernel's randomness
 /// (`getrandom(2)` without flags): waits, at a machine's start, until the
@@ -24,13 +24,34 @@ use crate::{io, raw};
 pub fn fill(buffer: &mut [u8]) -> Result<(), Errno> {
     let mut filled = 0;
     while filled < buffer.len() {
-        filled += io::retry_on_intr(|| raw::random::getrandom(&mut buffer[filled..]))?;
+        filled += retried(|| raw::random::getrandom(&mut buffer[filled..]))?;
     }
     Ok(())
 }
 
+/// `call` made again for as long as a signal interrupts it.
+fn retried<T>(mut call: impl FnMut() -> Result<T, Errno>) -> Result<T, Errno> {
+    loop {
+        match call() {
+            Err(Errno::INTR) => {}
+            answered => return answered,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use crate::Errno;
+
+    /// A call a signal interrupted is made again; any other answer is the
+    /// caller's.
+    #[test]
+    fn a_call_a_signal_interrupted_is_made_again() {
+        let mut answers = vec![Ok(3), Err(Errno::INTR), Err(Errno::INTR)];
+        assert_eq!(super::retried(|| answers.pop().expect("an answer")), Ok(3));
+        assert_eq!(super::retried(|| Err::<(), _>(Errno::IO)), Err(Errno::IO));
+    }
+
     #[test]
     fn a_buffer_is_filled_to_its_last_byte_and_never_twice_the_same() {
         // More than the kernel gives in one call (`getrandom(2)`: 32 MiB

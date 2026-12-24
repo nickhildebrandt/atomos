@@ -45,6 +45,7 @@ use std::path::Path;
 use atomos_init::esp::{self, boot_count};
 use atomos_init::slot::{self, CountedFile};
 use atomos_journal::Priority;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::machine_id::{self, Modules};
 
@@ -235,13 +236,18 @@ fn renamed(directory: &Path, name: &str, back: &str) -> Result<(), Error> {
         let path = path.display().to_string();
         move |why| Error::Renamed { what, path, why }
     };
-    if to.symlink_metadata().is_ok() {
-        return Err(Error::Taken {
-            name: name.to_owned(),
-            back: back.to_owned(),
-        });
+    // Never over a file there: the kernel refuses the name taken, in the
+    // same step as the rename.
+    match moved(Name::path(&from), Name::path(&to), Existing::Refused) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(Error::Taken {
+                name: name.to_owned(),
+                back: back.to_owned(),
+            });
+        }
+        Err(error) => return Err(failed("renaming", &from)(error)),
     }
-    std::fs::rename(&from, &to).map_err(failed("renaming", &from))?;
     std::fs::File::open(directory)
         .and_then(|opened| opened.sync_all())
         .map_err(failed("syncing", directory))

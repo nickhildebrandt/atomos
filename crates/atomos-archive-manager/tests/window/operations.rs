@@ -26,6 +26,7 @@ use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::operations::{Indicator, Operation, Operations, Scope, State};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{self, Services};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use super::{
     act, activate_row, alert, close_chooser, dialog, dialog_compared, dismissed, enabled, laid_out,
@@ -1518,7 +1519,8 @@ fn read_only() {
     // A Java archive is a ZIP read alone, as upstream's MIME types say.
     let zip = made(root.path(), "library.zip");
     let jar = root.path().join("library.jar");
-    std::fs::rename(&zip, &jar).unwrap_or_else(|error| panic!("{}", said(&error)));
+    moved(Name::path(&zip), Name::path(&jar), Existing::Refused)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     opened(&window, &jar);
     assert!(!window.session().modifiable());
     assert!(!enabled(&window, "win.delete"));
@@ -1639,7 +1641,10 @@ fn reloaded() {
         "other.tar.gz",
         &[root.path().join("project/notes.txt")],
     );
-    std::fs::rename(&other, &path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    // The archive replaced by another under its name, as a person's other
+    // program may.
+    moved(Name::path(&other), Name::path(&path), Existing::Replaced)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     act(&window, "win.reload", None);
     until("the other archive is read", || {
         names(&window) == ["notes.txt"]

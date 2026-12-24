@@ -36,9 +36,11 @@
 
 pub mod adopted;
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::{SignedDuration, Timestamp};
 
 use self::adopted::Given;
@@ -446,16 +448,19 @@ pub enum Error {
     },
 }
 
-/// `path` written whole with `text`, or not at all: written beside it,
-/// then renamed over it.
+/// `path` written whole with `text`, or not at all: replaced the one way
+/// (CONTRIBUTING §5d rule 52), as a file made by `open(2)` is moded.
 fn written(path: &Path, text: &str) -> Result<(), Error> {
-    let fail = |source| Error::Written {
+    replace(
+        path,
+        Attributes::masked(0o666),
+        Existing::Replaced,
+        |mut file| file.write_all(text.as_bytes()),
+    )
+    .map_err(|source| Error::Written {
         path: path.to_owned(),
         source,
-    };
-    let beside = path.with_extension(format!("{}.part", std::process::id()));
-    std::fs::write(&beside, text).map_err(fail)?;
-    std::fs::rename(&beside, path).map_err(fail)
+    })
 }
 
 /// The last lines of what a program said on its error output.

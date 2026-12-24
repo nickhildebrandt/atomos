@@ -15,6 +15,7 @@ use atomos_dbus::message::Message;
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use super::bus::Bus;
 use super::peer::{Peer, Reply};
@@ -179,8 +180,13 @@ fn answer(said: &Said, call: &Message) -> Reply {
             let place = said.backlights.join(name);
             std::fs::write(place.join("brightness.new"), format!("{level}\n"))
                 .expect("the backlight's level");
-            std::fs::rename(place.join("brightness.new"), place.join("brightness"))
-                .expect("the backlight's level");
+            // Over the level said before.
+            moved(
+                Name::path(&place.join("brightness.new")),
+                Name::path(&place.join("brightness")),
+                Existing::Replaced,
+            )
+            .expect("the backlight's level");
             if let Some(lost) = said.lost.lock().expect("the loss").take() {
                 let announced = match lost {
                     Lost::Inhibitors => {

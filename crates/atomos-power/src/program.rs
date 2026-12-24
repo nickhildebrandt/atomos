@@ -49,6 +49,7 @@ use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
 use atomos_syscall::net::{RecvFlags, Waiting as Blocking};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::interface::State;
 use crate::machine::{self, Machine};
@@ -303,16 +304,16 @@ fn remembered(file: &Path, journal: &mut dyn Write) -> Option<Profile> {
     }
 }
 
-/// `profile` kept at `file`: written beside it, made lasting, and renamed
-/// over it, the rename made lasting too -- so that a power cut leaves the
-/// one or the other, whole.
+/// `profile` kept at `file`, its content replaced whole and lasting
+/// ([`atomos_syscall_process::replacement::replace`]) -- so that a power cut leaves the one
+/// or the other, whole.
 fn remember(file: &Path, profile: Profile) -> io::Result<()> {
-    let beside = file.with_extension("new");
-    let mut kept = File::create(&beside)?;
-    kept.write_all(format!("{}\n", profile.word()).as_bytes())?;
-    kept.sync_all()?;
-    std::fs::rename(&beside, file)?;
-    File::open(file.parent().unwrap_or(Path::new("/")))?.sync_all()
+    replace(
+        file,
+        Attributes::mode(0o644),
+        Existing::Replaced,
+        |mut kept| kept.write_all(format!("{}\n", profile.word()).as_bytes()),
+    )
 }
 
 /// The supply `sysfs` says, every supply passed over said.

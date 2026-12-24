@@ -45,6 +45,30 @@ pub struct Package {
 pub struct Edge {
     /// The ID of the package depended on.
     pub pkg: String,
+    /// The sections that declare it, one for each kind and target.
+    #[serde(default)]
+    pub dep_kinds: Vec<Declared>,
+}
+
+impl Edge {
+    /// Whether what depends builds the package into itself: a normal
+    /// dependency or a build script's, not a development one alone -- and,
+    /// where Cargo said no section, as though it were.
+    #[must_use]
+    pub fn is_built_in(&self) -> bool {
+        self.dep_kinds.is_empty()
+            || self
+                .dep_kinds
+                .iter()
+                .any(|declared| declared.kind.as_deref() != Some("dev"))
+    }
+}
+
+/// A section that declares a dependency: Cargo's `dep_kinds` entry.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Declared {
+    /// `dev` or `build`; none for `[dependencies]`.
+    pub kind: Option<String>,
 }
 
 /// A package of the resolved graph, with its edges and its features.

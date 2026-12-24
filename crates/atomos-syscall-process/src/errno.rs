@@ -41,6 +41,9 @@ impl Errno {
     pub const INVAL: Self = Self(libc::EINVAL);
     /// `EIO`: the device failed.
     pub const IO: Self = Self(libc::EIO);
+    /// `EISDIR`: a directory where a file was to be, or a flag an old
+    /// kernel does not know.
+    pub const ISDIR: Self = Self(libc::EISDIR);
     /// `ELOOP`: a symbolic link where none was to be followed, or too many.
     pub const LOOP: Self = Self(libc::ELOOP);
     /// `EMFILE`: the process has as many descriptors open as it may.
@@ -177,6 +180,7 @@ mod tests {
             (Errno::MFILE, kernel::EMFILE),
             (Errno::NAMETOOLONG, kernel::ENAMETOOLONG),
             (Errno::NFILE, kernel::ENFILE),
+            (Errno::ISDIR, kernel::EISDIR),
             (Errno::NOBUFS, kernel::ENOBUFS),
             (Errno::NODATA, kernel::ENODATA),
             (Errno::NETDOWN, kernel::ENETDOWN),

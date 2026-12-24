@@ -1170,6 +1170,8 @@ fn gibibytes(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
+
     use super::{Machine, Target, fresh_machine_id, laid_out, named_disks, raw_at};
 
     #[test]
@@ -1990,7 +1992,12 @@ mod tests {
         let targets = [target];
         // Read back through what was written, never by its name: a file put
         // at the name after is never read.
-        std::fs::rename(&targets[0].path, directory.path().join("written.raw")).expect("moved");
+        moved(
+            Name::path(&targets[0].path),
+            Name::path(&directory.path().join("written.raw")),
+            Existing::Refused,
+        )
+        .expect("moved");
         std::fs::write(&targets[0].path, b"put there after").expect("written");
         super::read_back(&targets, vec![written], &uki, "gw", &output).expect("the UKI built");
         let other = super::read_back(&targets, vec![again], b"another", "gw", &output)

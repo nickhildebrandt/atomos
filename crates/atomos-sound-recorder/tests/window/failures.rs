@@ -5,6 +5,8 @@
 //! under the window, a directory that cannot be listed; and what a person
 //! cannot reach and the window still answers.
 
+use std::path::Path;
+
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
@@ -14,6 +16,7 @@ use atomos_sound_recorder::recording::{PeaksState, Recording};
 use atomos_sound_recorder::row::Row;
 use atomos_sound_recorder::window::Window;
 use atomos_sound_recorder_model::peaks::Origin;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use super::{
     DAY, act, chmod, file, fresh_settings, made, missing, names, places, provider, registered, row,
@@ -310,12 +313,15 @@ fn in_and_out() {
     let marker = made(&outside, "Marker", 5, std::time::Duration::ZERO);
     let window = window(&places);
     let inside = file(&places, "Passing");
-    std::fs::rename(&passing, &inside).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::rename(&inside, &passing).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let moved = |from: &Path, to: &Path| {
+        moved(Name::path(&from), Name::path(&to), Existing::Refused)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    };
+    moved(&passing, &inside);
+    moved(&inside, &passing);
     // The directory's events come in order: once a file moved in after
     // both moves is listed, both moves have been heard.
-    std::fs::rename(&marker, file(&places, "Marker"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    moved(&marker, &file(&places, "Marker"));
     until("the file written after is listed", || {
         names(&window).contains(&"Marker".to_owned())
     });

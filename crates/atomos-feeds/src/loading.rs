@@ -1566,8 +1566,8 @@ mod tests {
             ran.said
         );
         std::fs::create_dir(loading.directory.path().join("run")).expect("made");
-        std::fs::create_dir(loading.directory.path().join("run/sets.prom.pending.new"))
-            .expect("in the way");
+        std::fs::create_dir(loading.directory.path().join("run/sets.prom.pending"))
+            .expect("a directory in its place");
         let ran = loading.run(0);
         assert_eq!(ran.status, 2);
         assert!(ran.said.contains("sets.prom.pending: "), "{}", ran.said);

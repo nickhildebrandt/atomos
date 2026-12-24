@@ -26,10 +26,11 @@
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::Write as _;
-use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::locked::Locked;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use super::Error;
 use super::journal::{self, Journal, PREFIX, Recorded};
@@ -109,22 +110,6 @@ pub(super) struct Access {
     pub(super) owner: Option<(u32, u32)>,
 }
 
-/// What a file written beside its place could not be given.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "the file belongs to user {uid} and group {gid}, and what is written in its place could not \
-     be given to them"
-)]
-struct Unowned {
-    /// The owner.
-    uid: u32,
-    /// The group.
-    gid: u32,
-    /// Why not.
-    #[source]
-    source: std::io::Error,
-}
-
 /// What a write asks of the file system: the seam a test fails at will.
 pub(super) trait Disk {
     /// `contents` written to `path`, a new file, at `access`, synced, and
@@ -144,51 +129,36 @@ pub(super) struct System;
 
 impl Disk for System {
     fn written(&self, path: &Path, contents: &[u8], access: Access) -> std::io::Result<Locked> {
-        // Made new, never opened where something is: a link there would be
-        // followed. Its owner alone may read it until it has its mode.
-        let file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(path)?;
+        // The one replacement, never replacing: made whole, given its owner
+        // and mode, and synced before it has its name; a name that is taken
+        // -- a link there among them -- refuses it.
+        let attributes = atomos_syscall_process::replacement::Attributes {
+            permissions: atomos_syscall_process::replacement::Permissions::Exactly(access.mode),
+            owner: access.owner.map_or(
+                atomos_syscall_process::replacement::Owner::Writer,
+                |(user, group)| atomos_syscall_process::replacement::Owner::Of { user, group },
+            ),
+        };
+        let replacement = atomos_syscall_process::replacement::Replacement::beside(
+            path,
+            attributes,
+            atomos_syscall_process::replacement::Existing::Refused,
+        )?;
         // Nobody else can hold a file made new; one that cannot be locked
         // is refused as the kernel said.
-        let made = Locked::try_exclusive(file)
-            .map_err(std::io::Error::from)
-            .and_then(|held| {
-                let mut file = held.file();
-                file.write_all(contents)?;
-                if let Some((uid, gid)) = access.owner {
-                    let own = file.metadata()?;
-                    if (own.uid(), own.gid()) != (uid, gid) {
-                        std::os::unix::fs::fchown(file, Some(uid), Some(gid)).map_err(|error| {
-                            std::io::Error::new(
-                                error.kind(),
-                                Unowned {
-                                    uid,
-                                    gid,
-                                    source: error,
-                                },
-                            )
-                        })?;
-                    }
-                }
-                // After the owner: a change of owner may clear bits of the mode.
-                file.set_permissions(std::fs::Permissions::from_mode(access.mode))?;
-                file.sync_all()?;
-                Ok(held)
-            });
-        match made {
-            Ok(held) => Ok(held),
-            Err(error) => {
-                let _ = std::fs::remove_file(path);
-                Err(error)
-            }
-        }
+        let held =
+            Locked::try_exclusive(replacement.file().try_clone()?).map_err(std::io::Error::from)?;
+        held.file().write_all(contents)?;
+        // An owner that cannot be given is named by the replacement
+        // (`atomos_syscall_process::replacement::Unowned`).
+        replacement.commit()?;
+        Ok(held)
     }
 
     fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
-        std::fs::rename(from, to)
+        // A file this write staged, recorded in its journal, renamed over
+        // its own: the journal's step, on the one replacement's files.
+        moved(Name::path(from), Name::path(to), Existing::Replaced)
     }
 
     fn remove(&self, path: &Path) -> std::io::Result<()> {
@@ -734,7 +704,7 @@ mod tests {
         assert_eq!(refused.is_some(), own.uid() != 0);
         assert!(
             refused.as_ref().is_none_or(
-                |error| atomos_error::said(error).contains("belongs to user 0 and group 0")
+                |error| atomos_error::said(error).contains("given to user 0 and group 0")
             ),
             "{:?}",
             refused.as_ref().map(|error| atomos_error::said(error))

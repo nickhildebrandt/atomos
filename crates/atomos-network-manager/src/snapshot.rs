@@ -407,7 +407,7 @@ impl Store {
 /// Where the kernel gives none.
 pub fn lineage() -> io::Result<String> {
     let mut bytes = [0; LINEAGE_DIGITS / 2];
-    atomos_syscall::random::fill(&mut bytes)?;
+    atomos_syscall_process::random::fill(&mut bytes)?;
     Ok(lineage_of(bytes))
 }
 

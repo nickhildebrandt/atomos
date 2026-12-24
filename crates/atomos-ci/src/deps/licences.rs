@@ -451,6 +451,7 @@ mod tests {
                             .filter(|(parent, _)| parent == name)
                             .map(|(_, child)| Edge {
                                 pkg: (*child).to_owned(),
+                                dep_kinds: Vec::new(),
                             })
                             .collect(),
                         features: Vec::new(),

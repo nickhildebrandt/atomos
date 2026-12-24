@@ -10,9 +10,9 @@
 //! only a file below the home folder may be starred ([`starrable`],
 //! `nautilus_tag_manager_can_star_contents`); and a file moved or renamed
 //! keeps its star, as does every file below a folder moved or renamed
-//! (`nautilus_tag_manager_update_moved_uris`). The file is written beside
-//! itself, synced and renamed over the old, so that a crash leaves the old
-//! list or the new, never half of one.
+//! (`nautilus_tag_manager_update_moved_uris`). The file is replaced whole
+//! ([`atomos_syscall_process::replacement::replace`]), so that a crash leaves the old list
+//! or the new, never half of one.
 
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -20,6 +20,8 @@ use std::io::{self, Read as _, Write as _};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::location;
 
@@ -154,8 +156,7 @@ impl Starred {
         Self::read(&text)
     }
 
-    /// Writes the list to `path`: to a new file beside it, synced, then
-    /// renamed over it, and the rename synced.
+    /// Writes the list to `path`, replacing it whole, its owner's alone.
     ///
     /// # Errors
     ///
@@ -178,14 +179,13 @@ impl Starred {
             .mode(0o700)
             .create(folder)
             .map_err(io)?;
-        let mut file = tempfile::NamedTempFile::new_in(folder).map_err(io)?;
-        file.write_all(self.text().as_bytes()).map_err(io)?;
-        file.as_file().sync_all().map_err(io)?;
-        file.persist(path)
-            .map_err(|persisted| io(persisted.error))?;
-        File::open(folder)
-            .and_then(|opened| opened.sync_all())
-            .map_err(io)
+        replace(
+            path,
+            Attributes::mode(0o600),
+            Existing::Replaced,
+            |mut file| file.write_all(self.text().as_bytes()),
+        )
+        .map_err(io)
     }
 
     /// Changes the list kept at `path` by `change`: read, changed and

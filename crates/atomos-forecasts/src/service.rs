@@ -895,7 +895,11 @@ mod tests {
         );
         // An entry it cannot sweep is said, and the rest is swept.
         let said = Said::default();
-        std::fs::create_dir(directory.path().join(".state.json.partial")).expect("a directory");
+        std::fs::create_dir(directory.path().join(format!(
+            "{}00000000000000a1",
+            atomos_syscall_process::replacement::STAGING_PREFIX
+        )))
+        .expect("a directory");
         let _ = service(directory.path(), nowhere(), &said);
         assert_eq!(
             said.lines(),

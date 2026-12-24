@@ -1025,25 +1025,25 @@ mod restoring {
 }
 
 mod drafts_directory {
+    use atomos_text_editor_model::session::DRAFT_STAGING;
+
     use super::{State, Window, full_session};
 
     #[test]
     fn every_file_no_draft_needs_is_unused() {
         let state = full_session();
+        let staged = format!("{DRAFT_STAGING}0123456789abcdef");
         let names = [
             "00000000-0000-4000-8000-000000000001",
             "00000000-0000-4000-8000-000000000009",
             "00000000-0000-4000-8000-00000000000a",
             "00000000-0000-4000-8000-000000000003",
             "00000000-0000-4000-8000-000000000004",
-            ".goutputstream-ABC123",
+            staged.as_str(),
         ];
         assert_eq!(
             state.unused_drafts(names),
-            vec![
-                "00000000-0000-4000-8000-000000000004",
-                ".goutputstream-ABC123"
-            ]
+            vec!["00000000-0000-4000-8000-000000000004", staged.as_str()]
         );
     }
 
@@ -1060,15 +1060,28 @@ mod drafts_directory {
 
     #[test]
     fn a_file_of_another_name_is_no_draft_and_is_kept() {
+        let staged = format!("{DRAFT_STAGING}fedcba9876543210");
+        // Not a staged draft's: another writer's prefix, digits too few or
+        // too many, upper case, and a letter past f.
+        let others = [
+            ".replacing-fedcba9876543210".to_owned(),
+            format!("{DRAFT_STAGING}fedcba987654321"),
+            format!("{DRAFT_STAGING}fedcba98765432100"),
+            format!("{DRAFT_STAGING}FEDCBA9876543210"),
+            format!("{DRAFT_STAGING}gedcba9876543210"),
+        ];
         let names = [
             "notes.txt",
             "00000000-0000-4000-8000-00000000000A",
             ".goutputstream-XYZ",
+            staged.as_str(),
             "00000000-0000-4000-8000-000000000005",
-        ];
+        ]
+        .into_iter()
+        .chain(others.iter().map(String::as_str));
         assert_eq!(
             State::default().unused_drafts(names),
-            vec![".goutputstream-XYZ", "00000000-0000-4000-8000-000000000005"]
+            vec![staged.as_str(), "00000000-0000-4000-8000-000000000005"]
         );
     }
 }

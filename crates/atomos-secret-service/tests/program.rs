@@ -735,8 +735,8 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
 
     // A store that cannot be kept: the change is undone and answered
     // Failed, and said as an error -- before the answer is sent.
-    let writing = directory.path().join("data").join("secrets.new");
-    std::fs::create_dir(&writing).expect("in the way");
+    let kept_at = directory.path().join("data").join(FILE);
+    std::fs::create_dir(&kept_at).expect("a directory in its place");
     let mut direct = provider.direct();
     let opened = on_the_socket(
         &mut direct,
@@ -780,7 +780,7 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
         ),
     );
     assert_eq!(paths_of(&found[0]), Vec::<String>::new());
-    std::fs::remove_dir(&writing).expect("out of the way");
+    std::fs::remove_dir(&kept_at).expect("out of the way");
     stored(&mut direct, "Kept", "kept now", b"two");
     let kept = std::fs::read(directory.path().join("data").join(FILE)).expect("kept");
     assert!(kept.starts_with(MAGIC));

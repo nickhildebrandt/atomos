@@ -32,6 +32,8 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::replacement::{self, Existing, Name};
+
 /// What a directory being taken away is renamed to, after its own name: a
 /// name nothing reads as what the directory was.
 pub const GONE: &str = ".gone";
@@ -112,7 +114,10 @@ pub fn is_aside(name: &OsStr) -> bool {
 pub fn taken_away(at: &Path) -> Result<(), Error> {
     let gone = aside(at);
     absent(&gone)?;
-    match std::fs::rename(at, &gone) {
+    // The one move (§5d rule 52), over the name emptied first, as
+    // `rename(2)` moves a directory over an empty one.
+    let moved = replacement::moved(Name::path(at), Name::path(&gone), Existing::Replaced);
+    match moved {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         moved => moved.map_err(|source| Error::Moved {
             path: at.to_owned(),

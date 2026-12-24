@@ -13,11 +13,18 @@
 //! [`Errno`] it failed with; nothing else. The decisions are in the safe
 //! modules beside it. The preconditions each `SAFETY:` comment names are
 //! atomos-syscall's raw module's, by the same names; this module relies on
-//! three of them:
+//! these of them:
 //!
+//! - **SC-1** A string the kernel reads is a [`CStr`](std::ffi::CStr)
+//!   borrowed for the call: it ends with its NUL, holds no other, and
+//!   outlives the call.
 //! - **SC-2** A descriptor handed to the kernel is a
 //!   [`BorrowedFd`](std::os::fd::BorrowedFd) for the call: open for its whole
 //!   length, since nothing can close what is borrowed.
+//! - **SC-3** A buffer the kernel writes is a mutable slice borrowed for the
+//!   call, and the kernel is told its length, never more; a count the call
+//!   returns is at most that length, which the code holds by `min` or by a
+//!   check before it is used.
 //! - **SC-4** A structure the kernel reads or writes is a value of the C
 //!   type the call is declared with -- `libc`'s, for a call glibc wraps --
 //!   borrowed for the call; one the kernel only writes starts all zero,
@@ -39,7 +46,9 @@
 
 use crate::Errno;
 
+pub(crate) mod file;
 pub(crate) mod process;
+pub(crate) mod random;
 pub(crate) mod termios;
 
 /// A call's `int` result: the value, or the error number it set.
@@ -48,6 +57,19 @@ fn checked(returned: libc::c_int) -> Result<libc::c_int, Errno> {
         return Err(Errno::last());
     }
     Ok(returned)
+}
+
+/// A call's count of bytes: the count, or the error number it set.
+fn counted(returned: isize) -> Result<usize, Errno> {
+    usize::try_from(returned).map_err(|_| Errno::last())
+}
+
+/// A call's descriptor, owned (SC-5).
+fn owned(returned: libc::c_int) -> Result<std::os::fd::OwnedFd, Errno> {
+    let descriptor = checked(returned)?;
+    // SAFETY: SC-5 -- the kernel returned this descriptor for this call,
+    // it is checked non-negative above, and nothing else owns it.
+    Ok(unsafe { std::os::fd::FromRawFd::from_raw_fd(descriptor) })
 }
 
 /// A value the C library takes a pointer to and fills, all zero until
@@ -86,6 +108,8 @@ unsafe impl Zeroable for libc::winsize {}
 // SAFETY: as above, integers and a union of integers and pointers, null
 // when zero, read only after `waitid` wrote them.
 unsafe impl Zeroable for libc::siginfo_t {}
+// SAFETY: as above, integers alone.
+unsafe impl Zeroable for libc::statfs {}
 
 #[cfg(test)]
 mod tests {
@@ -227,12 +251,19 @@ mod tests {
             // 128 ships (roadmap M22.15, decision 0244).
             "vt_activate",
         ];
+        // And moved since, unchanged, from atomos-syscall's `raw/` to this
+        // crate's, which the count over both does not see: the calls of the
+        // one replacement -- `openat`, `mkdirat`, `linkat`, `unlinkat`,
+        // `renameat2`, `fstatfs`, `syncfs` and `getrandom` (decision 0200's
+        // amendment of 2026-12-24); with them this crate's own descriptor
+        // taken and `statfs` zeroed, each crate under its own trait.
+        let moved_added = ["owned", "Zeroable for statfs"];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).
         let removed = ["set_crtc", "page_flip"];
         assert_eq!(
             unsafe_sites(),
-            211 + added.len() + since.len() - removed.len()
+            211 + added.len() + since.len() + moved_added.len() - removed.len()
         );
     }
 }

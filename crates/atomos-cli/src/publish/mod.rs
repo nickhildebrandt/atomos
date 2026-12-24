@@ -561,6 +561,7 @@ mod tests {
 
     use anyhow::Result;
     use atomos_output::Output;
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
     use atomos_testkit::timeout::Timeout;
     use atomos_update::manifest::Part;
     use atomos_update::push::{Files, Verdict};
@@ -1605,9 +1606,11 @@ mod tests {
         let planned = std::fs::read(store.join(super::store::PLANNED)).expect("held back");
         let statement = atomos_cryptography::digest::sha256(&planned);
         super::store::kept_before(store).expect("kept before");
-        std::fs::rename(
-            store.join(super::store::PLANNED),
-            store.join(super::store::MANIFEST),
+        // Over the manifest published, as `atomos approve` puts it.
+        moved(
+            Name::path(&store.join(super::store::PLANNED)),
+            Name::path(&store.join(super::store::MANIFEST)),
+            Existing::Replaced,
         )
         .expect("put in place");
         std::fs::write(

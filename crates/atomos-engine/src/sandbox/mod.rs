@@ -84,6 +84,7 @@ use atomos_error::said;
 use atomos_modulekit::rootfs::{Mark, Rootfs};
 use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::process::{WaitId, WaitIdOptions};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use tree::empty;
 
@@ -600,9 +601,11 @@ impl Sandbox {
                 continue;
             }
             // Files only a namespace can remove. Moved to where this sandbox
-            // keeps its own tree, and cleared the way it clears that.
+            // keeps its own tree, and cleared the way it clears that: moved
+            // as rename(2) moves a directory, over an empty one at most.
             let root = self.work.join(ROOT);
-            std::fs::rename(&path, &root).map_err(|source| Error::Io {
+            let moving = moved(Name::path(&path), Name::path(&root), Existing::Replaced);
+            moving.map_err(|source| Error::Io {
                 path: path.display().to_string(),
                 source,
             })?;

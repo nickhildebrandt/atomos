@@ -9,24 +9,29 @@
 //! Rename suggests that very name, and the dialog is a later row of the
 //! port. A file copied into its own folder is a duplicate
 //! ([`conflict::duplicate`]), as upstream turns such a copy into one. A
-//! name is given by `renameat2(2)` with `RENAME_NOREPLACE`, or `mkdirat(2)`
-//! and `O_EXCL`, so that what appears at a name meanwhile is never
-//! replaced either.
+//! name is given the one way atomos gives one
+//! ([`atomos_syscall_process::replacement`]): never over what is there,
+//! by `RENAME_NOREPLACE` or, on a file system without it, by that module's
+//! one fallback, and a new folder by `mkdirat(2)`, so that what appears at
+//! a name meanwhile is never replaced either.
 //!
-//! **A copy is whole or absent.** Each file or folder named in a copy is
-//! written under a hidden name in the folder it goes to
-//! (`.atomos-files-<token>-<n>.partial`) and given its own name only once
-//! it is whole -- a folder with everything in it -- after one `syncfs(2)`
-//! of a batch of them has put their data on the disk (each file's own
-//! `fsync(2)` on FUSE, whose `syncfs` may do nothing), and the folder's
-//! names are synced after: a copy cancelled, failed or cut off by a power
-//! loss never leaves half a file under a name that looks complete.
-//! Upstream shows a folder fill while it copies; here it appears whole. A
-//! cancel or an error removes the hidden copies it leaves; a crash leaves
-//! them hidden, for a later sweep. The data is copied by
-//! `copy_file_range(2)`, which shares the blocks where the file system can
-//! (btrfs, XFS) and copies in the kernel otherwise, in chunks of
-//! [`CHUNK`], the cancel flag read between them and the progress said
+//! **A copy is whole or absent.** Each file named in a copy is written as
+//! one of a batch's replacements ([`replacement::Batch`]): into a file of
+//! the folder it goes to that no name reaches, or, where the file system
+//! has none, under a hidden name, [`TEMPORARY_PREFIX`] and 16 hexadecimal
+//! digits. Each folder and link named is made under a hidden name of the
+//! same form there. Each is given its own name only once it is whole -- a
+//! folder with everything in it -- after one `syncfs(2)` of each file
+//! system the batch wrote on has put their data on the disk (each file's
+//! own `fsync(2)` on FUSE, whose `syncfs` may do nothing), and each folder
+//! a name was given in is synced once after: a copy cancelled, failed or
+//! cut off by a power loss never leaves half a file under a name that
+//! looks complete. Upstream shows a folder fill while it copies; here it
+//! appears whole. A cancel or an error removes the hidden copies it
+//! leaves; a crash leaves them hidden, for a later sweep. The data is
+//! copied by `copy_file_range(2)`, which shares the blocks where the file
+//! system can (btrfs, XFS) and copies in the kernel otherwise, in chunks
+//! of [`CHUNK`], the cancel flag read between them and the progress said
 //! after each; where the kernel cannot, by reading and writing.
 //!
 //! **What a copy keeps.** Folders are copied with everything in them,
@@ -62,17 +67,20 @@
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, FileTimes, Metadata, Permissions};
 use std::io::{self, Read as _, Write as _};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use atomos_gettext::Message;
-use atomos_syscall::fs::{AtFlags, Dir, FileType, Mode, OFlags, RenameFlags, Stat, Timestamps};
+use atomos_syscall::fs::{AtFlags, Dir, FileType, Mode, OFlags, Stat, Timestamps};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::replacement::{
+    self, Attributes, Existing, Name, Replacement, Synced, Uncommitted,
+};
+use atomos_syscall_process::temporary::random_name;
 
 use crate::conflict::{self, Appendix};
 use crate::messages::Text;
@@ -80,11 +88,13 @@ use crate::messages::Text;
 /// How many bytes are copied between two looks at the cancel flag.
 pub const CHUNK: usize = 8 << 20;
 
-/// What the hidden name of a copy being written begins with.
+/// What the hidden name of a copy being written begins with: 16
+/// lowercase hexadecimal digits follow it.
 pub const TEMPORARY_PREFIX: &str = ".atomos-files-";
 
-/// What the hidden name of a copy being written ends with.
-pub const TEMPORARY_SUFFIX: &str = ".partial";
+/// The permission bits a file's copy is made with, less the umask: its
+/// writer's alone until it is given its source's.
+const STAGED_MODE: u32 = 0o600;
 
 /// How many copies a batch holds before they are given their names.
 const BATCH_ITEMS: usize = 256;
@@ -92,10 +102,6 @@ const BATCH_ITEMS: usize = 256;
 /// How many bytes a batch holds before its copies are given their names:
 /// what one sync waits for at most, beyond one file larger.
 const BATCH_BYTES: u64 = 256 << 20;
-
-/// The magic number of a FUSE file system (statfs(2)), whose `syncfs(2)`
-/// does nothing unless its server says it can.
-const FUSE_SUPER_MAGIC: i64 = 0x6573_5546;
 
 /// How many folders above a destination are looked at for a source folder
 /// it would be inside.
@@ -524,7 +530,12 @@ pub(crate) fn renamed_as(path: &Path, name: &OsStr) -> Result<PathBuf, Error> {
     if old == name {
         return Ok(to);
     }
-    renamed_without_replacing(&folder, &old, &folder, name).map_err(writing(&to))?;
+    replacement::moved(
+        Name::in_directory(folder.as_fd(), &old),
+        Name::in_directory(folder.as_fd(), name),
+        Existing::Refused,
+    )
+    .map_err(writing(&to))?;
     synced(&folder).map_err(writing(&to))?;
     Ok(to)
 }
@@ -698,21 +709,168 @@ struct Taken {
     held: Held,
 }
 
-/// A copy written whole under a hidden name, waiting for its own.
+/// Where a staged copy goes, and how it finds its name there.
 #[derive(Debug)]
-struct Staged {
-    /// The folder it is in.
+struct Destination {
+    /// The folder it goes to.
     folder: OwnedFd,
     /// The folder's path.
-    folder_path: PathBuf,
-    /// Its hidden name.
-    temporary: OsString,
+    path: PathBuf,
     /// The name it keeps where that is free.
     wanted: OsString,
     /// How it finds its name.
     naming: Naming,
     /// Whether it is a folder, whose name has no extension.
     is_folder: bool,
+}
+
+impl Destination {
+    /// The name a copy is given next, one `taken` does not hold, and its
+    /// path.
+    fn chosen(
+        &self,
+        appendix: &Appendix<'_>,
+        taken: &dyn Fn(&OsStr) -> bool,
+    ) -> Result<(OsString, PathBuf), Error> {
+        let chosen = match self.naming {
+            Naming::KeepBoth | Naming::Move => {
+                conflict::keep_both(&self.wanted, self.is_folder, taken)
+            }
+            Naming::Duplicate => conflict::duplicate(&self.wanted, self.is_folder, appendix, taken),
+        };
+        let Some(chosen) = chosen else {
+            return Err(Error::NoFreeName {
+                folder: self.path.clone(),
+                name: self.wanted.clone(),
+            });
+        };
+        let path = self.path.join(&chosen);
+        Ok((chosen, path))
+    }
+}
+
+/// A copy written whole, waiting for its name.
+#[derive(Debug)]
+enum Written {
+    /// A file: one of the batch's replacements, named by its commit.
+    File(Replacement),
+    /// A folder or a link, under a hidden name.
+    Hidden(HiddenCopy),
+}
+
+impl Written {
+    /// Gives the copy its name in `to`, one `taken` does not hold, never
+    /// over what appeared there meanwhile, once `on_disk` proves its data
+    /// on the disk: its path.
+    fn named(
+        self,
+        to: &Destination,
+        on_disk: &Synced<'_>,
+        appendix: &Appendix<'_>,
+        taken: &dyn Fn(&OsStr) -> bool,
+    ) -> Result<PathBuf, Error> {
+        let mut written = self;
+        loop {
+            let (chosen, path) = to.chosen(appendix, taken)?;
+            written = match written {
+                Self::File(replacement) => match replacement.commit_in(on_disk, &chosen) {
+                    Ok(()) => return Ok(path),
+                    // Taken meanwhile: another name.
+                    Err(Uncommitted::Taken(replacement)) => Self::File(*replacement),
+                    Err(Uncommitted::Failed(error)) => return Err(writing(&path)(error)),
+                },
+                Self::Hidden(mut hidden) => match hidden.named(&chosen) {
+                    Ok(()) => return Ok(path),
+                    // Taken meanwhile: another name.
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                        Self::Hidden(hidden)
+                    }
+                    Err(error) => return Err(writing(&path)(error)),
+                },
+            };
+        }
+    }
+}
+
+/// A folder or a link a copy makes under a hidden name in the folder it
+/// goes to: removed, with everything in it, where it is dropped before it
+/// has its own name.
+#[derive(Debug)]
+struct HiddenCopy {
+    /// The folder it is in.
+    folder: OwnedFd,
+    /// Its hidden name.
+    name: OsString,
+    /// Its path.
+    path: PathBuf,
+    /// How far its removal reaches.
+    bounds: Bounds,
+    /// Whether it still has its hidden name.
+    hidden: bool,
+}
+
+impl HiddenCopy {
+    /// A new hidden name in `folder`, at `path`, under which nothing is
+    /// made yet: [`TEMPORARY_PREFIX`] and 16 hexadecimal digits of the
+    /// kernel's randomness, so that no two writers meet on one -- the form
+    /// of the name a file's replacement is staged under where it is given
+    /// one.
+    fn new(folder: &OwnedFd, path: &Path, bounds: &Bounds) -> Result<Self, Error> {
+        let name = random_name(TEMPORARY_PREFIX).map_err(writing(path))?;
+        Ok(Self {
+            folder: folder.try_clone().map_err(writing(path))?,
+            path: path.join(&name),
+            name,
+            bounds: *bounds,
+            hidden: true,
+        })
+    }
+
+    /// Where it is made.
+    fn place(&self) -> Place<'_> {
+        Place {
+            folder: &self.folder,
+            name: &self.name,
+            path: &self.path,
+        }
+    }
+
+    /// Gives it `name` in its folder, never over what is there.
+    fn named(&mut self, name: &OsStr) -> io::Result<()> {
+        let moved = replacement::moved(
+            Name::in_directory(self.folder.as_fd(), &self.name),
+            Name::in_directory(self.folder.as_fd(), name),
+            Existing::Refused,
+        );
+        self.hidden = moved.is_err();
+        moved
+    }
+}
+
+impl Drop for HiddenCopy {
+    fn drop(&mut self) {
+        if self.hidden {
+            // Nobody is left to tell where it cannot be removed: it stays
+            // hidden.
+            let _ = removed(
+                &self.folder,
+                &self.name,
+                &self.path,
+                &self.bounds,
+                &AtomicBool::new(false),
+                true,
+            );
+        }
+    }
+}
+
+/// A copy written whole, waiting in a batch for its name.
+#[derive(Debug)]
+struct Staged {
+    /// What was written.
+    written: Written,
+    /// Where it goes.
+    to: Destination,
     /// What it is a copy of.
     from: PathBuf,
     /// A move's: what the copy took of its source, which is removed once
@@ -720,60 +878,27 @@ struct Staged {
     moved: Option<Held>,
 }
 
-impl Staged {
-    /// Gives the copy its name, one `taken` does not hold, never over what
-    /// appeared there meanwhile: its path.
-    fn named(
-        &self,
-        appendix: &Appendix<'_>,
-        taken: &dyn Fn(&OsStr) -> bool,
-    ) -> Result<PathBuf, Error> {
-        loop {
-            let chosen = match self.naming {
-                Naming::KeepBoth | Naming::Move => {
-                    conflict::keep_both(&self.wanted, self.is_folder, taken)
-                }
-                Naming::Duplicate => {
-                    conflict::duplicate(&self.wanted, self.is_folder, appendix, taken)
-                }
-            };
-            let Some(chosen) = chosen else {
-                return Err(Error::NoFreeName {
-                    folder: self.folder_path.clone(),
-                    name: self.wanted.clone(),
-                });
-            };
-            let to = self.folder_path.join(&chosen);
-            match renamed_without_replacing(&self.folder, &self.temporary, &self.folder, &chosen) {
-                Ok(()) => return Ok(to),
-                // Taken meanwhile: another name.
-                Err(Errno::EXIST) => {}
-                Err(error) => return Err(writing(&to)(error)),
-            }
-        }
-    }
-}
-
-/// Copies written whole under hidden names, given their names together
-/// once there are enough of them: one `syncfs(2)` for all of them rather
-/// than an `fsync(2)` each. Dropped, it removes those it holds.
+/// Copies written whole, given their names together once there are enough
+/// of them: one `syncfs(2)` of each file system they are on for all of them
+/// rather than an `fsync(2)` each ([`replacement::Batch`]). Dropped, it
+/// removes those it holds.
 #[derive(Debug)]
 struct Batch {
     /// The copies, in their order.
     staged: Vec<Staged>,
     /// The bytes they hold.
     bytes: u64,
-    /// How far a removal reaches.
-    bounds: Bounds,
+    /// The file systems they are written on, and their files' replacements.
+    files: replacement::Batch,
 }
 
 impl Batch {
     /// An empty batch.
-    fn new(bounds: &Bounds) -> Self {
+    fn new() -> Self {
         Self {
             staged: Vec::new(),
             bytes: 0,
-            bounds: *bounds,
+            files: replacement::Batch::new(),
         }
     }
 
@@ -783,64 +908,47 @@ impl Batch {
     }
 
     /// Gives every copy its name (the type's words), what a move copied of
-    /// its source removed once its copy's name is on the disk.
+    /// its source removed once its copy's name is on the disk, and syncs
+    /// each folder a name was given in once.
     fn publish(&mut self, run: &mut Run<'_>, appendix: &Appendix<'_>) -> Result<(), Error> {
-        let mut devices = Vec::new();
-        for staged in &self.staged {
-            let device = atomos_syscall::fs::fstat(&staged.folder)
-                .map_err(writing(&staged.folder_path))?
-                .st_dev;
-            if !devices.contains(&device) {
-                atomos_syscall::fs::syncfs(&staged.folder).map_err(writing(&staged.folder_path))?;
-                devices.push(device);
-            }
-        }
+        let Some(first) = self.staged.first() else {
+            return Ok(());
+        };
+        let on_disk = self.files.synced().map_err(writing(&first.to.path))?;
         let mut folders: Vec<(PathBuf, OwnedFd)> = Vec::new();
-        while let Some(first) = self.staged.first() {
-            let to = first.named(appendix, &taken_in(&first.folder))?;
-            let staged = self.staged.remove(0);
+        for Staged {
+            written,
+            to,
+            from,
+            moved,
+        } in self.staged.drain(..)
+        {
+            let path = written.named(&to, &on_disk, appendix, &taken_in(&to.folder))?;
             run.outcome.placed.push(Placed {
-                from: staged.from.clone(),
-                to,
+                from: from.clone(),
+                to: path,
             });
-            if let Some(held) = &staged.moved {
+            if let Some(held) = &moved {
                 // The copy's name on the disk before its source goes.
-                synced(&staged.folder).map_err(writing(&staged.folder_path))?;
-                let (folder, name) = parent_of(&staged.from)?;
-                let from = Place {
+                synced(&to.folder).map_err(writing(&to.path))?;
+                let (folder, name) = parent_of(&from)?;
+                let source = Place {
                     folder: &folder,
                     name: &name,
-                    path: &staged.from,
+                    path: &from,
                 };
-                removed_moved(&from, held, run.bounds, &mut run.outcome.skipped)?;
+                removed_moved(&source, held, run.bounds, &mut run.outcome.skipped)?;
             }
-            if folders.iter().all(|(path, _)| *path != staged.folder_path) {
-                folders.push((staged.folder_path, staged.folder));
+            if folders.iter().all(|(path, _)| *path != to.path) {
+                folders.push((to.path, to.folder));
             }
         }
         for (path, folder) in &folders {
             synced(folder).map_err(writing(path))?;
         }
+        self.files = replacement::Batch::new();
         self.bytes = 0;
         Ok(())
-    }
-}
-
-impl Drop for Batch {
-    fn drop(&mut self) {
-        for staged in &self.staged {
-            let path = staged.folder_path.join(&staged.temporary);
-            // Nobody is left to tell where the hidden copy cannot be
-            // removed: it stays hidden.
-            let _ = removed(
-                &staged.folder,
-                &staged.temporary,
-                &path,
-                &self.bounds,
-                &AtomicBool::new(false),
-                true,
-            );
-        }
     }
 }
 
@@ -856,7 +964,8 @@ struct Run<'a> {
     state: Progress,
     /// What it did.
     outcome: Outcome,
-    /// Whether each file's data is synced on its own: on FUSE.
+    /// Whether each file a folder's copy holds is synced on its own: on
+    /// FUSE, whose `syncfs(2)` may do nothing.
     sync_each: bool,
     /// Whether what is copied is moved, so that what a copy takes of a
     /// folder is kept for the removal of its source.
@@ -946,7 +1055,7 @@ impl<'a> Run<'a> {
             )?;
         }
         self.report();
-        let mut batch = Batch::new(self.bounds);
+        let mut batch = Batch::new();
         for item in items {
             let (parent, name, folder) = opened(item)?;
             let naming = if same_file(&parent, &folder, &item.folder)? {
@@ -1012,7 +1121,7 @@ impl<'a> Run<'a> {
             self.state.total_items -= 1;
         }
         self.report();
-        let mut batch = Batch::new(self.bounds);
+        let mut batch = Batch::new();
         for item in across {
             let (parent, name, folder) = opened(item)?;
             let from = Place {
@@ -1032,8 +1141,10 @@ impl<'a> Run<'a> {
         batch.publish(self, &Appendix::ENGLISH)
     }
 
-    /// Copies `from` under a hidden name into `folder`, the item's
-    /// destination, and adds it to `batch`, which gives it its name.
+    /// Copies `from` into `folder`, the item's destination, to wait in
+    /// `batch` for its name: a file as one of the batch's replacements, a
+    /// folder or a link under a hidden name; a device, a pipe or a socket
+    /// is skipped and said.
     fn stage(
         &mut self,
         batch: &mut Batch,
@@ -1043,37 +1154,56 @@ impl<'a> Run<'a> {
         naming: Naming,
         appendix: &Appendix<'_>,
     ) -> Result<(), Error> {
-        self.sync_each = fuse(&folder);
+        self.sync_each = batch
+            .files
+            .holds(folder.as_fd())
+            .map_err(writing(&item.folder))?;
         self.moving = naming == Naming::Move;
-        let temporary = temporary_name();
-        let path = item.folder.join(&temporary);
         let bytes = self.state.bytes;
-        batch.staged.push(Staged {
-            folder,
-            folder_path: item.folder.clone(),
-            temporary,
-            wanted: item.wanted.clone(),
-            naming,
-            is_folder: false,
-            from: item.source.clone(),
-            moved: None,
-        });
-        let last = batch.staged.len() - 1;
-        let to = Place {
-            folder: &batch.staged[last].folder,
-            name: &batch.staged[last].temporary,
-            path: &path,
+        let status = self.looked_at(from, 0)?;
+        let version = Version::of(&status);
+        let written = match version.kind {
+            FileType::RegularFile => {
+                let path = item.folder.join(&item.wanted);
+                let replacement = batch
+                    .files
+                    .replacement_in(
+                        folder.as_fd(),
+                        &item.wanted,
+                        (Attributes::masked(STAGED_MODE), Existing::Refused),
+                        TEMPORARY_PREFIX,
+                    )
+                    .map_err(writing(&path))?;
+                self.copy_file(from, replacement.file(), &path)?;
+                Some((Written::File(replacement), Held::Data(version)))
+            }
+            FileType::Directory | FileType::Symlink => {
+                let hidden = HiddenCopy::new(&folder, &item.folder, self.bounds)?;
+                let held = self.made(from, &hidden.place(), &status, 0)?;
+                Some((Written::Hidden(hidden), held))
+            }
+            _ => {
+                self.outcome.skipped.push(from.path.to_owned());
+                None
+            }
         };
-        match self.copied(from, &to, 0)? {
-            Held::Skipped => drop(batch.staged.pop()),
-            held => {
-                let staged = &mut batch.staged[last];
-                staged.is_folder = matches!(held, Held::Folder(..));
-                staged.moved = self.moving.then_some(held);
-                batch.bytes += self.state.bytes - bytes;
-                if batch.full() {
-                    batch.publish(self, appendix)?;
-                }
+        self.one_more(from.path)?;
+        if let Some((written, held)) = written {
+            batch.staged.push(Staged {
+                written,
+                to: Destination {
+                    folder,
+                    path: item.folder.clone(),
+                    wanted: item.wanted.clone(),
+                    naming,
+                    is_folder: matches!(held, Held::Folder(..)),
+                },
+                from: item.source.clone(),
+                moved: self.moving.then_some(held),
+            });
+            batch.bytes += self.state.bytes - bytes;
+            if batch.full() {
+                batch.publish(self, appendix)?;
             }
         }
         Ok(())
@@ -1121,40 +1251,71 @@ impl<'a> Run<'a> {
         })
     }
 
+    /// What `from` is, `depth` folders below what was named, once the
+    /// person has not cancelled and the bounds reach that deep.
+    fn looked_at(&self, from: &Place<'_>, depth: usize) -> Result<Stat, Error> {
+        self.cancelled()?;
+        self.deep_enough(depth, from.path)?;
+        status_in(from.folder, from.name).map_err(reading(from.path))
+    }
+
+    /// Counts one more item done, the one at `path`, and tells it.
+    fn one_more(&mut self, path: &Path) -> Result<(), Error> {
+        self.state.items += 1;
+        within(self.state.items, self.bounds.items, || Error::TooMany {
+            path: path.to_owned(),
+            limit: self.bounds.items,
+        })?;
+        self.report();
+        Ok(())
+    }
+
     /// Copies `from` to `to`, `depth` folders below what was named: what
     /// the copy took of it, as it was before it was read.
     fn copied(&mut self, from: &Place<'_>, to: &Place<'_>, depth: usize) -> Result<Held, Error> {
-        self.cancelled()?;
-        self.deep_enough(depth, from.path)?;
-        let status = status_in(from.folder, from.name).map_err(reading(from.path))?;
-        let version = Version::of(&status);
-        let made = match version.kind {
-            FileType::RegularFile => {
-                self.copy_file(from, to)?;
-                Held::Data(version)
+        let status = self.looked_at(from, depth)?;
+        let made = if FileType::from_raw_mode(status.st_mode) == FileType::RegularFile {
+            let target = created(to)?;
+            self.copy_file(from, &target, to.path)?;
+            if self.sync_each {
+                target.sync_all().map_err(writing(to.path))?;
             }
+            Held::Data(Version::of(&status))
+        } else {
+            self.made(from, to, &status, depth)?
+        };
+        self.one_more(from.path)?;
+        Ok(made)
+    }
+
+    /// Makes at `to` a copy of `from`, which `status` says is no regular
+    /// file, `depth` folders below what was named: a folder with
+    /// everything in it, a link, and nothing of a device, a pipe or a
+    /// socket, which is said. What the copy took of it.
+    fn made(
+        &mut self,
+        from: &Place<'_>,
+        to: &Place<'_>,
+        status: &Stat,
+        depth: usize,
+    ) -> Result<Held, Error> {
+        let version = Version::of(status);
+        Ok(match version.kind {
             FileType::Directory => Held::Folder(version, self.copy_folder(from, to, depth)?),
             FileType::Symlink => {
-                copy_link(from, to, &status)?;
+                copy_link(from, to, status)?;
                 Held::Data(version)
             }
             _ => {
                 self.outcome.skipped.push(from.path.to_owned());
                 Held::Skipped
             }
-        };
-        self.state.items += 1;
-        within(self.state.items, self.bounds.items, || Error::TooMany {
-            path: from.path.to_owned(),
-            limit: self.bounds.items,
-        })?;
-        self.report();
-        Ok(made)
+        })
     }
 
-    /// Copies the regular file `from` to the new file `to`, its permission
-    /// bits and times kept.
-    fn copy_file(&mut self, from: &Place<'_>, to: &Place<'_>) -> Result<(), Error> {
+    /// Copies the regular file `from` into `target`, a new file at `to`,
+    /// its permission bits and times kept.
+    fn copy_file(&mut self, from: &Place<'_>, target: &File, to: &Path) -> Result<(), Error> {
         let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
         let source = atomos_syscall::fs::openat(from.folder, from.name, flags, Mode::empty())
             .map_err(reading(from.path))?;
@@ -1166,17 +1327,8 @@ impl<'a> Run<'a> {
                 io::ErrorKind::InvalidInput,
             )));
         }
-        let flags =
-            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-        let target = atomos_syscall::fs::openat(to.folder, to.name, flags, Mode::RUSR | Mode::WUSR)
-            .map_err(writing(to.path))?;
-        let target = File::from(target);
-        self.copy_data(&source, &target, from.path, to.path)?;
-        kept(&target, &metadata).map_err(writing(to.path))?;
-        if self.sync_each {
-            target.sync_all().map_err(writing(to.path))?;
-        }
-        Ok(())
+        self.copy_data(&source, target, from.path, to)?;
+        kept(target, &metadata).map_err(writing(to))
     }
 
     /// Copies what `source` holds into `target`, in chunks.
@@ -1298,6 +1450,14 @@ fn copy_link(from: &Place<'_>, to: &Place<'_>, status: &Stat) -> Result<(), Erro
         .map_err(writing(to.path))
 }
 
+/// A new file at `to`, its writer's alone until its copy is whole.
+fn created(to: &Place<'_>) -> Result<File, Error> {
+    let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    atomos_syscall::fs::openat(to.folder, to.name, flags, Mode::RUSR | Mode::WUSR)
+        .map(File::from)
+        .map_err(writing(to.path))
+}
+
 /// Gives `target` the permission bits and times `metadata` says.
 fn kept(target: &File, metadata: &Metadata) -> io::Result<()> {
     target.set_permissions(Permissions::from_mode(metadata.mode() & PERMISSIONS))?;
@@ -1325,11 +1485,16 @@ fn renamed_into(
             });
         };
         let to = item.folder.join(&chosen);
-        match renamed_without_replacing(from.folder, from.name, folder, &chosen) {
+        let moved = replacement::moved(
+            Name::in_directory(from.folder.as_fd(), from.name),
+            Name::in_directory(folder.as_fd(), &chosen),
+            Existing::Refused,
+        );
+        match moved {
             Ok(()) => return Ok(Some(to)),
             // Taken meanwhile: another name.
-            Err(Errno::EXIST) => {}
-            Err(Errno::XDEV) => return Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) if error.kind() == io::ErrorKind::CrossesDevices => return Ok(None),
             Err(error) => return Err(writing(&to)(error)),
         }
     }
@@ -1364,28 +1529,6 @@ fn single(name: &OsStr) -> Result<&OsStr, Error> {
         });
     }
     Ok(name)
-}
-
-/// A new hidden name for a copy being written: the process's token, drawn
-/// once, and a count.
-fn temporary_name() -> OsString {
-    static TOKEN: OnceLock<u64> = OnceLock::new();
-    static COUNT: AtomicU64 = AtomicU64::new(0);
-    let token = *TOKEN.get_or_init(|| {
-        let mut bytes = [0_u8; 8];
-        atomos_syscall::random::fill(&mut bytes).map_or(u64::from(std::process::id()), |()| {
-            u64::from_ne_bytes(bytes)
-        })
-    });
-    let count = COUNT.fetch_add(1, Ordering::Relaxed);
-    OsString::from(format!(
-        "{TEMPORARY_PREFIX}{token:016x}-{count}{TEMPORARY_SUFFIX}"
-    ))
-}
-
-/// Whether the file system `folder` is on is FUSE.
-fn fuse(folder: &OwnedFd) -> bool {
-    atomos_syscall::fs::fstatfs(folder).is_ok_and(|status| status.f_type == FUSE_SUPER_MAGIC)
 }
 
 /// Whether the folders `one` and `other` are the same, `other` at `path`.
@@ -1619,43 +1762,6 @@ fn removed_moved(
     }
 }
 
-/// Renames `from` in `from_folder` to `to` in `to_folder`, never over what
-/// is at `to`.
-///
-/// A file system that knows no `RENAME_NOREPLACE` -- NFS, a FUSE file
-/// system without `rename2` -- refuses the flag with `EINVAL`: it is asked
-/// whether the name is free, then renamed to it, what appears at the name
-/// between the two replaced, the one race left where the file system offers
-/// no means to close it.
-///
-/// # Errors
-///
-/// What the system said: [`Errno::EXIST`] where `to` is taken.
-pub(crate) fn renamed_without_replacing(
-    from_folder: &OwnedFd,
-    from: &OsStr,
-    to_folder: &OwnedFd,
-    to: &OsStr,
-) -> Result<(), Errno> {
-    without_replacing(
-        |flags| atomos_syscall::fs::renameat_with(from_folder, from, to_folder, to, flags),
-        || matches!(status_in(to_folder, to), Err(Errno::NOENT)),
-    )
-}
-
-/// [`renamed_without_replacing`], renamed by `rename`, the name's being
-/// free asked of `free`.
-fn without_replacing(
-    rename: impl Fn(RenameFlags) -> Result<(), Errno>,
-    free: impl FnOnce() -> bool,
-) -> Result<(), Errno> {
-    match rename(RenameFlags::NOREPLACE) {
-        Err(Errno::INVAL) if free() => rename(RenameFlags::empty()),
-        Err(Errno::INVAL) => Err(Errno::EXIST),
-        renamed => renamed,
-    }
-}
-
 /// Has `folder` write its entries to the disk: what a rename or a new name
 /// in it changed.
 pub(crate) fn synced(folder: &OwnedFd) -> io::Result<()> {
@@ -1692,16 +1798,16 @@ mod tests {
     use std::ffi::{OsStr, OsString};
     use std::fs::File;
     use std::io::Write as _;
-    use std::os::fd::OwnedFd;
-    use std::path::Path;
+    use std::os::fd::{AsFd as _, OwnedFd};
+    use std::path::{Path, PathBuf};
     use std::sync::atomic::AtomicBool;
 
-    use atomos_syscall::fs::RenameFlags;
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::replacement::{self, Attributes, Existing, Replacement};
 
     use super::{
-        Bounds, Error, Item, Naming, Place, Run, Staged, folder_at, renamed_into,
-        renamed_without_replacing, without_replacing,
+        Batch, Bounds, Destination, Error, HiddenCopy, Item, Naming, Place, Run, TEMPORARY_PREFIX,
+        Written, created, folder_at, opened, renamed_into,
     };
     use crate::conflict::Appendix;
 
@@ -1723,36 +1829,210 @@ mod tests {
 
     /// A `taken` that says every name is free the first time it is asked,
     /// and tells the truth after: a name taken between the look and the
-    /// rename.
+    /// naming.
     fn racing(folder: &Path) -> impl Fn(&OsStr) -> bool + '_ {
         let asked = Cell::new(false);
         move |name| asked.replace(true) && folder.join(name).exists()
     }
 
+    /// The names in `folder`, in order.
+    fn names(folder: &Path) -> Vec<OsString> {
+        let mut names: Vec<OsString> = std::fs::read_dir(folder)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .map(|entry| {
+                entry
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                    .file_name()
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// Where a copy keeping `wanted` goes in `folder`, at `path`.
+    fn destination(folder: &OwnedFd, path: &Path, wanted: &str, is_folder: bool) -> Destination {
+        Destination {
+            folder: folder
+                .try_clone()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            path: path.to_owned(),
+            wanted: OsString::from(wanted),
+            naming: Naming::KeepBoth,
+            is_folder,
+        }
+    }
+
+    /// A file's copy holding `content`, one of `files`' replacements in
+    /// `folder`.
+    fn file_copy(files: &mut replacement::Batch, folder: &OwnedFd, content: &[u8]) -> Replacement {
+        let replacement = files
+            .replacement_in(
+                folder.as_fd(),
+                OsStr::new("copy"),
+                (Attributes::masked(0o600), Existing::Refused),
+                TEMPORARY_PREFIX,
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        replacement
+            .file()
+            .write_all(content)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        replacement
+    }
+
+    /// A folder's copy holding one file, made under a hidden name in
+    /// `folder`, at `path`.
+    fn folder_copy(folder: &OwnedFd, path: &Path) -> HiddenCopy {
+        let hidden = HiddenCopy::new(folder, path, &Bounds::DEFAULT)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let digits = hidden
+            .name
+            .to_str()
+            .and_then(|name| name.strip_prefix(TEMPORARY_PREFIX))
+            .unwrap_or_default();
+        assert_eq!(digits.len(), 16, "{:?}", hidden.name);
+        assert!(
+            digits
+                .bytes()
+                .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f')),
+            "{:?}",
+            hidden.name
+        );
+        std::fs::create_dir(&hidden.path)
+            .and_then(|()| std::fs::write(hidden.path.join("inside"), b"kept"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        hidden
+    }
+
+    /// Verifies: REQ-FILE-6. Technique: fault injection -- a file and a
+    /// folder whose names another writer takes between the copy's look and
+    /// its naming. Oracle: specification -- each takes the next free name,
+    /// the other writer's left as it was.
     #[test]
     fn a_name_taken_meanwhile_is_passed_for_the_next_free_one() {
-        let (folder, opened) = folder_of(&["hidden", "a"]);
-        let staged = Staged {
-            folder: opened,
-            folder_path: folder.path().to_owned(),
-            temporary: OsString::from("hidden"),
-            wanted: OsString::from("a"),
-            naming: Naming::KeepBoth,
-            is_folder: false,
-            from: folder.path().join("from"),
-            moved: None,
-        };
-        let named = staged
-            .named(&Appendix::ENGLISH, &racing(folder.path()))
+        let (folder, opened) = folder_of(&["a", "b"]);
+        let at = folder.path();
+        let mut files = replacement::Batch::new();
+        let file = file_copy(&mut files, &opened, b"the copy");
+        let hidden = folder_copy(&opened, at);
+        let on_disk = files
+            .synced()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(named, folder.path().join("a (2)"));
+        for (written, wanted, is_folder) in [
+            (Written::File(file), "a", false),
+            (Written::Hidden(hidden), "b", true),
+        ] {
+            let named = written
+                .named(
+                    &destination(&opened, at, wanted, is_folder),
+                    &on_disk,
+                    &Appendix::ENGLISH,
+                    &racing(at),
+                )
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            assert_eq!(named, at.join(format!("{wanted} (2)")));
+            assert_eq!(
+                std::fs::read(at.join(wanted)).ok(),
+                Some(wanted.as_bytes().to_vec())
+            );
+        }
         assert_eq!(
-            std::fs::read(folder.path().join("a")).ok(),
+            std::fs::read(at.join("a (2)")).ok(),
+            Some(b"the copy".to_vec())
+        );
+        assert_eq!(
+            std::fs::read(at.join("b (2)").join("inside")).ok(),
+            Some(b"kept".to_vec())
+        );
+        assert_eq!(names(at), ["a", "a (2)", "b", "b (2)"]);
+    }
+
+    /// Verifies: REQ-FILE-4. Technique: equivalence partitioning -- a file
+    /// and a folder whose name the system refuses as too long. Oracle:
+    /// specification -- the refusal said with the system's number, and no
+    /// file of the copy's own left in the folder.
+    #[test]
+    fn a_name_the_system_refuses_is_said_and_no_hidden_copy_is_left() {
+        let (folder, opened) = folder_of(&[]);
+        let at = folder.path();
+        let mut files = replacement::Batch::new();
+        let file = file_copy(&mut files, &opened, b"the copy");
+        let hidden = folder_copy(&opened, at);
+        let on_disk = files
+            .synced()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // Longer than a name may be, and free as far as the copy looks.
+        let long = "x".repeat(300);
+        for written in [Written::File(file), Written::Hidden(hidden)] {
+            let refused = written.named(
+                &destination(&opened, at, &long, false),
+                &on_disk,
+                &Appendix::ENGLISH,
+                &|_| false,
+            );
+            assert!(
+                matches!(
+                    &refused,
+                    Err(Error::Write { source, .. })
+                        if Errno::from_io_error(source) == Some(Errno::NAMETOOLONG)
+                ),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(names(at), [] as [OsString; 0]);
+    }
+
+    /// Verifies: REQ-FILE-2. Technique: state transition -- a file staged,
+    /// then its batch published. Oracle: specification -- no name before
+    /// the batch's sync, the file whole under its name after.
+    #[test]
+    fn a_copy_has_its_name_only_once_its_batch_is_synced() {
+        let (folder, _) = folder_of(&["a"]);
+        std::fs::create_dir(folder.path().join("to"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let item = Item {
+            source: folder.path().join("a"),
+            folder: folder.path().join("to"),
+            wanted: OsString::from("a"),
+        };
+        let cancel = AtomicBool::new(false);
+        let mut progress = |_: &super::Progress| {};
+        let bounds = Bounds::DEFAULT;
+        let mut run = Run::new(&bounds, &cancel, &mut progress);
+        let (parent, name, into) =
+            opened(&item).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let from = Place {
+            folder: &parent,
+            name: &name,
+            path: &item.source,
+        };
+        let mut batch = Batch::new();
+        run.stage(
+            &mut batch,
+            &from,
+            into,
+            &item,
+            Naming::KeepBoth,
+            &Appendix::ENGLISH,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(!item.folder.join("a").exists(), "named before its sync");
+        batch
+            .publish(&mut run, &Appendix::ENGLISH)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            std::fs::read(item.folder.join("a")).ok(),
             Some(b"a".to_vec())
         );
-        // Its hidden copy gone, the rename's own failure is said.
-        let gone = staged.named(&Appendix::ENGLISH, &|_| false);
-        assert!(matches!(gone, Err(Error::Write { .. })), "{gone:?}");
+        assert_eq!(names(&item.folder), ["a"]);
+        assert_eq!(
+            run.outcome
+                .placed
+                .iter()
+                .map(|placed| placed.to.clone())
+                .collect::<Vec<PathBuf>>(),
+            [item.folder.join("a")]
+        );
     }
 
     #[test]
@@ -1771,37 +2051,6 @@ mod tests {
         let renamed = renamed_into(&from, &opened, &item, false, &racing(folder.path()))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(renamed, Some(folder.path().join("a (2)")));
-    }
-
-    #[test]
-    fn a_file_system_without_rename_noreplace_is_asked_whether_the_name_is_free() {
-        let asked = Cell::new(Vec::new());
-        let refusing = |flags: RenameFlags| {
-            let mut seen = asked.take();
-            seen.push(flags);
-            asked.set(seen);
-            if flags == RenameFlags::NOREPLACE {
-                Err(Errno::INVAL)
-            } else {
-                Ok(())
-            }
-        };
-        assert_eq!(without_replacing(refusing, || true), Ok(()));
-        assert_eq!(
-            asked.take(),
-            vec![RenameFlags::NOREPLACE, RenameFlags::empty()]
-        );
-        assert_eq!(without_replacing(refusing, || false), Err(Errno::EXIST));
-        assert_eq!(asked.take(), vec![RenameFlags::NOREPLACE]);
-        // The kernel's own refusal runs the whole way down: a folder into
-        // itself is EINVAL to the flag and to the plain rename alike.
-        let (folder, opened) = folder_of(&[]);
-        std::fs::create_dir(folder.path().join("d"))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let inside = folder_at(&folder.path().join("d"))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&std::io::Error::from(error))));
-        let refused = renamed_without_replacing(&opened, OsStr::new("d"), &inside, OsStr::new("x"));
-        assert_eq!(refused, Err(Errno::INVAL));
     }
 
     #[test]
@@ -1848,10 +2097,15 @@ mod tests {
             name: OsStr::new("c"),
             path: &other_path,
         };
-        let refused = run.copy_file(&swapped, &other);
+        let target =
+            created(&other).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let refused = run.copy_file(&swapped, &target, &other_path);
         assert!(
             matches!(&refused, Err(Error::Read { source, .. }) if source.kind() == std::io::ErrorKind::InvalidInput)
         );
+        // A name taken refuses a new file there, and says so.
+        let taken = created(&other);
+        assert!(matches!(taken, Err(Error::Write { .. })), "{taken:?}");
         // Each file's data synced on its own, as on FUSE.
         run.sync_each = true;
         let fresh_path = folder.path().join("e");
@@ -1860,7 +2114,7 @@ mod tests {
             name: OsStr::new("e"),
             path: &fresh_path,
         };
-        run.copy_file(&from, &fresh)
+        run.copied(&from, &fresh, 0)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(std::fs::read(&fresh_path).ok(), Some(b"a".to_vec()));
     }

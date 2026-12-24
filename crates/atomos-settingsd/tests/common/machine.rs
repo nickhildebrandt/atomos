@@ -17,6 +17,7 @@ use atomos_dbus::value::Value;
 use atomos_journal::notify::Supervisor;
 use atomos_settingsd::interface::{INTERFACE, NAME, PATH};
 use atomos_settingsd::program::{Daemon, Error, Pace, Places};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 
 use super::Journal;
@@ -247,7 +248,13 @@ impl Machine {
     pub(crate) fn moved(&self, name: &str, level: u32) {
         let place = self.directory.path().join("backlights").join(name);
         std::fs::write(place.join("brightness.new"), format!("{level}\n")).expect("the level");
-        std::fs::rename(place.join("brightness.new"), place.join("brightness")).expect("the level");
+        // Over the level said before.
+        moved(
+            Name::path(&place.join("brightness.new")),
+            Name::path(&place.join("brightness")),
+            Existing::Replaced,
+        )
+        .expect("the level");
     }
 
     /// The panel's level, as its file says it.

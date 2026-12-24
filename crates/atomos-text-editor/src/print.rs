@@ -342,16 +342,9 @@ async fn keep(
 /// Writes `file` to `path`, readable by its owner alone.
 async fn write(path: &Path, file: &glib::KeyFile) -> Result<(), glib::Error> {
     let data = file.to_data().to_string();
-    gio::File::for_path(path)
-        .replace_contents_future(
-            data.into_bytes(),
-            None,
-            false,
-            gio::FileCreateFlags::PRIVATE | gio::FileCreateFlags::REPLACE_DESTINATION,
-        )
+    crate::worker::replaced_privately(path.to_owned(), data.into_bytes())
         .await
-        .map(|_| ())
-        .map_err(|(_, error)| error)
+        .map_err(crate::worker::gio_error)
 }
 
 /// The messages printing adds to the common ones.

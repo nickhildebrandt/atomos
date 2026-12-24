@@ -141,7 +141,6 @@ pub(crate) mod net;
 pub(crate) mod pam;
 pub(crate) mod process;
 pub(crate) mod pseudo_terminal;
-pub(crate) mod random;
 pub(crate) mod seccomp;
 pub(crate) mod signal;
 pub(crate) mod spawn;

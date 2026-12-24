@@ -43,6 +43,7 @@ use adw::prelude::*;
 use atomos_calculator_model::workspace::worksheet::{self, KeptWindow, MOST_TABS};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::messages::{self, translated};
 use crate::task::joined;
@@ -201,8 +202,17 @@ impl Session {
                 format!("{SET_ASIDE} to {SET_ASIDE}.{MOST_SET_ASIDE} are taken"),
             )
         });
-        match set.and_then(|name| std::fs::rename(file, file.with_file_name(&name)).map(|()| name))
-        {
+        // Moved, never over a file that took the name since it was found
+        // free.
+        let moved = set.and_then(|name| {
+            moved(
+                Name::path(&file),
+                Name::path(&file.with_file_name(&name)),
+                Existing::Refused,
+            )
+            .map(|()| name)
+        });
+        match moved {
             Ok(name) => Restored::SetAside(name),
             Err(error) => {
                 journal::failed(

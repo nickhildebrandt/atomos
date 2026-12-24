@@ -16,9 +16,11 @@
 //!
 //! The lock is the kernel's, on the open file (flock(2)): a build that is
 //! killed gives it up with its last descriptor, and the next collection
-//! finds the file unlocked and takes it away. A lease is made under a name
-//! starting with a dot, locked, and only then renamed to its own, so that no
-//! collection ever finds a lease not yet locked and takes it for one left.
+//! finds the file unlocked and takes it away. A lease is made where no
+//! collection takes it -- unnamed, or under a name of its own starting with a
+//! dot ([`atomos_syscall_process::replacement::Replacement`]) -- locked, and only then given its
+//! own name, so that no collection ever finds a lease not yet locked and takes
+//! it for one left.
 //! Which is why no lease is taken on a cache whose filesystem's locks are
 //! not the kernel's own ([`crate::suited`]): NFS emulates flock(2) with a
 //! lock of the process, and a collection in the build's own process would
@@ -28,13 +30,15 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
+
 use crate::Error;
 use crate::roots::{self, Anchor};
 
 /// The directory, inside a cache, its leases are in.
 pub const DIRECTORY: &str = "leases";
 
-/// Temporary names, unique within this process; across processes by the
+/// Leases' names, unique within this process; across processes by the
 /// process's id.
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -69,15 +73,18 @@ impl Lease {
             std::process::id(),
             SEQUENCE.fetch_add(1, Ordering::Relaxed)
         );
-        let (temporary, path) = (directory.join(format!(".{name}")), directory.join(&name));
+        let path = directory.join(&name);
         let made = || -> std::io::Result<atomos_syscall_process::locked::Locked> {
-            let file = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&temporary)?;
-            // Waited for: a collection may hold it shared for a moment,
-            // asking whether anybody holds it.
-            let file = atomos_syscall_process::locked::Locked::exclusive(file)?;
+            // A name taken is a killed build's lease, its process's id
+            // given again: replaced.
+            let replacement =
+                Replacement::beside(&path, Attributes::mode(0o644), Existing::Replaced)?;
+            // Locked through a descriptor of its own, which holds the lock
+            // once the replacement's goes with its commit. Waited for: a
+            // collection may hold one under a name of its own shared for a
+            // moment, asking whether anybody holds it.
+            let file =
+                atomos_syscall_process::locked::Locked::exclusive(replacement.file().try_clone()?)?;
             if let Some(anchor) = anchor {
                 let anchor = match anchor {
                     Anchor::File(path) => Anchor::File(std::path::absolute(path)?),
@@ -86,13 +93,10 @@ impl Lease {
                 file.file()
                     .write_all(format!("{}\n", roots::anchor_line(&anchor)).as_bytes())?;
             }
-            std::fs::rename(&temporary, &path)?;
+            replacement.commit()?;
             Ok(file)
         };
-        let file = made().map_err(|source| {
-            let _ = std::fs::remove_file(&temporary);
-            unusable(source)
-        })?;
+        let file = made().map_err(unusable)?;
         Ok(Self { path, _file: file })
     }
 }

@@ -14,6 +14,7 @@ mod common;
 
 use std::path::Path;
 
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 
 use common::{PHRASE, Workspace, a_static_program, built_until_it_stops, run};
@@ -381,17 +382,22 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
     // A link in the vault's own place is refused, never written through,
     // and the vault it points to stays as it was.
     let vault = at.join("atomos.project.vault");
-    let moved = at.join("moved.vault");
-    std::fs::rename(&vault, &moved).expect("moved");
-    std::os::unix::fs::symlink(&moved, &vault).expect("a link");
-    let before = std::fs::read(&moved).expect("the vault");
+    let elsewhere = at.join("moved.vault");
+    moved(
+        Name::path(&vault),
+        Name::path(&elsewhere),
+        Existing::Refused,
+    )
+    .expect("moved");
+    std::os::unix::fs::symlink(&elsewhere, &vault).expect("a link");
+    let before = std::fs::read(&elsewhere).expect("the vault");
     let (ok, said) = run(
         &at,
         &["vault", "set", "gw.atomos.yaml", "wlan-guest"],
         &[PHRASE, "hunter4"],
     );
     assert!(!ok && said.contains("is a symbolic link"), "{said}");
-    assert_eq!(std::fs::read(&moved).expect("the vault"), before);
+    assert_eq!(std::fs::read(&elsewhere).expect("the vault"), before);
 }
 
 #[test]

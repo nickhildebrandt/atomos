@@ -58,6 +58,8 @@ use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use atomos_syscall_process::replacement::{Existing, Name, moved};
+
 use crate::usage::Usage;
 
 pub mod arriving;
@@ -447,7 +449,16 @@ impl Writing<'_> {
             let mut header = MAGIC.to_vec();
             header.extend(length.to_le_bytes());
             std::os::unix::fs::FileExt::write_all_at(self.file.get_ref(), &header, 0)?;
-            std::fs::rename(&self.temporary, &path)
+            // Moved, whole, from staging to its key: the key is known only
+            // once the entry is -- a feed's digest -- so no replacement of a
+            // name known at the start can write it. An entry under the same
+            // key is replaced: the key is derived over what it holds, and a
+            // crash may have left it cut short.
+            moved(
+                Name::path(&self.temporary),
+                Name::path(&path),
+                Existing::Replaced,
+            )
         };
         finish().map_err(|source| store.unusable(source))?;
         self.kept = true;

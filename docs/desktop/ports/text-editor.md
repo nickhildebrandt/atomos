@@ -773,8 +773,11 @@ departs from upstream.
     (`Session::list_draft`).
 46. **F** `delete_unused` deletes temporary files and newer drafts. Port:
     only names of a draft identifier's form that the session lists neither
-    as a draft nor as a page's are deleted, with what GIO leaves of a write
-    a crash cut short (`.goutputstream-*`); a file of any other name is left
+    as a draft nor as a page's are deleted, with what atomos's one
+    replacement leaves of a draft's write a crash cut short where it wrote
+    under a name of its own (`.atomos-draft-` and 16 lowercase hexadecimal
+    digits, the model's `DRAFT_STAGING`, which the program hands the
+    replacement; CONTRIBUTING §5d rule 52); a file of any other name is left
     alone (`State::unused_drafts`). The directory is listed before the start
     makes a document, and only the primary, session-keeping process writes
     drafts, so no newer draft is among the names; no age is checked.

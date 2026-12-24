@@ -92,6 +92,7 @@ use atomos_image::uki::{self, Payload, Section};
 use atomos_oci::digest::{Digest, verified};
 use atomos_oci::fetch::Fetcher;
 use atomos_qemu::machine::{self, Bus};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::qemu::{
     Firmware, Machine, beside, booted_from, described, esp, plain, workspace,
 };
@@ -398,7 +399,8 @@ fn kept(
                 std::fs::remove_dir_all(&earlier).expect("an earlier part, gone");
             }
         }
-        std::fs::rename(&partial, &place).expect("kept by its hash");
+        moved(Name::path(&partial), Name::path(&place), Existing::Refused)
+            .expect("kept by its hash");
     }
     wanted
         .iter()

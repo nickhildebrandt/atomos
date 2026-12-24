@@ -22,9 +22,11 @@
 //! files there -- streamed into the pool and held to its hash on the way.
 
 use std::fs::File;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_oci::fetch::Wanted;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::upstream::Unfetched;
 
@@ -163,17 +165,13 @@ where
             .parent()
             .map_or(Ok(()), std::fs::create_dir_all)
             .map_err(io)?;
-        let fresh = wanted.into.with_file_name(format!(
-            ".{}.{}.answered",
-            wanted.sha256,
-            std::process::id()
-        ));
-        std::fs::write(&fresh, &bytes)
-            .and_then(|()| std::fs::rename(&fresh, &wanted.into))
-            .map_err(|source| {
-                let _ = std::fs::remove_file(&fresh);
-                io(source)
-            })?;
+        replace(
+            &wanted.into,
+            Attributes::mode(0o644),
+            Existing::Replaced,
+            |mut file| file.write_all(&bytes),
+        )
+        .map_err(io)?;
         File::open(&wanted.into).map_err(io)
     }
 }

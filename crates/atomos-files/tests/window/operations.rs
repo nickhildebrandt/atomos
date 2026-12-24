@@ -28,6 +28,7 @@ use atomos_files::window::Window;
 use atomos_files_model::location::Location;
 use atomos_files_model::starred::Starred;
 use atomos_files_model::thumbnail;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 
 use super::{
@@ -1001,8 +1002,12 @@ fn later_failures() {
     });
     mended_trash();
     let trashed = glib::user_data_dir().join("Trash/files/notes.txt");
-    std::fs::rename(&trashed, folder.join("notes.txt"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    moved(
+        Name::path(&trashed),
+        Name::path(&folder.join("notes.txt")),
+        Existing::Refused,
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     // A rename whose file is gone, undone.
     went(&window, Location::Folder(folder.clone()));
     chosen(&window, &["notes.txt"]);

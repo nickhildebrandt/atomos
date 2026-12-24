@@ -23,6 +23,7 @@
 //! the repository beside the project's file, so that every administrator
 //! sees what the others published.
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
@@ -32,6 +33,7 @@ use atomos_brake::ledger::Ledger;
 use atomos_brake::limits::Limits;
 use atomos_cli::arguments::Brakes;
 use atomos_output::Output;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_update::braked::Publish;
 use atomos_update::manifest::{Declared, Manifest, Signed};
 
@@ -111,8 +113,8 @@ pub(crate) fn record(project: &Path, machine: &str) -> Result<Ledger> {
     }
 }
 
-/// `ledger` kept as the record of `machine`: staged, synced and renamed
-/// into place.
+/// `ledger` kept as the record of `machine`, replaced whole and durable
+/// ([`replace`]), readable by all as the repository's files are.
 ///
 /// # Errors
 ///
@@ -122,12 +124,13 @@ pub(crate) fn keep(project: &Path, machine: &str, ledger: &Ledger) -> Result<()>
     let directory = records(project);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
-    let staged = PathBuf::from(format!("{}.new", at.display()));
-    std::fs::write(&staged, ledger.text())
-        .and_then(|()| std::fs::File::open(&staged)?.sync_all())
-        .and_then(|()| std::fs::rename(&staged, &at))
-        .and_then(|()| std::fs::File::open(&directory)?.sync_all())
-        .with_context(|| format!("writing {}", at.display()))
+    replace(
+        &at,
+        Attributes::mode(0o644),
+        Existing::Replaced,
+        |mut file| file.write_all(ledger.text().as_bytes()),
+    )
+    .with_context(|| format!("writing {}", at.display()))
 }
 
 /// The manifest `file` of the machine directory `directory`, its bytes and
@@ -787,9 +790,10 @@ pub(crate) mod tests {
         std::fs::write(records(&file), "a file").expect("written");
         let refused = format!("{:#}", keep(&file, "gw", &ledger).expect_err("unkept"));
         assert!(refused.starts_with("creating "), "{refused}");
-        // Where the record is staged, a directory: nothing written.
+        // Where the record goes, a directory that holds something, which
+        // no file is renamed over: nothing written.
         std::fs::remove_file(records(&file)).expect("removed");
-        std::fs::create_dir_all(records(&file).join("gw.ledger.new")).expect("in its place");
+        std::fs::create_dir_all(records(&file).join("gw.ledger/inside")).expect("in its place");
         let refused = format!("{:#}", keep(&file, "gw", &ledger).expect_err("unkept"));
         assert!(refused.starts_with("writing "), "{refused}");
         // A manifest that is none, and one that is no file.

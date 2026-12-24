@@ -31,6 +31,7 @@ use atomos_files_model::operation::{
     NO_PERMISSION_TO_RENAME, NO_SUCH_ITEM, Operation, Outcome, Placed, Progress, RENAME_BUSY,
     SYSTEM_WORDS, Stopped, Subject,
 };
+use atomos_syscall_process::replacement::{self, Existing, Name};
 use proptest::prelude::*;
 
 use common::tree::{
@@ -729,9 +730,13 @@ fn a_move_to_another_file_system_leaves_what_changed_or_came_after_its_copy() {
                 // `sub` copied: it goes elsewhere, another folder in its
                 // place.
                 steps = 2;
-                fs::rename(source.join("sub"), root.path().join("away"))
-                    .and_then(|()| fs::create_dir(source.join("sub")))
-                    .unwrap_or_else(|error| panic!("{}", said(&error)));
+                replacement::moved(
+                    Name::path(&source.join("sub")),
+                    Name::path(&root.path().join("away")),
+                    Existing::Refused,
+                )
+                .and_then(|()| fs::create_dir(source.join("sub")))
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
             }
         },
     ));

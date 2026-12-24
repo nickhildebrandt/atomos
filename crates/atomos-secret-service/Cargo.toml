@@ -27,6 +27,9 @@ atomos-peer = { workspace = true }
 atomos-secret = { workspace = true }
 # The process's user, and the poll of its loop.
 atomos-syscall = { workspace = true }
+# The store replaced whole, the one way
+# (atomos_syscall_process::replacement::replace).
+atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

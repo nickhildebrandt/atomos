@@ -6,6 +6,7 @@
 //! run's own directory.
 
 use std::collections::BTreeSet;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
@@ -13,6 +14,7 @@ use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Registration};
 use atomos_cache::usage::Reference;
 use atomos_output::Output;
+use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
 
 use super::enrolling::Enrolled;
 use super::fixtures::Daemon;
@@ -233,7 +235,9 @@ fn made_whole(keys: &Path) -> Result<()> {
     crate::material::secure_boot_made(&making, "test prober")
         .and_then(|_| crate::material::pcr_policy_key_made(&making))
         .with_context(|| format!("making the prober's keys in {}", making.display()))?;
-    std::fs::rename(&making, keys)
+    // A directory moved, as rename(2) moves one: over an empty directory,
+    // never over a set of keys.
+    moved(Name::path(&making), Name::path(&keys), Existing::Replaced)
         .with_context(|| format!("putting the prober's keys in place at {}", keys.display()))
 }
 
@@ -259,14 +263,6 @@ fn taken(path: &Path, waiting: impl FnOnce()) -> Result<atomos_syscall_process::
             Err(error).with_context(|| format!("locking {}", path.display()))
         }
     }
-}
-
-/// `text` written to `file` whole or not at all: a report cut short by a full
-/// disk would be read as one whose claims were fewer.
-pub(super) fn whole(file: &Path, text: &str) -> std::io::Result<()> {
-    let mut partial = file.as_os_str().to_owned();
-    partial.push(".partial");
-    std::fs::write(&partial, text).and_then(|()| std::fs::rename(&partial, file))
 }
 
 /// How long the files of a failed run are kept at most: two weeks, long
@@ -546,14 +542,13 @@ pub(super) fn fitted_for_a_test(
     let path = directory.join(&name);
     let fitted = made()?;
     // Whole or not at all: a test image cut short by a full disk would be
-    // taken for one the next time. Its partial file is this process's own: a
-    // test of the same image on the same cache writes the same bytes, and
-    // either's rename leaves them whole.
-    // Starting with a dot, as a file being written does in every place of
-    // the cache: one a crash left goes once it is a day old.
-    let partial = directory.join(format!(".{name}.{}.partial", std::process::id()));
-    std::fs::write(&partial, &fitted)
-        .and_then(|()| std::fs::rename(&partial, &path))
+    // taken for one the next time. A test of the same image on the same
+    // cache writes the same bytes, and either's replacement leaves them
+    // whole. One a crash left under a name of its own starts with a dot, as
+    // a file being written does in every place of the cache, and goes once
+    // it is a day old.
+    let kept = |mut new: &std::fs::File| new.write_all(&fitted);
+    replace(&path, Attributes::mode(0o644), Existing::Replaced, kept)
         .with_context(|| format!("keeping the test image in {}", path.display()))?;
     Ok(fitted)
 }
@@ -609,7 +604,7 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{around, kept_for_a_test, laid_in, over, shared_with, taken, whole, workspace};
+    use super::{around, kept_for_a_test, laid_in, over, shared_with, taken, workspace};
 
     /// The system a build writes beside a UKI of version
     /// `20261214T0900Z`, and its systemd-boot: what a disk holds in slot A.
@@ -1390,26 +1385,6 @@ mod tests {
             (None, None, None, None, None, None, None, None, None, None)
         );
         assert!(!prober.new_policy_key);
-    }
-
-    #[test]
-    fn a_report_is_written_whole_or_not_at_all() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-whole-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let at = temporary.path();
-        let report = at.join("report.xml");
-        whole(&report, "<testsuites/>").expect("written");
-        assert_eq!(
-            std::fs::read_to_string(&report).expect("the report"),
-            "<testsuites/>"
-        );
-        assert!(
-            !at.join("report.xml.partial").exists(),
-            "nothing half-written left"
-        );
-        assert!(whole(&at.join("absent/report.xml"), "<testsuites/>").is_err());
     }
 
     #[test]
