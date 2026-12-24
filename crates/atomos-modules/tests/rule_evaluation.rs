@@ -262,6 +262,7 @@ fn script(files: &[(std::path::PathBuf, bool)]) -> String {
          $O sh -c 'ip addr add 192.0.2.1/24 dev wire1; ip link set wire1 up; ip route add \
          default via 192.0.2.254'\n\
          $W sh -c 'ip addr add 8.8.8.8/24 dev wire2; ip link set wire2 up'\n\
+         echo 'transmitting: a x b'; read -r _\n\
          for side in \"$W\" \"$C\" \"$O\"; do echo 'table inet w { chain i { type filter hook \
          input priority 0; policy drop; }; }' | $side nft -f -; done\n\
          SEND='import socket, sys, time\n\
@@ -513,8 +514,13 @@ fn evaluated(
 
 /// What the kernel's listings say once `script` sent every packet through
 /// each of `texts`, the rulesets from `plain` on the SYN proxy's: the
-/// rulesets loaded, in a user, mount and network namespace of the test's
-/// own.
+/// rulesets loaded where the test runs, as root of a user, mount and
+/// network namespace of its own. In `script`'s, the router's ends of the
+/// wires, `a`, `x` and `b`, are brought up before the other ends: each is
+/// the end whose queue the kernel's link watch gives, a moment after it
+/// says `IFF_RUNNING`, so the script asks the test to wait until they
+/// transmit (`atomos_testkit::card::scripted`) before the first packet,
+/// whose answer to an ARP request leaves by one of them.
 fn sent(
     texts: &[String],
     plain: usize,
@@ -544,18 +550,8 @@ fn sent(
         ),
     )
     .expect("written");
-    let out = atomos_testkit::run::command("timeout")
-        .args([
-            "900",
-            "unshare",
-            "--map-root-user",
-            "--mount",
-            "--net",
-            "sh",
-        ])
-        .arg(&sent)
-        .output()
-        .expect("unshare runs");
+    let out = atomos_testkit::card::scripted(atomos_testkit::run::command("sh").arg(&sent))
+        .unwrap_or_else(|error| panic!("the script: {}", atomos_error::said(&error)));
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(
         out.status.success(),
@@ -563,6 +559,46 @@ fn sent(
         String::from_utf8_lossy(&out.stderr)
     );
     said
+}
+
+/// Set where a test runs itself again inside its namespaces.
+const INSIDE: &str = "ATOMOS_RULE_EVALUATION_INSIDE";
+
+/// The test of every packet, which runs itself again by its name.
+const DECIDING: &str = "the_kernel_decides_every_packet_where_the_evaluation_says";
+
+/// The test of interfaces' patterns, which runs itself again by its name.
+const MATCHING: &str = "the_kernel_matches_an_interface_s_pattern_where_the_evaluation_says";
+
+/// The test `name` run again as root of a user, mount and network
+/// namespace of its own, where the wires its script makes are in its own
+/// network, which it waits on.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn namespaced(name: &str) {
+    let out = atomos_testkit::run::command("timeout")
+        .args(["900", "unshare", "--map-root-user", "--mount", "--net"])
+        .arg(std::env::current_exe().expect("the test's own binary"))
+        .args([
+            "--exact",
+            name,
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(INSIDE, "1")
+        .output()
+        .expect("unshare runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "{said}");
+    assert!(said.contains("1 passed"), "{said}");
+    println!("{said}");
 }
 
 /// The listings the kernel gave, in the order it gave them, of what a
@@ -591,6 +627,10 @@ fn listed(said: &str) -> Vec<Listing> {
 #[test]
 #[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, nsenter, timeout, sleep and python3, and the mechanism stage runs it"]
 fn the_kernel_decides_every_packet_where_the_evaluation_says() {
+    if std::env::var_os(INSIDE).is_none() {
+        namespaced(DECIDING);
+        return;
+    }
     let plain = family();
     let texts: Vec<String> = plain.iter().cloned().chain(proxies()).collect();
     let said = sent(&texts, plain.len(), script);
@@ -785,6 +825,10 @@ fn patterned_script(files: &[(std::path::PathBuf, bool)]) -> String {
 #[test]
 #[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, nsenter, timeout, tee, sleep and python3, and the mechanism stage runs it"]
 fn the_kernel_matches_an_interface_s_pattern_where_the_evaluation_says() {
+    if std::env::var_os(INSIDE).is_none() {
+        namespaced(MATCHING);
+        return;
+    }
     let texts: Vec<String> = PATTERNS
         .iter()
         .map(|(early, input, accept)| ruleset_of(early, input, &[], (*accept, true)))
