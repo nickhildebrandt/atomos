@@ -360,8 +360,6 @@ pub enum Makeshift {
     /// What atomos's own OpenZFS package brings: the scrub and trim units' shells, the vdev helper
     /// and the event daemon's scripts (F9).
     OpenZfs,
-    /// Debian's init scripts, of which systemd runs none where a unit of the name exists.
-    SysvScripts,
     /// The helper `systemctl enable` hands a System V init script to, systemd's.
     SysvInstall,
     /// The packages' maintainer scripts in dpkg's database, which ships only where the package
@@ -390,10 +388,6 @@ pub enum Makeshift {
     Smartmontools,
     /// OpenSSH's service directory for runit, which no atomos machine runs.
     Runit,
-    /// The scripts that write the message of the day.
-    Motd,
-    /// The X session's scripts of x11-common.
-    X11,
     /// systemd's debug shell, a root shell on a console, started only from the kernel's command
     /// line.
     DebugShell,
@@ -466,7 +460,6 @@ impl Makeshift {
         Self::Backup,
         Self::LeaseNames,
         Self::OpenZfs,
-        Self::SysvScripts,
         Self::SysvInstall,
         Self::MaintainerScripts,
         Self::ConsoleSetup,
@@ -478,8 +471,6 @@ impl Makeshift {
         Self::PamNamespace,
         Self::Smartmontools,
         Self::Runit,
-        Self::Motd,
-        Self::X11,
         Self::DebugShell,
         Self::Networkd,
         Self::WireguardQuick,
@@ -516,7 +507,6 @@ impl Makeshift {
             Self::Backup => BACKUP,
             Self::LeaseNames => LEASE_NAMES,
             Self::OpenZfs => OPEN_ZFS,
-            Self::SysvScripts => SYSV_SCRIPTS,
             Self::SysvInstall => SYSV_INSTALL,
             Self::MaintainerScripts => MAINTAINER_SCRIPTS,
             Self::ConsoleSetup => CONSOLE_SETUP,
@@ -528,8 +518,6 @@ impl Makeshift {
             Self::PamNamespace => PAM_NAMESPACE,
             Self::Smartmontools => SMARTMONTOOLS,
             Self::Runit => RUNIT,
-            Self::Motd => MOTD,
-            Self::X11 => X11,
             Self::DebugShell => DEBUG_SHELL,
             Self::Networkd => NETWORKD,
             Self::WireguardQuick => WIREGUARD_QUICK,
@@ -688,15 +676,6 @@ const OPEN_ZFS: Record = Record {
     what: "OpenZFS's own shell units, helper, event and `zpool -c` scripts",
     until: "2027-01-15",
     carriers: &["M7.16", "M19.44", "M19.49", "M4.149"],
-};
-
-/// The record of [`Makeshift::SysvScripts`].
-const SYSV_SCRIPTS: Record = Record {
-    places: &["etc/init.d/*", "usr/lib/init/init-d-script"],
-    kinds: &[Kind::Script],
-    what: "Debian's SysV init scripts",
-    until: "2027-01-15",
-    carriers: &["M4.148"],
 };
 
 /// The record of [`Makeshift::SysvInstall`].
@@ -867,29 +846,6 @@ const RUNIT: Record = Record {
     what: "runit's service directory for sshd",
     until: "2027-01-15",
     carriers: &["M24.19"],
-};
-
-/// The record of [`Makeshift::Motd`].
-const MOTD: Record = Record {
-    places: &["etc/update-motd.d/*"],
-    kinds: &[Kind::Script],
-    what: "the message of the day's scripts",
-    until: "2027-01-15",
-    carriers: &["M4.148"],
-};
-
-/// The record of [`Makeshift::X11`].
-const X11: Record = Record {
-    places: &[
-        "etc/X11/Xsession",
-        "etc/X11/Xreset",
-        "etc/X11/Xsession.d/*",
-        "etc/X11/xinit/*",
-    ],
-    kinds: &[Kind::Script],
-    what: "the X session's scripts",
-    until: "2027-01-15",
-    carriers: &["M4.148"],
 };
 
 /// The record of [`Makeshift::DebugShell`].

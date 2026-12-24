@@ -33,26 +33,13 @@ pub(crate) fn logged_in(port: u16, key: &Path, script: &str) -> (bool, String) {
 }
 
 /// `ssh` as `user` to the machine reached through `port`, by `key`, with
-/// `script` to run: the one set of options every login of the tests takes
-/// -- no host key kept or asked about, the machine's being made anew with
+/// `script` to run, with the one set of options every login of the tests
+/// takes ([`ssh_command`]'s) -- no host key kept or asked about, the machine's being made anew with
 /// each build, no prompt, and a bound on connecting. Its input and output
 /// are the caller's to set.
 pub(crate) fn ssh_as(user: &str, port: u16, key: &Path, script: &str) -> Command {
-    let mut ssh = atomos_testkit::run::command("ssh");
-    ssh.args(["-q", "-i"]).arg(key).args([
-        "-o",
-        "StrictHostKeyChecking=no",
-        "-o",
-        "UserKnownHostsFile=/dev/null",
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "ConnectTimeout=10",
-        "-p",
-        &port.to_string(),
-        &format!("{user}@127.0.0.1"),
-        script,
-    ]);
+    let mut ssh = ssh_command(port, key);
+    ssh.args([&format!("{user}@127.0.0.1"), script]);
     ssh
 }
 
@@ -101,6 +88,100 @@ pub(crate) fn handed_as(
             String::from_utf8_lossy(&out.stderr)
         ),
     )
+}
+
+/// What a person sees as `user`'s interactive login through `port` with
+/// `key` begin with, on a terminal: everything sshd and the login's shell
+/// print until `shown` has appeared, when the login is ended by `exit`, and
+/// what ssh said of the login after it, `\r\n` read as `\n`. sshd shows what
+/// PAM's session modules said -- the message of the day among it -- before
+/// the shell starts, and only to an interactive login on a terminal: a
+/// login with a command is shown none.
+pub(crate) fn greeted(user: &str, port: u16, key: &Path, shown: &str) -> String {
+    use std::io::Write as _;
+    use std::sync::mpsc::RecvTimeoutError;
+    let mut ssh = ssh_command(port, key);
+    // A terminal, though this side has none: sshd's login on a pty.
+    ssh.args(["-tt", &format!("{user}@127.0.0.1")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut ssh = ssh
+        .spawn()
+        .expect("ssh runs; the effect stage checks that it is installed");
+    let mut input = ssh.stdin.take().expect("its input");
+    let mut output = ssh.stdout.take().expect("its output");
+    // Read as it comes, by a thread of its own, so that the login is ended
+    // the moment what is awaited has been shown; the thread's end, at the
+    // end of ssh's output, is ssh's.
+    let (sender, received) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let mut chunk = [0_u8; 4096];
+        while let Ok(read @ 1..) = output.read(&mut chunk) {
+            if sender.send(chunk[..read].to_vec()).is_err() {
+                break;
+            }
+        }
+    });
+    // Read whole, so that a `\r\n` two reads split is still one line's end.
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+    let bound = atomos_testkit::run::Bound::new(ssh.id(), Timeout::Boot);
+    let mut bytes = Vec::new();
+    let mut not_shown = None;
+    while !text(&bytes).contains(shown) {
+        let rest = match bound.rest() {
+            Ok(rest) => rest,
+            Err(overrun) => {
+                not_shown = Some(overrun.to_string());
+                break;
+            }
+        };
+        match received.recv_timeout(rest) {
+            Ok(chunk) => bytes.extend(chunk),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    let _ = input.write_all(b"exit\n");
+    drop(input);
+    let ended = atomos_testkit::run::ended(&ssh, Timeout::Boot).unwrap_or(false);
+    let _ = ssh.wait();
+    let _ = reader.join();
+    bytes.extend(received.try_iter().flatten());
+    let mut errors = String::new();
+    if let Some(mut stderr) = ssh.stderr.take() {
+        let _ = stderr.read_to_string(&mut errors);
+    }
+    let mut said = text(&bytes);
+    said.push_str(&text(errors.as_bytes()));
+    if let Some(overrun) = not_shown {
+        said.push_str("\n(what was awaited was not shown: ");
+        said.push_str(&overrun);
+        said.push(')');
+    }
+    if !ended {
+        said.push_str("\n(the login did not end at its exit, and ssh was killed)");
+    }
+    said
+}
+
+/// SSH, with `key`, to `port`, and no question asked of anybody: the
+/// destination and what to run are the caller's.
+fn ssh_command(port: u16, key: &Path) -> Command {
+    let mut ssh = atomos_testkit::run::command("ssh");
+    ssh.args(["-q", "-i"]).arg(key).args([
+        "-o",
+        "StrictHostKeyChecking=no",
+        "-o",
+        "UserKnownHostsFile=/dev/null",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-p",
+        &port.to_string(),
+    ]);
+    ssh
 }
 
 /// A login of an account's held open over SSH until it is [`ended`]: what

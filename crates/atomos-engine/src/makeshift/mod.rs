@@ -2302,12 +2302,12 @@ mod tests {
         let script = "#!/bin/sh\n";
         let image = linked(
             &[
-                ("etc/init.d/x", 0o755, script),
+                ("etc/kernel/postinst.d/x", 0o755, script),
                 ("usr/bin/which.debianutils", 0o755, script),
                 ("usr/share/x/hook", 0o755, script),
             ],
             &[
-                ("etc/rc2.d/S01x", "../init.d/x"),
+                ("etc/kernel/x", "postinst.d/x"),
                 ("usr/bin/which", "/etc/alternatives/which"),
                 ("etc/alternatives/which", "/usr/bin/which.debianutils"),
                 ("usr/lib/x/hook", "/usr/share/x/hook"),
@@ -2317,14 +2317,14 @@ mod tests {
         // The link to a listed script is listed with it; a link on the way
         // from a person's command to its file is that command; a link to an
         // unlisted script is as unlisted as the script.
-        assert_eq!(audited.members(), [Makeshift::SysvScripts]);
+        assert_eq!(audited.members(), [Makeshift::KernelHooks]);
         assert_eq!(
             audited
                 .listed
                 .iter()
                 .map(|(_, finding)| finding.path.as_str())
                 .collect::<Vec<_>>(),
-            ["etc/init.d/x", "etc/rc2.d/S01x"]
+            ["etc/kernel/postinst.d/x", "etc/kernel/x"]
         );
         assert_eq!(
             audited

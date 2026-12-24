@@ -315,6 +315,40 @@ path-exclude /usr/share/doc/kde/HTML/*/*
 path-exclude /usr/share/gnome/help/*/*
 path-exclude /usr/share/omf/*/*-*.emf
 
+# Scripts of packages that stay, which no atomos machine runs: no shell
+# program ships (the owner, D-20261223-0745). Each package keeps the rest.
+
+# The packages' SysV init scripts (chrony, console-setup, dbus, kea, procps,
+# smartmontools, ssh, unbound, x11-common and every other), and
+# sysvinit-utils' interpreter of them: an atomos machine runs none. A
+# service runs only through a module, by a unit (Q-398), and systemd 263
+# reads no init script at all; on systemd 257 a unit of the script's name
+# hides it, and a package whose service only a script starts would start
+# by its rc?.d links past Q-398. debhelper's maintainer scripts call
+# update-rc.d and invoke-rc.d only where the script is there, so no rc?.d
+# link is made either. The directory stays, empty.
+path-exclude /etc/init.d/*
+path-exclude /usr/lib/init/init-d-script
+
+# base-files' scripts of the message of the day: Debian's pam_motd runs
+# them through a shell, as root, at every console and SSH login, wherever
+# the directory is. All they print is the kernel, which the image fixes
+# and `atomos status` names; the static /etc/motd is still shown.
+path-exclude /etc/update-motd.d
+path-exclude /etc/update-motd.d/*
+
+# x11-common's scripts of an X session, and xinit's and the input methods'
+# beside them: only an X display manager or xinit runs them, and no atomos
+# machine has an X server. A desktop's session is atomos's own compositor,
+# which the greeter starts. x11-common's data stays: rgb.txt, app-defaults,
+# Xresources.
+path-exclude /etc/X11/Xsession
+path-exclude /etc/X11/Xsession.d/*
+path-exclude /etc/X11/Xsession.options
+path-exclude /etc/X11/Xreset
+path-exclude /etc/X11/Xreset.d/*
+path-exclude /etc/X11/xinit/*
+
 # And what is deliberately **kept**, against the answer of Docker's slim
 # images: /usr/share/doc, /usr/share/man and /usr/share/info. An atomos machine is one
 # where `man nft` works for somebody sitting at the console at three in the
@@ -1405,6 +1439,83 @@ mod tests {
         }
     }
 
+    /// The scripts no atomos machine runs (the owner, D-20261223-0745),
+    /// pattern by pattern: a path inside each is left out, the directory
+    /// above it kept -- but the message of the day's, whose being there is
+    /// what makes `pam_motd` start a shell -- and a path beside it kept
+    /// (technique: equivalence partitioning of paths inside, beside and
+    /// above each pattern; oracle: dpkg(1), the last matching filter
+    /// decides, and its globs are fnmatch(3)'s with no flags).
+    #[test]
+    fn the_scripts_no_machine_runs_are_left_out_and_their_neighbours_kept() {
+        for (path, out) in [
+            // SysV init scripts, every package's, and their interpreter.
+            ("/etc/init.d/ssh", true),
+            ("/etc/init.d/x11-common", true),
+            ("/etc/init.d/.depend.boot", true),
+            ("/usr/lib/init/init-d-script", true),
+            ("/etc/init.d", false),
+            ("/etc/init.d.dpkg-old/ssh", false),
+            ("/etc/rc2.d/S01ssh", false),
+            ("/etc/initramfs-tools/modules", false),
+            ("/usr/lib/init/vars.sh", false),
+            ("/usr/lib/systemd/system/ssh.service", false),
+            // The message of the day's scripts, and their directory.
+            ("/etc/update-motd.d", true),
+            ("/etc/update-motd.d/10-uname", true),
+            ("/etc/update-motd.dynamic", false),
+            ("/etc/motd", false),
+            ("/etc", false),
+            // The X session's scripts; x11-common's data beside them.
+            ("/etc/X11/Xsession", true),
+            ("/etc/X11/Xsession.d/20x11-common_process-args", true),
+            ("/etc/X11/Xsession.d/20dbus_xdg-runtime", true),
+            ("/etc/X11/Xsession.options", true),
+            ("/etc/X11/Xreset", true),
+            ("/etc/X11/Xreset.d/README", true),
+            ("/etc/X11/xinit/xinitrc", true),
+            ("/etc/X11/xinit/xinput.d/fcitx", true),
+            ("/etc/X11/Xsession.d", false),
+            ("/etc/X11/Xreset.d", false),
+            ("/etc/X11/xinit", false),
+            ("/etc/X11", false),
+            ("/etc/X11/Xsession.old", false),
+            ("/etc/X11/rgb.txt", false),
+            ("/etc/X11/app-defaults/Xmessage", false),
+            ("/etc/X11/Xresources/x11-common", false),
+            ("/etc/X11/xkb", false),
+            ("/usr/share/X11/xkb/symbols/de", false),
+        ] {
+            assert_eq!(super::left_out(path), out, "{path}");
+        }
+    }
+
+    proptest::proptest! {
+        /// Whatever a package names inside a directory of scripts no
+        /// machine runs is left out, at any depth and by any name; and
+        /// whatever it names in a directory beside them is kept (oracle:
+        /// fnmatch(3) with no flags, whose `*` takes any run, `/` too).
+        #[test]
+        fn any_name_inside_a_left_out_directory_is_left_out_and_beside_it_kept(
+            name in "[A-Za-z0-9._+-]{1,12}(/[A-Za-z0-9._+-]{1,12}){0,3}",
+        ) {
+            for directory in [
+                "/etc/init.d",
+                "/etc/update-motd.d",
+                "/etc/X11/Xsession.d",
+                "/etc/X11/Xreset.d",
+                "/etc/X11/xinit",
+            ] {
+                let path = format!("{directory}/{name}");
+                proptest::prop_assert!(super::left_out(&path), "{} is unpacked", path);
+            }
+            for directory in ["/etc/X11/app-defaults", "/etc/X11/Xresources", "/etc/default"] {
+                let path = format!("{directory}/{name}");
+                proptest::prop_assert!(!super::left_out(&path), "{} is left out", path);
+            }
+        }
+    }
+
     #[test]
     fn the_globs_dpkg_is_given_are_ones_this_matcher_reads() {
         // A bracket or a backslash means more to fnmatch than to `matches`.
@@ -1432,6 +1543,10 @@ mod tests {
             "/usr/share/omf/gedit/gedit-C.emf",
             "/usr/share/locale/de/LC_MESSAGES/coreutils.mo",
             "/usr/bin/ls",
+            // base-files, essential and so laid by the extractor: its
+            // message of the day's script, and the directory, left out
+            // whole, which pam_motd asks for.
+            "/etc/update-motd.d/10-uname",
         ] {
             image.write(path, b"x", 0o644).unwrap();
         }
@@ -1450,12 +1565,16 @@ mod tests {
                 "usr/share/locale/de/LC_MESSAGES/coreutils.mo",
                 "usr/share/lintian/overrides/never",
                 "usr/bin/ls",
+                "etc/update-motd.d",
+                "etc/update-motd.d/10-uname",
             ]),
         )
         .unwrap();
         for gone in [
             "/usr/share/lintian/overrides/coreutils",
             "/usr/share/omf/gedit/gedit-C.emf",
+            "/etc/update-motd.d/10-uname",
+            "/etc/update-motd.d",
         ] {
             assert!(!image.exists(gone), "{gone} is still there");
         }

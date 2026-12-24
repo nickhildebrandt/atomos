@@ -7860,15 +7860,18 @@ unpacked, and only what is decided, with its reason in the file, is named
 there -- lintian's overrides, the help of desktops no image runs, the
 kernel modules every image blocks (§12), a package's bus policy for a name
 whose policy atomos writes whole (`wpasupplicant`'s, decision 0243), which
-the bus would read beside atomos's and widen it; and a package's units,
-with the helpers only they run, where a module runs the service under a
-unit of its own: one description per program makes its unit, and an image
-holds one unit of it (the owner, 2026-12-23 07:20) -- Unbound's today, its
-System V script with them ([unbound](docs/modules/unbound.md#hardening)).
-One exception waits: Kea's own units, still unpacked and left disabled
-beside the unit of each network's Kea that atomos writes, until atomos's
-own DHCP server takes Kea's place (roadmap M4.147, M21.41). Every
-package's translations are kept (the owner, 2026-12-20).
+the bus would read beside atomos's and widen it; a package's units, with
+the helpers only they run, where a module runs the service under a unit of
+its own: one description per program makes its unit, and an image holds
+one unit of it (the owner, 2026-12-23 07:20) -- Unbound's today, its
+System V script with them ([unbound](docs/modules/unbound.md#hardening));
+and the scripts of packages that stay which no atomos machine runs: the
+SysV init scripts, the message of the day's and the X session's (no shell
+program ships, the owner, D-20261223-0745). One exception waits: Kea's own
+units, still unpacked and left disabled beside the unit of each network's
+Kea that atomos writes, until atomos's own DHCP server takes Kea's place
+(roadmap M4.147, M21.41). Every package's translations are kept (the
+owner, 2026-12-20).
 
 The two cases that made the rule:
 

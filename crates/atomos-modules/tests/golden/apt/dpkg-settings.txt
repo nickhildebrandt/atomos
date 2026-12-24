@@ -1,0 +1,162 @@
+# Written by atomos: how a package is installed is this project's decision (Q-055).
+# Changes here are replaced on the next build; change the configuration instead.
+# How dpkg installs a package on a machine this project built: written by
+# atomos before the first package is installed (Q-055).
+
+# No fsync of what is unpacked. Every package is installed into a sandbox that
+# is thrown away and then read back as data, so durability of the sandbox's
+# filesystem buys nothing at all. (dpkg still syncs its own database; the
+# sandbox's overlay makes those calls no-ops -- measurement 0091.)
+force-unsafe-io
+
+# What dpkg does -- each package as it is unpacked, configured or removed --
+# goes to the journal, as everything does; the versions are in its database.
+# Its own log file is named in Debian's dpkg.cfg, which dpkg reads after this
+# one, so that file is a link to /dev/null instead. Where there is no journal,
+# as in the build's sandbox, the record goes nowhere: the build's log has what
+# dpkg printed.
+status-logger "systemd-cat --identifier=dpkg 2>/dev/null || exec cat >/dev/null"
+
+# Every package's translations are kept: a machine speaks the language of
+# its locale, and the atomos Desktop is always fully translated (decision
+# 0105; the owner, 2026-12-20, which reversed Q-055's no translations).
+
+# Packaging metadata that means something to a Debian developer and nothing on
+# a machine that will never build a package.
+path-exclude /usr/share/lintian/overrides/*
+path-exclude /usr/share/linda/*
+
+# Documentation for desktops this image does not have.
+path-exclude /usr/share/doc/kde/HTML/*/*
+path-exclude /usr/share/gnome/help/*/*
+path-exclude /usr/share/omf/*/*-*.emf
+
+# Scripts of packages that stay, which no atomos machine runs: no shell
+# program ships (the owner, D-20261223-0745). Each package keeps the rest.
+
+# The packages' SysV init scripts (chrony, console-setup, dbus, kea, procps,
+# smartmontools, ssh, unbound, x11-common and every other), and
+# sysvinit-utils' interpreter of them: an atomos machine runs none. A
+# service runs only through a module, by a unit (Q-398), and systemd 263
+# reads no init script at all; on systemd 257 a unit of the script's name
+# hides it, and a package whose service only a script starts would start
+# by its rc?.d links past Q-398. debhelper's maintainer scripts call
+# update-rc.d and invoke-rc.d only where the script is there, so no rc?.d
+# link is made either. The directory stays, empty.
+path-exclude /etc/init.d/*
+path-exclude /usr/lib/init/init-d-script
+
+# base-files' scripts of the message of the day: Debian's pam_motd runs
+# them through a shell, as root, at every console and SSH login, wherever
+# the directory is. All they print is the kernel, which the image fixes
+# and `atomos status` names; the static /etc/motd is still shown.
+path-exclude /etc/update-motd.d
+path-exclude /etc/update-motd.d/*
+
+# x11-common's scripts of an X session, and xinit's and the input methods'
+# beside them: only an X display manager or xinit runs them, and no atomos
+# machine has an X server. A desktop's session is atomos's own compositor,
+# which the greeter starts. x11-common's data stays: rgb.txt, app-defaults,
+# Xresources.
+path-exclude /etc/X11/Xsession
+path-exclude /etc/X11/Xsession.d/*
+path-exclude /etc/X11/Xsession.options
+path-exclude /etc/X11/Xreset
+path-exclude /etc/X11/Xreset.d/*
+path-exclude /etc/X11/xinit/*
+
+# And what is deliberately **kept**, against the answer of Docker's slim
+# images: /usr/share/doc, /usr/share/man and /usr/share/info. An atomos machine is one
+# where `man nft` works for somebody sitting at the console at three in the
+# morning, and a few megabytes is not a reason to take that away.
+
+# Kernel modules no atomos machine loads are not shipped either: dpkg leaves
+# their files out of the kernel's package, and the kernel's postinst runs
+# depmod over what it did unpack (the owner, 2026-12-20; Q-064, Q-074). The
+# kernel refuses each by name as well, as defence in depth: module_blacklist=
+# on its command line.
+path-exclude /usr/lib/modules/*/dccp.ko*
+path-exclude /usr/lib/modules/*/dccp_diag.ko*
+path-exclude /usr/lib/modules/*/dccp_ipv4.ko*
+path-exclude /usr/lib/modules/*/dccp_ipv6.ko*
+path-exclude /usr/lib/modules/*/sctp.ko*
+path-exclude /usr/lib/modules/*/sctp_diag.ko*
+path-exclude /usr/lib/modules/*/rds.ko*
+path-exclude /usr/lib/modules/*/rds_rdma.ko*
+path-exclude /usr/lib/modules/*/rds_tcp.ko*
+path-exclude /usr/lib/modules/*/tipc.ko*
+path-exclude /usr/lib/modules/*/tipc_diag.ko*
+path-exclude /usr/lib/modules/*/kcm.ko*
+path-exclude /usr/lib/modules/*/smc.ko*
+path-exclude /usr/lib/modules/*/smc_diag.ko*
+path-exclude /usr/lib/modules/*/llc2.ko*
+path-exclude /usr/lib/modules/*/appletalk.ko*
+path-exclude /usr/lib/modules/*/psnap.ko*
+path-exclude /usr/lib/modules/*/p8022.ko*
+path-exclude /usr/lib/modules/*/rxrpc.ko*
+path-exclude /usr/lib/modules/*/kafs.ko*
+path-exclude /usr/lib/modules/*/ax25.ko*
+path-exclude /usr/lib/modules/*/netrom.ko*
+path-exclude /usr/lib/modules/*/rose.ko*
+path-exclude /usr/lib/modules/*/6pack.ko*
+path-exclude /usr/lib/modules/*/baycom_par.ko*
+path-exclude /usr/lib/modules/*/baycom_ser_fdx.ko*
+path-exclude /usr/lib/modules/*/baycom_ser_hdx.ko*
+path-exclude /usr/lib/modules/*/bpqether.ko*
+path-exclude /usr/lib/modules/*/hdlcdrv.ko*
+path-exclude /usr/lib/modules/*/mkiss.ko*
+path-exclude /usr/lib/modules/*/yam.ko*
+path-exclude /usr/lib/modules/*/firewire-core.ko*
+path-exclude /usr/lib/modules/*/firewire-ohci.ko*
+path-exclude /usr/lib/modules/*/firewire-sbp2.ko*
+path-exclude /usr/lib/modules/*/firewire-net.ko*
+path-exclude /usr/lib/modules/*/sbp_target.ko*
+path-exclude /usr/lib/modules/*/firedtv.ko*
+path-exclude /usr/lib/modules/*/snd-firewire-lib.ko*
+path-exclude /usr/lib/modules/*/snd-bebob.ko*
+path-exclude /usr/lib/modules/*/snd-dice.ko*
+path-exclude /usr/lib/modules/*/snd-fireface.ko*
+path-exclude /usr/lib/modules/*/snd-firewire-digi00x.ko*
+path-exclude /usr/lib/modules/*/snd-firewire-motu.ko*
+path-exclude /usr/lib/modules/*/snd-firewire-tascam.ko*
+path-exclude /usr/lib/modules/*/snd-fireworks.ko*
+path-exclude /usr/lib/modules/*/snd-isight.ko*
+path-exclude /usr/lib/modules/*/snd-oxfw.ko*
+path-exclude /usr/lib/modules/*/cramfs.ko*
+path-exclude /usr/lib/modules/*/freevxfs.ko*
+path-exclude /usr/lib/modules/*/jffs2.ko*
+path-exclude /usr/lib/modules/*/hfs.ko*
+path-exclude /usr/lib/modules/*/hfsplus.ko*
+path-exclude /usr/lib/modules/*/gfs2.ko*
+path-exclude /usr/lib/modules/*/adfs.ko*
+path-exclude /usr/lib/modules/*/affs.ko*
+path-exclude /usr/lib/modules/*/befs.ko*
+path-exclude /usr/lib/modules/*/bfs.ko*
+path-exclude /usr/lib/modules/*/efs.ko*
+path-exclude /usr/lib/modules/*/hpfs.ko*
+path-exclude /usr/lib/modules/*/minix.ko*
+path-exclude /usr/lib/modules/*/nilfs2.ko*
+path-exclude /usr/lib/modules/*/omfs.ko*
+path-exclude /usr/lib/modules/*/qnx4.ko*
+path-exclude /usr/lib/modules/*/qnx6.ko*
+path-exclude /usr/lib/modules/*/romfs.ko*
+path-exclude /usr/lib/modules/*/sysv.ko*
+path-exclude /usr/lib/modules/*/ufs.ko*
+path-exclude /usr/lib/modules/*/vivid.ko*
+
+# A package's policy for a name on the system bus that atomos's own policy
+# covers whole is not unpacked: the bus merges every policy file into one
+# set of rules and applies a group's or a user's after the default
+# context's, so a package's grant would override atomos's denial.
+# wpasupplicant's lets the group netdev call the supplicant; atomos's lets
+# what drives the radio alone call it (decision 0243, point 9).
+path-exclude /usr/share/dbus-1/system.d/wpa_supplicant.conf
+
+# A package's units, its System V script, and the helpers only they run,
+# where atomos runs the service under a unit of its own: one description per
+# program, and one unit of it in an image (the owner, 2026-12-23 07:20).
+path-exclude /usr/lib/systemd/system/unbound.service
+path-exclude /usr/lib/systemd/system/unbound-resolvconf.service
+path-exclude /usr/libexec/unbound-helper
+path-exclude /etc/init.d/unbound
+path-exclude /etc/insserv.conf.d/unbound

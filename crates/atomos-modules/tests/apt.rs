@@ -1075,6 +1075,143 @@ fn what_owners_debian_gives(
     ]
 }
 
+/// The packages of the reference images that ship a script no atomos
+/// machine runs, each with that script: every package with a System V
+/// init script on the gateway, the pooled, the vaulted or the desktop image,
+/// x11-common's scripts of an X session, and base-files' of the message of
+/// the day, which the root holds.
+const WITH_SCRIPTS: &[(&str, &str)] = &[
+    ("base-files", "/etc/update-motd.d/10-uname"),
+    ("chrony", "/etc/init.d/chrony"),
+    ("console-setup-linux", "/etc/init.d/console-setup.sh"),
+    ("console-setup-linux", "/etc/init.d/keyboard-setup.sh"),
+    ("dbus", "/etc/init.d/dbus"),
+    ("kea-dhcp4-server", "/etc/init.d/kea-dhcp4-server"),
+    ("openssh-server", "/etc/init.d/ssh"),
+    ("procps", "/etc/init.d/procps"),
+    ("smartmontools", "/etc/init.d/smartmontools"),
+    ("unbound", "/etc/init.d/unbound"),
+    ("x11-common", "/etc/init.d/x11-common"),
+    ("x11-common", "/etc/X11/Xsession"),
+];
+
+/// What dpkg's filters keep out of packages that stay -- the scripts no
+/// atomos machine runs (the owner, D-20261223-0745) -- each script a
+/// conffile of its package ([`WITH_SCRIPTS`]), installed by real dpkg into
+/// the root: each package dpkg finished, its list names the script, the
+/// filters dpkg read leave the script out, and the package's files in the
+/// image are exactly those its list names less those the filters leave out
+/// (dpkg lists a file it filtered).
+///
+/// The oracle is dpkg(1), the last matching filter deciding by fnmatch(3)
+/// with no flags, for the packages dpkg unpacks. base-files is essential:
+/// the extractor lays it and `filtered` prunes it with the package
+/// facility's own matcher before dpkg installs it again. A path that matcher
+/// took away wrongly, dpkg brings back; one it kept wrongly, dpkg leaves as
+/// it is, and [`fnmatch`], a copy of that matcher, predicts it kept too --
+/// for that half of base-files the oracle is the copy, not dpkg.
+fn the_scripts_left_out(
+    entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
+) -> Vec<(String, bool)> {
+    let mut asked: Vec<&str> = WITH_SCRIPTS
+        .iter()
+        .map(|(package, _)| *package)
+        .filter(|package| *package != "base-files")
+        .collect();
+    asked.dedup();
+    let tree = match install_of(entries, sandbox, &asked) {
+        Ok(tree) => tree,
+        Err(error) => {
+            return vec![(
+                format!("installing {}: {}", asked.join(", "), why(&error)),
+                false,
+            )];
+        }
+    };
+    let text =
+        |path: &str| String::from_utf8_lossy(tree.read(path).unwrap_or_default()).into_owned();
+    let settings = text("/etc/dpkg/dpkg.cfg.d/99-atomos");
+    let filters: Vec<(&str, bool)> = settings
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("path-exclude ")
+                .map(|glob| (glob, true))
+                .or_else(|| line.strip_prefix("path-include ").map(|glob| (glob, false)))
+        })
+        .collect();
+    let left_out = |path: &str| {
+        filters
+            .iter()
+            .rev()
+            .find(|(glob, _)| fnmatch(glob.as_bytes(), path.as_bytes()))
+            .is_some_and(|(_, excluded)| *excluded)
+    };
+    let status = text("/var/lib/dpkg/status");
+    WITH_SCRIPTS
+        .iter()
+        .map(|&(package, script)| {
+            let finished = status.split("\n\n").any(|stanza| {
+                stanza
+                    .lines()
+                    .any(|line| line == format!("Package: {package}"))
+                    && stanza
+                        .lines()
+                        .any(|line| line == "Status: install ok installed")
+            });
+            // A package of one architecture keeps its list under its name, one
+            // that may be installed for several under its name and architecture.
+            let list = [
+                format!("/var/lib/dpkg/info/{package}.list"),
+                format!("/var/lib/dpkg/info/{package}:amd64.list"),
+            ]
+            .iter()
+            .map(|path| text(path))
+            .find(|list| !list.is_empty())
+            .unwrap_or_default();
+            let listed: Vec<&str> = list.lines().filter(|path| *path != "/.").collect();
+            let present: Vec<&str> = listed
+                .iter()
+                .copied()
+                .filter(|path| tree.entry(path).is_some())
+                .collect();
+            let kept: Vec<&str> = listed
+                .iter()
+                .copied()
+                .filter(|path| !left_out(path))
+                .collect();
+            // Where the two differ, said: each is in the list's order.
+            let unkept: Vec<&&str> = present.iter().filter(|path| !kept.contains(path)).collect();
+            let absent: Vec<&&str> = kept.iter().filter(|path| !present.contains(path)).collect();
+            (
+                format!(
+                    "dpkg finished {package} ({finished}), and the image holds of its {} listed \
+                 paths exactly the {} its filters keep, {script} not among them (held though \
+                 left out: {unkept:?}; kept though not held: {absent:?})",
+                    listed.len(),
+                    kept.len()
+                ),
+                finished && listed.contains(&script) && left_out(script) && present == kept,
+            )
+        })
+        .collect()
+}
+
+/// `fnmatch(3)` with no flags, as dpkg matches its filters: `*` any run of
+/// characters, a `/` among them, `?` any one, and every other byte itself.
+fn fnmatch(glob: &[u8], path: &[u8]) -> bool {
+    match glob.split_first() {
+        None => path.is_empty(),
+        Some((b'*', rest)) => (0..=path.len()).any(|at| fnmatch(rest, &path[at..])),
+        Some((b'?', rest)) => path
+            .split_first()
+            .is_some_and(|(_, path)| fnmatch(rest, path)),
+        Some((one, rest)) => path
+            .split_first()
+            .is_some_and(|(first, path)| first == one && fnmatch(rest, path)),
+    }
+}
+
 /// A machine identity in a tree, if there is one.
 ///
 /// Two files, and neither may travel: a build machine's idea of who it is,
@@ -1447,6 +1584,7 @@ fn run() -> ExitCode {
     let for_answers = base_entries.clone();
     let for_filters = base_entries.clone();
     let for_policies = base_entries.clone();
+    let for_scripts = base_entries.clone();
     let again = match install_again(base_entries, &given) {
         Ok(tree) => tree,
         Err(error) => {
@@ -1479,6 +1617,7 @@ fn run() -> ExitCode {
         .chain(who_the_answers_say(for_answers, &given))
         .chain(what_dpkg_unpacks(&base, for_filters, &given))
         .chain(whose_policy_names_the_supplicant(for_policies, &given))
+        .chain(the_scripts_left_out(for_scripts, &given))
     {
         check(&claim, ok);
     }

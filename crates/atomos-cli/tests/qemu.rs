@@ -614,6 +614,69 @@ fn a_session_s_processes_live_in_logind_s_scope() {
 }
 
 #[test]
+fn a_login_is_greeted_by_the_message_of_the_day_the_image_holds_and_by_nothing_before_it() {
+    // M4.148 (the owner, D-20261223-0745: no shell program ships): base-files'
+    // scripts of the message of the day are not unpacked, and with their
+    // directory gone Debian's pam_motd starts no shell at a login -- it runs
+    // `run-parts /etc/update-motd.d` through system() only where the
+    // directory is (pam 1.7.0-5, debian/patches/update-motd). An
+    // interactive login on a terminal is what a person sees: sshd shows
+    // what PAM's session modules said before the shell starts, and that is
+    // the static /etc/motd the image holds, from its first line -- a
+    // dynamic part, which pam_motd's first line in the SSH stack shows from
+    // /run/motd.dynamic, would come before it.
+    let at = workspace();
+    let (_machine, port, key) = a_machine_to_log_in_to(&at);
+    let (read, motd) = logged_in_as("root", port, &at.join("keys/ssh-root"), "cat /etc/motd");
+    assert!(read && !motd.trim().is_empty(), "no /etc/motd: {motd}");
+    let greeting = acceptance::login::greeted("ada", port, &key, &motd);
+    assert!(
+        greeting.starts_with(&motd),
+        "ada's login on a terminal did not begin with /etc/motd:\n--- /etc/motd\n{motd}\n--- \
+         shown\n{greeting}"
+    );
+    // The trace pam_motd's shell leaves, after logins of root and ada:
+    // Debian's patch writes /run/motd.dynamic.new and renames it to
+    // /run/motd.dynamic only by that system() call, which it makes only
+    // where /etc/update-motd.d is. None of the three is there: an empty
+    // directory, which a filter of the files alone would leave, would have
+    // started run-parts and left its output, empty, behind.
+    let root = at.join("keys/ssh-root");
+    let (asked, traces) = logged_in_as(
+        "root",
+        port,
+        &root,
+        "for path in /etc/update-motd.d /run/motd.dynamic /run/motd.dynamic.new; do \
+         [ -e \"$path\" ] && echo \"$path\"; done; true",
+    );
+    assert!(
+        asked && traces.trim().is_empty(),
+        "pam_motd's shell left its trace: {traces}"
+    );
+    // A console login reaches pam_motd by the same two lines as an SSH
+    // login: what is proven of the one holds of the other.
+    let (read, lines) = logged_in_as(
+        "root",
+        port,
+        &root,
+        "grep -h '^session.*pam_motd' /etc/pam.d/sshd; echo --; \
+         grep -h '^session.*pam_motd' /etc/pam.d/login",
+    );
+    // Each line's words, whatever the space between them.
+    let words = |stack: &str| -> Vec<Vec<String>> {
+        stack
+            .lines()
+            .map(|line| line.split_whitespace().map(str::to_owned).collect())
+            .collect()
+    };
+    let (sshd, login) = lines.split_once("--\n").unwrap_or_default();
+    assert!(
+        read && words(sshd).len() == 2 && words(sshd) == words(login),
+        "the SSH and the console stacks reach pam_motd differently:\n{lines}"
+    );
+}
+
+#[test]
 fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     // The radio fixture as `atomos test` tests it: its WLAN's access point
     // stood for on the kernel's simulated radios, bridged to a wire the
