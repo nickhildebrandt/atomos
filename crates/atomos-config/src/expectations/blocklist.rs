@@ -149,6 +149,30 @@ pub const BLOCKED: &[(&str, &[&str])] = &[
          for more than one privilege escalation",
         &["vivid"],
     ),
+    (
+        "the iSCSI initiator and the host adapters that offload it: no atomos \
+         machine attaches iSCSI storage, and a disk an iSCSI target announces \
+         brings words of its own to udev, which systemd before 261 hands on \
+         unchecked to start units as root (GHSA-m8q3-73v4-wvg7, whose own \
+         workaround this is)",
+        &[
+            "scsi_transport_iscsi",
+            "libiscsi",
+            "libiscsi_tcp",
+            "iscsi_tcp",
+            // Each adapter's driver needs the initiator's modules: listed by
+            // name so that the kernel refuses each by its own (Debian's
+            // 6.12.122 `modules.dep`).
+            "libcxgbi",
+            "cxgb3i",
+            "cxgb4i",
+            "bnx2i",
+            "qedi",
+            "be2iscsi",
+            "qla4xxx",
+            "ib_iser",
+        ],
+    ),
 ];
 
 /// Every name [`BLOCKED`] lists, in its order.

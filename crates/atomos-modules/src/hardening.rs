@@ -66,7 +66,8 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    GRAPHICS_DEVICE_RULES, UDISKS_MOUNT_OPTIONS, graphics_device_rules, udisks_mount_options,
+    CREDENTIAL_IMPORTS, GENERATORS, GRAPHICS_DEVICE_RULES, MASKED_GENERATORS, MASKED_UNITS,
+    UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT, graphics_device_rules, udisks_mount_options,
 };
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
@@ -76,6 +77,7 @@ use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
+use crate::systemd;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -91,6 +93,11 @@ const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
 /// to whichever package happens to depend on it -- chrony did, through
 /// `ucf`, until the time service took its place (decision 0207).
 const PROCPS: &str = "procps";
+
+/// What a masked generator's link points at, in [`GENERATORS`]: a link there
+/// to `/dev/null` by a generator's name keeps that one from running, as
+/// `systemd.generator(7)` says a generator is disabled.
+const MASKED: &str = "/dev/null";
 
 /// What every image gets, whatever it is for.
 ///
@@ -229,10 +236,19 @@ impl Module for Hardening {
         .writes(Place::path(SYSCTL))
         .writes(Place::path(UDISKS_MOUNT_OPTIONS))
         .writes(Place::path(GRAPHICS_DEVICE_RULES));
-        Ok(vec![
-            step.with("forwards", routes.to_string())
-                .with("cluster", cluster.join("\n")),
-        ])
+        let step = masked()
+            .fold(step, |step, (link, _)| step.writes(Place::path(link)))
+            .with("forwards", routes.to_string())
+            .with("cluster", cluster.join("\n"));
+        let step = MASKED_UNITS
+            .iter()
+            .fold(step, |step, (unit, _)| step.writes(systemd::masking(unit)));
+        let step = CREDENTIAL_IMPORTS.iter().fold(step, |step, import| {
+            step.writes(systemd::importing_none(import.unit))
+        });
+        Ok(vec![VARLINK_FOR_ROOT.iter().fold(step, |step, socket| {
+            step.writes(systemd::for_root_at(socket.unit))
+        })])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -298,6 +314,42 @@ impl Module for Hardening {
             },
         )?;
 
+        for (link, why) in masked() {
+            image.link(&link, MASKED).map_err(|source| {
+                Error::tree(ID, format!("masking {link}, which {why}"), source)
+            })?;
+        }
+        // What the machine takes from outside its image (decision 0337).
+        for (unit, _) in MASKED_UNITS {
+            systemd::mask(image, unit)?;
+        }
+        for import in CREDENTIAL_IMPORTS {
+            systemd::import_none(
+                image,
+                import.unit,
+                &[
+                    "Imports no credential the machine was handed at boot (decision 0337):",
+                    import.takes,
+                ],
+            )?;
+        }
+        for socket in VARLINK_FOR_ROOT {
+            systemd::for_root(
+                image,
+                socket.unit,
+                &[
+                    "Root's alone until systemd 261 (GHSA-5rm9-cc37-35gq, decision 0337);",
+                    socket.given_up,
+                ],
+            )?;
+        }
         apt::install(build, &Request::of([PROCPS])?)
     }
+}
+
+/// Each masked generator's link, with why it is masked.
+fn masked() -> impl Iterator<Item = (String, &'static str)> {
+    MASKED_GENERATORS
+        .iter()
+        .map(|(generator, why)| (format!("{GENERATORS}/{generator}"), *why))
 }

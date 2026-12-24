@@ -196,7 +196,6 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
             "kfence.sample_interval=100" => "hardening:kernel/kfence",
             "kfence.deferrable=1" => "hardening:kernel/kfence_deferrable",
             "ia32_emulation=0" => "hardening:kernel/ia32",
-            "systemd.ssh_auto=no" => "hardening:kernel/ssh_generator",
             // The two the kernel reports nowhere: where a system call's stack
             // starts, and whether a copy was checked, are the kernel's alone
             // to see.
@@ -1076,4 +1075,215 @@ fn every_machine_holds_the_graphics_cards_to_no_person() {
         "{}",
         graphics_device_rules()
     );
+}
+
+// --- what the machine takes from outside its image (decision 0337) ---------
+
+/// What `systemctl show --property=ImportCredential --property=LoadState`
+/// of systemd 257.13 says of a unit loaded with no credential to import --
+/// the answer each `hardening:credentials_refused/` claim asks for.
+const SAID_OF_A_UNIT_CLOSED: &str = "ImportCredential=\nLoadState=loaded\n";
+
+/// Requirement: decision 0337 -- a claim that a unit imports no credential
+/// holds of a unit systemd loaded alone. Technique: equivalence classes of
+/// systemd's answers, as systemd 257.13 gives them (read on Debian 13 for
+/// `getty@tty1.service`, `systemd-journald.service` and a name no unit has).
+/// Oracle: the claims' needle is in the answer for a loaded unit importing
+/// nothing, and in none of the others -- an unknown name, which systemd
+/// answers `ImportCredential=` of too, among them.
+#[test]
+fn a_unit_imports_nothing_only_where_systemd_loaded_it_and_imports_nothing() {
+    let needle = claims("")
+        .into_iter()
+        .find(|expectation| expectation.id.starts_with("hardening:credentials_refused/"))
+        .map(|expectation| match expectation.check {
+            Check::CommandOutputContains { needle, .. } => needle,
+            other => panic!("{other:?}"),
+        })
+        .expect("a claim of a unit's credentials");
+    assert!(SAID_OF_A_UNIT_CLOSED.contains(&needle));
+    for answer in [
+        // A name no unit has, mistyped or gone from its package.
+        "ImportCredential=\nLoadState=not-found\n",
+        // A unit importing, as Debian ships it.
+        "ImportCredential=\"journal.*\"\nLoadState=loaded\n",
+        "ImportCredential=\"tty.virtual.tty1.agetty.*\" \"tty.virtual.tty1.login.*\" \
+         \"agetty.*\" \"login.*\" \"shell.*\"\nLoadState=loaded\n",
+        // The breaker's glob.
+        "ImportCredential=\"atomos.broken.*\"\nLoadState=loaded\n",
+    ] {
+        assert!(!answer.contains(&needle), "{answer}");
+    }
+}
+
+/// Requirement: decision 0337 -- its lists, read at one systemd version, are
+/// read again at the next (standards as hard checks): each claim asks a
+/// name, and a unit that comes with a newer systemd and imports credentials,
+/// or a mitigation that systemd 261 makes needless, would hold green.
+/// Technique: a version pin against the program behaviour catalogue, which
+/// conformance holds to the archive the image is built from. Oracle: every
+/// row of Debian's `systemd` and `udev` in the catalogue is of
+/// [`SYSTEMD_READ_AT`], and there are such rows.
+#[test]
+fn the_ways_in_from_outside_were_read_at_the_systemd_the_image_takes() {
+    use atomos_config::expectations::SYSTEMD_READ_AT;
+    let catalogue = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/program-behaviour.tab"),
+    )
+    .expect("the program behaviour catalogue");
+    let versions: std::collections::BTreeSet<&str> = catalogue
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let package = fields.next()?;
+            let version = fields.next()?;
+            ["systemd", "udev"].contains(&package).then_some(version)
+        })
+        .collect();
+    assert_eq!(
+        versions,
+        std::collections::BTreeSet::from([SYSTEMD_READ_AT]),
+        "the image takes another systemd than decision 0337's lists were read at: read \
+         systemd's sources at it again -- every unit with ImportCredential= into \
+         CREDENTIAL_IMPORTS, every generator acting on a credential into MASKED_GENERATORS, \
+         every Varlink socket of mode 0666 into VARLINK_FOR_ROOT -- and, from systemd 261 on \
+         (GHSA-m8q3-73v4-wvg7, GHSA-3jgj-3phh-hx5j, GHSA-5rm9-cc37-35gq fixed), drop the \
+         advisories' mitigations: debug-shell.service from MASKED_UNITS, VARLINK_FOR_ROOT, and \
+         the blocklist's iSCSI category; then set SYSTEMD_READ_AT to the new version"
+    );
+}
+
+#[test]
+fn every_image_claims_each_way_in_from_outside_closed_and_a_breaker_for_each() {
+    use atomos_config::expectations::{
+        CREDENTIAL_IMPORTS, GENERATORS, MASKED_GENERATORS, MASKED_UNITS, VARLINK_FOR_ROOT, quoted,
+    };
+    let expectations = claims("");
+    let find = |id: &str| {
+        expectations
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    for (generator, _) in MASKED_GENERATORS {
+        let claim = find(&format!("hardening:generator_masked/{generator}"));
+        assert_eq!(
+            claim.check,
+            Check::SymlinkTargetEndsWith {
+                path: format!("{GENERATORS}/{generator}"),
+                suffix: "/dev/null".to_owned(),
+            }
+        );
+        assert_eq!(claim.breaker, Breaker::OfItsKind);
+        assert_eq!(claim.level, Level::Two);
+    }
+    // The debug generator among them, whose credentials write any unit.
+    assert!(
+        MASKED_GENERATORS
+            .iter()
+            .any(|(generator, _)| *generator == "systemd-debug-generator")
+    );
+    for (unit, _) in MASKED_UNITS {
+        let claim = find(&format!("hardening:unit_masked/{unit}"));
+        assert_eq!(
+            claim.check,
+            Check::CommandOutputContains {
+                argv: ["systemctl", "show", "--property=LoadState", unit]
+                    .map(str::to_owned)
+                    .to_vec(),
+                needle: "LoadState=masked".to_owned(),
+            }
+        );
+        assert_eq!(
+            claim.breaker,
+            Breaker::Commands {
+                breaks: format!("systemctl unmask --quiet {}", quoted(unit)),
+                mends: format!("systemctl mask --quiet {}", quoted(unit)),
+            }
+        );
+    }
+    for import in CREDENTIAL_IMPORTS {
+        let claim = find(&format!("hardening:credentials_refused/{}", import.unit));
+        // systemd's answer for the unit it loaded: the property said, and
+        // nothing after its `=`, and the unit loaded.
+        assert_eq!(
+            claim.check,
+            Check::CommandOutputContains {
+                argv: [
+                    "systemctl",
+                    "show",
+                    "--property=ImportCredential",
+                    "--property=LoadState",
+                    "--",
+                    import.asked,
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                needle: SAID_OF_A_UNIT_CLOSED.to_owned(),
+            }
+        );
+        // Broken by a glob imported again, over the unit the claim asks.
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("a breaker of commands: {:?}", claim.breaker);
+        };
+        assert!(
+            breaks.contains(&format!("/run/systemd/system/{}.d", import.asked))
+                && breaks.contains("ImportCredential=atomos.broken.*")
+                && breaks.ends_with("systemctl daemon-reload"),
+            "{breaks}"
+        );
+        assert!(
+            mends.starts_with("rm ") && mends.ends_with("systemctl daemon-reload"),
+            "{mends}"
+        );
+        // A template is asked by an instance of it, which systemd loads.
+        assert_eq!(
+            import.unit.ends_with("@.service"),
+            import.asked != import.unit,
+            "{}",
+            import.unit
+        );
+        assert!(import.asked.ends_with(".service") && !import.takes.is_empty());
+    }
+    for socket in VARLINK_FOR_ROOT {
+        let claim = find(&format!("hardening:varlink_for_root/{}", socket.unit));
+        assert_eq!(
+            claim.check,
+            Check::FileMode {
+                path: socket.path.to_owned(),
+                bits: 0o600,
+            }
+        );
+        assert_eq!(claim.breaker, Breaker::OfItsKind);
+    }
+}
+
+/// Requirement: decision 0337 and the makeshift register -- a unit the
+/// hardening masks on every image and whose file still ships as a makeshift
+/// is recorded as masked, so that the register does not describe a root
+/// shell any device or command line can start. Technique: cross-check of
+/// two registers. Oracle: each makeshift whose places hold a unit of
+/// `MASKED_UNITS` says "masked" in what it is, and `debug-shell.service`
+/// is one of them.
+#[test]
+fn a_makeshift_the_hardening_masks_says_that_it_is_masked() {
+    use atomos_config::expectations::MASKED_UNITS;
+    use atomos_config::makeshift::Makeshift;
+    let mut found = Vec::new();
+    for (unit, _) in MASKED_UNITS {
+        let place = format!("usr/lib/systemd/system/{unit}");
+        for member in Makeshift::ALL {
+            let record = member.record();
+            if record.places.contains(&place.as_str()) {
+                assert!(
+                    record.what.contains("masked"),
+                    "{member:?} ships {place}, which the hardening masks: {}",
+                    record.what
+                );
+                found.push(*unit);
+            }
+        }
+    }
+    assert_eq!(found, ["debug-shell.service"]);
 }

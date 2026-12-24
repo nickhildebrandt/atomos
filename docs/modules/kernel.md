@@ -189,7 +189,7 @@ at the project's consent:
 | --- | --- | --- |
 | `base:microcode/intel`, `base:microcode/amd` | L2 | The image's list (`/usr/lib/atomos/packages`) names each microcode package |
 | `base:firmware` | L2 | The same for `firmware-linux-nonfree` |
-| `hardening:not_shipped/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | One module of each blocked category is in no file of the running kernel's tree, and `modprobe --config=/dev/null` says it is not found; broken by a file of its name put there |
+| `hardening:not_shipped/protocols`, `/firewire`, `/filesystems`, `/test_drivers`, `/iscsi` | L2 | One module of each blocked category is in no file of the running kernel's tree, and `modprobe --config=/dev/null` says it is not found; broken by a file of its name put there |
 | `hardening:modules/needs_met` | L2 | Every module of the running kernel's tree finds each module its `.modinfo` names, as `modinfo` reads it, in the tree or built in; broken by `llc` moved aside, which `stp` and `bridge` need |
 | `base:microcode/revision` | L2 | `/proc/cpuinfo` reports a microcode revision. In a virtual machine the hypervisor decides the revision and refuses updates from the guest, so this says which revision the processor runs and not that *our* update was the one applied; that the update reaches the kernel early is proved by the delivery step's own test, which finds both files at the start of the initramfs |
 
