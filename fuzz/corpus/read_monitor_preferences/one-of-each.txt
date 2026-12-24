@@ -1,0 +1,4 @@
+scale	150	BOE	2622		
+primary	1
+monitor	BOE	2622		
+monitor	DEL	1	A	

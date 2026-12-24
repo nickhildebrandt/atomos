@@ -57,6 +57,7 @@ use std::time::Duration;
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_graphics::{Rect, Renderer};
 use atomos_journal::Priority;
+use atomos_monitor::Scale;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
@@ -92,7 +93,6 @@ use crate::input::{self, Devices, Event, Input, Request, milliseconds};
 use crate::kiosk::{Blanking, Heard, Kiosk};
 use crate::kms;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
-use crate::monitor::Scale;
 use crate::scene::Painted;
 use crate::shell::{self, supervisor::Started, supervisor::Supervisor};
 use crate::statistics::{Statistics, is_late};
@@ -185,7 +185,7 @@ pub struct Head {
     /// How long its vertical blank lasts, in microseconds: the frame
     /// clock's deadlines end where it begins. 0 where there is none.
     pub vblank_duration_us: i64,
-    /// The scale chosen for it (`crate::monitor`): said, and shown at 1
+    /// The scale chosen for it (`atomos_monitor`): said, and shown at 1
     /// until the scene is drawn scaled (roadmap M22.9).
     pub scale: Scale,
     /// The screen's number for it: the same for as long as the screen

@@ -20,7 +20,6 @@ use atomos_compositor::desktop::Desktop;
 use atomos_compositor::frame_clock::State;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::logind::Logind;
-use atomos_compositor::monitor::Scale;
 use atomos_compositor::session::{
     Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen, Seat, Session,
 };
@@ -30,6 +29,7 @@ use atomos_graphics::{
     Colour, Display, Error as GraphicsError, Frame, Offscreen, Rect, Renderer, Size,
 };
 use atomos_journal::Priority;
+use atomos_monitor::Scale;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle};
 use atomos_wayland::socket::Accepted;

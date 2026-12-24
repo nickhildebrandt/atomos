@@ -262,6 +262,7 @@ dependencies = [
  "atomos-graphics",
  "atomos-journal",
  "atomos-kiosk-options",
+ "atomos-monitor",
  "atomos-motion",
  "atomos-palette",
  "atomos-peer",
@@ -654,6 +655,7 @@ dependencies = [
  "atomos-matching",
  "atomos-mdns",
  "atomos-modulekit",
+ "atomos-monitor",
  "atomos-mounts",
  "atomos-multiprecision",
  "atomos-network-manager",
@@ -975,6 +977,13 @@ dependencies = [
  "atomos-accounts",
  "atomos-config",
  "atomos-graph",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-monitor"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 

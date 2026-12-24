@@ -1043,6 +1043,7 @@ can test.
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
 | `atomos-palette` | The atomos Desktop's colours drawn without a stylesheet: libadwaita's accent colours, the overview's backdrop and the background where no window is, as sRGB bytes -- a leaf on nothing, which the compositor draws by, the portal tells apps, and the tests look for |
+| `atomos-monitor` | The monitors of a machine without a device (decision 0341): a monitor's EDID read, its mode and scale chosen, a set of monitors recognised by who they are, each set's arrangement the machine's and its scales and primary each person's, remembered and read back, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-giac` | Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204) |
@@ -1268,10 +1269,18 @@ inherited from the workspace, each by the crate it is:
   judges every caller of its privileged interfaces by the pidfd the bus
   hands over (decision 0219); on `atomos-motion`, whose duration and
   curves its overview and a capture's flash move by, as the apps do
-  (decision 0257); and on `atomos-palette`, whose colours it draws where
-  no stylesheet reaches.
+  (decision 0257); on `atomos-palette`, whose colours it draws where
+  no stylesheet reaches; and on `atomos-monitor`, which decides every
+  monitor's mode, scale and place and each set's configuration without a
+  device (decision 0341).
 - `atomos-motion` depends on nothing: the desktop's one motion, which the
   kit and the compositor both reach.
+- `atomos-monitor` depends on nothing of this project: the monitors'
+  decisions without a device -- a monitor's EDID, its mode and scale, the
+  set it makes, the machine's layouts and each person's preferences, read
+  and written -- in the one place the compositor applies them from and the
+  Settings' Displays page shows them from, so that the two never decide
+  apart (decision 0341). GPL, as the Mutter it follows (§11).
 - `atomos-palette` depends on nothing: the colours drawn without a
   stylesheet -- libadwaita's accents, the overview's backdrop, the
   background where no window is -- in the one place the compositor draws

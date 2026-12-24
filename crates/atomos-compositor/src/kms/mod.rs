@@ -8,7 +8,7 @@
 //! ([`udev`]) -- the part of Mutter's `MetaKms` and `MetaMonitorManager`
 //! that talks to the device.
 //!
-//! The decisions are [`plan`]'s and [`crate::monitor`]'s, pure and tested
+//! The decisions are [`plan`]'s and [`atomos_monitor`]'s, pure and tested
 //! there; this module reads the device into an [`plan::Inventory`] and turns
 //! the plan's assignments into atomic commits. A configuration is first
 //! tested (`TEST_ONLY`), then set in one blocking commit, each new head
@@ -61,7 +61,7 @@
 //! M0.101), and it holds the device's requests alone -- every decision it
 //! acts on, which head is kept, which given up, which flip is whose, what
 //! a value of a commit is, what a head is called, is [`plan`]'s,
-//! [`udev`]'s and [`crate::monitor`]'s, tested there.
+//! [`udev`]'s and [`atomos_monitor`]'s, tested there.
 
 pub mod plan;
 pub mod udev;
@@ -76,6 +76,7 @@ use std::time::Duration;
 use atomos_event_loop::{Generic, LoopHandle, PostAction, TimeoutAction, Timer};
 use atomos_graphics::{Display, Frame, GbmTarget, Renderer, ScanoutBuffer, Size};
 use atomos_journal::Priority;
+use atomos_monitor::{Candidate, edid};
 use atomos_syscall::drm::{
     self, AtomicRequest, BlobId, Buffer, ClientCapability, Commit, ConnectorId, CrtcId, Flip,
     FramebufferId, Mode, PlaneId, PropertyId,
@@ -87,8 +88,6 @@ use atomos_wayland::geometry::{Logical, Rectangle};
 use crate::compose::{self, Check, Composer};
 use crate::desktop::Desktop;
 use crate::logind::DeviceNumber;
-use crate::monitor::Candidate;
-use crate::monitor::edid;
 use crate::paint::{BACKGROUND, HANDOVER_BLACK};
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen, Session};

@@ -549,6 +549,7 @@ dependencies = [
  "atomos-graphics",
  "atomos-journal",
  "atomos-kiosk-options",
+ "atomos-monitor",
  "atomos-motion",
  "atomos-palette",
  "atomos-peer",
@@ -1559,6 +1560,14 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tracing",
+]
+
+[[package]]
+name = "atomos-monitor"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
