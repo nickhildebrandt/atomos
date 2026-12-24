@@ -649,12 +649,12 @@ keys:
     not: [gid]
 
   - word: groups
-    sense: The supplementary groups an account is a member of, by their names; its own group is made regardless.
+    sense: The supplementary groups an account is a member of, by their names, on its machine alone -- never a person's, and never an Identity group, which no file writes; its own group is made regardless.
     form: plural
     shape: values
     source: standard
     reference: POSIX.1-2017
-    not: [gids, memberships]
+    not: [gids, memberships, roles, teams]
 
   - word: hardware
     sense: The coarse categories of hardware the machine has to work with, which bring their drivers and firmware, `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio` or `wifi`.
@@ -1389,6 +1389,13 @@ keys:
     source: atomos
     reason: Words such as 'router', 'server' and 'laptop' are never written in a project, `gateway` is the next hop's address and `client` and `server` name programs, so the two parts a machine plays on a network take atomos's own words; when people's roles are designed (M3.34), this field yields the word to them.
     not: [client, server, router]
+
+  - word: roles
+    sense: What the project's people may use, each role declared once in the project's file by its name and held by a person through an Identity group at run time (rules.md, Roles and groups); a network's `role` is the word's other sense until it yields the word (decision 0282, section 3).
+    form: plural
+    shape: entries
+    source: english
+    not: [rights, groups, teams]
 
   - word: room
     sense: The room of its site a machine is in, by the room's name, where the site has rooms.

@@ -129,6 +129,10 @@ pub struct Project {
     /// the standard where it writes none.
     #[serde(default)]
     pub passwords: Option<crate::schema::passwords::Passwords>,
+    /// What the project's people may use, each role once (Q-356): the
+    /// catalogue Identity's assignments name at run time (roadmap M6.10).
+    #[serde(default)]
+    pub roles: Vec<crate::schema::roles::Role>,
     /// The velocity brake's limits (decision 0097): for each class of
     /// security-critical acts, how many one administrator may make in an
     /// hour and a day before the next waits for an approval.
@@ -737,6 +741,7 @@ impl Project {
         if let Some(passwords) = &self.passwords {
             crate::schema::passwords::validate(path, passwords)?;
         }
+        crate::schema::roles::validate(path, &self.roles)?;
         if let Some(dns) = &self.dns {
             let networks: Vec<&str> = self
                 .networks
@@ -1573,6 +1578,7 @@ fn assemble_one(
         administrators: crate::schema::administrators::appointed(&project.administrators),
         brake: project.brake.clone(),
         passwords: project.passwords.clone(),
+        roles: project.roles.clone(),
         administration: administration(project, project_path),
         scale: scale(project),
         pair,
@@ -1916,6 +1922,9 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
             "passwords.minimum_length",
         );
     }
+    for role in &config.roles {
+        take(at(&role.name), "roles.name", "roles.name");
+    }
     if let Some(domain) = &config.domain {
         take(at(domain), "domain", "domain");
     }
@@ -1943,7 +1952,16 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
     for network in &config.networks {
         written_of_the_network(network, &mut take);
     }
-    // A tunnel is its network's, every line of it.
+    written_of_the_tunnels(config, &mut take);
+    owned
+}
+
+/// Where the tunnels' values from the project file were written there:
+/// [`from_the_project`]'s, a tunnel being its network's, every line of it.
+fn written_of_the_tunnels(
+    config: &Config,
+    take: &mut impl FnMut(Location, &'static str, &'static str),
+) {
     for access in &config.wireguard {
         // The network it is on is the network's own line.
         take(at(&access.network), "wireguard.network", "networks.name");
@@ -1957,7 +1975,6 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
             take(line, "wireguard", "networks.wireguard");
         }
     }
-    owned
 }
 
 /// Where a network's values from the project file were written there, each
