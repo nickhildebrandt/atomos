@@ -41,6 +41,7 @@ pub(crate) mod realtime;
 pub(crate) mod recipes;
 pub(crate) mod record;
 pub(crate) mod reproducible;
+pub(crate) mod restored;
 pub(crate) mod rights;
 pub(crate) mod router;
 pub(crate) mod scanners;

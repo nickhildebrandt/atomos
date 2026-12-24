@@ -510,7 +510,54 @@ impl Machine {
     /// Where it was not started to be asked again ([`asked`]), or no
     /// round ended within `patience`.
     pub fn ask_again(&mut self, patience: Duration) -> String {
-        self.told("ask", round_in, patience)
+        self.told("ask", &|said| round_in(said).map(str::to_owned), patience)
+    }
+
+    /// The claim `id` answered once more, alone (docs/boot/testd.md, "Asked
+    /// on its line"): its answer's line, `TESTD ok <id> [...]` or `TESTD
+    /// failed <id> [...]` and why after a tab. What a test asks of a claim
+    /// that does something each time it is asked -- a hub's pull of the
+    /// machine beside it, a pool's snapshot.
+    ///
+    /// # Panics
+    ///
+    /// Where it was not started to be asked again ([`asked`]), or the claim
+    /// was not answered within `patience`.
+    pub fn answered_once(&mut self, id: &str, patience: Duration) -> String {
+        self.told(
+            &format!("ask {id}"),
+            &|said| said_of(said, &["ok", "failed"], id).map(str::to_owned),
+            patience,
+        )
+    }
+
+    /// The claim `id` broken as its module says (docs/boot/testd.md,
+    /// "Asked on its line"): the daemon's line, `TESTD broke <id>`, and why
+    /// nothing was broken after a tab where it was not.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::answered_once`].
+    pub fn broken(&mut self, id: &str, patience: Duration) -> String {
+        self.told(
+            &format!("break {id}"),
+            &|said| said_of(said, &["broke"], id).map(str::to_owned),
+            patience,
+        )
+    }
+
+    /// The claim `id` mended again ([`Self::broken`]): `TESTD mended <id>`,
+    /// and why nothing was mended after a tab where it was not.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::answered_once`].
+    pub fn mended(&mut self, id: &str, patience: Duration) -> String {
+        self.told(
+            &format!("mend {id}"),
+            &|said| said_of(said, &["mended"], id).map(str::to_owned),
+            patience,
+        )
     }
 
     /// Each place it writes to filled until a write is refused, held full
@@ -524,7 +571,7 @@ impl Machine {
     /// Where it was not started to be asked again ([`asked`]), or the
     /// daemon did not say it was done within `patience`.
     pub fn filled(&mut self, patience: Duration) -> String {
-        self.told("full", filled_in, patience)
+        self.told("full", &|said| filled_in(said).map(str::to_owned), patience)
     }
 
     /// `line` told the daemon on its line, and what the machine said from
@@ -533,7 +580,7 @@ impl Machine {
     fn told(
         &mut self,
         line: &str,
-        answered: fn(&str) -> Option<&str>,
+        answered: &dyn Fn(&str) -> Option<String>,
         patience: Duration,
     ) -> String {
         let _told = crate::evidence::told(&self.serial, line);
@@ -549,7 +596,7 @@ impl Machine {
         loop {
             let said = self.said();
             if let Some(answer) = said.get(from..).and_then(answered) {
-                return answer.to_owned();
+                return answer;
             }
             assert!(
                 Instant::now() < deadline,
@@ -1368,6 +1415,25 @@ fn filled_in(said: &str) -> Option<&str> {
     let done = from + said[from..].find("TESTD full done")?;
     let to = done + said[done..].find('\n')? + 1;
     Some(&said[from..to])
+}
+
+/// What the daemon said of the claim `id` in `said` in one of `verdicts` --
+/// `ok` and `failed` to an ask, `broke` to a break, `mended` to a mend --
+/// once its line has ended: from `TESTD <verdict> <id>` to the line's end,
+/// a carriage return before it left out, wherever on a line of a console it
+/// stands; never what it said of another claim whose id begins with `id`.
+fn said_of<'a>(said: &'a str, verdicts: &[&str], id: &str) -> Option<&'a str> {
+    let from = verdicts
+        .iter()
+        .filter_map(|verdict| {
+            let line = format!("TESTD {verdict} {id}");
+            said.match_indices(&line)
+                .map(|(at, _)| at)
+                .find(|at| said[at + line.len()..].starts_with([' ', '\t', '\r', '\n']))
+        })
+        .min()?;
+    let to = from + said[from..].find('\n')?;
+    Some(said[from..to].trim_end_matches('\r'))
 }
 
 /// The first round of answers in `said` that has ended: from the line that

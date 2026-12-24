@@ -379,9 +379,12 @@ fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_
         },
     );
     let image = imaged(&files);
-    assert!(
-        text(&image, "/etc/atomos/backup/restore/data")
-            .ends_with("restore 20261215T103000Z 20261214T020000Z\n")
+    // The order and nothing else: the restore's programs read its first
+    // line as the order (M10.43: a header above it left every order of an
+    // image unread on a booted machine).
+    assert_eq!(
+        text(&image, "/etc/atomos/backup/restore/data"),
+        "restore 20261215T103000Z 20261214T020000Z\n"
     );
     written_with(
         &text(
@@ -456,8 +459,9 @@ fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_
             order: "20261215T103000Z".parse().expect("a moment"),
         }];
     let image = imaged(&files);
-    assert!(
-        text(&image, "/etc/atomos/backup/restore/data").ends_with("confirm 20261215T103000Z\n")
+    assert_eq!(
+        text(&image, "/etc/atomos/backup/restore/data"),
+        "confirm 20261215T103000Z\n"
     );
     assert!(
         image
