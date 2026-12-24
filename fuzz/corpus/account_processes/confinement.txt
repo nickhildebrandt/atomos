@@ -1,0 +1,4 @@
+Uid:	1000	1000	1000	1000
+CapEff:	0000000000000000
+NoNewPrivs:	1
+Seccomp:	2
