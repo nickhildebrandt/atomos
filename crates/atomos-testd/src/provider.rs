@@ -403,7 +403,7 @@ fn conversation(
     let mut stream = server
         .accept(Uninterrupted::new(stream, PATIENCE))
         .map_err(std::io::Error::other)?;
-    while let Some(message) = atomos_testd::framed::read(&mut stream)? {
+    while let Some(message) = atomos_dns::tcp::read(&mut stream)? {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
@@ -416,7 +416,7 @@ fn conversation(
         let Some(answer) = answer else {
             return Ok(());
         };
-        atomos_testd::framed::write(&mut stream, &answer)?;
+        atomos_dns::tcp::write(&mut stream, &answer)?;
     }
     Ok(())
 }
@@ -1110,8 +1110,6 @@ mod tests {
 
     #[test]
     fn a_connection_not_accepted_is_waited_out_and_the_next_conversed_with() {
-        use std::io::{Read as _, Write as _};
-
         use atomos_cryptography::tls::Uninterrupted;
         use atomos_testkit::timeout::Timeout;
 
@@ -1155,21 +1153,17 @@ mod tests {
                 )
                 .expect("the zone server's TLS");
         let asked = question("example.com", TYPE_SOA);
-        let length = u16::try_from(asked.len()).expect("short");
-        client
-            .write_all(&[&length.to_be_bytes()[..], &asked].concat())
-            .expect("asked");
-        let mut length = [0_u8; 2];
-        client.read_exact(&mut length).expect("the answer's length");
-        let mut reply = vec![0_u8; usize::from(u16::from_be_bytes(length))];
-        client.read_exact(&mut reply).expect("the answer");
+        atomos_dns::tcp::write(&mut client, &asked).expect("asked");
+        let reply = atomos_dns::tcp::read(&mut client)
+            .expect("the answer")
+            .expect("one before the end");
         assert_eq!(&reply[..2], &asked[..2], "the question's own id");
         assert_eq!(said(&reply).0, RCODE_NOERROR, "the zone's SOA, answered");
     }
 
     #[test]
     fn a_zone_server_answers_a_question_in_the_clear_with_nothing() {
-        use std::io::{Read as _, Write as _};
+        use std::io::Read as _;
 
         use atomos_cryptography::tls::Uninterrupted;
         use atomos_testkit::timeout::Timeout;
@@ -1190,10 +1184,7 @@ mod tests {
         let mut client = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
             .expect("connected");
         let asked = question("example.com", TYPE_SOA);
-        let length = u16::try_from(asked.len()).expect("short");
-        client
-            .write_all(&[&length.to_be_bytes()[..], &asked].concat())
-            .expect("asked");
+        atomos_dns::tcp::write(&mut client, &asked).expect("asked");
         let (accepted, _) = listener.accept().expect("the client's connection");
         conversing(
             vec![Ok(accepted)],
