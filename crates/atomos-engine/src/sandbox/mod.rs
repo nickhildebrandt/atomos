@@ -87,6 +87,7 @@ mod handoff;
 mod kept;
 mod own;
 mod recipe;
+mod said;
 mod security_modules;
 mod subordinate;
 mod system;
@@ -565,7 +566,7 @@ impl Warden {
         let said = if said.is_empty() {
             String::new()
         } else {
-            format!("; it said: {}", one_line(said))
+            format!("; it said: {said}")
         };
         Ok((status, said))
     }
@@ -1269,28 +1270,24 @@ fn in_use(directory: &Path) -> bool {
 /// One line, whatever it holds: a notice may carry what a program chose --
 /// a path, its environment -- and a line break in that would start a line of
 /// the program's choosing, read as another notice or as why the sandbox
-/// failed. Every control character is written escaped.
+/// failed. It is one value in the quoted form of `atomos-terminal-text`,
+/// which the build reads back into what it was ([`Said::listen`]) and shows
+/// escaped once, as it shows every text.
 #[expect(
     clippy::disallowed_methods,
     reason = "the one line the inside of the build sandbox gives the build that started it, which that build says as a warning (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn notice(text: &str) {
     use std::io::Write as _;
-    let text = one_line(text);
+    let text = atomos_terminal_text::Foreign::from(text).quoted();
     let _ = writeln!(std::io::stderr(), "{NOTICE}{text}");
 }
 
-/// A text with its control characters escaped, as Rust writes them: `\n`.
-fn one_line(text: &str) -> String {
-    text.chars()
-        .map(|character| {
-            if character.is_control() {
-                character.escape_default().to_string()
-            } else {
-                character.to_string()
-            }
-        })
-        .collect()
+/// What the notice `line` says, as its bytes: none for a line that is no
+/// notice.
+fn notice_of(line: &str) -> Option<Vec<u8>> {
+    line.strip_prefix(NOTICE)
+        .and_then(atomos_terminal_text::unquoted)
 }
 
 /// A file to lock, made if it is not there.
@@ -1400,7 +1397,7 @@ fn map_the_ids(
                      a range /etc/subuid and /etc/subgid give this user, and none another \
                      user's range covers",
                     mapped.status,
-                    one_line(String::from_utf8_lossy(&mapped.stderr).trim())
+                    String::from_utf8_lossy(&mapped.stderr).trim()
                 ),
             });
         }
@@ -2501,24 +2498,15 @@ impl Said {
         let programs = child.stdout.take();
         let own = child.stderr.take();
         Self {
-            programs: std::thread::spawn(crate::threads::inherited(move || {
-                let mut last = std::collections::VecDeque::new();
-                for line in lines(programs) {
-                    tracing::debug!("  {line}");
-                    if last.len() == LAST {
-                        last.pop_front();
-                    }
-                    last.push_back(line);
-                }
-                last
-            })),
+            programs: std::thread::spawn(crate::threads::inherited(move || said::logged(programs))),
             own: std::thread::spawn(crate::threads::inherited(move || {
                 let mut said = Vec::new();
-                for line in lines(own) {
-                    if let Some(notice) = line.strip_prefix(NOTICE) {
+                for line in said::lines(own) {
+                    let line = String::from_utf8_lossy(&line);
+                    if let Some(notice) = notice_of(&line) {
                         // What the step is doing: waiting, which a person
                         // watching sees under the step rather than nothing.
-                        tracing::info!("{notice}");
+                        tracing::info!(message = notice.as_slice());
                     } else if said.len() < LAST {
                         // How the command line says an error, which is said
                         // again here as part of the build's.
@@ -2538,16 +2526,6 @@ impl Said {
             own: self.own.join().unwrap_or_default(),
         }
     }
-}
-
-/// The lines of an output, as they come, until it ends.
-fn lines(output: Option<impl std::io::Read>) -> impl Iterator<Item = String> {
-    use std::io::BufRead as _;
-    output
-        .into_iter()
-        .flat_map(|output| std::io::BufReader::new(output).split(b'\n'))
-        .map_while(Result::ok)
-        .map(|line| String::from_utf8_lossy(&line).trim_end().to_owned())
 }
 
 impl Heard {
@@ -2860,16 +2838,31 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-OUT-2. Technique: decision-table (a notice carrying a
+    /// line feed, a carriage return and ESC, one carrying none, and lines
+    /// that are no notice). Oracle: round trip (what the build reads back
+    /// is what the sandbox said).
     #[test]
-    fn a_notice_is_one_line_whatever_it_carries() {
+    fn a_notice_is_one_line_whatever_it_carries_and_read_back_as_it_was() {
+        // The line as `notice` writes it.
+        let noticed = |text: &str| {
+            format!(
+                "{}{}",
+                super::NOTICE,
+                atomos_terminal_text::Foreign::from(text).quoted()
+            )
+        };
+        let forged = "/tmp/a\natomos: forged\r\u{1b}[2J tab\there";
+        let line = noticed(forged);
         assert_eq!(
-            super::one_line("/tmp/a\natomos: forged\r\u{1b}[2J tab\there"),
-            "/tmp/a\\natomos: forged\\r\\u{1b}[2J tab\\there"
+            line,
+            "atomos: \"/tmp/a\\natomos: forged\\r\\x1b[2J tab\\there\""
         );
-        assert_eq!(
-            super::one_line("plain /path, \u{e9}"),
-            "plain /path, \u{e9}"
-        );
+        assert_eq!(super::notice_of(&line).as_deref(), Some(forged.as_bytes()));
+        let plain = noticed("plain /path, \u{e9}");
+        assert_eq!(plain, "atomos: \"plain /path, \u{e9}\"");
+        assert_eq!(super::notice_of("atomos: unquoted"), None);
+        assert_eq!(super::notice_of("error: \"quoted\""), None);
     }
 
     /// What the coverage build copies out of the sandbox's `/dev`.
