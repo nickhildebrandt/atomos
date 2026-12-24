@@ -127,14 +127,8 @@ pub(crate) fn compressed(
     control: &Control,
 ) -> Result<(), Error> {
     let unwritable = writer_error(path);
-    let unreadable = |source| Error::Source {
-        path: addition.source.clone(),
-        source,
-    };
-    let mut data = BufReader::with_capacity(
-        PIECE,
-        super::source_file(&addition.source, size).map_err(unreadable)?,
-    );
+    let unreadable = super::unreadable_source(addition);
+    let mut data = BufReader::with_capacity(PIECE, super::source_file(addition, size)?);
     let mut encoder = codec::encoder(compression, level, file).map_err(&unwritable)?;
     copied(
         &mut data,
