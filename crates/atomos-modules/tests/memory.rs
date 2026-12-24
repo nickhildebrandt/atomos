@@ -303,6 +303,59 @@ fn a_step_with_shares_no_machine_is_held_to_is_refused_rather_than_guessed_at() 
 }
 
 #[test]
+fn under_the_preview_the_network_kept_is_the_atomos_network_manager() {
+    // Requirement: the review's finding 1 on decision 0338 -- the step
+    // that names the atomos Network Manager keeps it what it runs in, as
+    // the network that must survive, and keeps NetworkManager's drop-in
+    // for a unit the image does not carry nowhere. Technique: partition by
+    // the step's network. Oracle: measurement 0193's rule and the
+    // survivors' table.
+    use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
+    use atomos_config::memory::{Shares, survivors};
+    use atomos_modulekit::step::Step;
+
+    let step = || {
+        Step::new(
+            "memory",
+            "bound",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("shares", Shares::WITH_DESKTOP_SESSION.to_string())
+    };
+    let mut image = common::image();
+    memory_runs(&mut image, &step().with("network", NETWORK_MANAGER_UNIT)).expect("it runs");
+    let network = survivors(Subsystem::AtomosNetworkManager)
+        .into_iter()
+        .find(|survivor| survivor.unit == NETWORK_MANAGER_UNIT)
+        .expect("the network that must survive");
+    let drop_in = text(
+        &image,
+        &format!("/etc/systemd/system/{NETWORK_MANAGER_UNIT}.d/20-atomos-survives.conf"),
+    );
+    assert!(
+        drop_in.ends_with(&format!("[Service]\nMemoryMin={}M\n", network.mebibytes)),
+        "{drop_in}"
+    );
+    // Without the input, the step is today's: NetworkManager's.
+    let mut today = common::image();
+    memory_runs(&mut today, &step()).expect("it runs");
+    assert!(today.exists("/etc/systemd/system/NetworkManager.service.d/20-atomos-survives.conf"));
+    // A network the planner names nothing by is refused, never guessed at.
+    let why = memory_runs(
+        &mut common::image(),
+        &step().with("network", "NetworkManager.service"),
+    )
+    .expect_err("refused");
+    assert!(
+        why.contains(
+            "a step whose network that must survive is NetworkManager.service, which the planner \
+             does not produce"
+        ),
+        "{why}"
+    );
+}
+
+#[test]
 fn the_kiosk_whose_session_needs_the_same_package_comes_after() {
     // The kiosk's session is logind's too. Were the kiosk first to install
     // the package, the memory module's install would do nothing, and the

@@ -14,6 +14,7 @@
 //! What is checked here is each declaration on its own terms: a name a
 //! device can have, a mode that exists, and sockets written as sockets.
 
+use atomos_network_plan::Card;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -54,51 +55,9 @@ pub enum Mode {
     BalanceAlb,
 }
 
-/// A hardware address, as every tool on a Linux machine writes one: six pairs
-/// of lowercase hex digits.
-///
-/// The settings file holds its ports to the same form, and a test in the
-/// command line, which reads both, keeps the two one rule.
-#[must_use]
-pub fn is_hardware_address(value: &str) -> bool {
-    let pairs: Vec<&str> = value.split(':').collect();
-    pairs.len() == 6 && pairs.iter().all(|pair| lower_hex(pair, 2))
-}
-
-/// A socket by the PCI slot it is in, as udev writes its `ID_PATH`:
-/// `pci-0000:03:00.0` -- domain, bus, device and function.
-#[must_use]
-pub fn is_pci_path(value: &str) -> bool {
-    let Some(address) = value.strip_prefix("pci-") else {
-        return false;
-    };
-    let Some((slot, function)) = address.split_once('.') else {
-        return false;
-    };
-    let parts: Vec<&str> = slot.split(':').collect();
-    let [domain, bus, device] = parts[..] else {
-        return false;
-    };
-    lower_hex(domain, 4)
-        && lower_hex(bus, 2)
-        && lower_hex(device, 2)
-        // Thirty-two devices on a bus, and eight functions on a device.
-        && u8::from_str_radix(device, 16).is_ok_and(|device| device < 32)
-        && matches!(function, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7")
-}
-
-/// Exactly this many hex digits, in lower case, as the kernel writes them.
-fn lower_hex(text: &str, digits: usize) -> bool {
-    text.len() == digits
-        && text
-            .chars()
-            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-}
-
-/// What a socket is written as, for a refusal.
-pub(crate) const A_SOCKET: &str = "a hardware address as six lowercase hex pairs, \
-                                   a4:bb:6d:00:1f:01, or the PCI slot as udev writes it, \
-                                   pci-0000:03:00.0";
+/// What a socket is written as, for a refusal: the plan's one form of a
+/// card (roadmap M21.1).
+pub(crate) const A_SOCKET: &str = atomos_network_plan::A_CARD;
 
 /// Check every bond on its own terms: a name a device can have, said once,
 /// and sockets written as sockets.
@@ -129,7 +88,7 @@ pub(super) fn validate(path: &str, bonds: &[Bond]) -> Result<(), Error> {
         }
         seen.push(name);
         for port in &bond.sockets {
-            if !is_hardware_address(&port.value) && !is_pci_path(&port.value) {
+            if port.value.parse::<Card>().is_err() {
                 return Err(invalid(
                     path,
                     port,
@@ -164,27 +123,4 @@ fn invalid(
         remedy: remedy.to_owned(),
     }
     .at()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{is_hardware_address, is_pci_path};
-
-    #[test]
-    fn a_socket_is_its_address_or_its_slot_as_the_kernel_writes_them() {
-        assert!(is_hardware_address("a4:bb:6d:00:1f:01"));
-        assert!(!is_hardware_address("A4:BB:6D:00:1F:01"));
-        assert!(is_pci_path("pci-0000:03:00.0"));
-        assert!(is_pci_path("pci-0001:1f:1f.7"));
-        for slot in [
-            "pci-03:00.0",
-            "pci-0000:03:0A.0",
-            "pci-0000:03:20.0",
-            "pci-0000:03:00.8",
-            "0000:03:00.0",
-            "pci-0000:03:00",
-        ] {
-            assert!(!is_pci_path(slot), "{slot}");
-        }
-    }
 }

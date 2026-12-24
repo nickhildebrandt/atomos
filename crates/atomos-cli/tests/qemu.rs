@@ -152,6 +152,11 @@ mod host_key;
 // test stands for, booted by itself and by `atomos test` (Q-157).
 #[path = "qemu/atomos_test.rs"]
 mod atomos_test;
+// The atomos Network Manager's preview: a router whose links it owns,
+// every claim held, a card come late and named by udev made on its event
+// (decision 0338).
+#[path = "qemu/previewed.rs"]
+mod previewed;
 
 use std::path::Path;
 use std::time::Duration;
@@ -195,7 +200,7 @@ use acceptance::prober::{
     the_prober_asked_every_one,
 };
 use acceptance::projects::{
-    APART, BEHIND, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
+    APART, BEHIND, LINKED, LINKED_UPLINKS, NEIGHBOURS, PREVIEWED, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
     with_a_test_of_its_own, with_its_vault, with_its_vault_one_named_again,
 };
 use acceptance::rights::{

@@ -14,6 +14,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_network_plan::{A_CARD, Card};
+
 use crate::{Address, Declared, Naming, Settings};
 
 /// Why a settings file is not settings.
@@ -281,50 +283,11 @@ fn hostname(name: &str) -> Result<(), Error> {
     })
 }
 
-/// A hardware address, written the way every tool on a Linux machine writes one.
-pub(crate) fn hardware(address: &str) -> bool {
-    let pairs: Vec<&str> = address.split(':').collect();
-    pairs.len() == 6 && pairs.iter().all(|pair| lower_hex(pair, 2))
-}
-
-/// A socket by the PCI slot it is in, as udev writes its `ID_PATH`:
-/// `pci-0000:03:00.0` -- domain, bus, device and function. The same slot on
-/// every machine of one build, which a hardware address is not (Q-119).
-pub(crate) fn pci_path(path: &str) -> bool {
-    let Some(address) = path.strip_prefix("pci-") else {
-        return false;
-    };
-    let Some((slot, function)) = address.split_once('.') else {
-        return false;
-    };
-    let parts: Vec<&str> = slot.split(':').collect();
-    let [domain, bus, device] = parts[..] else {
-        return false;
-    };
-    lower_hex(domain, 4)
-        && lower_hex(bus, 2)
-        && lower_hex(device, 2)
-        // Thirty-two devices on a bus, and eight functions on a device.
-        && u8::from_str_radix(device, 16).is_ok_and(|device| device < 32)
-        && matches!(function, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7")
-}
-
-/// Exactly this many hex digits, in lower case, as the kernel writes them.
-fn lower_hex(text: &str, digits: usize) -> bool {
-    text.len() == digits
-        && text
-            .chars()
-            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-}
-
-/// A socket, by either of the two things that name one.
+/// A socket, by either of the two things that name one: the network
+/// plan's one definition of a card (roadmap M21.1).
 pub(crate) fn socket(written: &str) -> bool {
-    hardware(written) || pci_path(written)
+    written.parse::<Card>().is_ok()
 }
-
-/// What a socket is written as, for a refusal.
-const A_SOCKET: &str = "a hardware address as six lowercase hex pairs, a4:bb:6d:00:1f:01, or the \
-                        PCI slot as udev writes it, pci-0000:03:00.0";
 
 /// The bonds: one per name, none named like a network, two sockets or more
 /// each, and a socket in one bond at most.
@@ -366,7 +329,7 @@ fn bonds(settings: &Settings) -> Result<(), Error> {
                 return Err(Error::Unusable {
                     field: "bonds.sockets",
                     value: bundled.clone(),
-                    expected: A_SOCKET,
+                    expected: A_CARD,
                 });
             }
             if let Some(first) = sockets.insert(bundled.as_str(), bond.name.as_str()) {

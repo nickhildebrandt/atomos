@@ -23,7 +23,7 @@ atomos-init	atomos-init	usr/lib/atomos	release	beside
 atomos-keyring	atomos-keyring	usr/lib/atomos	release	beside
 atomos-location	atomos-location	usr/lib/atomos	release	none
 atomos-login	atomos-login	usr/lib/atomos	release	none
-atomos-network-manager	atomos-network-manager	usr/lib/atomos	release	none
+atomos-network-manager	atomos-network-manager	usr/lib/atomos	release	beside
 atomos-node	atomos-node	usr/lib/atomos	release	beside
 atomos-notifications	atomos-notifications	usr/lib/atomos	release	none
 atomos-picture-loader	atomos-picture-loader	usr/libexec/atomos	release	none

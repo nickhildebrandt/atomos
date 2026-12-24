@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The atomos Network Manager's preview (decision 0338): a router whose
+//! links, addresses and routes it owns, built by `atomos test
+//! --network-manager-preview` alone, booted beside the prober, and every
+//! claim it carries asked -- the service ready, the kernel's links,
+//! addresses and routes the plan's as `ip` reads them over netlink,
+//! NetworkManager no unit of the image's -- then broken and mended: each
+//! card let go of by its driver while the service starts, judged coming by
+//! the hardware's enumeration -- the breaker's mend gives it back only once
+//! the service's journal says so at `notice` for that card, the one known
+//! by its slot and the one known by its address --, and given back, named
+//! by udev and made on that event.
+
+use atomos_testkit::qemu::workspace;
+
+use crate::{
+    FIREWALL_ANSWERS, PASSPHRASE, PREVIEWED, atomos_test_told, the_prober_held_its_own_claims,
+    with_its_vault,
+};
+
+#[test]
+fn a_router_the_atomos_network_manager_owns_holds_every_claim_and_takes_a_late_card() {
+    // Requirement: decision 0338 items 2 to 4 and 6 -- the preview image
+    // carries the atomos Network Manager in place of NetworkManager; ready
+    // (`READY=1`), the kernel holds the plan whole; a card whose driver
+    // comes late and which udev renames is made on its event, never judged
+    // absent (netcardevents' decision 1: each card's mend reads its
+    // judgement, "is not there yet", from the unit's journal, and fails the
+    // breaking where it is not said). Technique: end-to-end scenario with
+    // breakers (each claim broken and mended once every claim held).
+    // Oracle: the daemon's and the prober's answers -- `ip` over netlink,
+    // systemd's own state, the service's journal. The program is handed as
+    // every other a release puts beside `atomos` is.
+    let at = workspace();
+    let router = with_its_vault(
+        PREVIEWED,
+        &["atomos.project.yaml", "router.atomos.yaml"],
+        &at.join("previewed"),
+    )
+    .join("router.atomos.yaml");
+    let (said, passed) = atomos_test_told(
+        &router,
+        &at,
+        &[
+            "--yes",
+            "--network-manager-preview",
+            "--leave-out",
+            "disturbing",
+            "--unbroken",
+            FIREWALL_ANSWERS,
+        ],
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    the_prober_held_its_own_claims(&said);
+    for claim in [
+        "networks:backend",
+        "networks:plan_held",
+        "networks:model_socket",
+        "networks:one_subsystem",
+        "networks:up/fibre",
+        "networks:up/lan",
+        "networks:way_out/fibre",
+        "networks:served/lan",
+        "firewall:before_the_network",
+        "hardening:confined/atomos-network-manager.service",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} did not hold:\n{said}"
+        );
+    }
+    // Booted again to break each: the cards let go of and given back, the
+    // late card made as the plan says.
+    assert!(said.contains("Breaking passed"), "{said}");
+}

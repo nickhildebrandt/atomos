@@ -1435,6 +1435,7 @@ fn assemble_one(
         acknowledge: machine.acknowledge,
         project_acknowledge: project.acknowledge.clone(),
         machine: None,
+        subsystem: crate::machine::Subsystem::NetworkManager,
         from_the_project: Vec::new(),
         written_empty: None,
         trust: None,
@@ -1695,7 +1696,12 @@ fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), Error> {
                 .iter()
                 .flat_map(|bond| bond.sockets.iter().map(|port| (port, "bonds.sockets"))),
         )
-        .find(|(port, _)| crate::schema::bonds::is_hardware_address(&port.value));
+        .find(|(port, _)| {
+            matches!(
+                port.value.parse(),
+                Ok(atomos_network_plan::Card::PermanentAddress(_))
+            )
+        });
     if let Some((port, field)) = card {
         return Err(refused(
             path,

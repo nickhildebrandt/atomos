@@ -1320,6 +1320,14 @@ pub struct TestArguments {
     #[arg(long)]
     pub settings: Option<PathBuf>,
 
+    /// For a configuration: the atomos Network Manager in place of
+    /// NetworkManager, in the image tested -- its links, addresses and
+    /// routes made from the network plan (decision 0338). A preview, which
+    /// only a test asks for, until the switch makes it every image's
+    /// (roadmap M21.27).
+    #[arg(long)]
+    pub network_manager_preview: bool,
+
     /// A device's own file, as wg-quick reads it, for the prober to stand on
     /// its network as that device: `vpn/camera=camera.conf`. Its key has to
     /// be the one the image lets in for it. Given again for each device.

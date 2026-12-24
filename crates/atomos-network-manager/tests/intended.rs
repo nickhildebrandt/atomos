@@ -15,9 +15,7 @@ use atomos_network_manager::intended::{
     Facts, IntendedRoute, IntendedRule, LEARNT_TABLES, Lease, LeaseRoute, RULE_LEARNT, intended,
 };
 use atomos_network_manager::kernel::MAIN;
-use atomos_network_plan::{
-    Addressing, Family, Link, LinkKind, Place, Plan, Prefix, Route, Rule, WayOut,
-};
+use atomos_network_plan::{Addressing, Family, Link, Place, Plan, Prefix, Route, Rule, WayOut};
 
 use common::{gateway, leased, name, prefix};
 
@@ -83,12 +81,12 @@ fn links_in_a_cycle_are_all_intended_all_the_same() {
         links: vec![
             Link {
                 name: name("one"),
-                kind: LinkKind::Ethernet,
+                kind: common::wired(1),
                 master: Some(name("two")),
             },
             Link {
                 name: name("two"),
-                kind: LinkKind::Ethernet,
+                kind: common::wired(2),
                 master: Some(name("one")),
             },
         ],

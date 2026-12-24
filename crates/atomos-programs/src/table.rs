@@ -310,7 +310,7 @@ pub const NETWORK_MANAGER: Program = Program {
     data: &[],
     session: false,
     needs: &[],
-    carried: false,
+    carried: true,
     profile: "release",
 };
 

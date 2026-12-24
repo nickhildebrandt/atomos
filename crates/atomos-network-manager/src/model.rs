@@ -612,8 +612,8 @@ pub struct Enforced {
 /// The word the plan's link kind is said by in a link object.
 fn link_word(kind: &LinkKind) -> &'static str {
     match kind {
-        LinkKind::Ethernet => "ethernet",
-        LinkKind::Wireless => "wireless",
+        LinkKind::Ethernet { .. } => "ethernet",
+        LinkKind::Wireless { .. } => "wireless",
         LinkKind::Bond { .. } => "bond",
         LinkKind::Vlan { .. } => "vlan",
         LinkKind::Bridge { .. } => "bridge",

@@ -25,6 +25,12 @@ pub enum Network {
     /// itself: the machine's network namespace, and netlink alone -- what
     /// changing the firewall's sets is, with no socket a packet leaves by.
     Kernel,
+    /// The machine's links, addresses and routes, written over netlink, and
+    /// local sockets for whoever asks about them: the machine's network
+    /// namespace, netlink and `AF_UNIX`, and no socket a packet leaves by --
+    /// what the atomos Network Manager is (decision 0121; decided.md's "with
+    /// `CAP_NET_ADMIN` and `AF_NETLINK` and `AF_UNIX` alone").
+    Links,
     /// The machine's interfaces down to their frames, over IPv4: the
     /// machine's network namespace, local sockets, IPv4's, and packet
     /// sockets -- what a DHCP server is, which answers a client that has no
@@ -51,6 +57,7 @@ impl Network {
             Self::Unix => "AF_UNIX",
             Self::Internet => "AF_UNIX AF_INET AF_INET6",
             Self::Kernel => "AF_NETLINK",
+            Self::Links => "AF_UNIX AF_NETLINK",
             Self::Link => "AF_UNIX AF_INET AF_PACKET",
             Self::Ipv4 => "AF_UNIX AF_INET",
         }

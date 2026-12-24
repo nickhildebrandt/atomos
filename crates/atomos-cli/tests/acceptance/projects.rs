@@ -42,6 +42,12 @@ pub(crate) const PLACED: &str = "data/machines/placed";
 /// A router that goes out by two ways, fibre before LTE (Q-272, multi-WAN).
 pub(crate) const UPLINKS: &str = "data/machines/uplinks";
 
+/// A router whose links the atomos Network Manager owns, the preview only
+/// `atomos test --network-manager-preview` builds (decision 0338): a fixed
+/// way out on a card known by its slot, a LAN it serves on one known by
+/// its address.
+pub(crate) const PREVIEWED: &str = "data/machines/previewed";
+
 /// What [`UPLINKS`]' router is asked beside every other claim: its ways out
 /// in their order, each in its own table and kept while its link is down,
 /// and SSH from afar answered by LTE while the fibre is up -- and, SSH

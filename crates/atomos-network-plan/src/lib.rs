@@ -31,17 +31,26 @@
 
 #![forbid(unsafe_code)]
 
+/// Where an image holds its machine's plan: written by the build, read by
+/// the Network Manager at its start -- one path for both.
+pub const PLACE: &str = "/etc/atomos/network-plan.json";
+
 mod authentication;
+mod cards;
 mod entities;
 mod file;
 mod names;
 mod prefixes;
 
 pub use authentication::{Authentication, PAP_ACKNOWLEDGEMENT, Refused};
+pub use cards::{A_CARD, Card, DevicePath, HardwareAddress, Unidentified};
 pub use entities::{
     Address, Addressing, BondMode, EnforcementElement, Link, LinkKind, MacvlanMode, Network, Peer,
     Place, Plan, Route, Rule, Session, VrrpGroup, WayOut, Wlan,
 };
 pub use file::{Error, read};
-pub use names::{InterfaceName, SecretReference, Unnamed, Unreferenced, Untagged, VlanId};
+pub use names::{
+    InterfaceName, SecretReference, Unnamed, Unreferenced, Untagged, VlanId, beside_the_wire,
+    derived, pppoe_port, pppoe_vlan,
+};
 pub use prefixes::{Family, Prefix, Unprefixed};

@@ -12,8 +12,8 @@ mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
-    self, Backoff, Capability, Device, Kind, Mounting, Network, Recovery, Restart, Root, Service,
-    Succeeding, SystemCalls, User,
+    self, Backoff, Capability, DescriptorStore, Device, Kind, Mounting, Network, Recovery, Restart,
+    Root, Service, Succeeding, SystemCalls, User,
 };
 
 use common::units::{directives, plain, unit_of};
@@ -516,6 +516,55 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
         assert!(said.contains("thing") && said.contains(named), "{said}");
         assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
     }
+}
+
+#[test]
+fn a_store_of_descriptors_for_a_unit_that_hands_none_over_or_that_keeps_none_is_refused() {
+    // Requirement: decision 0136 -- descriptors are handed to systemd's
+    // store over sd_notify, so only a unit that notifies has one, and a
+    // store of none is no store. Technique: partition -- the two ways a
+    // store is wrong. Oracle: the refusal's words.
+    for (service, named) in [
+        (
+            Service {
+                kind: Kind::Exec,
+                descriptor_store: Some(DescriptorStore { most: 2 }),
+                ..plain()
+            },
+            "only a unit that hands them over sd_notify gives",
+        ),
+        (
+            Service {
+                kind: Kind::Notify,
+                descriptor_store: Some(DescriptorStore { most: 0 }),
+                ..plain()
+            },
+            "a store of descriptors that keeps none is no store",
+        ),
+    ] {
+        let why = systemd::install(&mut Rootfs::new(), &service)
+            .map(drop)
+            .map_err(|error| atomos_error::said(&error))
+            .expect_err("refused");
+        assert!(why.contains(named), "{why}");
+    }
+}
+
+#[test]
+fn a_store_of_descriptors_is_kept_across_a_restart_and_let_go_at_a_stop() {
+    // Requirement: decision 0136 and M21.4's units -- the model kept in
+    // systemd's store across a restart, two at most. Technique: one
+    // partition of the field, the store given. Oracle: systemd.service(5)'s
+    // directives.
+    let kept = unit_of(&Service {
+        kind: Kind::Notify,
+        descriptor_store: Some(DescriptorStore { most: 2 }),
+        ..plain()
+    });
+    assert!(
+        kept.contains("\nFileDescriptorStoreMax=2\nFileDescriptorStorePreserve=restart\n"),
+        "{kept}"
+    );
 }
 
 #[test]

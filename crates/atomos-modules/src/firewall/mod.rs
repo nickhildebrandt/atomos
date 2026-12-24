@@ -103,6 +103,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::filtering::{self, WINDOW_SCALE};
+use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
 use atomos_config::openings::{self, Counting, ECHO, Limit, Of, Source};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{
@@ -604,14 +605,18 @@ impl Module for Firewall {
         .with("limits", limits(config))
         .with("forwarding", forwarding(config))
         .with("translation", translation(config))
-        // What brings the networks up, which waits for the firewall:
-        // NetworkManager, on a machine that has a network at all.
+        // What brings the networks up, which waits for the firewall, on a
+        // machine that has a network at all: NetworkManager, or the atomos
+        // Network Manager where it owns the links (decision 0338).
         .with(
             "network",
             if config.networks.is_empty() {
                 NO_NETWORK
             } else {
-                networkmanager::UNIT
+                match Subsystem::of(config) {
+                    Subsystem::NetworkManager => networkmanager::UNIT,
+                    Subsystem::AtomosNetworkManager => NETWORK_MANAGER_UNIT,
+                }
             },
         );
         // The proof before the version (roadmap M21.24, decision 0309): the

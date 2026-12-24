@@ -395,6 +395,36 @@ fn a_link_of_another_kind_under_a_declared_name_is_left_as_it_is() {
 }
 
 #[test]
+fn a_card_known_by_its_slot_and_not_there_is_missing_under_no_other_name() {
+    // Requirement: decision 0338 item 4 -- a card the plan knows by its
+    // slot is looked for by its name alone: no permanent address names it
+    // under another, so it is missing, never renamed. Technique: partition
+    // by the card's identity (the address's is the test below). Oracle:
+    // the decision's words.
+    let mut plan = gateway();
+    for link in &mut plan.links {
+        if link.name == name("uplink") {
+            link.kind = atomos_network_plan::LinkKind::Ethernet {
+                card: "pci-0000:00:05.0".parse().expect("a slot"),
+            };
+        }
+    }
+    let mut fake = Fake::with_cards(&["lan_a", "lan_b", "lab_port"]);
+    let pass = Reconciler::new()
+        .pass(&mut fake, &intended(&plan, &leased()))
+        .expect("a pass");
+    assert_eq!(
+        pass.missing,
+        [Missing {
+            name: name("uplink"),
+            served: false,
+            card: "pci-0000:00:05.0".parse().expect("its identity"),
+            renamed: None,
+        }]
+    );
+}
+
+#[test]
 fn a_link_on_a_link_that_is_not_there_waits_for_it() {
     let mut fake = Fake::with_cards(&["lan_a", "lan_b", "lab_port"]);
     fake.add("lan", KernelKind::Dummy, None);
@@ -416,6 +446,8 @@ fn a_link_on_a_link_that_is_not_there_waits_for_it() {
         [Missing {
             name: name("uplink"),
             served: false,
+            card: "52:54:00:00:00:03".parse().expect("its identity"),
+            renamed: None,
         }]
     );
     assert_eq!(

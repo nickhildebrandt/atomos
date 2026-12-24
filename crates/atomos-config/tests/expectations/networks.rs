@@ -3,7 +3,7 @@
 //! The networks a machine joins or runs: their addresses, ways out and
 //! wireless links, and what answers on each.
 
-use atomos_config::expectations::{Breaker, Check};
+use atomos_config::expectations::{Breaker, Check, Why};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -1130,4 +1130,226 @@ fn a_network_that_hands_addresses_out_is_claimed_a_zone_of_its_own_under_its_nam
         ))
     );
     assert_eq!(zone(""), None, "no pool, no zone of its name");
+}
+
+/// The router of the preview's QEMU claim -- a LAN it runs and a fixed
+/// uplink -- bound to its machine for `subsystem`.
+fn previewed_router(
+    subsystem: atomos_config::machine::Subsystem,
+) -> Vec<atomos_config::expectations::Expectation> {
+    let mut config = atomos_config::recommended::on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n  \
+         - name: wan\n    internet: exposed\n",
+        "target: vm\nnetworks:\n  - network: lan\n    role: provider\n  - network: wan\n    \
+         address: \
+         198.51.100.20/24\n    gateway: 198.51.100.1\ndns:\n  upstream: [9.9.9.9, \
+         149.112.112.112]\nvault:\n  unlock: hypervisor\n",
+    )
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    config.subsystem = subsystem;
+    config.machine = Some(atomos_config::machine::Machine {
+        hostname: "gw".to_owned(),
+        profiles: Vec::new(),
+        bound: vec!["lan".to_owned(), "wan".to_owned()],
+        tagged: Vec::new(),
+        bonds: Vec::new(),
+        sockets: vec![
+            ("lan".to_owned(), "pci-0000:00:10.0".to_owned()),
+            ("wan".to_owned(), "pci-0000:00:11.0".to_owned()),
+        ],
+    });
+    atomos_config::expectations::derive(&config)
+}
+
+#[test]
+fn the_plan_held_whole_is_broken_by_a_card_let_go_of_not_by_a_stop() {
+    // Requirement: decision 0338 item 2 and the breakers' rule -- the
+    // breaker breaks what the claim says: the plan held whole, broken on the
+    // first network on a card of its own, after which the service says a
+    // card is not there; a unit stopped keeps the status it last told, and
+    // would hold the claim (QEMU run of 2026-12-24). Technique: model
+    // equality with the card's own claim. Oracle: the breakers' rule
+    // (docs/planning/breakers.md).
+    use atomos_config::machine::Subsystem;
+    let previewed = previewed_router(Subsystem::AtomosNetworkManager);
+    let breaker = |id: &str| {
+        previewed
+            .iter()
+            .find(|claim| claim.id == id)
+            .map_or_else(|| panic!("{id}"), |claim| claim.breaker.clone())
+    };
+    assert_eq!(breaker("networks:plan_held"), breaker("networks:up/lan"));
+}
+
+#[test]
+fn a_machine_with_no_network_claims_nothing_of_the_atomos_network_manager() {
+    // Requirement: decision 0338 item 2 -- the service's claims are of the
+    // networks it owns; with none, there is nothing it holds to claim (the
+    // build refuses such a preview; the claims hold to it all the same).
+    // Technique: boundary -- no network. Oracle: the decision's words.
+    let mut config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
+    config.subsystem = atomos_config::machine::Subsystem::AtomosNetworkManager;
+    let claims = atomos_config::expectations::derive(&config);
+    assert!(
+        !claims.iter().any(|claim| claim.id.starts_with("networks:")),
+        "{:?}",
+        claims.iter().map(|claim| &claim.id).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn a_plan_held_on_no_card_of_its_own_is_shown_able_to_fail_elsewhere() {
+    // Requirement: decision 0338 item 2 -- the plan held whole is broken by
+    // a card let go of; where no network is on a card of its own (bound to
+    // no machine), there is none to let go of, and the claim says where it
+    // is shown able to fail instead. Technique: boundary -- no card.
+    // Oracle: the breakers' rule (docs/planning/breakers.md).
+    use atomos_config::machine::Subsystem;
+    let mut config = atomos_config::recommended::on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n",
+        "target: vm\nnetworks:\n  - network: lan\n    role: provider\nvault:\n  unlock: \
+         hypervisor\n",
+    )
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    config.subsystem = Subsystem::AtomosNetworkManager;
+    let claims = atomos_config::expectations::derive(&config);
+    let held = claims
+        .iter()
+        .find(|claim| claim.id == "networks:plan_held")
+        .expect("the plan held");
+    assert!(
+        matches!(held.breaker, Breaker::Unbreakable(Why::Elsewhere, _)),
+        "{:?}",
+        held.breaker
+    );
+}
+
+#[test]
+fn a_card_s_breaker_lets_it_go_and_gives_it_back_once_it_was_judged_coming() {
+    // Requirement: decision 0338 item 2 and netcardevents' decision 1 --
+    // a card is broken by its driver let go of while the service starts,
+    // and mended only once the service said it judged the card coming.
+    // Technique: model equality with the breaker's commands. Oracle: the
+    // decision's words and the journal's reading (`journalctl` since the
+    // break, at notice).
+    let previewed = previewed_router(atomos_config::machine::Subsystem::AtomosNetworkManager);
+    let up = previewed
+        .iter()
+        .find(|claim| claim.id == "networks:up/lan")
+        .expect("the LAN up");
+    let Breaker::Commands { breaks, mends } = &up.breaker else {
+        panic!("commands");
+    };
+    // Its card's driver let go of while the service starts, and given
+    // back: the card comes late, and udev renames it (decision 0338); given
+    // back only once the service said it judged the card coming since the
+    // break (netcardevents' decision 1).
+    assert_eq!(
+        (breaks.as_str(), mends.as_str()),
+        (
+            "systemctl stop atomos-network-manager.service && device=$(readlink -f \
+             /sys/class/net/'lan'/device) && driver=$(readlink -f \"$device/driver\") && echo \
+             \"$device $driver $(date +%s)\" > /run/atomos-broken-card && basename \"$device\" \
+             > \"$driver/unbind\" && systemctl start atomos-network-manager.service",
+            "read -r device driver since < /run/atomos-broken-card && journalctl --sync && \
+             journalctl -b -q -o cat -p notice -u atomos-network-manager.service --since \
+             @\"$since\" | grep -qF 'the card lan is not there yet: ' && rm \
+             /run/atomos-broken-card && basename \"$device\" > \"$driver/bind\""
+        )
+    );
+}
+
+#[test]
+fn a_machine_the_atomos_network_manager_owns_claims_the_kernel_s_links_and_no_profile() {
+    // Requirement: decision 0338 item 2 -- the claims follow the one
+    // choice: of the service and of the kernel, read by `ip`, where the
+    // atomos Network Manager owns the links. Technique: model equality over
+    // the claims of the network block, then each that differs by its
+    // check. Oracle: the decision's list.
+    use atomos_config::machine::Subsystem;
+    let previewed = previewed_router(Subsystem::AtomosNetworkManager);
+    let ids: Vec<&str> = previewed
+        .iter()
+        .map(|claim| claim.id.as_str())
+        .filter(|id| id.starts_with("networks:"))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "networks:backend",
+            "networks:plan_held",
+            "networks:model_socket",
+            "networks:one_subsystem",
+            "networks:up/lan",
+            "networks:served/lan",
+            "networks:up/wan",
+            "networks:way_out/wan",
+            // The firewall's, read from nft whichever subsystem brings the
+            // links up.
+            "networks:isolation/lan",
+            "networks:peers_counted/lan",
+        ]
+    );
+    for (id, argv, needle) in [
+        (
+            "networks:backend",
+            "systemctl show --property=ActiveState atomos-network-manager.service",
+            "ActiveState=active",
+        ),
+        (
+            "networks:plan_held",
+            "systemctl show --property=StatusText atomos-network-manager.service",
+            "StatusText=the kernel holds the network plan\n",
+        ),
+        (
+            "networks:model_socket",
+            "stat --format=%a %G /run/atomos-network-manager/org.atomos.NetworkManager",
+            "660 atomos-network\n",
+        ),
+        (
+            "networks:one_subsystem",
+            "systemctl show --property=LoadState NetworkManager.service",
+            "LoadState=not-found",
+        ),
+        (
+            "networks:way_out/wan",
+            "ip route get ",
+            " via 198.51.100.1 dev wan ",
+        ),
+    ] {
+        let Check::CommandOutputContains {
+            argv: asked,
+            needle: wanted,
+        } = check_of(&previewed, id)
+        else {
+            panic!("{id}: a command's output");
+        };
+        assert!(asked.join(" ").starts_with(argv), "{id}: {asked:?}");
+        assert_eq!(wanted, needle, "{id}");
+    }
+    // The same router, NetworkManager's: its profiles claimed, as ever.
+    let networkmanager = previewed_router(Subsystem::NetworkManager);
+    assert!(
+        networkmanager
+            .iter()
+            .any(|claim| claim.id == "networks:configured/lan"),
+        "NetworkManager's profiles claimed"
+    );
+    // And what the firewall holds back, and the ceiling, the owner's.
+    for (claims, unit) in [
+        (&previewed, "atomos-network-manager.service"),
+        (&networkmanager, "NetworkManager.service"),
+    ] {
+        let Check::CommandSucceeds { argv } = check_of(claims, "firewall:before_the_network")
+        else {
+            panic!("a command");
+        };
+        assert!(argv[2].contains(&format!("--value {unit} |")), "{argv:?}");
+        assert!(
+            claims
+                .iter()
+                .any(|claim| claim.id == format!("hardening:confined/{unit}")),
+            "{unit}"
+        );
+    }
 }

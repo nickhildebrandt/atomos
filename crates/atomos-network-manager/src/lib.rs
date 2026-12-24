@@ -11,6 +11,8 @@
 //! - [`netlink`]: the kernel over route netlink -- requests, dumps and
 //!   announcements, on atomos-syscall's socket, framed and read by
 //!   atomos-netlink.
+//! - [`enumeration`]: a card the plan names and the kernel has no link of,
+//!   judged by what the hardware enumerated -- coming, or absent.
 //! - [`intended`]: the intended state, a pure function of the plan and of
 //!   what the machine learnt.
 //! - [`reconciler`]: the comparison of the two, pure, and the passes that
@@ -46,6 +48,7 @@
 #![forbid(unsafe_code)]
 
 pub mod control;
+pub mod enumeration;
 pub mod intended;
 pub mod kernel;
 pub mod model;

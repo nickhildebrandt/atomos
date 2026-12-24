@@ -16,7 +16,7 @@
 
 use anyhow::Context as _;
 use atomos_config::error::{Anchor, Contradiction, Error, Location};
-use atomos_config::machine::{Bonded, Machine, Profile};
+use atomos_config::machine::{Bonded, Machine, Profile, Subsystem};
 use atomos_config::schema::networks::{Addressing, Role};
 use atomos_config::schema::{Config, at};
 use atomos_settings::{Address, Bond, Declared, Mode, Peer, Settings, Tunnel, Wiring, Wlan};
@@ -309,7 +309,12 @@ pub(crate) fn bind(
         hostname: Some(hostname.clone()),
         ..settings.clone()
     };
-    let profiles = atomos_settings::profiles(&declared, &named)?;
+    // The files of the subsystem that owns the machine's links, and of it
+    // alone (decision 0338): NetworkManager's keyfiles, or the network plan.
+    let profiles = match Subsystem::of(config) {
+        Subsystem::NetworkManager => atomos_settings::profiles(&declared, &named)?,
+        Subsystem::AtomosNetworkManager => atomos_settings::plan_files(&declared, &named)?,
+    };
     let bound = declared
         .iter()
         .map(|network| network.name.clone())
@@ -646,6 +651,7 @@ pub(crate) fn check(
 
 #[cfg(test)]
 mod tests {
+    use atomos_config::machine::Subsystem;
     use atomos_settings::{Address, Mode, Peer, Settings, Tunnel, Wlan};
 
     use super::{bind, declared, every_network_is_bound, settings_for};
@@ -1181,39 +1187,6 @@ mod tests {
     }
 
     #[test]
-    fn a_session_s_devices_are_named_by_one_rule() {
-        // Written twice, because the settings crate depends on nothing (§5):
-        // the profiles name the devices, and the claims ask for them.
-        use atomos_config::schema::networks::{pppoe_port, pppoe_vlan};
-        for name in ["external", "x", "a_very_long_net", "exactly_ten"] {
-            assert_eq!(pppoe_port(name), atomos_settings::port_of(name), "{name}");
-            assert_eq!(pppoe_vlan(name), atomos_settings::vlan_of(name), "{name}");
-        }
-    }
-
-    #[test]
-    fn the_sockets_a_configuration_takes_are_the_settings_sockets() {
-        // Written twice, because the settings crate depends on nothing (§5):
-        // held to one rule here, where both are read.
-        for port in [
-            "a4:bb:6d:00:1f:01",
-            "A4:BB:6D:00:1F:01",
-            "a4:bb:6d:00:1f",
-            "pci-0000:03:00.0",
-            "pci-0000:03:1f.7",
-            "pci-0000:03:20.0",
-            "pci-0000:03:00.8",
-            "pci-03:00.0",
-            "0000:03:00.0",
-            "enp3s0",
-        ] {
-            let configured = atomos_config::schema::bonds::is_hardware_address(port)
-                || atomos_config::schema::bonds::is_pci_path(port);
-            assert_eq!(configured, Settings::is_a_socket(port), "{port}");
-        }
-    }
-
-    #[test]
     fn what_the_configuration_binds_is_settings_of_its_own() {
         let config = joining("", "    socket: pci-0000:03:00.0\n    tagged: false\n");
         let settings = settings_for("gw.yaml", &config, None)
@@ -1549,6 +1522,42 @@ mod tests {
                 "etc/systemd/network/10-atomos-office.link",
             ]
         );
+    }
+
+    #[test]
+    fn a_configuration_bound_for_the_atomos_network_manager_is_bound_with_its_plan_instead() {
+        // Requirement: decision 0338 item 2 -- the binding writes the files
+        // of the subsystem the configuration is built for: the network plan
+        // and the cards' `.link` files in place of NetworkManager's keyfiles.
+        // Technique: the same machine, both subsystems. Oracle: the
+        // decision's list of files.
+        for (subsystem, expected) in [
+            (
+                Subsystem::NetworkManager,
+                [
+                    "etc/NetworkManager/system-connections/office.nmconnection",
+                    "etc/systemd/network/10-atomos-office.link",
+                ],
+            ),
+            (
+                Subsystem::AtomosNetworkManager,
+                [
+                    "etc/atomos/network-plan.json",
+                    "etc/systemd/network/10-atomos-office.link",
+                ],
+            ),
+        ] {
+            let mut config = kiosk();
+            config.subsystem = subsystem;
+            bind(&mut config, &settings("kiosk01", "office"), true).expect("bound");
+            let machine = config.machine.as_ref().expect("a machine");
+            let paths: Vec<&str> = machine
+                .profiles
+                .iter()
+                .map(|profile| profile.path.as_str())
+                .collect();
+            assert_eq!(paths, expected, "{subsystem:?}");
+        }
     }
 
     #[test]

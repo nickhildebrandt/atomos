@@ -10,6 +10,7 @@ use std::net::IpAddr;
 use serde::{Deserialize, Serialize};
 
 use crate::authentication::Authentication;
+use crate::cards::Card;
 use crate::names::{InterfaceName, SecretReference, VlanId};
 use crate::prefixes::{Family, Prefix};
 
@@ -113,9 +114,15 @@ pub struct Link {
 pub enum LinkKind {
     /// A wired card, named by the `.link` file of its socket: the hardware
     /// makes it, and nothing deletes it.
-    Ethernet,
+    Ethernet {
+        /// How the hardware knows it, whatever it is named.
+        card: Card,
+    },
     /// A wireless card, named the same way.
-    Wireless,
+    Wireless {
+        /// How the hardware knows it, whatever it is named.
+        card: Card,
+    },
     /// A bond of cards (Q-116), whose members name it as their master.
     Bond {
         /// How its members share the traffic.

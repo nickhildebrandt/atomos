@@ -53,6 +53,7 @@ pub mod setup;
 pub mod sleep;
 pub mod ssh;
 pub mod storage;
+pub mod subsystem;
 pub mod systemd;
 pub mod systemfile;
 pub mod telemetry;

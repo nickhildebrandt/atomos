@@ -11,8 +11,9 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use anyhow::{Context as _, Error};
+use anyhow::{Context as _, Error, bail};
 use atomos_cache::usage::Reference;
+use atomos_config::machine::Subsystem;
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::upstream::Asked;
@@ -185,7 +186,10 @@ impl Carried {
 }
 
 /// [`bound`], as a step of `route`, where the build was handed a settings
-/// file or the configuration has a network to bind: nothing otherwise.
+/// file or the configuration has a network to bind: nothing otherwise. The
+/// atomos Network Manager's preview (decision 0338) has its plan written
+/// whole at the build, so it binds every network now, and a machine with
+/// none to plan is refused rather than built without it.
 fn bound_where_asked(
     route: &Route,
     display: &str,
@@ -193,7 +197,13 @@ fn bound_where_asked(
     settings: Option<&PathBuf>,
 ) -> Result<(), Error> {
     if settings.is_none() && read.config.networks.is_empty() {
-        return Ok(());
+        return match Subsystem::of(&read.config) {
+            Subsystem::NetworkManager => Ok(()),
+            Subsystem::AtomosNetworkManager => bail!(
+                "{display}: --network-manager-preview has the atomos Network Manager own the \
+                 machine's networks by its plan, and it declares none"
+            ),
+        };
     }
     let step = match settings {
         Some(settings) => format!("Bind machine settings from {}", settings.display()),
@@ -204,7 +214,8 @@ fn bound_where_asked(
 
 /// The configuration bound to the machine it is built for (Q-052, Q-119):
 /// by the sockets it names itself, by a settings file, or both -- and, for a
-/// stateless image, every network or none of the build.
+/// stateless image, every network or none of the build; for the atomos
+/// Network Manager's preview, every network.
 fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<(), Error> {
     let naming = Some(crate::machine::naming(&read.config));
     let file = file
@@ -221,16 +232,95 @@ fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<(), E
     .map_err(|error| read.lines.of(error))?;
     crate::machine::every_network_is_bound(display, &read.config, settings.as_ref())
         .map_err(|error| read.lines.of(error))?;
+    let previewed = Subsystem::of(&read.config) == Subsystem::AtomosNetworkManager;
     let Some(settings) = settings else {
+        if previewed {
+            bail!(
+                "{display}: --network-manager-preview writes the network plan at the build, \
+                 every network bound, and the configuration names no socket and was handed no \
+                 settings: name each network's socket, or give --settings"
+            );
+        }
         return Ok(());
     };
     // With a file, or on a machine nothing installs, every network is bound
-    // now; otherwise those the configuration leaves are the installer's.
-    let every = file.is_some() || !read.config.is_persistent();
+    // now; otherwise those the configuration leaves are the installer's --
+    // but the preview's, whose plan no installer writes.
+    let every = file.is_some() || !read.config.is_persistent() || previewed;
     crate::machine::bind(&mut read.config, &settings, every).with_context(|| match &file {
         Some((path, _)) => format!("{display} for the machine in {}", path.display()),
         None => format!("{display} on the sockets it names"),
-    })
+    })?;
+    if previewed {
+        held_by_the_preview(display, &read.config)?;
+    }
+    Ok(())
+}
+
+/// A machine bound for the atomos Network Manager's preview (decision
+/// 0338), refused where it has what the preview neither builds nor claims
+/// yet, each named with the row that builds it in the atomos Network
+/// Manager: an address taken by a lease and a machine that asks whoever
+/// answers -- both learnt by the engines' leases (roadmap M21.6) -- and a
+/// VLAN arriving tagged, a bond, a PPPoE session, a wireless network, a
+/// `WireGuard` access or a dynamic name (M21.10 on). A test of one before
+/// would ask what the image has not: NetworkManager, or a lease nothing
+/// takes.
+fn held_by_the_preview(display: &str, config: &atomos_config::schema::Config) -> Result<(), Error> {
+    use atomos_config::schema::dns::Resolution;
+    use atomos_config::schema::networks::{Addressing, Network};
+
+    let machine = config.machine.as_ref();
+    let leases = "roadmap M21.6";
+    let later = "roadmap M21.10 on";
+    let not_yet = [
+        (
+            config
+                .networks
+                .iter()
+                .any(|network| matches!(network.address.value, Addressing::Dhcp)),
+            "an address taken by a lease",
+            leases,
+        ),
+        (
+            matches!(
+                config.resolution(),
+                Resolution::Assigned | Resolution::Absent
+            ),
+            "a machine that asks whoever answers on its networks",
+            leases,
+        ),
+        (
+            machine.is_some_and(|machine| !machine.tagged.is_empty()),
+            "a network arriving tagged",
+            later,
+        ),
+        (
+            machine.is_some_and(|machine| !machine.bonds.is_empty()),
+            "a bond of sockets",
+            later,
+        ),
+        (
+            config.networks.iter().any(Network::dials),
+            "a PPPoE session",
+            later,
+        ),
+        (
+            config.networks.iter().any(|network| network.wifi.is_some()),
+            "a wireless network",
+            later,
+        ),
+        (!config.wireguard.is_empty(), "a WireGuard access", later),
+        (config.dyndns.is_some(), "a dynamic name", later),
+    ];
+    match not_yet.iter().find(|(has, ..)| *has) {
+        Some((_, what, row)) => bail!(
+            "{display}: --network-manager-preview cannot hold {what} yet: the atomos Network \
+             Manager builds it with a later row ({row}), and NetworkManager, which would, is not \
+             in the image"
+        ),
+        None => Ok(()),
+    }
 }
 
 /// The machine's vault in `kept_in` and its passphrase in its project's
@@ -324,8 +414,8 @@ fn own_vault(
 /// building: the daemon the test lays over the image, which it reads again
 /// then. The db key every build needs, and reads before it builds.
 fn testable(wanted: Wanted<'_>) -> Result<(), Error> {
-    if let Wanted::ATest(named) = wanted {
-        crate::program::shipped_program(named, atomos_programs::TESTD.name)?;
+    if let Wanted::ATest(laid) = wanted {
+        crate::program::shipped_program(laid.testd, atomos_programs::TESTD.name)?;
     }
     Ok(())
 }
@@ -389,6 +479,10 @@ fn ready(
     let (recorded, taking) = taken_before(place, inputs)?;
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(place, route, &reading)?;
+    // What owns the machine's links, as the build is asked -- the atomos
+    // Network Manager only for a test's preview (decision 0338) -- before
+    // anything reads it: the programs the modules run first.
+    read.config.subsystem = wanted.subsystem();
     let registry = atomos_modules::registry().context("building the module registry")?;
     // The programs of atomos's own the configuration's modules run, read
     // before anybody is asked for a passphrase: one that is not there is
@@ -1350,6 +1444,7 @@ fn kept(
 mod tests {
     use std::time::UNIX_EPOCH;
 
+    use atomos_config::machine::Subsystem;
     use atomos_engine::build::Built;
     use atomos_engine::manifest;
     use atomos_engine::material::Material;
@@ -1579,12 +1674,13 @@ mod tests {
         let missing = directory.path().join("atomos-testd");
         let said = format!(
             "{:#}",
-            testable(Wanted::ATest(Some(&missing))).expect_err("no daemon")
+            testable(Wanted::ATest(crate::testing::Laid::daemon(Some(&missing))))
+                .expect_err("no daemon")
         );
         assert!(said.starts_with("cannot read atomos-testd at "), "{said}");
         // Its daemon there -- any ELF program stands for it here.
         let daemon = std::env::current_exe().expect("this test's own program");
-        assert!(testable(Wanted::ATest(Some(&daemon))).is_ok());
+        assert!(testable(Wanted::ATest(crate::testing::Laid::daemon(Some(&daemon)))).is_ok());
     }
 
     /// The programs [`super::shipped_programs`] reads for `config`, each
@@ -1631,6 +1727,160 @@ mod tests {
             format!("/usr/lib/atomos/{}", program.name),
             mode,
         )
+    }
+
+    #[test]
+    fn the_network_manager_s_preview_takes_the_atomos_network_manager_and_nothing_else_more() {
+        // Requirement: decision 0338 item 2 -- with the preview, the image
+        // carries `atomos-network-manager`, read with the other programs its
+        // modules run; without it, nothing changes. Technique: metamorphic
+        // -- the same machine, once for each subsystem. Oracle: the
+        // decision's words.
+        let machine = |subsystem| {
+            let mut config = atomos_config::recommended::machine(
+                "name: desk\nnetworks:\n  - name: home\n    range: 192.168.1.0/24\n    \
+                 internet: outbound\nmachines:\n  - name: desk\n    instances: one\n",
+                "desk",
+                "networks:\n  - network: home\n    address: 192.168.1.20\n    gateway: \
+                 192.168.1.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+            )
+            .expect("the machine assembles");
+            config.subsystem = subsystem;
+            config
+        };
+        let managed = shipped(&machine(Subsystem::NetworkManager));
+        assert!(
+            !managed
+                .iter()
+                .any(|(name, ..)| name == atomos_programs::NETWORK_MANAGER.name),
+            "{managed:?}"
+        );
+        let mut previewed = shipped(&machine(Subsystem::AtomosNetworkManager));
+        let at = previewed
+            .iter()
+            .position(|(name, ..)| name == atomos_programs::NETWORK_MANAGER.name)
+            .unwrap_or_else(|| panic!("{previewed:?}"));
+        assert_eq!(
+            previewed.remove(at),
+            service(&atomos_programs::NETWORK_MANAGER, 0o755)
+        );
+        assert_eq!(previewed, managed);
+    }
+
+    #[test]
+    fn the_network_manager_s_preview_refuses_what_it_does_not_hold_yet_and_holds_the_rest() {
+        // Requirement: decision 0338 item 2 -- a preview machine with what
+        // the atomos Network Manager neither builds nor claims yet is
+        // refused at its binding, naming it and the row that builds it,
+        // rather than tested by NetworkManager's breakers or by a lease
+        // nothing takes in an image without them. Technique: partition --
+        // a router with none of them (fixed addresses, a resolver of its
+        // own), then one with each kind of row: an address by a lease, a
+        // machine asking whoever answers (M21.6), a tagged network (M21.10
+        // on; every later kind is one row of the same table). Oracle: the
+        // decision's words.
+        use atomos_config::schema::networks::Addressing;
+
+        // The preview router of the QEMU claim (data/machines/previewed),
+        // its uplink's card known by its slot, its LAN's by its address --
+        // but for how versions reach it, which needs the administrator the
+        // QEMU claim's vault admits and is nothing the preview reads.
+        let machine = include_str!("../data/machines/previewed/router.atomos.yaml")
+            .lines()
+            .filter(|line| !line.starts_with("updates:"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let router = || {
+            let mut config = atomos_config::recommended::assembled(
+                atomos_config::project::FILE,
+                include_str!("../data/machines/previewed/atomos.project.yaml"),
+                &[("router", "router.atomos.yaml", &machine)],
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .remove(0);
+            config.machine = Some(atomos_config::machine::Machine {
+                hostname: "router".to_owned(),
+                profiles: Vec::new(),
+                bound: vec!["fibre".to_owned(), "lan".to_owned()],
+                tagged: Vec::new(),
+                bonds: Vec::new(),
+                sockets: Vec::new(),
+            });
+            config
+        };
+        super::held_by_the_preview("gw.atomos.yaml", &router()).expect("nothing it lacks");
+        let refused = |config: &atomos_config::schema::Config| {
+            atomos_error::said(
+                super::held_by_the_preview("gw.atomos.yaml", config)
+                    .expect_err("refused")
+                    .as_ref(),
+            )
+        };
+        let said = |what: &str, row: &str| {
+            format!(
+                "gw.atomos.yaml: --network-manager-preview cannot hold {what} yet: the atomos \
+                 Network Manager builds it with a later row (roadmap {row}), and NetworkManager, \
+                 which would, is not in the image"
+            )
+        };
+        let mut leased = router();
+        leased.networks[0].address.value = Addressing::Dhcp;
+        assert_eq!(
+            refused(&leased),
+            said("an address taken by a lease", "M21.6")
+        );
+        let mut asking = router();
+        asking.dns = None;
+        asking.networks.truncate(1);
+        assert_eq!(
+            refused(&asking),
+            said(
+                "a machine that asks whoever answers on its networks",
+                "M21.6"
+            )
+        );
+        let mut tagged = router();
+        if let Some(machine) = tagged.machine.as_mut() {
+            machine.tagged.push("lan".to_owned());
+        }
+        assert_eq!(
+            refused(&tagged),
+            said("a network arriving tagged", "M21.10 on")
+        );
+    }
+
+    #[test]
+    fn the_network_manager_s_preview_of_a_machine_with_no_network_is_refused_where_nothing_binds() {
+        // Requirement: decision 0338 item 2 -- the preview has the atomos
+        // Network Manager own a machine's networks by its plan; a machine
+        // that declares none has nothing to plan and is refused rather than
+        // built without it, and NetworkManager's build binds nothing there,
+        // as ever. Technique: partition by the subsystem asked. Oracle: the
+        // refusal's words.
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-preview-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let file = directory.path().join("gw.atomos.yaml");
+        std::fs::write(&file, "target: vm\n").expect("a configuration");
+        atomos_config::recommended::write(&file).expect("its choices written");
+        let route = atomos_output::Output::new(false).route("Build gw");
+        let reading = crate::reading::Reading::on(&route);
+        let (display, mut read) =
+            crate::reading::checked(&crate::reading::Place::File(file), &route, &reading)
+                .expect("it reads");
+        super::bound_where_asked(&route, &display, &mut read, None).expect("nothing to bind");
+        assert!(read.config.machine.is_none());
+        read.config.subsystem = Subsystem::AtomosNetworkManager;
+        let refused = super::bound_where_asked(&route, &display, &mut read, None)
+            .expect_err("nothing to plan");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            format!(
+                "{display}: --network-manager-preview has the atomos Network Manager own the \
+                 machine's networks by its plan, and it declares none"
+            )
+        );
     }
 
     #[test]

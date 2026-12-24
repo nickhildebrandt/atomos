@@ -15,14 +15,189 @@
 //! given a name nobody may take (decision 0076): one never given, a project
 //! machine's but by its card, or one another lease holds.
 
+use atomos_network_plan::{Card, pppoe_port, pppoe_vlan};
+
 use super::{
     Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints, quoted, unreachable,
 };
+use crate::machine::{NETWORK_MANAGER_UNIT, Subsystem};
 use crate::schema::Config;
-use crate::schema::networks::{Addressing, Fixed, Network, Role, mask, pppoe_port, pppoe_vlan};
+use crate::schema::networks::{Addressing, Fixed, Network, Role, mask};
 
-/// Everything the network block claims.
+/// Everything the network block claims: of what NetworkManager holds, or,
+/// on an image the atomos Network Manager owns -- the test world's preview
+/// (decision 0338) --, of what the kernel holds.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    match Subsystem::of(config) {
+        Subsystem::NetworkManager => held_by_networkmanager(config),
+        Subsystem::AtomosNetworkManager => held_by_the_kernel(config),
+    }
+}
+
+/// What a machine whose links the atomos Network Manager owns claims
+/// (decision 0338): the service ready, the kernel holding the network plan
+/// as it says, its model's socket its group's, NetworkManager no unit of
+/// the machine's; each network's link up with its address, what the
+/// machine serves on it, and its way out -- each read from the kernel over
+/// netlink by `ip`, never of a profile.
+fn held_by_the_kernel(config: &Config) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    if let Some(first) = config.networks.first() {
+        let origin = Origin::declared("networks.name", first.name.defined.line());
+        let stopped = Breaker::Commands {
+            breaks: format!("systemctl stop {NETWORK_MANAGER_UNIT}"),
+            mends: format!("systemctl start {NETWORK_MANAGER_UNIT}"),
+        };
+        let shown = |property: &str| {
+            vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                format!("--property={property}"),
+                NETWORK_MANAGER_UNIT.to_owned(),
+            ]
+        };
+        out.extend([
+            // Active only once it said `READY=1` (`Type=notify`): every link
+            // whose hardware is present made as the plan says (O2).
+            Expectation {
+                breaker: stopped.clone(),
+                id: "networks:backend".to_owned(),
+                level: Level::Three,
+                origin: origin.clone(),
+                check: Check::CommandOutputContains {
+                    argv: shown("ActiveState"),
+                    needle: "ActiveState=active".to_owned(),
+                },
+            },
+            // And holding the plan whole: its status, as it tells systemd,
+            // to the end of the line -- not "but for 1 things not there",
+            // which a card let go of has it say. (A unit stopped keeps the
+            // status it last told: no breaker of this claim.)
+            Expectation {
+                breaker: config
+                    .networks
+                    .iter()
+                    .find(|network| on_a_card(config, network))
+                    .map_or_else(
+                        || {
+                            Breaker::Unbreakable(
+                                Why::Elsewhere,
+                                "a machine with no network on a card of its own has no card to \
+                                 let go of: the status for a card not there is the service's \
+                                 own tests'",
+                            )
+                        },
+                        |network| let_go(&network.name.value),
+                    ),
+                id: "networks:plan_held".to_owned(),
+                level: Level::Three,
+                origin: origin.clone(),
+                check: Check::CommandOutputContains {
+                    argv: shown("StatusText"),
+                    needle: "StatusText=the kernel holds the network plan\n".to_owned(),
+                },
+            },
+            // Its model's socket its account's group's alone, which a client
+            // is given (decision 0136).
+            Expectation {
+                breaker: Breaker::Commands {
+                    breaks: format!("chmod 0666 {MODEL_SOCKET}"),
+                    mends: format!("chmod 0660 {MODEL_SOCKET}"),
+                },
+                id: "networks:model_socket".to_owned(),
+                level: Level::Three,
+                origin: origin.clone(),
+                check: Check::CommandOutputContains {
+                    argv: vec![
+                        "stat".to_owned(),
+                        "--format=%a %G".to_owned(),
+                        MODEL_SOCKET.to_owned(),
+                    ],
+                    needle: "660 atomos-network\n".to_owned(),
+                },
+            },
+            // Never two subsystems in one image (decision 0338, M21.27).
+            Expectation {
+                breaker: Breaker::Unbreakable(
+                    Why::TurnedRound,
+                    "NetworkManager is no program of the image: breaking it would take its \
+                     package installed, which only a build does",
+                ),
+                id: "networks:one_subsystem".to_owned(),
+                level: Level::Three,
+                origin,
+                check: Check::CommandOutputContains {
+                    argv: vec![
+                        "systemctl".to_owned(),
+                        "show".to_owned(),
+                        "--property=LoadState".to_owned(),
+                        "NetworkManager.service".to_owned(),
+                    ],
+                    needle: "LoadState=not-found".to_owned(),
+                },
+            },
+        ]);
+    }
+    for network in &config.networks {
+        out.extend(up(config, network, Subsystem::AtomosNetworkManager));
+        out.extend(role_claims(config, network));
+        out.extend(way_out(config, network, Subsystem::AtomosNetworkManager));
+    }
+    out.extend(lease_names(config));
+    out.extend(paired(config));
+    out
+}
+
+/// Where a breaker keeps the card whose driver it let go of, and the driver.
+const LET_GO: &str = "/run/atomos-broken-card";
+
+/// The card of the network `name` let go of by its driver while the atomos
+/// Network Manager is stopped, and the service started without it -- the
+/// card judged by the hardware's enumeration, coming, since its bus still
+/// has it (decision 0338) --; given back, the kernel makes its link under
+/// the kernel's own name, udev names it as the plan does, and the service
+/// makes it on that event: a card whose driver comes late, renamed. The
+/// mend gives the card back only once the service's journal of this boot
+/// says it was judged coming since the break, at `notice` -- `the card
+/// <name> is not there yet` --, so that a card judged absent, which it says
+/// at `crit` in other words, fails the breaking (netcardevents' decision 1,
+/// the coordinator 2026-12-24).
+fn let_go(name: &str) -> Breaker {
+    Breaker::Commands {
+        breaks: format!(
+            "systemctl stop {NETWORK_MANAGER_UNIT} && device=$(readlink -f \
+             /sys/class/net/{}/device) && driver=$(readlink -f \"$device/driver\") && echo \
+             \"$device $driver $(date +%s)\" > {LET_GO} && basename \"$device\" > \
+             \"$driver/unbind\" && systemctl start {NETWORK_MANAGER_UNIT}",
+            quoted(name)
+        ),
+        mends: format!(
+            "read -r device driver since < {LET_GO} && journalctl --sync && journalctl -b -q -o \
+             cat -p notice -u {NETWORK_MANAGER_UNIT} --since @\"$since\" | grep -qF {} && rm \
+             {LET_GO} && basename \"$device\" > \"$driver/bind\"",
+            quoted(&format!("the card {name} is not there yet: "))
+        ),
+    }
+}
+
+/// Whether `network` is on a card of its own on the machine its
+/// configuration is bound to: no tunnel, untagged, and not on a bond.
+fn on_a_card(config: &Config, network: &Network) -> bool {
+    let name = &network.name.value;
+    !config.is_tunnel(network)
+        && config.machine.as_ref().is_some_and(|machine| {
+            !machine.tagged.iter().any(|tagged| tagged == name)
+                && !machine.bonds.iter().any(|bond| bond.network == *name)
+        })
+}
+
+/// The atomos Network Manager's model's socket
+/// (`atomos_network_manager::program::SOCKET`), in its runtime directory.
+const MODEL_SOCKET: &str = "/run/atomos-network-manager/org.atomos.NetworkManager";
+
+/// What a machine whose links NetworkManager owns claims: of its profiles,
+/// and of the kernel.
+fn held_by_networkmanager(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
 
     // One claim for the machine: the thing that owns the interfaces is
@@ -80,12 +255,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     for network in &config.networks {
         out.extend(connection(network));
-        out.extend(up(network));
+        out.extend(up(config, network, Subsystem::NetworkManager));
         out.extend(on_its_port(network));
         out.extend(role_claims(config, network));
         out.extend(vlan(config, network));
         out.extend(bonded(config, network));
-        out.extend(way_out(config, network));
+        out.extend(way_out(config, network, Subsystem::NetworkManager));
         out.extend(wifi(network));
         out.extend(pppoe(config, network));
         out.extend(secret_from_vault(config, network));
@@ -297,7 +472,7 @@ fn connection(network: &Network) -> Vec<Expectation> {
 /// are no lease, and the kernel's `dynamic` flag is missing from an infinite
 /// one. What the profile says is the claim above; this is whether anything
 /// came of it.
-fn up(network: &Network) -> Vec<Expectation> {
+fn up(config: &Config, network: &Network, subsystem: Subsystem) -> Vec<Expectation> {
     let name = &network.name.value;
     let address = match network.address.value {
         // The session's device and its address are the PPPoE claims'.
@@ -312,11 +487,26 @@ fn up(network: &Network) -> Vec<Expectation> {
             format!("ip -4 -o address show dev '{name}' | grep -qF ' inet {address} '")
         }
     };
-    vec![Expectation {
-        breaker: Breaker::Commands {
+    let breaker = match subsystem {
+        Subsystem::NetworkManager => Breaker::Commands {
             breaks: format!("nmcli device disconnect {}", quoted(name)),
             mends: format!("nmcli connection up {}", quoted(name)),
         },
+        // A card: let go of and given back ([`let_go`]).
+        Subsystem::AtomosNetworkManager if on_a_card(config, network) => let_go(name),
+        // A link of the plan's own making: taken down while the service is
+        // stopped, as one taken down by hand stays so only while nothing
+        // makes the plan again; started, it makes it whole.
+        Subsystem::AtomosNetworkManager => Breaker::Commands {
+            breaks: format!(
+                "systemctl stop {NETWORK_MANAGER_UNIT} && ip link set dev {} down",
+                quoted(name)
+            ),
+            mends: format!("systemctl start {NETWORK_MANAGER_UNIT}"),
+        },
+    };
+    vec![Expectation {
+        breaker,
         id: format!("networks:up/{name}"),
         level: Level::Three,
         origin: Origin::placed("networks.address", &network.address),
@@ -376,7 +566,7 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
             .collect();
     }
     let origin = Origin::declared("networks.socket", port.defined.line());
-    let check = if crate::schema::bonds::is_hardware_address(&port.value) {
+    let check = if matches!(port.value.parse(), Ok(Card::PermanentAddress(_))) {
         Check::FileContains {
             path: format!("/sys/class/net/{name}/address"),
             needle: format!("{}\n", port.value),
@@ -416,7 +606,7 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
                     name = quoted(name)
                 ),
             }
-        } else if crate::schema::bonds::is_hardware_address(&port.value) {
+        } else if matches!(port.value.parse(), Ok(Card::PermanentAddress(_))) {
             Breaker::Commands {
                 breaks: format!("ip link set dev {} address {ANOTHER_CARD}", quoted(name)),
                 mends: format!("ip link set dev {} address {}", quoted(name), port.value),
@@ -851,11 +1041,16 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
 /// A network the internet is behind, reaching in or not, is the machine's
 /// way out (Q-330), and the claim is that the default route leaves through
 /// it.
-fn way_out(config: &Config, network: &Network) -> Vec<Expectation> {
+fn way_out(config: &Config, network: &Network, subsystem: Subsystem) -> Vec<Expectation> {
     let Some(internet) = network.reaches_internet() else {
         return Vec::new();
     };
-    let mut out = ordered(config, network);
+    // Several ways out in their order are NetworkManager's to claim until
+    // the atomos Network Manager's ways out are (roadmap M21.10).
+    let mut out = match subsystem {
+        Subsystem::NetworkManager => ordered(config, network),
+        Subsystem::AtomosNetworkManager => Vec::new(),
+    };
     // Of several, the route the kernel takes is the first's (Q-272): each
     // other is there, at its metric, to take over.
     let first = config

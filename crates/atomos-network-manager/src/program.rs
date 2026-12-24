@@ -18,21 +18,23 @@
 //! hint, the kernel's links the truth. Its unit is to start once systemd
 //! has told udev of every device the kernel found (ordered after
 //! `systemd-udev-trigger.service`, roadmap M21.3's units), which is when
-//! coldplug counts as over: a card the plan names that the first look does
-//! not find is not there, and no timer looks for it -- the hardware's
-//! fault (Q-499, Q-517), said once, at `crit` where the card carries a
-//! network the machine serves, at `notice` where not, and keeping nothing
-//! else from being ready (research section 4.13, O2): every other link is
-//! kept as declared. The trigger's end does not wait for udev to have
-//! handled what it told it, so a card whose driver udev loads, or whose
-//! name udev gives, after the first look is said not there then, and its
-//! coming said when its event brings it; it is made as declared then.
-//! That false absence is why no image carries the service yet: the plan
-//! is to carry each card's identity, and absence to be judged by the
-//! hardware's own enumeration (roadmap M21.3, the coordinator's ruling of
-//! 2026-12-23). A message of root's on udev's group the reader refuses is
-//! a reason to look all the same, and each kind of refusal is warned of
-//! once.
+//! coldplug is told. The trigger's end does not wait for udev to have
+//! handled what it told it, so a card the plan names that the kernel has
+//! no link of by that name is judged by the hardware's own enumeration
+//! ([`crate::enumeration`], decision 0338): **coming** where the hardware
+//! has it -- the kernel has it under another name, or its bus enumerated
+//! it, or, for a card known by its address, a network controller whose
+//! driver has made no link yet --, said at `notice` and made when its
+//! event brings it; **absent** where the hardware enumerated no such card,
+//! or where a driver that makes no network device holds its controller
+//! (`vfio-pci`, a stub), the hardware's fault (Q-499, Q-517), said at
+//! `crit` where the card
+//! carries a network the machine serves, at `notice` where not. Neither
+//! keeps anything else from being ready (research section 4.13, O2), and no
+//! timer looks for either: each is judged again at every pass, said where
+//! the judgement changed, and its coming said when it came. A message of
+//! root's on udev's group the reader refuses is a reason to look all the
+//! same, and each kind of refusal is warned of once.
 //!
 //! A pass that did not converge is made again after a second, then after
 //! twice as long each time, a minute at most, or sooner where the kernel
@@ -55,7 +57,7 @@
 //! one connection: a subscriber that falls behind is cut off, never waited
 //! for.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Display;
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::Path;
@@ -71,6 +73,7 @@ use atomos_varlink::message::Reply;
 use serde_json::{Map, Value};
 
 use crate::control::REFUSED;
+use crate::enumeration::{Enumeration, Presence};
 use crate::kernel::Kernel;
 use crate::model::{CauseKind, Delta, Kind, Model, lineage_after};
 use crate::netlink::{Error, GROUPS, Rtnetlink, Socket};
@@ -81,7 +84,7 @@ use crate::snapshot::{self, Kept, Store};
 use crate::transaction::{Advanced, Layers, Stopped, Transactions};
 
 /// Where the image writes the machine's network plan.
-pub const PLAN: &str = "/etc/atomos/network-plan.json";
+pub const PLAN: &str = atomos_network_plan::PLACE;
 
 /// What systemd writes where the machine runs in a container (`systemd`'s
 /// `detect_container`, `/run/systemd/container`).
@@ -93,6 +96,9 @@ pub const SOCKET: &str = "/run/atomos-network-manager/org.atomos.NetworkManager"
 
 /// The machine's accounts.
 pub const PASSWD: &str = "/etc/passwd";
+
+/// Where the kernel says what the hardware enumerated.
+pub const SYS: &str = "/sys";
 
 /// The subsystem of a network card's events.
 pub const NET: &str = "net";
@@ -260,7 +266,8 @@ struct Said {
     conflicts: BTreeSet<String>,
     waiting: BTreeSet<String>,
     absent: BTreeSet<String>,
-    missing: BTreeSet<String>,
+    /// Each card not there by its name, and whether it was judged absent.
+    missing: BTreeMap<String, bool>,
     status: String,
 }
 
@@ -300,40 +307,53 @@ impl Said {
         self.absent = absent;
     }
 
-    /// The cards not there, said where new -- each at `crit` where it
-    /// carries a network the machine serves (Q-517), at `notice` where not
-    /// --, and each said not there before that came, at `notice`.
-    fn missing(&mut self, missing: &[Missing], journal: &mut dyn atomos_journal::Journal) {
-        let names = missing
-            .iter()
-            .map(|card| card.name.to_string())
-            .collect::<BTreeSet<_>>();
+    /// The cards not there, judged by `enumeration` and said where new or
+    /// judged otherwise than before -- absent at `crit` where it carries a
+    /// network the machine serves (Q-517), at `notice` where not; coming at
+    /// `notice` --, and each said not there before that came, at `notice`.
+    fn missing(
+        &mut self,
+        missing: &[Missing],
+        enumeration: &Enumeration,
+        journal: &mut dyn atomos_journal::Journal,
+    ) {
+        let mut judged = BTreeMap::new();
         for card in missing {
-            if self.missing.contains(&card.name.to_string()) {
+            let presence =
+                crate::enumeration::judged(&card.card, card.renamed.as_deref(), enumeration);
+            let absent = matches!(presence, Presence::Absent(_));
+            judged.insert(card.name.to_string(), absent);
+            if self.missing.get(&card.name.to_string()) == Some(&absent) {
                 continue;
             }
-            if card.served {
-                say(
+            match presence {
+                Presence::Absent(why) if card.served => say(
                     journal,
                     Priority::Critical,
                     format!(
                         "the card {} is not there, and a network the machine serves is on it: \
-                         the hardware brought no card of that name",
+                         {why}",
                         card.name
                     ),
-                );
-            } else {
-                say(
+                ),
+                Presence::Absent(why) => say(
                     journal,
                     Priority::Notice,
-                    format!("not there: the card {}", card.name),
-                );
+                    format!("not there: the card {}: {why}", card.name),
+                ),
+                Presence::Coming(why) => say(
+                    journal,
+                    Priority::Notice,
+                    format!("the card {} is not there yet: {why}", card.name),
+                ),
             }
         }
-        for name in self.missing.difference(&names) {
-            say(journal, Priority::Notice, format!("the card {name} came"));
+        for name in self.missing.keys() {
+            if !judged.contains_key(name) {
+                say(journal, Priority::Notice, format!("the card {name} came"));
+            }
         }
-        self.missing = names;
+        self.missing = judged;
     }
 
     /// The status line of where the network stands: told where it changed.
@@ -395,8 +415,30 @@ impl Keeper for Store {
     }
 }
 
+/// What the hardware enumerated, which a card not there is judged by
+/// ([`crate::enumeration`]): the machine's bus, or, in a test, its own.
+pub trait Hardware {
+    /// The network controllers enumerated now.
+    ///
+    /// # Errors
+    ///
+    /// Where they cannot be read.
+    fn enumerated(&mut self) -> Result<Enumeration, std::io::Error>;
+}
+
+/// The machine's hardware, as sysfs under its path says it.
+#[derive(Debug, Clone, Copy)]
+pub struct Bus<'a>(pub &'a Path);
+
+impl Hardware for Bus<'_> {
+    fn enumerated(&mut self) -> Result<Enumeration, std::io::Error> {
+        Enumeration::read(self.0)
+    }
+}
+
 /// What the service runs on: the kernel, the waiting for its announcements
-/// and its socket, systemd, the socket, and where the model is kept.
+/// and its socket, systemd, the socket, where the model is kept and the
+/// hardware.
 pub struct Surroundings<'a> {
     /// The kernel.
     pub kernel: &'a mut dyn Kernel,
@@ -408,6 +450,8 @@ pub struct Surroundings<'a> {
     pub server: &'a mut Server,
     /// Where the model is kept.
     pub keeper: &'a mut dyn Keeper,
+    /// The hardware.
+    pub hardware: &'a mut dyn Hardware,
 }
 
 impl std::fmt::Debug for Surroundings<'_> {
@@ -567,7 +611,23 @@ impl Looping {
         journal: &mut dyn atomos_journal::Journal,
     ) {
         self.said.pass(pass, journal);
-        self.said.missing(&pass.missing, journal);
+        let enumeration = if pass.missing.is_empty() {
+            Enumeration::default()
+        } else {
+            around.hardware.enumerated().unwrap_or_else(|error| {
+                say(
+                    journal,
+                    Priority::Error,
+                    format!(
+                        "what the hardware enumerated cannot be read: {}; a card not there is \
+                         judged absent",
+                        atomos_error::said(&error)
+                    ),
+                );
+                Enumeration::default()
+            })
+        };
+        self.said.missing(&pass.missing, &enumeration, journal);
         let converged = pass.converged;
         self.retry = if converged {
             FIRST_RETRY
@@ -718,11 +778,13 @@ pub struct Places<'a> {
     pub socket: &'a Path,
     /// The accounts, for the scope table.
     pub passwd: &'a Path,
+    /// What the hardware enumerated, in sysfs.
+    pub sys: &'a Path,
 }
 
 impl Places<'static> {
-    /// The machine's own: [`PLAN`], [`CONTAINER`], [`SOCKET`] and
-    /// [`PASSWD`].
+    /// The machine's own: [`PLAN`], [`CONTAINER`], [`SOCKET`], [`PASSWD`]
+    /// and [`SYS`].
     #[must_use]
     pub fn machine() -> Self {
         Self {
@@ -730,6 +792,7 @@ impl Places<'static> {
             container: Path::new(CONTAINER),
             socket: Path::new(SOCKET),
             passwd: Path::new(PASSWD),
+            sys: Path::new(SYS),
         }
     }
 }
@@ -924,6 +987,7 @@ pub fn serve(
             supervisor,
             server: &mut server,
             keeper,
+            hardware: &mut Bus(places.sys),
         },
         journal,
         rounds,

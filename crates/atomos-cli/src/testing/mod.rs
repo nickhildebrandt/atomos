@@ -86,13 +86,89 @@ const DISTURBED: Timed = Timed::phase("disturbed");
 /// How much of a file is read to tell a configuration from an image.
 pub(crate) const LOOKED_AT: usize = 4096;
 
+/// The atomos Network Manager in place of NetworkManager, in an image built
+/// for a test (decision 0338): a parameter of the test world alone, until
+/// the switch makes it every image's (roadmap M21.27).
+///
+/// Everything is compiled once and every image is built by the same code
+/// (D-20261223-0852-2), so the preview is no cargo feature but this value,
+/// which only `atomos test`'s arguments make ([`Preview::of`]): `atomos
+/// build`, `atomos installer write`, `atomos install` and `atomos publish`
+/// have no field it could come from, and nothing else can write one.
+///
+/// ```
+/// use atomos_cli::command_line::arguments::{Cli, Command};
+/// use atomos_cli::program::Preview;
+/// use clap::Parser as _;
+///
+/// let asked = Cli::parse_from(["atomos", "test", "router.toml", "--network-manager-preview"]);
+/// let Command::Test(arguments) = &asked.command else { unreachable!() };
+/// assert!(Preview::of(arguments).is_some());
+/// ```
+///
+/// Nothing outside the test world writes one:
+///
+/// ```compile_fail,E0451
+/// use atomos_cli::program::Preview;
+/// let _ = Preview { made: () };
+/// ```
+///
+/// and no other command's arguments ask for one:
+///
+/// ```compile_fail,E0308
+/// use atomos_cli::command_line::arguments::PublishArguments;
+/// use atomos_cli::program::Preview;
+/// fn asked(arguments: &PublishArguments) -> Option<Preview> {
+///     Preview::of(arguments)
+/// }
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Preview {
+    /// Private, so that nothing but [`Preview::of`] makes one.
+    made: (),
+}
+
+impl Preview {
+    /// The preview, where `atomos test --network-manager-preview` asks for
+    /// it.
+    #[must_use]
+    pub fn of(arguments: &crate::command_line::arguments::TestArguments) -> Option<Self> {
+        arguments
+            .network_manager_preview
+            .then_some(Self { made: () })
+    }
+}
+
+/// What a test lays over or into the image it builds: the daemon, where it
+/// is not beside this program, and the atomos Network Manager in place of
+/// NetworkManager where the test asks for its preview (decision 0338).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Laid<'a> {
+    /// The daemon laid over the image and over the prober.
+    pub(crate) testd: Option<&'a PathBuf>,
+    /// The atomos Network Manager's preview, only where
+    /// `--network-manager-preview` asks.
+    pub(crate) preview: Option<Preview>,
+}
+
+impl<'a> Laid<'a> {
+    /// The daemon alone, where `atomos build --test` lays it: no preview.
+    pub(crate) const fn daemon(testd: Option<&'a PathBuf>) -> Self {
+        Self {
+            testd,
+            preview: None,
+        }
+    }
+}
+
 /// What the command line said, beyond the image.
 #[derive(Clone, Copy)]
 pub(crate) struct Asked<'a> {
     /// The image's memory, in mebibytes, where the command line says.
     pub(crate) memory: Option<NonZeroU64>,
-    /// The daemon laid over the image and over the prober.
-    pub(crate) testd: Option<&'a PathBuf>,
+    /// What the test lays over or into the image: the daemon, and the
+    /// atomos Network Manager's preview where it asks.
+    pub(crate) laid: Laid<'a>,
     /// The record of the run every report is written from, where a report
     /// is asked for: one for every machine the command tests.
     pub(crate) recording: Option<&'a record::Recording>,
@@ -510,6 +586,7 @@ pub(crate) fn test(
     if a_configuration(&start) {
         return built_then_tested(place, asked, output);
     }
+    built_already(path, asked)?;
     let carried = carried(path)?;
     let run = workspace(&cache_root(asked.building.cache)?, path)?;
     tested(
@@ -519,6 +596,21 @@ pub(crate) fn test(
         asked,
         output,
     )
+}
+
+/// An image at `path`, tested as `asked`: refused where the test asks for
+/// what only a build gives -- the atomos Network Manager's preview, which
+/// is how a test builds an image (decision 0338), not how it boots one built
+/// already. Refused rather than ignored.
+fn built_already(path: &Path, asked: &Asked<'_>) -> Result<(), Error> {
+    if asked.laid.preview.is_some() {
+        bail!(
+            "--network-manager-preview builds the image a test boots; {} is an image, built \
+             already with what it carries",
+            path.display()
+        );
+    }
+    Ok(())
 }
 
 /// Whether a file that starts with `start` is a configuration rather than an
@@ -587,7 +679,7 @@ fn built_for_a_test(
             command,
         ),
         Inputs::NOW,
-        Wanted::ATest(asked.testd),
+        Wanted::ATest(asked.laid),
         (output, asked.asking),
         Afterwards::Told,
     )?;
@@ -1185,6 +1277,7 @@ mod tests {
 
     use atomos_image::uki::Section;
     use atomos_output::Summary;
+    use clap::Parser as _;
 
     use super::report::{Answer, Claim};
     use super::running::lines_of;
@@ -1765,7 +1858,7 @@ mod tests {
     pub(super) fn asked_plainly(asking: &crate::vault::Asking) -> super::Asked<'_> {
         super::Asked {
             memory: None,
-            testd: None,
+            laid: super::Laid::default(),
             recording: None,
             vault: None,
             opened: None,
@@ -1813,6 +1906,59 @@ mod tests {
                 crate::vault::beside(Path::new("/srv/project/gw.atomos.yaml")).display()
             )
         );
+    }
+
+    #[test]
+    fn an_image_tested_with_the_network_manager_s_preview_is_refused_and_a_plain_one_is_not() {
+        // Requirement: decision 0338 item 1 -- the preview is how a test
+        // builds an image; an image built already carries what it carries,
+        // and asking it of one is refused, naming it. Technique: partition
+        // -- the same image with and without the preview. Oracle: the
+        // decision's words.
+        let asking = crate::vault::Asking::new(true);
+        let image = Path::new("/srv/images/gw.efi");
+        assert!(super::built_already(image, &asked_plainly(&asking)).is_ok());
+        let arguments = match crate::command_line::arguments::Cli::parse_from([
+            "atomos",
+            "test",
+            "/srv/images/gw.efi",
+            "--network-manager-preview",
+        ])
+        .command
+        {
+            crate::command_line::arguments::Command::Test(arguments) => arguments,
+            other => panic!("a test, not {other:?}"),
+        };
+        let asked = super::Asked {
+            laid: super::Laid {
+                preview: super::Preview::of(&arguments),
+                ..super::Laid::default()
+            },
+            ..asked_plainly(&asking)
+        };
+        let refused = super::built_already(image, &asked).expect_err("refused");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "--network-manager-preview builds the image a test boots; /srv/images/gw.efi is an \
+             image, built already with what it carries"
+        );
+    }
+
+    #[test]
+    fn the_network_manager_s_preview_is_what_the_test_s_arguments_say() {
+        // Requirement: decision 0338 item 1 -- only `--network-manager-preview`
+        // asks for it. Technique: partition -- with and without the
+        // argument. Oracle: the decision's words.
+        let parsed = |words: &[&str]| {
+            let mut line = vec!["atomos", "test", "gw.atomos.yaml"];
+            line.extend_from_slice(words);
+            match crate::command_line::arguments::Cli::parse_from(line).command {
+                crate::command_line::arguments::Command::Test(arguments) => arguments,
+                other => panic!("a test, not {other:?}"),
+            }
+        };
+        assert_eq!(super::Preview::of(&parsed(&[])), None);
+        assert!(super::Preview::of(&parsed(&["--network-manager-preview"])).is_some());
     }
 
     #[test]

@@ -1,0 +1,30 @@
+# A router whose links the atomos Network Manager owns: the preview only
+# `atomos test --network-manager-preview` builds (decision 0338). Its way
+# out a fixed address the internet routes to, its LAN one it serves.
+
+name: previewed
+domain: home.arpa
+
+sites:
+  - name: lab
+    timezone: UTC
+    people: 10
+
+networks:
+  - name: fibre
+    internet: exposed
+  - name: lan
+    range: 192.168.43.0/24
+    vlan: 43
+    dhcp: 192.168.43.100-192.168.43.200
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
+machines:
+  - name: router
+    instances: one
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]  # keepers of legal time in three countries, so an operator that lies is outvoted
+threats:
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
+  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations

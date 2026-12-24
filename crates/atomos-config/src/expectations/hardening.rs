@@ -30,6 +30,7 @@ use super::{
     unit_written,
 };
 use crate::accounts::MACHINE_PIDS;
+use crate::machine::Subsystem;
 use crate::schema::Config;
 use crate::schema::networks::Role;
 
@@ -201,6 +202,18 @@ pub const NAMING_EXPOSURE: u32 = 13;
 /// The ceiling for the network backend, NetworkManager: Debian's unit scores
 /// 7.8, the drop-in brings it to 3.1 (Q-091).
 pub const BACKEND_EXPOSURE: u32 = 35;
+
+/// The ceiling for the atomos Network Manager, in tenths, on an image of
+/// the test world's preview (decision 0338): a unit of atomos's own,
+/// written confined from the start, as its own account with
+/// `CAP_NET_ADMIN` alone and on netlink and local sockets alone, scoring
+/// 1.3 by `systemd-analyze security --offline` (systemd 257, 2026-12-24;
+/// the modules' oracle,
+/// `systemd_analyze_scores_the_atomos_network_manager_s_unit_under_its_ceiling`).
+/// 1.5 leaves a systemd update room to move a weight, and no room for
+/// `CAP_SYS_ADMIN` beside `CAP_NET_ADMIN`, which the same oracle shows
+/// crossing it.
+pub const NETWORK_MANAGER_EXPOSURE: u32 = 15;
 
 /// The ceiling for the keyring, `atomos-keyring`, in tenths: a unit of
 /// atomos's own, written confined from the start, scoring 0.9 -- root, as
@@ -1095,6 +1108,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-time-serve.service"),
     unprofiled("smartmontools.service"),
     unprofiled("NetworkManager.service"),
+    unprofiled("atomos-network-manager.service"),
     unprofiled("NetworkManager-dispatcher.service"),
     unprofiled("nm-priv-helper.service"),
     unprofiled("wpa_supplicant.service"),
@@ -1517,8 +1531,16 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     if config.desktop.is_some() {
         daemons.push((REALTIME_UNIT.to_owned(), REALTIME_EXPOSURE));
     }
+    // And what owns the machine's links (decision 0338): NetworkManager, or
+    // the atomos Network Manager on an image of the test world's preview.
     if !config.networks.is_empty() {
-        daemons.push(("NetworkManager.service".to_owned(), BACKEND_EXPOSURE));
+        daemons.push(match Subsystem::of(config) {
+            Subsystem::NetworkManager => ("NetworkManager.service".to_owned(), BACKEND_EXPOSURE),
+            Subsystem::AtomosNetworkManager => (
+                crate::machine::NETWORK_MANAGER_UNIT.to_owned(),
+                NETWORK_MANAGER_EXPOSURE,
+            ),
+        });
     }
     // And the radio's supplicant, which a radio brings and Debian starts on
     // every boot, a WLAN to join or not.

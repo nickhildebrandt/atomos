@@ -24,6 +24,10 @@ use crate::{
     lock, machine, publish, reading, recipes, restore, scan, ssh_hosts, testing, validate, vault,
 };
 
+/// The atomos Network Manager's preview, which only a test's arguments
+/// make (decision 0338).
+pub use crate::testing::Preview;
+
 /// The command `cli` names, run, every word said through `output`: the
 /// status `atomos` exits with.
 pub fn run(cli: &Cli, output: &Output) -> ExitCode {
@@ -383,12 +387,12 @@ fn build_and_test(
         None => (beside.as_path(), None),
     };
     let tested = match wanted {
-        Wanted::ATest(testd) => testing::after_a_build(
+        Wanted::ATest(laid) => testing::after_a_build(
             &made.uki,
             (place.file(), place.home()),
             &testing::Asked {
                 memory: None,
-                testd,
+                laid,
                 recording,
                 declared: testing::Declared::at(place),
                 vault: Some(carried),
@@ -473,7 +477,10 @@ fn tested(
     let recording = testing::recording(report)?;
     let asked = testing::Asked {
         memory: *memory,
-        testd: programs.program(atomos_programs::TESTD.name),
+        laid: testing::Laid {
+            testd: programs.program(atomos_programs::TESTD.name),
+            preview: testing::Preview::of(arguments),
+        },
         recording: recording.as_ref(),
         declared: testing::Declared::default(),
         vault: vault.as_deref(),
@@ -812,7 +819,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
                         lock: lock::Taken::of(*locked),
                     },
                     if *for_a_test {
-                        Wanted::ATest(testd)
+                        Wanted::ATest(testing::Laid::daemon(testd))
                     } else {
                         Wanted::WhatShips
                     },
@@ -953,9 +960,22 @@ impl Inputs<'_> {
 pub(crate) enum Wanted<'a> {
     /// The image.
     WhatShips,
-    /// The image, then its test -- with the daemon a test lays over it, when
-    /// it is not beside this program.
-    ATest(Option<&'a PathBuf>),
+    /// The image, then its test -- with what the test lays over or into it
+    /// ([`testing::Laid`]).
+    ATest(testing::Laid<'a>),
+}
+
+impl Wanted<'_> {
+    /// What owns the image's interfaces: the atomos Network Manager where a
+    /// test asks for its preview, NetworkManager everywhere else.
+    pub(crate) const fn subsystem(self) -> atomos_config::machine::Subsystem {
+        match self {
+            Self::ATest(testing::Laid {
+                preview: Some(_), ..
+            }) => atomos_config::machine::Subsystem::AtomosNetworkManager,
+            Self::ATest(_) | Self::WhatShips => atomos_config::machine::Subsystem::NetworkManager,
+        }
+    }
 }
 
 /// What becomes PID 1 inside the image.
@@ -1133,6 +1153,40 @@ mod tests {
 
     use super::{built, cache_root, cache_under, render, shipped_program};
     use crate::command_line::arguments::a_cache_size;
+
+    #[test]
+    fn a_build_s_subsystem_is_the_atomos_network_manager_only_where_a_test_asks_its_preview() {
+        // Requirement: decision 0338 items 1 and 2 -- the one choice follows
+        // what the build was asked: the preview only by a test that asks for
+        // it. Technique: partition over what is wanted. Oracle: the
+        // decision's words.
+        use atomos_config::machine::Subsystem;
+        let arguments = |words: &[&str]| {
+            let mut line = vec!["atomos", "test", "gw.atomos.yaml"];
+            line.extend_from_slice(words);
+            match <crate::command_line::arguments::Cli as clap::Parser>::parse_from(line).command {
+                crate::command_line::arguments::Command::Test(arguments) => arguments,
+                other => panic!("a test, not {other:?}"),
+            }
+        };
+        let previewed = arguments(&["--network-manager-preview"]);
+        let asked = crate::testing::Laid {
+            preview: crate::testing::Preview::of(&previewed),
+            ..crate::testing::Laid::default()
+        };
+        assert_eq!(
+            super::Wanted::ATest(asked).subsystem(),
+            Subsystem::AtomosNetworkManager
+        );
+        assert_eq!(
+            super::Wanted::ATest(crate::testing::Laid::daemon(None)).subsystem(),
+            Subsystem::NetworkManager
+        );
+        assert_eq!(
+            super::Wanted::WhatShips.subsystem(),
+            Subsystem::NetworkManager
+        );
+    }
 
     #[test]
     fn a_configuration_that_cannot_be_read_is_rendered_as_nothing_and_named() {

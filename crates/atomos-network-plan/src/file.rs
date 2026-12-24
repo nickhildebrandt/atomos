@@ -99,13 +99,22 @@ fn held_together(plan: &Plan) -> Result<(), Error> {
     vrrp(plan, &links)
 }
 
-/// The links by name, each once.
+/// The links by name, each once, and each card under one name: two names
+/// for one card are two links the hardware makes one of.
 fn links(plan: &Plan) -> Result<BTreeMap<&InterfaceName, &Link>, Error> {
     let mut links = BTreeMap::new();
+    let mut cards = BTreeSet::new();
     for link in &plan.links {
         if links.insert(&link.name, link).is_some() {
             return Err(Error::Twice {
                 what: format!("the link {}", link.name),
+            });
+        }
+        if let LinkKind::Ethernet { card } | LinkKind::Wireless { card } = &link.kind
+            && !cards.insert(card)
+        {
+            return Err(Error::Twice {
+                what: format!("the card {card}"),
             });
         }
     }
@@ -115,8 +124,8 @@ fn links(plan: &Plan) -> Result<BTreeMap<&InterfaceName, &Link>, Error> {
 /// What a link's kind is, in words.
 fn kind_of(link: &Link) -> &'static str {
     match link.kind {
-        LinkKind::Ethernet => "a wired card",
-        LinkKind::Wireless => "a wireless card",
+        LinkKind::Ethernet { .. } => "a wired card",
+        LinkKind::Wireless { .. } => "a wireless card",
         LinkKind::Bond { .. } => "a bond",
         LinkKind::Vlan { .. } => "a VLAN device",
         LinkKind::Bridge { .. } => "a bridge",
@@ -161,12 +170,14 @@ fn lowers(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), Er
             })?;
             let fits = match found.kind {
                 // A bond is of wired cards (Q-116).
-                LinkKind::Bond { .. } => link.kind == LinkKind::Ethernet,
+                LinkKind::Bond { .. } => matches!(link.kind, LinkKind::Ethernet { .. }),
                 // A bridge's port carries frames: no radio, which joins a
                 // network rather than forwarding one, and no tunnel.
                 LinkKind::Bridge { .. } => !matches!(
                     link.kind,
-                    LinkKind::Wireless | LinkKind::Wireguard { .. } | LinkKind::Bridge { .. }
+                    LinkKind::Wireless { .. }
+                        | LinkKind::Wireguard { .. }
+                        | LinkKind::Bridge { .. }
                 ),
                 _ => {
                     return Err(Error::Mismatched {
@@ -397,7 +408,7 @@ fn sessions(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), 
         })?;
         if !matches!(
             over.kind,
-            LinkKind::Ethernet | LinkKind::Bond { .. } | LinkKind::Vlan { .. }
+            LinkKind::Ethernet { .. } | LinkKind::Bond { .. } | LinkKind::Vlan { .. }
         ) {
             return Err(Error::Mismatched {
                 what: what(),
@@ -432,7 +443,7 @@ fn wlans(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), Err
             what: what(),
             name: wlan.link.to_string(),
         })?;
-        if card.kind != LinkKind::Wireless {
+        if !matches!(card.kind, LinkKind::Wireless { .. }) {
             return Err(Error::Mismatched {
                 what: what(),
                 name: wlan.link.to_string(),

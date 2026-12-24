@@ -1,0 +1,530 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Which subsystem owns a machine's links (decision 0338): the atomos
+//! Network Manager in place of NetworkManager where the machine's binding
+//! was made for it -- the preview only the test world asks for -- its
+//! account, its unit as decided.md's reconciler section and roadmap M21.3
+//! and M21.4 derive each directive, and the one step the choice changes;
+//! and, as an oracle, `systemd-analyze` scoring its unit under its ceiling.
+
+mod common;
+
+use std::collections::BTreeMap;
+
+use atomos_config::machine::{Machine, NETWORK_MANAGER_UNIT, Profile, Subsystem};
+use atomos_engine::plan::Auxiliary;
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_modules::subsystem;
+use atomos_programs::NETWORK_MANAGER;
+
+use common::files::text;
+use common::oracle::{laid_out, scratch};
+use common::sandboxes::Nothing;
+use common::units::{directives, unit_of};
+
+/// The gateway's project: the private network it runs and the uplink the
+/// internet reaches into -- the router of the preview's QEMU claim.
+const PROJECT: &str = "\
+domain: office.example.com
+networks:
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: external
+    internet: exposed
+";
+
+/// The gateway's own file: it runs `private`, goes out by `external`, and
+/// runs its own resolver, which it asks.
+const GATEWAY: &str = "\
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+networks:
+  - network: private
+    role: provider
+  - network: external
+vault:
+  unlock: passphrase
+";
+
+/// The gateway bound to its machine for `subsystem`, by the same files
+/// whichever it is: what the parameter changes alone.
+fn bound_for(subsystem: Subsystem) -> atomos_config::schema::Config {
+    let mut config = common::on(PROJECT, GATEWAY);
+    config.subsystem = subsystem;
+    config
+        .bind(Machine {
+            hostname: "gw".to_owned(),
+            profiles: vec![Profile {
+                path: "etc/systemd/network/10-atomos-private.link".to_owned(),
+                mode: 0o644,
+                contents: "[Match]\nPath=pci-0000:00:10.0\n\n[Link]\nName=private\n".to_owned(),
+            }],
+            bound: vec!["private".to_owned(), "external".to_owned()],
+            tagged: Vec::new(),
+            bonds: Vec::new(),
+            sockets: vec![
+                ("private".to_owned(), "pci-0000:00:10.0".to_owned()),
+                ("external".to_owned(), "pci-0000:00:11.0".to_owned()),
+            ],
+        })
+        .expect("bound");
+    config
+}
+
+/// `config`, read from the file `from`, planned as a build plans it --
+/// what its steps read gathered from its project's directory first --:
+/// every step, as [`planned_steps`] gives them, or what refused it, said.
+fn planned_from(
+    from: &str,
+    config: &atomos_config::schema::Config,
+) -> Result<Vec<Planned>, String> {
+    let said = |error: &dyn std::error::Error| atomos_error::said(error);
+    let registry = atomos_modules::registry().map_err(|error| said(&error))?;
+    let sources = std::path::Path::new(from)
+        .parent()
+        .filter(|directory| directory.is_dir())
+        .map_or_else(
+            common::nothing_to_read,
+            atomos_modulekit::sources::Sources::new,
+        );
+    let mut auxiliary = atomos_engine::plan::gather(
+        config,
+        &registry,
+        &sources,
+        &atomos_modulekit::material::Generated::default(),
+    )
+    .map_err(|error| said(&error))?;
+    auxiliary.pin(atomos_feeds::floor::NAME, common::sandboxes::month_pinned());
+    let plan =
+        atomos_engine::plan::derive(config, &registry, &auxiliary).map_err(|error| said(&error))?;
+    Ok(plan
+        .steps
+        .into_iter()
+        .map(|planned| {
+            (
+                format!("{}: {}", planned.step.module, planned.step.summary),
+                planned.step.inputs,
+                planned.step.installs,
+            )
+        })
+        .collect())
+}
+
+/// Every step of `config`'s plan, by its module and summary, with its
+/// inputs and the packages it installs.
+fn planned_steps(config: &atomos_config::schema::Config) -> Vec<Planned> {
+    let registry = atomos_modules::registry().expect("it registers");
+    let mut auxiliary = Auxiliary::new();
+    auxiliary.pin(atomos_feeds::floor::NAME, common::sandboxes::month_pinned());
+    atomos_engine::plan::derive(config, &registry, &auxiliary)
+        .expect("a plan")
+        .steps
+        .into_iter()
+        .map(|planned| {
+            (
+                format!("{}: {}", planned.step.module, planned.step.summary),
+                planned.step.inputs,
+                planned.step.installs,
+            )
+        })
+        .collect()
+}
+
+/// One step: its module and summary, its inputs and its packages.
+type Planned = (String, BTreeMap<String, String>, Vec<String>);
+
+/// The backend's step among `steps`, where there is one; what the steps
+/// that name the service owning the links say of it -- the firewall's,
+/// which holds it back until its ruleset is loaded (O3), and the memory
+/// module's, which keeps it as the network that must survive -- by their
+/// module; and every other step with those inputs taken out.
+fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) {
+    let (backend, mut rest): (Vec<_>, Vec<_>) = steps
+        .into_iter()
+        .partition(|(_, inputs, _)| inputs.contains_key("backend"));
+    let backend = <[_; 1]>::try_from(backend).ok().map(|[backend]| backend);
+    let mut named = BTreeMap::new();
+    for (summary, inputs, _) in &mut rest {
+        for module in ["firewall", "memory"] {
+            if summary.starts_with(&format!("{module}: "))
+                && let Some(unit) = inputs.remove("network")
+            {
+                named.insert(module, unit);
+            }
+        }
+    }
+    (backend, named, rest)
+}
+
+/// What the steps that name the service owning the links say, by module.
+type Named = BTreeMap<&'static str, String>;
+
+/// Two plans' steps by their summaries, and the steps that differ, each by
+/// the inputs that do.
+type Compared<'a> = (Vec<String>, Vec<String>, Vec<(&'a str, Vec<&'a String>)>);
+
+/// The steps `others` and `previewed` -- one machine's, planned for each
+/// subsystem -- compared ([`Compared`]).
+fn differing<'a>(others: &'a mut [Planned], previewed: &'a mut [Planned]) -> Compared<'a> {
+    // By their summaries: the order the plan runs them in follows what each
+    // reads and writes, which the backend's step changes.
+    others.sort();
+    previewed.sort();
+    let summaries = |steps: &[Planned]| -> Vec<String> {
+        steps
+            .iter()
+            .map(|(summary, _, _)| summary.clone())
+            .collect()
+    };
+    let differ = others
+        .iter()
+        .zip(previewed.iter())
+        .filter(|(one, other)| one != other)
+        .map(|((summary, inputs, _), (_, previewed, _))| {
+            (
+                summary.as_str(),
+                inputs
+                    .keys()
+                    .chain(previewed.keys())
+                    .filter(|key| inputs.get(*key) != previewed.get(*key))
+                    .collect(),
+            )
+        })
+        .collect();
+    (summaries(others), summaries(previewed), differ)
+}
+
+#[test]
+fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and_no_other() {
+    // Requirement: decision 0338 item 2 -- one function chooses and every
+    // step that differs reads it; without the parameter nothing changes.
+    // Technique: metamorphic -- the same machine, the same files, bound
+    // once for each subsystem: every step but the backend's the same, its
+    // inputs and its packages too, but for the unit the firewall holds
+    // back until its ruleset is loaded (O3) and the memory module keeps
+    // (the review's finding 1). Oracle: the relation itself, and the
+    // decision's words for what differs.
+    let (networkmanager, named, mut others) =
+        backend_apart(planned_steps(&bound_for(Subsystem::NetworkManager)));
+    let (preview, previewed_named, mut previewed) =
+        backend_apart(planned_steps(&bound_for(Subsystem::AtomosNetworkManager)));
+    let (networkmanager, preview) = (
+        networkmanager.expect("NetworkManager's step"),
+        preview.expect("the atomos Network Manager's step"),
+    );
+    let (summaries, previewed_summaries, differ) = differing(&mut others, &mut previewed);
+    assert_eq!(summaries, previewed_summaries, "the same steps");
+    assert_eq!(differ, [], "the steps that differ, by the inputs that do");
+    // The firewall holds back the service that owns the links; the memory
+    // module keeps it as the network that must survive, and says so only
+    // under the preview, its step otherwise today's.
+    assert_eq!(
+        (named, previewed_named),
+        (
+            BTreeMap::from([("firewall", "NetworkManager.service".to_owned())]),
+            BTreeMap::from([
+                ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
+                ("memory", NETWORK_MANAGER_UNIT.to_owned()),
+            ])
+        )
+    );
+    assert_eq!(
+        networkmanager.0,
+        "networks: Install NetworkManager to manage the interfaces"
+    );
+    assert_eq!(
+        networkmanager.1.get("backend").map(String::as_str),
+        Some("networkmanager")
+    );
+    assert_eq!(
+        preview,
+        (
+            "networks: Install the atomos Network Manager to manage the interfaces".to_owned(),
+            BTreeMap::from([
+                (
+                    "a check that fails for good".to_owned(),
+                    "is said".to_owned()
+                ),
+                ("backend".to_owned(), "atomos-network-manager".to_owned()),
+                ("resolution".to_owned(), "this machine".to_owned()),
+            ]),
+            vec!["iproute2".to_owned()],
+        ),
+        "its own unit and account, and `ip` alone of the packages"
+    );
+}
+
+#[test]
+fn every_configuration_planned_under_the_preview_differs_only_where_the_subsystem_is_read() {
+    // Requirement: decision 0338 item 2 -- without the parameter nothing
+    // changes, and under it only the steps that read the one function
+    // differ. Technique: metamorphic over every configuration there is --
+    // each example's and fixture project's machine, each machine file the
+    // CLI's tests build, and the pairwise variants -- each planned once for
+    // each subsystem, a superset of those the preview admits (the build
+    // refuses the rest at its binding). Oracle: the relation itself, and
+    // the decision's words for what differs: the backend's step, which is
+    // there where the machine has a network, the unit the firewall holds
+    // back, and the network the memory module keeps.
+    //
+    // Read twice, the configuration being no value to copy: one of each
+    // pair planned as it is, the other with the parameter. A machine the
+    // planner refuses is refused alike under both.
+    let mut planned = 0;
+    for ((name, config), (_, mut previewed)) in common::projects::every_configuration()
+        .into_iter()
+        .zip(common::projects::every_configuration())
+    {
+        previewed.subsystem = Subsystem::AtomosNetworkManager;
+        let (steps, previewed_steps) = match (
+            planned_from(&name, &config),
+            planned_from(&name, &previewed),
+        ) {
+            (Ok(steps), Ok(previewed_steps)) => (steps, previewed_steps),
+            (Err(refused), Err(previewed_refused)) => {
+                assert_eq!(refused, previewed_refused, "{name}: refused alike");
+                continue;
+            }
+            (one, other) => panic!(
+                "{name}: planned under one subsystem alone: {:?}, {:?}",
+                one.err(),
+                other.err()
+            ),
+        };
+        planned += 1;
+        let (backend, named, mut others) = backend_apart(steps);
+        let (preview, previewed_named, mut previewed_rest) = backend_apart(previewed_steps);
+        let (summaries, previewed_summaries, differ) = differing(&mut others, &mut previewed_rest);
+        assert_eq!(summaries, previewed_summaries, "{name}: the same steps");
+        assert_eq!(differ, [], "{name}: the steps that differ");
+        assert_eq!(
+            (backend.is_some(), preview.is_some()),
+            (!config.networks.is_empty(), !config.networks.is_empty()),
+            "{name}: a backend's step where it has a network"
+        );
+        // Without a network, the firewall holds back nothing, whichever
+        // subsystem it would be.
+        let nothing = named.get("firewall").cloned().unwrap_or_default();
+        let held_back = |unit: &str| {
+            if config.networks.is_empty() {
+                nothing.clone()
+            } else {
+                unit.to_owned()
+            }
+        };
+        let wanted = (
+            BTreeMap::from([("firewall", held_back("NetworkManager.service"))]),
+            BTreeMap::from([
+                ("firewall", held_back(NETWORK_MANAGER_UNIT)),
+                ("memory", NETWORK_MANAGER_UNIT.to_owned()),
+            ]),
+        );
+        assert_eq!((named, previewed_named), wanted, "{name}");
+    }
+    assert!(planned > 40, "{planned} planned");
+}
+
+/// The gateway, bound for the atomos Network Manager, built.
+fn previewed() -> Rootfs {
+    let mut image = common::image();
+    common::build_into(
+        &mut image,
+        &bound_for(Subsystem::AtomosNetworkManager),
+        &Nothing,
+    );
+    image
+}
+
+#[test]
+fn the_preview_s_image_carries_the_atomos_network_manager_s_account_unit_and_resolver() {
+    // Requirement: decision 0338 items 2 and 3. Technique: scenario -- the
+    // router of the QEMU claim, built. Oracle: the decision's list -- its
+    // account in the account databases, its unit where systemd reads it,
+    // its boot check, the bonding driver's option, and the resolver this
+    // machine runs asked by itself.
+    let image = previewed();
+    let passwd = text(&image, "/etc/passwd");
+    assert!(
+        passwd
+            .lines()
+            .any(|line| line.starts_with(&format!("{}:x:", subsystem::ACCOUNT))),
+        "{passwd}"
+    );
+    let unit = text(
+        &image,
+        &format!("/etc/systemd/system/{NETWORK_MANAGER_UNIT}"),
+    );
+    assert_eq!(
+        directives(&unit).get("ExecStart").map(String::as_str),
+        Some(NETWORK_MANAGER.path)
+    );
+    let bonding = text(&image, "/etc/modprobe.d/90-atomos-bonding.conf");
+    assert!(
+        bonding.ends_with("\noptions bonding max_bonds=0\n"),
+        "{bonding}"
+    );
+    // Held back until the firewall's ruleset is loaded, and not started
+    // without it (O3), as the firewall module holds back NetworkManager.
+    let held = directives(&text(
+        &image,
+        &format!("/etc/systemd/system/{NETWORK_MANAGER_UNIT}.d/20-atomos-firewall.conf"),
+    ));
+    for directive in ["Requires", "After"] {
+        assert_eq!(
+            held.get(directive).map(String::as_str),
+            Some("nftables.service"),
+            "{directive}"
+        );
+    }
+    let resolver = text(&image, "/etc/resolv.conf");
+    assert!(resolver.contains("nameserver 127.0.0.1"), "{resolver}");
+    assert!(
+        image.exists(&format!(
+            "/etc/systemd/system/multi-user.target.wants/{NETWORK_MANAGER_UNIT}"
+        )),
+        "started at every boot"
+    );
+}
+
+#[test]
+fn each_directive_of_the_atomos_network_manager_s_unit_is_the_one_decided() {
+    // Requirement: decided.md's reconciler section and roadmap M21.3 and
+    // M21.4's units (decision 0338 item 3). Technique: one assertion per
+    // decided directive, over the unit as systemd reads it. Oracle: the
+    // decision's list, and systemd.exec(5)/systemd.service(5)'s spelling.
+    let unit = unit_of(&subsystem::unit());
+    let said = directives(&unit);
+    for (directive, value) in [
+        ("Type", "notify"),
+        ("WatchdogSec", "30s"),
+        ("User", subsystem::ACCOUNT),
+        ("CapabilityBoundingSet", "CAP_NET_ADMIN"),
+        ("AmbientCapabilities", "CAP_NET_ADMIN"),
+        ("RestrictAddressFamilies", "AF_UNIX AF_NETLINK"),
+        ("RuntimeDirectory", "atomos-network-manager"),
+        ("FileDescriptorStoreMax", "2"),
+        ("FileDescriptorStorePreserve", "restart"),
+        ("ExecStart", NETWORK_MANAGER.path),
+    ] {
+        assert_eq!(
+            said.get(directive).map(String::as_str),
+            Some(value),
+            "{directive} in:\n{unit}"
+        );
+    }
+    let after: Vec<&str> = unit
+        .lines()
+        .filter_map(|line| line.strip_prefix("After="))
+        .flat_map(str::split_whitespace)
+        .collect();
+    assert!(after.contains(&"systemd-udev-trigger.service"), "{unit}");
+    let before: Vec<&str> = unit
+        .lines()
+        .filter_map(|line| line.strip_prefix("Before="))
+        .flat_map(str::split_whitespace)
+        .collect();
+    for ordered in ["network.target", "network-online.target"] {
+        assert!(before.contains(&ordered), "{ordered} in:\n{unit}");
+    }
+}
+
+#[test]
+fn a_machine_that_asks_whoever_answers_is_refused_under_the_preview() {
+    // Requirement: decision 0338 item 2 -- no resolver's file linked to one
+    // nobody writes: the reconciler learns no resolver before its engines
+    // take leases. Technique: partition -- the machine that joins a network
+    // somebody else runs. Oracle: the refusal's words.
+    let mut config = common::on(
+        "networks:\n  - name: office\n    internet: none\n",
+        "networks:\n  - network: office\n",
+    );
+    config.subsystem = Subsystem::AtomosNetworkManager;
+    config
+        .bind(Machine {
+            hostname: "laptop".to_owned(),
+            profiles: Vec::new(),
+            bound: vec!["office".to_owned()],
+            tagged: Vec::new(),
+            bonds: Vec::new(),
+            sockets: vec![("office".to_owned(), "pci-0000:00:10.0".to_owned())],
+        })
+        .expect("bound");
+    let mut image = common::image();
+    let why = common::try_build_into(&mut image, &config, &Nothing).expect_err("refused");
+    assert!(
+        why.contains(
+            "a machine that asks whoever answers on its networks, under the atomos Network \
+             Manager, which learns no resolver before its engines take leases (roadmap M21.6)"
+        ),
+        "{why}"
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_atomos_network_manager_s_unit_under_its_ceiling() {
+    // Technique: an independent oracle -- systemd's own scoring of the
+    // unit as the build writes it. Oracle: the ceiling the booted machine
+    // is held to (`hardening:confined/atomos-network-manager.service`).
+    use atomos_config::expectations::NETWORK_MANAGER_EXPOSURE;
+    let image = previewed();
+    let temporary = scratch("atomos-network-manager-unit-");
+    let root = temporary.path();
+    laid_out(
+        &image,
+        &["etc/systemd/system/", "etc/passwd", "etc/group"],
+        root,
+    );
+    let laid = root.join(&NETWORK_MANAGER.path[1..]);
+    std::fs::create_dir_all(laid.parent().expect("a directory")).expect("made");
+    std::fs::write(&laid, b"").expect("laid");
+    let scored = || {
+        let out = atomos_testkit::run::Run::new("systemd-analyze")
+            .args([
+                "security".to_owned(),
+                "--offline=true".to_owned(),
+                format!("--root={}", root.display()),
+                format!("--threshold={NETWORK_MANAGER_EXPOSURE}"),
+                NETWORK_MANAGER_UNIT.to_owned(),
+            ])
+            .env("LANG", "C")
+            .timeout(atomos_testkit::timeout::Timeout::Start)
+            .output()
+            .expect("systemd-analyze runs");
+        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        let score = said
+            .lines()
+            .find(|line| line.contains("Overall exposure level"))
+            .unwrap_or_else(|| panic!("no overall level in:\n{said}"))
+            .to_owned();
+        (out.status.success(), score, said)
+    };
+    let (under, score, said) = scored();
+    assert!(under, "over {NETWORK_MANAGER_EXPOSURE}: {score}\n{said}");
+    eprintln!("{NETWORK_MANAGER_UNIT}: {score}");
+    // The breaker: the same unit given `CAP_SYS_ADMIN` beside its one
+    // capability crosses the ceiling.
+    let unit = root.join(format!("etc/systemd/system/{NETWORK_MANAGER_UNIT}"));
+    let written = std::fs::read_to_string(&unit).expect("the unit");
+    assert!(
+        written.contains("\nCapabilityBoundingSet=CAP_NET_ADMIN\n"),
+        "{written}"
+    );
+    std::fs::write(
+        &unit,
+        written.replace(
+            "\nCapabilityBoundingSet=CAP_NET_ADMIN\n",
+            "\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_ADMIN\n",
+        ),
+    )
+    .expect("the unit, given more");
+    let (under, score, said) = scored();
+    assert!(
+        !under,
+        "under {NETWORK_MANAGER_EXPOSURE} with CAP_SYS_ADMIN: {score}\n{said}"
+    );
+    eprintln!("{NETWORK_MANAGER_UNIT} with CAP_SYS_ADMIN: {score}");
+}

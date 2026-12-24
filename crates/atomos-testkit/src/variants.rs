@@ -781,6 +781,13 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     ("firewall", "a factor of its own: closed, or a route out"),
     ("machine", "the settings file's, not the configuration's"),
     (
+        "subsystem",
+        "the build's, from what it was asked -- the atomos Network Manager only for `atomos \
+         test`'s preview (decision 0338), which its own QEMU test boots \
+         (`a_router_the_atomos_network_manager_owns_holds_every_claim_and_takes_a_late_card`) \
+         -- never written",
+    ),
+    (
         "from_the_project",
         "recorded as a project's machine is assembled, never written",
     ),

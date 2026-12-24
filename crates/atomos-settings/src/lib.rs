@@ -74,10 +74,8 @@ mod profiles;
 mod text;
 
 pub use check::{Error, Named};
-pub use plan::plan;
-pub use profiles::{
-    Address, Declared, File, Peer, Place, Tunnel, Unbound, Wlan, port_of, profiles, vlan_of,
-};
+pub use plan::{plan, plan_files};
+pub use profiles::{Address, Declared, File, Peer, Place, Tunnel, Unbound, Wlan, profiles};
 
 /// A settings file refused, and where in it.
 #[derive(Debug, thiserror::Error)]
@@ -365,13 +363,6 @@ impl Settings {
     pub fn check_bindings_with(&self, declared: &[Declared]) -> Result<(), Error> {
         check::bindings(self)?;
         check::sockets(self, declared)
-    }
-
-    /// Whether a network's `socket` names one by its hardware address or its
-    /// PCI slot, rather than a bond.
-    #[must_use]
-    pub fn is_a_socket(socket: &str) -> bool {
-        check::socket(socket)
     }
 
     /// The settings as they are written down.

@@ -1566,6 +1566,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-modulekit",
+ "atomos-network-plan",
  "atomos-node",
  "atomos-oci",
  "atomos-programs",
@@ -1660,6 +1661,7 @@ name = "atomos-network-plan"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "hex",
  "proptest",
  "serde",
  "serde_json",

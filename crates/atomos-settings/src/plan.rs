@@ -36,12 +36,12 @@ use std::net::IpAddr;
 
 use atomos_network_plan::{
     Addressing, BondMode, Family, InterfaceName, Link, LinkKind, Network, Plan, Prefix, Route,
-    Rule, SecretReference, Session, VlanId, WayOut,
+    Rule, SecretReference, Session, VlanId, WayOut, derived, pppoe_vlan,
 };
 
 use crate::profiles::{
-    Address, Bound, Declared, KEEPALIVE, Peer, Tunnel, Unbound, bound, derived, device_of, dialled,
-    first_on, named, sessions_only, vlan_of,
+    Address, Bound, Declared, File, KEEPALIVE, Peer, Tunnel, Unbound, bound, device_of, dialled,
+    first_on, identified, link as link_file, named, sessions_only,
 };
 use crate::{Bond, Mode, Settings};
 
@@ -94,7 +94,12 @@ pub fn plan(declared: &[Declared], settings: &Settings) -> Result<Plan, Unbound>
         let device = interface(&first.name, &device_of(declared, settings, socket))?;
         match settings.bond(socket) {
             Some(bond) => bonded(&mut plan, &first.name, device, bond)?,
-            None => plan.links.push(card(device, LinkKind::Ethernet)),
+            None => plan.links.push(link(
+                device,
+                LinkKind::Ethernet {
+                    card: identified(&first.name, socket)?,
+                },
+            )),
         }
     }
     canonical(&mut plan);
@@ -103,6 +108,46 @@ pub fn plan(declared: &[Declared], settings: &Settings) -> Result<Plan, Unbound>
     atomos_network_plan::read(plan.json().as_bytes()).map_err(|refused| Unbound::Unheld {
         why: atomos_error::said(&refused),
     })
+}
+
+/// Every file that binds these networks to this machine for the atomos
+/// Network Manager ([decision
+/// 0338](../../../docs/decisions/0338-the-network-manager-s-preview-is-a-parameter-of-the-test-world.md)),
+/// in the order of their paths: its network plan, where the image holds one
+/// ([`atomos_network_plan::PLACE`]), and a `.link` file for each card of
+/// the plan, which gives the card the plan's name for it -- a bond's
+/// members too, which NetworkManager found by their addresses and the
+/// reconciler finds by their names. Never a keyfile: no image carries two
+/// subsystems.
+///
+/// The plan is no secret's: it names the vault's entries, never what is in
+/// them, so that it is everyone's to read, as the `.link` files are, and
+/// the Network Manager reads it as an account of its own.
+///
+/// # Errors
+///
+/// As [`plan`].
+pub fn plan_files(declared: &[Declared], settings: &Settings) -> Result<Vec<File>, Unbound> {
+    let plan = plan(declared, settings)?;
+    let mut files: Vec<File> = plan
+        .links
+        .iter()
+        .filter_map(|link| match &link.kind {
+            LinkKind::Ethernet { card } | LinkKind::Wireless { card } => {
+                Some(link_file(link.name.word(), card))
+            }
+            _ => None,
+        })
+        .collect();
+    files.push(File {
+        path: atomos_network_plan::PLACE
+            .trim_start_matches('/')
+            .to_owned(),
+        mode: 0o644,
+        contents: plan.json(),
+    });
+    files.sort_by(|one, other| one.path.cmp(&other.path));
+    Ok(files)
 }
 
 /// What `network`, bound as `binding`, adds to `plan`: its link, or the
@@ -120,11 +165,11 @@ fn planned(plan: &mut Plan, network: &Declared, binding: Bound<'_>) -> Result<()
                 VlanId::try_from(id).map_err(|_| unplannable(name, &id.to_string(), A_VLAN_ID))?;
             let parent = interface(name, &parent)?;
             let device = match dialled {
-                Some(_) => interface(name, &vlan_of(name))?,
+                Some(_) => interface(name, &pppoe_vlan(name))?,
                 None => own.clone(),
             };
             plan.links
-                .push(card(device.clone(), LinkKind::Vlan { parent, id }));
+                .push(link(device.clone(), LinkKind::Vlan { parent, id }));
             device
         }
         Bound::Bonded { bond, device } => {
@@ -132,13 +177,14 @@ fn planned(plan: &mut Plan, network: &Declared, binding: Bound<'_>) -> Result<()
             bonded(plan, name, device.clone(), bond)?;
             device
         }
-        Bound::Socket { device, .. } => {
+        Bound::Socket { socket, device } => {
             let device = interface(name, &device)?;
+            let card = identified(name, socket)?;
             let kind = match network.wlan {
-                Some(_) => LinkKind::Wireless,
-                None => LinkKind::Ethernet,
+                Some(_) => LinkKind::Wireless { card },
+                None => LinkKind::Ethernet { card },
             };
-            plan.links.push(card(device.clone(), kind));
+            plan.links.push(link(device.clone(), kind));
             device
         }
     };
@@ -282,7 +328,7 @@ fn tunnelled(plan: &mut Plan, name: &str, tunnel: &Tunnel) -> Result<InterfaceNa
         link: interface_name.clone(),
         local: prefix(name, &tunnel.address)?,
     });
-    plan.links.push(card(
+    plan.links.push(link(
         interface_name.clone(),
         LinkKind::Wireguard {
             port: tunnel.port,
@@ -308,18 +354,20 @@ fn peered(name: &str, peer: &Peer) -> Result<atomos_network_plan::Peer, Unbound>
 }
 
 /// A bond of the network `name`, of the device `device`, and its members:
-/// a wired card each, one for each of the bond's sockets, named after the
-/// bond and a number.
+/// a wired card each, one for each of the bond's sockets, known by the
+/// socket and named after the bond and a number.
 fn bonded(plan: &mut Plan, name: &str, device: InterfaceName, bond: &Bond) -> Result<(), Unbound> {
-    for place in 0..bond.sockets.len() {
-        let mut member = card(
+    for (place, socket) in bond.sockets.iter().enumerate() {
+        let mut member = link(
             interface(name, &member_of(device.word(), place))?,
-            LinkKind::Ethernet,
+            LinkKind::Ethernet {
+                card: identified(name, socket)?,
+            },
         );
         member.master = Some(device.clone());
         plan.links.push(member);
     }
-    plan.links.push(card(
+    plan.links.push(link(
         device,
         LinkKind::Bond {
             mode: bonding(bond.mode),
@@ -336,7 +384,7 @@ fn member_of(device: &str, place: usize) -> String {
 }
 
 /// A link of the plan's own, of no bond or bridge.
-fn card(name: InterfaceName, kind: LinkKind) -> Link {
+fn link(name: InterfaceName, kind: LinkKind) -> Link {
     Link {
         name,
         kind,

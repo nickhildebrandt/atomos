@@ -19,19 +19,20 @@
 
 use std::fmt::Write as _;
 
+use atomos_config::machine::Subsystem;
 use atomos_config::schema::dns::{Forwarding, Resolution};
 use atomos_config::schema::networks::{Network, Role};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, Runs};
 use atomos_modulekit::step::Step;
 
 use crate::kea::{self, Member, Pooled};
 use crate::systemfile::{self, SystemFile, SystemLink};
 use crate::unbound::{self, Neighbour, Served, Upstream};
-use crate::{apt, networkmanager, systemd};
+use crate::{apt, networkmanager, subsystem, systemd};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "networks";
@@ -107,6 +108,14 @@ fn bind(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
 /// written here keeps it while its cable is out. All three are in the step
 /// because they decide what it writes.
 fn backend(config: &Config) -> Step {
+    match Subsystem::of(config) {
+        Subsystem::NetworkManager => managed_by_networkmanager(config),
+        Subsystem::AtomosNetworkManager => managed_by_the_atomos_network_manager(config),
+    }
+}
+
+/// [`backend`] on a machine NetworkManager manages.
+fn managed_by_networkmanager(config: &Config) -> Step {
     let dials = config.networks.iter().any(Network::dials);
     let extra: &[&str] = if dials { networkmanager::DIALLING } else { &[] };
     apt::installing(
@@ -135,13 +144,7 @@ fn backend(config: &Config) -> Step {
             "none"
         },
     )
-    .with(
-        "resolution",
-        match config.resolution() {
-            Resolution::Local(_) => "this machine",
-            Resolution::Assigned | Resolution::Absent => "whoever answers",
-        },
-    )
+    .with("resolution", resolution(config))
     .with("addresses written", {
         let written: Vec<&str> = config
             .networks
@@ -157,6 +160,43 @@ fn backend(config: &Config) -> Step {
     })
 }
 
+/// [`backend`] on a machine the atomos Network Manager manages (decision
+/// 0338): its account, its unit and the bonding driver's option, written,
+/// and `ip` installed ([`subsystem::PACKAGES`]) -- the program being the
+/// build's to lay -- and the resolver's file, which follows from the roles
+/// as it does under NetworkManager.
+fn managed_by_the_atomos_network_manager(config: &Config) -> Step {
+    // Installing writes anywhere in the image (dpkg's own files with
+    // the package's), the account, the unit and the option among it.
+    apt::installing(
+        Step::new(
+            ID,
+            "Install the atomos Network Manager to manage the interfaces",
+            crate::limits::INSTALLS,
+        ),
+        subsystem::PACKAGES.iter().copied(),
+    )
+    .declared(
+        "networks",
+        config.networks.first().map(|network| at(&network.name)),
+    )
+    .with("backend", ATOMOS_NETWORK_MANAGER)
+    .with("resolution", resolution(config))
+}
+
+/// The word the backend step names the atomos Network Manager by.
+const ATOMOS_NETWORK_MANAGER: &str = "atomos-network-manager";
+
+/// Who answers this machine's questions about names, in the backend step's
+/// words (Q-053): this machine, which runs the resolver, or whoever its
+/// networks name.
+fn resolution(config: &Config) -> &'static str {
+    match config.resolution() {
+        Resolution::Local(_) => "this machine",
+        Resolution::Assigned | Resolution::Absent => "whoever answers",
+    }
+}
+
 /// What the backend step says of the machine.
 ///
 /// # Errors
@@ -165,11 +205,7 @@ fn backend(config: &Config) -> Step {
 fn backend_of(step: &Step) -> Result<networkmanager::Backend, Error> {
     let said = |key: &str| step.inputs.get(key).map(String::as_str);
     Ok(networkmanager::Backend {
-        resolution: match said("resolution") {
-            Some("this machine") => networkmanager::Resolution::ThisMachine,
-            Some("whoever answers") => networkmanager::Resolution::WhoeverAnswers,
-            _ => return Err(missing("resolution")),
-        },
+        resolution: resolution_of(step)?,
         dials: match said("dials") {
             Some("pppoe") => true,
             Some("nothing") => false,
@@ -186,6 +222,20 @@ fn backend_of(step: &Step) -> Result<networkmanager::Backend, Error> {
             None => return Err(missing("addresses written")),
         },
     })
+}
+
+/// Who answers the machine's questions about names, as the backend step
+/// says it ([`resolution`]).
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a step that says none.
+fn resolution_of(step: &Step) -> Result<networkmanager::Resolution, Error> {
+    match step.inputs.get("resolution").map(String::as_str) {
+        Some("this machine") => Ok(networkmanager::Resolution::ThisMachine),
+        Some("whoever answers") => Ok(networkmanager::Resolution::WhoeverAnswers),
+        _ => Err(missing("resolution")),
+    }
 }
 
 /// A step that lacks `what`, which the planner does not produce.
@@ -713,6 +763,22 @@ impl Module for Networks {
         &UNITS
     }
 
+    /// `atomos-network-manager`, everyone's to run: its unit runs it as its
+    /// own account, with the one capability that account holds.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::NETWORK_MANAGER,
+            mode: 0o755,
+        }]
+    }
+
+    /// For a machine whose links the atomos Network Manager owns -- the
+    /// test world's preview (decision 0338), the one choice
+    /// [`Subsystem::of`] makes: the condition its unit is written on.
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        !config.networks.is_empty() && Subsystem::of(config) == Subsystem::AtomosNetworkManager
+    }
+
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let mut steps: Vec<Step> = Vec::new();
 
@@ -807,41 +873,8 @@ impl Module for Networks {
             return bind(step, build);
         }
         // The step that installs the backend, which names no network either.
-        if step.inputs.contains_key("backend") {
-            let backend = backend_of(step)?;
-            let resolution = backend.resolution;
-            networkmanager::own_the_interfaces(build, &backend, systemd::Failed::declared(step)?)?;
-
-            // And the other half of the same decision. A machine that runs the
-            // resolver asks it on the loopback, where Unbound answers, and the
-            // file has to say so.
-            if resolution == networkmanager::Resolution::ThisMachine {
-                return systemfile::install(
-                    build.image,
-                    &SystemFile {
-                        path: RESOLVER.to_owned(),
-                        contents: ASKS_ITSELF.to_owned(),
-                        because: "this machine runs its own resolver, and asks it (Q-053)"
-                            .to_owned(),
-                    },
-                );
-            }
-            // A machine that only joins networks asks whoever its networks
-            // name, and NetworkManager writes that into a file of its own
-            // under /run: the machine's resolver file is a link to it, made
-            // here, so that NetworkManager never has to write into /etc --
-            // which its confinement does not let it (Q-091). A file there is
-            // no package's, and is replaced on purpose.
-            return systemfile::replace(
-                build.image,
-                &SystemLink {
-                    path: RESOLVER.to_owned(),
-                    target: "../run/NetworkManager/resolv.conf".to_owned(),
-                    because: "this machine joins networks and asks whoever answers on them \
-                              (Q-053)"
-                        .to_owned(),
-                },
-            );
+        if let Some(backend) = step.inputs.get("backend") {
+            return owned_by(backend, step, build);
         }
 
         // The step that orders several ways out, which names no network it
@@ -870,6 +903,63 @@ impl Module for Networks {
         }
 
         serve(step, build)
+    }
+}
+
+/// The backend step: the subsystem `backend` names made the owner of the
+/// interfaces, and the resolver's file, the other half of the same
+/// decision (Q-053) -- a machine that runs the resolver asks it on the
+/// loopback, where Unbound answers; one that only joins networks asks
+/// whoever they name, which the subsystem writes into a file of its own
+/// under /run that the machine's resolver file is a link to, made here, so
+/// that the subsystem never writes into /etc, which its confinement does
+/// not let it (Q-091). A file there is no package's, and is replaced on
+/// purpose.
+fn owned_by(backend: &str, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    let asked = match backend {
+        networkmanager::ID => {
+            let backend = backend_of(step)?;
+            networkmanager::own_the_interfaces(build, &backend, systemd::Failed::declared(step)?)?;
+            backend.resolution
+        }
+        ATOMOS_NETWORK_MANAGER => {
+            let resolution = resolution_of(step)?;
+            subsystem::own_the_interfaces(build, systemd::Failed::declared(step)?)?;
+            resolution
+        }
+        _ => return Err(missing("backend it knows")),
+    };
+    match asked {
+        networkmanager::Resolution::ThisMachine => systemfile::install(
+            build.image,
+            &SystemFile {
+                path: RESOLVER.to_owned(),
+                contents: ASKS_ITSELF.to_owned(),
+                because: "this machine runs its own resolver, and asks it (Q-053)".to_owned(),
+            },
+        ),
+        networkmanager::Resolution::WhoeverAnswers if backend == networkmanager::ID => {
+            systemfile::replace(
+                build.image,
+                &SystemLink {
+                    path: RESOLVER.to_owned(),
+                    target: "../run/NetworkManager/resolv.conf".to_owned(),
+                    because: "this machine joins networks and asks whoever answers on them \
+                              (Q-053)"
+                        .to_owned(),
+                },
+            )
+        }
+        // Refused rather than linked to a file nobody writes: whoever
+        // answers is learnt by a lease, which the atomos Network Manager's
+        // engines take (roadmap M21.6), not yet built.
+        networkmanager::Resolution::WhoeverAnswers => Err(Error::Unsupported {
+            module: ID,
+            problem: "a machine that asks whoever answers on its networks, under the atomos \
+                      Network Manager, which learns no resolver before its engines take leases \
+                      (roadmap M21.6)"
+                .to_owned(),
+        }),
     }
 }
 

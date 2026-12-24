@@ -331,6 +331,7 @@ fn foreign(index: u32, name: &str, kind: KernelKind, master: Option<u32>) -> Ker
         parent: None,
         up: true,
         promote_secondaries: None,
+        permanent: None,
     }
 }
 
@@ -414,7 +415,9 @@ fn a_wireless_card_is_said_by_the_plan_s_word() {
     let mut plan = gateway();
     plan.links.push(Link {
         name: name("wlan0"),
-        kind: LinkKind::Wireless,
+        kind: LinkKind::Wireless {
+            card: "52:54:00:00:00:09".parse().expect("a card"),
+        },
         master: None,
     });
     let observed = held();

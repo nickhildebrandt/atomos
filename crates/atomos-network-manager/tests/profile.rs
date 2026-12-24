@@ -341,8 +341,18 @@ fn plan() -> Plan {
     Plan {
         machine: "laptop".to_owned(),
         links: vec![
-            card("eth0", LinkKind::Ethernet),
-            card("wlan0", LinkKind::Wireless),
+            card(
+                "eth0",
+                LinkKind::Ethernet {
+                    card: "52:54:00:00:00:01".parse().expect("a card"),
+                },
+            ),
+            card(
+                "wlan0",
+                LinkKind::Wireless {
+                    card: "52:54:00:00:00:02".parse().expect("a card"),
+                },
+            ),
         ],
         wlans: vec![atomos_network_plan::Wlan {
             network: named("office"),

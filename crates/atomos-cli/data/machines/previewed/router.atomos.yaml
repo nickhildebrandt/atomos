@@ -1,0 +1,38 @@
+# The router of the atomos Network Manager's preview (decision 0338): out
+# by a fixed address, its card known by the slot it is in, and the provider
+# of `lan`, its card known by the address its maker gave it -- a card of
+# each identity the network plan carries.
+
+target: vm
+
+networks:
+  - network: fibre
+    role: consumer
+    address: 5.1.0.20/24
+    gateway: 5.1.0.1
+    socket: pci-0000:00:10.0
+    tagged: false
+  - network: lan
+    role: provider
+    socket: "52:54:00:00:43:02"
+    tagged: false
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  routes:
+    - from: lan
+      to: fibre
+
+vault:
+  unlock: hypervisor
+
+acknowledge:
+  - warning: state-in-memory
+    digest: 51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7
+    because: a test machine, started for its claims and thrown away with all it handed out
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone

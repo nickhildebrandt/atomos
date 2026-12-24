@@ -6,7 +6,8 @@
 
 mod common;
 
-use atomos_config::memory::{SURVIVORS, Shares};
+use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
+use atomos_config::memory::{Shares, survivors};
 use proptest::prelude::*;
 
 use common::claims::{claim, claims};
@@ -376,7 +377,7 @@ fn every_service_that_must_survive_is_asked_what_is_kept_for_it_by_the_kernel() 
     let check = script(&asked, "memory:services/survivors");
     // Each unit, and each running instance of a template's, by the bytes
     // the kernel keeps for it.
-    for survivor in SURVIVORS {
+    for survivor in survivors(Subsystem::NetworkManager) {
         let asked_for = format!("'{}'", survivor.unit.replace("@.", "@*."));
         assert!(check.contains(&asked_for), "{asked_for}: {check}");
         let bytes = format!("= {} ]", u64::from(survivor.mebibytes) << 20);
@@ -406,31 +407,68 @@ fn what_is_kept_for_each_survivor_is_a_measured_working_set_with_room_to_spare()
     // The time service's two processes are not measured yet: each is held
     // to what chrony, which did both, held (4.0 MiB), until a run measures
     // them.
-    let peaks = [2.6, 11.2, 11.1, 4.0, 4.0, 2.1, 2.1];
-    assert_eq!(peaks.len(), SURVIVORS.len());
-    for (survivor, peak) in SURVIVORS.iter().zip(peaks) {
-        let kept = f64::from(survivor.mebibytes);
-        assert!(survivor.mebibytes.is_power_of_two(), "{survivor:?}");
+    // The atomos Network Manager, the network under the preview (decision
+    // 0338), measured in the preview router's QEMU run on 2026-12-24 by the
+    // same rule: its unit's `memory.peak`, 3,272,704 bytes.
+    for (subsystem, network) in [
+        (Subsystem::NetworkManager, 11.1),
+        (Subsystem::AtomosNetworkManager, 3.1),
+    ] {
+        let peaks = [2.6, 11.2, network, 4.0, 4.0, 2.1, 2.1];
+        let kept = survivors(subsystem);
+        assert_eq!(peaks.len(), kept.len());
+        for (survivor, peak) in kept.iter().zip(peaks) {
+            let kept = f64::from(survivor.mebibytes);
+            assert!(survivor.mebibytes.is_power_of_two(), "{survivor:?}");
+            assert!(
+                kept >= peak * 1.25,
+                "{survivor:?} keeps less than {peak} MiB and a quarter"
+            );
+            assert!(
+                kept / 2.0 < peak * 1.25,
+                "{survivor:?} keeps twice what it needs"
+            );
+        }
+        // Together, every instance at once, a part of the services'
+        // guarantee on the smallest machine a desktop runs on, 2 GiB.
+        let together: u32 = kept
+            .iter()
+            .map(|survivor| survivor.mebibytes * survivor.instances)
+            .sum();
         assert!(
-            kept >= peak * 1.25,
-            "{survivor:?} keeps less than {peak} MiB and a quarter"
-        );
-        assert!(
-            kept / 2.0 < peak * 1.25,
-            "{survivor:?} keeps twice what it needs"
+            u64::from(together) * 100
+                < 2048 * u64::from(Shares::WITH_DESKTOP_SESSION.services_guaranteed),
+            "{together} MiB"
         );
     }
-    // Together, every instance at once, a part of the services' guarantee
-    // on the smallest machine a desktop runs on, 2 GiB.
-    let together: u32 = SURVIVORS
-        .iter()
-        .map(|survivor| survivor.mebibytes * survivor.instances)
-        .sum();
-    assert!(
-        u64::from(together) * 100
-            < 2048 * u64::from(Shares::WITH_DESKTOP_SESSION.services_guaranteed),
-        "{together} MiB"
-    );
+}
+
+#[test]
+fn the_network_that_must_survive_is_the_service_that_owns_the_links() {
+    // Requirement: the review's finding 1 on decision 0338 -- a preview
+    // image keeps the atomos Network Manager, which owns its links, and
+    // asks the kernel what is kept for it, never for NetworkManager, which
+    // it does not carry. Technique: partition by the subsystem, one
+    // machine with a desktop session. Oracle: measurement 0193's
+    // survivors, the network by the decision's one function.
+    let mut config = alone(DESKTOP).expect("a desktop session parses");
+    for (subsystem, unit) in [
+        (Subsystem::NetworkManager, "NetworkManager.service"),
+        (Subsystem::AtomosNetworkManager, NETWORK_MANAGER_UNIT),
+    ] {
+        config.subsystem = subsystem;
+        let networks: Vec<&str> = survivors(subsystem)
+            .iter()
+            .filter(|survivor| survivor.what == "The network")
+            .map(|survivor| survivor.unit)
+            .collect();
+        assert_eq!(networks, [unit]);
+        let check = script(
+            &atomos_config::expectations::derive(&config),
+            "memory:services/survivors",
+        );
+        assert!(check.contains(&format!("'{unit}'")), "{unit}: {check}");
+    }
 }
 
 #[test]

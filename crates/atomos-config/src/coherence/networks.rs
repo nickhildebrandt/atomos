@@ -4,14 +4,13 @@
 
 use std::collections::BTreeMap;
 
+use atomos_network_plan::{pppoe_port, pppoe_vlan};
 use atomos_yaml::Spanned;
 
 use super::{Anchor, Contradiction, location};
 use crate::error::{Error, Location};
 use crate::schema::hardware::Hardware;
-use crate::schema::networks::{
-    Fixed, Internet, Network, Role, mask, parse_range, pppoe_port, pppoe_vlan,
-};
+use crate::schema::networks::{Fixed, Internet, Network, Role, mask, parse_range};
 use crate::schema::{Config, NameInUse};
 
 /// Every network check, in the order a reader would ask the questions.

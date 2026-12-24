@@ -7,9 +7,9 @@
 use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_network_plan::{
-    Address, Addressing, Authentication, BondMode, Error, Family, InterfaceName, Link, LinkKind,
-    MacvlanMode, Network, Peer, Place, Plan, Route, Rule, SecretReference, Session, VlanId,
-    VrrpGroup, WayOut, Wlan, read,
+    Address, Addressing, Authentication, BondMode, Card, Error, Family, InterfaceName, Link,
+    LinkKind, MacvlanMode, Network, Peer, Place, Plan, Route, Rule, SecretReference, Session,
+    VlanId, VrrpGroup, WayOut, Wlan, read,
 };
 use proptest::prelude::{ProptestConfig, any, proptest};
 
@@ -29,6 +29,17 @@ fn link(text: &str, kind: LinkKind) -> Link {
     }
 }
 
+/// A wired card in the PCI slot `slot` (`pci-0000:00:<slot>.0`).
+fn wired(slot: u8) -> LinkKind {
+    LinkKind::Ethernet {
+        card: card(&format!("pci-0000:00:{slot:02x}.0")),
+    }
+}
+
+fn card(written: &str) -> Card {
+    written.parse().expect("a card")
+}
+
 fn network(text: &str, link: &str, addressing: Addressing) -> Network {
     Network {
         name: name(text),
@@ -44,14 +55,11 @@ fn network(text: &str, link: &str, addressing: Addressing) -> Network {
 /// guest card, a bridge with a port, a dummy, a macvlan and a `WireGuard`
 /// link.
 fn links() -> Vec<Link> {
-    let mut members = [
-        link("lan_a", LinkKind::Ethernet),
-        link("lan_b", LinkKind::Ethernet),
-    ];
+    let mut members = [link("lan_a", wired(0x10)), link("lan_b", wired(0x11))];
     for member in &mut members {
         member.master = Some(name("lan"));
     }
-    let mut port = link("lab_port", LinkKind::Ethernet);
+    let mut port = link("lab_port", wired(0x12));
     port.master = Some(name("lab"));
     vec![
         members[0].clone(),
@@ -69,7 +77,7 @@ fn links() -> Vec<Link> {
                 id: VlanId::try_from(20).expect("an id"),
             },
         ),
-        link("dsl_port", LinkKind::Ethernet),
+        link("dsl_port", wired(0x13)),
         link(
             "dsl_vlan",
             LinkKind::Vlan {
@@ -77,8 +85,13 @@ fn links() -> Vec<Link> {
                 id: VlanId::try_from(7).expect("an id"),
             },
         ),
-        link("cable", LinkKind::Ethernet),
-        link("guest", LinkKind::Wireless),
+        link("cable", wired(0x14)),
+        link(
+            "guest",
+            LinkKind::Wireless {
+                card: card("a4:bb:6d:00:1f:01"),
+            },
+        ),
         link(
             "lab",
             LinkKind::Bridge {
@@ -393,6 +406,51 @@ fn a_link_declared_twice_or_on_a_link_nothing_declares_is_refused() {
         refused(|plan| plan.links[0].master = Some(name("nowhere"))),
         "the link lan_a names nowhere, which the network plan does not declare"
     );
+}
+
+#[test]
+fn a_card_is_known_by_its_identity_and_two_names_for_one_card_are_refused() {
+    // Requirement: decision 0338 item 4 (netcardevents' decision 1) -- the
+    // plan says how the hardware knows each card, by its slot or its
+    // permanent address, and refuses one card under two names. Technique:
+    // round trip, then one breaker. Oracle: udev's and the settings'
+    // written forms, read back as written.
+    let written = gateway().json();
+    assert!(
+        written.contains("\"path\": \"pci-0000:00:10.0\""),
+        "{written}"
+    );
+    assert!(
+        written.contains("\"permanent_address\": \"a4:bb:6d:00:1f:01\""),
+        "{written}"
+    );
+    // One card under two names is two links the hardware makes one of: by
+    // either form.
+    assert_eq!(
+        refused(|plan| plan.links[1].kind = wired(0x10)),
+        "the network plan declares the card pci-0000:00:10.0 twice"
+    );
+    assert_eq!(
+        refused(|plan| plan.links[0].kind = LinkKind::Ethernet {
+            card: card("a4:bb:6d:00:1f:01"),
+        }),
+        "the network plan declares the card a4:bb:6d:00:1f:01 twice"
+    );
+    // A card of neither form is no plan's.
+    let unidentified = gateway()
+        .json()
+        .replacen("pci-0000:00:10.0", "pci-0000:00:20.0", 1);
+    assert!(matches!(
+        read(unidentified.as_bytes()),
+        Err(Error::Malformed(_))
+    ));
+    let uppercase = gateway()
+        .json()
+        .replacen("a4:bb:6d:00:1f:01", "A4:BB:6D:00:1F:01", 1);
+    assert!(matches!(
+        read(uppercase.as_bytes()),
+        Err(Error::Malformed(_))
+    ));
 }
 
 #[test]

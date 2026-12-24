@@ -369,8 +369,21 @@ fn unsayable_listening(service: &Service) -> Option<String> {
 /// anything: mounting, by any but root, or where every call that mounts is
 /// refused; starting the machine again, by a unit with a command of its
 /// own that decides; backing off, by a unit whose start is its run; and a
-/// watchdog, by a unit that says nothing to systemd.
+/// watchdog or a store of descriptors, by a unit that says nothing to
+/// systemd, or a store that keeps none.
 fn unsayable_effects(service: &Service) -> Option<String> {
+    if let Some(store) = service.descriptor_store {
+        if service.kind != Kind::Notify {
+            return Some(
+                "systemd keeps descriptors for it, which only a unit that hands them over \
+                 sd_notify gives"
+                    .to_owned(),
+            );
+        }
+        if store.most == 0 {
+            return Some("a store of descriptors that keeps none is no store".to_owned());
+        }
+    }
     if let Restart::Recovering(recovery) | Restart::Persisting(recovery) = service.restart
         && let Some(span) = [recovery.first, recovery.last]
             .into_iter()

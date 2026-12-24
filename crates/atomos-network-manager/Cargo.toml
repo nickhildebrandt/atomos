@@ -12,7 +12,6 @@ description = "The atomos Network Manager (decision 0121): the one writer of a m
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
-carried = false
 role = "service"
 
 [dependencies]

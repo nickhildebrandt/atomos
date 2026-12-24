@@ -1391,9 +1391,16 @@ foundation, roadmap M21.1 to M21.3 --
   max_bonds=0`, so that loading the module makes no `bond0`. Adoption that
   waits for kept facts is written into M21.6.
 
-**Left:** the image -- the plan written into it behind the preview feature
+**Left:** ~~the image -- the plan written into it behind the preview feature
 `network-manager-preview`, which release builds refuse, and the units, with
-`CAP_NET_ADMIN` and `AF_NETLINK` and `AF_UNIX` alone --;
+`CAP_NET_ADMIN` and `AF_NETLINK` and `AF_UNIX` alone~~ -- **built
+2026-12-24** (netimage, [decision
+0338](../decisions/0338-the-network-manager-s-preview-is-a-parameter-of-the-test-world.md)):
+the preview is a parameter of the test world, not a feature (the one-build
+rule, D-20261223-0852-2), `atomos test --network-manager-preview` alone
+asks for it, and the image then carries the plan and the units in place of
+NetworkManager, never both; a card's absence judged by the hardware's
+enumeration --;
 WireGuard's keys and peers, ethtool, qdisc, nl80211 and the nf_tables read
 over generic netlink; per-link sysctls, offloads, rfkill and the regulatory
 domain; the file-descriptor store with its sealed memfd, the kept state

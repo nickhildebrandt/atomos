@@ -28,6 +28,7 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Why, answers, quoted, reassigned, request_taken,
 };
 use crate::filtering::{RECEIVE_BUFFER_ASKED, WINDOW_SCALE};
+use crate::machine::{NETWORK_MANAGER_UNIT, Subsystem};
 use crate::schema::Config;
 use crate::schema::firewall::{
     Connections, Port, Protocol, Rated, Route, Way, network_concurrent_set, network_limit,
@@ -107,7 +108,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         });
     }
     if !config.networks.is_empty() {
-        out.push(before_the_network());
+        out.push(before_the_network(config));
     }
     out
 }
@@ -939,22 +940,29 @@ fn answering(config: &Config) -> Vec<Expectation> {
 }
 
 /// That the networks come up after the ruleset is loaded, and not at all
-/// when it fails to load: NetworkManager requires the firewall's unit and
-/// starts after it, as systemd reads the two (measurement 0043).
+/// when it fails to load: what brings them up -- NetworkManager, or the
+/// atomos Network Manager where it owns the links (decision 0338) --
+/// requires the firewall's unit and starts after it, as systemd reads the
+/// two (measurement 0043).
 ///
 /// Verifies: STD-SEC-77 (the firewall's half: nothing on the machine is
 /// reached before its ruleset is loaded -- every service waits for the
 /// network, not each for the ruleset), class P.
-fn before_the_network() -> Expectation {
+fn before_the_network(config: &Config) -> Expectation {
+    let network = match Subsystem::of(config) {
+        Subsystem::NetworkManager => "NetworkManager.service",
+        Subsystem::AtomosNetworkManager => NETWORK_MANAGER_UNIT,
+    };
+    let ordered = format!("/etc/systemd/system/{network}.d/20-atomos-firewall.conf");
     Expectation {
         // The firewall module's ordering of the network after the ruleset,
         // set aside.
         breaker: Breaker::Commands {
             breaks: format!(
-                "mv {ORDERED} /run/atomos-broken-ordering.conf && systemctl daemon-reload"
+                "mv {ordered} /run/atomos-broken-ordering.conf && systemctl daemon-reload"
             ),
             mends: format!(
-                "mv /run/atomos-broken-ordering.conf {ORDERED} && systemctl daemon-reload"
+                "mv /run/atomos-broken-ordering.conf {ordered} && systemctl daemon-reload"
             ),
         },
         id: "firewall:before_the_network".to_owned(),
@@ -964,10 +972,11 @@ fn before_the_network() -> Expectation {
             argv: vec![
                 "sh".to_owned(),
                 "-c".to_owned(),
-                "for property in Requires After; do systemctl show --property=$property --value \
-                 NetworkManager.service | tr ' ' '\\n' | grep -qx nftables.service || exit 1; \
-                 done"
-                    .to_owned(),
+                format!(
+                    "for property in Requires After; do systemctl show --property=$property \
+                     --value {network} | tr ' ' '\\n' | grep -qx nftables.service || exit 1; \
+                     done"
+                ),
             ],
         },
     }
@@ -1593,10 +1602,6 @@ fn reached_apart(config: &Config) -> Vec<Expectation> {
         })
         .collect()
 }
-
-/// Where the firewall module has the network wait for the ruleset
-/// (`atomos-modules`), which a breaker sets aside.
-const ORDERED: &str = "/etc/systemd/system/NetworkManager.service.d/20-atomos-firewall.conf";
 
 /// Where a breaker keeps the loaded ruleset while it is broken.
 const SAVED: &str = "/run/atomos-broken.nft";

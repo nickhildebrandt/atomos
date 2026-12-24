@@ -62,8 +62,10 @@ atomos-kernel-modules = { workspace = true }
 # its `blank_after` may be, in the one form its compositor takes them.
 atomos-kiosk-options = { workspace = true }
 # The methods a PPPoE session admits and the acknowledgement that admits
-# PAP (A-7, Q-547's answer): one definition the configuration reads, the
-# profile writer writes and atomos's own client keeps -- a leaf.
+# PAP (A-7, Q-547's answer), and a card as the hardware knows it -- its
+# permanent address or its PCI slot (roadmap M21.1): one definition each
+# the configuration reads, the profile writer writes and atomos's own
+# programs keep -- a leaf.
 atomos-network-plan = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.

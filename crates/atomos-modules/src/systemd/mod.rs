@@ -156,6 +156,9 @@ pub struct Service {
     /// For a [`Kind::Notify`] service alone, which says it is alive over the
     /// same socket it says it is ready on.
     pub watchdog: Option<String>,
+    /// What systemd keeps for it across a restart of its own
+    /// ([`DescriptorStore`]): nothing, by default.
+    pub descriptor_store: Option<DescriptorStore>,
     /// How it is told to stop.
     pub stopped: Stopped,
     /// The directory it starts in, if it cares.
@@ -351,6 +354,21 @@ pub struct Service {
     pub succeeding: Succeeding,
     /// Whether it mounts a filesystem ([`Mounting`]).
     pub mounting: Mounting,
+}
+
+/// The descriptors systemd keeps for a service across a restart of its
+/// own ([`Service::descriptor_store`], `sd_pid_notify_with_fds(3)`): what it
+/// handed over with `FDSTORE=1`, handed back as it starts again -- for a
+/// service whose state outlives its process, as the atomos Network
+/// Manager's model does in a sealed memfd (decision 0136). Kept while the
+/// unit restarts -- by its `Restart=` or by `systemctl restart` -- and let
+/// go when it is stopped (`FileDescriptorStorePreserve=restart`,
+/// systemd.service(5)): a stop is a start afresh.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DescriptorStore {
+    /// How many it keeps at most (`FileDescriptorStoreMax=`): one more is
+    /// refused by systemd, said in the journal.
+    pub most: u8,
 }
 
 /// A path of the machine's `/run` a service with a `/run` of its own is
@@ -1244,6 +1262,7 @@ impl Service {
             leaves_nothing: None,
             restart: Restart::OnFailure,
             watchdog: None,
+            descriptor_store: None,
             stopped: Stopped::AsAnything,
             working_directory: None,
             environment: BTreeMap::new(),
@@ -1669,6 +1688,10 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
     if let Some(watchdog) = &service.watchdog {
         let _ = writeln!(out, "WatchdogSec={watchdog}");
+    }
+    if let Some(store) = service.descriptor_store {
+        let _ = writeln!(out, "FileDescriptorStoreMax={}", store.most);
+        let _ = writeln!(out, "FileDescriptorStorePreserve=restart");
     }
     let stopping: &[&str] = match service.stopped {
         Stopped::AsAnything => &[],

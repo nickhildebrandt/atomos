@@ -754,6 +754,7 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
                     container: nowhere,
                     socket: nowhere,
                     passwd: nowhere,
+                    sys: nowhere,
                 },
                 (
                     &mut Told::watched(Duration::from_millis(20)),
@@ -790,6 +791,7 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
             container: &container,
             socket: &directory.path().join("socket"),
             passwd: &directory.path().join("passwd"),
+            sys: &directory.path().join("sys"),
         };
         let mut told = Told::watched(Duration::from_millis(20));
         let mut journal = Vec::new();
@@ -972,6 +974,7 @@ fn a_card_plugged_in_after_the_service_is_ready_is_made_on_udev_s_event() {
                     supervisor: &mut told,
                     server: &mut server,
                     keeper: &mut Keeping::default(),
+                    hardware: &mut common::Enumerated::default(),
                 },
                 &mut journal,
                 Some(2),
@@ -1079,6 +1082,7 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
                 container: &container,
                 socket: &directory.path().join("socket"),
                 passwd: &directory.path().join("passwd"),
+                sys: &directory.path().join("sys"),
             };
             let model = kept_with_a_lease();
             let generation = model.generation;

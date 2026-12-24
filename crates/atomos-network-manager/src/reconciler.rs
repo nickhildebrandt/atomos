@@ -43,7 +43,7 @@ use std::fmt;
 use atomos_netlink::route::{
     KernelAddress, KernelKind, KernelLink, KernelRoute, KernelRule, Observed, ObservedRule,
 };
-use atomos_network_plan::{Family, InterfaceName, LinkKind};
+use atomos_network_plan::{Card, Family, InterfaceName, LinkKind};
 
 use crate::intended::{Intended, IntendedLink, IntendedRoute, IntendedRule};
 use crate::kernel::{Action, Kernel, Made, PROTOCOL, Subject, UNICAST};
@@ -140,13 +140,19 @@ impl fmt::Display for Conflict {
     }
 }
 
-/// A card the plan declares that the hardware has not brought.
+/// A card the plan declares that the kernel has no link of by its name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Missing {
     /// Its name.
     pub name: InterfaceName,
     /// Whether it carries a network the machine serves.
     pub served: bool,
+    /// Its identity, which the hardware's enumeration judges it by
+    /// ([`crate::enumeration::judged`]).
+    pub card: Card,
+    /// The name of the kernel's link that has its permanent address, where
+    /// one has: the card, not yet named as the plan names it.
+    pub renamed: Option<String>,
 }
 
 /// What one comparison found to write, in the order to write it, what it
@@ -199,7 +205,7 @@ fn same_kind(
         // A wired card is a driver's device -- or, in a container, the end
         // of the virtual wire pair its host made for one. Outside one a
         // `veth` is no card: a container's own wire under a card's name.
-        (LinkKind::Ethernet | LinkKind::Wireless, KernelKind::Device)
+        (LinkKind::Ethernet { .. } | LinkKind::Wireless { .. }, KernelKind::Device)
         | (LinkKind::Dummy, KernelKind::Dummy)
         | (LinkKind::Wireguard { .. }, KernelKind::Wireguard) => true,
         (LinkKind::Bond { mode }, KernelKind::Bond { mode: found }) => {
@@ -217,7 +223,7 @@ fn same_kind(
         (LinkKind::Macvlan { parent, mode }, KernelKind::Macvlan { mode: found }) => {
             found.is_none_or(|found| found == *mode) && parent_is(parent)
         }
-        (LinkKind::Ethernet, KernelKind::Veth) => contained,
+        (LinkKind::Ethernet { .. }, KernelKind::Veth) => contained,
         _ => false,
     }
 }
@@ -296,7 +302,7 @@ impl<'a> Round<'a> {
     fn link(&mut self, link: &IntendedLink) {
         let Some(found) = self.observed.link(link.name.word()) else {
             self.holdings.push(match link.kind {
-                LinkKind::Ethernet | LinkKind::Wireless => Holding::Missing,
+                LinkKind::Ethernet { .. } | LinkKind::Wireless { .. } => Holding::Missing,
                 _ => Holding::Absent,
             });
             self.made(link);
@@ -387,11 +393,25 @@ impl<'a> Round<'a> {
     /// intended yet, which waits.
     fn made(&mut self, link: &IntendedLink) {
         let made = match &link.kind {
-            LinkKind::Ethernet | LinkKind::Wireless => {
+            LinkKind::Ethernet { card } | LinkKind::Wireless { card } => {
                 self.gone.insert(link.name.to_string());
+                let renamed = match card {
+                    Card::PermanentAddress(address) => self
+                        .observed
+                        .links
+                        .iter()
+                        .find(|found| {
+                            found.kind == KernelKind::Device
+                                && found.permanent == Some(address.octets())
+                        })
+                        .map(|found| found.name.clone()),
+                    Card::Path(_) => None,
+                };
                 self.missing.push(Missing {
                     name: link.name.clone(),
                     served: link.served,
+                    card: card.clone(),
+                    renamed,
                 });
                 return;
             }

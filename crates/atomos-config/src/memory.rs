@@ -46,6 +46,7 @@
 
 use std::fmt;
 
+use crate::machine::{NETWORK_MANAGER_UNIT, Subsystem};
 use crate::schema::Config;
 
 /// What a machine's logins may hold of its memory, and what is kept for its
@@ -165,65 +166,85 @@ pub struct Survivor {
     pub what: &'static str,
 }
 
-/// The services that must survive, each kept what it runs in.
-pub const SURVIVORS: [Survivor; 7] = [
-    Survivor {
-        unit: "systemd-logind.service",
-        slice: None,
-        mebibytes: 4,
-        instances: 1,
-        what: "The logins' daemon",
-    },
-    Survivor {
-        unit: "systemd-journald.service",
-        slice: None,
-        mebibytes: 16,
-        instances: 1,
-        what: "The journal",
-    },
-    Survivor {
-        unit: "NetworkManager.service",
-        slice: None,
-        mebibytes: 16,
-        instances: 1,
-        what: "The network",
-    },
-    // The clock: the time service's two processes that keep it (decision
-    // 0207), the synchronising process and the steerer that alone sets it
-    // -- not its waiter, which ends once the clock is set, nor its server,
-    // which keeps other machines' clocks and not this one's. Not measured
-    // yet: measurement 0193 measured chrony, 4.0 MiB for one process that
-    // did both; each is kept that budget until a run of its own measures
-    // it.
-    Survivor {
-        unit: crate::schema::time::SYNCHRONISER_UNIT,
-        slice: None,
-        mebibytes: 8,
-        instances: 1,
-        what: "The clock's synchronising process",
-    },
-    Survivor {
-        unit: crate::schema::time::STEERER_UNIT,
-        slice: None,
-        mebibytes: 8,
-        instances: 1,
-        what: "The clock's steerer",
-    },
-    Survivor {
-        unit: "getty@.service",
-        slice: Some("system-getty.slice"),
-        mebibytes: 4,
-        instances: 6,
-        what: "The console",
-    },
-    Survivor {
-        unit: "serial-getty@.service",
-        slice: Some("system-serial\\x2dgetty.slice"),
-        mebibytes: 4,
-        instances: 1,
-        what: "The serial console",
-    },
-];
+/// The services that must survive on a machine whose links `subsystem`
+/// owns, each kept what it runs in: the network is the service that owns
+/// its links (decision 0338), never one the image does not carry.
+#[must_use]
+pub const fn survivors(subsystem: Subsystem) -> [Survivor; 7] {
+    [
+        Survivor {
+            unit: "systemd-logind.service",
+            slice: None,
+            mebibytes: 4,
+            instances: 1,
+            what: "The logins' daemon",
+        },
+        Survivor {
+            unit: "systemd-journald.service",
+            slice: None,
+            mebibytes: 16,
+            instances: 1,
+            what: "The journal",
+        },
+        match subsystem {
+            Subsystem::NetworkManager => Survivor {
+                unit: "NetworkManager.service",
+                slice: None,
+                mebibytes: 16,
+                instances: 1,
+                what: "The network",
+            },
+            // The atomos Network Manager, which owns the links under the
+            // preview (decision 0338): measured in the preview router's QEMU
+            // run on 2026-12-24 (atomos-build13, its claims held, a fixed way
+            // out and a LAN it serves), its unit's `memory.peak` 3.1 MiB
+            // (3,272,704 bytes; VmHWM 3,996 kB) -- 4 MiB by measurement 0193's
+            // rule. Roadmap M21.52 measures it again beside NetworkManager.
+            Subsystem::AtomosNetworkManager => Survivor {
+                unit: NETWORK_MANAGER_UNIT,
+                slice: None,
+                mebibytes: 4,
+                instances: 1,
+                what: "The network",
+            },
+        },
+        // The clock: the time service's two processes that keep it (decision
+        // 0207), the synchronising process and the steerer that alone sets it
+        // -- not its waiter, which ends once the clock is set, nor its server,
+        // which keeps other machines' clocks and not this one's. Not measured
+        // yet: measurement 0193 measured chrony, 4.0 MiB for one process that
+        // did both; each is kept that budget until a run of its own measures
+        // it.
+        Survivor {
+            unit: crate::schema::time::SYNCHRONISER_UNIT,
+            slice: None,
+            mebibytes: 8,
+            instances: 1,
+            what: "The clock's synchronising process",
+        },
+        Survivor {
+            unit: crate::schema::time::STEERER_UNIT,
+            slice: None,
+            mebibytes: 8,
+            instances: 1,
+            what: "The clock's steerer",
+        },
+        Survivor {
+            unit: "getty@.service",
+            slice: Some("system-getty.slice"),
+            mebibytes: 4,
+            instances: 6,
+            what: "The console",
+        },
+        Survivor {
+            unit: "serial-getty@.service",
+            slice: Some("system-serial\\x2dgetty.slice"),
+            mebibytes: 4,
+            instances: 1,
+            what: "The serial console",
+        },
+    ]
+}
 
 /// Each share by its name, as a build's step carries them: `directory 10%,
 /// login 20%, ...`.

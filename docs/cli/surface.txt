@@ -239,6 +239,7 @@ atomos test
     --desktop <DESKTOP>
     --keys <KEYS>
     --settings <SETTINGS>
+    --network-manager-preview
     --peer <NETWORK/NAME=FILE>...
 
 atomos validate

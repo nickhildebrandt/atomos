@@ -54,6 +54,7 @@ crates/atomos-template/src/yaml.rs	rendering of the configuration -- What a valu
 crates/atomos-settings/src/lib.rs	configuration validation, of the settings file -- The settings file
 crates/atomos-settings/src/check.rs	configuration validation, of the settings file -- What a settings file cannot say
 crates/atomos-settings/src/text.rs	configuration validation, of the settings file -- The file, in and out
+crates/atomos-network-plan/src/cards.rs	configuration validation, of the settings file -- A card by its permanent address or its path, the one reader the settings, the schema and the network plan share (decision 0338)
 crates/atomos-oci/src/reference.rs	the base image's fetch and verification -- Naming an image
 crates/atomos-oci/src/manifest.rs	the base image's fetch and verification -- What a registry answers with, and how to read it
 crates/atomos-oci/src/digest.rs	the base image's fetch and verification -- Checking that a blob is the blob that was asked for
