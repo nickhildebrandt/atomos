@@ -32,9 +32,27 @@
 //!   ([`crate::deliver::TEST_LAYER`]): a mount unit at [`IN_THE_SYSTEM`],
 //!   before the local file systems, and a drop-in for every unit whose name
 //!   begins `atomos-` -- system and user units alike -- naming the record
-//!   there in `LLVM_PROFILE_FILE` and opening the share to a unit's own
-//!   sandbox. A process a unit starts inherits it. `deliver` writes them
-//!   under `/usr/lib/systemd`, where the image's own units are.
+//!   there in `LLVM_PROFILE_FILE`. A process a unit starts inherits it.
+//!   [`crate::deliver::measurement_laid_over`] writes them under
+//!   `/usr/lib/systemd`, where the image's own units are.
+//! - **The share opened to a sandbox, and to no unit without one**: a
+//!   system unit of atomos's in a mount namespace of its own -- as the
+//!   image's units, built, say ([`in_a_mount_namespace`]) -- has the
+//!   machine's share bound into it (`BindPaths=`), by a drop-in of its own:
+//!   writable there whatever the namespace made of `/run`, protected or a
+//!   file system of the unit's own, which `ReadWritePaths=` cannot reach
+//!   through (measurement 0339, section 2). Every other unit is left as
+//!   it is: it writes to the share in the machine's namespace, where it is
+//!   open to every program (mode 1777), and is given no namespace the
+//!   image it was built as does not give it -- one in which systemd would
+//!   hide every other unit's credentials, and keep the mounts it makes
+//!   from the machine (roadmap M0.307: the test daemon, which has no
+//!   sandbox, could not see the SSH host key's credential it asks of, in
+//!   every measured machine). The units a test's
+//!   layer adds when a test image is made, after the build -- the test
+//!   daemon's and its access points', in the machine's namespace, and
+//!   atomos Setup's stand-in, which runs none of atomos's programs -- are
+//!   told their record and nothing more.
 //!
 //! What is counted is therefore what `atomos-init` runs and what an atomos
 //! unit runs, with what each starts. A program something else starts --
@@ -48,9 +66,12 @@
 //! same program counts on in the same record, as LLVM merges records of one
 //! program.
 
+use std::collections::BTreeSet;
+
 use atomos_kernel_modules::Name;
 use atomos_kernel_modules::dependencies::Module;
 use atomos_kernel_modules::tree::Tree;
+use atomos_modulekit::rootfs::Rootfs;
 
 use crate::deliver::Error;
 
@@ -157,6 +178,18 @@ pub fn first_program(busybox: &str, modules: &[&str]) -> String {
         kept = said(KEPT),
         unkept = said(UNKEPT),
     )
+}
+
+/// The system service units of `image`, by their names, that systemd
+/// starts in a mount namespace of their own, each as its file and every
+/// drop-in over it say (measurement 0339).
+#[must_use]
+pub fn in_a_mount_namespace(image: &Rootfs) -> BTreeSet<String> {
+    crate::units::services(image)
+        .iter()
+        .filter(|unit| unit.in_a_mount_namespace())
+        .map(|unit| unit.name().to_owned())
+        .collect()
 }
 
 #[cfg(test)]
