@@ -103,16 +103,20 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // The same disk, and a credential that is not the passphrase.
     let wrong = at.join("wrong");
     std::fs::create_dir_all(&wrong).expect("a directory for the second machine");
+    // On the floor of its image, a plane's, as every machine of it.
     let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &wrong),
         &wrong,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
-            cards: vec![vaulted_card()],
-            credentials: vec![credential("atomos.vault", "not the passphrase")],
-            ..described(&wrong)
-        },
+        &on_its_floor(
+            &at,
+            machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(&at))],
+                cards: vec![vaulted_card()],
+                credentials: vec![credential("atomos.vault", "not the passphrase")],
+                ..described(&wrong)
+            },
+        ),
     );
     let said = plain(&machine.until(
         &[
@@ -285,19 +289,7 @@ fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_tak
     let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
-            cards: vec![
-                Card {
-                    network: provider.card().clone(),
-                    ..vaulted_card()
-                },
-                vaulted_office(),
-            ],
-            credentials: vec![credential("atomos.vault", &own)],
-            ..described(&at)
-        },
+        &behind(&at, &provider, vec![credential("atomos.vault", &own)]),
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
