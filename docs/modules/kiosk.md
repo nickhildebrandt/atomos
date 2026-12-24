@@ -125,8 +125,8 @@ of the desktop's — and `chromium`, always with `chromium-l10n`, for a page,
 all without their recommendations, which is what keeps `xwayland` out. The
 compositor itself, `/usr/lib/atomos/atomos-compositor`, is laid by the build
 from the atomos Desktop's bundle, the one part of it a kiosk's image carries
-(`atomos_config::schema::desktop::carried`): a working copy hands it with
-`--desktop`, a release finds it beside `atomos`.
+(`atomos_config::schema::desktop::carried`): a working copy hands it in the
+directory `--programs` names, a release finds it beside `atomos`.
 What opens its session in logind, `libpam-systemd`, every image has: the
 [`memory`](memory.md) module installs it for every login, and the kiosk needs
 it on its machine ([`atomos module show kiosk`](../../manual/src/concepts/how-a-configuration-is-checked.md#modules-pulled-in)),

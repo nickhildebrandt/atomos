@@ -16,7 +16,7 @@ use atomos_provider_simulator::{Concentrator, Proof};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, nothing_failed_to_start, reported, tail};
-use super::building::{every_machine_keyed, everything_beside, signing_keys};
+use super::building::{every_machine_keyed, signing_keys};
 
 /// `atomos test` on an image, as an operator runs it: with the init and the
 /// daemon a release puts beside the program, and a cache of its own, where
@@ -247,7 +247,7 @@ pub(crate) fn atomos_test_run(
         .env("ATOMOS_TEST_CLOCK", clock)
         .args(["test".as_ref(), image.as_os_str()])
         .args(["--cache".as_ref(), at.join("cache").as_os_str()])
-        .args(everything_beside("test"))
+        .args(crate::common::released::programs())
         .args(arguments)
         .stdin(
             typed

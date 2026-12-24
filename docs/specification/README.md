@@ -466,6 +466,7 @@ at the rates that measurement assumes.
 | crates/atomos-cli/src/recipes.rs | major | [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md) | a configuration's recipes built alone; a fault fails the build, visibly |
 | crates/atomos-cli/src/restore.rs | critical | Q-300 | writes a restore order of a machine's pools beside its keys; a wrong order overwrites or loses the pools' data |
 | crates/atomos-cli/src/scan.rs | major | [0075](../decisions/0075-the-vulnerability-scan.md) | the command over atomos-scan's verdicts; the matching is the scan crate's |
+| crates/atomos-cli/src/shipped.rs | major | Q-501; [0039](../decisions/0039-linked-against-debian.md) | where atomos finds the programs, the manual and the desktop it lays into an image, one directory; each program is held to the machine's format before it is laid, and a wrong one fails the build, visibly |
 | crates/atomos-cli/src/slot.rs | critical | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md) | the system written beside a UKI for a disk's slot A, which install writes onto every disk; a wrong slot does not boot |
 | crates/atomos-cli/src/ssh_hosts.rs | critical | [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md); REQ-VAULT-219; REQ-VAULT-221; REQ-VAULT-223; REQ-VAULT-224; REQ-VAULT-225; REQ-VAULT-226; REQ-VAULT-227; REQ-VAULT-228; REQ-LOGIN-107; REQ-LOGIN-109; REQ-LOGIN-112; REQ-LOGIN-113 | admits machines' SSH host keys and their certificates from the project's vault; a wrong admission lets an impostor host be trusted |
 | crates/atomos-cli/src/testing/ | major | Q-144; Q-239 | atomos test's world, boots and disturbances; a fault fails a test run, visibly |
@@ -2010,6 +2011,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/polled.rs | minor | CONTRIBUTING §5d | a poll bounded by a deadline |
 | crates/atomos-testkit/src/prefaced.rs | minor | CONTRIBUTING §7 | a relay that says a preface |
 | crates/atomos-testkit/src/processes.rs | minor | CONTRIBUTING §7 | a process's children |
+| crates/atomos-testkit/src/programs.rs | minor | M3.41 | a directory of atomos's programs a test hands `--programs` |
 | crates/atomos-testkit/src/properties.rs | minor | CONTRIBUTING §5d | the configuration every property test runs by, its cases kept beside the test |
 | crates/atomos-testkit/src/published.rs | minor | [0075](../decisions/0075-the-vulnerability-scan.md), amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | feeds published on the loopback |
 | crates/atomos-testkit/src/qemu/ | minor | CONTRIBUTING §7 | boots a machine and keeps what it said; it asserts nothing |
