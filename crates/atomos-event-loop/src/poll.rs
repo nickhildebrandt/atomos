@@ -140,7 +140,8 @@ impl Poll {
 
     /// Waits until a watched descriptor is ready, a timer is due or
     /// `timeout` has passed -- never, for `None` -- and puts the token of
-    /// each ready descriptor, then of each timer due, into `ready`.
+    /// each ready descriptor, then of each timer due by the end of
+    /// `timeout`, into `ready`.
     ///
     /// # Errors
     ///
@@ -173,9 +174,13 @@ impl Poll {
                 ready.push(Token::of(event.data));
             }
         }
+        // The timeout is held before a timer fires: one that came due only
+        // past it -- the process stopped past it, say -- is told at the
+        // next wait, as one due after a wait that ended at its timeout.
         let now = Instant::now();
+        let by = until.map_or(now, |until| until.min(now));
         let mut timers = self.timers.borrow_mut();
-        while let Some(token) = timers.next_expired(now) {
+        while let Some(token) = timers.next_expired(by) {
             ready.push(token);
         }
         Ok(())
