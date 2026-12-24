@@ -15,9 +15,12 @@ description = "The one program of an image that uses a key in the TPM (roadmap M
 # Not carried yet: no module asks the signer, so no image holds it, its
 # units or its admissions; the journal's sealer, the first that asks, lays
 # it (03-sealer). Until then the workspace builds it and the tests run it,
-# and no package or release ships it.
+# and no package or release ships it; its machines' tests
+# (crates/atomos-cli/tests/qemu/signer.rs) run it as it would ship, which
+# the effect stage builds for them.
 carried = false
 role = "service"
+tested_on_machines = true
 
 [dependencies]
 # The socket each read and write of which is bounded (§5d rule 38), and a

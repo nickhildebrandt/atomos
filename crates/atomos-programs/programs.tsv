@@ -1,7 +1,7 @@
 # atomos's programs, derived from every workspace member's
 # [package.metadata.atomos] by crates/atomos-programs/tests/table.rs and
 # written again by it under ATOMOS_BLESS=1: never edited by hand.
-# <program>	<package>	<directory>	<profile>	<set: desktop, beside, none>
+# <program>	<package>	<directory>	<profile>	<set: desktop, beside, tested, none>
 atomos-archive-manager	atomos-archive-manager	usr/bin	release	desktop
 atomos-archive-reader	atomos-archive-reader	usr/libexec/atomos	release	desktop
 atomos-calculator	atomos-calculator	usr/bin	release	desktop
@@ -11,7 +11,7 @@ atomos-clocks-alarms	atomos-clocks-alarms	usr/lib/atomos	release	desktop
 atomos-compositor	atomos-compositor	usr/lib/atomos	release-compositor	desktop
 atomos-console	atomos-console	usr/bin	release	desktop
 atomos-console-host	atomos-console-host	usr/lib/atomos	release	none
-atomos-device-signer	atomos-device-signer	usr/lib/atomos	release	none
+atomos-device-signer	atomos-device-signer	usr/lib/atomos	release	tested
 atomos-document-scanner	atomos-document-scanner	usr/bin	release	none
 atomos-dyndns	atomos-dyndns	usr/lib/atomos	release	beside
 atomos-feeds	atomos-feeds	usr/lib/atomos	release	beside

@@ -2687,6 +2687,7 @@ dependencies = [
  "atomos-modules",
  "atomos-netlink",
  "atomos-oci",
+ "atomos-programs",
  "atomos-qemu",
  "atomos-secret",
  "atomos-syscall",
