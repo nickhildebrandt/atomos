@@ -167,17 +167,11 @@ impl Idling {
     /// `deadline` for something where it is set.
     fn read(guard: ReadEventsGuard, deadline: Option<Instant>) -> Result<(), Error> {
         if let Some(deadline) = deadline {
-            let left = deadline.saturating_duration_since(Instant::now());
-            let timeout = Timespec {
-                tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-                tv_nsec: i64::from(left.subsec_nanos()),
-            };
-            let ready = atomos_syscall::io::retry_on_intr(|| {
-                atomos_syscall::event::poll(
-                    &mut [PollFd::new(&guard.connection_fd(), PollFlags::IN)],
-                    Some(&timeout),
-                )
-            })?;
+            let timeout = Timespec::from(deadline.saturating_duration_since(Instant::now()));
+            let ready = atomos_syscall::event::poll(
+                &mut [PollFd::new(&guard.connection_fd(), PollFlags::IN)],
+                Some(&timeout),
+            )?;
             if ready == 0 {
                 return Err(Error::TimedOut(FIRST_ANSWER));
             }

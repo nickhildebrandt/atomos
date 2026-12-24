@@ -330,20 +330,12 @@ impl Service {
         .into_iter()
         .flatten()
         .min()
-        .map(|at| {
-            let wait = at.saturating_duration_since(Instant::now());
-            Timespec {
-                tv_sec: i64::try_from(wait.as_secs()).unwrap_or(i64::MAX),
-                tv_nsec: i64::from(wait.subsec_nanos()),
-            }
-        });
+        .map(|at| Timespec::from(at.saturating_duration_since(Instant::now())));
         let mut watched = [
             PollFd::new(&self.system, PollFlags::IN),
             PollFd::new(&self.session, PollFlags::IN),
         ];
-        atomos_syscall::io::retry_on_intr(|| {
-            atomos_syscall::event::poll(&mut watched, longest.as_ref())
-        })?;
+        atomos_syscall::event::poll(&mut watched, longest.as_ref())?;
         Ok(())
     }
 

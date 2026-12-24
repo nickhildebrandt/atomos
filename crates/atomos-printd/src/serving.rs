@@ -42,7 +42,6 @@ use atomos_peer::Refusal;
 use atomos_peer::User;
 use atomos_peer::accounts::Accounts;
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
@@ -290,17 +289,9 @@ pub fn serve(
     }
 }
 
-/// `waited` polled for `within` at most, a signal waited out.
+/// `waited` polled for `within` at most.
 fn polled(waited: &mut [PollFd<'_>], within: Duration) -> Result<usize, Errno> {
-    let deadline = Instant::now() + within;
-    retry_on_intr(|| {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let timeout = Timespec {
-            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(left.subsec_nanos()),
-        };
-        atomos_syscall::event::poll(waited, Some(&timeout))
-    })
+    atomos_syscall::event::poll(waited, Some(&Timespec::from(within)))
 }
 
 /// The exit status of a run that ended as `ended` says, said on `journal`
