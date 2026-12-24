@@ -465,7 +465,7 @@ fn resolved(root: &Path, merge: Merge, paths: &[String], output: &Output) -> boo
                         &format!("{} conflict(s), {left}", merged.conflicts.len()),
                     );
                     for conflict in &merged.conflicts {
-                        output.relayed(&format!("        {conflict}"));
+                        output.relayed(format!("        {conflict}"));
                     }
                 }
             }

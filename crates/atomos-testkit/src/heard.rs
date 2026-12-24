@@ -188,21 +188,34 @@ impl tracing::Subscriber for Listener {
     fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
 
     fn event(&self, event: &tracing::Event<'_>) {
-        use std::fmt::Write as _;
-        let mut message = String::new();
-        event.record(
-            &mut |field: &tracing::field::Field, value: &dyn std::fmt::Debug| {
-                if field.name() == "message" {
-                    let _ = write!(message, "{value:?}");
-                }
-            },
-        );
-        self.0.keep(*event.metadata().level(), &message);
+        let mut message = Message(String::new());
+        event.record(&mut message);
+        self.0.keep(*event.metadata().level(), &message.0);
     }
 
     fn enter(&self, _: &tracing::span::Id) {}
 
     fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// A line's message as text: as it was written, or -- where it was logged
+/// as its bytes, as a sandbox's programs' lines are (`atomos-output`
+/// escapes them where they are shown, §6b) -- those bytes read as text.
+struct Message(String);
+
+impl tracing::field::Visit for Message {
+    fn record_bytes(&mut self, field: &tracing::field::Field, value: &[u8]) {
+        if field.name() == "message" {
+            self.0.push_str(&String::from_utf8_lossy(value));
+        }
+    }
+
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        use std::fmt::Write as _;
+        if field.name() == "message" {
+            let _ = write!(self.0, "{value:?}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -225,6 +238,10 @@ mod tests {
             tracing::info!(step = "apt", "a line from inside a span");
         }
         tracing::debug!("quiet, and still heard");
+        tracing::debug!(
+            said = b"unkept".as_slice(),
+            message = b"said as its bytes".as_slice()
+        );
         tracing::trace!("too quiet to keep");
         assert_eq!(
             format!("{log:?}"),
@@ -233,13 +250,15 @@ mod tests {
         );
         assert_eq!(
             log.to_string(),
-            " INFO a line from inside a span\nDEBUG quiet, and still heard\n"
+            " INFO a line from inside a span\nDEBUG quiet, and still heard\nDEBUG said as its \
+             bytes\n"
         );
         assert_eq!(
             log.heard(),
             [
                 (tracing::Level::INFO, "a line from inside a span".to_owned()),
                 (tracing::Level::DEBUG, "quiet, and still heard".to_owned()),
+                (tracing::Level::DEBUG, "said as its bytes".to_owned()),
             ]
         );
     }
