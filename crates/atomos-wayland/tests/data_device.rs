@@ -16,6 +16,7 @@ use std::os::fd::AsFd as _;
 
 use atomos_wayland::data_device::{DATA_DEVICE_MANAGER_VERSION, DataDeviceData, DataSourceData};
 use atomos_wayland::quota;
+use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1;
 use atomos_wayland_protocols::wayland::server::wl_seat::{
     self as server_wl_seat, WlSeat as ServerSeat,
 };
@@ -29,8 +30,8 @@ use common::World;
 use common::client::Event;
 use common::server::{Grants, Quiet, Server};
 use common::transfer::{
-    Selected, offered_types, partitions, pipe, primary_selection_of, read_all, selection_of,
-    serial, source_events, transfer_events, write_and_close,
+    Selected, offered_types, partitions, pipe, primary_selection_of, primary_source_events,
+    read_all, selection_of, serial, source_events, transfer_events, write_and_close,
 };
 
 /// `wl_data_source.error`'s codes, as wayland.xml numbers them.
@@ -573,8 +574,9 @@ fn a_new_selection_cancels_the_old_source_and_is_offered_at_once() {
 /// keyboard's focus, the compositor grants its serial as the client's own
 /// input, the serial is one handed out, and it is no older than the
 /// selection's. Each rule with one condition false leaves the selection as
-/// it was; the compositor is asked with the requesting client and its
-/// serial.
+/// it was and tells the source refused `cancelled`, unless it is the
+/// selection's own; the compositor is asked with the requesting client and
+/// its serial.
 #[test]
 fn a_selection_is_set_only_by_the_focused_client_for_its_own_handed_out_and_newer_input() {
     let mut world = World::new();
@@ -603,12 +605,23 @@ fn a_selection_is_set_only_by_the_focused_client_for_its_own_handed_out_and_newe
     their_devices
         .device
         .set_selection(Some(&theirs_source), world.input());
-    let _ = world.neighbour_heard(&mut theirs.neighbour);
-    assert_eq!(
-        selection_of(&world.heard(), &ours.device),
-        None,
-        "nothing set"
-    );
+    assert!(matches!(
+        &source_events(
+            world.neighbour_heard(&mut theirs.neighbour),
+            &theirs_source.id()
+        )[..],
+        [wl_data_source::Event::Cancelled]
+    ));
+    let heard = world.heard();
+    assert_eq!(selection_of(&heard, &ours.device), None, "nothing set");
+    // Each source refused is told so, once a request.
+    assert!(matches!(
+        &source_events(heard, &source.id())[..],
+        [
+            wl_data_source::Event::Cancelled,
+            wl_data_source::Event::Cancelled
+        ]
+    ));
     // Granted, focused, handed out: set.
     let newer = world.input();
     let older = world.input().wrapping_sub(2);
@@ -618,14 +631,28 @@ fn a_selection_is_set_only_by_the_focused_client_for_its_own_handed_out_and_newe
             .and_then(Selected::offer)
             .is_some()
     );
-    // Older than the selection's own serial: never applied after it.
+    // Older than the selection's own serial: never applied after it, the
+    // source refused cancelled, the selection's own not.
     let other = ours.manager.create_data_source(&world.queue(), ());
     ours.device.set_selection(Some(&other), older);
     let heard = world.heard();
     assert_eq!(selection_of(&heard, &ours.device), None);
+    let (selected, refused): (Vec<_>, Vec<_>) = heard
+        .into_iter()
+        .partition(|event| matches!(event, Event::DataSource(id, _) if *id == source.id()));
+    assert!(selected.is_empty(), "the selection's source not cancelled");
+    assert!(matches!(
+        &source_events(refused, &other.id())[..],
+        [wl_data_source::Event::Cancelled]
+    ));
+    // The selection's own source asked for again with an older serial:
+    // refused, and still the selection.
+    ours.device.set_selection(Some(&source), older);
+    let heard = world.heard();
+    assert_eq!(selection_of(&heard, &ours.device), None);
     assert!(
         source_events(heard, &source.id()).is_empty(),
-        "not cancelled"
+        "the selection's source not cancelled"
     );
     world.assert_neighbour_served(&mut theirs.neighbour);
 }
@@ -763,9 +790,9 @@ fn a_device_made_with_the_focus_is_offered_at_once_and_a_surface_of_the_same_cli
 
 /// Verifies: R22.37. Technique: partition. Oracle: specification.
 ///
-/// Decision 0231: the lock screen is offered no selection, whatever it has
-/// the focus of; a sandboxed client is offered as any other (the access
-/// partitions: public, sandboxed, the lock's role).
+/// Decision 0303, item 4: the lock screen is offered no selection,
+/// whatever it has the focus of; a sandboxed client is offered as any
+/// other (the access partitions: public, sandboxed, the lock's role).
 #[test]
 fn the_lock_screen_is_offered_no_selection_and_a_sandboxed_client_is_offered_as_any() {
     for (access, offered) in partitions() {
@@ -851,4 +878,107 @@ fn a_compositor_that_grants_nothing_sets_no_selection() {
     let heard = world.heard();
     assert_eq!(selection_of(&heard, &device), None);
     world.assert_served();
+}
+
+/// Verifies: R22.36, R22.37. Technique: state-transition. Oracle: specification (decision 0303, items 1 and 5).
+///
+/// The seat's selections unset, as the compositor unsets them when the
+/// session locks: both sources told `cancelled`, the client with the focus
+/// told there is none of either, and an offer it took before reads nothing
+/// though its client keeps the focus, its source asked nothing. Unset again
+/// with no selection, no one is told anything; and the selection's serial
+/// stays, so a request older than it is still refused.
+#[test]
+fn the_selections_unset_cancel_both_sources_tell_the_focused_client_none_and_leave_offers_inert() {
+    let mut world = World::new();
+    let ours = world.devices();
+    let _focused = world.focus_ours();
+    let source = copied(&mut world, &ours.manager, &ours.device);
+    let primary = ours.primary_manager.create_source(&world.queue(), ());
+    primary.offer(common::wire("text/plain"));
+    let set = world.input();
+    ours.primary.set_selection(Some(&primary), set);
+    let heard = world.heard();
+    let offer = selection_of(&heard, &ours.device)
+        .and_then(Selected::offer)
+        .expect("the clipboard offered");
+    let primary_offer = primary_selection_of(&heard, &ours.primary)
+        .and_then(Selected::offer)
+        .expect("the primary selection offered");
+    world.server.seat.unset_selections();
+    let heard = world.heard();
+    assert_eq!(selection_of(&heard, &ours.device), Some(Selected::Nothing));
+    assert_eq!(
+        primary_selection_of(&heard, &ours.primary),
+        Some(Selected::Nothing)
+    );
+    let (clipboard_heard, primary_heard): (Vec<_>, Vec<_>) = heard
+        .into_iter()
+        .partition(|event| matches!(event, Event::DataSource(..)));
+    assert!(matches!(
+        &source_events(clipboard_heard, &source.id())[..],
+        [wl_data_source::Event::Cancelled]
+    ));
+    assert!(matches!(
+        &primary_source_events(primary_heard, &primary.id())[..],
+        [zwp_primary_selection_source_v1::Event::Cancelled]
+    ));
+    // The offers taken before: inert.
+    let (reader, writer) = pipe();
+    offer.receive("text/plain".to_owned(), writer.as_fd());
+    drop(writer);
+    let (primary_reader, primary_writer) = pipe();
+    primary_offer.receive(common::wire("text/plain"), primary_writer.as_fd());
+    drop(primary_writer);
+    world.assert_served();
+    assert_eq!(transfer_events(&world.heard()), 0, "the sources asked");
+    assert_eq!(read_all(reader), b"");
+    assert_eq!(read_all(primary_reader), b"");
+    // Nothing to unset: no one is told anything.
+    world.server.seat.unset_selections();
+    assert_eq!(transfer_events(&world.heard()), 0);
+    // A request older than the serial the primary selection was set with:
+    // refused, its source cancelled.
+    let older = ours.primary_manager.create_source(&world.queue(), ());
+    ours.primary
+        .set_selection(Some(&older), set.wrapping_sub(1));
+    let heard = world.heard();
+    assert_eq!(primary_selection_of(&heard, &ours.primary), None);
+    assert!(matches!(
+        &primary_source_events(heard, &older.id())[..],
+        [zwp_primary_selection_source_v1::Event::Cancelled]
+    ));
+}
+
+/// Verifies: R22.37. Technique: partition, boundary. Oracle: specification.
+///
+/// wayland.xml's `wl_data_source.cancelled`: for a source of version 2 or
+/// older it "will only be emitted if the data source was replaced by
+/// another data source". A refused request's source of version 2 is told
+/// nothing; one of version 3, the boundary, is told `cancelled`.
+#[test]
+fn a_refused_source_is_told_cancelled_from_version_three_and_nothing_before() {
+    for (version, told) in [(2, false), (3, true)] {
+        let mut world = World::new();
+        let ours = world.devices_at(version);
+        let _focused = world.focus_ours();
+        let source = ours.manager.create_data_source(&world.queue(), ());
+        source.offer("text/plain".to_owned());
+        ours.device.set_selection(Some(&source), world.unissued());
+        let heard = world.heard();
+        assert_eq!(
+            selection_of(&heard, &ours.device),
+            None,
+            "version {version}"
+        );
+        let events = source_events(heard, &source.id());
+        assert_eq!(events.len(), usize::from(told), "version {version}");
+        assert!(
+            events
+                .iter()
+                .all(|event| matches!(event, wl_data_source::Event::Cancelled)),
+            "version {version}"
+        );
+        world.assert_served();
+    }
 }

@@ -17,6 +17,16 @@
 //! leaves the front of its seat (`focus`). A client that copies on its own,
 //! with no input of the person's, copies nothing.
 //!
+//! **Nothing is set or dragged while the session is locked** (decision
+//! 0303, item 3), so that the seat holds no selection from the lock's
+//! engagement -- which unsets both and forgets the last press (`lock`) --
+//! until the person copies again after the unlock. A selection is set only
+//! by the client offered the selections, and while locked that is none:
+//! the keyboard is the lock screen's, which is never offered one
+//! (`atomos_wayland::selection`), or nobody's; every request is refused,
+//! its source told `cancelled` (a `wl_data_source` from version 3). A drag is granted for nothing while locked,
+//! the lock screen's own press on its own surface included.
+//!
 //! **A drag is granted for the press of a button still held** that began
 //! the pointer's implicit grab on the origin's window, as a window's move
 //! is (`pointer`). From then on the pointer is the drag's: the surface that
@@ -57,12 +67,13 @@ impl DataDeviceHandler for Desktop {
             .implicit
             .as_ref()
             .is_some_and(|grabbed| root_of(grabbed) == root_of(origin));
-        grabbed && self.grants(origin, serial)
+        !self.is_locked() && grabbed && self.grants(origin, serial)
     }
 
     /// Said, with what a person debugging a toolkit needs to tell why: the
-    /// serial named, the last press of a button, the buttons held, and
-    /// whether the pointer's grab is on the origin's window.
+    /// serial named, the last press of a button, the buttons held, whether
+    /// the pointer's grab is on the origin's window, and whether the
+    /// session is locked.
     fn drag_refused(&mut self, origin: &WlSurface, serial: Serial) {
         let pressed = self
             .pressed
@@ -81,10 +92,15 @@ impl DataDeviceHandler for Desktop {
             Priority::Info,
             format!(
                 "a drag was refused: it named the serial {}, the last press of a button was {pressed}, \
-                 {} button(s) are held, and the pointer's grab is {}on its window",
+                 {} button(s) are held, and the pointer's grab is {}on its window{}",
                 u32::from(serial),
                 self.pointer.buttons.len(),
-                if grabbed { "" } else { "not " }
+                if grabbed { "" } else { "not " },
+                if self.is_locked() {
+                    "; the session is locked"
+                } else {
+                    ""
+                }
             ),
         ));
     }
