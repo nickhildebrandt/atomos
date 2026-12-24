@@ -934,7 +934,7 @@ pub(crate) fn remove(
          admission would be nobody's"
     );
     if rotate_recovery {
-        recovery::rotated_with(project, &own, recovery_key_file, output)?;
+        recovery::rotated_with(project, &own, recovery_key_file, (asking, output))?;
     }
     let before = read(project)?;
     let original = crate::reading::hand_written(project)?;
