@@ -51,8 +51,9 @@ pub(crate) fn release_tier() -> bool {
 
 /// What every breaking test but the gateway's answers and does not break in
 /// a merge (measurement 0073): a scan of every port of a network, twice for
-/// each, which the gateway's test breaks on every network it has and the
-/// release tier on every machine.
+/// each, which the threat feed's router test breaks on every network its
+/// gateway has (`BROKEN_WITH_THE_FEEDS`, measurement 0342) and the release
+/// tier on every machine.
 pub(crate) const FIREWALL_ANSWERS: &str = "firewall:answers/";
 
 /// What every breaking test but the flagship's asks and does not break in a
@@ -662,14 +663,16 @@ pub(crate) fn the_prober_held_its_own_claims(said: &str) {
 
 /// The claims the breaking run of `said` answered and did not break, each by
 /// its id, with the `--unbroken` that said so: a line each, `<id> [<origin>]
-/// <n> of <all>: answered, and not broken in this run: --unbroken <it>`.
+/// <n> of <all>: answered, and not broken in this run: --unbroken <it>` --
+/// the prober's; the image's daemon, handed the ids alone, says no `<it>`,
+/// and its claims come with none.
 pub(crate) fn left_unbroken(said: &str) -> std::collections::BTreeMap<String, String> {
     said.lines()
         .filter_map(|line| {
             let (told, selector) =
-                line.split_once(": answered, and not broken in this run: --unbroken ")?;
+                line.split_once(": answered, and not broken in this run: --unbroken")?;
             let id = told.split(" [").next()?.split_whitespace().last()?;
-            Some((id.to_owned(), selector.trim_end().to_owned()))
+            Some((id.to_owned(), selector.trim().to_owned()))
         })
         .collect()
 }

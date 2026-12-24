@@ -385,7 +385,12 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
         &format!("{outbound}    range: 192.168.1.0/24\n"),
         &source(""),
     );
-    let nft = vec!["nft".to_owned(), "list".to_owned(), "ruleset".to_owned()];
+    let nft = vec![
+        "nft".to_owned(),
+        "-t".to_owned(),
+        "list".to_owned(),
+        "ruleset".to_owned(),
+    ];
     for (id, needle) in [
         (
             "firewall:within/home/tcp/22",
