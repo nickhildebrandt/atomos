@@ -36,9 +36,10 @@ pub const SETUP_PARAMETER: (&str, &str) = ("systemd.unit", SETUP_TARGET);
 
 /// How large the writable layer may grow.
 ///
-/// The root filesystem is a read-only squashfs held in RAM with a tmpfs over
-/// it, so this is a cap on the tmpfs — not an allocation. Nothing is reserved;
-/// the number is what the overlay may reach before writes start failing.
+/// The root filesystem is the system's read-only squashfs in its slot, read
+/// through dm-verity (decision 0061), with a tmpfs over it (Q-229), so this
+/// is a cap on the tmpfs -- not an allocation. Nothing is reserved; the
+/// number is what the overlay may reach before writes start failing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpperSize {
     /// A share of the machine's memory. What almost every system wants,

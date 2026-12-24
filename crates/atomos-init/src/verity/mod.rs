@@ -43,6 +43,23 @@ pub const MODULES: &[&str] = &[
     "algif_hash",
 ];
 
+/// The option of dm-verity's table that reads the parity from the verity
+/// partition, which [`Root::table`] names in every table it writes.
+const PARITY_OPTION: &str = "use_fec_from_device";
+
+/// The settings of the kernel's own configuration that the table
+/// [`Root::table`] writes needs, each with what it is for: settings no
+/// module carries, so the build asks them of the kernel it installs
+/// (`deliver::BUILT_IN`), as it asks [`MODULES`] of its module tree. The
+/// parity's: forward error correction is a part of dm-verity, and one built
+/// without it refuses a table that names the parity, so the machine
+/// stops before its system is mounted (decision 0061).
+pub const SETTINGS: &[(&str, &str)] = &[(
+    "CONFIG_DM_VERITY_FEC",
+    "read the system's slot, which dm-verity reads with its parity (forward error correction, \
+     decision 0061)",
+)];
+
 /// The option of the command line that names the hash, as [`read`]
 /// requires it: the one place [`HASH`] is written.
 const HASH_OPTION: &str = "hash=sha256";
@@ -374,7 +391,7 @@ impl Root {
         // begins.
         let (offset, roots) = self.parity;
         format!(
-            "{line} 8 use_fec_from_device {hash} fec_roots {roots} fec_blocks {} fec_start {}",
+            "{line} 8 {PARITY_OPTION} {hash} fec_roots {roots} fec_blocks {} fec_start {}",
             self.data_blocks + (offset / BLOCK - start),
             offset / BLOCK
         )

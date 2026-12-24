@@ -62,7 +62,12 @@ pub const BOOT_DISK: u64 = 20_000_000_000;
 
 /// The step memory is asked for in: a quarter of a gibibyte, which a
 /// virtual machine's memory is given in.
-const MEMORY_STEP: u64 = 256 << 20;
+pub const MEMORY_STEP: u64 = 256 << 20;
+
+/// How many times a machine holds its boot image at the boot's peak
+/// (Q-289): the firmware's copy of the UKI, the stub's copy of its initrd,
+/// and the archive the kernel unpacks, each at most the UKI's size.
+pub const BOOT_IMAGE_COPIES: u64 = 3;
 
 /// What a build made that the requirements follow from, beside the
 /// configuration.
@@ -990,7 +995,8 @@ pub fn memory(uki: u64) -> u64 {
 /// gibibyte and before what the rest holds of the memory: the boot image
 /// three times and what [`THE_REST`] counts.
 fn run(uki: u64) -> u64 {
-    uki.saturating_mul(3).saturating_add(THE_REST.share(1))
+    uki.saturating_mul(BOOT_IMAGE_COPIES)
+        .saturating_add(THE_REST.share(1))
 }
 
 /// The least a disk of the machine `config` describes holds where it
@@ -1127,7 +1133,7 @@ pub fn held(acknowledged: &Acknowledged, judgement: &Judgement) -> Result<Vec<Sa
 
 /// What every image needs.
 fn system(_: &Config, image: &Image) -> Contribution {
-    let boot = image.uki.saturating_mul(3);
+    let boot = image.uki.saturating_mul(BOOT_IMAGE_COPIES);
     Contribution {
         minimum: Level {
             boot,
@@ -1380,7 +1386,10 @@ mod tests {
     use atomos_hardware::capability::Capability;
     use atomos_hardware::level::BASELINE;
 
-    use super::{BOOT_DISK, CONTRIBUTORS, GENERATED, Image, derived, documented};
+    use super::{
+        BOOT_DISK, BOOT_IMAGE_COPIES, CONTRIBUTORS, GENERATED, Image, MEMORY_STEP, derived,
+        documented, memory,
+    };
     use crate::schema::Config;
 
     const MIB: u64 = 1 << 20;
@@ -2331,5 +2340,41 @@ mod tests {
                 proptest::prop_assert!(less > whole - 1);
             }
         }
+    }
+
+    #[test]
+    fn the_system_s_basis_says_the_rule_its_memory_is_derived_by() {
+        // Requirement: Q-289 -- the requirements page, which each
+        // contributor's basis is written into, says how the system's memory
+        // is derived, and `atomos test --memory` boots in that memory: the
+        // basis says the constants `memory` computes with. Technique:
+        // example-based, one assertion per constant. Oracle: the constants,
+        // said in the basis's words.
+        let basis = CONTRIBUTORS
+            .iter()
+            .find(|contributor| contributor.name == "the system")
+            .expect("the system's row")
+            .basis;
+        let copies = match BOOT_IMAGE_COPIES {
+            1 => "once",
+            2 => "twice",
+            3 => "three times",
+            other => panic!("{other} copies: say them in the basis's words"),
+        };
+        for (said, holds) in [
+            (format!("the boot image {copies} at the boot's peak"), true),
+            (
+                "in quarters of a gibibyte".to_owned(),
+                MEMORY_STEP == GIB / 4,
+            ),
+        ] {
+            assert!(holds, "the constant behind {said:?} changed");
+            assert!(basis.contains(&said), "{said:?} in: {basis}");
+        }
+        assert_eq!(memory(0) % MEMORY_STEP, 0, "a whole number of steps");
+        assert!(
+            memory(0) >= super::THE_REST.share(1),
+            "the rest of the machine within it"
+        );
     }
 }
