@@ -18,7 +18,12 @@
 //! - `cargo xtask continuous record <results> <target> <revision>
 //!   completed|failed` -- a campaign that ended, recorded in the results'
 //!   `fuzzing.tsv` ([`campaigns`]): what the fuzzing job's state is read
-//!   from.
+//!   from;
+//! - `cargo xtask continuous watch <repository> <revision>` -- each of the
+//!   router's jobs' last good run said with its age from the table at a
+//!   commit, and a job without one in the last 24 hours warned of by name
+//!   ([`watch`], rule C-CONTINUOUS-1); 0 none warned of, 4 one or more, 1
+//!   what it reads could not be read, 3 a usage error.
 //!
 //! The import reads the results and writes only into the checkout; where
 //! they come from -- a copy of the router VM's, read over SSH -- is the
@@ -32,6 +37,7 @@ pub mod programs;
 pub mod results;
 pub mod runs;
 pub mod tables;
+pub mod watch;
 
 use std::ffi::OsString;
 use std::io::Write as _;
@@ -105,6 +111,8 @@ pub enum Command {
         /// How it ended.
         ended: Ended,
     },
+    /// The router's long-running jobs watched at a commit.
+    Watch(watch::Asked),
 }
 
 /// A command line `continuous` does not take.
@@ -112,7 +120,7 @@ pub enum Command {
 pub enum Misused {
     /// Words of no command.
     #[error(
-        "continuous takes `import <results>` or `record <results> <target> <revision> completed|failed`, not: {0}"
+        "continuous takes `import <results>`, `record <results> <target> <revision> completed|failed` or `watch <repository> <revision>`, not: {0}"
     )]
     Words(String),
     /// A target that is no target's name.
@@ -150,6 +158,16 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
                 revision: (*revision).to_owned(),
                 ended,
             })
+        }
+        // A repository and a revision Git takes by any name, but neither
+        // as an option.
+        ["watch", repository, revision]
+            if !repository.starts_with('-') && !revision.starts_with('-') =>
+        {
+            Ok(Command::Watch(watch::Asked {
+                repository: PathBuf::from(repository),
+                revision: (*revision).to_owned(),
+            }))
         }
         _ => Err(Misused::Words(words.join(" "))),
     }
@@ -226,6 +244,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
             },
         )
         .map(|()| ExitCode::SUCCESS),
+        Command::Watch(asked) => return watch::main(&asked, &output),
     };
     ran.unwrap_or_else(|failure| {
         output.error(&atomos_error::said(&failure));
@@ -483,6 +502,25 @@ esac
             read_command(&words("import")),
             Err(Misused::Words("import".to_owned()))
         );
+        assert_eq!(
+            read_command(&words("watch /r develop")),
+            Ok(Command::Watch(super::watch::Asked {
+                repository: PathBuf::from("/r"),
+                revision: "develop".to_owned(),
+            }))
+        );
+        for refused in [
+            "watch",
+            "watch /r",
+            "watch /r --all",
+            "watch --help develop",
+            "watch /r develop x",
+        ] {
+            assert_eq!(
+                read_command(&words(refused)),
+                Err(Misused::Words(refused.to_owned()))
+            );
+        }
     }
 
     /// Specification of the record: each campaign appended as its own

@@ -254,6 +254,9 @@ fn usage() -> String {
          \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
          \x20                    the router's fuzzing and mutation finds brought into the checkout,\n\
          \x20                    and a campaign recorded (0 nothing new, 4 something found)\n\
+         \x20 continuous watch <repository> <revision>\n\
+         \x20                    each of the router's jobs' last good run from the table at the\n\
+         \x20                    commit, one older than a day warned of (0 none warned of, 4 one or more)\n\
          \x20 bench --before <checkout> --candidate <checkout> --into <directory> ...\n\
          \x20                    builds and tests measured, the version before and the candidate\n\
          \x20                    in turn (cargo xtask bench help; its exit codes are the CI's)\n\

@@ -278,6 +278,27 @@ pub struct Verdict {
     pub found: bool,
 }
 
+impl Verdict {
+    /// The tests whose failure fails the job, by their names, in the order
+    /// they were judged: each that failed in the stage's own run but one
+    /// judged quarantined, which fails the job no more than a pass does,
+    /// and each program that failed naming no test. A failure its program
+    /// does not list is no test of the job's -- the output of a test's own
+    /// child -- and is none of them (`judge`).
+    #[must_use]
+    pub fn failed(&self) -> Vec<program::Failed> {
+        self.tests
+            .iter()
+            .filter(|test| test.outcome == "failed" && test.class != Some(Class::Quarantined))
+            .map(|test| program::Failed {
+                krate: test.krate.clone(),
+                program: test.program.clone(),
+                test: test.test.clone(),
+            })
+            .collect()
+    }
+}
+
 /// The day now, UTC.
 #[must_use]
 pub fn today() -> Day {
@@ -622,7 +643,7 @@ mod tests {
     use atomos_conformance::quarantine::{Entry, signature};
 
     use super::{
-        Asking, Class, Judging, REPEATED_AT_MOST, REPETITIONS, Said, Start, Verdict, judge,
+        Asking, Class, Judged, Judging, REPEATED_AT_MOST, REPETITIONS, Said, Start, Verdict, judge,
         kept_whole, listed_in, outcome, starts,
     };
     use crate::run::Outcome;
@@ -747,6 +768,64 @@ mod tests {
             .iter()
             .map(|test| (test.test.clone(), test.class, test.failures, test.runs))
             .collect()
+    }
+
+    /// Verifies: REQ-CI-653. Technique: equivalence partitioning of a
+    /// judged test -- passed, ignored, failed and broken, failed and flaky
+    /// but held by no quarantine, failed and quarantined, failed
+    /// unrepeated, a program failed naming no test.
+    /// Oracle: the specification -- the tests whose failure fails the job
+    /// are every failure but a quarantined one, in the order judged, each
+    /// by its crate, program and name.
+    #[test]
+    fn the_tests_that_fail_a_job_are_its_failures_but_the_quarantined() {
+        let judged = |test: Option<&str>, outcome: &str, class: Option<Class>| Judged {
+            krate: Some("atomos-files".to_owned()),
+            program: "window".to_owned(),
+            file: PROGRAM.to_owned(),
+            test: test.map(str::to_owned),
+            outcome: outcome.to_owned(),
+            signature: None,
+            class,
+            runs: 1,
+            failures: u32::from(outcome == "failed"),
+            quarantine: None,
+            repeated_for: 0.0,
+        };
+        let verdict = Verdict {
+            tests: vec![
+                judged(Some("opens"), "passed", None),
+                judged(Some("waits"), "ignored", None),
+                judged(Some("closes"), "failed", Some(Class::Broken)),
+                judged(Some("flickers"), "failed", Some(Class::Flaky)),
+                judged(Some("shifts"), "failed", Some(Class::Quarantined)),
+                judged(Some("resizes"), "failed", Some(Class::Unrepeated)),
+                judged(None, "failed", Some(Class::Unnamed)),
+            ],
+            quarantined: None,
+            found: true,
+        };
+        let named: Vec<(Option<String>, String, Option<String>)> = verdict
+            .failed()
+            .into_iter()
+            .map(|failed| (failed.krate, failed.program, failed.test))
+            .collect();
+        let named_as = |test: Option<&str>| {
+            (
+                Some("atomos-files".to_owned()),
+                "window".to_owned(),
+                test.map(str::to_owned),
+            )
+        };
+        assert_eq!(
+            named,
+            [
+                named_as(Some("closes")),
+                named_as(Some("flickers")),
+                named_as(Some("resizes")),
+                named_as(None)
+            ]
+        );
     }
 
     /// Verifies: REQ-CI-603. Technique: decision table over a failure --

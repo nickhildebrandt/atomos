@@ -564,7 +564,7 @@ case "$ATOMOS_FIXTURE_VERDICT" in
     killed) kill -KILL $$ ;;
     fail) exit 1 ;;
     none) exit 0 ;;
-    '') printf '%s' '{"found":false,"quarantined":null}' > "$written" ;;
+    '') printf '%s' '{"found":false,"quarantined":null,"failed":[]}' > "$written" ;;
     *) printf '%s' "$ATOMOS_FIXTURE_VERDICT" > "$written" ;;
 esac
 "#;
@@ -632,6 +632,7 @@ fn a_test_job_comes_out_as_its_judging_says() {
         quarantined: Some(vec![
             "atomos-files window closes: failed 2 of 5 runs".to_owned(),
         ]),
+        failed: Vec::new(),
     };
     let within = Timeout::Start.duration();
     let (_directory, run, done) = affected_judged(
