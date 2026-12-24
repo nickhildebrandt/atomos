@@ -1070,6 +1070,43 @@ fn a_test_s_atomos_keeps_its_key_in_the_tests_state_directory_and_never_in_the_h
 }
 
 #[test]
+fn an_atomos_started_past_the_tests_state_keeps_nothing_and_says_where_it_was_refused() {
+    // Requirement: no atomos a test starts reads or writes the state of the
+    // person or the gate running the tests, whoever started it (roadmap
+    // M0.144). Technique: a breaker -- the tests' own `atomos` started by
+    // the testkit, not by `common::atomos`, so not handed `common::state`.
+    // Oracle: the testkit's closed state directory
+    // (`atomos_testkit::run::NO_STATE`), which atomos names in its refusal,
+    // and the project's declaration as it was: no administrator founded,
+    // no public key sealed beside it.
+    let at = project_with("unstated", "");
+    let declared = || std::fs::read(at.join("atomos.project.yaml")).expect("the project");
+    let before = declared();
+    let produced = atomos_testkit::run::Run::new(common::released::alone())
+        .args(["admin", "init", "ada", "--mail", "ada@example.org"])
+        .current_dir(&*at)
+        .env("ATOMOS_ADMIN_KEY", common::administrator_key(&at))
+        .stdin(format!("{PHRASE}\n{PHRASE}\n"))
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
+    said.push_str(&String::from_utf8_lossy(&produced.stderr));
+    assert!(!produced.status.success(), "{said}");
+    assert!(
+        says_whole(&said, atomos_testkit::run::NO_STATE),
+        "refused where the testkit closed its state: {said}"
+    );
+    assert_eq!(declared(), before, "nothing founded: {said}");
+    assert!(
+        !common::administrator_key(&at)
+            .with_extension("pub")
+            .exists(),
+        "no public key sealed: {said}"
+    );
+}
+
+#[test]
 fn admin_init_keeps_its_key_beside_another_program_s_state_and_refuses_its_own_directory_made_open()
 {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};

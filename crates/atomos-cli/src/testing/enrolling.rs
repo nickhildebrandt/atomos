@@ -72,7 +72,7 @@ impl Enrolled {
     /// a disk installed beside another system starts by ([`with_entry`]).
     fn starting(mut self, entry: Option<&LoadOption>) -> Result<Self, Error> {
         if let Some(entry) = entry {
-            self.firmware.variables = with_entry(&self.firmware.variables, entry)?;
+            self.firmware = Firmware::of(with_entry(self.firmware.variables(), entry)?)?;
         }
         Ok(self)
     }
@@ -169,7 +169,7 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, E
     Ok(Enrolled {
         signer,
         policy,
-        firmware: Firmware { variables },
+        firmware: Firmware::of(variables)?,
         keys: keys.to_owned(),
         project,
     })
@@ -361,7 +361,13 @@ pub(crate) mod tests {
         let path = keys.path().to_path_buf();
         let carried = crate::testing::tests::wired("", "", Vec::new());
         let enrolled = told(Some(&path), ("gw", &carried), &output).expect("its certificate");
-        let store = atomos_qemu::variables::read(&enrolled.firmware().variables).expect("a store");
+        let store = atomos_qemu::variables::read(enrolled.firmware().variables()).expect("a store");
+        // Its machines' kernels are held to Secure Boot enforced, as its
+        // store has it (decision 0063).
+        assert_eq!(
+            enrolled.firmware().secure_boot(),
+            atomos_qemu::verdict::Verdict::Enabled
+        );
         for name in ["PK", "KEK"] {
             let listed = &store.find(name, GLOBAL_VARIABLE).expect(name).data;
             assert_eq!(
@@ -443,7 +449,7 @@ pub(crate) mod tests {
         let output = Output::new(false);
         let enrolled = told(Some(&path), ("gw", &carried), &output).expect("its certificate");
         assert_eq!(
-            read(&enrolled.firmware().variables)
+            read(enrolled.firmware().variables())
                 .expect("a store")
                 .find("BootOrder", GLOBAL_VARIABLE),
             None,
@@ -453,7 +459,17 @@ pub(crate) mod tests {
         let firmware = told(Some(&path), ("gw", &carried), &output)
             .expect("its certificate")
             .firmware;
-        let store = read(&firmware.variables).expect("a store");
+        let store = read(firmware.variables()).expect("a store");
+        // Its machines are held to what the store with the entry says of
+        // Secure Boot, read again from it: enforced, as before.
+        assert_eq!(
+            firmware.secure_boot(),
+            atomos_qemu::verdict::Verdict::of(store.secure_boot())
+        );
+        assert_eq!(
+            firmware.secure_boot(),
+            atomos_qemu::verdict::Verdict::Enabled
+        );
         let written = store.find("Boot0000", GLOBAL_VARIABLE).expect("the entry");
         assert_eq!(
             (written.attributes, written.data.clone()),
@@ -466,7 +482,7 @@ pub(crate) mod tests {
                 .data,
             [0, 0]
         );
-        let enrolled_before = read(&enrolled.firmware().variables).expect("a store");
+        let enrolled_before = read(enrolled.firmware().variables()).expect("a store");
         assert_eq!(
             store.find("PK", GLOBAL_VARIABLE),
             enrolled_before.find("PK", GLOBAL_VARIABLE),
@@ -477,7 +493,7 @@ pub(crate) mod tests {
             description: "another".to_owned(),
             ..entry.clone()
         };
-        let again = read(&super::with_entry(&firmware.variables, &other).expect("written"))
+        let again = read(&super::with_entry(firmware.variables(), &other).expect("written"))
             .expect("a store");
         assert_eq!(
             again
@@ -499,7 +515,7 @@ pub(crate) mod tests {
             said(super::with_entry(b"no store", &entry).expect_err("no store"))
                 .starts_with("reading the firmware's variables")
         );
-        let mut odd = read(&firmware.variables).expect("a store");
+        let mut odd = read(firmware.variables()).expect("a store");
         odd.set("BootOrder", GLOBAL_VARIABLE, BOOT, &[1])
             .expect("room");
         assert!(

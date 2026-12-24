@@ -117,13 +117,18 @@ pub(crate) fn state() -> std::path::PathBuf {
     Path::new(env!("CARGO_TARGET_TMPDIR")).join("atomos-cli-state")
 }
 
-/// `atomos` started from `program` -- the tests' own, or a copy of it --
-/// with its state in [`state`]: the way a test starts it, so that none
-/// reads or writes the state of the person running the tests. A program a
-/// test drives while it runs, started by `Command::new` as
-/// ci/bounded-programs.tsv admits it, is handed [`state`] where it starts.
-pub(crate) fn atomos(program: impl AsRef<std::ffi::OsStr>) -> Run {
-    Run::new(program).env("XDG_STATE_HOME", state())
+/// The tests' `atomos`, alone in a directory of its own
+/// ([`released::alone`]), with its state in [`state`]: the way a test
+/// starts it, so that it finds beside it no program its test did not hand
+/// it, and reads and writes no state of the person running the tests. A
+/// program a test drives while it runs, started by
+/// `atomos_testkit::run::command`, is handed [`state`] where it starts.
+/// One started past both keeps its state nowhere: the testkit gives every
+/// program it starts a state directory nothing can be made in
+/// ([`atomos_testkit::run::NO_STATE`]) unless its test names one, and
+/// atomos refuses there what it would keep (roadmap M0.144).
+pub(crate) fn atomos() -> Run {
+    Run::new(released::alone()).env(atomos_testkit::run::STATE_HOME, state())
 }
 
 /// Where a test's administrator key is, in `at`: never the key of the
@@ -198,7 +203,7 @@ pub(crate) fn exited_in(
     typed: &[&str],
     environment: &[(&str, Option<&Path>)],
 ) -> (Option<i32>, String) {
-    let mut run = atomos(env!("CARGO_BIN_EXE_atomos"))
+    let mut run = atomos()
         .args(arguments)
         .current_dir(at)
         .env("ATOMOS_ADMIN_KEY", key);

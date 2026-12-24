@@ -93,10 +93,12 @@ pub const MACHINE_ID: &str = "a7b0c5e5f0dd5e5b0d1e5a7b0c5e5f0d";
 
 /// The variable the environment of every program the testkit starts is
 /// marked with: its two buses are ones the testkit gave it -- [`CLOSED`],
-/// or a bus of its test's own the test named -- and a program it starts in
-/// turn is given the same. A test that a shell or cargo started has no
-/// mark, and its buses may be the machine's.
-pub const GIVEN: &str = "ATOMOS_TESTKIT_BUSES";
+/// or a bus of its test's own the test named -- and so is its state
+/// directory ([`crate::run::NO_STATE`], or one its test named), and a
+/// program it starts in turn is given the same. A test that a shell or
+/// cargo started has no mark, and its buses and its state may be the
+/// machine's and its person's.
+pub const GIVEN: &str = "ATOMOS_TESTKIT_GIVEN";
 
 /// Which bus a test's bus stands for, and who may do what on it.
 #[derive(Debug, Clone)]

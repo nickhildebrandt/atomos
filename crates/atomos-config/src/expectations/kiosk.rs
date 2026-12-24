@@ -16,7 +16,9 @@
 //! cannot look at its own screen from inside.
 
 use super::hardening::BASELINE_AS_SYSTEMD_SHOWS;
-use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, quoted};
+use super::{
+    Breaker, Check, Expectation, Level, Origin, Section, dropped_in, dropped_in_sections, quoted,
+};
 use crate::schema::Config;
 use crate::schema::kiosk::{Display, Kiosk, PROGRAM_UNIT, SCREEN_ACCOUNT, STATE, UNIT, WATCHDOG};
 
@@ -195,7 +197,6 @@ fn handed_to_the_compositor(kiosk: &Kiosk) -> Vec<Expectation> {
 /// the unit's starts and refuse the next.
 fn what_it_may_open(graphical: bool, card: bool) -> Expectation {
     let unit = format!("{UNIT}.service");
-    let directory = format!("/run/systemd/system/{unit}.d");
     let seen = |also: &str| {
         format!(
             "pid=$(systemctl show --property=MainPID --value {unit}) && [ \"$pid\" -gt 0 ] \
@@ -228,18 +229,13 @@ fn what_it_may_open(graphical: bool, card: bool) -> Expectation {
     } else {
         seen("[ -c /dev/tty1 ]")
     };
+    let restarted = format!("systemctl restart {unit}");
     Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!(
-                "mkdir -p {directory} && printf '[Service]\\nPrivateDevices=no\\n' > \
-                 {directory}/atomos-broken.conf && systemctl daemon-reload && systemctl \
-                 restart {unit}"
-            ),
-            mends: format!(
-                "rm {directory}/atomos-broken.conf && systemctl daemon-reload && systemctl \
-                 restart {unit}"
-            ),
-        },
+        breaker: dropped_in_sections(
+            &unit,
+            &[(Section::Service, "PrivateDevices=no\n")],
+            Some((&restarted, &restarted)),
+        ),
         id: "kiosk:devices".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),

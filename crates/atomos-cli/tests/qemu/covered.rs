@@ -60,7 +60,7 @@ fn a_run_records_the_port_a_project_s_test_connected_to_and_coverage_shows_it() 
         }],
         "{said}"
     );
-    let shown = crate::common::atomos(crate::common::released::alone())
+    let shown = crate::common::atomos()
         .args([
             "coverage".as_ref(),
             "show".as_ref(),

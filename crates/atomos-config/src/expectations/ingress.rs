@@ -270,10 +270,10 @@ fn misjudged(attachment: &Attachment, vlan: u16) -> Breaker {
     moved.vlan = Some(vlan % 4094 + 1);
     let unit = instance(&attachment.interface);
     let start = format!("ExecStart=\nExecStart={PROGRAM} attach {moved}\n");
-    let (breaks, mends) = super::drop_in(
-        &unit,
-        super::BROKEN_DROP_IN,
-        &[(super::Section::Service, &start)],
+    let drop_in = super::DropIn::new(&unit, super::BROKEN_DROP_IN);
+    let (breaks, mends) = (
+        drop_in.laid(&[(super::Section::Service, &start)]),
+        drop_in.taken(),
     );
     Breaker::Commands {
         breaks: format!("{breaks} && systemctl restart {}", quoted(&unit)),
@@ -534,10 +534,10 @@ fn unlimited(attachments: &[Attachment], name: &str) -> Breaker {
         });
     let unit = instance(name);
     let start = format!("ExecStart=\nExecStart={PROGRAM} attach {lifted}\n");
-    let (breaks, mends) = super::drop_in(
-        &unit,
-        super::BROKEN_DROP_IN,
-        &[(super::Section::Service, &start)],
+    let drop_in = super::DropIn::new(&unit, super::BROKEN_DROP_IN);
+    let (breaks, mends) = (
+        drop_in.laid(&[(super::Section::Service, &start)]),
+        drop_in.taken(),
     );
     let file = leases::of(std::path::Path::new(leases::STATE), name);
     let forgotten: Vec<String> = ["", ".2", ".1", ".completed"]

@@ -42,13 +42,14 @@ fn the_harness_s_words_take_a_test_s_directory_away() {
     let [sandbox, take_away] = atomos_testkit::qemu::TAKEN_AWAY_BY;
     let path = left.to_str().expect("a path in text");
 
-    let unmappable = common::atomos(atomos_testkit::run::SETPRIV)
+    let unmappable = atomos_testkit::run::Run::new(atomos_testkit::run::SETPRIV)
+        .env(atomos_testkit::run::STATE_HOME, common::state())
         .args([
-            "--no-new-privs",
-            env!("CARGO_BIN_EXE_atomos"),
-            sandbox,
-            path,
-            take_away,
+            std::ffi::OsStr::new("--no-new-privs"),
+            common::released::alone().as_os_str(),
+            std::ffi::OsStr::new(sandbox),
+            std::ffi::OsStr::new(path),
+            std::ffi::OsStr::new(take_away),
         ])
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -65,7 +66,7 @@ fn the_harness_s_words_take_a_test_s_directory_away() {
     assert!(left.join("shut/file").exists(), "left where it was refused");
 
     for asked in ["a directory only its warden may remove", "nothing"] {
-        let out = common::atomos(env!("CARGO_BIN_EXE_atomos"))
+        let out = common::atomos()
             .args([sandbox, path, take_away])
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

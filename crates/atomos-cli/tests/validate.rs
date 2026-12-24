@@ -27,7 +27,7 @@ mod common;
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
 fn atomos() -> Run {
-    common::atomos(env!("CARGO_BIN_EXE_atomos"))
+    common::atomos()
         .env(
             "ATOMOS_ADMIN_KEY",
             concat!(

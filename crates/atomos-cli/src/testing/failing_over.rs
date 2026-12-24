@@ -261,8 +261,8 @@ mod tests {
     }
 
     impl Asked for Scripted {
-        fn said(&self) -> String {
-            self.done.join("\n")
+        fn said(&self) -> Result<String, Error> {
+            Ok(self.done.join("\n"))
         }
 
         fn tell(&mut self, line: &str) -> Result<(), Error> {

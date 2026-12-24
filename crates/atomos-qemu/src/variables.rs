@@ -289,6 +289,25 @@ impl Variable {
     }
 }
 
+/// What a firmware starting from a store does about Secure Boot, as edk2's
+/// `AuthVariableLib` decides it when it starts (UEFI 2.10, section 32.3):
+/// a platform key in the store is user mode, `SetupMode` 0, and none is
+/// setup mode, `SetupMode` 1; in user mode it enforces Secure Boot,
+/// `SecureBoot` 1, unless `SecureBootEnable` says it is switched off -- a
+/// store without that variable gets it written as enabled in user mode, as
+/// disabled in setup mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecureBoot {
+    /// No platform key: the firmware starts whatever it is given.
+    SetupMode,
+    /// A platform key, and Secure Boot switched off by `SecureBootEnable`
+    /// 0, as a machine's owner may leave it: user mode, enforcing nothing.
+    SwitchedOff,
+    /// A platform key, and Secure Boot not switched off: the firmware starts
+    /// only what db allows.
+    Enforced,
+}
+
 /// A variable store: the volume around it, its variables, and what follows
 /// it, each as they were read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -319,6 +338,25 @@ impl Store {
             })
         };
         named(State::Added).or_else(|| named(State::Replacing))
+    }
+
+    /// What the firmware does about Secure Boot as it starts from this
+    /// store ([`SecureBoot`]): the platform key and `SecureBootEnable` it
+    /// reads, as [`Self::find`] reads them. A platform key with no data is
+    /// none: what a deletion of it writes.
+    #[must_use]
+    pub fn secure_boot(&self) -> SecureBoot {
+        let keyed = self
+            .find("PK", GLOBAL_VARIABLE)
+            .is_some_and(|key| !key.data.is_empty());
+        let switched_off = self
+            .find("SecureBootEnable", SECURE_BOOT_ENABLE_DISABLE)
+            .is_some_and(|enable| enable.data.first() != Some(&1));
+        match (keyed, switched_off) {
+            (false, _) => SecureBoot::SetupMode,
+            (true, true) => SecureBoot::SwitchedOff,
+            (true, false) => SecureBoot::Enforced,
+        }
     }
 
     /// `certificate`, an X.509 certificate in DER, enrolled as PK and KEK,
