@@ -388,9 +388,9 @@ fn compact_header() {
         "the properties' toggle is in the header"
     );
     activate(&window, "win.toggle-properties");
-    assert!(window.show_properties());
+    assert!(window.properties_utility_pane().open());
     activate(&window, "win.toggle-properties");
-    assert!(!window.show_properties());
+    assert!(!window.properties_utility_pane().open());
     activate(&window, "session.new-draft");
     assert_eq!(window.pages().len(), 2);
     for document in window

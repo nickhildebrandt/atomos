@@ -7,14 +7,15 @@
      upstream's EditorFullscreenBox. The tab menu has no Move Left and Move
      Right (the HIG's tab menu says neither, R23.3): libadwaita's tab view
      moves a tab by its keys and by dragging.
-     The widths follow the rulebook (R23.7): below the narrow width the
-     properties go into a bottom sheet and the tab bar gives way to a tab
-     button and the tab overview (R23.3); below the compact width the Open
-     button is an icon, and New Tab and the properties' toggle leave the
-     header, New Tab being in the primary menu and both having their keys.
-     The folder a window opened is a utility pane at the start, below the
-     header bar (new in the port, roadmap M12.22): beside the text in the
-     wide layout, over it in the narrow one; its toggle in the header shows
+     The widths follow the rulebook (R23.7): below the narrow width the tab
+     bar gives way to a tab button and the tab overview (R23.3); below the
+     compact width the Open button is an icon, and New Tab and the
+     properties' toggle leave the header, New Tab being in the primary menu
+     and both having their keys. The properties, and the folder a window
+     opened (new in the port, roadmap M12.22), are the kit's utility panes,
+     below the header bar, at the end and at the start: beside the text,
+     over it below the two-column width, and bottom sheets from the narrow
+     width down (roadmap M22.184); the folder's toggle in the header shows
      while the window has a folder.
      Upstream's style selector at the top of the primary menu is dropped:
      no app of the atomos Desktop sets its own colour scheme (the owner,
@@ -31,7 +32,6 @@
     <child>
       <object class="AdwBreakpoint">
         <condition>max-width: 600sp</condition>
-        <setter object="multi_layout" property="layout-name">narrow</setter>
         <setter object="tab_bar" property="visible">false</setter>
         <setter object="tab_button" property="visible">true</setter>
       </object>
@@ -39,7 +39,6 @@
     <child>
       <object class="AdwBreakpoint">
         <condition>max-width: 400sp</condition>
-        <setter object="multi_layout" property="layout-name">narrow</setter>
         <setter object="tab_bar" property="visible">false</setter>
         <setter object="tab_button" property="visible">true</setter>
         <setter object="open_button_stack" property="visible-child-name">narrow</setter>
@@ -60,60 +59,8 @@
         <property name="child">
           <object class="AdwToastOverlay" id="toasts">
             <property name="child">
-              <object class="AdwMultiLayoutView" id="multi_layout">
-                <child type="folder">
-                  <object class="AtomosTextEditorFolderPane" id="folder_pane"/>
-                </child>
-                <child type="properties">
-                  <object class="GtkBox" id="properties_box">
-                    <property name="orientation">vertical</property>
-                  </object>
-                </child>
-                <child type="content">
-                  <object class="AdwViewStack" id="stack">
-                    <child>
-                      <object class="AdwViewStackPage">
-                        <property name="name">pages</property>
-                        <property name="child">
-                          <object class="GtkBox" id="pages_box">
-                            <property name="orientation">vertical</property>
-                            <child>
-                              <object class="AdwTabView" id="tab_view">
-                                <property name="vexpand">true</property>
-                                <property name="menu-model">tab_menu</property>
-                              </object>
-                            </child>
-                          </object>
-                        </property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="AdwViewStackPage">
-                        <property name="name">empty</property>
-                        <property name="child">
-                          <object class="AdwStatusPage" id="empty">
-                            <property name="title" translatable="yes">Open a Document</property>
-                            <property name="description" translatable="yes">Create a new document (Ctrl+N), or open an existing one (Ctrl+O)</property>
-                            <property name="child">
-                              <object class="GtkButton">
-                                <property name="label" translatable="yes">_New Empty File</property>
-                                <property name="use-underline">true</property>
-                                <property name="halign">center</property>
-                                <property name="action-name">session.new-draft</property>
-                                <style>
-                                  <class name="suggested-action"/>
-                                  <class name="large-button"/>
-                                  <class name="pill"/>
-                                </style>
-                              </object>
-                            </property>
-                          </object>
-                        </property>
-                      </object>
-                    </child>
-                  </object>
-                </child>
-                <child type="header_bar">
+              <object class="AdwToolbarView" id="toolbar">
+                <child type="top">
                   <object class="AdwHeaderBar" id="header_bar">
                     <property name="title-widget">
                       <object class="GtkBox">
@@ -281,132 +228,80 @@
                     </child>
                   </object>
                 </child>
-                <child type="tab_bar">
+                <child type="top">
                   <object class="AdwTabBar" id="tab_bar">
                     <property name="view">tab_view</property>
                   </object>
                 </child>
-                <child>
-                  <object class="AdwLayout">
-                    <property name="name">wide</property>
+                <property name="content">
+                  <!-- The folder the window opened: the kit's utility pane at the
+                       start (F9, `win.toggle-folder`), shown while the window has a
+                       folder. -->
+                  <object class="AtomosKitUtilityPane" id="folder_utility_pane">
+                    <property name="title" translatable="yes">Folder</property>
+                    <property name="position">start</property>
+                    <property name="pane">
+                      <object class="AtomosTextEditorFolderPane" id="folder_pane"/>
+                    </property>
                     <property name="content">
-                      <object class="AdwToolbarView" id="wide_toolbar">
-                        <child type="top">
-                          <object class="AdwLayoutSlot">
-                            <property name="id">header_bar</property>
+                      <!-- The visible document's properties: the kit's utility pane
+                           at the end (Alt+Return, `win.toggle-properties`). -->
+                      <object class="AtomosKitUtilityPane" id="properties_utility_pane">
+                        <property name="title" translatable="yes">Document Properties</property>
+                        <property name="position">end</property>
+                        <property name="pane">
+                          <object class="GtkBox" id="properties_box">
+                            <property name="orientation">vertical</property>
                           </object>
-                        </child>
-                        <child type="top">
-                          <object class="AdwLayoutSlot">
-                            <property name="id">tab_bar</property>
-                          </object>
-                        </child>
+                        </property>
                         <property name="content">
-                          <object class="AdwOverlaySplitView" id="folder_split">
-                            <property name="sidebar-position">start</property>
-                            <property name="show-sidebar">false</property>
-                            <property name="min-sidebar-width">220</property>
-                            <!-- Scrolled sideways where libadwaita lays
-                                 the hidden pane out narrower than itself,
-                                 as the properties are below. -->
-                            <property name="sidebar">
-                              <object class="GtkScrolledWindow">
-                                <property name="hscrollbar-policy">external</property>
-                                <property name="vscrollbar-policy">never</property>
-                                <property name="propagate-natural-width">true</property>
+                          <object class="AdwViewStack" id="stack">
+                            <child>
+                              <object class="AdwViewStackPage">
+                                <property name="name">pages</property>
                                 <property name="child">
-                                  <object class="AdwLayoutSlot">
-                                    <property name="id">folder</property>
+                                  <object class="GtkBox" id="pages_box">
+                                    <property name="orientation">vertical</property>
+                                    <child>
+                                      <object class="AdwTabView" id="tab_view">
+                                        <property name="vexpand">true</property>
+                                        <property name="menu-model">tab_menu</property>
+                                      </object>
+                                    </child>
                                   </object>
                                 </property>
                               </object>
-                            </property>
-                            <property name="content">
-                              <object class="AdwOverlaySplitView" id="split_view">
-                                <property name="sidebar-position">end</property>
-                                <property name="show-sidebar">false</property>
-                                <property name="min-sidebar-width">350</property>
-                                <property name="content">
-                                  <object class="AdwLayoutSlot">
-                                    <property name="id">content</property>
-                                  </object>
-                                </property>
-                                <!-- libadwaita lays the wide layout out once
-                                     at the size a narrower breakpoint takes
-                                     over at, giving the hidden sidebar what the
-                                     content leaves (as little as 26 pixels at
-                                     the smallest size): the properties are
-                                     scrolled sideways there, not squeezed
-                                     below their own width. -->
-                                <property name="sidebar">
-                                  <object class="GtkScrolledWindow">
-                                    <property name="hscrollbar-policy">external</property>
-                                    <property name="vscrollbar-policy">never</property>
-                                    <property name="propagate-natural-width">true</property>
+                            </child>
+                            <child>
+                              <object class="AdwViewStackPage">
+                                <property name="name">empty</property>
+                                <property name="child">
+                                  <object class="AdwStatusPage" id="empty">
+                                    <property name="title" translatable="yes">Open a Document</property>
+                                    <property name="description" translatable="yes">Create a new document (Ctrl+N), or open an existing one (Ctrl+O)</property>
                                     <property name="child">
-                                      <object class="AdwLayoutSlot">
-                                        <property name="id">properties</property>
+                                      <object class="GtkButton">
+                                        <property name="label" translatable="yes">_New Empty File</property>
+                                        <property name="use-underline">true</property>
+                                        <property name="halign">center</property>
+                                        <property name="action-name">session.new-draft</property>
+                                        <style>
+                                          <class name="suggested-action"/>
+                                          <class name="large-button"/>
+                                          <class name="pill"/>
+                                        </style>
                                       </object>
                                     </property>
                                   </object>
                                 </property>
                               </object>
-                            </property>
+                            </child>
                           </object>
                         </property>
                       </object>
                     </property>
                   </object>
-                </child>
-                <child>
-                  <object class="AdwLayout">
-                    <property name="name">narrow</property>
-                    <property name="content">
-                      <object class="AdwBottomSheet" id="bottom_sheet">
-                        <property name="content">
-                          <object class="AdwToolbarView" id="narrow_toolbar">
-                            <child type="top">
-                              <object class="AdwLayoutSlot">
-                                <property name="id">header_bar</property>
-                              </object>
-                            </child>
-                            <child type="top">
-                              <object class="AdwLayoutSlot">
-                                <property name="id">tab_bar</property>
-                              </object>
-                            </child>
-                            <property name="content">
-                              <object class="AdwOverlaySplitView" id="narrow_folder_split">
-                                <property name="sidebar-position">start</property>
-                                <property name="show-sidebar">false</property>
-                                <property name="collapsed">true</property>
-                                <property name="sidebar">
-                                  <object class="AdwLayoutSlot">
-                                    <property name="id">folder</property>
-                                  </object>
-                                </property>
-                                <property name="content">
-                                  <object class="AdwLayoutSlot">
-                                    <property name="id">content</property>
-                                  </object>
-                                </property>
-                              </object>
-                            </property>
-                          </object>
-                        </property>
-                        <property name="sheet">
-                          <object class="AdwToolbarView">
-                            <property name="content">
-                              <object class="AdwLayoutSlot">
-                                <property name="id">properties</property>
-                              </object>
-                            </property>
-                          </object>
-                        </property>
-                      </object>
-                    </property>
-                  </object>
-                </child>
+                </property>
               </object>
             </property>
           </object>

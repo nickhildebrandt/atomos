@@ -279,15 +279,6 @@ msgstr "Correspondéncia unicament amb l’ensemble del mot"
 msgid "Clear Entry"
 msgstr "Escafar l’entrada"
 
-msgid "Open a Document"
-msgstr "Dobrir un document"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Crear un document novèl (Ctrl+N), o ne dobrir un existissent (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Fichièr void novèl"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Menú principal"
 
 msgid "Document Properties"
 msgstr "Proprietats del document"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Dobrir un document"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Crear un document novèl (Ctrl+N), o ne dobrir un existissent (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Fichièr void novèl"
 
 msgid "_New Window"
 msgstr "Fenèstra _novèla"

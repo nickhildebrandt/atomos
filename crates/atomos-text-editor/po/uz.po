@@ -279,15 +279,6 @@ msgstr "Butun _Faqat so'zni moslang"
 msgid "Clear Entry"
 msgstr "Kirishni tozalash"
 
-msgid "Open a Document"
-msgstr "Hujjatni oching"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Yangi hujjat yarating (Ctrl+N) yoki mavjud hujjatni oching (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Yangi bo'sh fayl"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Asosiy menyu"
 
 msgid "Document Properties"
 msgstr "Hujjat xususiyatlari"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Hujjatni oching"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Yangi hujjat yarating (Ctrl+N) yoki mavjud hujjatni oching (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Yangi bo'sh fayl"
 
 msgid "_New Window"
 msgstr "_Yangi oyna"
