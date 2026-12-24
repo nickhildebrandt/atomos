@@ -223,8 +223,7 @@ fn of_shared(
 fn kiosk(rest: &str) -> String {
     format!(
         "hardware: [wifi]\nnetworks:\n  - network: air\n    role: consumer\nvault:\n  unlock: \
-         passphrase\npools:\n  - name: data\n    disks: 1\n    mirrored: \
-         false\n    encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n{rest}"
+         passphrase\npools:\n  - name: data\n    disks: 1\n    encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n{rest}"
     )
 }
 
@@ -294,7 +293,7 @@ fn a_class_s_file_is_refused_a_host_name_of_its_own() {
         panic!("a host name in a class's file");
     };
     assert_eq!(path, "kiosk.atomos.yaml");
-    assert_eq!(location.map(|at| at.line), Some(15));
+    assert_eq!(location.map(|at| at.line), Some(14));
     assert!(message.contains("unknown field `hostname`"), "{message}");
     let class = of_shared(SHARED, "kiosk", &kiosk("")).expect("named by the project");
     assert_eq!(class.host_name(), "kiosk-????????");

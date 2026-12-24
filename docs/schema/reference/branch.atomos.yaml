@@ -57,7 +57,6 @@ pools:
     # `target: vm`, and refused with any other.
     capacity: 8GiB
     disks: 1
-    mirrored: false
     datasets:
       - name: srv
         path: /srv
@@ -86,7 +85,7 @@ acknowledge:
     because: the branch's provider strips the signatures, which its vendor is fixing
   - warning: pool-without-integrity
     subject: data
-    digest: 0b90201bbd7298f00fca8b9b47c7ee2e19b209178df6839969089998e808affd
+    digest: 5f7cb9d76abe931fc45b8f6d285e1a7f918d35da85d6617670de509de12d9036
     because: the hypervisor keeps the virtual disk on redundant storage
   - warning: updates-by-stick-alone
     digest: 58f4f33b29a7e0f9bb3d890204455f1f424cc2ddf9021d87c7a58db3f4382173

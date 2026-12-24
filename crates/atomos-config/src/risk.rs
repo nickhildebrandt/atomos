@@ -14,6 +14,7 @@ use atomos_catalogue::Severity;
 use crate::openings::{Of, internet_reachable};
 use crate::schema::Config;
 use crate::schema::networks::Role;
+use crate::schema::storage::{Pool, Workload};
 use crate::warnings::Warning;
 
 /// The impact a sum of the factors' weights comes to: what is at stake on
@@ -383,6 +384,27 @@ pub fn redundancy(config: &Config) -> Vec<String> {
     if holds_backups(config) {
         why.push("it holds its site's backups".to_owned());
     }
+    why
+}
+
+/// Why the pool `pool` is to be redundant: why its machine's pools are
+/// ([`redundancy`]), and each dataset of it that holds a database
+/// (zfs-tuning §10.4), whose pages a lost disk takes with every write since
+/// its last backup. Empty where it is not required.
+#[must_use]
+pub fn pool_redundancy(config: &Config, pool: &Pool) -> Vec<String> {
+    let mut why = redundancy(config);
+    why.extend(
+        pool.datasets
+            .iter()
+            .filter(|dataset| {
+                dataset
+                    .holds
+                    .as_ref()
+                    .is_some_and(|holds| holds.value == Workload::Database)
+            })
+            .map(|dataset| format!("its dataset {} holds a database", dataset.name.value)),
+    );
     why
 }
 
