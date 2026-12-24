@@ -1513,6 +1513,9 @@ dependencies = [
  "atomos-config",
  "atomos-error",
  "atomos-graph",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "proptest",
  "tempfile",
  "thiserror",
 ]

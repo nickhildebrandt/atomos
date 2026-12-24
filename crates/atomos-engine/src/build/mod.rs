@@ -1703,6 +1703,7 @@ fn assembled(
         .chain(crate::recorded::warning(recorded.as_ref()))
         .chain(unchecked(&plan, &report, &supply.upstream))
         .chain(crate::disabled::notices(config, &plan, registry, &rootfs)?)
+        .chain(crate::bootstrap::implied(&report.implied))
         .collect();
 
     Ok(Assembled {
