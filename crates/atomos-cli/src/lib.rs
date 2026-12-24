@@ -50,6 +50,7 @@ mod recipes;
 mod register;
 mod restore;
 mod scan;
+mod shipped;
 mod slot;
 mod ssh_hosts;
 mod testing;
