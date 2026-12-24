@@ -1,0 +1,1 @@
+fooview --name=%c "a \"b\" \$c \`d\` \\e" --file=%f %i %k 100%%
