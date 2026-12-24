@@ -745,6 +745,37 @@ pub fn base(root: &Path, named: Option<&str>) -> Result<String, Error> {
     Ok(if changed.is_empty() { "HEAD~1" } else { "HEAD" }.to_owned())
 }
 
+/// The commits of the change from `after` to `HEAD`, oldest first, each by
+/// its full hash: along the first parents, each that changes a file under
+/// `places` -- what the rules over a change judge commit by commit. With
+/// no `after`, the history's start: every commit `HEAD` has, whatever it
+/// changes, the first of them its first commit; none where there is no
+/// commit yet.
+///
+/// # Errors
+///
+/// Git could not be asked, or refused.
+pub fn commits(root: &Path, after: Option<&str>, places: &[&str]) -> Result<Vec<String>, Error> {
+    if !resolves(root, "HEAD") {
+        return Ok(Vec::new());
+    }
+    let range = after.map(|after| format!("{after}..HEAD"));
+    let mut arguments = vec!["rev-list", "--reverse", "--first-parent"];
+    match &range {
+        Some(range) => {
+            arguments.push(range);
+            arguments.push("--");
+            arguments.extend(places);
+        }
+        None => arguments.push("HEAD"),
+    }
+    let said = asked(root, &arguments, None)?;
+    Ok(String::from_utf8_lossy(&said)
+        .lines()
+        .map(str::to_owned)
+        .collect())
+}
+
 /// The files under `places` of the commit `revision` names, each with its
 /// bytes, as [`committed`] reads them; none where `revision` names no
 /// commit -- a repository with none yet, or the parent of its first.

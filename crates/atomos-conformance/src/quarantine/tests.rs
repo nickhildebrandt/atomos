@@ -11,10 +11,11 @@ use std::collections::BTreeSet;
 use proptest::prelude::*;
 
 use super::{
-    Entry, GUARDED, HORIZON_DAYS, LEDGER, LIST, MENDED_AFTER, PROOF, SECURITY, SECURITY_PLACES,
-    Standing, guarded, is_normal, normalised, read, signature, standing, unlined,
+    Entry, GUARDED, HORIZON_DAYS, INTRODUCED, LEDGER, LIST, MENDED_AFTER, PROOF, SECURITY_PLACES,
+    Standing, grown, guarded, is_normal, normalised, proven as held, read, signature, standing,
+    unguarded, unlined,
 };
-use crate::{Change, Day, Tree};
+use crate::{Change, Day, History, Step, Tree, check_history};
 
 /// The quarantine's header.
 const HEADER: &str = "# kind: exceptions\n# columns:\tcrate\ttarget\ttest\tsignature\t[failed:]\t\
@@ -60,16 +61,18 @@ fn tree(rows: &[String], ledger: &[String]) -> Tree {
     tree
 }
 
-/// What C-QUARANTINE-1 finds in `now` against `base` on `today`.
-fn proven(base: Tree, now: Tree, today: &str) -> Vec<String> {
+/// What C-QUARANTINE-1 finds in `now` on `today`, and against `base`, the
+/// tree before it.
+fn proven(base: &Tree, now: &Tree, today: &str) -> Vec<String> {
     let change = Change {
-        base,
+        before: base,
         tree: now,
-        today: day(today),
+        grants: base,
     };
-    (PROOF.check)(&change)
-        .iter()
-        .map(ToString::to_string)
+    held(now, day(today))
+        .into_iter()
+        .chain(grown(&change))
+        .map(|finding| finding.to_string())
         .collect()
 }
 
@@ -78,8 +81,8 @@ fn proven(base: Tree, now: Tree, today: &str) -> Vec<String> {
 /// beside it, judged on the day it entered.
 fn judged(failed: u32, runs: u32, entered_on: &str, until: &str) -> Vec<String> {
     proven(
-        Tree::new(),
-        tree(
+        &Tree::new(),
+        &tree(
             &[row(CAUSE, failed, runs, entered_on, until)],
             &[entered(CAUSE, entered_on)],
         ),
@@ -416,9 +419,9 @@ fn a_cause_is_its_file_and_message_without_its_line() {
 }
 
 /// State transition (decision 0259 §9: not entered a second time for the
-/// same cause): a test whose cause the base's ledger holds is refused when
-/// it enters again; for another cause it is admitted; an entry the base's
-/// list has already is no second entry.
+/// same cause): a test whose cause the ledger before holds is refused when
+/// it enters again; for another cause it is admitted; an entry the list
+/// before has already is no second entry.
 /// Verifies: C-QUARANTINE-1
 #[test]
 fn a_cause_enters_the_quarantine_once() {
@@ -429,15 +432,15 @@ fn a_cause_enters_the_quarantine_once() {
         tree
     };
     let again = proven(
-        ledger(&[&entered(CAUSE, "2026-12-01")]),
-        tree(
+        &ledger(&[&entered(CAUSE, "2026-12-01")]),
+        &tree(
             &[row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")],
             &[entered(CAUSE, "2026-12-01"), entered(CAUSE, "2026-12-23")],
         ),
         "2026-12-23",
     );
     // Re-entered, the cause is found twice: its ledger's second row, and
-    // the row the base's ledger already holds.
+    // the row the ledger before already holds.
     assert_eq!(again.len(), 2, "{again:?}");
     assert!(again[0].contains("a second time: the ledger holds one row a cause"));
     assert!(again[1].contains("a test is not entered a second time for the same cause"));
@@ -445,8 +448,8 @@ fn a_cause_enters_the_quarantine_once() {
     // cause, refused all the same.
     let moved = CAUSE.replace(":61:", ":64:");
     let shifted = proven(
-        ledger(&[&entered(CAUSE, "2026-12-01")]),
-        tree(
+        &ledger(&[&entered(CAUSE, "2026-12-01")]),
+        &tree(
             &[row(&moved, 3, 41, "2026-12-23", "2026-12-30")],
             &[entered(CAUSE, "2026-12-01"), entered(&moved, "2026-12-23")],
         ),
@@ -456,8 +459,8 @@ fn a_cause_enters_the_quarantine_once() {
     assert!(shifted[0].contains("a second time: the ledger holds one row a cause"));
     assert!(shifted[1].contains("a test is not entered a second time for the same cause"));
     let other = proven(
-        ledger(&[&entered(old, "2026-12-01")]),
-        tree(
+        &ledger(&[&entered(old, "2026-12-01")]),
+        &tree(
             &[row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")],
             &[entered(old, "2026-12-01"), entered(CAUSE, "2026-12-23")],
         ),
@@ -468,14 +471,11 @@ fn a_cause_enters_the_quarantine_once() {
         &[row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")],
         &[entered(CAUSE, "2026-12-23")],
     );
-    assert_eq!(
-        proven(kept.clone(), kept, "2026-12-24"),
-        Vec::<String>::new()
-    );
+    assert_eq!(proven(&kept, &kept, "2026-12-24"), Vec::<String>::new());
 }
 
 /// Partition: a list without a row that reads asks nothing of the ledger;
-/// a ledger changed against its base is found at the base's row. The
+/// a ledger changed against the one before is found at that one's row. The
 /// oracle is decision 0259 §9 (the ledger only grows).
 /// Verifies: C-QUARANTINE-1
 #[test]
@@ -483,7 +483,7 @@ fn the_ledger_only_grows() {
     let mut empty = Tree::new();
     empty.insert(LIST, HEADER);
     assert_eq!(
-        proven(Tree::new(), empty, "2026-12-23"),
+        proven(&Tree::new(), &empty, "2026-12-23"),
         Vec::<String>::new()
     );
     let base = tree(&[], &[entered(CAUSE, "2026-12-01")]);
@@ -492,16 +492,16 @@ fn the_ledger_only_grows() {
         LEDGER,
         format!("{LEDGER_HEADER}{}", entered(CAUSE, "2026-12-02")),
     );
-    let found = proven(base.clone(), changed, "2026-12-23");
+    let found = proven(&base, &changed, "2026-12-23");
     assert_eq!(
         found,
         [
-            "ci/quarantine-entries.tsv:3:0: the base's row of browser::tests::a_window_opens, \
-          entered 2026-12-01, is gone or changed: the ledger only grows, so that no cause enters \
-          twice -- put the row back as the base has it (C-QUARANTINE-1, \u{a7}10)"
+            "ci/quarantine-entries.tsv:3:0: the row of browser::tests::a_window_opens entered \
+          2026-12-01 that the ledger before holds is gone or changed: the ledger only grows, so \
+          that no cause enters twice -- put the row back as it was (C-QUARANTINE-1, \u{a7}10)"
         ]
     );
-    assert_eq!(proven(base, Tree::new(), "2026-12-23").len(), 1);
+    assert_eq!(proven(&base, &Tree::new(), "2026-12-23").len(), 1);
 }
 
 /// What C-QUARANTINE-2 finds in a quarantine of the firewall's test
@@ -530,12 +530,7 @@ fn firewall(doc: &str) -> Vec<String> {
         "docs/specification/old/network.md",
         "| Id | Characteristic |\n| REQ-NET-9 | x |\n",
     );
-    let change = Change {
-        base: Tree::new(),
-        tree,
-        today: day("2026-12-23"),
-    };
-    (SECURITY.check)(&change)
+    unguarded(&tree, day("2026-12-23"))
         .iter()
         .map(ToString::to_string)
         .collect()
@@ -743,10 +738,64 @@ fn a_binary_s_tests_are_found_in_its_root() {
         "docs/specification/a.md",
         "| Id | Characteristic |\n| REQ-NET-1 | Reliability |\n",
     );
-    let change = Change {
-        base: Tree::new(),
+    assert_eq!(unguarded(&tree, day("2026-12-23")), []);
+}
+
+/// State transition over a change's commits (decision 0259 §9: the ledger
+/// only grows): a commit that breaks the ledger, and the next that mends it
+/// without the base's row, is found at that row, judged against the base's
+/// ledger, never against the broken one; the commit that introduced the
+/// ledger alone stands without a verdict.
+/// Verifies: C-QUARANTINE-1
+#[test]
+fn a_commit_that_breaks_the_ledger_is_no_way_past_it_for_the_next_that_mends_it_wider() {
+    let step = |name: &str, tree: Tree| Step {
+        name: name.to_owned(),
         tree,
+    };
+    let base = tree(&[], &[entered(CAUSE, "2026-12-01")]);
+    let mut broken = Tree::new();
+    broken.insert(LIST, HEADER);
+    broken.insert(LEDGER, "# kind: exceptions\n");
+    let history = |steps: Vec<Step>| History {
+        base: step("the base", base.clone()),
+        start: Some(step("the base", base.clone())),
+        steps,
         today: day("2026-12-23"),
     };
-    assert_eq!((SECURITY.check)(&change), []);
+    let found = check_history(
+        &[PROOF],
+        &history(vec![
+            step("one", broken),
+            step("two", tree(&[], &[entered(CAUSE, "2026-12-02")])),
+        ]),
+    );
+    assert_eq!(
+        found
+            .findings
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [
+            "ci/quarantine-entries.tsv:3:0: the row of browser::tests::a_window_opens entered \
+             2026-12-01 that the ledger before holds is gone or changed: the ledger only grows, so \
+             that no cause enters twice -- put the row back as it was -- by one, against the base \
+             (C-QUARANTINE-1, \u{a7}10)",
+            "ci/quarantine-entries.tsv:3:0: the row of browser::tests::a_window_opens entered \
+             2026-12-01 that the ledger before holds is gone or changed: the ledger only grows, so \
+             that no cause enters twice -- put the row back as it was -- by two, against one \
+             (C-QUARANTINE-1, \u{a7}10)"
+        ]
+    );
+    let mut empty = Tree::new();
+    empty.insert(LIST, HEADER);
+    let introduced = History {
+        base: step("the base", empty.clone()),
+        start: Some(step("the base", empty)),
+        steps: vec![step(INTRODUCED, base)],
+        today: day("2026-12-23"),
+    };
+    let judged = check_history(&[PROOF], &introduced);
+    assert_eq!(judged.findings, []);
+    assert_eq!(judged.introduced.len(), 1, "{judged:?}");
 }
