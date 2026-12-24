@@ -75,7 +75,6 @@ pub fn globals() -> Vec<&'static Interface> {
         atomos_wayland_protocols::presentation_time::server::wp_presentation::WpPresentation::interface(),
         atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter::interface(),
         atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1::interface(),
-        atomos_wayland_protocols::wlr_layer_shell::server::zwlr_layer_shell_v1::ZwlrLayerShellV1::interface(),
         atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1::interface(),
     ]
 }

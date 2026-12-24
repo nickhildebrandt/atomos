@@ -259,8 +259,6 @@ impl Desktop {
         }
         self.bring_windows_home();
         self.hold_pointer();
-        // The layer surfaces take the primary output as it is now.
-        self.arrange_layers();
         // A maximised, tiled or full-screen window takes its output's new
         // size, the primary's work area its new bar.
         self.management.work = Some(self.work_area());

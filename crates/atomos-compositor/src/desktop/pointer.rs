@@ -888,13 +888,9 @@ impl Desktop {
             self.overview_press(self.pointer.x, self.pointer.y);
             return true;
         }
-        let root = picked.as_ref().map(|(surface, ..)| root_of(surface));
-        if let Some(root) = &root {
-            // A layer surface is no window: it is neither raised nor
-            // moved, and takes the keyboard only on demand.
-            self.layer_clicked(root);
-        }
-        let window = root
+        let window = picked
+            .as_ref()
+            .map(|(surface, ..)| root_of(surface))
             .filter(|root| role(root) == Some(Role::XdgToplevel))
             .map(|root| root.id())
             .filter(|id| {

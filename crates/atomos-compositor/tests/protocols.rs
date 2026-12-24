@@ -26,6 +26,7 @@ use atomos_wayland_protocols::xdg_activation::client::xdg_activation_v1;
 use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::desktop::active;
+use common::globals;
 use common::world::{Feedback, World, at_scale, background, drawn, id, near, pixel};
 
 const KEY_A: u32 = 30;
@@ -483,27 +484,14 @@ fn a_launcher_s_security_context_serves_sandboxed_clients_until_it_hangs_up() {
     });
     drop(close_read);
     listen_on_sandboxes(&event_loop.handle(), &mut world.session);
-    // A client of the sandbox's socket is served, and sees the public
-    // globals alone.
+    // A client of the sandbox's socket is served, and is offered the
+    // globals every connection is, as the porting record lists them.
     let stream = UnixStream::connect(&path).expect("connected");
     event_loop
         .dispatch(Some(Timeout::Answer.duration()), &mut world.session)
         .expect("the loop turned");
     let sandboxed = world.guest_on(stream);
-    let seen: Vec<&str> = sandboxed
-        .told
-        .globals
-        .iter()
-        .map(|(_, interface, _)| interface.as_str())
-        .collect();
-    assert!(seen.contains(&"wl_compositor"), "{seen:?}");
-    for privileged in [
-        "wp_security_context_manager_v1",
-        "zwlr_layer_shell_v1",
-        "ext_session_lock_manager_v1",
-    ] {
-        assert!(!seen.contains(&privileged), "{seen:?}");
-    }
+    assert_eq!(globals::offered(&sandboxed.told), globals::offered_to(None));
     assert!(
         launcher
             .told
