@@ -30,3 +30,5 @@ atomos-config	test/program_behaviour	the_catalogue_observes_a_program_as_its_uni
 atomos-config	test/program_behaviour	the_catalogue_observes_a_program_with_its_environment_files	the generator maps the person's subordinate IDs, as above
 atomos-config	test/program_behaviour	the_catalogue_observes_a_program_that_does_not_start_as_not_starting	the generator maps the person's subordinate IDs, as above
 atomos-config	test/program_behaviour	the_catalogue_observes_a_unit_s_conditions_as_systemd_combines_them	the generator maps the person's subordinate IDs, as above
+atomos-config	test/program_behaviour	the_catalogue_observes_nothing_written_in_the_base_apt_resolves_in	the generator maps the person's subordinate IDs, as above
+atomos-config	test/program_behaviour	the_catalogue_observes_what_each_machine_s_names_resolve_to_in_the_base	the generator maps the person's subordinate IDs, as above
