@@ -47,6 +47,7 @@
 	_Cancel Operation	new in the atomos Desktop's kit: the question's answer that cancels the work (the rulebook, R23.5)
 	_Back	new in the atomos Desktop's kit: the question's answer that leaves the window open (the rulebook, R23.5)
 	View Options	new in the atomos Desktop's kit: the View Options button's name (the rulebook, R23.4)
+	Could be read only in part and is gone: only the part that was read is saved	new in the port: the question at closing says of a remnant, a text read only in part and gone since, that only the part read is saved (roadmap M12.96)
 	Could not run “%s”	new in the port: the toast of an action an app offers on the file shown that did not run (decision 0329); upstream offered no app's action
 	Highlight Anyway	new in the port: the button of the large-file banner (roadmap M12.22, measurement 0202), upstream turning highlighting off unsaid
 	Highlighting is off for this document’s very long lines	new in the port: the large-file banner for a line beyond the measured length (roadmap M12.22, measurement 0202)
@@ -68,6 +69,7 @@
 	Today	new in the port: the age of a recent document used earlier the same day, which upstream called "Yesterday"
 	_Trim Trailing Whitespace	new in the port: the view's context menu item that trims the blanks lines end in (roadmap M12.22)
 	the list of drafts is full; save or discard other unsaved documents	new in the port: why the quit alert says a draft was not kept, the session's list of drafts being full, which upstream only logged
+	“%s” could be read only in part and is gone: this is the part that was read	new in the port: the banner over a remnant, the part a read in part took in, its draft and its file gone since (roadmap M12.96)
 	“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s	new in the port: the banner of a save by itself that failed (roadmap M12.22)
 shortcut window	Browse to open folder	new in the port: the shortcuts dialog row for Shift+Ctrl+O (roadmap M12.22)
 shortcut window	Duplicate current or selected lines	new in the port: the shortcuts dialog row for Shift+Ctrl+D (roadmap M12.22), in place of upstream's row for copying the line down
