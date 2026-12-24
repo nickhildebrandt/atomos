@@ -13,7 +13,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Disk};
-use atomos_testkit::qemu::{Machine, booted_from, described, plain};
+use atomos_testkit::qemu::{Machine, booted_from, described, failing, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::broke_as_it_should;
@@ -230,8 +230,14 @@ pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 27] = [
 /// screen and what it is taken for, a bench where it was one and a virtual
 /// machine where it was that, whose hypervisor's clock is there again -- so
 /// that what it claims of them is there again: each claim that held broken,
-/// asked, mended and asked again, as it should.
-pub(crate) fn broken_again(file: &Path, like: machine::Machine, at: &Path) {
+/// asked, mended and asked again, as it should -- but those `untrue` on
+/// that hardware, each with why, which it tells the machine as well.
+pub(crate) fn broken_again(
+    file: &Path,
+    like: machine::Machine,
+    at: &Path,
+    untrue: &[(&str, &str)],
+) {
     let breaking = at.join("breaking.qcow2");
     around(
         &breaking,
@@ -262,13 +268,21 @@ pub(crate) fn broken_again(file: &Path, like: machine::Machine, at: &Path) {
         at,
         &machine::Machine {
             disks: [vec![booted_from(&breaking)], like.disks.clone()].concat(),
+            credentials: like
+                .credentials
+                .iter()
+                .cloned()
+                .chain(failing(
+                    &untrue.iter().map(|(claim, _)| *claim).collect::<Vec<_>>(),
+                ))
+                .collect(),
             ..like
         },
     );
     // As its holding boot is held: every claim, every unit.
     broke_as_it_should(
         &plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration())),
-        &[],
+        untrue,
     );
 }
 

@@ -229,6 +229,8 @@ struct Wakings {
     answers: Vec<Result<bool, Errno>>,
     /// How many were asked.
     asked: usize,
+    /// Whether anything can set the clock, as the synchroniser said.
+    settable: bool,
 }
 
 impl Wakings {
@@ -236,11 +238,16 @@ impl Wakings {
         Self {
             answers: answers.to_vec(),
             asked: 0,
+            settable: true,
         }
     }
 }
 
 impl Woken for Wakings {
+    fn settable(&self) -> bool {
+        self.settable
+    }
+
     fn woken(&mut self, _within: Duration) -> Result<bool, Errno> {
         let answer = self.answers[self.asked];
         self.asked += 1;
@@ -319,6 +326,58 @@ fn a_marker_without_the_kernel_s_word_releases_no_waiter() {
         ExitCode::from(atomos_time::waiting::NOT_YET)
     );
     assert_eq!((asked, wakings.asked), (3, 3));
+}
+
+#[test]
+fn a_waiter_told_that_nothing_can_set_the_clock_ends_at_once_never_synchronised() {
+    // The kernel looked at first: a clock synchronised still releases it.
+    let mut unsettable = Wakings::of(&[]);
+    unsettable.settable = false;
+    let mut journal = Vec::new();
+    assert_eq!(
+        program::wait(
+            Timeout::Answer.duration(),
+            &mut || Ok((false, 2_000)),
+            &mut unsettable,
+            &mut journal
+        ),
+        ExitCode::SUCCESS
+    );
+    // Not synchronised, and nothing can set it: ended as its time ran out,
+    // at once, with no waking asked, and said why.
+    let mut journal = Vec::new();
+    let started = std::time::Instant::now();
+    assert_eq!(
+        program::wait(
+            Timeout::Answer.duration(),
+            &mut || Ok((true, 16_000_000)),
+            &mut unsettable,
+            &mut journal
+        ),
+        ExitCode::from(atomos_time::waiting::NOT_YET)
+    );
+    assert!(started.elapsed() < Timeout::Answer.duration());
+    assert_eq!(unsettable.asked, 0);
+    let said = String::from_utf8(journal).expect("text");
+    assert!(
+        said.contains("nothing this machine reaches can set it"),
+        "{said}"
+    );
+    // On the machine: the synchroniser's marker beside its record.
+    let root = workspace();
+    let directory = root.path().join("atomos-time");
+    std::fs::create_dir(&directory).expect("made");
+    std::fs::write(directory.join(atomos_time::waiting::UNSETTABLE), "").expect("marked");
+    let mut journal = Vec::new();
+    assert_eq!(
+        program::wait_on(
+            &directory,
+            Timeout::Answer.duration(),
+            &mut || Ok((true, 16_000_000)),
+            &mut journal
+        ),
+        ExitCode::from(atomos_time::waiting::NOT_YET)
+    );
 }
 
 #[test]

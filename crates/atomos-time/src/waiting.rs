@@ -24,7 +24,9 @@
 //! a directory made, or made again by a service started again, is watched
 //! as it comes. Unlike systemd's, the marker alone releases nobody: it
 //! wakes the waiter, which then asks the kernel -- the one word every
-//! reader of the clock's state takes.
+//! reader of the clock's state takes. A second marker, [`UNSETTABLE`],
+//! says that nothing the machine reaches can set its clock: the waiter
+//! then ends as its time ran out, at once.
 
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
@@ -44,8 +46,21 @@ use atomos_syscall_process::Errno;
 /// stops.
 pub const MARKER: &str = "synchronised";
 
+/// The marker the synchronising process keeps beside its status record
+/// while nothing this machine reaches can set its clock -- no server to
+/// ask, and no hypervisor's clock once udev had its patience to name it --
+/// so that a waiter ends at once, as after its time, rather than holding
+/// `time-sync.target` and every calendar timer behind it for its whole
+/// wait. A clock read later takes it away.
+pub const UNSETTABLE: &str = "unsettable";
+
 /// What wakes a waiter, so that it looks at the kernel's word again.
 pub trait Woken {
+    /// Whether anything can still set the clock, as the synchronising
+    /// process last said: false once it marked that nothing can
+    /// ([`UNSETTABLE`]).
+    fn settable(&self) -> bool;
+
     /// Whether something happened within `within` that may have changed
     /// the clock's state: false where the time ran out first.
     ///
@@ -143,6 +158,10 @@ impl Watched {
 }
 
 impl Woken for Watched {
+    fn settable(&self) -> bool {
+        !self.directory.join(UNSETTABLE).exists()
+    }
+
     fn woken(&mut self, within: Duration) -> Result<bool, Errno> {
         let mut asked = [
             PollFd::new(&self.changes, PollFlags::IN),
@@ -197,7 +216,7 @@ mod tests {
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
 
-    use super::{MARKER, Watched, Woken as _};
+    use super::{MARKER, UNSETTABLE, Watched, Woken as _};
 
     /// Every waking `watched` holds now, let go: how many there were.
     fn wakings(watched: &mut Watched) -> usize {
@@ -237,6 +256,21 @@ mod tests {
             std::fs::remove_dir(&directory).expect("taken away");
             wakings(&mut watched);
         }
+    }
+
+    #[test]
+    fn the_word_that_nothing_can_set_the_clock_is_read_and_withdrawn() {
+        let root = tempfile::tempdir().expect("a directory");
+        let directory = root.path().join("atomos-time");
+        std::fs::create_dir(&directory).expect("made");
+        let mut watched = Watched::of(&directory).expect("watched");
+        assert!(watched.settable());
+        std::fs::write(directory.join(UNSETTABLE), "").expect("marked");
+        // Its marker made wakes the waiter, which then reads it.
+        assert!(watched.woken(Duration::ZERO).expect("woken"));
+        assert!(!watched.settable());
+        std::fs::remove_file(directory.join(UNSETTABLE)).expect("withdrawn");
+        assert!(watched.settable());
     }
 
     #[test]

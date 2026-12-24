@@ -125,13 +125,41 @@ impl Synchroniser {
         }
     }
 
-    /// The marker the waiters are woken by ([`crate::waiting::MARKER`]),
-    /// beside the status record: made where the clock is `synchronised` and
-    /// it is not there yet, so that a waiter is woken once, not every
-    /// round; taken away where the clock is not.
+    /// The markers the waiters are woken by, beside the status record, as
+    /// the clock stands: [`crate::waiting::MARKER`] where it is
+    /// `synchronised`, and [`crate::waiting::UNSETTABLE`] where nothing
+    /// this machine reaches can set it ([`Self::unsettable`]). Each is made
+    /// where it is not there yet, so that a waiter is woken once, not every
+    /// round, and taken away where it no longer holds.
     pub(super) fn marked(&self, synchronised: bool, journal: &mut dyn Write) {
-        let marker = self.status.with_file_name(crate::waiting::MARKER);
-        let kept = if synchronised {
+        self.marker(crate::waiting::MARKER, synchronised, journal);
+        self.marker(crate::waiting::UNSETTABLE, self.unsettable(), journal);
+    }
+
+    /// Both markers taken away, as the process stops: it holds the clock
+    /// no longer, and the next to start finds out anew what can set it.
+    pub(super) fn unmarked(&self, journal: &mut dyn Write) {
+        self.marker(crate::waiting::MARKER, false, journal);
+        self.marker(crate::waiting::UNSETTABLE, false, journal);
+    }
+
+    /// Whether nothing this machine reaches can set its clock: no server to
+    /// ask, and the hypervisor's clock -- where the machine reads one --
+    /// not there once udev had its patience to name it, and never read.
+    /// A clock that comes later withdraws it: once read, it holds no more.
+    pub(super) fn unsettable(&self) -> bool {
+        self.servers.is_empty()
+            && self
+                .guest
+                .as_ref()
+                .is_none_or(|guest| guest.missed && guest.source.is_none())
+    }
+
+    /// The marker `name` beside the status record: made where it is to be
+    /// `there` and is not, taken away where it is not to be; a failure said.
+    fn marker(&self, name: &str, there: bool, journal: &mut dyn Write) {
+        let marker = self.status.with_file_name(name);
+        let kept = if there {
             match std::fs::File::create_new(&marker) {
                 Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
                 made => made.map(drop),
@@ -259,7 +287,8 @@ mod tests {
     #[test]
     fn the_waiters_marker_is_there_while_the_clock_is_synchronised_and_made_once() {
         let directory = tempfile::tempdir().expect("a directory");
-        let synchroniser = synchroniser(&[], false, directory.path());
+        // A server to ask: the clock can be set, and no other marker made.
+        let synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
         let marker = directory.path().join(crate::waiting::MARKER);
         let mut journal = Vec::new();
         // Taken away where none is: nothing to say.
@@ -281,6 +310,25 @@ mod tests {
         );
         synchroniser.marked(false, &mut journal);
         assert!(!marker.exists());
+        assert!(!directory.path().join(crate::waiting::UNSETTABLE).exists());
+        assert_eq!(said(&journal), "");
+    }
+
+    #[test]
+    fn a_machine_nothing_can_set_marks_it_until_the_process_stops() {
+        // No server and no hypervisor's clock: nothing can set it, from
+        // the first round on; both markers taken away as it stops.
+        let directory = tempfile::tempdir().expect("a directory");
+        let synchroniser = synchroniser(&[], false, directory.path());
+        let unsettable = directory.path().join(crate::waiting::UNSETTABLE);
+        let mut journal = Vec::new();
+        assert!(synchroniser.unsettable());
+        synchroniser.marked(false, &mut journal);
+        assert!(unsettable.exists());
+        synchroniser.marked(true, &mut journal);
+        synchroniser.unmarked(&mut journal);
+        assert!(!unsettable.exists());
+        assert!(!directory.path().join(crate::waiting::MARKER).exists());
         assert_eq!(said(&journal), "");
     }
 
@@ -290,11 +338,11 @@ mod tests {
         let mut synchroniser = synchroniser(&[], false, directory.path());
         synchroniser.status = directory.path().join("missing").join("status");
         let mut journal = Vec::new();
-        synchroniser.marked(true, &mut journal);
+        synchroniser.marker(crate::waiting::MARKER, true, &mut journal);
         // A directory where the marker would be is no file to take away.
         synchroniser.status = directory.path().join("status");
         std::fs::create_dir(directory.path().join(crate::waiting::MARKER)).expect("made");
-        synchroniser.marked(false, &mut journal);
+        synchroniser.marker(crate::waiting::MARKER, false, &mut journal);
         let said = said(&journal);
         assert_eq!(
             said.matches("<4>atomos-time: the marker ").count(),

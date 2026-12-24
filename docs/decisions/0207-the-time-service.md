@@ -277,6 +277,16 @@ clock synchronised and takes away as either stops or it stops; watched
 by inotify before the first look, so that nothing between is missed, and
 the directory's parent too, so that a service started again is followed.
 The marker wakes a waiter and releases none: the kernel's word does.
+Where nothing the machine reaches can set its clock after all -- no server
+to ask, and no hypervisor's clock once udev had its patience to name it, a
+virtual machine's image on another hypervisor than KVM or on hardware --
+the synchroniser knows it, says so once in its journal, and keeps a second
+marker, `unsettable`, beside its record (amended 2026-12-24); a waiter
+then ends at once with the status its time-out gives, 3, never taken for
+synchronised, rather than holding `time-sync.target` and every calendar
+timer behind it for its whole wait at every boot. `atomos-time status`
+says why: the hypervisor's clock unreached, and its reason. A clock read
+later withdraws the marker, and the clock is synchronised as ever.
 `time-sync.target` is reached the standard way
 (systemd.special(7); amended 2026-12-22): `atomos-time-wait.service`, a
 oneshot that runs `atomos-time wait` for a bounded time, pulls the target

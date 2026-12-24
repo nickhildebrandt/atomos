@@ -45,12 +45,16 @@ impl Synchroniser {
                 guest.reason = Some(said(&error));
                 if !guest.missed && now.duration_since(guest.since) >= HYPERVISOR_PATIENCE {
                     guest.missed = true;
+                    let kept = if self.servers.is_empty() {
+                        "no server is configured: nothing this machine reaches can set its clock"
+                    } else {
+                        "the clock is kept from its servers alone"
+                    };
                     say(
                         journal,
                         Priority::Warning,
                         format_args!(
-                            "the hypervisor's clock is not there, and the clock is kept from its \
-                             servers alone: {}",
+                            "the hypervisor's clock is not there, and {kept}: {}",
                             said(&error)
                         ),
                     );
@@ -263,5 +267,65 @@ mod tests {
         );
         synchroniser.hypervisor(&mut Prepared(VecDeque::new()), &mut journal);
         assert_eq!(synchroniser.status().sources.len(), 1);
+    }
+
+    #[test]
+    fn nothing_sets_the_clock_once_the_hypervisor_s_is_missed_until_one_is_read() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let unsettable = directory.path().join(crate::waiting::UNSETTABLE);
+        let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
+        let mut journal = Vec::new();
+        let ((on_time, (within, missed, marked), (withdrawn, taken_away)), _, _) =
+            steering(directory.path(), (&behind, EPOCH), || {
+                let mut hypervisor = Ahead {
+                    behind: Arc::clone(&behind),
+                    second: 0,
+                };
+                // Read within its patience: the clock can be set, never said
+                // otherwise.
+                let on_time = {
+                    let mut synchroniser = synchroniser(&[], true, directory.path());
+                    due(&mut synchroniser);
+                    synchroniser.hypervisor(&mut hypervisor, &mut journal);
+                    synchroniser.unsettable()
+                };
+                // Missed past its patience, with no server to ask: nothing
+                // can, and the waiters are told.
+                let mut synchroniser = synchroniser(&[], true, directory.path());
+                let within = synchroniser.unsettable();
+                synchroniser.guest.as_mut().expect("a guest").since = Instant::now()
+                    .checked_sub(HYPERVISOR_PATIENCE)
+                    .expect("a machine up for ten seconds");
+                due(&mut synchroniser);
+                synchroniser.hypervisor(
+                    &mut Prepared(VecDeque::from([Err(unnamed())])),
+                    &mut journal,
+                );
+                let missed = synchroniser.unsettable();
+                synchroniser.marked(false, &mut journal);
+                let marked = unsettable.exists();
+                // Read after all, late: the word is withdrawn, and its marker.
+                due(&mut synchroniser);
+                synchroniser.hypervisor(&mut hypervisor, &mut journal);
+                let withdrawn = synchroniser.unsettable();
+                synchroniser.marked(false, &mut journal);
+                (
+                    on_time,
+                    (within, missed, marked),
+                    (withdrawn, !unsettable.exists()),
+                )
+            });
+        assert!(!on_time);
+        assert!(!within);
+        assert!(missed && marked);
+        assert!(!withdrawn && taken_away);
+        assert!(
+            said(&journal).contains(
+                "the hypervisor's clock is not there, and no server is configured: nothing this \
+                 machine reaches can set its clock"
+            ),
+            "{}",
+            said(&journal)
+        );
     }
 }

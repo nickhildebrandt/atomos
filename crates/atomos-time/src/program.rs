@@ -263,8 +263,10 @@ pub fn status(context: &Context, out: &mut dyn Write, journal: &mut dyn Write) -
 /// clock is marked unsynchronised, and its maximum error -- until it says
 /// the clock is synchronised ([`time::synchronised`]), asked first and
 /// then again each time `woken` says something happened that may have
-/// changed it ([`waiting::Watched`]); or until `within` is up, which it
-/// ends with [`waiting::NOT_YET`].
+/// changed it ([`waiting::Watched`]); or until `within` is up, or the
+/// synchronising process said that nothing can set the clock
+/// ([`waiting::UNSETTABLE`]), either of which it ends with
+/// [`waiting::NOT_YET`] -- never taken for synchronised.
 pub fn wait(
     within: Duration,
     read: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
@@ -296,6 +298,15 @@ pub fn wait(
                 );
                 return ExitCode::FAILURE;
             }
+        }
+        if !woken.settable() {
+            say(
+                journal,
+                Priority::Warning,
+                "the clock is not synchronised, and nothing this machine reaches can set it: no \
+                 server to ask, and no hypervisor's clock (`atomos-time status` says why)",
+            );
+            return ExitCode::from(waiting::NOT_YET);
         }
         let left = within.saturating_sub(started.elapsed());
         match woken.woken(left) {

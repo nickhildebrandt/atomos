@@ -168,7 +168,7 @@ impl Synchroniser {
     ) {
         let mut synchronised = self.synchronised(kernel());
         while !self.stopping() {
-            // The waiters' marker as the clock stands -- one left by a
+            // The waiters' markers as the clock stands -- those left by a
             // process before taken away at the first -- and, while
             // synchronised, the round waits no longer than until the time
             // is due to be saved again.
@@ -178,8 +178,8 @@ impl Synchroniser {
             synchronised = self.synchronised(kernel());
             saver.kept(synchronised, SystemTime::now(), Instant::now(), journal);
         }
-        // Stopped, the process holds the clock synchronised no more.
-        self.marked(false, journal);
+        // Stopped, the process holds the clock no more.
+        self.unmarked(journal);
         saver.stopped(
             self.synchronised(kernel()),
             SystemTime::now(),

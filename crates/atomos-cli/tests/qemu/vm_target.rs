@@ -20,6 +20,16 @@ use crate::acceptance::vm::{
     in_its_project, smartd_watches_both, the_watchdog_is_kept, written_raw_and_booted,
 };
 
+/// What a virtual machine's image with no server to ask claims untrue on
+/// a bench: its clock synchronised, where the bench gives it no
+/// hypervisor's clock and nothing else can set it. Its waiter, told so by
+/// the time service, ends at once, so that `time-sync.target` and the
+/// calendar timers behind it hold (decision 0207).
+const UNSET_ON_A_BENCH: [(&str, &str); 1] = [(
+    "time:synchronised",
+    "a bench has no hypervisor's clock, and the image no server to ask",
+)];
+
 #[test]
 fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // The vm target end to end (Q-070, Q-071, decision 0141): the
@@ -82,13 +92,18 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
         qemu::beside(&nvme, Bus::Nvme, 3),
     ];
     // On a bench, which systemd takes for hardware: what runs on real
-    // hardware alone runs, and is asked (V5).
+    // hardware alone runs, and is asked (V5). A virtual machine's image
+    // with no server to ask, there it has no hypervisor's clock: nothing
+    // can set its clock, which the bench's honest fact is (UNSET_ON_A_BENCH).
     let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
         &machine::Machine {
             memory: atomos_qemu::machine::mebibytes(2048),
             identity: bench(&at),
+            credentials: qemu::failing(&[UNSET_ON_A_BENCH[0].0])
+                .into_iter()
+                .collect(),
             disks: [vec![booted_from(&started_from(&at))], beside.to_vec()].concat(),
             ..described(&at)
         },
@@ -121,7 +136,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // made, the pool's and both filesystems somebody else made.
     created_on_its_member(&said, "data", &file, "/dev/vda");
     nothing_failed_to_start(&said);
-    every_claim_it_makes_about_itself(&said, &[], 30);
+    every_claim_it_makes_about_itself(&said, &UNSET_ON_A_BENCH, 30);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
@@ -137,6 +152,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
             ..described(&at)
         },
         &at,
+        &UNSET_ON_A_BENCH,
     );
 }
 

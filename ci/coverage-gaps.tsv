@@ -9,7 +9,7 @@
 # at the row's end (C-LISTS-2).
 # kind: exceptions
 # columns:	path	#lines	[varies:]	[open:]
-crates/atomos-cli/src/build.rs	89
+crates/atomos-cli/src/build.rs	77
 crates/atomos-cli/src/device.rs	72
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	79
@@ -122,7 +122,7 @@ crates/atomos-testd/src/probe/standing.rs	214
 crates/atomos-testd/src/probe/timing.rs	77
 crates/atomos-testd/src/probe/tls.rs	63
 crates/atomos-testd/src/probe/tunnels.rs	179
-crates/atomos-testd/src/probe/world.rs	206
+crates/atomos-testd/src/probe/world.rs	190
 crates/atomos-testd/src/provider.rs	11
 crates/atomos-testd/src/radios.rs	139
 crates/atomos-testd/src/tls.rs	14
