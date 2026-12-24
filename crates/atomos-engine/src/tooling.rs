@@ -56,7 +56,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::expectations::PACKAGE_LIST;
 use atomos_debian::status;
-use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_modulekit::rootfs::{Content, LastComponent, Rootfs, Unresolvable};
 
 use crate::manifest;
 use crate::units::SEARCHED;
@@ -233,6 +233,11 @@ pub enum Refusal {
     /// The tree could not be changed.
     #[error("the image's tree could not be changed")]
     Tree(#[source] Box<atomos_modulekit::rootfs::Error>),
+    /// A path the packages or the units name goes round the image's
+    /// symbolic links: a fault of whatever laid them, said rather than
+    /// answered for another file.
+    #[error("taking the package tooling out of the image (Q-402)")]
+    Unresolvable(#[source] Unresolvable),
 }
 
 /// What the step did.
@@ -274,7 +279,7 @@ pub fn take_out(
         .collect::<Result<_, _>>()
         .map_err(Refusal::Database)?;
     finished(image, &packages)?;
-    let lists = lists(image, &packages);
+    let lists = lists(image, &packages)?;
     // What a step asked for stays, and so does what a program that stays
     // runs: Debian lets a package use what is Essential without naming it,
     // so its relations do not say every user of Perl -- the program's first
@@ -291,7 +296,7 @@ pub fn take_out(
         .collect();
     let decided = loop {
         let decided = decide(&packages, &wanted);
-        let needed: Wanted = needed(image, &decided.removed, &lists)
+        let needed: Wanted = needed(image, &decided.removed, &lists)?
             .into_iter()
             .filter(|(package, _)| !wanted.contains_key(package))
             .collect();
@@ -715,32 +720,47 @@ fn only_theirs<'p>(graph: &Graph<'p, '_>, removed: &mut BTreeSet<&'p str>, wante
 type Wanted = BTreeMap<String, String>;
 
 /// Each package's list of its files, as the image keys the paths it names
-/// -- every link above them followed -- and as dpkg names them.
-type Lists = BTreeMap<String, Vec<(String, String)>>;
+/// -- every link above them followed ([`keyed`]), `None` for one below a
+/// directory the image does not have -- and as dpkg names them.
+type Lists = BTreeMap<String, Vec<(Option<String>, String)>>;
 
 /// Every installed package's list.
-fn lists(image: &Rootfs, packages: &[Package<'_>]) -> Lists {
-    packages
-        .iter()
-        .filter_map(|package| {
-            let name = package.name();
-            let architecture = package.field("Architecture");
-            let list = [format!("{name}:{architecture}"), name.to_owned()]
-                .iter()
-                .find_map(|stem| {
-                    match &image.entries().get(&format!("{INFO}{stem}.list"))?.content {
-                        Content::File(list) => Some(String::from_utf8_lossy(list).into_owned()),
-                        _ => None,
-                    }
-                })?;
-            let paths = list
-                .lines()
-                .filter(|line| line.starts_with('/') && *line != "/.")
-                .map(|line| (resolved(image, line), line.to_owned()))
-                .collect();
-            Some((name.to_owned(), paths))
-        })
-        .collect()
+fn lists(image: &Rootfs, packages: &[Package<'_>]) -> Result<Lists, Refusal> {
+    let mut lists = Lists::new();
+    for package in packages {
+        let name = package.name();
+        let architecture = package.field("Architecture");
+        let Some(list) = [format!("{name}:{architecture}"), name.to_owned()]
+            .iter()
+            .find_map(
+                |stem| match &image.entries().get(&format!("{INFO}{stem}.list"))?.content {
+                    Content::File(list) => Some(String::from_utf8_lossy(list).into_owned()),
+                    _ => None,
+                },
+            )
+        else {
+            continue;
+        };
+        let paths = list
+            .lines()
+            .filter(|line| line.starts_with('/') && *line != "/.")
+            .map(|line| Ok((keyed(image, line, LastComponent::Keep)?, line.to_owned())))
+            .collect::<Result<_, Refusal>>()?;
+        lists.insert(name.to_owned(), paths);
+    }
+    Ok(lists)
+}
+
+/// The key `path` names in `image` ([`Rootfs::resolve`]), its last
+/// component followed or kept as `last` says: `None` where a component on
+/// the way is not there or is no directory, so that nothing of the image is
+/// at the path; refused where the walk goes round the image's links.
+fn keyed(image: &Rootfs, path: &str, last: LastComponent) -> Result<Option<String>, Refusal> {
+    match image.resolve(path, last) {
+        Ok(resolved) => Ok(Some(resolved.key)),
+        Err(error) if error.names_nothing() => Ok(None),
+        Err(error) => Err(Refusal::Unresolvable(error)),
+    }
 }
 
 /// What to take out of `image` for the packages `removed`, as it keys them:
@@ -758,7 +778,7 @@ fn paths(
         .flat_map(|(package, paths)| {
             paths
                 .iter()
-                .map(move |(key, _)| (key.as_str(), package.as_str()))
+                .filter_map(move |(key, _)| Some((key.as_deref()?, package.as_str())))
         })
         .collect();
     for (path, (_, by)) in &diversions {
@@ -772,7 +792,7 @@ fn paths(
     let kept: BTreeSet<&str> = lists
         .iter()
         .filter(|(package, _)| !removed.contains(*package))
-        .flat_map(|(_, paths)| paths.iter().map(|(key, _)| key.as_str()))
+        .flat_map(|(_, paths)| paths.iter().filter_map(|(key, _)| key.as_deref()))
         .collect();
     chosen(image, removed, &shipped_by)?;
     let mut gone = Vec::new();
@@ -783,17 +803,28 @@ fn paths(
         };
         triggered(image, package, paths, removed)?;
         let licence = [
-            resolved(image, &format!("/{DOCUMENTATION}{package}")),
-            resolved(image, &format!("/{DOCUMENTATION}{package}/copyright")),
+            keyed(
+                image,
+                &format!("/{DOCUMENTATION}{package}"),
+                LastComponent::Keep,
+            )?,
+            keyed(
+                image,
+                &format!("/{DOCUMENTATION}{package}/copyright"),
+                LastComponent::Keep,
+            )?,
         ];
         for (key, listed) in paths {
             // Moved aside by another package's diversion: this package's own
             // file is where the diversion put it.
             let key = match diversions.get(listed) {
-                Some((to, by)) if by != package => resolved(image, to),
+                Some((to, by)) if by != package => keyed(image, to, LastComponent::Keep)?,
                 _ => key.clone(),
             };
-            if kept.contains(key.as_str()) || licence.contains(&key) {
+            let Some(key) = key else {
+                continue;
+            };
+            if kept.contains(key.as_str()) || licence.iter().flatten().any(|path| *path == key) {
                 continue;
             }
             match image.entries().get(&key).map(|entry| &entry.content) {
@@ -850,14 +881,16 @@ fn chosen(
         let Content::Symlink(choice) = &entry.content else {
             continue;
         };
-        let Some(package) = shipped_by.get(resolved(image, choice).as_str()) else {
+        let Some(package) = keyed(image, choice, LastComponent::Keep)?
+            .and_then(|key| shipped_by.get(key.as_str()).copied())
+        else {
             continue;
         };
-        if removed.contains(*package) {
+        if removed.contains(package) {
             return Err(Refusal::Chosen {
                 alternative: path[ALTERNATIVES.len()..].to_owned(),
                 path: choice.clone(),
-                package: (*package).to_owned(),
+                package: package.to_owned(),
             });
         }
     }
@@ -870,7 +903,7 @@ fn chosen(
 fn triggered(
     image: &Rootfs,
     package: &str,
-    paths: &[(String, String)],
+    paths: &[(Option<String>, String)],
     removed: &BTreeSet<String>,
 ) -> Result<(), Refusal> {
     let text = |path: &str| match image.entries().get(path).map(|entry| &entry.content) {
@@ -939,7 +972,7 @@ fn going<'l>(removed: &BTreeSet<String>, lists: &'l Lists) -> BTreeMap<&'l str, 
     let staying: BTreeSet<&str> = lists
         .iter()
         .filter(|(package, _)| !removed.contains(*package))
-        .flat_map(|(_, paths)| paths.iter().map(|(key, _)| key.as_str()))
+        .flat_map(|(_, paths)| paths.iter().filter_map(|(key, _)| key.as_deref()))
         .collect();
     lists
         .iter()
@@ -947,7 +980,7 @@ fn going<'l>(removed: &BTreeSet<String>, lists: &'l Lists) -> BTreeMap<&'l str, 
         .flat_map(|(package, paths)| {
             paths
                 .iter()
-                .map(move |(key, _)| (key.as_str(), package.as_str()))
+                .filter_map(move |(key, _)| Some((key.as_deref()?, package.as_str())))
         })
         .filter(|(key, _)| !staying.contains(key))
         .collect()
@@ -957,13 +990,13 @@ fn going<'l>(removed: &BTreeSet<String>, lists: &'l Lists) -> BTreeMap<&'l str, 
 /// ships the interpreter it runs ([`interpreters_needed`]), and, for a
 /// program a unit runs, the program itself and every file it sources
 /// ([`run_by_units`]).
-fn needed(image: &Rootfs, removed: &BTreeSet<String>, lists: &Lists) -> Wanted {
+fn needed(image: &Rootfs, removed: &BTreeSet<String>, lists: &Lists) -> Result<Wanted, Refusal> {
     let going = going(removed, lists);
-    let mut needed = run_by_units(image, &going);
-    for (package, because) in interpreters_needed(image, &going) {
+    let mut needed = run_by_units(image, &going)?;
+    for (package, because) in interpreters_needed(image, &going)? {
         needed.entry(package).or_insert(because);
     }
-    needed
+    Ok(needed)
 }
 
 /// The packages among those `going` that a unit's command needs at run
@@ -971,7 +1004,7 @@ fn needed(image: &Rootfs, removed: &BTreeSet<String>, lists: &Lists) -> Wanted {
 /// runs, or a file that program, a script, sources -- `. /path` or `source
 /// /path` -- as `make-ssl-cert` sources debconf's `confmodule`. A unit
 /// whose own file goes is not asked.
-fn run_by_units(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Wanted {
+fn run_by_units(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Result<Wanted, Refusal> {
     let mut needed = Wanted::new();
     let units = image
         .entries()
@@ -986,12 +1019,14 @@ fn run_by_units(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Wanted {
         });
     for (unit, contents) in units {
         let contents = String::from_utf8_lossy(contents);
-        let (started, _) = crate::edges::started(image.entries(), unit, &contents);
+        let (started, _) = crate::edges::started(image, unit, &contents);
         for program in started
             .iter()
             .filter_map(|started| started.found.as_deref())
         {
-            let key = followed(image, program);
+            let Some(key) = keyed(image, program, LastComponent::Follow)? else {
+                continue;
+            };
             if let Some(package) = going.get(key.as_str()) {
                 needed
                     .entry((*package).to_owned())
@@ -1003,7 +1038,8 @@ fn run_by_units(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Wanted {
                 _ => continue,
             };
             for sourced in String::from_utf8_lossy(script).lines().filter_map(sourced) {
-                if let Some(package) = going.get(followed(image, sourced).as_str()) {
+                let key = keyed(image, sourced, LastComponent::Follow)?;
+                if let Some(package) = key.and_then(|key| going.get(key.as_str())) {
                     needed.entry((*package).to_owned()).or_insert_with(|| {
                         format!("{program}, which /{unit} runs, sources {sourced}")
                     });
@@ -1011,7 +1047,7 @@ fn run_by_units(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Wanted {
             }
         }
     }
-    needed
+    Ok(needed)
 }
 
 /// The file a line of a shell script sources by its path: `. /path` or
@@ -1024,28 +1060,10 @@ fn sourced(line: &str) -> Option<&str> {
         .filter(|path| path.starts_with('/'))
 }
 
-/// `path` as the image keys it, every link followed, its last part too.
-fn followed(image: &Rootfs, path: &str) -> String {
-    let mut key = resolved(image, path);
-    for _ in 0..40 {
-        let Some(Content::Symlink(target)) = image.entries().get(&key).map(|entry| &entry.content)
-        else {
-            break;
-        };
-        let above = key.rsplit_once('/').map_or("", |(above, _)| above);
-        key = if target.starts_with('/') {
-            resolved(image, target)
-        } else {
-            resolved(image, &format!("/{above}/{target}"))
-        };
-    }
-    key
-}
-
 /// The packages among those `going` that ship the interpreter a program
 /// that stays runs -- by its path, or by a name `env` would find nowhere
 /// else -- each with the first such program and its first line.
-fn interpreters_needed(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Wanted {
+fn interpreters_needed(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Result<Wanted, Refusal> {
     let mut needed = Wanted::new();
     for (path, entry) in image.entries() {
         let Content::File(contents) = &entry.content else {
@@ -1061,12 +1079,21 @@ fn interpreters_needed(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Wanted {
             // `env` runs the first copy its search finds, and the next once
             // that one is gone: a need only where every copy goes, of the
             // first's package.
-            Some(name) => crate::edges::copies(image.entries(), name, SEARCHED)
-                .iter()
-                .map(|copy| going.get(resolved(image, copy).as_str()))
-                .collect::<Option<Vec<_>>>()
-                .and_then(|packages| packages.first().copied()),
-            None => going.get(resolved(image, &shebang.interpreter).as_str()),
+            Some(name) => {
+                let mut packages = Vec::new();
+                for copy in crate::edges::copies(image, name, SEARCHED) {
+                    packages.push(
+                        keyed(image, &copy, LastComponent::Keep)?
+                            .and_then(|key| going.get(key.as_str())),
+                    );
+                }
+                packages
+                    .into_iter()
+                    .collect::<Option<Vec<_>>>()
+                    .and_then(|packages| packages.first().copied())
+            }
+            None => keyed(image, &shebang.interpreter, LastComponent::Keep)?
+                .and_then(|key| going.get(key.as_str())),
         };
         let Some(package) = package else {
             continue;
@@ -1075,60 +1102,16 @@ fn interpreters_needed(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Wanted {
             .entry((*package).to_owned())
             .or_insert_with(|| format!("/{path} starts {}", shebang.line()));
     }
-    needed
-}
-
-/// `path` as the image keys it, every link above its last part followed --
-/// `/bin/dpkg` is `usr/bin/dpkg` where `/bin` links to `usr/bin` -- `.` and
-/// `..` taken as they read. A path that goes round links forty times is
-/// taken as it is.
-fn resolved(image: &Rootfs, path: &str) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    let mut left: Vec<String> = path.split('/').rev().map(str::to_owned).collect();
-    let mut followed = 0;
-    while let Some(part) = left.pop() {
-        match part.as_str() {
-            "" | "." => continue,
-            ".." => {
-                parts.pop();
-                continue;
-            }
-            _ => {}
-        }
-        parts.push(part);
-        if left.iter().all(String::is_empty) {
-            break;
-        }
-        let key = parts.join("/");
-        if let Some(Content::Symlink(target)) =
-            image.entries().get(&key).map(|entry| &entry.content)
-        {
-            followed += 1;
-            if followed > 40 {
-                break;
-            }
-            parts.pop();
-            if target.starts_with('/') {
-                parts.clear();
-            }
-            left.extend(target.split('/').rev().map(str::to_owned));
-        }
-    }
-    let mut key = parts.join("/");
-    for part in left.iter().rev().filter(|part| !part.is_empty()) {
-        key.push('/');
-        key.push_str(part);
-    }
-    key
+    Ok(needed)
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
 
-    use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
+    use atomos_modulekit::rootfs::{Owner, Rootfs, Unresolvable};
 
-    use super::{Refusal, Taken, resolved, take_out};
+    use super::{Refusal, Taken, take_out};
     use crate::manifest;
 
     /// A paragraph of dpkg's status file: installed, with `fields` beside.
@@ -1184,7 +1167,8 @@ mod tests {
                 )
                 .expect("written");
             for path in paths.iter().filter(|path| !path.ends_with('/')) {
-                let key = resolved(&image, path);
+                let key = crate::bootstrap::placed(&mut image, stem, path.trim_start_matches('/'))
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 if !image.entries().contains_key(&key) {
                     image
                         .write(&format!("/{key}"), b"#!/bin/sh\n", 0o755)
@@ -1647,6 +1631,61 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-ENGINE-5. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_path_round_the_image_s_links_is_refused_and_one_below_nothing_names_nothing() {
+        // A unit runs a program by a link to itself: the walk is refused
+        // with the link, never answered with the path as it stands.
+        let mut image = with_ssl_cert();
+        image.link("/usr/sbin/round", "round").expect("linked");
+        unit(
+            &mut image,
+            "/etc/systemd/system/round.service",
+            "ExecStart=/usr/sbin/round\n",
+        );
+        let refused = take_out(&mut image, &BTreeSet::new(), &[]).expect_err("refused");
+        let Refusal::Unresolvable(Unresolvable::Loop { path, links }) = &refused else {
+            panic!("{refused:?}");
+        };
+        assert_eq!(path, "/usr/sbin/round");
+        assert_eq!(links.len(), 41, "forty followed, the forty-first refused");
+        let said = atomos_error::said(&refused);
+        assert!(said.contains("/usr/sbin/round -> round"), "{said}");
+        // A package's list that names a path through such a link: refused
+        // alike, before anything is decided.
+        let mut image = with_ssl_cert();
+        image.link("/usr/round", "round").expect("linked");
+        image
+            .write(
+                "/var/lib/dpkg/info/passwd.list",
+                b"/.\n/usr/bin/passwd\n/usr/round/passwd\n",
+                0o644,
+            )
+            .expect("written");
+        let refused = take_out(&mut image, &BTreeSet::new(), &[]).expect_err("refused");
+        assert!(
+            matches!(&refused, Refusal::Unresolvable(Unresolvable::Loop { path, .. }) if path == "/usr/round/passwd"),
+            "{refused:?}"
+        );
+        // A program below a file, a listed path below a directory the image
+        // does not have, and a listed file it does not hold, name nothing in
+        // the image: nothing is kept for them, and what goes, goes.
+        let mut image = with_ssl_cert();
+        unit(
+            &mut image,
+            "/etc/systemd/system/below.service",
+            "ExecStart=/usr/sbin/make-ssl-cert/more\n",
+        );
+        image.remove("/usr/share/doc/apt").expect("removed");
+        image
+            .remove("/usr/share/man/man1/apt-get.1.gz")
+            .expect("removed");
+        let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+        assert_eq!(kept(&taken), []);
+        assert!(taken.packages.contains(&"apt".to_owned()));
+        assert!(!image.exists("/usr/bin/apt-get"));
+    }
+
     #[test]
     fn what_stays_keeps_the_owner_and_mode_scripts_and_overrides_gave_it() {
         // What a maintainer script set -- ssl-cert's `chgrp ssl-cert` and
@@ -1691,21 +1730,6 @@ mod tests {
         for (path, entry) in &given {
             assert_eq!(image.entry(path), Some(entry), "{path}");
         }
-    }
-
-    #[test]
-    fn a_program_is_found_through_every_link_to_it() {
-        let mut image = Rootfs::new();
-        image.write("/usr/bin/real", b"", 0o755).expect("written");
-        image.link("/usr/bin/near", "real").expect("linked");
-        image
-            .link("/usr/sbin/far", "/usr/bin/near")
-            .expect("linked");
-        image.link("/usr/sbin/round", "round").expect("linked");
-        assert_eq!(super::followed(&image, "/usr/sbin/far"), "usr/bin/real");
-        assert_eq!(super::followed(&image, "/usr/bin/near"), "usr/bin/real");
-        // A link to itself is taken as it is, after forty turns.
-        assert_eq!(super::followed(&image, "/usr/sbin/round"), "usr/sbin/round");
     }
 
     #[test]
@@ -2000,23 +2024,5 @@ mod tests {
             cause.to_string().contains("/usr/lib/atomos/packages"),
             "{cause}"
         );
-    }
-
-    #[test]
-    fn a_path_is_keyed_with_every_link_above_it_followed() {
-        let mut image = Rootfs::new();
-        image.link("/bin", "usr/bin").expect("linked");
-        image.link("/usr/lib64", "/usr/lib").expect("linked");
-        image.link("/loop", "loop").expect("linked");
-        image.link("/usr/bin/last", "elsewhere").expect("linked");
-        assert_eq!(resolved(&image, "/bin/dpkg"), "usr/bin/dpkg");
-        assert_eq!(resolved(&image, "/usr/lib64/x/../ld.so"), "usr/lib/ld.so");
-        assert_eq!(resolved(&image, "//./usr/bin/last"), "usr/bin/last");
-        assert_eq!(resolved(&image, "/loop/a/b"), "loop/a/b");
-        assert_eq!(resolved(&image, "/"), "");
-        assert!(matches!(
-            image.entry("/usr/bin/last").map(|entry| &entry.content),
-            Some(Content::Symlink(_))
-        ));
     }
 }
