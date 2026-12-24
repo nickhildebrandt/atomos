@@ -17,8 +17,10 @@ use std::path::Path;
 use common::PHRASE;
 use common::vault::project_of_gw;
 
-/// What `script` says, and whether it worked, run by `sh` with the vault an
-/// image carries and the place a breaker keeps it aside both under `at`.
+/// What `script` says, and whether it worked, run by the image's `sh` with
+/// the vault an image carries and the place a breaker keeps it aside both
+/// under `at`: the shell and every tool the script runs the image's,
+/// Debian's pinned (decision 0077).
 fn asked_of(at: &Path, script: &str) -> bool {
     let script = script
         .replace(
@@ -29,7 +31,7 @@ fn asked_of(at: &Path, script: &str) -> bool {
             "/run/atomos-vault.kept",
             &at.join("kept").display().to_string(),
         );
-    atomos_testkit::run::command("sh")
+    atomos_testkit::run::pinned("sh")
         .args(["-c", &script])
         .status()
         .expect("sh runs")
@@ -37,7 +39,7 @@ fn asked_of(at: &Path, script: &str) -> bool {
 }
 
 #[test]
-#[ignore = "an oracle: needs sh, grep, sed, cut and tr, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned sh, grep, sed, cut, tr and cp, and the mechanism stage runs it"]
 fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
     use atomos_config::expectations::{Breaker, Check, derive};
     use atomos_secret::SecretBox;

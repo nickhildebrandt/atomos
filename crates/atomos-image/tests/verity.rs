@@ -29,13 +29,15 @@ fn uuid_bytes() -> [u8; 16] {
 
 /// `veritysetup <arguments>`: whether it succeeded, and what it said.
 fn veritysetup(arguments: &[&str]) -> (bool, String) {
-    let found = atomos_testkit::run::command(VERITYSETUP)
+    // cryptsetup's, as libcryptsetup opens an image's slots: Debian's,
+    // pinned (decision 0077).
+    let found = atomos_testkit::run::pinned(VERITYSETUP)
         .args(arguments)
         // What it says, in the words the assertions look for.
         .env("LC_ALL", "C")
         .env_remove("LANGUAGE")
         .output()
-        .expect("veritysetup runs");
+        .expect("unshare runs");
     (
         found.status.success(),
         format!(
@@ -86,7 +88,7 @@ fn ours(image: &[u8]) -> (Verity, Vec<u8>) {
 }
 
 #[test]
-#[ignore = "an oracle: needs veritysetup, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned veritysetup, and the mechanism stage runs it"]
 fn veritysetup_writes_the_same_partition_for_every_number_of_levels() {
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     // One block, no level; one level; two; three; and parity of one round
@@ -113,7 +115,7 @@ fn veritysetup_writes_the_same_partition_for_every_number_of_levels() {
 }
 
 #[test]
-#[ignore = "an oracle: needs veritysetup, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned veritysetup, and the mechanism stage runs it"]
 fn veritysetup_holds_the_image_to_our_tree_and_refuses_a_flipped_bit() {
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let mut image = common::noise(1000 * BLOCK);
@@ -136,7 +138,7 @@ fn veritysetup_holds_the_image_to_our_tree_and_refuses_a_flipped_bit() {
 }
 
 #[test]
-#[ignore = "an oracle: needs veritysetup, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned veritysetup, and the mechanism stage runs it"]
 fn veritysetup_finds_a_damaged_block_repairable_from_our_parity() {
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let image = common::noise(1000 * BLOCK);

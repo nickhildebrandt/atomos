@@ -2963,6 +2963,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-matching",
  "atomos-places",
+ "atomos-testkit",
  "jiff",
  "proptest",
  "serde_json",

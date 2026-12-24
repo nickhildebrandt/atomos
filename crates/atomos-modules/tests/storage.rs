@@ -159,9 +159,10 @@ fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_sta
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-tmpfiles, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-tmpfiles, and the mechanism stage runs it"]
 fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
-    // The rule as systemd reads it, in a root of the test's own whose
+    // The rule as the image's systemd-tmpfiles reads it -- Debian's, pinned
+    // (decision 0077) -- in a root of the test's own whose
     // accounts are the places' own: a directory made of its owner and mode,
     // and an owner the root does not know refused.
     let temporary = tempfile::Builder::new()
@@ -192,12 +193,12 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
         }
         std::fs::write(root.join("etc/passwd"), accounts).expect("written");
         std::fs::write(root.join("etc/group"), groups).expect("written");
-        atomos_testkit::run::command("systemd-tmpfiles")
+        atomos_testkit::run::pinned("systemd-tmpfiles")
             .arg(format!("--root={}", root.display()))
             .args(["--dry-run", "--create"])
             .arg(&name)
             .output()
-            .expect("systemd-tmpfiles runs")
+            .expect("unshare runs")
     };
     let read_it = read(&places);
     let said = format!(

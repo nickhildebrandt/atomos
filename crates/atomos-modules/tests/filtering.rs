@@ -5,10 +5,11 @@
 //! (`atomos_config::filtering`), and how large the table of connections is.
 //!
 //! The ruleset's text is held here, and what a packet meets in it is asked
-//! of nftables and the kernel themselves, in network namespaces of a user
-//! namespace of the test's own: a flood of forged SYNs, a forged source, a
-//! bogon, a fragment, an idle translated connection, and a connection from
-//! afar by a second way out ([`behaviour`]).
+//! of nftables and the kernel themselves -- Debian's `nft` and `ip`, pinned
+//! and laid over the machine's (decision 0077) -- in network namespaces of a
+//! user namespace of the test's own: a flood of forged SYNs, a forged
+//! source, a bogon, a fragment, an idle translated connection, and a
+//! connection from afar by a second way out ([`behaviour`]).
 
 mod common;
 
@@ -523,7 +524,7 @@ fn a_limit_s_burst_is_the_one_it_names_or_nftables_own() {
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
     let image = public(PUBLIC);
     let written = rules(&image);
@@ -579,7 +580,7 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_flood_opens_no_way_to_an_address_of_another_network() {
     // The SYN proxy answers for the addresses of the network a SYN came in
     // on alone: under a flood to the public port, a client of the world
@@ -597,7 +598,7 @@ fn a_flood_opens_no_way_to_an_address_of_another_network() {
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn only_a_translated_connection_is_forgotten_idle_in_hours() {
     // The client's connection to the world, translated on its way out,
     // keeps the translation's timeout of 7440 s; the world's to the router,
@@ -620,7 +621,7 @@ fn only_a_translated_connection_is_forgotten_idle_in_hours() {
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn the_router_is_asked_under_the_image_s_settings_and_the_world_under_the_kernel_s() {
     // Whatever the host's own: a namespace copies its per-interface
     // settings, and a strict reverse-path filter (stage 3 at 758cedc9) or
@@ -673,7 +674,7 @@ fn two_ways_out() -> (String, String) {
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_way_out_s_place_is_claimed_by_its_route_and_the_path_and_fails_once_its_route_is_gone() {
     // `networks:priority/` as derived, asked of the routes NetworkManager
     // writes for two ways out: each holds; with the second's default route
@@ -731,7 +732,7 @@ fn a_way_out_s_place_is_claimed_by_its_route_and_the_path_and_fails_once_its_rou
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_connection_from_afar_by_the_second_way_out_is_answered_while_the_first_is_up() {
     let (project, machine) = two_ways_out();
     let image = image_of(&project, &machine);
@@ -795,7 +796,7 @@ fn a_connection_from_afar_by_the_second_way_out_is_answered_while_the_first_is_u
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
     let image = public(PUBLIC);
     let written = rules(&image);
@@ -831,7 +832,7 @@ fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_forged_source_is_dropped_before_this_machine_answers_it() {
     let image = public(PUBLIC);
     let written = rules(&image);
@@ -850,7 +851,7 @@ fn a_forged_source_is_dropped_before_this_machine_answers_it() {
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_bogon_is_refused_where_this_machine_is_reached_at_a_public_address() {
     let image = public(PUBLIC);
     let written = rules(&image);
@@ -872,7 +873,7 @@ fn a_bogon_is_refused_where_this_machine_is_reached_at_a_public_address() {
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_fragment_nothing_needs_is_dropped_and_one_passing_through_is_not() {
     let image = public(PUBLIC);
     let written = rules(&image);
@@ -891,7 +892,7 @@ fn a_fragment_nothing_needs_is_dropped_and_one_passing_through_is_not() {
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_client_without_an_address_still_asks_for_one() {
     let image = public(PUBLIC);
     let written = rules(&image);

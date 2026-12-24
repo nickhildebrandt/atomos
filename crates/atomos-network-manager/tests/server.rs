@@ -1637,13 +1637,16 @@ fn asked_length() -> usize {
         + 1
 }
 
-/// `varlinkctl` with `arguments`, and what it printed.
+/// The image's `varlinkctl` -- Debian's, pinned (decision 0077) -- with
+/// `arguments`, and what it printed.
 fn varlinkctl(arguments: &[&str]) -> String {
-    let output = Run::new("varlinkctl")
+    let pinned = atomos_testkit::oracle::words("varlinkctl");
+    let output = Run::new(&pinned[0])
+        .args(&pinned[1..])
         .args(arguments)
         .timeout(Timeout::Answer)
         .output()
-        .expect("varlinkctl ran");
+        .expect("unshare ran");
     assert!(
         output.status.success(),
         "varlinkctl {arguments:?}: {}{}",
@@ -1654,14 +1657,14 @@ fn varlinkctl(arguments: &[&str]) -> String {
 }
 
 #[test]
-#[ignore = "an oracle: needs varlinkctl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned varlinkctl, and the mechanism stage runs it"]
 fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/org.atomos.NetworkManager.varlink");
     varlinkctl(&["validate-idl", path.to_str().expect("a path")]);
 }
 
 #[test]
-#[ignore = "an oracle: needs varlinkctl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned varlinkctl, and the mechanism stage runs it"]
 fn systemd_s_varlinkctl_speaks_with_the_socket() {
     let socket = Socket::of(ANYONE);
     let path = socket.path.to_str().expect("a path").to_owned();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `trust` against Debian's own `update-ca-certificates` (round 15).
+//! `trust` against Debian's own `update-ca-certificates` (round 15), the
+//! image's, pinned (decision 0077).
 
 mod common;
 
@@ -9,15 +10,18 @@ use atomos_config::project::Trust;
 use atomos_testkit::timeout::Timeout;
 
 /// What a script says and whether it worked, run as root of a user and mount
-/// namespace in which the authorities' directories are those under `at`:
-/// the bundle the program makes, the local authorities, its hooks -- none,
-/// so that the build machine's own are not asked -- and a `/run` of its own.
+/// namespace with the pinned environment laid over the machine's (decision
+/// 0077) -- the image's `update-ca-certificates` and the programs its claim
+/// asks -- in which the authorities' directories are those under `at`: the
+/// bundle the program makes, the local authorities, its hooks -- none, so
+/// that the build machine's own are not asked -- and a `/run` of its own.
 fn inside(at: &std::path::Path, script: &str) -> (bool, String) {
     let bound = format!(
-        "mount --bind {at}/certs /etc/ssl/certs && \
+        "{laid} && mount --bind {at}/certs /etc/ssl/certs && \
          mount --bind {at}/local /usr/local/share/ca-certificates && \
          mount --bind {at}/hooks /etc/ca-certificates/update.d && \
          mount -t tmpfs tmpfs /run && PATH=/usr/sbin:/usr/bin:/sbin:/bin && {script}",
+        laid = atomos_testkit::oracle::laid_over(),
         at = at.display()
     );
     let out = atomos_testkit::run::command("unshare")
@@ -46,7 +50,7 @@ fn inside(at: &std::path::Path, script: &str) -> (bool, String) {
 }
 
 #[test]
-#[ignore = "an oracle: needs update-ca-certificates, openssl and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned update-ca-certificates and openssl, and unshare, and the mechanism stage runs it"]
 fn update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_claim_asks() {
     let temporary = common::directory("trust");
     let at = temporary.path();
