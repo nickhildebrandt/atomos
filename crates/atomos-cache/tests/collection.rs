@@ -1320,8 +1320,8 @@ fn a_collection_killed_midway_leaves_every_entry_whole_or_gone() {
     for (index, key) in keys.iter().enumerate() {
         match fs::read(path(key)) {
             Ok(read) => {
-                assert_eq!(&read[..8], b"atomosC1", "{key} begins as an entry");
-                assert_eq!(read[16..], payload(key), "{key} whole");
+                assert_eq!(&read[..13], b"atomos-cache\n", "{key} begins as an entry");
+                assert_eq!(read[21..], payload(key), "{key} whole");
                 left += 1;
             }
             Err(error) => {

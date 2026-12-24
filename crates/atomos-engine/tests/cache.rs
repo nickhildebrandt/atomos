@@ -907,7 +907,7 @@ fn an_entry_that_is_sealed_and_not_a_layer_is_a_miss() {
         .field(&sha256(foreign));
     let mut sealed = seal.finish().to_vec();
     sealed.extend_from_slice(foreign);
-    let mut entry = b"atomosC1".to_vec();
+    let mut entry = b"atomos-cache\n".to_vec();
     entry.extend_from_slice(&(sealed.len() as u64).to_le_bytes());
     entry.extend_from_slice(&sealed);
     fs::write(path, entry).expect("written over");

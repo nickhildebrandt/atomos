@@ -32,7 +32,7 @@
 //! makes that severe (`sole-owner-at-organisation-scale`).
 //!
 //! ```text
-//! atomos-brake-approval 1
+//! atomos-brake-approval
 //! project office
 //! because the second site's administrators, added in one go
 //! statement 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 by nick
@@ -66,8 +66,10 @@ use crate::ledger::RECOVERY;
 /// update, a commit or anything else is one.
 pub const NAMESPACE: &str = "atomos-brake-approval";
 
-/// Its first line: what it is, in which form.
-pub const FIRST_LINE: &str = "atomos-brake-approval 1";
+/// Its first line: what it is, by its name alone -- the namespace its
+/// signatures are made for, and no number of a form, as none is written
+/// before 1.0 (Q-535).
+pub const FIRST_LINE: &str = NAMESPACE;
 
 /// The most of an approval an executor reads: a sentence, a few thousand
 /// statements' and acts' lines, and a signature or two.
@@ -507,6 +509,9 @@ pub enum Error {
     /// Not text.
     #[error("the approval is not text")]
     Text,
+    /// A first line that is not the format's name.
+    #[error("line 1 of the approval is not {FIRST_LINE:?}")]
+    Name,
     /// A line that is not the one expected there.
     #[error("line {line} of the approval is not {expected}")]
     Line {
@@ -582,10 +587,7 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
             })
     };
     if lines.first() != Some(&format!("{FIRST_LINE}\n").as_str()) {
-        return Err(Error::Line {
-            line: 1,
-            expected: "\"atomos-brake-approval 1\"",
-        });
+        return Err(Error::Name);
     }
     let project = line(2, "project", "the project's name, `project <name>`")?;
     if !crate::names::is_token(project) {
@@ -658,7 +660,9 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
 mod tests {
     use atomos_vault::administrator::{Administrator, Day, PrivateKey};
 
-    use super::{Approval, Approvers, Error, Named, Refusal, Statement, read, required};
+    use super::{
+        Approval, Approvers, Error, FIRST_LINE, Named, Refusal, Statement, read, required,
+    };
     use crate::class::Class;
     use crate::decision::{Act, Consent};
 
@@ -726,7 +730,7 @@ mod tests {
         let text = signed.text();
         assert!(
             text.starts_with(&format!(
-                "atomos-brake-approval 1\nproject office\nbecause the second site's \
+                "atomos-brake-approval\nproject office\nbecause the second site's \
                  administrators, added in one go\nstatement {} by nick\nact publications 1 \
                  20261216T0100Z\nact administrator_grants 2 anna,ben\nstatement {} by nick\nact \
                  deletions 4 -\nsignature ed25519\n",
@@ -1007,12 +1011,13 @@ mod tests {
             assert_ne!(changed, text, "{from:?}");
             match read(changed.as_bytes()) {
                 Err(Error::Line { line, .. }) => line,
+                Err(Error::Name) => 1,
                 other => panic!("{to:?}: {other:?}"),
             }
         };
         let digest = "01".repeat(32);
         for (from, to, line) in [
-            ("approval 1", "approval 2", 1),
+            ("approval\n", "approvals\n", 1),
             ("project office", "project Office", 2),
             ("project office", "projects office", 2),
             (
@@ -1082,11 +1087,52 @@ mod tests {
         assert_eq!(Error::Text.to_string(), "the approval is not text");
     }
 
+    #[test]
+    fn an_approval_without_its_name_first_is_refused_at_line_one_naming_the_format() {
+        let error = read(b"approval\nproject office\n").expect_err("no approval");
+        assert!(
+            matches!(error, Error::Name),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(
+            error.to_string(),
+            "line 1 of the approval is not \"atomos-brake-approval\""
+        );
+    }
+
     proptest::proptest! {
         #[test]
         fn any_bytes_read_as_an_approval_or_are_refused(bytes: Vec<u8>) {
             // §7: a reader of what the network hands it panics on nothing.
             let _ = read(&bytes);
+        }
+
+        #[test]
+        fn an_approval_begins_with_its_name_alone_and_nothing_else_reads_as_one(
+            first in proptest::prop_oneof![proptest::strategy::Just("atomos-brake-approval".to_owned()), "[ -~]{0,30}"],
+        ) {
+            // Q-535: the first line is the format's name, with no number
+            // of a form; the reader takes exactly that line.
+            let signed = approval().signed(&PrivateKey::generate().expect("a key")).expect("signed");
+            let text = signed.text();
+            proptest::prop_assert_eq!(text.lines().next(), Some("atomos-brake-approval"));
+            let rest = text.split_once('\n').map_or("", |(_, rest)| rest);
+            let other = format!("{first}\n{rest}");
+            match read(other.as_bytes()) {
+                Ok(read) => {
+                    proptest::prop_assert_eq!(first.as_str(), FIRST_LINE);
+                    proptest::prop_assert_eq!(read.approval, approval());
+                }
+                Err(error) => {
+                    proptest::prop_assert_ne!(first.as_str(), FIRST_LINE);
+                    proptest::prop_assert!(
+                        matches!(error, Error::Name),
+                        "{}",
+                        atomos_error::said(&error)
+                    );
+                }
+            }
         }
     }
 }

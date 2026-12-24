@@ -8,7 +8,7 @@
 //! Text, a line each, in this order and nothing else:
 //!
 //! ```text
-//! atomos-report 1
+//! atomos-report
 //! project office
 //! machine gw
 //! version 20261213T1200Z
@@ -40,8 +40,9 @@ use std::fmt::Write as _;
 
 use atomos_vault::administrator::Day;
 
-/// The report's first line.
-pub const FIRST_LINE: &str = "atomos-report 1";
+/// The report's first line: what it is, by its name alone -- no number of
+/// a form, as none is written before 1.0 (Q-535).
+pub const FIRST_LINE: &str = "atomos-report";
 
 /// The longest report a reader takes: a few hundred bytes are one.
 pub const LARGEST: u64 = 4096;
@@ -123,6 +124,9 @@ pub enum Error {
     /// Not text.
     #[error("the machine's report is not text")]
     Text,
+    /// A first line that is not the format's name.
+    #[error("line 1 of the machine's report is not {FIRST_LINE:?}")]
+    Name,
     /// A line that is not the one expected there.
     #[error("line {line} of the machine's report is not {expected}")]
     Line {
@@ -160,11 +164,8 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
             .map(|value| (value, refused()))
             .ok_or_else(refused)
     };
-    if lines.first() != Some(&"atomos-report 1\n") {
-        return Err(Error::Line {
-            line: 1,
-            expected: "\"atomos-report 1\"",
-        });
+    if lines.first() != Some(&format!("{FIRST_LINE}\n").as_str()) {
+        return Err(Error::Name);
     }
     let (project, refused) = line(2, "project", "the project's name, `project <name>`")?;
     let project = crate::manifest::well_named(project).ok_or(refused)?;
@@ -230,7 +231,7 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Boot, Error, Report, read};
+    use super::{Boot, Error, FIRST_LINE, Report, read};
 
     fn report() -> Report {
         Report {
@@ -250,7 +251,7 @@ mod tests {
         assert_eq!(
             written,
             format!(
-                "atomos-report 1\nproject office\nmachine gw\nversion 20261213T1200Z\n\
+                "atomos-report\nproject office\nmachine gw\nversion 20261213T1200Z\n\
                  proven yes\nroot-hash {}\nboot good\nminimum 2026-12-13\n",
                 "ab".repeat(32)
             )
@@ -292,10 +293,11 @@ mod tests {
             assert_ne!(changed, written, "{from:?} is in the report");
             match read(changed.as_bytes()) {
                 Err(Error::Line { line, .. }) => line,
+                Err(Error::Name) => 1,
                 other => panic!("{from:?} to {to:?}: {other:?}"),
             }
         };
-        assert_eq!(refused("atomos-report 1", "atomos-report 2"), 1);
+        assert_eq!(refused("atomos-report\n", "atomos-reports\n"), 1);
         assert_eq!(refused("project office", "project Office"), 2);
         assert_eq!(refused("machine gw", "machine g w"), 3);
         assert_eq!(refused("machine gw", "machines gw"), 3);
@@ -315,7 +317,7 @@ mod tests {
         assert_eq!(read(&[0xff]), Err(Error::Text));
         assert_eq!(
             read(b"").expect_err("empty").to_string(),
-            "line 1 of the machine's report is not \"atomos-report 1\""
+            "line 1 of the machine's report is not \"atomos-report\""
         );
     }
 
@@ -341,6 +343,26 @@ mod tests {
                 ..report()
             };
             proptest::prop_assert_eq!(read(report.text().as_bytes()), Ok(report));
+        }
+
+        #[test]
+        fn a_report_begins_with_its_name_alone_and_no_other_first_line_reads(
+            first in proptest::prop_oneof![proptest::strategy::Just("atomos-report".to_owned()), "[ -~]{0,20}"],
+        ) {
+            // Q-535: the report's first line names it, with no number of a
+            // form, and the reader takes that line alone.
+            let text = report().text();
+            let (head, rest) = text.split_once('\n').expect("a first line");
+            proptest::prop_assert_eq!(head, "atomos-report");
+            let read = read(format!("{first}\n{rest}").as_bytes());
+            if first == FIRST_LINE {
+                proptest::prop_assert_eq!(read, Ok(report()));
+            } else {
+                proptest::prop_assert_eq!(
+                    read,
+                    Err(Error::Name)
+                );
+            }
         }
     }
 }

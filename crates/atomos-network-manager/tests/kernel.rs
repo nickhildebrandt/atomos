@@ -899,29 +899,22 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
             };
             let model = kept_with_a_lease();
             let generation = model.generation;
-            // Of another version: not taken up, and the service starts
+            // One that does not read: not taken up, and the service starts
             // afresh.
-            let other = Kept {
-                version: "0.0.0-another".to_owned(),
-                model: model.clone(),
-            };
             let mut told = Told::watched(Duration::from_millis(20));
-            let handed = vec![(
-                "model-b".to_owned(),
-                sealed(&other.json()).expect("a memfd"),
-            )];
+            let handed = vec![("model-b".to_owned(), sealed(b"{").expect("a memfd"))];
             let (journal, keeping) = served_at(places, &mut told, handed, 1);
             // A new lineage begins.
             assert_eq!((keeping.took, keeping.drawn), (None, 1));
             assert!(
                 journal.starts_with(
                     "<4>atomos-network-manager: the model kept across the restart is not taken \
-                     up: it was written by 0.0.0-another, not by this version\n"
+                     up: it is no JSON of a kept model's form, from line 1, column 1\n"
                 ),
                 "{journal}"
             );
             assert!(!ip(&["address", "show", "dev", "uplink"]).contains("203.0.113.10"));
-            // Of this version: taken up, and its lease on the uplink at once.
+            // One that reads: taken up, and its lease on the uplink at once.
             let handed = vec![(
                 "model-a".to_owned(),
                 sealed(&Kept::of(&model).json()).expect("a memfd"),

@@ -21,7 +21,6 @@
 //!
 //! ```json
 //! {
-//!   "version": 1,
 //!   "shutdown": true,
 //!   "default_window_size": { "width": 900, "height": 700 },
 //!   "windows": [
@@ -66,8 +65,9 @@
 //! ```
 //!
 //! Every field is written, an absent value as `null`; a field the format
-//! does not name is refused, as is a version other than [`VERSION`]: there
-//! is no other writer, and before 1.0 no older format to read. The program
+//! does not name is refused. The document carries no version or format
+//! number: none is written before 1.0 (Q-535), there is no other writer,
+//! and before 1.0 no older format to read. The program
 //! starts with an empty session where [`read`] refuses one, and keeps the
 //! refused file aside rather than writing over it, which upstream did not
 //! (a damaged `recently-used.xbel` was replaced by the session's documents,
@@ -109,9 +109,6 @@ pub use identifiers::{
     LanguageId, Malformed, SpellingLanguage, Title, Uri,
 };
 pub use windows::{LARGEST_WINDOW, Page, Position, Selection, Size, Window};
-
-/// The version of the format [`State::json`] writes and [`read`] reads.
-pub const VERSION: u64 = 1;
 
 /// The session's file name in the program's data directory.
 pub const FILE_NAME: &str = "session.json";
@@ -172,12 +169,6 @@ pub enum Error {
         /// What JSON's reader found.
         #[from]
         source: serde_json::Error,
-    },
-    /// The file is of another version of the format.
-    #[error("the session is of version {found}, not of version {VERSION}")]
-    Version {
-        /// The version the file names.
-        found: u64,
     },
     /// The session holds more windows than a session can.
     #[error("the session holds {count} windows, more than the {MOST_WINDOWS} it can")]
@@ -331,19 +322,13 @@ impl Item<'_> {
 /// # Errors
 ///
 /// The file is longer than [`LARGEST_FILE`], is no JSON document of the
-/// session's form or of its version, or holds more than a session can,
+/// session's form, or holds more than a session can,
 /// one draft for two pages, two windows or two pages of a window in front,
 /// a draft or a document twice, or a history out of order.
 pub fn read(bytes: &[u8]) -> Result<State, Error> {
     if bytes.len() > LARGEST_FILE {
         return Err(Error::TooLarge {
             length: bytes.len(),
-        });
-    }
-    let probe: Probe = serde_json::from_slice(bytes)?;
-    if probe.version != VERSION {
-        return Err(Error::Version {
-            found: probe.version,
         });
     }
     let written: Written = serde_json::from_slice(bytes)?;
@@ -357,21 +342,11 @@ pub fn read(bytes: &[u8]) -> Result<State, Error> {
     })
 }
 
-/// The version a file names, read before the rest of it.
-#[derive(Debug, Deserialize)]
-struct Probe {
-    /// The version.
-    version: u64,
-}
-
 /// A session as the file holds it, before its lists are held to their
 /// bounds.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Written {
-    /// The version, which [`Probe`] has read.
-    #[serde(rename = "version")]
-    _version: u64,
     /// Whether the program ended as it should.
     shutdown: bool,
     /// The size a new window is given.
@@ -387,8 +362,6 @@ struct Written {
 /// A session as [`State::json`] writes it, in the order of [`Written`].
 #[derive(Debug, Serialize)]
 struct Writing<'a> {
-    /// The format's version.
-    version: u64,
     /// Whether the program ended as it should.
     shutdown: bool,
     /// The size a new window is given.
@@ -445,8 +418,8 @@ fn positions(flags: impl Iterator<Item = bool>) -> Vec<usize> {
 }
 
 impl State {
-    /// The session as its file holds it: a pretty-printed JSON document of
-    /// version [`VERSION`], which [`read`] reads back to the same session.
+    /// The session as its file holds it: a pretty-printed JSON document,
+    /// which [`read`] reads back to the same session.
     ///
     /// # Errors
     ///
@@ -456,7 +429,6 @@ impl State {
     pub fn json(&self) -> Result<Vec<u8>, Error> {
         check_windows(&self.windows)?;
         let writing = Writing {
-            version: VERSION,
             shutdown: self.shutdown,
             default_window_size: self.default_window_size,
             windows: &self.windows,

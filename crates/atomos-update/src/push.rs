@@ -424,7 +424,7 @@ mod tests {
         }
 
         fn approval(&self, statement: &[u8; 32]) -> Option<Vec<u8>> {
-            (statement == &[0xab; 32]).then(|| b"atomos-brake-approval 1\n".to_vec())
+            (statement == &[0xab; 32]).then(|| b"atomos-brake-approval\n".to_vec())
         }
     }
 
@@ -588,7 +588,7 @@ mod tests {
                 64
             )
             .expect("the approval"),
-            b"atomos-brake-approval 1\n"
+            b"atomos-brake-approval\n"
         );
         assert_eq!(
             bounded(
