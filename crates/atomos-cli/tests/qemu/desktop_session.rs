@@ -445,7 +445,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
         "memory:services/guaranteed",
         "memory:services/survivors",
         "memory:logins/account",
-        "memory:desktop/ada",
+        "memory:seat/ada",
     ] {
         assert!(
             reported(&said)

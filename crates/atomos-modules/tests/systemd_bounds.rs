@@ -58,7 +58,7 @@ fn a_slice_is_bounded_by_a_share_of_the_memory_and_swaps_only_where_it_may() {
     });
     assert!(swapping.ends_with("[Slice]\nMemoryMax=25%\n"), "{swapping}");
     // A share of it in swap, and a share kept for it: the logins of a
-    // machine with a desktop session.
+    // machine with a seat session.
     let desktop = bounded(&Bounded {
         limit: Some(60),
         swap_limit: Some(15),
@@ -355,8 +355,8 @@ fn holds_share(settings: &BTreeMap<String, String>, name: &str, share: u64, tota
 #[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory() {
     let total = this_machine_s_memory();
-    // Without a desktop session: a quarter of what this machine has, and
-    // none of it in swap.
+    // Without a seat session: a quarter of what this machine has, and none
+    // of it in swap.
     let read = as_systemd_reads(&[("user.slice", logins_bounded())]);
     holds_share(&read["user.slice"], "MemoryMax", 25, total);
     assert_eq!(read["user.slice"]["MemorySwapMax"], "0", "{read:?}");
@@ -395,8 +395,8 @@ fn systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory() {
         u64::MAX.to_string(),
         "{read:?}"
     );
-    // Every account's slice by its name's start, and a person's by its own
-    // name over it, as a later drop-in: the person's share wins.
+    // Every account's slice by its name's start, and a seat session's
+    // account's by its own name over it, as a later drop-in: its share wins.
     let account = Bounded {
         unit: "user-.slice",
         name: "20-atomos-account",
@@ -411,7 +411,7 @@ fn systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory() {
             "user-1000.slice",
             Bounded {
                 unit: "user-1000.slice",
-                name: "30-atomos-person",
+                name: "30-atomos-seat-account",
                 limit: Some(60),
                 swap_limit: Some(15),
                 protection: Some(Protection::BestEffort(Amount::Share(30))),

@@ -106,7 +106,7 @@ RequiresMountsFor=/var/lib/atomos-kiosk
 
 [Service]
 Type=simple
-Slice=workload.slice
+Slice=user-763.slice
 ExecStart=/usr/lib/chromium/chromium --kiosk --ozone-platform=wayland --no-first-run --no-default-browser-check --noerrdialogs --disable-background-networking --disable-component-update --disable-features=NetworkTimeServiceQuerying --password-store=basic https://intranet.example.com/lobby
 Restart=always
 RestartSec=1s
@@ -116,6 +116,7 @@ TimeoutStopSec=5s
 User=kiosk
 Group=kiosk
 PrivatePIDs=yes
+OOMPolicy=kill
 SupplementaryGroups=atomos-kiosk-screen
 Environment=HOME=/var/lib/atomos-kiosk
 Environment=WAYLAND_DISPLAY=wayland-0
@@ -227,6 +228,16 @@ DevicePolicy=closed
 WantedBy=multi-user.target
 == /etc/systemd/system/local-fs.target.wants/var-lib-atomos\x2dkiosk.mount  link to ../var-lib-atomos\x2dkiosk.mount, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-kiosk.service  link to ../atomos-kiosk.service, 0777, 0:0
+== /etc/systemd/system/user-763.slice.d/30-atomos-seat-account.conf  file, 0644, 0:0
+# Written by atomos: what everything in user-763.slice holds of the memory.
+# Changes here are replaced on the next build; change the configuration instead.
+# kiosk, an account the seat session runs its programs as, holds 60% of the
+# memory and 15% more in swap, 30% of it protected, as every login together
+# may, rather than an account's own (Q-229, measurement 0193).
+[Slice]
+MemoryMax=60%
+MemorySwapMax=15%
+MemoryLow=30%
 == /etc/systemd/system/var-lib-atomos\x2dkiosk.mount  file, 0644, 0:0
 # Written by atomos: the mount at /var/lib/atomos-kiosk.
 # Changes here are replaced on the next build; change the configuration instead.

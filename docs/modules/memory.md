@@ -34,17 +34,27 @@ stayed. Now:
 | Every login together | A drop-in, `user.slice.d/20-atomos-logins.conf` | A quarter of the memory, `MemoryMax=25%`; none of it in swap, `MemorySwapMax=0` |
 | Each login's `/tmp`, `/var/tmp` and `/dev/shm` | `pam_namespace`: a tmpfs of its own on each, in the login's own namespace, gone with it | A tenth of the memory each; nothing run from it |
 
-**Where a desktop session makes the person's session the machine's work**,
-a quarter starved it: the compositor, the session's services and every app
-run as logins do, in `user.slice`, and on the desktop test machine (2.8 GiB)
-the six apps of the kit and the compositor held more than the quarter's
-718 MiB together, so the kernel killed the Calculator and the compositor kept
-the windows of apps that had stopped. So a machine with a desktop session —
-derived from its configuration, never a label (Q-465), and tuned per image
-(Q-340) — holds its logins to everything but **the services' floor**
-([measurement 0193](../measurements/0193-the-memory-of-a-desktop-session.md)):
+**Where a seat session makes what the machine shows its work**, a quarter
+starved it. A seat session is a desktop session or a kiosk -- whatever the
+machine's screen, keyboard and pointer are given to, logind's session with a
+seat -- one fact that two blocks say, `desktop` and `kiosk`, which the check
+step refuses together (`atomos_config::seat::SeatSession`). A desktop's
+compositor, its session's services and every app run as logins do, in
+`user.slice`, and on the desktop test machine (2.8 GiB) the six apps of the
+kit and the compositor held more than the quarter's 718 MiB together, so the
+kernel killed the Calculator and the compositor kept the windows of apps that
+had stopped. A kiosk's compositor runs in its login session there too, and
+its page's browser or its program in its account's slice under `user.slice`,
+as a person's programs live in the person's user slice (D-20261223-0720-3;
+the [kiosk](kiosk.md) module); before 2026-12-24 the browser ran among the
+services, unbounded, with nothing kept for them. So a machine with a seat
+session — derived from its configuration, never a label (Q-465), and tuned
+per image (Q-340) — holds its logins to everything but **the services'
+floor**, one memory model for both
+([measurement 0193](../measurements/0193-the-memory-of-a-desktop-session.md),
+amended 2026-12-24):
 
-| What | How | Without a desktop session | With one |
+| What | How | Without a seat session | With one |
 | --- | --- | --- | --- |
 | Every login together, in memory | `user.slice.d/20-atomos-logins.conf`, `MemoryMax=` | A quarter | Three fifths |
 | … and in swap | the same, `MemorySwapMax=` | None | Three twentieths of the memory |
@@ -52,8 +62,8 @@ derived from its configuration, never a label (Q-465), and tuned per image
 | The services' floor: what no login may take, in memory or in swap | what the two above leave | Three quarters | A quarter |
 | What the services are guaranteed of it | `system.slice.d/20-atomos-services.conf`, `MemoryMin=` | — (the floor is theirs by the bound alone) | 8 % of the memory |
 | Each login, an SSH login among them | `session-.scope.d/20-atomos-login.conf` | A fifth, none of it in swap | The same |
-| Each account, its logins and its service manager | `user-.slice.d/20-atomos-account.conf` | A quarter, none of it in swap | The same, but the person's |
-| The desktop session's person's account, and its session slice, where the shell's parts run | `user-<uid>.slice.d/30-atomos-person.conf` and `user-<uid>-session.slice.d/30-atomos-person.conf`, by the id the image gives it | — | What every login together may: three fifths, three twentieths in swap, three tenths protected |
+| Each account, its logins and its service manager | `user-.slice.d/20-atomos-account.conf` | A quarter, none of it in swap | The same, but the seat session's |
+| The account the seat session runs its programs as: a desktop session's person, a kiosk's `user`; and a desktop session's person's session slice, where the shell's parts run | `user-<uid>.slice.d/30-atomos-seat-account.conf`, and `user-<uid>-session.slice.d/30-atomos-seat-account.conf` for a desktop session's person, by the id the image gives it | — | What every login together may: three fifths, three twentieths in swap, three tenths protected |
 | Each service that must survive: logind, the journal, NetworkManager, the time service's synchronising process and its steerer, the consoles | `<unit>.d/20-atomos-survives.conf`, `MemoryMin=` — over a template's slice too, as much for each instance at once | — | Its measured working set with a quarter to spare, to a power of two: 4, 16, 16, 8 and 8, and 4 MiB -- the time service's two not measured yet, each kept the 8 MiB the clock's former keeper, one process for both, was given; the consoles' slice 24 MiB for logind's six |
 | Each login's `/tmp`, `/var/tmp` and `/dev/shm` | `pam_namespace` | A tenth each | The same |
 
@@ -86,15 +96,16 @@ and kill the app. Held to its account's quarter, it is killed among its own
 processes. A quarter, not a fifth: a login's bound must be below its
 account's, as measurement 0052 found for the logins' below theirs together,
 or the account's slice is met first and the kernel picks among everything
-of the account, its manager among it. The desktop session's person's
-account holds what every login together may instead, protected as they are:
-the [desktop](desktop.md) module's step lays it once the account is made,
-as its slice's name is the id the image gives it, which must be the id the
-plan named
+of the account, its manager among it. The account a seat session runs its
+programs as -- a desktop session's person, a kiosk's account -- holds what
+every login together may instead, protected as they are: a step of the
+[desktop](desktop.md) or the [kiosk](kiosk.md) module lays it once the
+account is made, through this module's one function for it, as its slice's
+name is the id the image gives it, which must be the id the plan named
 ([measurement 0193](../measurements/0193-the-memory-of-a-desktop-session.md)).
 
 **The services that must survive are each guaranteed what they run in** on a
-machine with a desktop session: logind, the journal, NetworkManager, the
+machine with a seat session: logind, the journal, NetworkManager, the
 time service's synchronising process and its steerer -- the two that keep
 the clock, not its waiter, which ends once the clock is set, nor its
 server, which keeps other machines' clocks --, and every instance of the console's and the serial console's templates, with
@@ -154,8 +165,9 @@ machine. Writing Debian's
 None ([§11b](../../CONTRIBUTING.md#11b-the-surface-is-curated-not-configurable)):
 a machine whose memory fills with what it wrote and stops is not one this
 project builds, and one a login can take down is not either. What the logins
-may hold follows from whether the machine has a desktop session (`desktop`),
-and `atomos validate` and `atomos build` say so (§6a).
+may hold follows from whether the machine has a seat session, a desktop
+session (`desktop`) or a kiosk (`kiosk`), and `atomos validate` and
+`atomos build` say so (§6a).
 
 ## Prerequisites
 
@@ -191,15 +203,15 @@ machines that runs what somebody types.
 | `memory:logins/session` | L3 | Inside a login `su` opens for `nobody`, through Debian's own session: `/proc/self/cgroup` is a session's scope under `user.slice` | Each login is a cgroup of its own, which the kernel counts it in. Broken by moving `pam_systemd.so` aside — PAM's `optional` goes on without it — and mended by moving it back |
 | `memory:logins/tmp`, `…/var_tmp`, `…/dev_shm` | L3 | Inside such a login: the directory is a tmpfs of nine or ten percent of `MemTotal` — the machine's own `/tmp` and `/dev/shm` are tmpfs too, of half of it | Each login has its own, bounded. Broken by taking the directory's line out of `/etc/security/namespace.conf`, mended by putting it back |
 | `memory:logins/each` | L3 | Inside such a login: its own scope's `memory.max` is 19 or 20 percent of `MemTotal`, and its `memory.swap.max` is `0` | Each login holds a fifth. Broken by taking the scope's drop-in away and reloading systemd — the next login's scope is made without it — and mended by putting it back |
-| `memory:logins/bounded` | L3 | Inside such a login: `user.slice`'s `memory.max` is the logins' share of `MemTotal` or the percent below — 25, or 60 with a desktop session | Every login together holds what the machine leaves its logins. Broken by `systemctl set-property --runtime user.slice MemoryMax=infinity`, mended with the share |
-| `memory:logins/swap` | L3 | Inside such a login: `user.slice`'s `memory.swap.max` is `0` — or, with a desktop session, 14 or 15 percent of `MemTotal` | What of it may be in swap. Broken and mended the same way, with `MemorySwapMax` |
-| `memory:logins/protected` | L3 | With a desktop session, inside such a login: `user.slice`'s `memory.low` is 29 or 30 percent of `MemTotal` | The logins are protected from the machine's own background work. Broken by `MemoryLow=0`, mended with `30%` |
+| `memory:logins/bounded` | L3 | Inside such a login: `user.slice`'s `memory.max` is the logins' share of `MemTotal` or the percent below — 25, or 60 with a seat session | Every login together holds what the machine leaves its logins. Broken by `systemctl set-property --runtime user.slice MemoryMax=infinity`, mended with the share |
+| `memory:logins/swap` | L3 | Inside such a login: `user.slice`'s `memory.swap.max` is `0` — or, with a seat session, 14 or 15 percent of `MemTotal` | What of it may be in swap. Broken and mended the same way, with `MemorySwapMax` |
+| `memory:logins/protected` | L3 | With a seat session, inside such a login: `user.slice`'s `memory.low` is 29 or 30 percent of `MemTotal` | The logins are protected from the machine's own background work. Broken by `MemoryLow=0`, mended with `30%` |
 | `memory:logins/account` | L3 | Inside such a login: its account's slice's `memory.max` is 24 or 25 percent of `MemTotal`, and its `memory.swap.max` is `0` | Each account holds a quarter. Broken by `systemctl set-property --runtime user-<id of nobody>.slice MemoryMax=infinity`, mended with `25%` |
-| `memory:desktop/<person>` | L3 | With a desktop session, for each of its people: their account's slice, by the id the plan gives it, holds `MemoryMax`, `MemorySwapMax` and `MemoryLow` at the logins' shares of `MemTotal` as systemd reads its drop-ins (`systemctl show`), whether or not the person is signed in; while they are, and the kernel has the slice, its `memory.max`, `memory.swap.max` and `memory.low` are the same; and the mount has `memory_recursiveprot` | The person's account holds what every login together may, not an account's quarter. Broken by `MemoryMax=25%` over the slice, mended with `60%` |
-| `memory:services/guaranteed` | L3 | With a desktop session: `system.slice`'s `memory.min` is 7 or 8 percent of `MemTotal` | The services are guaranteed their share of the floor. Broken by `systemctl set-property --runtime system.slice MemoryMin=0`, mended with `8%` |
-| `memory:services/survivors` | L3 | With a desktop session: each service that must survive that runs -- NetworkManager only where the machine has networks -- and each running instance of the consoles' templates, has a control group whose `memory.min` is its size in bytes, and each template's slice, where an instance made it, as much for each that runs at once | Each is guaranteed what it runs in. Broken by `MemoryMin=0` over logind, mended with `4M` |
+| `memory:seat/<account>` | L3 | With a seat session, for each account it runs its programs as -- a desktop session's people, a kiosk's `user`: the account's slice, by the id the plan gives it, holds `MemoryMax`, `MemorySwapMax` and `MemoryLow` at the logins' shares of `MemTotal` as systemd reads its drop-ins (`systemctl show`), whether or not anything of the account runs; while it does, and the kernel has the slice, its `memory.max`, `memory.swap.max` and `memory.low` are the same; and the mount has `memory_recursiveprot` | The account holds what every login together may, not an account's quarter. Broken by `MemoryMax=25%` over the slice, mended with `60%` |
+| `memory:services/guaranteed` | L3 | With a seat session: `system.slice`'s `memory.min` is 7 or 8 percent of `MemTotal` | The services are guaranteed their share of the floor. Broken by `systemctl set-property --runtime system.slice MemoryMin=0`, mended with `8%` |
+| `memory:services/survivors` | L3 | With a seat session: each service that must survive that runs -- NetworkManager only where the machine has networks -- and each running instance of the consoles' templates, has a control group whose `memory.min` is its size in bytes, and each template's slice, where an instance made it, as much for each that runs at once | Each is guaranteed what it runs in. Broken by `MemoryMin=0` over logind, mended with `4M` |
 
-All of them but four are made about every image, from no field ("from memory (default)"); `memory:logins/protected`, `memory:services/guaranteed`, `memory:services/survivors` and `memory:desktop/<person>` only where there is a desktop session. What follows from it is said to come from it: `memory:logins/bounded`, `…/swap`, `…/protected`, `memory:services/guaranteed` and `memory:services/survivors` from `desktop` and its line, and `memory:desktop/<person>` from the person's place in `desktop.users`. What is kept for a slice reaches the units in it only because systemd mounts the control group hierarchy with `memory_recursiveprot` -- every page is a unit's, none the slice's own -- so the claims of a share kept for a slice, `memory:logins/protected`, `memory:services/guaranteed` and `memory:desktop/<person>`, ask the mount for it too; `memory:services/survivors` asks each unit's own `memory.min`.
+All of them but four are made about every image, from no field ("from memory (default)"); `memory:logins/protected`, `memory:services/guaranteed`, `memory:services/survivors` and `memory:seat/<account>` only where there is a seat session. What follows from it is said to come from it: `memory:logins/bounded`, `…/swap`, `…/protected`, `memory:services/guaranteed` and `memory:services/survivors` from `desktop` or `kiosk` and its line, and `memory:seat/<account>` from the account's place in `desktop.users` or `kiosk.user`. What is kept for a slice reaches the units in it only because systemd mounts the control group hierarchy with `memory_recursiveprot` -- every page is a unit's, none the slice's own -- so the claims of a share kept for a slice, `memory:logins/protected`, `memory:services/guaranteed` and `memory:seat/<account>`, ask the mount for it too; `memory:services/survivors` asks each unit's own `memory.min`.
 
 `a_login_that_fills_memory_takes_itself_down_and_nothing_else` drives a login
 past every bound on a machine of 1 GiB, over SSH: fifty megabytes in `/tmp`
@@ -223,12 +235,23 @@ they were, `system.slice` reports no `oom_kill`, and after the program its
 `memory.current` is within 32 MiB of what it held before; then every claim
 of the machine holds again. Everything the kernel says of the memory around
 each step is printed and read back.
+`a_kiosk_s_page_holds_what_its_seat_session_may_and_meets_its_bound` does the
+same for a kiosk on the test machine of 4 GiB: every process of Chromium's
+unit is in the kiosk account's slice under `user.slice`; a page that holds
+1.25 GiB written with a sequence that does not compress -- more than a quarter
+of the memory -- holds it in the browser's group, nothing is killed for it,
+and it answers a key, how soon said for the record; then a page that holds
+without end is killed whole at the seat session's bound, every kill inside
+`user.slice` and among the browser's processes until the page is shown again,
+`system.slice` reports no `oom_kill`, the compositor and logind, the journal,
+NetworkManager and the time service's two keep their processes, and every claim of the machine
+holds again.
 `systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory` is the
 oracle for the drop-ins: systemd, in test mode, reads `user.slice`'s as a
-quarter of the memory of the machine it runs on and no swap — and, with a
-desktop session, as three fifths, three twentieths of it in swap and three
-tenths protected — `system.slice`'s as 8 % guaranteed, every account's
-quarter over `user-.slice` with a person's own drop-in after it, and a
+quarter of the memory of the machine it runs on and no swap — and, with a seat
+session, as three fifths, three twentieths of it in swap and three tenths
+protected — `system.slice`'s as 8 % guaranteed, every account's quarter over
+`user-.slice` with the seat session's account's own drop-in after it, and a
 template's 4 MiB over its instance.
 
 ## Pitfalls
@@ -247,7 +270,15 @@ template's 4 MiB over its instance.
   on any desktop; another account cannot do it.
 - **The compositor is held to a login's fifth.** It runs in logind's scope
   for the seat session, with no swap and nothing kept for it; moving it into
-  a unit of its own with its protection is roadmap M22.182.
+  a unit of its own with its protection is roadmap M22.182. A kiosk's
+  compositor runs as an account of its own, `atomos-kiosk-screen`, whose
+  slice holds an account's quarter.
+- **A kiosk's program on the console is its session's leader.** On
+  `display: text` logind moves it into its session's scope, which holds a
+  login's fifth, none of it in swap: the account's slice above it holds what
+  every login together may, but the scope's bound is met first. A program on
+  a graphical display, a page's browser among them, has no session of its
+  own and is held by the account's slice alone.
 - **The floor is a share.** On a machine of 2.8 GiB a quarter is what the
   kernel and the services need with room to spare; on one of 32 GiB it is
   8 GiB the person's session does not get. A floor in bytes for the very

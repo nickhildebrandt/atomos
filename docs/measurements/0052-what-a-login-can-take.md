@@ -143,4 +143,6 @@ and three twentieths more in swap, the services guaranteed 8 % of the
 quarter left. Each login keeps its fifth, each account -- its logins and its
 service manager -- a quarter, above the login's fifth for the reason found
 here, but the desktop session's person's; and a machine without a desktop
-session the quarter.
+session the quarter. **Amended 2026-12-24** (0193's amendment of that day):
+the same for a kiosk -- what decides is whether the machine has a seat
+session, a desktop session or a kiosk.

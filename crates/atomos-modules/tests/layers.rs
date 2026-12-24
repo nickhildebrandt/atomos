@@ -131,13 +131,17 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
 /// `user-<uid>.slice`, below no layer: the owner's decision that a person's
 /// session's programs run there (2026-12-23, 07:20 and 08:22; decision
 /// 0209), which decision 0152's table does not place: her session manager
-/// and the four parts of her shell, each a unit of the system run as her.
-const PERSONAL: [&str; 5] = [
+/// and the four parts of her shell, each a unit of the system run as her;
+/// and a kiosk's program, which its seat session runs as the kiosk's
+/// account, counted and bounded as a person's programs are
+/// (D-20261223-0720-3).
+const PERSONAL: [&str; 6] = [
     "atomos-session-manager.service",
     "atomos-shell-panel.service",
     "atomos-shell-overview.service",
     "atomos-shell-switcher.service",
     "atomos-shell-close-dialog.service",
+    "atomos-kiosk-program.service",
 ];
 
 /// The layer [`ASSIGNED`] gives `unit`, and [`Layer::Workload`] for any

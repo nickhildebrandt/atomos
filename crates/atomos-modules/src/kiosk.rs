@@ -85,10 +85,12 @@
 
 use std::collections::BTreeMap;
 
+use atomos_config::memory::Shares;
 use atomos_config::schema::kiosk::{
     Display, Listed, PROGRAM_UNIT, SCREEN_ACCOUNT, STATE, UNIT, WATCHDOG,
 };
 use atomos_config::schema::{Config, at};
+use atomos_config::seat::SeatSession;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -99,7 +101,7 @@ use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{
     self, Device, Exception, GroupAccess, Kind, Network, Pids, Recovery, Restart,
-    SOFTWARE_RASTERISER, Screen, Service, Session, Stopped, User,
+    SOFTWARE_RASTERISER, Screen, Service, Session, Slice, Stopped, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -240,11 +242,12 @@ impl Module for Kiosk {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        let Some(kiosk) = &config.kiosk else {
+        let Some(block) = &config.kiosk else {
             return Ok(Vec::new());
         };
-        let kiosk = &kiosk.value;
+        let kiosk = &block.value;
         let account = kiosk.account();
+        let uid = planned_id(config, account)?;
         let graphics = atomos_config::schema::hardware::chosen(&config.hardware)
             .into_iter()
             .any(atomos_config::schema::hardware::Hardware::is_graphics);
@@ -303,7 +306,7 @@ impl Module for Kiosk {
             .blank_after
             .as_ref()
             .map_or_else(String::new, |lit| lit.value.seconds().to_string());
-        let presented = Shown::said(account, &shows, display == Display::Text, graphics)
+        let presented = Shown::said((account, uid), &shows, display == Display::Text, graphics)
             .on((key.as_str(), blank.as_str()));
         let step = systemd::presets::deciding(Step::new(
             ID,
@@ -334,6 +337,7 @@ impl Module for Kiosk {
             .fold(step, Step::writes)
             .declared(declared.0, declared.1)
             .with("user", account)
+            .with("uid", uid.to_string())
             .with("shows", shows)
             .with(
                 "display",
@@ -351,10 +355,21 @@ impl Module for Kiosk {
             // Into the key: what it installs follows the locale, which is
             // no input of its own. The run installs what the step declared.
             .with("packages", packages.join(" "));
-        Ok(vec![step])
+        // And the account held to what every login together may hold, once
+        // it is made (Q-229, measurement 0193): the kiosk is a seat session.
+        let held = crate::memory::held_step(
+            ID,
+            (account, uid),
+            SeatSession::Kiosk(block),
+            Shares::of(config),
+        );
+        Ok(vec![step, held])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if crate::memory::holds(step) {
+            return crate::memory::held(build, ID, step);
+        }
         let input = |name: &str| {
             step.inputs.get(name).ok_or_else(|| Error::Unsupported {
                 module: ID,
@@ -362,8 +377,16 @@ impl Module for Kiosk {
             })
         };
         let (user, said) = (input("user")?, input("shows")?);
+        let uid = input("uid")?
+            .parse::<u32>()
+            .map_err(|_| Error::Unsupported {
+                module: ID,
+                problem: "a step whose account's id is no number, which the planner does not \
+                          produce"
+                    .to_owned(),
+            })?;
         let shown = Shown::said(
-            user,
+            (user, uid),
             said,
             input("display")? == "text",
             input("graphics")? == "yes",
@@ -409,6 +432,20 @@ impl Module for Kiosk {
     }
 }
 
+/// The id the plan gives `account` (Q-125): the kiosk's, whose slice its
+/// program runs in and is held to what every login together may hold.
+fn planned_id(config: &Config, account: &str) -> Result<u32, Error> {
+    atomos_config::accounts::planned(&config.users)
+        .get(account)
+        .copied()
+        .ok_or_else(|| Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "a kiosk as {account:?}, which no account declares: the check step refuses it"
+            ),
+        })
+}
+
 /// How a step says what the kiosk shows: `page:` and the address, or
 /// `command:` and its words, a line each.
 const PAGE: &str = "page:";
@@ -425,6 +462,9 @@ enum What<'a> {
 /// Everything the unit is made from.
 struct Shown<'a> {
     user: &'a str,
+    /// The id the plan gives [`Shown::user`]'s account, whose slice the
+    /// program runs in.
+    uid: u32,
     what: What<'a>,
     /// On the console, in text, rather than in the compositor.
     text: bool,
@@ -438,8 +478,9 @@ struct Shown<'a> {
 
 impl<'a> Shown<'a> {
     /// What a step says the kiosk shows -- `shows`, [`PAGE`] or [`COMMAND`]
-    /// and what follows -- as `user`, in text or in the compositor.
-    fn said(user: &'a str, shows: &'a str, text: bool, graphics: bool) -> Self {
+    /// and what follows -- as `user` of the id `uid`, in text or in the
+    /// compositor.
+    fn said((user, uid): (&'a str, u32), shows: &'a str, text: bool, graphics: bool) -> Self {
         let what = if let Some(url) = shows.strip_prefix(PAGE) {
             What::Page(url)
         } else {
@@ -453,6 +494,7 @@ impl<'a> Shown<'a> {
         };
         Self {
             user,
+            uid,
             what,
             text,
             graphics,
@@ -591,7 +633,9 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
     // The account has no home: what it keeps lives in the state directory.
     let mut environment = BTreeMap::from([("HOME".to_owned(), format!("/var/lib/{STATE}"))]);
     if shown.text {
-        // The session on the console, which is the program's own.
+        // The session on the console, which is the program's own: logind
+        // moves its leader, the program, into the session's scope in its
+        // account's slice, where it holds what a login does.
         service = service.wanted_by("multi-user.target");
         service.session = Some(Session {
             pam: PAM.to_owned(),
@@ -610,6 +654,11 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
         // account's group, which alone reaches it. Started by the
         // compositor's unit once it serves, and stopped with it.
         let compositor = format!("{UNIT}.service");
+        // In its account's slice, not among the services: what the seat
+        // shows is the machine's work, counted and bounded with every
+        // login's, and held to what every login together may hold (Q-229,
+        // measurement 0193; D-20261223-0720-3).
+        service.slice = Slice::Account(shown.uid);
         service.groups.push(SCREEN_ACCOUNT.to_owned());
         // In front of a person, who could lead it astray: it sees no process
         // but its own, and has no number to signal the compositor by. The

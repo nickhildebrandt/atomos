@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The memory module: zRAM, and every login bounded (Q-229) -- to what a
-//! machine with a desktop session leaves them, where it has one
-//! (measurement 0193).
+//! machine with a seat session, a desktop session or a kiosk, leaves them,
+//! where it has one (measurement 0193).
 //!
 //! What it writes is the golden cases'; what is held here is what they cannot
 //! show -- that the profile is in the image before the package whose script
@@ -151,37 +151,108 @@ fn each_login_has_its_own_temporary_directories_a_fifth_and_all_of_them_a_quarte
 const DESKTOP: &str =
     "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada]\n";
 
+/// A machine whose kiosk shows a page as the account kiosk.
+const KIOSK_PAGE: &str = "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
+                          https://intranet.example.com/lobby\n";
+
+/// A machine whose kiosk shows one program on its console, as the account
+/// kiosk.
+const KIOSK_TEXT: &str = "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+                          command: [/usr/bin/top]\n  display: text\n";
+
+/// Every kind of seat session, and the account it runs its programs as.
+const SEAT_SESSIONS: [(&str, &str); 3] = [
+    (DESKTOP, "ada"),
+    (KIOSK_PAGE, "kiosk"),
+    (KIOSK_TEXT, "kiosk"),
+];
+
 #[test]
-fn a_desktop_session_s_person_s_account_holds_what_every_login_together_may() {
-    // Every other account a quarter; hers, once it is made, what every login
-    // together may, in swap and kept as they are, by the id the image gave
-    // it -- the desktop module's step, after the account's, which the build
-    // refuses to run before it.
-    let sandbox = Watching::default();
-    let (image, _) = build_in_order(DESKTOP, &sandbox);
-    let config = common::projects::alone(DESKTOP).expect("the fixture parses");
-    let uid = atomos_config::accounts::planned(&config.users)["ada"];
-    let person = text(
-        &image,
-        &format!("/etc/systemd/system/user-{uid}.slice.d/30-atomos-person.conf"),
-    );
-    assert!(
-        person.ends_with("[Slice]\nMemoryMax=60%\nMemorySwapMax=15%\nMemoryLow=30%\n"),
-        "{person}"
-    );
-    assert!(
-        person.contains("# ada, the desktop session's person"),
-        "{person}"
-    );
-    let account = text(
-        &image,
-        "/etc/systemd/system/user-.slice.d/20-atomos-account.conf",
-    );
-    assert!(account.contains("MemoryMax=25%\n"), "{account}");
+fn a_seat_session_s_account_holds_what_every_login_together_may() {
+    // Every other account a quarter; the seat session's, once it is made,
+    // what every login together may, in swap and kept as they are, by the
+    // id the image gave it -- the step of the session's module, after the
+    // account's, which the build refuses to run before it. A desktop
+    // session's person and a kiosk's account alike (partition: each kind of
+    // seat session).
+    for (source, name) in SEAT_SESSIONS {
+        let sandbox = Watching::default();
+        let (image, _) = build_in_order(source, &sandbox);
+        let config = common::projects::alone(source).expect("the fixture parses");
+        let uid = atomos_config::accounts::planned(&config.users)[name];
+        let held = text(
+            &image,
+            &format!("/etc/systemd/system/user-{uid}.slice.d/30-atomos-seat-account.conf"),
+        );
+        assert!(
+            held.ends_with("[Slice]\nMemoryMax=60%\nMemorySwapMax=15%\nMemoryLow=30%\n"),
+            "{name}: {held}"
+        );
+        assert!(
+            held.contains(&format!(
+                "# {name}, an account the seat session runs its programs as"
+            )),
+            "{held}"
+        );
+        let account = text(
+            &image,
+            "/etc/systemd/system/user-.slice.d/20-atomos-account.conf",
+        );
+        assert!(account.contains("MemoryMax=25%\n"), "{name}: {account}");
+        let slice = text(
+            &image,
+            "/etc/systemd/system/user.slice.d/20-atomos-logins.conf",
+        );
+        assert!(
+            slice.ends_with("[Slice]\nMemoryMax=60%\nMemorySwapMax=15%\nMemoryLow=30%\n"),
+            "{name}: {slice}"
+        );
+        // Each login a fifth, none of it in swap, as anywhere.
+        let each = text(
+            &image,
+            "/etc/systemd/system/session-.scope.d/20-atomos-login.conf",
+        );
+        assert!(
+            each.ends_with("[Scope]\nMemoryMax=20%\nMemorySwapMax=0\n"),
+            "{name}: {each}"
+        );
+        let services = text(
+            &image,
+            "/etc/systemd/system/system.slice.d/20-atomos-services.conf",
+        );
+        assert!(
+            services.ends_with("[Slice]\nMemoryMin=8%\n"),
+            "{name}: {services}"
+        );
+    }
 }
 
 #[test]
-fn a_desktop_session_s_survivors_are_each_kept_what_they_run_in() {
+fn a_kiosk_s_program_on_its_screen_runs_in_its_account_s_slice() {
+    // What the seat shows is the machine's work, held with the logins'
+    // (D-20261223-0720-3): the page's browser in the kiosk's account's
+    // slice, the slice the account's drop-in holds; the compositor in the
+    // session logind makes it, which no slice of the unit's says anything
+    // of.
+    let sandbox = Watching::default();
+    let (image, _) = build_in_order(KIOSK_PAGE, &sandbox);
+    let config = common::projects::alone(KIOSK_PAGE).expect("the fixture parses");
+    let uid = atomos_config::accounts::planned(&config.users)["kiosk"];
+    let program = text(&image, "/etc/systemd/system/atomos-kiosk-program.service");
+    let slices: Vec<&str> = program
+        .lines()
+        .filter(|line| line.starts_with("Slice="))
+        .collect();
+    assert_eq!(slices, [format!("Slice=user-{uid}.slice")], "{program}");
+    let compositor = text(&image, "/etc/systemd/system/atomos-kiosk.service");
+    assert!(
+        compositor.contains("\nPAMName=atomos-kiosk\n"),
+        "{compositor}"
+    );
+}
+
+#[test]
+fn a_seat_session_s_survivors_are_each_kept_what_they_run_in() {
     // Each by its measured working set and room to spare, a size -- and a
     // template's slice as much, which bounds what its instances keep.
     let sandbox = Watching::default();
@@ -210,38 +281,7 @@ fn a_desktop_session_s_survivors_are_each_kept_what_they_run_in() {
 }
 
 #[test]
-fn a_desktop_session_s_logins_hold_all_but_the_services_floor_and_the_services_are_kept() {
-    // The person's session is the machine's work: every login together
-    // three fifths and three twentieths more in swap, protected from the
-    // machine's own background work; the services guaranteed their share of
-    // the quarter left; each login a fifth, none of it in swap, as anywhere.
-    let sandbox = Watching::default();
-    let (image, _) = build_in_order(DESKTOP, &sandbox);
-    let slice = text(
-        &image,
-        "/etc/systemd/system/user.slice.d/20-atomos-logins.conf",
-    );
-    assert!(
-        slice.ends_with("[Slice]\nMemoryMax=60%\nMemorySwapMax=15%\nMemoryLow=30%\n"),
-        "{slice}"
-    );
-    let each = text(
-        &image,
-        "/etc/systemd/system/session-.scope.d/20-atomos-login.conf",
-    );
-    assert!(
-        each.ends_with("[Scope]\nMemoryMax=20%\nMemorySwapMax=0\n"),
-        "{each}"
-    );
-    let services = text(
-        &image,
-        "/etc/systemd/system/system.slice.d/20-atomos-services.conf",
-    );
-    assert!(services.ends_with("[Slice]\nMemoryMin=8%\n"), "{services}");
-}
-
-#[test]
-fn without_a_desktop_session_nothing_is_kept_for_the_services() {
+fn without_a_seat_session_nothing_is_kept_for_the_services() {
     // Their three quarters are theirs by the logins' bound alone, as
     // measurement 0052 found.
     let sandbox = Watching::default();
@@ -290,7 +330,7 @@ fn a_step_with_shares_no_machine_is_held_to_is_refused_rather_than_guessed_at() 
     };
     let other = Shares {
         logins: 50,
-        ..Shares::WITH_DESKTOP_SESSION
+        ..Shares::WITH_SEAT_SESSION
     };
     for refused in [step(), step().with("shares", other.to_string())] {
         let why = memory_runs(&mut image, &refused).expect_err("refused");

@@ -144,19 +144,21 @@ app's Help opens, and **the browser** it opens in, offline.
     to be stopped after the wait, its clients left out of the count
     (roadmap M0.209).
 - **The person's account's memory**: a drop-in over the account's slice,
-  `user-<uid>.slice.d/30-atomos-person.conf`, holds it to what every login
-  together may -- three fifths of the memory, three twentieths more in swap,
-  three tenths protected -- and the same over its session slice,
+  `user-<uid>.slice.d/30-atomos-seat-account.conf`, holds it to what every
+  login together may -- three fifths of the memory, three twentieths more in
+  swap, three tenths protected -- and the same over its session slice,
   `user-<uid>-session.slice`, where the shell's parts run, which an
   account's own quarter over `user-.slice` would otherwise reach by the
   prefix of its name: the shell shares the person's budget with the apps,
-  where every other account holds a quarter
+  where every other account holds a quarter, as it holds a kiosk's account:
+  a desktop session is a seat session, with one memory model for both
   ([memory](memory.md), [measurement
   0193](../measurements/0193-the-memory-of-a-desktop-session.md)). A step of
-  its own for the same reason as the session's unit: the slice is named by
-  the account's id, which the image has once the account is made, and which
-  must be the one the plan gave it. Not the memory module's: its step comes
-  before this module's packages, which every account comes after.
+  its own for the same reason as the session's unit, laid by the memory
+  module's one function for it: the slice is named by the account's id,
+  which the image has once the account is made, and which must be the one
+  the plan gave it. Not the memory module's own step: it comes before this
+  module's packages, which every account comes after.
 - **The apps**, each a unit of the person's service manager,
   `app-<identifier>.service` in `app.slice` (systemd's convention for an
   app's unit, named by `atomos_peer::unit::app_unit`, which the Console's
