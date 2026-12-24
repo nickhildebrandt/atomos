@@ -1057,9 +1057,7 @@ mod tests {
         // their own tests boot them, with no line to the harness.
         let mut carried = wired("", "", Vec::new());
         carried.display = atomos_qemu::machine::Display::Vga;
-        let firmware = super::qemu::Firmware {
-            variables: Vec::new(),
-        };
+        let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());
         let disk = Path::new("/run/files.disk.qcow2");
         let stood_in = vec![PathBuf::from("/run/files.data.raw")];
         let nvme = Some(PathBuf::from("/run/files.nvme.raw"));
@@ -1406,9 +1404,7 @@ mod tests {
             remote: run.join(format!("wire.0-{port}.switch.sock")),
         };
         let plugged = [(switched("0"), switched("1"))];
-        let firmware = super::qemu::Firmware {
-            variables: Vec::new(),
-        };
+        let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());
         let image_disk = run.join("image.disk.qcow2");
         // Without a prober, the image alone, from a disk laid out in
         // 4096-byte sectors and presented in them (decision 0133).
@@ -1509,9 +1505,7 @@ mod tests {
             (switched("wire.0", "0"), switched("wire.0", "1")),
             (switched("lan", "0"), switched("lan", "1")),
         ];
-        let firmware = super::qemu::Firmware {
-            variables: Vec::new(),
-        };
+        let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());
         let (image_disk, prober_disk) =
             (run.join("image.disk.qcow2"), run.join("prober.disk.qcow2"));
         let credential = run.join("vault.credential");

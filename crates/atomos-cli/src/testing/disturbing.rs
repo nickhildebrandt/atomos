@@ -455,7 +455,7 @@ fn member_back(what: Disturbance, member: Option<&Running>) -> Result<(), Error>
 /// them, a degraded link's rounds first, which the run's record reads.
 fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<Disturbed, Error> {
     let image = &mut *machines.image;
-    let from = image.said().len();
+    let from = image.said()?.len();
     // Where each session is now, which one dialled again after the
     // disturbance is not.
     let before: Vec<_> = machines
@@ -583,7 +583,7 @@ fn asked_across(
         return Ok(String::new());
     };
     told_where(prober, dialled)?;
-    let from = prober.said().len();
+    let from = prober.said()?.len();
     prober.tell("ask")?;
     let said = prober.until(&format!("the prober's round {when}"), RECOVERING, &|said| {
         said.get(from..)
@@ -683,7 +683,7 @@ fn asked_beside(
     (dialled, tests): (&[(&str, &Concentrator)], &[String]),
     when: &str,
 ) -> Result<String, Error> {
-    let from = image.said().len();
+    let from = image.said()?.len();
     image.tell("ask")?;
     let across = asked_across(prober, dialled, tests, when)?;
     let said = image.until(
@@ -730,7 +730,7 @@ fn filled(
     held: &BTreeMap<String, String>,
 ) -> Result<String, Error> {
     let line = image.told("full", FILLED, |line| line.contains("TESTD full done"))?;
-    let said = image.said();
+    let said = image.said()?;
     each_filled(said.get(from..).unwrap_or(&line), &pools_of(held))
 }
 
@@ -1666,8 +1666,8 @@ mod tests {
     }
 
     impl super::Asked for Scripted {
-        fn said(&self) -> String {
-            self.said.clone()
+        fn said(&self) -> Result<String, anyhow::Error> {
+            Ok(self.said.clone())
         }
 
         fn tell(&mut self, line: &str) -> Result<(), anyhow::Error> {

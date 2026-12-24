@@ -169,10 +169,10 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
         breaks: "mkdir -p '/run/systemd/system/atomos-ingress@lan.service.d' && printf %s \
                  '[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-ingress attach \
                  1:lan/10=early,storm\n' > \
-                 '/run/systemd/system/atomos-ingress@lan.service.d'/atomos-broken.conf && \
+                 '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
                  systemctl daemon-reload && systemctl restart 'atomos-ingress@lan.service'"
             .to_owned(),
-        mends: "rm '/run/systemd/system/atomos-ingress@lan.service.d'/atomos-broken.conf && \
+        mends: "rm '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
                 systemctl daemon-reload && systemctl stop 'atomos-kea@lan.service' && rm -f \
                 '/var/lib/kea/kea-leases4-lan.csv' '/var/lib/kea/kea-leases4-lan.csv.2' \
                 '/var/lib/kea/kea-leases4-lan.csv.1' '/var/lib/kea/kea-leases4-lan.csv.completed' \
@@ -252,10 +252,10 @@ fn a_tagged_network_is_claimed_judged_as_its_own_broken_by_its_unit_attaching_th
             breaks: "mkdir -p '/run/systemd/system/atomos-ingress@lan.service.d' && printf %s \
                      '[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-ingress attach \
                      1:lan/11=early,dhcp,storm@192.168.10.0\n' > \
-                     '/run/systemd/system/atomos-ingress@lan.service.d'/atomos-broken.conf && \
+                     '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
                      systemctl daemon-reload && systemctl restart 'atomos-ingress@lan.service'"
                 .to_owned(),
-            mends: "rm '/run/systemd/system/atomos-ingress@lan.service.d'/atomos-broken.conf && \
+            mends: "rm '/run/systemd/system/atomos-ingress@lan.service.d/atomos-broken.conf' && \
                     systemctl daemon-reload && systemctl restart 'atomos-ingress@lan.service'"
                 .to_owned(),
         }
@@ -548,12 +548,12 @@ fn kea_held_back_is_broken_by_its_binding_to_the_network_s_unit_taken_out() {
             holding: "mkdir -p '/run/systemd/system/atomos-ingress@lan.service.d' && printf %s \
                       '[Service]\nExecStart=\nExecStart=/usr/bin/sleep \
                       infinity\nTimeoutStartSec=infinity\n' > \
-                      '/run/systemd/system/atomos-ingress@lan.service.d'/atomos-held-back.conf \
+                      '/run/systemd/system/atomos-ingress@lan.service.d/atomos-held-back.conf' \
                       && systemctl daemon-reload && systemctl --no-block restart \
                       'atomos-ingress@lan.service'"
                 .to_owned(),
             releasing: "rm -f \
-                        '/run/systemd/system/atomos-ingress@lan.service.d'/atomos-held-back.conf \
+                        '/run/systemd/system/atomos-ingress@lan.service.d/atomos-held-back.conf' \
                         && systemctl daemon-reload && systemctl restart \
                         'atomos-ingress@lan.service'"
                 .to_owned(),

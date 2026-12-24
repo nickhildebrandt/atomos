@@ -211,7 +211,7 @@ fn the_bill_scans_to_a_verdict(at: &Path) {
         serde_json::json!({"result": {"feeds": named, "images": []}, "findings": []}).to_string(),
     )
     .expect("the report of the feeds");
-    let out = crate::common::atomos(crate::common::released::alone())
+    let out = crate::common::atomos()
         .args(["scan".as_ref(), "--feeds".as_ref(), report.as_os_str()])
         .args(["--cache".as_ref(), cache.as_os_str()])
         .args([

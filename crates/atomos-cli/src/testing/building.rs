@@ -1472,7 +1472,7 @@ mod tests {
             .and_then(|certificate| certificate.der())
             .expect("a certificate in DER");
         let store =
-            atomos_qemu::variables::read(&prober.enrolled.firmware().variables).expect("a store");
+            atomos_qemu::variables::read(prober.enrolled.firmware().variables()).expect("a store");
         let db = &store
             .find("db", atomos_qemu::variables::IMAGE_SECURITY_DATABASE)
             .expect("db")

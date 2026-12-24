@@ -203,7 +203,8 @@ enum Heard {
 
 impl Run {
     /// The program at `program`, given nothing yet: no arguments, the test
-    /// process's environment but for the buses ([`command`]) and its
+    /// process's environment but for the buses and the state directory
+    /// ([`command`]) and its
     /// directory, an empty standard input,
     /// [`Timeout::Answer`], and its two streams apart.
     #[must_use]
@@ -576,28 +577,52 @@ pub fn orphanless(program: impl AsRef<OsStr>) -> Command {
     orphanless
 }
 
+/// The variable a program finds the directory it keeps its state in by,
+/// as the XDG Base Directory Specification names it: `atomos` keeps its
+/// journal key there (decision 0101).
+pub const STATE_HOME: &str = "XDG_STATE_HOME";
+
+/// The state directory a program the testkit starts is given where its
+/// test names none: a path under `/dev/null`, a character device, under
+/// which no directory can ever be made -- by root neither -- so that a
+/// program that keeps state is refused at once (`ENOTDIR`) and says so,
+/// never reading or writing the state of the person or the gate running
+/// the tests, nor one that an earlier program left in their home (roadmap
+/// M0.125, M0.144). Absolute, as the specification asks, so that no
+/// program falls back to `$HOME/.local/state` past it.
+///
+/// Its rule, as decision 0279's draft of classes has it until the registry
+/// of rules lands: roadmap M0.144 and CONTRIBUTING §7, class C,
+/// construction -- [`command`] and [`cleared`], the one way a test starts a
+/// program, give it.
+pub const NO_STATE: &str = "/dev/null/atomos-tests-are-given-no-state";
+
 /// The command of `program`, as the testkit starts every program: with
 /// the test process's environment, but both D-Bus buses at [`bus::CLOSED`]
-/// -- whatever the test's own environment says, unless the testkit gave
-/// the test its buses ([`bus::GIVEN`]), which are passed on (CONTRIBUTING
-/// §7). A test that gives the program a bus of its own names it over that
-/// ([`Command::env`], [`Run::env`]); one that clears the environment names
-/// both again, and the mark, since a client given no address goes to the
-/// machine's system bus.
+/// and its state directory at [`NO_STATE`] -- whatever the test's own
+/// environment says, unless the testkit gave the test these
+/// ([`bus::GIVEN`]), which are passed on (CONTRIBUTING §7). A test that
+/// gives the program a bus or a state directory of its own names it over
+/// that ([`Command::env`], [`Run::env`]); one that clears the environment
+/// names them again, and the mark, since a client given no address goes to
+/// the machine's system bus, and a program given neither a state directory
+/// nor a home to the one its user's account names.
 #[must_use]
 #[expect(
     clippy::disallowed_methods,
-    reason = "the one way a test starts a program: given its buses here"
+    reason = "the one way a test starts a program: given its buses and its state here"
 )]
 pub fn command(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
-    given_its_buses(&mut command);
+    given_its_surroundings(&mut command);
     command
 }
 
 /// The command of `program` with an environment its test writes whole:
-/// nothing of the test's own, and both D-Bus buses at [`bus::CLOSED`] --
-/// a client given no address goes to the machine's system bus. The test
+/// nothing of the test's own, both D-Bus buses at [`bus::CLOSED`] -- a
+/// client given no address goes to the machine's system bus -- and its
+/// state directory at [`NO_STATE`]: a program given no state directory and
+/// no home keeps its state in the home its user's account names. The test
 /// names over that what the program is to have.
 #[must_use]
 pub fn cleared(program: impl AsRef<OsStr>) -> Command {
@@ -605,20 +630,25 @@ pub fn cleared(program: impl AsRef<OsStr>) -> Command {
     cleared
         .env_clear()
         .env(bus::SYSTEM_BUS, bus::CLOSED)
-        .env(bus::SESSION_BUS, bus::CLOSED);
+        .env(bus::SESSION_BUS, bus::CLOSED)
+        .env(STATE_HOME, NO_STATE);
     cleared
 }
 
-/// `command` given its buses, before what its test names: those of this
-/// process where the testkit gave them ([`bus::GIVEN`]), and
-/// [`bus::CLOSED`] in their place where it did not, whatever this process's
-/// environment says.
-fn given_its_buses(command: &mut Command) {
+/// `command` given its buses and its state directory, before what its test
+/// names: those of this process where the testkit gave them
+/// ([`bus::GIVEN`]), and [`bus::CLOSED`] and [`NO_STATE`] in their place
+/// where it did not, whatever this process's environment says.
+fn given_its_surroundings(command: &mut Command) {
     let given = std::env::var_os(bus::GIVEN).is_some();
-    for variable in [bus::SYSTEM_BUS, bus::SESSION_BUS] {
+    for (variable, closed) in [
+        (bus::SYSTEM_BUS, bus::CLOSED),
+        (bus::SESSION_BUS, bus::CLOSED),
+        (STATE_HOME, NO_STATE),
+    ] {
         match std::env::var_os(variable) {
-            Some(address) if given => command.env(variable, address),
-            _ => command.env(variable, bus::CLOSED),
+            Some(passed) if given => command.env(variable, passed),
+            _ => command.env(variable, closed),
         };
     }
     command.env(bus::GIVEN, "1");
@@ -1066,8 +1096,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        Accounting, Error, Heard, Kept, Overrun, Run, ceiling, cleared, ended, ended_within,
-        orphanless, stat_field, test_started, waited_for_a_processor,
+        Accounting, Error, Heard, Kept, NO_STATE, Overrun, Run, STATE_HOME, ceiling, cleared,
+        command, ended, ended_within, orphanless, stat_field, test_started, waited_for_a_processor,
     };
     use crate::bus;
     use crate::timeout::Timeout;
@@ -1129,7 +1159,98 @@ mod tests {
                 format!("{}={}", bus::SESSION_BUS, bus::CLOSED),
                 format!("{}={}", bus::SYSTEM_BUS, bus::CLOSED),
                 "NAMED=by the test".to_owned(),
+                format!("{STATE_HOME}={NO_STATE}"),
             ]
+        );
+    }
+
+    #[test]
+    fn no_state_is_a_directory_nothing_can_be_made_in() {
+        // Requirement: a program the testkit starts without a state
+        // directory of its test's is refused every write of state, by root
+        // too (roadmap M0.144). Technique: the boundary of the path's
+        // first component, a character device. Oracle: the kernel's
+        // `ENOTDIR`, as POSIX specifies for a path through a non-directory.
+        assert!(Path::new(NO_STATE).is_absolute());
+        let refused = std::fs::create_dir_all(Path::new(NO_STATE).join("atomos"))
+            .expect_err("nothing is made under a device");
+        assert_eq!(
+            refused.kind(),
+            std::io::ErrorKind::NotADirectory,
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+
+    /// The variable that makes the test below the test whose program is
+    /// started: its value, the state directory the test names its program,
+    /// or none.
+    const STATED: &str = "ATOMOS_TESTKIT_RUN_STATED";
+
+    /// The test below, by its name.
+    const STATE_TEST: &str =
+        "run::tests::a_program_the_testkit_starts_keeps_no_state_of_its_test_s_environment";
+
+    /// This test binary run for [`STATE_TEST`] alone as the test whose
+    /// program is started, its environment as `run` leaves it: the state
+    /// directory that program was given.
+    fn stated(run: impl FnOnce(Run) -> Run) -> String {
+        let said = ran(run(Run::new(std::env::current_exe().expect("this test"))
+            .args(["--exact", STATE_TEST, "--test-threads=1", "--nocapture"])
+            .env(STATED, "")));
+        assert!(said.status.success(), "{said:?}");
+        // The test harness says the test's name on the line the test's
+        // own output begins on.
+        let stdout = String::from_utf8_lossy(&said.stdout);
+        let (given, _) = stdout
+            .split_once("given: ")
+            .and_then(|(_, given)| given.split_once('\n'))
+            .unwrap_or_else(|| panic!("{said:?}"));
+        given.to_owned()
+    }
+
+    #[test]
+    fn a_program_the_testkit_starts_keeps_no_state_of_its_test_s_environment() {
+        // Requirement: no program a test starts reads or writes the state
+        // of the person or the gate running the tests; a test names the
+        // state directory its program keeps state in, and a test the
+        // testkit started passes the one it was given on (CONTRIBUTING §7,
+        // roadmap M0.144). Technique: partition of the test's environment
+        // -- started by a shell and naming a state directory, started by
+        // the testkit with one, a test naming its own. Oracle: what the
+        // started program finds in its environment.
+        if let Some(named) = std::env::var_os(STATED) {
+            let mut started = command("/usr/bin/printenv");
+            started.arg(STATE_HOME);
+            if !named.is_empty() {
+                started.env(STATE_HOME, named);
+            }
+            let out = started.output().expect("printenv runs");
+            print!("given: {}", String::from_utf8_lossy(&out.stdout));
+            return;
+        }
+        // The home's state of the person running the tests, as a shell
+        // names it: never made, only named.
+        let person_s = "/home/a-person/.local/state";
+        // A test a shell started, as cargo is, unmarked: its program is
+        // given no state directory but the closed one.
+        assert_eq!(
+            stated(|run| run.env_remove(bus::GIVEN).env(STATE_HOME, person_s)),
+            NO_STATE
+        );
+        // A test the testkit started with a state directory of its test's
+        // own, as the headless display starts its tests: passed on.
+        assert_eq!(
+            stated(|run| run.env(STATE_HOME, "/tmp/display/state")),
+            "/tmp/display/state"
+        );
+        // A test that names one: the one it names.
+        assert_eq!(
+            stated(|run| run
+                .env_remove(bus::GIVEN)
+                .env(STATE_HOME, person_s)
+                .env(STATED, "/tmp/the-test-s-own")),
+            "/tmp/the-test-s-own"
         );
     }
 

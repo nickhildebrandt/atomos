@@ -47,6 +47,7 @@ use atomos_qemu::machine::{
     Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
+use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 use atomos_secret::SecretBox;
 
@@ -132,7 +133,54 @@ impl Clock {
 #[derive(Debug)]
 pub(crate) struct Firmware {
     /// The variable store it starts from.
-    pub(crate) variables: Vec<u8>,
+    variables: Vec<u8>,
+    /// What the kernel of a machine started on it says of Secure Boot, as
+    /// its variables have it: read from them by [`Self::of`], the one way
+    /// a run's firmware is made, so that no caller can say otherwise.
+    secure_boot: Verdict,
+}
+
+impl Firmware {
+    /// The firmware that starts from the store `variables`, and what its
+    /// machines' kernels are to say of Secure Boot, read from it
+    /// ([`atomos_qemu::variables::Store::secure_boot`]).
+    ///
+    /// # Errors
+    ///
+    /// `variables` is no OVMF variable store.
+    pub(crate) fn of(variables: Vec<u8>) -> Result<Self, Error> {
+        let secure_boot = Verdict::of(
+            atomos_qemu::variables::read(&variables)
+                .map_err(|error| anyhow!("the firmware's variables: {}", said(&error)))?
+                .secure_boot(),
+        );
+        Ok(Self {
+            variables,
+            secure_boot,
+        })
+    }
+
+    /// The variable store it starts from.
+    pub(crate) fn variables(&self) -> &[u8] {
+        &self.variables
+    }
+
+    /// What its machines' kernels are to say of Secure Boot, as a test
+    /// reads it.
+    #[cfg(test)]
+    pub(crate) const fn secure_boot(&self) -> Verdict {
+        self.secure_boot
+    }
+
+    /// A firmware for a test that starts no machine on it: `variables` as
+    /// given, unread, and its machines held to Secure Boot enforced.
+    #[cfg(test)]
+    pub(crate) const fn enforcing_unread(variables: Vec<u8>) -> Self {
+        Self {
+            variables,
+            secure_boot: Verdict::Enabled,
+        }
+    }
 }
 
 /// The files a machine started here needs, each with the Debian package
@@ -357,6 +405,9 @@ pub(crate) struct Running {
     /// Whether a reboot it asks for still starts it again in place: until
     /// the start after the stand-in for atomos Setup's ([`Opened::Staged`]).
     staged: bool,
+    /// What its kernel is to say of Secure Boot, and the store that says
+    /// so: its firmware's, as it was written for it (decisions 0063, 0102).
+    secure_boot: (Verdict, PathBuf),
 }
 
 impl Machine<'_> {
@@ -422,6 +473,7 @@ impl Machine<'_> {
             asked,
             clock: self.clock,
             staged: matches!(self.vault, Some(Opened::Staged(_))),
+            secure_boot: (self.firmware.secure_boot, readied.variables),
         })
     }
 
@@ -670,7 +722,7 @@ impl Running {
         patience: Duration,
         answered: impl Fn(&str) -> bool,
     ) -> Result<String, Error> {
-        let from = self.said().len();
+        let from = self.said()?.len();
         self.tell(line)?;
         let found = |said: &str| -> Option<String> {
             let since = said.get(from..)?;
@@ -709,16 +761,36 @@ impl Running {
         Ok(())
     }
 
-    /// Everything it has said on its serial line so far.
-    pub(crate) fn said(&self) -> String {
-        String::from_utf8_lossy(&std::fs::read(&self.serial).unwrap_or_default()).into_owned()
+    /// Everything it has said on its serial line so far -- every reading
+    /// of it is this one -- where every boot of it runs under the Secure
+    /// Boot its firmware's store gives, as its kernel says
+    /// ([`verdict::breach`], decisions 0063 and 0102).
+    ///
+    /// # Errors
+    ///
+    /// A boot of it said another verdict, or went on without saying one:
+    /// naming the line, the store, and the decisions it breaks.
+    pub(crate) fn said(&self) -> Result<String, Error> {
+        let said =
+            String::from_utf8_lossy(&std::fs::read(&self.serial).unwrap_or_default()).into_owned();
+        let (expected, variables) = &self.secure_boot;
+        if let Some(breach) = verdict::breach(*expected, &said) {
+            bail!(
+                "{}: {}",
+                self.name,
+                verdict::refusal(*expected, breach, variables)
+            );
+        }
+        Ok(said)
     }
 
     /// Wait until `enough` is true of what it said, and answer what it said.
     ///
     /// # Errors
     ///
-    /// It stopped, it halted, or `patience` ran out first: what it said last,
+    /// A boot of it breached the Secure Boot its firmware's store gives
+    /// ([`Self::said`]); it stopped, it
+    /// halted, or `patience` ran out first: what it said last,
     /// and what QEMU said when it stopped. A halted machine says nothing more
     /// and QEMU goes on running it, so its kernel's last line, [`HALTED`], is
     /// an end as QEMU's own is -- never `patience` waited out on a machine
@@ -774,7 +846,7 @@ impl Running {
     ) -> Result<Watched, Error> {
         let deadline = Instant::now() + patience * self.clock.slower();
         loop {
-            let said = self.said();
+            let said = self.said()?;
             self.answer(&said)
                 .with_context(|| format!("typing at {}'s console", self.name))?;
             self.past_the_staged_start(&said)?;
@@ -816,7 +888,12 @@ impl Running {
 /// ([`Running`]): what a round, and a disturbance, ask it through.
 pub(crate) trait Asked {
     /// Everything it said so far.
-    fn said(&self) -> String;
+    ///
+    /// # Errors
+    ///
+    /// What it said breaks what it is held to: under QEMU, the Secure Boot
+    /// its firmware's store gives ([`Running::said`]).
+    fn said(&self) -> Result<String, Error>;
 
     /// Say `line` to its daemon.
     ///
@@ -854,7 +931,7 @@ pub(crate) trait Asked {
 
 /// A machine under QEMU, as a round asks it.
 impl Asked for Running {
-    fn said(&self) -> String {
+    fn said(&self) -> Result<String, Error> {
         Running::said(self)
     }
 
@@ -1144,6 +1221,7 @@ pub(super) mod tests {
         mebibytes,
     };
     use atomos_qemu::tpm::Tpm;
+    use atomos_qemu::verdict::Verdict;
     use atomos_secret::SecretBox;
     use atomos_testkit::timeout::Timeout;
 
@@ -1196,6 +1274,7 @@ pub(super) mod tests {
             asked: None,
             clock: super::Clock::Real,
             staged: false,
+            secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
         }
     }
 
@@ -1214,10 +1293,13 @@ pub(super) mod tests {
         assert_eq!(Clock::Virtual.slower(), 20);
     }
 
+    /// A boot as a test image's serial line begins it: the kernel's banner,
+    /// its verdict of Secure Boot -- what every boot is held to say
+    /// ([`super::Running::said`]) -- and a line of its own.
+    const BOOTED: &str = "[ 0.0] Linux version 6.12.0\n[ 0.0] Secure boot enabled\n[ 1.0] booted\n";
+
     /// The firmware the tests' machines start in.
-    static FIRMWARE: super::Firmware = super::Firmware {
-        variables: Vec::new(),
-    };
+    static FIRMWARE: super::Firmware = super::Firmware::enforcing_unread(Vec::new());
 
     /// A card on the wire `socket`, bound to `slot` where it is.
     fn card(address: &str, slot: Option<u8>, socket: &str) -> Card {
@@ -1518,6 +1600,101 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn a_firmware_whose_variables_are_no_store_is_refused_for_what_its_kernel_would_say() {
+        // Boundary: bytes that are no OVMF variable store say nothing of
+        // Secure Boot, and no machine is started on them. Oracle: the
+        // store's reader's refusal, named.
+        let refused = super::Firmware::of(b"the store".to_vec())
+            .expect_err("no store")
+            .to_string();
+        assert!(
+            refused.starts_with("the firmware's variables: not an OVMF variable store"),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn a_machine_whose_kernel_found_secure_boot_otherwise_than_its_store_is_refused_at_once() {
+        // Requirement: every machine `atomos test` starts runs under Secure
+        // Boot (decision 0063), held on every boot by what its kernel says
+        // it found, not by which firmware a source names (roadmap M20.5).
+        // Technique: a breaker -- a store that enforces it, a kernel that
+        // found it off -- and its metamorphic pair, the same boot on a
+        // store switched off (decision 0102). Oracle: the kernel's own
+        // verdict against the store's.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let serial = at.join("serial.log");
+        std::fs::write(
+            &serial,
+            "[    0.000000] Secure boot disabled\nTESTD summary 1 answered, 0 failed\n",
+        )
+        .expect("what it said");
+        let mut running = running_on_a_stand_in(at, serial);
+        let refused = running
+            .until("its summary", Timeout::Answer.duration(), |said| {
+                said.contains("TESTD summary")
+            })
+            .expect_err("refused, though what it waited for was said");
+        let refused = atomos_error::said(refused.as_ref());
+        assert!(
+            refused.starts_with("gw: the machine's kernel said"),
+            "{refused}"
+        );
+        assert!(refused.contains("(decision 0063)"), "{refused}");
+        running.secure_boot.0 = Verdict::Disabled;
+        assert!(
+            running
+                .until("its summary", Timeout::Answer.duration(), |said| {
+                    said.contains("TESTD summary")
+                })
+                .is_ok()
+        );
+        drop(running);
+    }
+
+    #[test]
+    fn a_machine_whose_boot_went_on_without_its_kernel_s_verdict_is_refused_at_every_reading() {
+        // Requirement: every boot of every machine `atomos test` starts
+        // says it runs under Secure Boot, positively (decision 0063, roadmap
+        // M20.5). Technique: the breaker -- a boot that went as far as its
+        // daemon's answers with no verdict said, as a kernel told to be
+        // quiet leaves it -- read by each reader, `said` and `until`.
+        // Oracle: the refusal, naming what the boot went as far as.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let serial = at.join("serial.log");
+        std::fs::write(
+            &serial,
+            "BdsDxe: starting Boot0001\nTESTD summary 1 answered, 0 failed\n",
+        )
+        .expect("what it said");
+        let mut running = running_on_a_stand_in(at, serial.clone());
+        let said = atomos_error::said(running.said().expect_err("unsaid").as_ref());
+        assert!(
+            said.starts_with(
+                "gw: the machine went as far as \"TESTD summary 1 answered, 0 failed\" without its \
+                 kernel saying what it found of Secure Boot"
+            ),
+            "{said}"
+        );
+        let waited = running
+            .until("its summary", Timeout::Answer.duration(), |said| {
+                said.contains("TESTD summary")
+            })
+            .expect_err("refused, though what it waited for was said");
+        assert_eq!(atomos_error::said(waited.as_ref()), said);
+        // Said first, the same boot is read.
+        std::fs::write(
+            &serial,
+            format!("{BOOTED}TESTD summary 1 answered, 0 failed\n"),
+        )
+        .expect("what it said");
+        assert!(running.said().is_ok());
+        drop(running);
+    }
+
+    #[test]
     fn a_hypervisor_whose_socket_has_no_address_is_not_asked_saying_whose() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let at = temporary.path();
@@ -1610,8 +1787,8 @@ pub(super) mod tests {
         std::fs::write(
             &serial,
             format!(
-                "atomos-init: the machine ID is 0123\n{SETUP_STAGED}\nBdsDxe: loading\n\
-                 atomos-init: the machine ID is 0123\nTESTD summary\n"
+                "{BOOTED}atomos-init: the machine ID is 0123\n{SETUP_STAGED}\nBdsDxe: loading\n\
+                 {BOOTED}atomos-init: the machine ID is 0123\nTESTD summary\n"
             ),
         )
         .expect("written");
@@ -1640,9 +1817,7 @@ pub(super) mod tests {
     #[test]
     fn a_machine_whose_slots_clash_is_not_started() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let firmware = super::Firmware {
-            variables: b"the store".to_vec(),
-        };
+        let firmware = super::Firmware::enforcing_unread(b"the store".to_vec());
         let machine = Machine {
             cards: vec![
                 card("52:54:00:00:30:01", Some(0x10), "/run/wire0.sock"),
@@ -1803,6 +1978,7 @@ pub(super) mod tests {
             asked: None,
             clock: super::Clock::Real,
             staged: false,
+            secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
         };
         let once = format!("booting\n{ASKED}\n");
         // What is typed is told no one.
@@ -1846,7 +2022,8 @@ pub(super) mod tests {
         let serial = at.join("serial.log");
         std::fs::write(
             &serial,
-            "TESTD ok hardening:apparmor/nothing_denied [hardening:-]\n",
+            "[    0.000000] Secure boot enabled\n\
+             TESTD ok hardening:apparmor/nothing_denied [hardening:-]\n",
         )
         .expect("what it said first");
         let socket = at.join("asked.sock");
@@ -1903,40 +2080,42 @@ pub(super) mod tests {
         // over first, and a halted machine. Oracle: `until`'s contract --
         // everything it said either way, which ended it told apart, and a
         // halt an error at once, never a patience waited out.
+        // Its kernel's Secure Boot verdict first, as every boot says it.
+        const SAID: &str = "[    0.000000] Secure boot enabled\nbooting\nTESTD ok a:one [a:1]\n";
         let temporary = tempfile::Builder::new()
             .prefix("atomos-watched-")
             .tempdir()
             .expect("a directory of the test's own");
         let at = temporary.path();
         let serial = at.join("serial.log");
-        std::fs::write(&serial, "booting\nTESTD ok a:one [a:1]\n").expect("written");
+        std::fs::write(&serial, SAID).expect("written");
         let mut running = running_on_a_stand_in(at, serial.clone());
         assert_eq!(
             running
                 .watched("its answer", Timeout::Answer.duration(), |said| said
                     .contains("TESTD ok a:one"))
                 .expect("watched"),
-            Watched::Enough("booting\nTESTD ok a:one [a:1]\n".to_owned())
+            Watched::Enough(SAID.to_owned())
         );
         assert_eq!(
             running
                 .watched("a summary", std::time::Duration::ZERO, |said| said
                     .contains("summary"))
                 .expect("watched"),
-            Watched::Waited("booting\nTESTD ok a:one [a:1]\n".to_owned())
+            Watched::Waited(SAID.to_owned())
         );
         // As a hub's line: what it said, however the watch ended.
         assert_eq!(
             running
                 .watch("anything", std::time::Duration::ZERO, &mut |_| true)
                 .expect("watched"),
-            "booting\nTESTD ok a:one [a:1]\n"
+            SAID
         );
         assert_eq!(
             running
                 .watch("a summary", std::time::Duration::ZERO, &mut |_| false)
                 .expect("watched"),
-            "booting\nTESTD ok a:one [a:1]\n"
+            SAID
         );
         std::fs::write(&serial, "[    8.7] reboot: System halted\n").expect("written");
         let halted = running
@@ -2006,9 +2185,7 @@ pub(super) mod tests {
         let temporary =
             atomos_testkit::shallow::directory("tpm").expect("a directory of the test's own");
         let at = temporary.path();
-        let firmware = super::Firmware {
-            variables: b"the store".to_vec(),
-        };
+        let firmware = super::Firmware::enforcing_unread(b"the store".to_vec());
         let named = |name| Machine {
             name,
             ..gateway(&firmware)
@@ -2195,9 +2372,7 @@ pub(super) mod tests {
         let run = deep_run(&temporary);
         let beside = run.join("beside");
         let name = longest_name();
-        let firmware = super::Firmware {
-            variables: b"the store".to_vec(),
-        };
+        let firmware = super::Firmware::enforcing_unread(b"the store".to_vec());
         let line = SecretBox::new(Box::from("its passphrase"));
         let machine = Machine {
             name: &name,
@@ -2450,7 +2625,7 @@ pub(super) mod tests {
         let socket = at.join(format!("{}.asked.sock", longest_name()));
         let serial = at.join("serial.log");
         // Said before the line was: not its answer.
-        std::fs::write(&serial, "TESTD broke a:b\n").expect("written");
+        std::fs::write(&serial, format!("{BOOTED}TESTD broke a:b\n")).expect("written");
         let directory = Directory::open(at).expect("the run's directory");
         let listener =
             std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
@@ -2497,6 +2672,7 @@ pub(super) mod tests {
             asked: Some((socket, None)),
             clock: super::Clock::Real,
             staged: false,
+            secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
         };
         let answer = running
             .told("break a:b", Timeout::Answer.duration(), |line| {
@@ -2526,7 +2702,7 @@ pub(super) mod tests {
         let at = temporary.path();
         let socket = at.join("gw.asked.sock");
         let serial = at.join("serial.log");
-        std::fs::write(&serial, "[ 1.0] booted\n").expect("written");
+        std::fs::write(&serial, BOOTED).expect("written");
         let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the line");
         let daemon = {
             let serial = serial.clone();
@@ -2567,8 +2743,8 @@ pub(super) mod tests {
             .expect("answered");
         assert_eq!(answer, "[ 3.0] TESTD ok a:b");
         assert_eq!(
-            asked.said(),
-            "[ 1.0] booted\n[ 2.0] TESTD summary 1\n[ 3.0] TESTD ok a:b\n"
+            asked.said().expect("under Secure Boot"),
+            format!("{BOOTED}[ 2.0] TESTD summary 1\n[ 3.0] TESTD ok a:b\n")
         );
         assert_eq!(daemon.join().expect("the daemon"), ["ask", "ask a:b"]);
         drop(running);

@@ -24,7 +24,7 @@ use common::summary::report_line;
 const OFFICE: &str = "../../examples/office";
 
 fn asked_of_atomos(arguments: &[&str]) -> Output {
-    common::atomos(env!("CARGO_BIN_EXE_atomos"))
+    common::atomos()
         .env(
             "ATOMOS_ADMIN_KEY",
             concat!(env!("CARGO_TARGET_TMPDIR"), "/dns-administrator/id_atomos"),

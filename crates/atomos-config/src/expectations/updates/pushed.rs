@@ -409,16 +409,21 @@ fn listening_for_nothing() -> String {
 }
 
 /// The claim `updates:by_stick_alone` ([`listening_for_nothing`]): broken by
-/// slot A's push socket of the moment, under `/run`, gone with the boot.
+/// slot A's push socket, added where systemd reads units first and taken
+/// away again by its mend ([`crate::expectations::AddedUnit`]).
 pub(super) fn by_stick_alone(origin: Origin) -> Expectation {
     let socket = push_socket("a");
+    let added = crate::expectations::AddedUnit::new(&socket);
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
-                "printf '[Socket]\\nListenStream=/run/atomos-broken-push\\n' > \
-                 /run/systemd/system/{socket} && systemctl daemon-reload"
+                "{} && systemctl daemon-reload",
+                added.laid(&[(
+                    crate::expectations::Section::Socket,
+                    "ListenStream=/run/atomos-broken-push"
+                )])
             ),
-            mends: format!("rm /run/systemd/system/{socket} && systemctl daemon-reload"),
+            mends: format!("rm {} && systemctl daemon-reload", added.file()),
         },
         id: "updates:by_stick_alone".to_owned(),
         level: Level::Two,
@@ -524,10 +529,10 @@ fn in_the_sandbox(
                 .replace('%', "%%")
         )
     );
-    let (dropped, taken) = crate::expectations::drop_in(
-        &instance,
-        ASKED_DROP_IN,
-        &[(crate::expectations::Section::Service, &asked)],
+    let asked_in = crate::expectations::DropIn::new(&instance, ASKED_DROP_IN);
+    let (dropped, taken) = (
+        asked_in.laid(&[(crate::expectations::Section::Service, &asked)]),
+        asked_in.taken(),
     );
     Expectation {
         breaker: crate::expectations::dropped_in(
@@ -663,12 +668,12 @@ mod tests {
         };
         assert_eq!(
             breaks,
-            "printf '[Socket]\\nListenStream=/run/atomos-broken-push\\n' > \
-             /run/systemd/system/atomos-update-push-a.socket && systemctl daemon-reload"
+            "printf '%s\\n' '[Socket]\nListenStream=/run/atomos-broken-push' > \
+             '/etc/systemd/system/atomos-update-push-a.socket' && systemctl daemon-reload"
         );
         assert_eq!(
             mends,
-            "rm /run/systemd/system/atomos-update-push-a.socket && systemctl daemon-reload"
+            "rm '/etc/systemd/system/atomos-update-push-a.socket' && systemctl daemon-reload"
         );
     }
 
@@ -767,7 +772,7 @@ mod tests {
                  [ $reached -ne 124 ] || { echo 'atomos-update-push-a@claim.service did not \
                  start within 240 seconds' >&2; systemctl stop \
                  atomos-update-push-a@claim.service; }; rm \
-                 '/run/systemd/system/atomos-update-push-a@claim.service.d'/atomos-asked.conf \
+                 '/run/systemd/system/atomos-update-push-a@claim.service.d/atomos-asked.conf' \
                  && systemctl daemon-reload; exit $reached"
             ),
             "{script}"
@@ -1361,7 +1366,7 @@ echo '{said}'
                 "export LC_ALL=C; { ".to_owned(),
                 "&& exit 0; exit 1".to_owned(),
                 format!("systemctl start atomos-update-receive@{instance}.service; reached=$?"),
-                format!("rm '{drop_in}'/atomos-asked.conf"),
+                format!("rm '{drop_in}/atomos-asked.conf'"),
             ] {
                 assert!(argv[2].contains(&asked), "{asked}: {}", argv[2]);
             }

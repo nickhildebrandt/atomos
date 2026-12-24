@@ -7,7 +7,8 @@
 
 use atomos_qemu::variables::{
     AUTHENTICATED_KEYS, BOOT, CERTIFICATE_X509, CUSTOM_MODE_ENABLE, Error, GLOBAL_VARIABLE, Guid,
-    IMAGE_SECURITY_DATABASE, OWNER, SECURE_BOOT_ENABLE_DISABLE, SETTING, State, enrolled, read,
+    IMAGE_SECURITY_DATABASE, OWNER, SECURE_BOOT_ENABLE_DISABLE, SETTING, SecureBoot, State,
+    enrolled, read,
 };
 use proptest::prelude::*;
 
@@ -369,6 +370,57 @@ fn a_boot_entry_and_the_boot_order_are_written_as_the_firmware_writes_its_own() 
 }
 
 #[test]
+fn a_store_says_whether_its_firmware_enforces_secure_boot_as_edk2_decides_it() {
+    // Requirement: every machine starts under Secure Boot (decision 0063),
+    // unless a test of a machine whose owner switched it off says so
+    // (decision 0102); the harness holds each machine's kernel to what its
+    // store says. Technique: partition of the stores by the two variables
+    // edk2 decides by -- a platform key or none, `SecureBootEnable` 1, 0 or
+    // absent. Oracle: UEFI 2.10 section 32.3 and edk2's AuthVariableLib
+    // (user mode with a PK, `SecureBootEnable` written as enabled there
+    // where it is missing).
+    let (pk, enable) = (utf16("PK"), utf16("SecureBootEnable"));
+    let with = |variables: &[Laid<'_>]| {
+        let laid: Vec<u8> = variables.iter().flat_map(Laid::bytes).collect();
+        read(&volume(4096, &laid)).expect("a store").secure_boot()
+    };
+    let key = || laid(&pk, GLOBAL_VARIABLE, 0x3f, b"a signature list");
+    let enabled = |data| laid(&enable, SECURE_BOOT_ENABLE_DISABLE, 0x3f, data);
+    assert_eq!(with(&[]), SecureBoot::SetupMode, "an empty store");
+    assert_eq!(
+        with(&[enabled(&[1])]),
+        SecureBoot::SetupMode,
+        "enabled, and no key"
+    );
+    assert_eq!(
+        with(&[key()]),
+        SecureBoot::Enforced,
+        "a key, enable unwritten"
+    );
+    assert_eq!(with(&[key(), enabled(&[1])]), SecureBoot::Enforced);
+    assert_eq!(with(&[key(), enabled(&[0])]), SecureBoot::SwitchedOff);
+    // A key deleted, or written empty, is none.
+    let deleted = laid(&pk, GLOBAL_VARIABLE, 0x3d, b"a signature list");
+    assert_eq!(with(&[deleted]), SecureBoot::SetupMode);
+    let emptied = laid(&pk, GLOBAL_VARIABLE, 0x3f, &[]);
+    assert_eq!(with(&[emptied]), SecureBoot::SetupMode);
+    // What `enrolled` writes is enforced, and switched off where a test
+    // switches it off as an owner does.
+    let written = enrolled(&volume(4096, &[]), CERTIFICATE, &[]).expect("room");
+    let mut store = read(&written).expect("a store");
+    assert_eq!(store.secure_boot(), SecureBoot::Enforced);
+    store
+        .set(
+            "SecureBootEnable",
+            SECURE_BOOT_ENABLE_DISABLE,
+            SETTING,
+            &[0],
+        )
+        .expect("room");
+    assert_eq!(store.secure_boot(), SecureBoot::SwitchedOff);
+}
+
+#[test]
 fn a_store_without_room_is_refused_and_left_as_it_was() {
     let boot = utf16("Boot0000");
     let input = volume(256, &laid(&boot, GLOBAL_VARIABLE, 0x3f, &[1]).bytes());
@@ -602,6 +654,9 @@ fn debian_s_own_variable_stores_read_and_write_back_unchanged() {
     );
     let store = read(&blank).expect("Debian's empty store");
     assert!(store.variables().is_empty(), "it enrols nothing");
+    // Setup mode: a machine started on it as Debian ships it enforces
+    // nothing, which is why none is (decision 0063).
+    assert_eq!(store.secure_boot(), SecureBoot::SetupMode);
     assert_eq!(store.bytes(), blank);
     // The ones edk2 itself enrolled, booted by Debian's build: each with
     // every variable it ever wrote, deleted ones among them.
@@ -609,6 +664,8 @@ fn debian_s_own_variable_stores_read_and_write_back_unchanged() {
         let enrolled = debian_s(name);
         let store = read(&enrolled).unwrap_or_else(|why| panic!("{name}: {why}"));
         assert_eq!(store.bytes(), enrolled, "{name}");
+        // edk2 booted it into user mode with Secure Boot on.
+        assert_eq!(store.secure_boot(), SecureBoot::Enforced, "{name}");
         let pk = store.find("PK", GLOBAL_VARIABLE).expect("a PK");
         assert_eq!(pk.attributes, AUTHENTICATED_KEYS, "{name}");
         assert_eq!(

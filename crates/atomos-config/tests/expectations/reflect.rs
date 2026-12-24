@@ -318,12 +318,12 @@ fn each_claim_is_broken_by_its_reflector_s_table_laid_over_without_what_it_annou
          '/run/atomos-broken-reflect-mdns.json' && mkdir -p \
          '/run/systemd/system/atomos-reflect@mdns.service.d' && printf %s '[Service]\n\
          BindReadOnlyPaths=/run/atomos-broken-reflect-mdns.json:/usr/lib/atomos/reflect/table.json\n' \
-         > '/run/systemd/system/atomos-reflect@mdns.service.d'/atomos-broken.conf && systemctl \
+         > '/run/systemd/system/atomos-reflect@mdns.service.d/atomos-broken.conf' && systemctl \
          daemon-reload && systemctl restart 'atomos-reflect@mdns.service'"
     );
     assert_eq!(
         mends,
-        "rm '/run/systemd/system/atomos-reflect@mdns.service.d'/atomos-broken.conf && systemctl \
+        "rm '/run/systemd/system/atomos-reflect@mdns.service.d/atomos-broken.conf' && systemctl \
          daemon-reload && rm -f '/run/atomos-broken-reflect-mdns.json' && systemctl restart \
          'atomos-reflect@mdns.service'"
     );

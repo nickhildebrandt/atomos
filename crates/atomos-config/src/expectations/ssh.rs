@@ -12,7 +12,7 @@
 //! claim is checked by looking, because a build that got it wrong would put the
 //! same key on every machine made from this file.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, dropped_in_sections};
 use crate::schema::firewall::Port;
 use crate::schema::{Config, SECURITY_KEY};
 
@@ -572,19 +572,14 @@ fn host_key(config: &Config) -> Vec<Expectation> {
         Expectation {
             // sshd given a credential after all, by a drop-in that lasts
             // until the machine starts again, and started on it.
-            breaker: Breaker::Commands {
-                breaks: format!(
-                    "mkdir -p {BREAKER_DROP_INS} && \
-                     printf '[Service]\\nSetCredential=withheld:x\\n' \
-                     > {BREAKER_DROP_INS}/99-atomos-breaker.conf && \
-                     systemctl daemon-reload && systemctl restart ssh.service"
-                ),
-                mends: format!(
-                    "rm {BREAKER_DROP_INS}/99-atomos-breaker.conf && \
-                     rmdir --ignore-fail-on-non-empty {BREAKER_DROP_INS} && \
-                     systemctl daemon-reload && systemctl restart ssh.service"
-                ),
-            },
+            breaker: dropped_in_sections(
+                "ssh.service",
+                &[(Section::Service, "SetCredential=withheld:x\n")],
+                Some((
+                    "systemctl restart ssh.service",
+                    "systemctl restart ssh.service",
+                )),
+            ),
             id: "ssh:host_key_withheld".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
@@ -651,19 +646,7 @@ pub(super) fn moment_closed_claim(id: &str, origin: Origin) -> Expectation {
         // The barrier's halt taken back by a drop-in under `/run`, which
         // systemd reads after the image's: the machine would run on where
         // the moment stayed open.
-        breaker: Breaker::Commands {
-            breaks: format!(
-                "mkdir -p {BARRIER_BREAKER_DROP_INS} && \
-                 printf '[Unit]\\nFailureAction=none\\n' \
-                 > {BARRIER_BREAKER_DROP_INS}/99-atomos-breaker.conf && \
-                 systemctl daemon-reload"
-            ),
-            mends: format!(
-                "rm {BARRIER_BREAKER_DROP_INS}/99-atomos-breaker.conf && \
-                 rmdir --ignore-fail-on-non-empty {BARRIER_BREAKER_DROP_INS} && \
-                 systemctl daemon-reload"
-            ),
-        },
+        breaker: dropped_in(PCR_BARRIER, Section::Unit, "FailureAction=none\n"),
         id: id.to_owned(),
         level: Level::Three,
         origin,
@@ -681,10 +664,6 @@ const MEASURED: &str = "/run/log/systemd/tpm2-measure.log";
 /// The unit that ends the moment the image's signed PCR policy opens what
 /// is sealed to it, by measuring `sysinit` into PCR 11 (decision 0065).
 pub const PCR_BARRIER: &str = "systemd-pcrphase-sysinit.service";
-
-/// Where a breaker lays a drop-in over [`PCR_BARRIER`]: under `/run`, so
-/// that one it left would go with the boot.
-const BARRIER_BREAKER_DROP_INS: &str = "/run/systemd/system/systemd-pcrphase-sysinit.service.d";
 
 /// Whether the moment that opens what is sealed to the image's signed PCR
 /// policy has ended by the time the claims are asked, and is held to
@@ -754,10 +733,6 @@ fn sealed_to_the_tpm() -> String {
          exit 1; }}"
     )
 }
-
-/// Where a breaker lays a drop-in over `ssh.service`: under `/run`, so that
-/// one it left would go with the boot.
-const BREAKER_DROP_INS: &str = "/run/systemd/system/ssh.service.d";
 
 /// The directives by which systemd gives a unit a credential, as its manager
 /// says them of a unit over the bus (systemd 257): each a list, empty for a
