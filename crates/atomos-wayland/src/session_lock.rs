@@ -52,7 +52,7 @@ use crate::access::{Privilege, permits};
 use crate::compositor::{
     BufferAssignment, Role, buffer_size, give_role, implementation_error, with_inner,
 };
-use crate::geometry::{Buffer, Logical, Size, surface_size};
+use crate::geometry::{Buffer, Logical, Size};
 use crate::locking::locked;
 use crate::output::Output;
 use crate::quota;
@@ -374,18 +374,6 @@ fn configure(role: &LockRole, serials: &SerialCounter, size: Size<Logical>) -> O
     Some(serial)
 }
 
-/// The size an output shows in logical pixels: its mode, turned, at its
-/// scale.
-fn logical_size(output: &Output) -> Size<Logical> {
-    let state = output.state();
-    let mode = state.mode.size;
-    surface_size(
-        Size::new(mode.width, mode.height),
-        state.scale,
-        state.transform,
-    )
-}
-
 /// What the session lock checks before a surface's commit: none before
 /// the first acknowledgement, never without a buffer, and the
 /// acknowledged size exactly. Returns whether the commit goes ahead; where
@@ -657,7 +645,7 @@ where
         role,
         serials: data.serials.clone(),
     };
-    let _serial = created.send_configure(logical_size(&output));
+    let _serial = created.send_configure(output.state().logical_size());
     inner.surfaces.push(created.clone());
     Some(created)
 }

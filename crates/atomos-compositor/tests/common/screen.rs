@@ -5,6 +5,7 @@
 
 use atomos_compositor::headless::Headless;
 use atomos_compositor::time::{Clock, Monotonic};
+use atomos_wayland::output::Scale;
 
 /// A headless screen of 64x48 pixels at 60 Hz on `CLOCK_MONOTONIC`, which
 /// a test's screen wraps and draws through.
@@ -20,6 +21,7 @@ pub(crate) fn headless_on(clock: impl Clock + 'static) -> Headless {
             width: 64,
             height: 48,
         },
+        Scale::ONE,
         60_000,
         clock,
     )

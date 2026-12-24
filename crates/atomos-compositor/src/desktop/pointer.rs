@@ -31,6 +31,7 @@ use atomos_graphics::{Format, Renderer, Texture};
 use atomos_journal::Priority;
 use atomos_wayland::compositor::{Role, parent, role, surface_tree, with_state};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland::output::Scale;
 use atomos_wayland::seat::{AxisFrame, CursorImage};
 use atomos_wayland::serial::Serial;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
@@ -40,7 +41,7 @@ use wayland_server::backend::{ClientId, ObjectId};
 
 use super::outputs::centred;
 use super::window::{Mode, Side, Snap};
-use super::{Desktop, Placed, Press};
+use super::{Changed, Desktop, Placed, Press};
 use crate::cursor;
 
 /// The kernel's number of the left button (`BTN_LEFT`).
@@ -149,14 +150,15 @@ struct Resizing {
     asked: Size<Logical>,
 }
 
-/// Where the pointer's image shows: on the screen's cursor planes, or
-/// drawn into the frames; whether it moved, or its image changed, since
-/// the session last put it there; and whether its image changed since a
-/// screen last read it. A new desktop's pointer is to be put, its image
-/// read, into the frames until a screen takes it on its planes.
+/// Where the pointer's image shows: on the cursor planes of the heads
+/// whose views have their corners at `on_planes`, drawn into every other's
+/// frames; whether it moved, or its image changed, since the session last
+/// put it there; and whether its image changed since a screen last read
+/// it. A new desktop's pointer is to be put, its image read, into the
+/// frames until a screen takes it on its planes.
 #[derive(Debug)]
 pub(super) struct Placing {
-    pub(super) on_planes: bool,
+    pub(super) on_planes: Vec<Point<Logical>>,
     pub(super) changed: bool,
     pub(super) image_changed: bool,
 }
@@ -164,7 +166,7 @@ pub(super) struct Placing {
 impl Default for Placing {
     fn default() -> Self {
         Self {
-            on_planes: false,
+            on_planes: Vec::new(),
             changed: true,
             image_changed: true,
         }
@@ -190,8 +192,11 @@ pub(super) struct Pointer {
     moving: Option<Moving>,
     resizing: Option<Resizing>,
     shown: Shown,
-    image: Option<cursor::Image>,
-    texture: Option<Texture>,
+    /// The theme's cursor at every size it has, where it was had and its
+    /// images could be uploaded.
+    theme: Option<cursor::Theme>,
+    /// Its images on the GPU, each size's, once uploaded.
+    textures: Vec<Texture>,
     /// Whether a pointer was used yet: until one moves, the image is not
     /// shown, as Mutter shows none on a seat with no pointer device.
     used: bool,
@@ -201,8 +206,8 @@ pub(super) struct Pointer {
 }
 
 impl Pointer {
-    /// A pointer at `x`, `y`, showing `image` of the theme where it has one.
-    pub(super) const fn new(x: f64, y: f64, image: Option<cursor::Image>) -> Self {
+    /// A pointer at `x`, `y`, showing `theme`'s cursor where it has one.
+    pub(super) const fn new(x: f64, y: f64, theme: Option<cursor::Theme>) -> Self {
         Self {
             x,
             y,
@@ -214,8 +219,8 @@ impl Pointer {
             moving: None,
             resizing: None,
             shown: Shown::Theme,
-            image,
-            texture: None,
+            theme,
+            textures: Vec::new(),
             used: false,
             stale: true,
         }
@@ -229,31 +234,38 @@ impl Pointer {
         }
     }
 
-    /// Uploads the theme's image, once, for the first frame; where the
-    /// renderer refuses it, a line to say goes to `said`, and the pointer
+    /// Uploads the theme's images, once, for the first frame; where the
+    /// renderer refuses one, a line to say goes to `said`, and the pointer
     /// shows only what clients set from then on.
     pub(super) fn upload_image(
         &mut self,
         renderer: &mut Renderer,
         said: &mut Vec<(Priority, String)>,
     ) {
-        if self.texture.is_some() {
+        if !self.textures.is_empty() {
             return;
         }
-        let Some(image) = &self.image else {
+        let Some(theme) = &self.theme else {
             return;
         };
-        let size = atomos_graphics::Size {
-            width: image.width,
-            height: image.height,
-        };
-        let stride = usize::try_from(image.width)
-            .unwrap_or(usize::MAX)
-            .saturating_mul(4);
-        match renderer.upload(Format::Argb8888, size, stride, &image.pixels) {
-            Ok(texture) => self.texture = Some(texture),
+        let uploaded: Result<Vec<Texture>, _> = theme
+            .images()
+            .iter()
+            .map(|image| {
+                let size = atomos_graphics::Size {
+                    width: image.width,
+                    height: image.height,
+                };
+                let stride = usize::try_from(image.width)
+                    .unwrap_or(usize::MAX)
+                    .saturating_mul(4);
+                renderer.upload(Format::Argb8888, size, stride, &image.pixels)
+            })
+            .collect();
+        match uploaded {
+            Ok(textures) => self.textures = textures,
             Err(error) => {
-                self.image = None;
+                self.theme = None;
                 said.push((
                     Priority::Warning,
                     format!(
@@ -265,51 +277,82 @@ impl Pointer {
         }
     }
 
-    /// The pointer's texture and where it goes, `drawn` giving a client's
-    /// surface's: none until a pointer was used.
+    /// What the pointer shows on an output of `scale`, where it shows
+    /// anything: `drawn` giving a client's surface's texture and logical
+    /// size; none until a pointer was used.
     pub(super) fn drawn<'a>(
         &'a self,
         drawn: impl Fn(&WlSurface) -> Option<(&'a Texture, Size<Logical>)>,
-    ) -> Option<(&'a Texture, Rectangle<Logical>)> {
+        scale: Scale,
+    ) -> Option<Cursor<'a>> {
         if !self.used {
             return None;
         }
-        let (texture, size, hotspot) = self.image(drawn)?;
-        let corner = Point::new(
-            whole(self.x).saturating_sub(hotspot.x),
-            whole(self.y).saturating_sub(hotspot.y),
-        );
-        Some((texture, Rectangle::new(corner, size)))
+        self.shows(drawn, scale)
     }
 
-    /// The image the pointer shows, or will once a pointer is used: its
-    /// texture, its size and its hotspot, `drawn` giving a client's
-    /// surface's; none where it is hidden or has no texture yet.
-    pub(super) fn image<'a>(
+    /// What the pointer shows on an output of `scale`, or will once a
+    /// pointer is used -- what a cursor plane draws ahead of the first
+    /// move --, `drawn` giving a client's surface's texture and logical
+    /// size: none where it is hidden or has no texture yet.
+    pub(super) fn shows<'a>(
         &'a self,
         drawn: impl Fn(&WlSurface) -> Option<(&'a Texture, Size<Logical>)>,
-    ) -> Option<(&'a Texture, Size<Logical>, Point<Logical>)> {
+        scale: Scale,
+    ) -> Option<Cursor<'a>> {
         match &self.shown {
             Shown::Hidden => None,
             Shown::Theme => {
-                let image = self.image.as_ref()?;
-                let texture = self.texture.as_ref()?;
-                let size = Size::new(
-                    i32::try_from(image.width).unwrap_or(i32::MAX),
-                    i32::try_from(image.height).unwrap_or(i32::MAX),
-                );
-                let hotspot = Point::new(
-                    i32::try_from(image.hotspot.0).unwrap_or(0),
-                    i32::try_from(image.hotspot.1).unwrap_or(0),
-                );
-                Some((texture, size, hotspot))
+                let theme = self.theme.as_ref()?;
+                let index = theme.nearest(scale);
+                let texture = self.textures.get(index)?;
+                let image = theme.images().get(index)?;
+                Some(Cursor::Theme {
+                    texture,
+                    at: (self.x, self.y),
+                    hotspot: image.hotspot,
+                    nominal: image.nominal,
+                })
             }
             Shown::Surface { surface, hotspot } => {
                 let (texture, size) = drawn(surface)?;
-                Some((texture, size, *hotspot))
+                Some(Cursor::Surface {
+                    texture,
+                    corner: (self.x - f64::from(hotspot.x), self.y - f64::from(hotspot.y)),
+                    size,
+                })
             }
         }
     }
+}
+
+/// What the pointer shows on an output.
+#[derive(Debug, Clone, Copy)]
+pub enum Cursor<'a> {
+    /// The theme's image nearest the output's scale, drawn at the size
+    /// the scale asks.
+    Theme {
+        /// Its pixels.
+        texture: &'a Texture,
+        /// Where the pointer is in the logical space.
+        at: (f64, f64),
+        /// Where the pointer's point is in the image, in its pixels.
+        hotspot: (u32, u32),
+        /// The size the image is drawn for, in its pixels: the theme's
+        /// nominal size, which the painter brings to the output's own
+        /// ([`crate::cursor::size_at`]).
+        nominal: u32,
+    },
+    /// A surface its client set, drawn at the output's scale.
+    Surface {
+        /// Its pixels.
+        texture: &'a Texture,
+        /// Where its top left corner is in the logical space: the pointer
+        /// less the hotspot.
+        corner: (f64, f64),
+        /// Its size in logical pixels.
+        size: Size<Logical>,
+    },
 }
 
 /// A coordinate's whole pixel, towards minus infinity.
@@ -355,9 +398,10 @@ impl Desktop {
         if self.pointer.shown != Shown::Hidden {
             self.cursor_moved();
         }
-        // A drag's icon follows the pointer in the frames, on a plane or not.
+        // A drag's icon follows the pointer in the frames, on a plane or
+        // not: it is a surface placed in the scene.
         if self.seat.is_dragging() {
-            self.damaged = true;
+            self.changed = Changed::Places;
         }
         // A grab ends with its window: one held names a window shown.
         if let Some(moving) = self.pointer.moving.clone()
@@ -422,7 +466,7 @@ impl Desktop {
                 pointer: (x, y),
                 location,
             });
-            self.damaged = true;
+            self.changed = Changed::Places;
             return;
         }
         if window.mode != Mode::Floating {
@@ -443,7 +487,7 @@ impl Desktop {
         if self.management.snap != snap {
             self.management.snap = snap;
         }
-        self.damaged = true;
+        self.changed = Changed::Places;
     }
 
     /// The window at `index` moved into the middle of the work area of
@@ -598,7 +642,7 @@ impl Desktop {
         let at = resizing.anchored(self.geometry(window.toplevel.wl_surface()).size);
         if window.location != Some(at) {
             self.windows[index].location = Some(at);
-            self.damaged = true;
+            self.changed = Changed::Places;
         }
     }
 
@@ -710,7 +754,7 @@ impl Desktop {
             if let Some(ended) = self.seat.drop_drag() {
                 self.pointer.buttons.clear();
                 self.drag_let_go(ended);
-                self.damaged = true;
+                self.changed = Changed::Places;
                 self.released_all(time);
                 return;
             }
@@ -880,7 +924,7 @@ impl Desktop {
                 && let Some(snap) = self.management.snap.take()
                 && let Some(index) = self.index_of(&moving.window)
             {
-                self.damaged = true;
+                self.changed = Changed::Places;
                 self.bring_onto(index, self.home());
                 let _laid_out = self.set_mode(
                     &moving.window,
@@ -900,7 +944,7 @@ impl Desktop {
     pub(super) fn let_go_of_buttons(&mut self) {
         if self.seat.is_dragging() {
             self.seat.cancel_drag();
-            self.damaged = true;
+            self.changed = Changed::Places;
         }
         self.pointer.buttons.clear();
         self.pointer.swallowed.clear();
@@ -908,7 +952,7 @@ impl Desktop {
         self.pointer.moving = None;
         self.end_resize();
         if self.management.snap.take().is_some() {
-            self.damaged = true;
+            self.changed = Changed::Places;
         }
     }
 
@@ -1133,10 +1177,11 @@ pub(super) fn root_of(surface: &WlSurface) -> WlSurface {
 mod tests {
     use atomos_graphics::{Display, Renderer};
     use atomos_journal::Priority;
+    use atomos_wayland::output::Scale;
     use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::ResizeEdge;
 
     use super::{Edges, End, Pointer, edges_of};
-    use crate::cursor::Image;
+    use crate::cursor;
     use crate::desktop::Side;
 
     #[test]
@@ -1169,14 +1214,18 @@ mod tests {
     fn an_image_the_renderer_refuses_is_said_once_and_never_drawn() {
         let display = Display::surfaceless().expect("a surfaceless display");
         let mut renderer = Renderer::new(&display).expect("a renderer");
-        // Three bytes for four pixels.
-        let image = Image {
+        // A theme whose second image has three bytes for four pixels.
+        let image = |nominal: u32, length: usize| cursor::Image {
+            nominal,
             width: 2,
             height: 2,
             hotspot: (0, 0),
-            pixels: vec![0; 3],
+            pixels: vec![0; length],
         };
-        let mut pointer = Pointer::new(0.0, 0.0, Some(image));
+        let theme = cursor::Theme {
+            images: vec![image(24, 16), image(48, 3)],
+        };
+        let mut pointer = Pointer::new(0.0, 0.0, Some(theme));
         let mut said = Vec::new();
         pointer.upload_image(&mut renderer, &mut said);
         assert_eq!(said.len(), 1, "{said:?}");
@@ -1190,6 +1239,6 @@ mod tests {
         pointer.upload_image(&mut renderer, &mut said);
         assert_eq!(said.len(), 1, "tried once");
         pointer.used = true;
-        assert!(pointer.drawn(|_| None).is_none());
+        assert!(pointer.drawn(|_| None, Scale::ONE).is_none());
     }
 }

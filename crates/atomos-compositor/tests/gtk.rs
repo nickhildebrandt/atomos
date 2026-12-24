@@ -9,7 +9,8 @@
 mod common;
 
 use std::cell::Cell;
-use std::io::{BufRead as _, BufReader, Read as _};
+use std::fs::File;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::process::{Child, Stdio};
 use std::sync::mpsc;
@@ -21,6 +22,7 @@ use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
 use atomos_compositor::time::{Monotonic, now_us};
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::output::Scale;
 use atomos_wayland_protocols::role::ShellRole;
 use gtk::prelude::{
     BoxExt as _, ButtonExt as _, EditableExt as _, GtkWindowExt as _, IsA, PopoverExt as _,
@@ -29,6 +31,7 @@ use gtk::prelude::{
 
 use common::input_method::{Deactivated, J, JAPANESE, Told};
 use common::keyboard::{de, us};
+use common::world::at_scale;
 
 /// Set in the client process.
 const CLIENT: &str = "ATOMOS_COMPOSITOR_TEST_CLIENT";
@@ -85,6 +88,7 @@ fn small_session(keyboard: atomos_compositor::input::keyboard::Keyboard) -> Sess
             width: 320,
             height: 240,
         },
+        Scale::ONE,
         60_000,
         Monotonic,
     )
@@ -362,6 +366,351 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
     );
 }
 
+// --- a scaled output -----------------------------------------------------------
+
+/// Set in the scaled test's client process.
+const SCALED: &str = "ATOMOS_COMPOSITOR_TEST_SCALED";
+
+/// The scaled test's screen: 720x480 pixels, which 1.5 and 2 divide into
+/// whole logical pixels.
+const SCALED_SIZE: (u32, u32) = (720, 480);
+
+/// The scaled test's client: a red window of 200x120 asked for, its upper
+/// half empty and its lower half a button, saying `shown WIDTH HEIGHT
+/// SCALE` -- its logical size and the scale its surface draws at, as GTK
+/// has them -- once it painted, and `clicked` when the button is.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn scaled_client() {
+    gtk::init().expect("GTK on the compositor's display");
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string("window { background: #c01c28; }");
+    gtk::style_context_add_provider_for_display(
+        &gtk::gdk::Display::default().expect("a display"),
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    let button = gtk::Button::builder().label("OK").vexpand(true).build();
+    let column = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .homogeneous(true)
+        .build();
+    column.append(&gtk::Box::builder().vexpand(true).build());
+    column.append(&button);
+    let window = gtk::Window::builder()
+        .title("atomos")
+        .default_width(200)
+        .default_height(120)
+        .decorated(false)
+        .child(&column)
+        .build();
+    let main = gtk::glib::MainLoop::new(None, false);
+    let quit = main.clone();
+    button.connect_clicked(move |_| {
+        println!("clicked");
+        quit.quit();
+    });
+    window.present();
+    let shown = window.clone();
+    after_painting(&window, move || {
+        let scale = gtk::prelude::NativeExt::surface(&shown).map_or(0.0, |surface| {
+            gtk::gdk::prelude::SurfaceExt::scale(&surface)
+        });
+        println!("shown {} {} {scale}", shown.width(), shown.height());
+    });
+    let quit = main.clone();
+    gtk::glib::timeout_add_local_once(PATIENCE, move || quit.quit());
+    main.run();
+}
+
+#[test]
+fn a_gtk_window_on_a_scaled_output_has_its_logical_size_and_takes_a_click_on_its_widget() {
+    // Requirement (M22.9): on an output shown at a scale above 1, a GTK 4
+    // window has the logical size it asked for, is drawn over that size at
+    // the scale -- not too small -- and pointer input lands on its widgets.
+    // Technique: partition by scale, fractional (1.5) and whole (2).
+    // Oracle: GTK's own account of its size and scale, the logical
+    // geometry at the scale for the pixels, and the button's own `clicked`.
+    if std::env::var_os(SCALED).is_some() {
+        scaled_client();
+        return;
+    }
+    for value in [180, 240] {
+        on_a_scaled_output(value);
+    }
+}
+
+/// A headless session of the scaled test's output at `scale`.
+fn scaled_session(scale: Scale) -> Session<Headless> {
+    let (width, height) = SCALED_SIZE;
+    Session::new(
+        Headless::new(
+            atomos_graphics::Size { width, height },
+            scale,
+            60_000,
+            Monotonic,
+        )
+        .expect("a headless screen"),
+        us(),
+        None,
+    )
+    .expect("a session")
+}
+
+/// The scaled test at `value` 120ths.
+fn on_a_scaled_output(value: u32) {
+    let scale = Scale::from_120ths(value).expect("a scale");
+    let (runtime, listener) = listening();
+    let (width, height) = SCALED_SIZE;
+    let mut session = scaled_session(scale);
+    let mut child = rerun_as_client(
+        &runtime,
+        &runtime.path().join("wayland-0"),
+        "a_gtk_window_on_a_scaled_output_has_its_logical_size_and_takes_a_click_on_its_widget",
+        (SCALED, "1"),
+    );
+    let (mut woken, heard, reader) = Woken::reading(listener, &mut child);
+    let mut lines = Vec::new();
+    let mut said = |woken: &mut Woken, session: &mut Session<Headless>, prefix: &str| {
+        woken.turned_until(session, |_| {
+            lines.extend(heard.try_iter());
+            lines.iter().any(|line: &String| line.starts_with(prefix))
+        });
+        lines.iter().find(|line| line.starts_with(prefix)).cloned()
+    };
+    let shown = said(&mut woken, &mut session, "shown ");
+    // Centred on the logical output, 720x480 at the scale; its pixels its
+    // logical geometry at the scale, each edge rounded to the nearest.
+    let corner = (
+        (i32::try_from(width * 120 / value).expect("a width") - 200) / 2,
+        (i32::try_from(height * 120 / value).expect("a height") - 120) / 2,
+    );
+    let pixel = |logical: i32| i64::from(at_scale(logical, value));
+    let offset =
+        |x: i64, y: i64| usize::try_from((y * i64::from(width) + x) * 4).expect("an index");
+    // The window's upper half drawn red at its centre, and no frame due:
+    // the picture the session holds still at.
+    let centre = offset(pixel(corner.0 + 100), pixel(corner.1 + 30));
+    woken.turned_until(&mut session, |session| {
+        session.deadline().is_none()
+            && session
+                .screen()
+                .read()
+                .is_ok_and(|pixels| pixels.get(centre..centre + 4) == Some(&RED[..]))
+    });
+    let pixels = session.screen().read().expect("the screen read back");
+    let at = session
+        .desktop()
+        .windows()
+        .first()
+        .and_then(|window| window.location);
+    let colour = |x: i64, y: i64| -> [u8; 4] {
+        let start = offset(x, y);
+        pixels[start..start + 4].try_into().expect("four bytes")
+    };
+    // Across the upper half's middle row and down its middle column.
+    let (row, column) = (pixel(corner.1 + 30), pixel(corner.0 + 100));
+    let (left, top, right) = (pixel(corner.0), pixel(corner.1), pixel(corner.0 + 200));
+    let edges = [
+        colour(left - 1, row),
+        colour(left, row),
+        colour(right - 1, row),
+        colour(right, row),
+        colour(column, top - 1),
+        colour(column, top),
+    ];
+    // A click on the button, the window's lower half.
+    if at.is_some() {
+        press_left_at(
+            &mut session,
+            f64::from(corner.0 + 100),
+            f64::from(corner.1 + 90),
+        );
+    }
+    let clicked = said(&mut woken, &mut session, "clicked");
+    let ending = ended(child);
+    let _joined = reader.join();
+    let [dark_red, dark_green, dark_blue] = atomos_palette::BACKGROUND;
+    let dark = [dark_red, dark_green, dark_blue, 0xff];
+    assert_eq!(
+        at.map(|at| (at.x, at.y)),
+        Some(corner),
+        "at {scale}; the client {ending}"
+    );
+    assert_eq!(
+        shown.as_deref(),
+        Some(format!("shown 200 120 {}", f64::from(value) / 120.0).as_str()),
+        "at {scale}; the client {ending}"
+    );
+    assert_eq!(
+        edges,
+        [dark, RED, RED, dark, dark, RED],
+        "at {scale}: from ({left}, {top})"
+    );
+    assert_eq!(
+        clicked.as_deref(),
+        Some("clicked"),
+        "at {scale}; the client {ending}"
+    );
+}
+
+/// What wakes a scaled test's session besides its own deadline: a client
+/// at its listener, a request on a client's stream -- a copy of each it
+/// served -- and a line of the client's, counted on an eventfd by the
+/// thread that reads them ([`counted_lines_of`]).
+struct Woken {
+    listener: UnixListener,
+    streams: Vec<UnixStream>,
+    said: File,
+}
+
+impl Woken {
+    /// What wakes a session at `listener`, `child` its client, whose lines
+    /// it reads and counts ([`counted_lines_of`]): the lines heard, and the
+    /// thread that reads them.
+    fn reading(
+        listener: UnixListener,
+        child: &mut Child,
+    ) -> (Self, mpsc::Receiver<String>, thread::JoinHandle<()>) {
+        let said = atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::CLOEXEC)
+            .map(File::from)
+            .expect("an eventfd the client's lines are counted on");
+        let (heard, reader) =
+            counted_lines_of(child, said.try_clone().expect("a copy of the eventfd"));
+        let woken = Self {
+            listener,
+            streams: Vec::new(),
+            said,
+        };
+        (woken, heard, reader)
+    }
+
+    /// Turns `session` until `done` holds of it, waiting between turns for
+    /// what wakes it, [`PATIENCE`] at most; whether `done` held.
+    fn turned_until(
+        &mut self,
+        session: &mut Session<Headless>,
+        mut done: impl FnMut(&mut Session<Headless>) -> bool,
+    ) -> bool {
+        let until = Instant::now() + PATIENCE;
+        loop {
+            self.served_turn(session);
+            if done(session) {
+                return true;
+            }
+            if Instant::now() >= until {
+                return false;
+            }
+            self.wait(session, until);
+        }
+    }
+
+    /// One turn of `session`, as [`turn`] takes it, a copy of each client's
+    /// stream kept to wait on.
+    fn served_turn(&mut self, session: &mut Session<Headless>) {
+        while let Ok((stream, _)) = self.listener.accept() {
+            self.streams
+                .push(stream.try_clone().expect("a copy of the client's stream"));
+            session.insert_client(stream).expect("the client served");
+        }
+        session
+            .dispatch_clients(now_us().expect("the clock"))
+            .expect("the clients read");
+        session
+            .advance(now_us().expect("the clock"))
+            .expect("the session's frame");
+    }
+
+    /// Blocks in poll(2) until a client comes to the listener, a client's
+    /// stream has a request or has hung up, the client says a line, or the
+    /// session's deadline is reached; `until` at the latest. A stream hung
+    /// up is waited on no more, and the lines counted are taken.
+    fn wait(&mut self, session: &Session<Headless>, until: Instant) {
+        use atomos_syscall::event::{PollFd, PollFlags, poll};
+
+        let mut bound = until.saturating_duration_since(Instant::now());
+        if let Some(deadline) = session.deadline() {
+            let due = deadline.saturating_sub(now_us().expect("the clock"));
+            bound = bound.min(Duration::from_micros(u64::try_from(due).unwrap_or(0)));
+        }
+        let mut polled = vec![
+            PollFd::new(&self.listener, PollFlags::IN),
+            PollFd::new(&self.said, PollFlags::IN),
+        ];
+        polled.extend(
+            self.streams
+                .iter()
+                .map(|stream| PollFd::new(stream, PollFlags::IN)),
+        );
+        match poll(
+            &mut polled,
+            Some(&atomos_syscall::time::Timespec::from(bound)),
+        ) {
+            // A signal ends the wait early: the turn after it waits again.
+            Ok(_) => {}
+            Err(error) if error == atomos_syscall_process::Errno::INTR => {}
+            Err(error) => panic!("polled: {}", atomos_error::said(&error)),
+        }
+        let counted = polled[1].revents().contains(PollFlags::IN);
+        let hung_up: Vec<bool> = polled[2..]
+            .iter()
+            .map(|stream| {
+                stream
+                    .revents()
+                    .intersects(PollFlags::HUP | PollFlags::ERROR)
+            })
+            .collect();
+        if counted {
+            let mut count = [0; 8];
+            (&self.said)
+                .read_exact(&mut count)
+                .expect("the lines counted");
+        }
+        let mut hung_up = hung_up.into_iter();
+        self.streams.retain(|_| !hung_up.next().unwrap_or(false));
+    }
+}
+
+/// The client's lines, as [`lines_of`] reads them, each counted on `said`
+/// as it is sent, so that a wait in poll(2) wakes for it.
+fn counted_lines_of(
+    child: &mut Child,
+    mut said: File,
+) -> (mpsc::Receiver<String>, thread::JoinHandle<()>) {
+    let stdout = child.stdout.take().expect("the client's output");
+    let (sent, heard) = mpsc::channel();
+    let reader = thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if sent.send(line).is_err() || said.write_all(&1_u64.to_ne_bytes()).is_err() {
+                break;
+            }
+        }
+    });
+    (heard, reader)
+}
+
+/// The left button pressed and let go at `x`, `y` of the logical space.
+fn press_left_at(session: &mut Session<Headless>, x: f64, y: f64) {
+    let time_us = now_us().expect("the clock");
+    for event in [
+        Event::Position { time_us, x, y },
+        Event::Button {
+            time_us,
+            button: 0x110,
+            pressed: true,
+        },
+        Event::Button {
+            time_us,
+            button: 0x110,
+            pressed: false,
+        },
+    ] {
+        session.input(event, now_us().expect("the clock"));
+    }
+}
+
 // --- shadows, as Mutter draws them -----------------------------------------
 
 /// Set in the scene's client process: the backdrop it draws, `dark` or
@@ -578,8 +927,13 @@ fn ended(mut child: Child) -> String {
 fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
     let (runtime, listener) = listening();
     let (width, height) = SCENE_SIZE;
-    let screen = Headless::new(atomos_graphics::Size { width, height }, 60_000, Monotonic)
-        .expect("a headless screen");
+    let screen = Headless::new(
+        atomos_graphics::Size { width, height },
+        Scale::ONE,
+        60_000,
+        Monotonic,
+    )
+    .expect("a headless screen");
     let mut session = Session::new(screen, us(), None).expect("a session");
     let (child, heard) = scene_started(&runtime, &runtime.path().join("wayland-0"), backdrop);
     let start = Instant::now();

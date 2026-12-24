@@ -36,7 +36,7 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::{
 use wayland_server::Resource;
 use wayland_server::backend::ClientId;
 
-use super::Desktop;
+use super::{Changed, Desktop};
 
 /// A popup, and where its window geometry's corner is on the output once
 /// it is shown.
@@ -99,7 +99,7 @@ impl Desktop {
             self.popups[index].grab = None;
         }
         self.popups[index].location = location;
-        self.damaged = true;
+        self.changed = Changed::Places;
         self.pointer.stale = true;
         self.dismiss_orphans();
         self.focus_keyboard();
@@ -121,7 +121,7 @@ impl Desktop {
                 popup.location = None;
                 popup.grab = None;
                 popup.popup.send_popup_done();
-                self.damaged = true;
+                self.changed = Changed::Places;
                 self.pointer.stale = true;
             }
         }
@@ -230,7 +230,7 @@ impl Desktop {
     /// The popup `popup` went.
     pub(super) fn popup_gone(&mut self, popup: &PopupSurface) {
         self.popups.retain(|held| held.popup != *popup);
-        self.damaged = true;
+        self.changed = Changed::Places;
         self.pointer.stale = true;
         self.dismiss_orphans();
         self.focus_keyboard();

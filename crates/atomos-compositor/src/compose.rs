@@ -27,10 +27,9 @@
 //! [`crate::session::CHECK_SIGNAL`].
 
 use atomos_graphics::{Error, Frame, Rect, Renderer, Size};
-use atomos_wayland::geometry::{Logical, Rectangle};
 
 use crate::desktop::Desktop;
-use crate::paint::{self, BACKGROUND};
+use crate::paint::{self, BACKGROUND, View};
 use crate::scene::{Painted, Scene, draw_whole};
 
 /// What a frame is drawn into: a buffer of an age, as EGL's
@@ -118,9 +117,9 @@ impl Composer {
         self.check
     }
 
-    /// Uploads what the clients committed and draws what of `area` of
-    /// `desktop`'s logical space -- the output's -- changed into `target`,
-    /// checked where the check is on. Answers whether a frame was drawn;
+    /// Uploads what the clients committed and draws what of `desktop`
+    /// changed on `view` -- the output's -- into `target`, checked where the
+    /// check is on. Answers whether a frame was drawn;
     /// one that changed nothing is not, and the target is not touched.
     ///
     /// # Errors
@@ -132,10 +131,10 @@ impl Composer {
         renderer: &mut Renderer,
         target: &mut impl Target,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
     ) -> Result<bool, Error> {
         desktop.upload(renderer);
-        let elements = paint::elements(desktop, self.size, area);
+        let elements = paint::elements(desktop, view);
         let age = target.age(renderer)?;
         self.check = Check::Off;
         if !self.scene.prepare(&elements, age) {

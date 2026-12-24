@@ -16,7 +16,7 @@ use atomos_wayland::geometry::{Buffer, Point, Size, Transform};
 use atomos_wayland::input_method::{InputMethodHandler, InputMethodState};
 use atomos_wayland::layer_shell::{LayerShellHandler, LayerShellState, LayerSurface};
 use atomos_wayland::linux_dmabuf::{Dmabuf, DmabufHandler, DmabufState, Format, FormatTable};
-use atomos_wayland::output::{Identity, Mode, Output, State};
+use atomos_wayland::output::{Identity, Mode, Output, Scale, State};
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::seat::{
@@ -136,7 +136,7 @@ pub(crate) fn screen() -> Output {
                 refresh: 60_000,
             },
             transform: Transform::Normal,
-            scale: 1,
+            scale: Scale::ONE,
             location: Point::new(0, 0),
         },
     )

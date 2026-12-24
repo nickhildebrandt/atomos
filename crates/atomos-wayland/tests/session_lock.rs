@@ -10,6 +10,7 @@ mod common;
 
 use atomos_wayland::access::Access;
 use atomos_wayland::geometry::Size;
+use atomos_wayland::output::{Scale, State};
 use atomos_wayland::quota;
 use atomos_wayland::session_lock::SessionLockHandler;
 use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
@@ -398,6 +399,25 @@ fn a_lock_surface_is_configured_at_once_with_its_output_s_size() {
     // The lock that holds the session shows it.
     assert_eq!(locking.world.server.session_lock.lock_surfaces(), [held]);
     assert!(serial > 0);
+}
+
+#[test]
+fn a_lock_surface_on_a_scaled_output_is_configured_with_its_logical_size() {
+    // Requirement (M22.9, D-40): a lock surface covers its output at the
+    // output's scale. Technique: one scale whose logical size is not the
+    // mode's. Oracle: ext-session-lock-v1 configures "the size of the
+    // output" in surface-local coordinates -- 1920x1080 at 1.25 is
+    // 1536x864.
+    let mut locking = Locking::new();
+    let output = &locking.world.server.output;
+    output.change(State {
+        scale: Scale::from_120ths(150).expect("a scale"),
+        ..output.state()
+    });
+    locking.world.pump();
+    let lock = locking.lock();
+    let (_surface, _lock_surface, _serial, size) = locking.lock_surface(&lock);
+    assert_eq!(size, (1536, 864));
 }
 
 #[test]

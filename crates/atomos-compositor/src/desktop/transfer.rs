@@ -36,8 +36,8 @@ use atomos_wayland::serial::Serial;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::ClientId;
 
-use super::Desktop;
 use super::pointer::root_of;
+use super::{Changed, Desktop};
 
 impl SelectionHandler for Desktop {
     fn grants_selection(&self, client: &ClientId, serial: Serial) -> bool {
@@ -96,7 +96,7 @@ impl DataDeviceHandler for Desktop {
         self.pointer.drag_icon_offset = Point::default();
         self.seat.set_pointer_focus(None, 0);
         self.pointer.stale = true;
-        self.damaged = true;
+        self.changed = Changed::Places;
     }
 
     fn drag_ended(&mut self) {
@@ -106,7 +106,7 @@ impl DataDeviceHandler for Desktop {
         // client.
         self.pointer.swallowed.clone_from(&self.pointer.buttons);
         self.pointer.stale = true;
-        self.damaged = true;
+        self.changed = Changed::Places;
     }
 }
 
@@ -147,7 +147,7 @@ impl Desktop {
         if let Some(delta) = delta {
             self.pointer.drag_icon_offset = self.pointer.drag_icon_offset.offset(delta);
         }
-        self.damaged = true;
+        self.changed = Changed::Places;
     }
 
     /// The drag follows the pointer at `time`: the surface under it. No

@@ -6,10 +6,11 @@
 mod common;
 
 use atomos_wayland::geometry::{Point, Size, Transform};
-use atomos_wayland::output::{Mode, Output, State};
+use atomos_wayland::output::{Mode, Output, Scale, State};
 use wayland_client::Proxy;
 use wayland_client::WEnum;
 use wayland_client::protocol::wl_output::{self, WlOutput};
+use wayland_server::backend::DisconnectReason;
 
 use common::World;
 use common::client::Event;
@@ -117,7 +118,9 @@ fn a_change_describes_the_output_again_to_every_instance() {
             refresh: 50_000,
         },
         transform: Transform::Rotated270,
-        scale: 2,
+        // A scale of 1.25: a client without fractional scaling is told its
+        // ceiling.
+        scale: Scale::from_120ths(150).expect("a scale"),
         location: Point::new(-5, 7),
     };
     world.server.output.change(changed);
@@ -166,4 +169,164 @@ fn an_output_is_equal_to_its_clones_and_to_no_other() {
     assert_ne!(screen(), output);
     assert_eq!(output.name(), "HEADLESS-1");
     let _ = Output::clone(&output);
+}
+
+/// The outputs `surface` was told it entered (`true`) or left, in order.
+fn surface_heard(
+    events: &[Event],
+    surface: &wayland_client::protocol::wl_surface::WlSurface,
+) -> Vec<(bool, wayland_client::backend::ObjectId)> {
+    use wayland_client::protocol::wl_surface;
+    events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Surface(id, wl_surface::Event::Enter { output }) if *id == surface.id() => {
+                Some((true, output.id()))
+            }
+            Event::Surface(id, wl_surface::Event::Leave { output }) if *id == surface.id() => {
+                Some((false, output.id()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_surface_is_told_each_output_it_enters_and_leaves_once() {
+    // Requirement: a client knows the outputs each of its surfaces is on
+    // (wl_surface.enter and leave; porting record D-41). Technique: state
+    // transition -- off, entered, entered again, left, left again, an
+    // instance bound while entered, the output gone. Oracle: the protocol's
+    // text -- one enter per instance on entering, one leave on leaving.
+    let mut world = World::new();
+    let first: WlOutput = world.bind(4);
+    let surface = world.surface();
+    let held: atomos_wayland_protocols::wayland::server::wl_surface::WlSurface =
+        world.on_server(&surface);
+    let output = world.server.output.clone();
+    assert!(!output.shows(&held));
+    output.enter(&held);
+    output.enter(&held);
+    assert!(output.shows(&held));
+    assert_eq!(
+        surface_heard(&world.heard(), &surface),
+        [(true, first.id())]
+    );
+    // An instance bound while the surface is on the output is told too.
+    let second: WlOutput = world.bind(3);
+    assert_eq!(
+        surface_heard(&world.heard(), &surface),
+        [(true, second.id())]
+    );
+    output.leave(&held);
+    output.leave(&held);
+    assert!(!output.shows(&held));
+    assert_eq!(
+        surface_heard(&world.heard(), &surface),
+        [(false, first.id()), (false, second.id())]
+    );
+    // An output gone takes every surface on it with it.
+    output.enter(&held);
+    let _ = world.heard();
+    output.leave_all();
+    assert!(!output.shows(&held));
+    assert_eq!(
+        surface_heard(&world.heard(), &surface),
+        [(false, first.id()), (false, second.id())]
+    );
+    world.assert_served();
+}
+
+#[test]
+fn a_surface_gone_enters_no_output() {
+    let mut world = World::new();
+    let _output: WlOutput = world.bind(4);
+    let surface = world.surface();
+    let held: atomos_wayland_protocols::wayland::server::wl_surface::WlSurface =
+        world.on_server(&surface);
+    surface.destroy();
+    world.pump();
+    world.server.output.enter(&held);
+    assert!(!world.server.output.shows(&held));
+    world.server.output.leave(&held);
+    world.assert_served();
+}
+
+#[test]
+fn a_surface_destroyed_is_forgotten_by_the_output_it_was_on() {
+    let mut world = World::new();
+    let _output: WlOutput = world.bind(4);
+    let surface = world.surface();
+    let held: atomos_wayland_protocols::wayland::server::wl_surface::WlSurface =
+        world.on_server(&surface);
+    world.server.output.enter(&held);
+    assert!(world.server.output.shows(&held));
+    surface.destroy();
+    world.pump();
+    world.server.output.forget(&held);
+    assert!(!world.server.output.shows(&held));
+    // Forgetting one not shown is nothing.
+    world.server.output.forget(&held);
+    world.assert_served();
+}
+
+#[test]
+fn a_surface_whose_client_ended_leaves_its_output_without_a_word() {
+    // Requirement: an output a surface leaves tells only a client still
+    // there. Technique: the two ways to leave -- one surface, all of them
+    // as the output goes -- after the client ended. Oracle: nothing sent
+    // to a client gone (it would be a closed connection's write), the
+    // surfaces no longer shown.
+    let mut world = World::new();
+    let _output: WlOutput = world.bind(4);
+    let one = world.surface();
+    let other = world.surface();
+    let one: atomos_wayland_protocols::wayland::server::wl_surface::WlSurface =
+        world.on_server(&one);
+    let other: atomos_wayland_protocols::wayland::server::wl_surface::WlSurface =
+        world.on_server(&other);
+    world.server.output.enter(&one);
+    world.server.output.enter(&other);
+    world
+        .handle()
+        .backend_handle()
+        .kill_client(world.client.id(), DisconnectReason::ConnectionClosed);
+    // The display cleans up after the next thing the client sends.
+    let _callback = world.connection.display().sync(&world.queue(), ());
+    world.pump();
+    assert!(wayland_server::Resource::client(&one).is_none());
+    world.server.output.leave(&one);
+    assert!(!world.server.output.shows(&one));
+    assert!(world.server.output.shows(&other));
+    world.server.output.leave_all();
+    assert!(!world.server.output.shows(&other));
+}
+
+#[test]
+fn a_surface_of_a_client_without_the_output_bound_is_told_nothing() {
+    let mut world = World::new();
+    let surface = world.surface();
+    let held: atomos_wayland_protocols::wayland::server::wl_surface::WlSurface =
+        world.on_server(&surface);
+    world.server.output.enter(&held);
+    assert!(world.server.output.shows(&held));
+    assert_eq!(surface_heard(&world.heard(), &surface), []);
+    world.assert_served();
+}
+
+#[test]
+fn an_output_s_logical_area_is_its_mode_turned_at_its_scale() {
+    let state = State {
+        mode: Mode {
+            size: Size::new(2560, 1600),
+            refresh: 60_000,
+        },
+        transform: Transform::Rotated90,
+        scale: Scale::from_120ths(200).expect("a scale"),
+        location: Point::new(1920, 0),
+    };
+    // 1600x2560 at 5/3.
+    assert_eq!(state.logical_size(), Size::new(960, 1536));
+    assert_eq!(state.area().location, Point::new(1920, 0));
+    assert_eq!(state.area().size, Size::new(960, 1536));
 }

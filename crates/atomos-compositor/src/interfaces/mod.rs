@@ -845,6 +845,7 @@ mod tests {
     use atomos_dbus::connection::{self, REPLY_TIMEOUT};
     use atomos_dbus::message::Message;
     use atomos_error::said;
+    use atomos_wayland::geometry::{Point, Rectangle, Size};
 
     use super::{
         Error, FAILED, INVALID_ARGS, Interfaces, JUDGED_WITHIN, JUDGING, Judged, Judging,
@@ -1019,16 +1020,8 @@ mod tests {
     #[test]
     fn a_capture_refused_or_failed_is_answered_by_its_standard_error() {
         let outside = capture::Error::Outside {
-            area: atomos_graphics::Rect {
-                x: 0,
-                y: 0,
-                width: 0,
-                height: 0,
-            },
-            size: atomos_graphics::Size {
-                width: 1,
-                height: 1,
-            },
+            area: Rectangle::default(),
+            screen: Rectangle::new(Point::new(0, 0), Size::new(1, 1)),
         };
         let cases = [
             (Unanswered::Taken(outside), INVALID_ARGS),

@@ -55,7 +55,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
-use atomos_graphics::{Rect, Renderer};
+use atomos_graphics::Renderer;
 use atomos_journal::Priority;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
@@ -64,7 +64,7 @@ use atomos_wayland::access::{ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{self, Clients};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size, Transform};
-use atomos_wayland::output::{Identity, Mode, Output, State};
+use atomos_wayland::output::{Identity, Mode, Output, Scale, State};
 use atomos_wayland::presentation::{self, Presented, Refresh};
 use atomos_wayland::seat::KeymapFile;
 use atomos_wayland::security_context::{ContextAccepted, ContextListenerSource};
@@ -91,7 +91,7 @@ use crate::input::{self, Devices, Event, Input, Request, milliseconds};
 use crate::kiosk::{Blanking, Heard, Kiosk};
 use crate::kms;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
-use crate::monitor::Scale;
+use crate::paint::View;
 use crate::scene::Painted;
 use crate::shell::{self, supervisor::Started, supervisor::Supervisor};
 use crate::statistics::{Statistics, is_late};
@@ -201,8 +201,9 @@ pub struct Head {
     /// How long its vertical blank lasts, in microseconds: the frame
     /// clock's deadlines end where it begins. 0 where there is none.
     pub vblank_duration_us: i64,
-    /// The scale chosen for it (`crate::monitor`): said, and shown at 1
-    /// until the scene is drawn scaled (roadmap M22.9).
+    /// The scale it shows the logical space at (`crate::monitor`): its
+    /// area of the space is its mode at this scale, and every client on it
+    /// is told it.
     pub scale: Scale,
     /// The screen's number for it: the same for as long as the screen
     /// goes on showing it, a new one where it was set anew. The session
@@ -233,7 +234,8 @@ pub trait Screen: Debug {
     /// too ([`Session::capture`]).
     fn renderer(&mut self) -> &mut Renderer;
 
-    /// Draws what of `area` of `desktop`'s logical space changed since the
+    /// Draws what of `desktop` changed on `view` -- the head's area of the
+    /// logical space at its scale -- since the
     /// frame the buffer of the head at `head` holds, whose refresh lasts
     /// `interval_us`, and hands it to the display; a frame that changed
     /// nothing on the head is neither drawn nor handed on (rules R22.29).
@@ -246,7 +248,7 @@ pub trait Screen: Debug {
         &mut self,
         head: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
         interval_us: i64,
     ) -> Result<Rendered, Error>;
 
@@ -341,18 +343,18 @@ pub trait Screen: Debug {
     /// Every monitor turned on again: the next frames draw them whole.
     fn unblank(&mut self);
     /// Shows the pointer's image of `desktop` on the cursor planes of the
-    /// heads showing `areas` (in the order of [`Screen::heads`]), moved by
-    /// an input at `input_us` where one moved it: whether the planes show
-    /// it, so that no frame draws it. A screen without them shows it in
-    /// the frames.
+    /// heads showing `views` (in the order of [`Screen::heads`]), each at
+    /// its view's scale, moved by an input at `input_us` where one moved
+    /// it: for each head, whether its plane shows it, so that its frames do
+    /// not draw it. A screen without them shows it in the frames.
     fn place_cursor(
         &mut self,
         desktop: &mut Desktop,
-        areas: &[Rectangle<Logical>],
+        views: &[View],
         input_us: Option<i64>,
-    ) -> bool {
-        let _ = (desktop, areas, input_us);
-        false
+    ) -> Vec<bool> {
+        let _ = (desktop, input_us);
+        vec![false; views.len()]
     }
 
     /// When a cursor plane is next to be committed alone, in microseconds:
@@ -591,7 +593,8 @@ struct Driven {
     serial: u64,
     clock: FrameClock,
     waiting: VecDeque<Waiting>,
-    area: Rectangle<Logical>,
+    /// Its area of the logical space, at its scale.
+    view: View,
     dirty: bool,
     /// Whether a frame drawn for a lock that waits was shown on it: the
     /// lock is told `locked` once every head's was.
@@ -663,7 +666,7 @@ pub struct Session<S> {
     /// were last reaped: they are, in the turn's [`Session::advance`].
     component_ended: bool,
     /// The area of the last capture, whose flash the next frame starts.
-    flashing: Option<Rect>,
+    flashing: Option<Rectangle<Logical>>,
     /// The last capture's flash, while it shows.
     flash: Option<Flash>,
     /// When the last capture was taken.
@@ -1289,11 +1292,18 @@ impl<S: Screen> Session<S> {
         if !self.desktop.take_cursor_changed() {
             return;
         }
-        let areas: Vec<Rectangle<Logical>> = self.heads.iter().map(|head| head.area).collect();
+        let views: Vec<View> = self.heads.iter().map(|head| head.view).collect();
         let on_planes = self
             .screen
-            .place_cursor(&mut self.desktop, &areas, input_us);
-        self.desktop.set_cursor_on_planes(on_planes);
+            .place_cursor(&mut self.desktop, &views, input_us);
+        self.desktop.set_cursor_on_planes(
+            views
+                .iter()
+                .zip(on_planes)
+                .filter(|(_, on)| *on)
+                .map(|(view, _)| view.origin)
+                .collect(),
+        );
         self.said.append(&mut self.screen.take_said());
     }
 
@@ -1334,12 +1344,13 @@ impl<S: Screen> Session<S> {
         // An absolute pointer -- a tablet, a virtual machine's -- spans
         // every monitor, as Mutter maps one to the whole stage, whose
         // corner is the logical space's origin (`laid_out`).
-        let (_, size) = screen_space(&self.heads);
+        let size = screen_space(&self.heads).size;
         let Some(seat) = &mut self.seat else {
             return Ok(());
         };
-        let events =
-            ask(seat.devices.as_mut()).and_then(|()| seat.devices.events(size.width, size.height));
+        let length = |value: i32| u32::try_from(value).unwrap_or_default();
+        let events = ask(seat.devices.as_mut())
+            .and_then(|()| seat.devices.events(length(size.width), length(size.height)));
         self.said.append(&mut seat.devices.take_said());
         for event in events? {
             self.input(event, now_us);
@@ -1524,8 +1535,9 @@ impl<S: Screen> Session<S> {
     }
 
     /// A picture of the desktop as `asked` -- the whole screen, every
-    /// output as they are laid side by side, or an area of it, the pointer
-    /// in it or not -- taken at `now_us` and shown to the person by its
+    /// output as they are laid side by side, or an area of it in logical
+    /// pixels, the pointer in it or not -- drawn at the highest scale of the
+    /// outputs it shows, taken at `now_us` and shown to the person by its
     /// flash, which the next frames draw from its start
     /// ([`crate::capture`]). A capture waits for the last one's flash to
     /// end.
@@ -1539,8 +1551,28 @@ impl<S: Screen> Session<S> {
         if !self.in_front {
             return Err(capture::Error::Away);
         }
-        let (space, size) = screen_space(&self.heads);
-        let area = capture::area(asked.area, size)?;
+        let space = screen_space(&self.heads);
+        let area = capture::area(asked.area, space)?;
+        // The picture at the highest scale of the outputs it shows, as
+        // gnome-shell's is: no output's pixels are lost.
+        let scale = self
+            .heads
+            .iter()
+            .filter(|head| head.view.area().intersection(area).is_some())
+            .map(|head| head.view.scale)
+            .max()
+            .unwrap_or(Scale::ONE);
+        // Drawn at the area alone: a framebuffer of the picture's size,
+        // whatever the size of the whole screen.
+        let pixels = |length: i32| u32::try_from(scale.physical(length)).unwrap_or_default();
+        let view = View {
+            origin: area.location,
+            scale,
+            size: atomos_graphics::Size {
+                width: pixels(area.size.width),
+                height: pixels(area.size.height),
+            },
+        };
         // Each capture is shown on its own: the next waits until the last
         // one's flash has ended.
         if self.flashing.is_some() || self.flash.is_some() {
@@ -1552,9 +1584,7 @@ impl<S: Screen> Session<S> {
         let picture = capture::take(
             self.screen.renderer(),
             &mut self.desktop,
-            space,
-            size,
-            area,
+            &view,
             asked.cursor,
         )?;
         self.captured_us = Some(now_us);
@@ -1791,7 +1821,7 @@ impl<S: Screen> Session<S> {
         match self.screen.commit_cursors(now_us, &frames) {
             Ok(on_planes) => {
                 if !on_planes && self.desktop.is_cursor_on_planes() {
-                    self.desktop.set_cursor_on_planes(false);
+                    self.desktop.set_cursor_on_planes(Vec::new());
                     self.want_frames(now_us);
                 }
             }
@@ -1973,14 +2003,15 @@ impl<S: Screen> Session<S> {
             at_us: presented_us,
             before: self.heads[index].before,
         };
-        self.desktop.set_frame_time(frame, self.heads[index].area);
+        self.desktop
+            .set_frame_time(frame, self.heads[index].view.area());
         self.flash_for(index, frame);
         let head = &self.heads[index];
         if concealed || (!head.dirty && !self.desktop.is_damaged()) {
             self.unchanged(index, callbacks, feedback, false, presented_us, now_us);
             return Ok(());
         }
-        let area = head.area;
+        let view = head.view;
         // Locked since the last frame: this one is drawn into buffers that
         // never held the session's picture (decision 0293, rule 4).
         if self.desktop.take_renewal() {
@@ -1990,7 +2021,7 @@ impl<S: Screen> Session<S> {
         let started_us = self.screen.now_us()?;
         let at_us = match self
             .screen
-            .render(index, &mut self.desktop, area, interval_us)
+            .render(index, &mut self.desktop, &view, interval_us)
         {
             Ok(Rendered::Shown(at_us)) => Some(at_us),
             Ok(Rendered::Flipping) => None,
@@ -2018,8 +2049,7 @@ impl<S: Screen> Session<S> {
         head.clock.record_flip_time(done_us);
         self.render_us = Some(done_us - started_us);
         let painted = self.screen.painted(index);
-        let pixels = |length: i32| u64::try_from(length).unwrap_or_default();
-        let output = pixels(area.size.width) * pixels(area.size.height);
+        let output = u64::from(view.size.width) * u64::from(view.size.height);
         // A frame of the handover frame alone hides what it covers and
         // draws little: only a whole output's content tells the pace.
         if painted.damaged >= output && !neutral {
@@ -2104,7 +2134,7 @@ impl<S: Screen> Session<S> {
         let head = &mut self.heads[index];
         if moving
             .iter()
-            .any(|area| head.area.intersection(*area).is_some())
+            .any(|area| head.view.area().intersection(*area).is_some())
         {
             head.dirty = true;
             head.clock.schedule_update(now_us);
@@ -2403,22 +2433,14 @@ fn timing_said(name: &str, drawing: Drawing) -> (Priority, String) {
     }
 }
 
-/// The screen's logical space as a capture takes it: the rectangle of
-/// every head's area, and its size in pixels, at scale 1.
-fn screen_space(heads: &[Driven]) -> (Rectangle<Logical>, atomos_graphics::Size) {
-    let space = heads
+/// The screen's logical space as a capture and an absolute pointer take
+/// it: the rectangle of every head's area, in logical pixels.
+fn screen_space(heads: &[Driven]) -> Rectangle<Logical> {
+    heads
         .iter()
-        .map(|head| head.area)
+        .map(|head| head.view.area())
         .reduce(Rectangle::union)
-        .unwrap_or_default();
-    let pixels = |length: i32| u32::try_from(length).unwrap_or_default();
-    (
-        space,
-        atomos_graphics::Size {
-            width: pixels(space.size.width),
-            height: pixels(space.size.height),
-        },
-    )
+        .unwrap_or_default()
 }
 
 /// The heads `heads` of a screen as the session drives them, each with a
@@ -2433,23 +2455,9 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>) {
             i32::try_from(head.size.width).unwrap_or(i32::MAX),
             i32::try_from(head.size.height).unwrap_or(i32::MAX),
         );
-        let location = Point::new(left, 0);
-        left = left.saturating_add(size.width);
-        driven.push(Driven {
-            name: head.name.clone(),
-            serial: head.serial,
-            clock: FrameClock::new(head.refresh_millihertz, head.vblank_duration_us),
-            waiting: VecDeque::new(),
-            area: Rectangle::new(location, Size::new(size.width, size.height)),
-            dirty: true,
-            lock_shown: false,
-            drawing: DrawingSaid::Nothing,
-            drawn_alone: false,
-            shown_alone: false,
-            before: Before::Unchanged,
-        });
+
         let millimetres = |value: u32| i32::try_from(value).unwrap_or_default();
-        outputs.push(Output::new(
+        let output = Output::new(
             Identity {
                 name: head.name.clone(),
                 description: head.description.clone(),
@@ -2466,10 +2474,27 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>) {
                     refresh: i32::try_from(head.refresh_millihertz).unwrap_or(i32::MAX),
                 },
                 transform: Transform::Normal,
-                scale: 1,
-                location,
+                scale: head.scale,
+                location: Point::new(left, 0),
             },
-        ));
+        );
+        // The next to its right, by its logical width.
+        let state = output.state();
+        left = left.saturating_add(state.logical_size().width);
+        driven.push(Driven {
+            name: head.name.clone(),
+            serial: head.serial,
+            clock: FrameClock::new(head.refresh_millihertz, head.vblank_duration_us),
+            waiting: VecDeque::new(),
+            view: View::of(&state),
+            dirty: true,
+            lock_shown: false,
+            drawing: DrawingSaid::Nothing,
+            drawn_alone: false,
+            shown_alone: false,
+            before: Before::Unchanged,
+        });
+        outputs.push(output);
     }
     (driven, outputs)
 }

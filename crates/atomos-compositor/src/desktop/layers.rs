@@ -29,7 +29,7 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 
-use super::{Desktop, Placed};
+use super::{Changed, Desktop, Placed};
 
 /// What the compositor holds of its layer surfaces beyond the protocol's
 /// state: where each mapped one is, the size each was last configured
@@ -148,7 +148,7 @@ impl Desktop {
         };
         if arranged.work_area != self.layers.work_area {
             self.layers.work_area = arranged.work_area;
-            self.damaged = true;
+            self.changed = Changed::Places;
         }
         // The windows follow a work area an exclusive zone changed, as they
         // follow the top bar's.
@@ -165,7 +165,7 @@ impl Desktop {
                 self.layers.configured.insert(id.clone(), place.size);
             }
             if self.layers.places.insert(id, place) != Some(place) {
-                self.damaged = true;
+                self.changed = Changed::Places;
                 self.pointer.stale = true;
             }
         }
@@ -237,7 +237,7 @@ impl Desktop {
         if self.layers.on_demand.as_ref() == Some(surface) {
             self.layers.on_demand = None;
         }
-        self.damaged = true;
+        self.changed = Changed::Places;
         self.pointer.stale = true;
         self.arrange_layers();
         self.dismiss_orphans();

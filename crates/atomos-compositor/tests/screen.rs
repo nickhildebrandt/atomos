@@ -20,7 +20,7 @@ use atomos_compositor::desktop::Desktop;
 use atomos_compositor::frame_clock::State;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::logind::Logind;
-use atomos_compositor::monitor::Scale;
+use atomos_compositor::paint::View;
 use atomos_compositor::session::{
     Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, SWITCH_WAIT_US, Screen, Seat, Session,
 };
@@ -31,7 +31,7 @@ use atomos_graphics::{
 };
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
-use atomos_wayland::geometry::{Logical, Point, Rectangle};
+use atomos_wayland::output::Scale;
 use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::protocol::wl_callback;
@@ -43,7 +43,7 @@ use common::logind::{
     Calls, FakeLogind, Keeping, Say, said_by_logind, seat, seat_with, system_bus,
 };
 use common::screen::headless;
-use common::world::{Feedback, Window, World, background, near};
+use common::world::{Feedback, Window, World, background, covers, cursor_drawn, near};
 
 /// The kernel's key numbers of Control+Alt+F3 and F4, which switch to the
 /// third and the fourth virtual terminal.
@@ -87,10 +87,10 @@ impl Screen for Flipping {
         &mut self,
         head: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
         interval_us: i64,
     ) -> Result<Rendered, Error> {
-        if self.inner.render(head, desktop, area, interval_us)? == Rendered::Unchanged {
+        if self.inner.render(head, desktop, view, interval_us)? == Rendered::Unchanged {
             return Ok(Rendered::Unchanged);
         }
         self.busy = true;
@@ -139,10 +139,10 @@ impl Screen for Refusing {
         &mut self,
         head: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
         interval_us: i64,
     ) -> Result<Rendered, Error> {
-        self.0.render(head, desktop, area, interval_us)
+        self.0.render(head, desktop, view, interval_us)
     }
 
     fn register<T: Screen + 'static>(&self, handle: &LoopHandle<Session<T>>) -> Result<(), Error> {
@@ -225,7 +225,7 @@ impl Screen for Mastered {
         &mut self,
         head: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
         interval_us: i64,
     ) -> Result<Rendered, Error> {
         if self.broken {
@@ -235,7 +235,7 @@ impl Screen for Mastered {
             return Err(Error::Away);
         }
         self.renders += 1;
-        self.inner.render(head, desktop, area, interval_us)
+        self.inner.render(head, desktop, view, interval_us)
     }
 
     fn is_busy(&self, head: usize) -> bool {
@@ -320,6 +320,7 @@ fn flipping_on_a_stepped_clock() -> (World<Flipping>, Window, Stepped) {
                 width: 64,
                 height: 48,
             },
+            Scale::ONE,
             60_000,
             clock.clone(),
         )
@@ -965,7 +966,7 @@ fn a_lock_whose_client_goes_before_its_frame_is_shown_leaves_the_session_locked(
 /// The points of the last frame drawn showing other than the background,
 /// the pointer's image aside.
 fn not_background(world: &mut World<Flipping>) -> Vec<(i32, i32)> {
-    let cursor = world.session.desktop().cursor().map(|(_, at)| at);
+    let cursor = cursor_drawn(world.session.desktop());
     let size = world.session.screen().heads()[0].size;
     let pixels = world
         .session
@@ -977,7 +978,7 @@ fn not_background(world: &mut World<Flipping>) -> Vec<(i32, i32)> {
     let height = i32::try_from(size.height).expect("a height");
     (0..height)
         .flat_map(|y| (0..width).map(move |x| (x, y)))
-        .filter(|&(x, y)| !cursor.is_some_and(|at| at.contains(Point::new(x, y))))
+        .filter(|&(x, y)| !cursor.is_some_and(|at| covers(at, x, y)))
         .filter(|&(x, y)| {
             let at = usize::try_from((y * width + x) * 4).expect("an index");
             let pixel: [u8; 4] = pixels[at..at + 4].try_into().expect("four bytes");
@@ -1109,12 +1110,12 @@ impl Screen for Stored {
         &mut self,
         _head: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
         _interval_us: i64,
     ) -> Result<Rendered, Error> {
         if !self
             .composer
-            .compose(&mut self.renderer, &mut self.target, desktop, area)?
+            .compose(&mut self.renderer, &mut self.target, desktop, view)?
         {
             return Ok(Rendered::Unchanged);
         }

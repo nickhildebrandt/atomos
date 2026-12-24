@@ -73,7 +73,7 @@ use wayland_client::protocol::wl_shm::{self, WlShm};
 use wayland_client::protocol::wl_shm_pool::WlShmPool;
 use wayland_client::protocol::wl_subcompositor::WlSubcompositor;
 use wayland_client::protocol::wl_subsurface::WlSubsurface;
-use wayland_client::protocol::wl_surface::WlSurface;
+use wayland_client::protocol::wl_surface::{self, WlSurface};
 use wayland_client::protocol::wl_touch::WlTouch;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
 
@@ -136,6 +136,9 @@ pub(crate) enum Event {
     Feedback(ObjectId, wp_presentation_feedback::Event),
     /// `wp_fractional_scale_v1.preferred_scale`.
     PreferredScale(ObjectId, u32),
+    /// Any of `wl_surface`'s: an output entered or left, a preferred
+    /// buffer scale or transform.
+    Surface(ObjectId, wl_surface::Event),
     /// `xdg_activation_token_v1.done`, with its token.
     ActivationToken(ObjectId, String),
     /// Any of `zwp_linux_dmabuf_v1`'s: a format or a modifier.
@@ -307,9 +310,21 @@ wayland_client::delegate_noop!(Heard: WlSubsurface);
 wayland_client::delegate_noop!(Heard: WlRegion);
 wayland_client::delegate_noop!(Heard: WlShmPool);
 wayland_client::delegate_noop!(Heard: XdgPositioner);
-wayland_client::delegate_noop!(Heard: ignore WlSurface);
 wayland_client::delegate_noop!(Heard: ignore WlTouch);
 wayland_client::delegate_noop!(Heard: ignore atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::AtomosShellV1);
+
+impl Dispatch<WlSurface, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        surface: &WlSurface,
+        event: wl_surface::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Surface(surface.id(), event));
+    }
+}
 
 impl Dispatch<WlSeat, ()> for Heard {
     fn event(

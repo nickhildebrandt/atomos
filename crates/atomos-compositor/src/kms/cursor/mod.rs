@@ -12,10 +12,15 @@
 //! a frame, which is then shown without it --, the pointer is drawn into
 //! the frames again.
 //!
-//! The plane is used where every head has one that scans ARGB8888 and the
-//! image fits it; otherwise -- or once the device refused the plane -- the
-//! pointer is drawn into the frames as before, every plane off, and the
-//! journal says which, once it changes. A head's plane is prepared when its
+//! The planes are used where every head has one that scans ARGB8888; a
+//! plane carries the head's own pixels: the image drawn for its head's
+//! scale as that head's frames would draw it ([`crate::paint::cursor_on`]),
+//! one image a scale, kept and made anew only where the pointer's image
+//! changed. A head whose image is larger than its plane draws the pointer
+//! into its frames, sharp at its scale, never stretched onto the plane,
+//! while every other head keeps its plane; a head without a plane, or a
+//! device that refused one, has every head draw it into its frames, every
+//! plane off. The journal says which, once it changes. A head's plane is prepared when its
 //! mode is set: its buffers made, and its showing tested (`TEST_ONLY`), so
 //! that the first move costs no more than the others. A virtual GPU lists
 //! its cursor plane only to a client that sets the plane's hotspot
@@ -49,12 +54,14 @@ pub mod plan;
 use atomos_graphics::{Colour, CursorBuffer, Offscreen, Rect, Size};
 use atomos_journal::Priority;
 use atomos_syscall::drm::{Buffer, Capability, Commit, CrtcId, FramebufferId};
-use atomos_wayland::geometry::{Logical, Rectangle};
+use atomos_wayland::geometry::{Logical, Point, Rectangle};
+use atomos_wayland::output::Scale;
 
 use super::plan::{Assignment, Object};
 use super::{Card, Error, Kms, framebuffer_of_imported, refusal, refused};
 use crate::desktop::Desktop;
 use crate::frame_clock::interval_of;
+use crate::paint::{self, CursorOn, View};
 use crate::session;
 use crate::time::now_us;
 use plan::{Image, Shown, State, Step};
@@ -73,14 +80,16 @@ struct Drawn {
     pixels: Vec<u8>,
 }
 
-/// The device's side of the pointer: its plane's size, the image drawn for
+/// The device's side of the pointer: its plane's size, the images drawn for
 /// it, and the moves measured from their input to their latch.
 #[derive(Debug)]
 pub(super) struct Pointer {
     /// The size of every head's cursor buffers.
     size: Size,
-    /// The image the heads' planes are to show, drawn.
-    drawn: Option<Drawn>,
+    /// The images the heads' planes are to show, drawn: one for each scale
+    /// a head shows the pointer at, in that head's pixels, made anew only
+    /// where the pointer's image changed.
+    drawn: Vec<(Scale, Drawn)>,
     /// Where the image is drawn before it is read back.
     offscreen: Option<Offscreen>,
     /// Whether the device refused a cursor plane, and the pointer is drawn
@@ -91,6 +100,47 @@ pub(super) struct Pointer {
     measured: Vec<(i64, i64)>,
     /// Where the journal was last told the pointer is shown.
     shows: Option<Shows>,
+}
+
+/// What a head's plane is to show of the pointer's image.
+#[derive(Debug, Clone, Copy)]
+enum Planned<'a> {
+    /// Nothing: the pointer shows no image.
+    Nothing,
+    /// Its image as the head shows it ([`paint::cursor_on`]): drawn for
+    /// the plane, which it fits.
+    Fits(CursorOn<'a>),
+    /// Nothing: its image, of this width and height, is larger than the
+    /// plane, and the head's frames draw it.
+    TooLarge(i32, i32),
+}
+
+/// What the plane of the head showing `view` is to show of `desktop`'s
+/// pointer, a plane of `plane` pixels: its image as the head's frames
+/// would draw it, at the view's scale -- the image the plane draws as soon
+/// as there is one, the theme's at the session's start, before the
+/// pointer first moves, so that a move only commits.
+fn planned<'a>(desktop: &'a Desktop, view: &View, plane: (u32, u32)) -> Planned<'a> {
+    let Some(shown) = desktop.cursor_image(view.scale) else {
+        return Planned::Nothing;
+    };
+    let on = paint::cursor_on(shown, desktop.pointer_position(), view);
+    let size = rectangle(on.destination).size;
+    if plan::fits(size, plane) {
+        Planned::Fits(on)
+    } else {
+        Planned::TooLarge(size.width, size.height)
+    }
+}
+
+/// `rect`, of a head's pixels, as the plan's rectangles take it: at scale
+/// 1, a pixel a unit ([`plan::placed`]).
+fn rectangle(rect: Rect) -> Rectangle<Logical> {
+    let length = |side: u32| i32::try_from(side).unwrap_or(i32::MAX);
+    Rectangle::new(
+        Point::new(rect.x, rect.y),
+        atomos_wayland::geometry::Size::new(length(rect.width), length(rect.height)),
+    )
 }
 
 /// Where the pointer is shown, as the journal is told once it changes.
@@ -106,12 +156,20 @@ enum Shows {
 }
 
 impl Pointer {
+    /// The image drawn for a head of `scale`, where one is.
+    fn drawn_at(&self, scale: Scale) -> Option<&Drawn> {
+        self.drawn
+            .iter()
+            .find(|(drawn_at, _)| *drawn_at == scale)
+            .map(|(_, drawn)| drawn)
+    }
+
     /// The pointer of a device whose cursor buffers are `width` by
     /// `height`, none drawn yet.
     pub(super) const fn new(width: u32, height: u32) -> Self {
         Self {
             size: Size { width, height },
-            drawn: None,
+            drawn: Vec::new(),
             offscreen: None,
             given_up: false,
             measured: Vec::new(),
@@ -151,6 +209,9 @@ pub(super) struct Plane<C: Card> {
     hotspot: bool,
     /// What it shows and is to show ([`plan::State`]).
     state: State,
+    /// The scale of its head's view: which of the pointer's images it
+    /// shows ([`Pointer::drawn_at`]).
+    scale: Scale,
 }
 
 impl<C: Card> Plane<C> {
@@ -163,6 +224,7 @@ impl<C: Card> Plane<C> {
             card: None,
             hotspot,
             state: State::new(),
+            scale: Scale::ONE,
         }
     }
 
@@ -208,8 +270,7 @@ impl<C: Card> Plane<C> {
         });
         let size = pointer.size;
         let hotspot = pointer
-            .drawn
-            .as_ref()
+            .drawn_at(self.scale)
             .filter(|_| self.hotspot)
             .map(|drawn| drawn.image.hotspot);
         plan::assignments(
@@ -264,69 +325,133 @@ impl super::Objects {
 
 impl<C: Card, S> Kms<C, S> {
     /// Puts the pointer's image of `desktop` on the cursor planes of the
-    /// heads showing `areas`, moved by an input at `input_us` where one
-    /// moved it: whether the planes show it, so that no frame draws it.
+    /// heads showing `views`, moved by an input at `input_us` where one
+    /// moved it: for each head, whether its plane shows it, so that its
+    /// frames do not draw it. Each head's plane shows the image at its own
+    /// scale, as its frames would draw it ([`paint::cursor_on`]); a head
+    /// whose image is larger than the plane draws it into its frames, the
+    /// others keep their planes.
     pub(super) fn place_cursor(
         &mut self,
         desktop: &mut Desktop,
-        areas: &[Rectangle<Logical>],
+        views: &[View],
         input_us: Option<i64>,
-    ) -> bool {
+    ) -> Vec<bool> {
         let usable = !self.pointer.given_up
             && !self.heads.is_empty()
             && self.heads.iter().all(|running| running.cursor.is_some());
-        let placed = if usable {
+        let mut on = vec![false; self.heads.len()];
+        if usable {
             // A new image is read as a frame reads it; a move reads none.
             if desktop.take_cursor_image_changed() {
                 desktop.upload_cursor(&mut self.renderer);
             }
-            self.draw_cursor(desktop)
-        } else {
-            Err(())
-        };
-        let carried = placed.is_ok();
-        let place = placed.unwrap_or(None);
-        for (running, area) in self.heads.iter_mut().zip(areas) {
-            let Some(cursor) = &mut running.cursor else {
-                continue;
-            };
-            let wanted = place.and_then(|cursor_place| plan::placed(cursor_place, *area));
-            cursor.state.place(wanted, input_us);
+            on = self.place_images(desktop, views, input_us);
         }
-        carried
+        if !on.iter().any(|&shown| shown) {
+            for head in 0..self.heads.len() {
+                let scale = views.get(head).map_or(Scale::ONE, |view| view.scale);
+                self.place_on(head, scale, None, input_us);
+            }
+        }
+        on
     }
 
-    /// The image of `desktop`'s pointer drawn for the planes where it
-    /// changed, and its place: none where it shows none, or no pointer was
-    /// used yet; refused where it does not fit a plane, or could not be
-    /// drawn, which gives the planes up.
-    fn draw_cursor(&mut self, desktop: &Desktop) -> Result<Option<Rectangle<Logical>>, ()> {
-        // The image is drawn as soon as there is one -- the theme's at the
-        // session's start, before the pointer first moves -- so that a
-        // move only commits.
-        let Some((texture, image_size, hotspot)) = desktop.cursor_image() else {
-            return Ok(None);
-        };
-        let place = desktop.cursor().map(|(_, place)| place);
+    /// [`Kms::place_cursor`] on planes the pointer can use: each head's
+    /// image planned, the journal told where it shows, then each drawn
+    /// where it changed and placed. Every head drawn into the frames once
+    /// an image cannot be drawn, which gives the planes up.
+    fn place_images(
+        &mut self,
+        desktop: &Desktop,
+        views: &[View],
+        input_us: Option<i64>,
+    ) -> Vec<bool> {
         let size = self.pointer.size;
-        if !plan::fits(image_size, (size.width, size.height)) {
-            self.tell(Shows::TooLarge(image_size.width, image_size.height));
-            return Err(());
+        let planned: Vec<Planned> = views
+            .iter()
+            .take(self.heads.len())
+            .map(|view| planned(desktop, view, (size.width, size.height)))
+            .collect();
+        let too_large = planned.iter().find_map(|plan| match plan {
+            Planned::TooLarge(across, down) => Some(Shows::TooLarge(*across, *down)),
+            _ => None,
+        });
+        if planned.iter().any(|plan| !matches!(plan, Planned::Nothing)) {
+            self.tell(too_large.unwrap_or(Shows::OnPlanes));
         }
-        self.tell(Shows::OnPlanes);
-        let drawn_size = (
-            u32::try_from(image_size.width).unwrap_or_default(),
-            u32::try_from(image_size.height).unwrap_or_default(),
-        );
+        let mut on = vec![false; self.heads.len()];
+        for (head, (view, plan)) in views.iter().zip(planned).enumerate() {
+            match plan {
+                Planned::Nothing => {
+                    on[head] = true;
+                    self.place_on(head, view.scale, None, input_us);
+                }
+                Planned::TooLarge(..) => self.place_on(head, view.scale, None, input_us),
+                Planned::Fits(shown) => {
+                    if self.draw_cursor(&shown, view.scale).is_err() {
+                        return vec![false; self.heads.len()];
+                    }
+                    on[head] = true;
+                    // Placed once a pointer was used, where it lies on the
+                    // head; its plane is off otherwise.
+                    let head_area = Rectangle::new(
+                        Point::new(0, 0),
+                        atomos_wayland::geometry::Size::new(
+                            i32::try_from(view.size.width).unwrap_or(i32::MAX),
+                            i32::try_from(view.size.height).unwrap_or(i32::MAX),
+                        ),
+                    );
+                    let wanted = desktop
+                        .cursor(view.scale)
+                        .and_then(|_| plan::placed(rectangle(shown.destination), head_area));
+                    self.place_on(head, view.scale, wanted, input_us);
+                }
+            }
+        }
+        // Only the images of the scales a head shows are kept.
+        let scales: Vec<Scale> = views.iter().map(|view| view.scale).collect();
+        self.pointer
+            .drawn
+            .retain(|(scale, _)| scales.contains(scale));
+        on
+    }
+
+    /// The plane of the head at `head`, of a view at `scale`, to show the
+    /// pointer at `wanted` -- its corner in the head's pixels -- or nothing.
+    fn place_on(
+        &mut self,
+        head: usize,
+        scale: Scale,
+        wanted: Option<(i32, i32)>,
+        input_us: Option<i64>,
+    ) {
+        if let Some(cursor) = self
+            .heads
+            .get_mut(head)
+            .and_then(|running| running.cursor.as_mut())
+        {
+            cursor.scale = scale;
+            cursor.state.place(wanted, input_us);
+        }
+    }
+
+    /// The pointer's image `shown` drawn for the planes of heads of
+    /// `scale`, where it changed since it was last drawn at that scale:
+    /// refused where it could not be drawn, which gives the planes up.
+    fn draw_cursor(&mut self, shown: &CursorOn<'_>, scale: Scale) -> Result<(), ()> {
+        let destination = shown.destination;
+        let texture = shown.texture;
         let image = Image {
             texture: texture.identity(),
             revision: texture.revision(),
-            size: drawn_size,
-            hotspot: (hotspot.x, hotspot.y),
+            size: (destination.width, destination.height),
+            hotspot: shown.hotspot,
         };
-        if self.pointer.drawn.as_ref().map(|drawn| drawn.image) == Some(image) {
-            return Ok(place);
+        if self.pointer.drawn_at(scale).map(|drawn| drawn.image) == Some(image) {
+            return Ok(());
         }
+        let size = self.pointer.size;
         let offscreen = match self.pointer.offscreen.take() {
             Some(offscreen) => offscreen,
             None => self.renderer.offscreen(size).map_err(|error| {
@@ -343,8 +468,8 @@ impl<C: Card, S> Kms<C, S> {
                 Rect {
                     x: 0,
                     y: 0,
-                    width: drawn_size.0,
-                    height: drawn_size.1,
+                    width: destination.width,
+                    height: destination.height,
                 },
                 1.0,
                 &whole,
@@ -357,11 +482,20 @@ impl<C: Card, S> Kms<C, S> {
         let pixels = read.map_err(|error| {
             self.give_up_cursor("its image cannot be drawn", &error);
         })?;
-        self.pointer.drawn = Some(Drawn {
+        let drawn = Drawn {
             image,
             pixels: plan::argb_of_rgba(pixels),
-        });
-        Ok(place)
+        };
+        match self
+            .pointer
+            .drawn
+            .iter_mut()
+            .find(|(drawn_at, _)| *drawn_at == scale)
+        {
+            Some((_, kept)) => *kept = drawn,
+            None => self.pointer.drawn.push((scale, drawn)),
+        }
+        Ok(())
     }
 
     /// The journal told where the pointer is shown, `shows`, where that
@@ -441,7 +575,7 @@ impl<C: Card, S> Kms<C, S> {
         cursor: &mut Plane<C>,
     ) -> (Vec<Assignment>, Option<Shown>) {
         let committed = cursor.state.committed();
-        let target = match cursor.target(self.pointer.drawn.as_ref()) {
+        let target = match cursor.target(self.pointer.drawn_at(cursor.scale)) {
             Ok(target) => target,
             Err(error) => {
                 self.give_up_carried(cursor, "its buffer cannot be written", &error);
@@ -617,11 +751,10 @@ impl<C: Card, S> Kms<C, S> {
             interval_of(running.head.refresh_millihertz),
             running.head.vblank_duration_us,
         );
-        let drawn = self.pointer.drawn.as_ref();
         let Some(cursor) = self.heads[head].cursor.as_mut() else {
             return;
         };
-        let image = cursor.image(drawn);
+        let image = cursor.image(self.pointer.drawn_at(cursor.scale));
         let now = now_us().unwrap_or(time_us);
         if let Some(measured) = cursor.state.latched(number, time_us, now, image, refresh) {
             self.pointer.measured.push(measured);
@@ -704,7 +837,7 @@ impl<C: Card, S> Kms<C, S> {
             running.head.vblank_duration_us,
         );
         let card = &self.card;
-        let image = cursor.image(self.pointer.drawn.as_ref());
+        let image = cursor.image(self.pointer.drawn_at(cursor.scale));
         let point = || crtc.and_then(|crtc| blank_point(card, crtc, now_us, refresh));
         if cursor.state.step(now_us, image, busy, frame_us, point) != Step::Commit {
             return Ok(());
@@ -795,8 +928,10 @@ mod tests {
     use crate::kms::Standing;
     use crate::kms::plan::flip;
     use crate::kms::tests::card::{
-        Screen, Script, Scripted, areas, desktop, frame_pixel, plane_id, property, screen, set,
+        HEAD, Screen, Script, Scripted, desktop, frame_pixel, plane_id, property, screen, set,
+        views, views_at,
     };
+    use crate::paint::{self, View};
     use crate::session;
     use crate::time::now_us;
 
@@ -857,9 +992,17 @@ mod tests {
     /// it, moved by an input `input_us`, and the desktop told whether the
     /// planes show it, so that the frames draw it or not.
     fn place(kms: &mut Screen, desktop: &mut Desktop, input_us: Option<i64>) -> bool {
-        let on = kms.place_cursor(desktop, &areas(), input_us);
-        desktop.set_cursor_on_planes(on);
-        on
+        let views = views();
+        let on = kms.place_cursor(desktop, &views, input_us);
+        desktop.set_cursor_on_planes(
+            views
+                .iter()
+                .zip(&on)
+                .filter(|(_, on)| **on)
+                .map(|(view, _)| view.origin)
+                .collect(),
+        );
+        on.iter().all(|&on| on)
     }
 
     /// The lines the screen said, and what each was.
@@ -1289,7 +1432,10 @@ mod tests {
                 .starts_with(&format!("{GIVEN_UP}its image cannot be drawn: ")),
             "{said:?}"
         );
-        assert_eq!(kms.pointer.drawn.as_ref().map(|drawn| drawn.image), None);
+        assert_eq!(
+            kms.pointer.drawn.first().map(|(_, drawn)| drawn.image),
+            None
+        );
     }
 
     /// Technique: a fault the session leaves the front by. Oracle: a move
@@ -1573,5 +1719,158 @@ mod tests {
         let script = script.borrow();
         assert_eq!(script.imported, [501]);
         assert_eq!(script.closed, [501], "the imported handle given back");
+    }
+
+    /// The scale of `value` 120ths.
+    fn scale(value: u32) -> atomos_wayland::output::Scale {
+        atomos_wayland::output::Scale::from_120ths(value).expect("a scale")
+    }
+
+    /// A length of the tests' theme image, made for the cursor's 24
+    /// logical pixels, on a head of `value` 120ths.
+    fn at(pixels: u32, value: u32) -> u32 {
+        crate::cursor::scaled(pixels, crate::cursor::SIZE, scale(value))
+    }
+
+    /// Two heads side by side, the first at `first` 120ths and the second
+    /// at `second`, each of the tests' size.
+    fn two_scales(first: u32, second: u32) -> [View; 2] {
+        let left = views_at(scale(first))[0];
+        let width = views_at(scale(first))[1].origin.x;
+        [
+            left,
+            View {
+                origin: atomos_wayland::geometry::Point::new(width, 0),
+                scale: scale(second),
+                size: HEAD,
+            },
+        ]
+    }
+
+    /// Requirement: the coordinator's design of 2026-12-24, point 1 -- a
+    /// cursor plane carries physical pixels, the image made for the head
+    /// the pointer is on at that head's scale, its hotspot scaled with it;
+    /// another scale makes the image anew, once, kept per scale.
+    /// Technique: partition by scale, 1, 1.5 and 2, both heads at one
+    /// scale and at two. Oracle: the theme's image brought to 24 logical
+    /// pixels at the scale ([`crate::cursor::scaled`]), and the pointer's
+    /// pixel at the scale, floored.
+    #[test]
+    fn each_head_s_plane_carries_the_image_drawn_for_its_own_scale() {
+        for value in [120, 180, 240] {
+            let (mut kms, _script) = screen([true, true]);
+            set(&mut kms);
+            let (_display, mut desktop) = desktop(Some(8));
+            desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+            let views = views_at(scale(value));
+            assert_eq!(kms.place_cursor(&mut desktop, &views, None), [true, true]);
+            let drawn = kms
+                .pointer
+                .drawn_at(scale(value))
+                .expect("drawn at the scale");
+            assert_eq!(drawn.image.size, (at(8, value), at(8, value)), "at {value}");
+            let hotspot = (at(1, value), at(2, value));
+            let hotspot = (
+                i32::try_from(hotspot.0).expect("a hotspot"),
+                i32::try_from(hotspot.1).expect("a hotspot"),
+            );
+            assert_eq!(drawn.image.hotspot, hotspot, "at {value}");
+            assert_eq!(kms.pointer.drawn.len(), 1, "one image for one scale");
+            // Its corner: the pointer's pixel at the scale less the hotspot.
+            let pixel = |logical: i32| {
+                i32::try_from(i64::from(logical) * i64::from(value) / 120).expect("a pixel")
+            };
+            let on = paint::cursor_on(
+                desktop.cursor(scale(value)).expect("shown"),
+                desktop.pointer_position(),
+                &views[0],
+            );
+            assert_eq!(
+                (on.destination.x, on.destination.y),
+                (pixel(POINTED.0) - hotspot.0, pixel(POINTED.1) - hotspot.1),
+                "at {value}"
+            );
+        }
+        // Two heads of two scales: an image each, kept as the pointer
+        // moves -- a move draws neither anew.
+        let (mut kms, _script) = screen([true, true]);
+        set(&mut kms);
+        let (_display, mut desktop) = desktop(Some(8));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        let views = two_scales(120, 240);
+        assert_eq!(kms.place_cursor(&mut desktop, &views, None), [true, true]);
+        let images: Vec<_> = kms
+            .pointer
+            .drawn
+            .iter()
+            .map(|(scale, drawn)| (*scale, drawn.image))
+            .collect();
+        assert_eq!(images.len(), 2, "{images:?}");
+        assert_eq!(
+            kms.pointer
+                .drawn_at(scale(240))
+                .map(|drawn| drawn.image.size),
+            Some((16, 16))
+        );
+        desktop.place_pointer(0, f64::from(POINTED.0 + 3), f64::from(POINTED.1));
+        assert_eq!(kms.place_cursor(&mut desktop, &views, None), [true, true]);
+        let kept: Vec<_> = kms
+            .pointer
+            .drawn
+            .iter()
+            .map(|(scale, drawn)| (*scale, drawn.image))
+            .collect();
+        assert_eq!(kept, images, "a move makes no image anew");
+    }
+
+    /// Requirement: the coordinator's design of 2026-12-24, point 2 -- an
+    /// image larger than a head's plane is drawn into that head's frames,
+    /// sharp at its scale, never stretched onto the plane; another head
+    /// keeps its plane. Technique: boundary values of a 12x12 plane against
+    /// the 8x8 image at scales 1 (8), 1.5 (12, the bound) and 2 (16).
+    /// Oracle: whether each head's plane shows the pointer, the journal's
+    /// line, and the frame's own element of the pointer at its scale.
+    #[test]
+    fn a_head_whose_image_outgrows_its_plane_draws_the_pointer_and_the_other_keeps_its_plane() {
+        for (value, fits) in [(120, true), (180, true), (240, false)] {
+            let (mut kms, _script) = screen([true, true]);
+            kms.pointer = Pointer::new(12, 12);
+            set(&mut kms);
+            let (_display, mut desktop) = desktop(Some(8));
+            desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+            let views = views_at(scale(value));
+            assert_eq!(
+                kms.place_cursor(&mut desktop, &views, None),
+                [fits, fits],
+                "at {value}"
+            );
+        }
+        let (mut kms, _script) = screen([true, true]);
+        kms.pointer = Pointer::new(12, 12);
+        set(&mut kms);
+        let (_display, mut desktop) = desktop(Some(8));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        let views = two_scales(180, 240);
+        let on = kms.place_cursor(&mut desktop, &views, None);
+        assert_eq!(on, [true, false]);
+        desktop.set_cursor_on_planes(vec![views[0].origin]);
+        assert!(desktop.is_cursor_on_plane_of(views[0].origin));
+        assert!(!desktop.is_cursor_on_plane_of(views[1].origin));
+        assert!(
+            said(&kms)
+                .iter()
+                .any(|(_, line)| line.ends_with("larger than the cursor planes' 12x12")),
+            "{:?}",
+            said(&kms)
+        );
+        // The second head draws it into its frames at its own scale, 16
+        // pixels of 8 logical ones: as sharp as the frames draw anything.
+        let drawn = paint::cursor(&desktop, &views[1]).expect("the pointer in the frames");
+        assert_eq!(
+            (drawn.destination.width, drawn.destination.height),
+            (16, 16)
+        );
+        // No plane holds an image of the scale it cannot show.
+        assert!(kms.pointer.drawn_at(scale(240)).is_none());
     }
 }

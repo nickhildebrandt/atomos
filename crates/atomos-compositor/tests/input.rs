@@ -19,6 +19,7 @@ use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::Point;
+use atomos_wayland::output::Scale;
 use atomos_wayland::seat::{AxisFrame, AxisValue};
 use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
 use atomos_wayland_protocols::xdg_shell::client::{
@@ -34,7 +35,7 @@ use common::keyboard::de;
 use common::logind::{
     FakeLogind, Keeping, Say, libinput_seat, said_by_logind, seat, seat_with, system_bus,
 };
-use common::world::{Window, World, drawn, id, location, stepped_headless};
+use common::world::{Window, World, covers, cursor_drawn, drawn, id, location, stepped_headless};
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -968,6 +969,33 @@ fn the_pointer_shows_the_theme_s_cursor_once_used_and_a_client_s_surface_where_i
     drawn(&mut world, &window.surface);
     let theme = world.session.screen().read().expect("the screen");
     assert_eq!(theme, after, "the theme's cursor where it was");
+}
+
+#[test]
+fn on_an_output_at_2_the_pointer_shows_the_theme_s_larger_image_and_a_surface_at_the_scale() {
+    // Requirement (M22.9, D-40): the pointer is drawn at its output's
+    // scale. Technique: equivalence classes -- the theme's image and a
+    // client's surface -- on an output of 320x240 pixels at 2. Oracle:
+    // the theme's image nearest 24 at 2 is Adwaita's of 48 (cursor.rs),
+    // over the pixel the pointer is in; a surface of 4x4 logical pixels
+    // covers 8x8 pixels from the pixel its corner is in.
+    let (mut world, seated) =
+        seated_with(World::scaled(320, 240, Scale::from_120ths(240).expect("2")));
+    let window = world.shown(100, 80, RED);
+    world.point(50.0, 50.0);
+    drawn(&mut world, &window.surface);
+    let theme = cursor_drawn(world.session.desktop()).expect("the theme's cursor");
+    assert_eq!((theme.width, theme.height), (48, 48));
+    assert!(covers(theme, 100, 100), "{theme:?}");
+    let cursor = world.bare();
+    let serial = world.told.entered.expect("the pointer entered");
+    seated.pointer.set_cursor(serial, Some(&cursor), 0, 0);
+    world.show(&cursor, 4, 4, GREEN);
+    drawn(&mut world, &window.surface);
+    assert_eq!(world.pixel(100, 100), GREEN_READ);
+    assert_eq!(world.pixel(107, 107), GREEN_READ);
+    assert_eq!(world.pixel(108, 108), RED_READ);
+    assert_eq!(world.pixel(99, 99), RED_READ);
 }
 
 #[test]

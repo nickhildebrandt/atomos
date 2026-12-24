@@ -25,7 +25,7 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 
-use super::{Desktop, Press, Window, WindowNumber};
+use super::{Changed, Desktop, Press, Window, WindowNumber};
 
 /// What is kept of a window no longer shown, to say it went: its surface,
 /// its number, and whether the shell was told of it.
@@ -84,13 +84,13 @@ impl Desktop {
         }
         if self.windows[index].minimised {
             self.windows[index].minimised = false;
-            self.damaged = true;
+            self.changed = Changed::Places;
             self.pointer.stale = true;
         }
         let workspace = self.windows[index].workspace;
         if workspace != self.management.workspaces.active() {
             self.management.workspaces.show(workspace);
-            self.damaged = true;
+            self.changed = Changed::Places;
             self.pointer.stale = true;
             // Settling renumbers workspaces, never moves a window in the
             // stack: `index` is still the window's.
@@ -317,7 +317,7 @@ impl Desktop {
         if index + 1 < self.windows.len() {
             let window = self.windows.remove(index);
             self.windows.push(window);
-            self.damaged = true;
+            self.changed = Changed::Places;
             self.pointer.stale = true;
         }
     }

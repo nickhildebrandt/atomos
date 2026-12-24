@@ -9,8 +9,9 @@
   <interface name="org.freedesktop.DBus.Peer">
     <method name="Ping"/>
   </interface>
-  <!-- A picture of the screen, or of an area wholly on it: width by height
-       pixels of four bytes each, red, green, blue and alpha (the DRM format
+  <!-- A picture of the screen, or of an area wholly on it in logical
+       pixels, drawn at the highest scale of the outputs it shows: width by
+       height pixels of four bytes each, red, green, blue and alpha (the DRM format
        ABGR8888), rows from the top, none padded, in a memory file sealed
        against any change. Every picture is shown to the person by a flash;
        captures are half a second apart. -->

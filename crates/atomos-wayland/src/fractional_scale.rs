@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! fractional-scale: the scale the compositor prefers a surface drawn at,
-//! in 120ths (`wp_fractional_scale_manager_v1`).
+//! in 120ths (`wp_fractional_scale_manager_v1`), and its ceiling as
+//! `wl_surface.preferred_buffer_scale`.
 //!
 //! A client asks for a surface's `wp_fractional_scale_v1` and is told the
 //! preferred scale whenever it changes: 120 is one, 150 is one and a
@@ -13,6 +14,13 @@
 //! that asks later is told it at once. A scale the client was told is not
 //! told again.
 //!
+//! The same call tells a surface of `wl_surface` version 6 or later its
+//! preferred buffer scale, the ceiling of the fractional one
+//! ([`Scale::integer`]), as Mutter's
+//! `committed_state_handle_preferred_scale_monitor` tells both at once: a
+//! client without fractional scaling draws at the whole scale above and is
+//! shown scaled down, never blurred up.
+//!
 //! A second `wp_fractional_scale_v1` of one surface is the protocol's
 //! `fractional_scale_exists`.
 
@@ -20,17 +28,15 @@ use atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_mana
     self, WpFractionalScaleManagerV1,
 };
 use atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_v1::WpFractionalScaleV1;
-use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_protocols::wayland::server::wl_surface::{self, WlSurface};
 use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 use crate::compositor::with_inner;
+use crate::output::Scale;
 
 /// The version of `wp_fractional_scale_manager_v1` served: 1, the only one.
 pub const FRACTIONAL_SCALE_VERSION: u32 = 1;
-
-/// The scale of one, in the 120ths the protocol counts.
-pub const SCALE_ONE: u32 = 120;
 
 /// A surface's preferred scale and its `wp_fractional_scale_v1`, held by
 /// the surface.
@@ -39,9 +45,12 @@ pub(crate) struct ScaleState {
     /// The object, while it lives.
     object: Option<WpFractionalScaleV1>,
     /// The scale the compositor prefers, once it set one.
-    preferred: Option<u32>,
+    preferred: Option<Scale>,
     /// The scale the object was last told.
-    told: Option<u32>,
+    told: Option<Scale>,
+    /// The whole scale the surface was last told as its preferred buffer
+    /// scale.
+    told_integer: Option<i32>,
 }
 
 impl ScaleState {
@@ -51,24 +60,34 @@ impl ScaleState {
         if let (Some(object), Some(preferred)) = (&self.object, self.preferred)
             && self.told != Some(preferred)
         {
-            object.preferred_scale(preferred);
+            object.preferred_scale(preferred.in_120ths());
             self.told = Some(preferred);
         }
     }
 }
 
-/// Prefers `surface` drawn at `scale` 120ths, and tells its client where it
-/// asked to be told and was not told that scale already.
-pub fn set_preferred_scale(surface: &WlSurface, scale: u32) {
-    with_inner(surface, |inner| {
+/// Prefers `surface` drawn at `scale`, and tells its client where it asked
+/// to be told and was not told that scale already; and, where its
+/// `wl_surface` is of version 6 or later, the ceiling as its preferred
+/// buffer scale, where it was not told that one already.
+pub fn set_preferred_scale(surface: &WlSurface, scale: Scale) {
+    let integer = scale.integer();
+    let tell_integer = with_inner(surface, |inner| {
         inner.scale.preferred = Some(scale);
         inner.scale.tell();
-    });
+        let changed = inner.scale.told_integer != Some(integer);
+        inner.scale.told_integer = Some(integer);
+        changed
+    })
+    .unwrap_or(false);
+    if tell_integer && surface.version() >= wl_surface::EVENT_PREFERRED_BUFFER_SCALE_SINCE {
+        surface.preferred_buffer_scale(integer);
+    }
 }
 
 /// The scale the compositor prefers for `surface`, once it set one.
 #[must_use]
-pub fn preferred_scale(surface: &WlSurface) -> Option<u32> {
+pub fn preferred_scale(surface: &WlSurface) -> Option<Scale> {
     with_inner(surface, |inner| inner.scale.preferred).flatten()
 }
 

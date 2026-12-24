@@ -39,7 +39,7 @@ use crate::compositor::{CompositorHandler, CompositorState};
 use crate::data_device::{DataDeviceHandler, DataDeviceState};
 use crate::geometry::{Point, Size, Transform};
 use crate::layer_shell::LayerShellState;
-use crate::output::{Identity, Mode, Output, State};
+use crate::output::{Identity, Mode, Output, Scale, State};
 use crate::primary_selection::PrimarySelectionState;
 use crate::seat::{CursorImage, KeymapFile, Repeat, SeatHandler, SeatState};
 use crate::security_context::{SecurityContext, SecurityContextState};
@@ -163,7 +163,7 @@ impl Harness {
                     refresh: 60_000,
                 },
                 transform: Transform::Normal,
-                scale: 1,
+                scale: Scale::ONE,
                 location: Point::new(0, 0),
             },
         );
@@ -261,12 +261,16 @@ impl Harness {
         }
         // Each configure moves every surface to the next of three scales.
         for surface in &self.surfaces {
-            let next = match crate::fractional_scale::preferred_scale(surface) {
+            let next = match crate::fractional_scale::preferred_scale(surface).map(Scale::in_120ths)
+            {
                 Some(120) => 150,
                 Some(150) => 240,
                 _ => 120,
             };
-            crate::fractional_scale::set_preferred_scale(surface, next);
+            crate::fractional_scale::set_preferred_scale(
+                surface,
+                Scale::from_120ths(next).unwrap_or(Scale::ONE),
+            );
         }
     }
 

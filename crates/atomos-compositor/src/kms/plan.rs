@@ -24,8 +24,10 @@
 //! never by default (desktop-quality FL-9). A flip sets one property, the
 //! primary plane's framebuffer ([`flip`]).
 
+use atomos_wayland::output::Scale;
+
 use crate::monitor::edid::Edid;
-use crate::monitor::{self, Candidate, Identity, Scale};
+use crate::monitor::{self, Candidate, Identity};
 
 /// A plane's kind, as its `type` property says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -603,6 +605,7 @@ pub fn introduction(head: &crate::session::Head, built_in: bool) -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_wayland::output::Scale;
     use proptest::prelude::{any, prop, proptest};
 
     use super::{
@@ -610,8 +613,8 @@ mod tests {
         can, carry, describe, fit, flip, flipped, introduction, link_failed, match_crtcs, modeset,
         plan, resolve, size_millimetres, unchanged,
     };
+    use crate::monitor::Candidate;
     use crate::monitor::edid::Edid;
-    use crate::monitor::{Candidate, Scale};
 
     fn mode(width: u16, height: u16, preferred: bool) -> Candidate {
         Candidate {

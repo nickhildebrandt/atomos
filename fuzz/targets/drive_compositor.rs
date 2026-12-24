@@ -119,7 +119,7 @@ use atomos_wayland::access::ClientAccess;
 use atomos_wayland::clients::{Clients, Dropped};
 use atomos_wayland::compositor::{self, Role};
 use atomos_wayland::geometry::{Point, Size, Transform};
-use atomos_wayland::output::{Identity, Mode, Output, State};
+use atomos_wayland::output::{Identity, Mode, Output, Scale, State};
 use atomos_wayland::seat::KeymapFile;
 use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::{self, AtomosShellV1};
 use atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
@@ -293,7 +293,7 @@ struct Client {
 
 impl Driven {
     /// A compositor whose pointer shows `pointer`, and a client connected.
-    fn new(pointer: Option<&cursor::Image>) -> Self {
+    fn new(pointer: Option<&cursor::Theme>) -> Self {
         let display = Display::<Desktop>::new().expect("a display");
         let output = Output::new(
             Identity {
@@ -309,7 +309,7 @@ impl Driven {
                     refresh: 60_000,
                 },
                 transform: Transform::Normal,
-                scale: 1,
+                scale: Scale::ONE,
                 location: Point::default(),
             },
         );
@@ -1163,7 +1163,7 @@ impl Input<'_> {
 thread_local! {
     /// The pointer's image, read once from the cursor theme: the same for
     /// every input, and never changed by one.
-    static POINTER: Option<cursor::Image> = cursor::load().ok();
+    static POINTER: Option<cursor::Theme> = cursor::load().ok();
 }
 
 /// One run, against a compositor of its own.
