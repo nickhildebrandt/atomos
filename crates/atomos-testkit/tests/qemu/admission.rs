@@ -9,7 +9,9 @@ use std::path::Path;
 
 use atomos_image::initramfs::Content as Entry;
 use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{Machine, beside, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{
+    Machine, beside, booted_from, described, plain, serial_number, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use super::{
@@ -92,12 +94,13 @@ $B poweroff -f
     .to_owned()
 }
 
-/// The UKI of the guest that installs `box` ([`admitted_guest`]): its
-/// script, busybox, the modules of FAT, the shipped `atomos`, and the
-/// project and finished build of `box`, whose settings put its pool on the
-/// disks `ADMISSION-1` and `ADMISSION-2`. The UKI of `box`'s build beside.
-fn admitted_guest_image(parts: &Parts) -> (Vec<u8>, Vec<u8>) {
-    let mut fs = disk_guest(parts, &admitted_guest());
+/// The UKI of the guest that installs `box` by `script`
+/// ([`admitted_guest`], [`serial_guest`]): the script, busybox, the modules
+/// of FAT, the shipped `atomos`, and the project and finished build of
+/// `box`, whose settings put its pool on the disks `ADMISSION-1` and
+/// `ADMISSION-2`. The UKI of `box`'s build beside.
+fn admitted_guest_image(parts: &Parts, script: &str) -> (Vec<u8>, Vec<u8>) {
+    let mut fs = disk_guest(parts, script);
     fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
         .unwrap();
     for module in [
@@ -211,7 +214,7 @@ fn atomos_install_admits_every_disk_before_it_writes_any_and_a_refusal_writes_no
     // refused, its message saying nothing had been written.
     let at = workspace();
     let parts = Parts::fetched();
-    let (uki, built) = admitted_guest_image(&parts);
+    let (uki, built) = admitted_guest_image(&parts, &admitted_guest());
     let disk = vm_disk(&at, &uki, Vec::new());
     let (first, mounted, held) = (
         at.join("first.raw"),
@@ -300,6 +303,146 @@ fn atomos_install_admits_every_disk_before_it_writes_any_and_a_refusal_writes_no
         "the installation onto released disks did not succeed:\n{said}"
     );
     for written in [&mounted, &held] {
+        assert_eq!(
+            atomos_image::read::image(written)
+                .unwrap_or_else(|error| { panic!("{}\n{said}", atomos_error::said(&error)) })
+                .uki,
+            built,
+            "{} does not hold the UKI built",
+            written.display()
+        );
+    }
+}
+
+/// What PID 1 does in the guest that installs the machine `box` onto two
+/// whole disks of its own whose serials the kernel shows, `/dev/vdb`
+/// carrying `ADMISSION-1` and `/dev/vdc` `ADMISSION-2`, and nothing that
+/// runs udev: first with `--disk` naming each for the other's serial, the
+/// swap a typo makes, then as they are -- the control that a disk its
+/// serial identifies is written. The serials the kernel shows, and the
+/// first MiB of each disk -- its first sector among it, where an
+/// installation writes first -- reported before and after the swap.
+fn serial_guest() -> String {
+    r#"#!/bin/busybox sh
+B=/bin/busybox
+$B mount -t proc proc /proc
+$B mount -t sysfs sys /sys
+$B mount -t devtmpfs dev /dev
+for module in virtio_blk fat vfat nls_cp437 nls_ascii nls_utf8; do
+    $B insmod /modules/$module.ko.xz
+done
+n=0
+while { [ ! -b /dev/vdb ] || [ ! -b /dev/vdc ]; } && [ $n -lt 100 ]; do
+    $B usleep 100000; n=$((n + 1))
+done
+$B mkdir -p /dev/block /cache
+for device in /sys/class/block/*; do
+    $B ln -s ../$($B basename $device) /dev/block/$($B cat $device/dev)
+done
+$B mount -t tmpfs tmpfs /cache
+start() { $B dd if=$1 bs=1048576 count=1 status=none | $B sha256sum | $B cut -d ' ' -f 1; }
+install() {
+    /usr/bin/atomos --yes install /project/box.atomos.yaml --settings /project/box.settings.yaml \
+        --image /build/box.efi --disk ADMISSION-1=$1 --disk ADMISSION-2=$2 --cache /cache \
+        --for-another-machine
+}
+echo "PROBE serials $($B cat /sys/block/vdb/serial) $($B cat /sys/block/vdc/serial)"
+vdb=$(start /dev/vdb)
+vdc=$(start /dev/vdc)
+install /dev/vdc /dev/vdb > /swapped.txt 2>&1
+echo "PROBE swapped $?"
+$B cat /swapped.txt
+[ "$(start /dev/vdb)" = "$vdb" ] && echo "PROBE vdb-unchanged"
+[ "$(start /dev/vdc)" = "$vdc" ] && echo "PROBE vdc-unchanged"
+install /dev/vdb /dev/vdc > /installed.txt 2>&1
+echo "PROBE installed $?"
+$B cat /installed.txt
+$B sync
+echo PROBE done
+$B poweroff -f
+"#
+    .to_owned()
+}
+
+#[test]
+fn atomos_install_refuses_a_disk_named_for_a_serial_it_does_not_carry_before_writing_any() {
+    // archreview-r19 R19-7 on R12-2's admission, as root onto block
+    // devices, which no host test may do: two virtio disks with the
+    // serials `ADMISSION-1` and `ADMISSION-2` (each disk's `serial`
+    // property), as the kernel shows them, named by `--disk` each for the
+    // other's serial. Refused before anything is written, naming the path
+    // and both serials; the first MiB of both disks the same bytes before
+    // and after (the oracle). Named as they are, both are written (the
+    // control): the rule refuses the wrong disk, not the right one.
+    let at = workspace();
+    let parts = Parts::fetched();
+    let (uki, built) = admitted_guest_image(&parts, &serial_guest());
+    let disk = vm_disk(&at, &uki, Vec::new());
+    let (first, second) = (at.join("first.raw"), at.join("second.raw"));
+    a_disk_with_something_on_it(&first);
+    a_disk_with_something_on_it(&second);
+    let with_serial = |file: &Path, slot: usize, serial: &str| atomos_qemu::machine::Disk {
+        serial: Some(serial_number(serial)),
+        ..beside(file, Bus::Virtio, slot)
+    };
+    let mut machine = Machine::start(
+        &firmware(&at),
+        &at,
+        &machine::Machine {
+            memory: machine::mebibytes(2048),
+            disks: vec![
+                booted_from(&disk),
+                with_serial(&first, 0, "ADMISSION-1"),
+                with_serial(&second, 1, "ADMISSION-2"),
+            ],
+            ..described(&at)
+        },
+    );
+    let said = plain(&machine.finished(Timeout::Scenario.duration()));
+    drop(machine);
+    let probe = reported(&said);
+    assert!(
+        said.contains("PROBE done"),
+        "the guest did not reach the end of its script:\n{said}"
+    );
+    // The disks carry the serials the test is about, as the kernel shows
+    // them, or it proves nothing.
+    assert!(
+        said.contains("PROBE serials ADMISSION-1 ADMISSION-2"),
+        "the guest's disks do not show the serials the test gave them:\n{said}"
+    );
+    assert_eq!(
+        probe.get("swapped").copied(),
+        Some("1"),
+        "the installation onto swapped disks was not refused:\n{said}"
+    );
+    assert!(
+        said.contains(
+            "the disk ADMISSION-1 of the pool data: /dev/vdc is not the disk whose serial is \
+             ADMISSION-1: the kernel shows the serial ADMISSION-2 -- and nothing has been written"
+        ),
+        "the refusal does not name the path and both serials:\n{said}"
+    );
+    for unchanged in ["vdb-unchanged", "vdc-unchanged"] {
+        assert!(
+            said.contains(&format!("PROBE {unchanged}")),
+            "a refused installation wrote a disk ({unchanged}):\n{said}"
+        );
+    }
+    // The control: named as they are, both written, each said by its
+    // serial and holding the UKI built.
+    assert_eq!(
+        probe.get("installed").copied(),
+        Some("0"),
+        "the installation onto the disks their serials name did not succeed:\n{said}"
+    );
+    for named in ["/dev/vdb (ADMISSION-1), ", "/dev/vdc (ADMISSION-2), "] {
+        assert!(
+            said.contains(named),
+            "the installation does not say {named:?} by its serial:\n{said}"
+        );
+    }
+    for written in [&first, &second] {
         assert_eq!(
             atomos_image::read::image(written)
                 .unwrap_or_else(|error| { panic!("{}\n{said}", atomos_error::said(&error)) })

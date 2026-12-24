@@ -10,9 +10,9 @@
 # kind: exceptions
 # columns:	path	#lines	[varies:]	[open:]
 crates/atomos-cli/src/build.rs	76
-crates/atomos-cli/src/device.rs	72
+crates/atomos-cli/src/device.rs	71
 crates/atomos-cli/src/init.rs	3
-crates/atomos-cli/src/install/mod.rs	79
+crates/atomos-cli/src/install/mod.rs	34
 crates/atomos-cli/src/machine.rs	15
 crates/atomos-cli/src/material.rs	7
 crates/atomos-cli/src/peers.rs	1
