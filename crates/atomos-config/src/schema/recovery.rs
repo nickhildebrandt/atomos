@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `recovery`: the project's one recovery key (Q-384) -- its public half,
-//! the day it was made, the administrator who vouched for it, every use of
-//! it, and the keys it replaced. The private half is printed by `atomos init`
-//! and kept on paper; the project's file never holds it, nor does the vault.
+//! the day it was made, the scope its key is derived for, the administrator
+//! who vouched for it, every use of it, and the keys it replaced. The
+//! private half is the 27 words `atomos init` shows once, written on paper
+//! by hand and typed back before anything is made; the project's file
+//! never holds it, nor does the vault.
 //!
 //! ```yaml
 //! recovery:
 //!   key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB5osusUa99xJpyzfoU/O5Y1zWZ7EjVCZ6nLyjRUbW2h
 //!   created: 2026-12-12
+//!   scope: office
 //!   made:
 //!     by: ada
 //!     signature: |
@@ -29,6 +32,7 @@
 //!   rotated:
 //!     - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk
 //!       created: 2026-06-01
+//!       scope: office
 //!       replaced: 2026-12-12
 //!       uses: 0
 //!       by: ada
@@ -74,6 +78,10 @@ pub struct Recovery {
     pub key: Spanned<String>,
     /// The day it was made, `YYYY-MM-DD`.
     pub created: Spanned<String>,
+    /// The scope its key is derived for: the project's name the day it
+    /// was made, signed with it, so that renaming the project changes no
+    /// key.
+    pub scope: Spanned<String>,
     /// The administrator who vouched for it, and their signature over it.
     pub made: Admission,
     /// Every use of it, oldest first.
@@ -128,6 +136,8 @@ pub struct Rotated {
     pub key: Spanned<String>,
     /// The day it was made.
     pub created: Spanned<String>,
+    /// The scope its key was derived for.
+    pub scope: Spanned<String>,
     /// The day it was replaced: the day the next key was made.
     pub replaced: Spanned<String>,
     /// How many of `used`, from the first, stood when it was replaced: what
@@ -162,6 +172,22 @@ fn day(path: &str, field: &Spanned<String>, name: &str) -> Result<Day, Error> {
             "write the day as atomos wrote it",
         )
     })
+}
+
+/// The scope a field says a recovery key was derived under.
+fn scope(path: &str, field: &Spanned<String>, name: &str) -> Result<String, Error> {
+    administrator::Recovery::scoped(&field.value)
+        .map(str::to_owned)
+        .map_err(|error| {
+            invalid(
+                path,
+                at(field),
+                name,
+                ("not a scope", "the project's name, on one line"),
+                format!("{:?}: {}", field.value, atomos_error::said(&error)),
+                "write the scope atomos wrote",
+            )
+        })
 }
 
 /// The key a field says.
@@ -217,11 +243,13 @@ fn armoured(path: &str, field: &Spanned<String>, name: &str) -> Result<Signature
 ///
 /// # Errors
 ///
-/// [`Error`] at its `key` or `created`, where either is not what it says.
+/// [`Error`] at its `key`, `created` or `scope`, where one is not what it
+/// says.
 pub fn read(path: &str, recovery: &Recovery) -> Result<administrator::Recovery, Error> {
     Ok(administrator::Recovery {
         key: key(path, &recovery.key, "recovery.key")?,
         created: day(path, &recovery.created, "recovery.created")?,
+        scope: scope(path, &recovery.scope, "recovery.scope")?,
     })
 }
 
@@ -233,6 +261,7 @@ fn held(path: &str, recovery: &Recovery) -> Result<Vec<Held>, Error> {
             record: administrator::Recovery {
                 key: key(path, &rotated.key, "recovery.rotated.key")?,
                 created: day(path, &rotated.created, "recovery.rotated.created")?,
+                scope: scope(path, &rotated.scope, "recovery.rotated.scope")?,
             },
             replaced: Some((
                 day(path, &rotated.replaced, "recovery.rotated.replaced")?,
@@ -1042,6 +1071,7 @@ mod tests {
         Recovery {
             key: key.public().expect("public"),
             created: created.parse().expect("a day"),
+            scope: "office".to_owned(),
         }
     }
 
@@ -1056,8 +1086,8 @@ mod tests {
         let record = recovery_of(key, created);
         let signature = record.made_by(made.1).expect("signed").to_string();
         let mut out = format!(
-            "recovery:\n  key: {}\n  created: {created}\n  made:\n    by: {}\n    signature: \
-             |\n{}",
+            "recovery:\n  key: {}\n  created: {created}\n  scope: office\n  made:\n    by: {}\n    \
+             signature: |\n{}",
             record.key,
             made.0,
             indented(&signature, 6)
@@ -1087,8 +1117,8 @@ mod tests {
         };
         let signature = rotation.signed_by(by.1).expect("signed");
         format!(
-            "  rotated:\n    - key: {}\n      created: {created}\n      replaced: {replaced}\n      \
-             uses: {}\n      by: {}\n      signature: |\n{}",
+            "  rotated:\n    - key: {}\n      created: {created}\n      scope: office\n      \
+             replaced: {replaced}\n      uses: {}\n      by: {}\n      signature: |\n{}",
             rotation.replaced.key,
             uses.len(),
             by.0,
@@ -1111,6 +1141,39 @@ mod tests {
         project(entries, recovery).expect_err("refused").to_string()
     }
 
+    /// A new recovery key of the project `office`, its words dropped.
+    fn recovery_key() -> RecoveryKey {
+        use atomos_recovery::{Ceremony, Event, Language, Ledger, Outcome, ProjectRecoveryKey};
+
+        /// A project's record that holds no recovery key yet.
+        struct Unheld;
+
+        impl Ledger<ProjectRecoveryKey> for Unheld {
+            fn rooted(&self) -> bool {
+                false
+            }
+
+            fn record(&mut self, _: Event<ProjectRecoveryKey>) {}
+        }
+
+        let first = atomos_recovery::Unrooted::of(&Unheld).expect("no key yet");
+        let mut ceremony = Ceremony::begin(&first, Language::English).expect("randomness");
+        ceremony.show(std::time::Duration::ZERO);
+        let paper = ceremony
+            .presentation(atomos_recovery::Surface::Terminal, "office")
+            .expect("a terminal")
+            .rows_text();
+        ceremony
+            .written(std::time::Duration::from_secs(1))
+            .expect("drawn");
+        let Outcome::Confirmed(confirmed) =
+            ceremony.confirm(paper.expose_secret(), std::time::Duration::from_secs(2))
+        else {
+            panic!("typed back from the paper");
+        };
+        RecoveryKey::committed(&confirmed.commit().0, "office").expect("a key")
+    }
+
     /// Ada, the first; carl, whom she admitted; the recovery key she vouched
     /// for; and bert, whom it admitted, his use recorded.
     struct Recovered {
@@ -1126,7 +1189,7 @@ mod tests {
                 ada: PrivateKey::generate().expect("a key"),
                 bert: PrivateKey::generate().expect("a key"),
                 carl: PrivateKey::generate().expect("a key"),
-                key: RecoveryKey::generate().expect("a key"),
+                key: recovery_key(),
             }
         }
 
@@ -1244,7 +1307,7 @@ mod tests {
     #[test]
     fn a_forged_admission_by_the_recovery_key_is_refused_at_its_field() {
         let it = Recovered::new();
-        let eve = RecoveryKey::generate().expect("a key");
+        let eve = recovery_key();
         let bert_s = written(&it.bert_s(), None);
 
         // Signed by another key than the project's recovery key: no use
@@ -1384,6 +1447,21 @@ mod tests {
             said.contains("recovery.created") && said.contains("not a date"),
             "{said}"
         );
+        // Another scope than the one vouched for, or none at all.
+        let said = refused(
+            &entries,
+            &it.block(&[])
+                .replace("  scope: office\n", "  scope: home\n"),
+        );
+        assert!(said.contains("recovery.made.signature"), "{said}");
+        let said = refused(
+            &entries,
+            &it.block(&[]).replace("  scope: office\n", "  scope: ''\n"),
+        );
+        assert!(
+            said.contains("recovery.scope") && said.contains("not a scope"),
+            "{said}"
+        );
     }
 
     #[test]
@@ -1393,10 +1471,12 @@ mod tests {
         let record = Recovery {
             key: it.ada.public().expect("public"),
             created: YEAR.0.parse().expect("a day"),
+            scope: "office".to_owned(),
         };
         let signature = record.made_by(&it.ada).expect("signed").to_string();
         let own = format!(
-            "recovery:\n  key: {}\n  created: {}\n  made:\n    by: ada\n    signature: |\n{}",
+            "recovery:\n  key: {}\n  created: {}\n  scope: office\n  made:\n    by: ada\n    \
+             signature: |\n{}",
             record.key,
             YEAR.0,
             indented(&signature, 6)
@@ -1425,7 +1505,7 @@ mod tests {
         // The attack: eve writes a "rotated" key of her own into the file,
         // covering a use that admits her, and admits herself with it.
         let it = Recovered::new();
-        let eve_key = RecoveryKey::generate().expect("a key");
+        let eve_key = recovery_key();
         let eve_s = it.use_by("2026-12-12", &eve_key);
         let entries = it.entries_by(&eve_key);
         let uses = [written(&eve_s, None)];
@@ -1471,7 +1551,7 @@ mod tests {
     #[test]
     fn a_key_replaced_signs_only_what_its_replacement_covers_whatever_day_it_says() {
         let it = Recovered::new();
-        let old = RecoveryKey::generate().expect("a key");
+        let old = recovery_key();
         // bert admitted by the old key, his use covered by the replacement.
         let bert_s = it.use_by("2026-12-12", &old);
         let replaced = rotated(
@@ -1539,10 +1619,7 @@ mod tests {
     #[test]
     fn a_replacement_s_days_and_uses_are_its_own_and_in_order() {
         let it = Recovered::new();
-        let (first, second) = (
-            RecoveryKey::generate().expect("a key"),
-            RecoveryKey::generate().expect("a key"),
-        );
+        let (first, second) = (recovery_key(), recovery_key());
         let entries = it.entries();
         let uses = [written(&it.bert_s(), None)];
         let one = rotated(
@@ -1570,6 +1647,10 @@ mod tests {
             ),
             ("key: ssh-ed25519", "key: ssh-rsa", "recovery.rotated.key"),
             ("uses: 0", "uses: 2", "recovery.rotated.uses"),
+            ("scope: office", "scope: ''", "recovery.rotated.scope"),
+            // The scope the key replaced was derived under is signed with
+            // the replacement.
+            ("scope: office", "scope: home", "recovery.rotated.signature"),
         ] {
             let said = refused(&entries, &(it.block(&uses) + &one.replace(from, to)));
             assert!(said.contains(field), "{field}: {said}");
@@ -1844,7 +1925,7 @@ mod tests {
     fn a_use_that_is_no_record_of_the_recovery_key_is_refused_at_its_field() {
         let it = Recovered::new();
         let entries = it.entries();
-        let eve = RecoveryKey::generate().expect("a key");
+        let eve = recovery_key();
         let bert_s = written(&it.bert_s(), None);
         let carl = |on: &str, signer: &RecoveryKey| {
             written(
@@ -1905,7 +1986,7 @@ mod tests {
     #[test]
     fn a_day_of_the_recovery_key_that_has_not_come_is_refused() {
         let it = Recovered::new();
-        let old = RecoveryKey::generate().expect("a key");
+        let old = recovery_key();
         let replaced = rotated(
             (&old, "2026-06-01"),
             (&it.key, YEAR.0),
