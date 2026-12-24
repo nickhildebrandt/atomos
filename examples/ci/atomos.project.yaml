@@ -1,5 +1,5 @@
-# A pipeline's runners: a project of one machine, as every undertaking is
-# (docs/planning/projects.md).
+# One virtual machine with a pool for work: a project of one machine, as
+# every undertaking is (docs/planning/projects.md).
 
 name: ci
 

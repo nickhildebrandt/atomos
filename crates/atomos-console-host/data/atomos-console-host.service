@@ -9,7 +9,7 @@
 # nothing it could write. It is confined by what needs no namespace of its
 # own -- seccomp's allow list and the switches made of it: every namespace
 # option of a user unit runs it in a user namespace of its own, where a
-# process of root's, such as sudo, would read as the overflow user, and the
+# process of root's would read as the overflow user, and the
 # header would not turn red. systemd-analyze security scores it 5.7 (the
 # host crate's oracle holds that ceiling).
 [Unit]

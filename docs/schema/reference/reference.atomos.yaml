@@ -89,8 +89,11 @@ users:
   - name: ada
     # A person's account, false, or a service's, true: a fact. Required.
     service: false
-    # Its supplementary groups. Default: none.
-    groups: [sudo]
+    # Its supplementary groups. Default: none. No group grants root: only
+    # the project's administrators who hold `full` on the machine act as
+    # root, through run0 (Q-364 as changed on 2026-12-23), once atomos's
+    # authority behind it is built (roadmap M4.125).
+    groups: [audio]
     # Its login shell, an absolute path. A choice, written on a person's
     # account; /bin/bash is recommended.
     shell: /bin/sh
