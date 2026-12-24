@@ -37,6 +37,25 @@ pub(crate) fn on(blocks: &str, source: &str) -> Result<Config, Error> {
     recommended::on(blocks, source)
 }
 
+/// The machine `gw` of a project whose file opens with `blocks`, its own
+/// file empty: so that a line of `blocks` is the project file's line.
+pub(crate) fn of_a_project(blocks: &str) -> Result<Config, Error> {
+    on(blocks, "")
+}
+
+/// The finding `id` that holds `config` until it is acknowledged, where it
+/// does.
+pub(crate) fn held_by(config: &Config, id: &str) -> Option<atomos_config::warnings::Stopped> {
+    match atomos_config::warnings::acknowledged(FILE, config) {
+        Ok(()) => None,
+        Err(Error::Unacknowledged(unacknowledged)) => unacknowledged
+            .findings
+            .into_iter()
+            .find(|stopped| stopped.warning.id() == id),
+        Err(other) => panic!("{other:?}"),
+    }
+}
+
 /// The project file whose blocks are `blocks`, with its name and its one
 /// machine, `gw`, after them.
 pub(crate) fn project_of(blocks: &str) -> String {

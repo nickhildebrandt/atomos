@@ -9,26 +9,8 @@
 mod common;
 
 use atomos_config::error::Error;
-use atomos_config::schema::Config;
 
-use common::projects::on;
-
-/// The machine `gw` of a project of `blocks`.
-fn of_a_project(blocks: &str) -> Result<Config, Error> {
-    on(blocks, "")
-}
-
-/// The finding `id` that holds `config` until it is acknowledged.
-fn held_by_the_policy(config: &Config, id: &str) -> Option<atomos_config::warnings::Stopped> {
-    match atomos_config::warnings::acknowledged("gw.atomos.yaml", config) {
-        Ok(()) => None,
-        Err(Error::Unacknowledged(unacknowledged)) => unacknowledged
-            .findings
-            .into_iter()
-            .find(|stopped| stopped.warning.id() == id),
-        Err(other) => panic!("{other:?}"),
-    }
-}
+use common::projects::{held_by, of_a_project};
 
 #[test]
 fn a_minimum_out_of_range_or_the_standard_itself_is_refused_at_the_project_s_line() {
@@ -62,10 +44,10 @@ fn a_stricter_minimum_is_taken_and_said_unbuilt_until_the_login_holds_it() {
             .map(|passwords| passwords.policy().minimum()),
         Some(20)
     );
-    assert!(held_by_the_policy(&config, "passwords-below-standard").is_none());
+    assert!(held_by(&config, "passwords-below-standard").is_none());
     // Nothing on the machine holds it yet (M6.29): said at the project's
     // line, held, and acknowledged there once.
-    let unbuilt = held_by_the_policy(&config, "unbuilt-password-policy").expect("held");
+    let unbuilt = held_by(&config, "unbuilt-password-policy").expect("held");
     assert!(unbuilt.in_the_project, "{unbuilt:?}");
     assert_eq!(
         unbuilt
@@ -88,7 +70,7 @@ fn a_stricter_minimum_is_taken_and_said_unbuilt_until_the_login_holds_it() {
         unbuilt.warning.digest().expect("a held finding's")
     );
     let config = of_a_project(&acknowledged).expect("read");
-    assert!(held_by_the_policy(&config, "unbuilt-password-policy").is_none());
+    assert!(held_by(&config, "unbuilt-password-policy").is_none());
     // No block: no policy written, the standard's, and nothing said.
     let config = of_a_project("").expect("taken");
     assert!(config.passwords.is_none());
@@ -102,7 +84,7 @@ fn a_stricter_minimum_is_taken_and_said_unbuilt_until_the_login_holds_it() {
 #[test]
 fn a_minimum_below_the_standard_holds_every_machine_until_the_project_acknowledges_it() {
     let lowered = "passwords:\n  minimum_length: 8\n";
-    let refused = held_by_the_policy(
+    let refused = held_by(
         &of_a_project(lowered).expect("read"),
         "passwords-below-standard",
     )
@@ -123,7 +105,7 @@ fn a_minimum_below_the_standard_holds_every_machine_until_the_project_acknowledg
         refused.warning.digest().expect("a held finding's")
     );
     let config = of_a_project(&acknowledged).expect("read");
-    assert!(held_by_the_policy(&config, "passwords-below-standard").is_none());
+    assert!(held_by(&config, "passwords-below-standard").is_none());
     let said = atomos_config::warnings::said(
         &config,
         atomos_config::caveats::derive(&config),
