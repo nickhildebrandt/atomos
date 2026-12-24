@@ -881,55 +881,12 @@ pub fn loadable(
 /// the way, by the path it is at and what it says.
 pub(crate) type Found<'a> = (String, &'a [u8], Vec<(String, String)>);
 
-/// The file at `path` in the image, followed through every link on the way.
+/// The file at `path` in the image, followed through every link on the way
+/// as the kernel follows it.
 pub(crate) fn followed<'a>(
     entries: &'a BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     path: &str,
 ) -> Option<Found<'a>> {
-    use atomos_modulekit::rootfs::Content as Is;
-    let (here, content, links) = walked(entries, path)?;
-    match content {
-        Is::File(bytes) => Some((here, bytes, links)),
-        Is::HardLink(target) => match &entries.get(target)?.content {
-            Is::File(bytes) => Some((here, bytes, links)),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// The directory at `path` in the image, followed through every link on
-/// the way: where it really is.
-pub(crate) fn directory(
-    entries: &BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    path: &str,
-) -> Option<String> {
-    use atomos_modulekit::rootfs::Content as Is;
-    match walked(entries, path)? {
-        (here, Is::Directory, _) => Some(here),
-        _ => None,
-    }
-}
-
-/// What is at a path in the image: where it really is, what it is, and each
-/// link on the way.
-type Walked<'a> = (
-    String,
-    &'a atomos_modulekit::rootfs::Content,
-    Vec<(String, String)>,
-);
-
-/// What the image's root is, which the tree holds no entry for.
-static ROOT: atomos_modulekit::rootfs::Content = atomos_modulekit::rootfs::Content::Directory;
-
-/// What is at `path` in the image, followed through every link on the way
-/// as the kernel follows it: where it really is, what it is, and each link
-/// on the way, by the path it is at and what it says. A path that ends in
-/// `.` or `..`, or names the root, is the directory it ends at.
-fn walked<'a>(
-    entries: &'a BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    path: &str,
-) -> Option<Walked<'a>> {
     use atomos_modulekit::rootfs::Content as Is;
     let mut links = Vec::new();
     let mut left: Vec<String> = path
@@ -971,18 +928,16 @@ fn walked<'a>(
                         .rev(),
                 );
             }
-            content if left.is_empty() => return Some((here, content, links)),
             Is::Directory => {}
+            Is::File(bytes) if left.is_empty() => return Some((here, bytes, links)),
+            Is::HardLink(target) if left.is_empty() => match &entries.get(target)?.content {
+                Is::File(bytes) => return Some((here, bytes, links)),
+                _ => return None,
+            },
             _ => return None,
         }
     }
-    let here = at.join("/");
-    let content = if here.is_empty() {
-        &ROOT
-    } else {
-        &entries.get(&here)?.content
-    };
-    Some((here, content, links))
+    None
 }
 
 /// What an image says of itself to whoever tests it: the claims its
@@ -2490,8 +2445,8 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry};
 
     use super::{
-        Aired, Booted, KEYRING_HELD_BACK, SCREEN_COMMAND_LINE, cmdline, directory, followed,
-        menu_release, needed, setup_release, stands_in_for_setup, tests_drop_ins, update_said,
+        Aired, Booted, KEYRING_HELD_BACK, SCREEN_COMMAND_LINE, cmdline, followed, menu_release,
+        needed, setup_release, stands_in_for_setup, tests_drop_ins, update_said,
     };
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
@@ -2661,16 +2616,6 @@ mod tests {
         ] {
             assert_eq!(found(nothing), None, "{nothing}");
         }
-        // A directory, through a link and dots, is where its path ends.
-        for (path, at) in [
-            ("/usr/lib64/.", "usr/lib64"),
-            ("/lib64/..", "usr"),
-            ("/lib64", "usr/lib64"),
-            ("/", ""),
-        ] {
-            assert_eq!(directory(&image, path).as_deref(), Some(at), "{path}");
-        }
-        assert_eq!(directory(&image, "/usr/lib64/ld.so"), None);
     }
 
     #[test]

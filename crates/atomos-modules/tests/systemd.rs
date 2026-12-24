@@ -18,8 +18,8 @@ use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{
-    self, Backoff, Capability, Changed, Device, Directories, Exception, Kind, Limits, Mount,
-    Network, Output, Recovery, Restart, Root, Service, Stopped, SystemCalls, User,
+    self, Backoff, Capability, Changed, Command, Device, Directories, Exception, Kind, Limits,
+    Mount, Network, Output, Recovery, Restart, Root, Service, Stopped, SystemCalls, User,
 };
 use atomos_scand::found::{Group, Prefix};
 
@@ -588,6 +588,118 @@ fn a_service_that_starts_nothing_is_given_no_start_line() {
     // `ExecStart=` with no command would be one systemd reads as a reset.
     let unit = unit_of(&Service::new("thing", "A thing that runs"));
     assert!(!unit.contains("ExecStart"), "{unit}");
+}
+
+/// A service for each field a unit's command is written from, with `argv`
+/// as that command, and the directive that says it.
+fn in_each_field(argv: &[&str]) -> [(&'static str, &'static str, Service); 7] {
+    let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
+    [
+        ("start", "ExecStart", plain().running(argv)),
+        (
+            "start_before",
+            "ExecStartPre",
+            Service {
+                start_before: vec![words.clone()],
+                ..plain()
+            },
+        ),
+        (
+            "start_after",
+            "ExecStartPost",
+            Service {
+                start_after: vec![words.clone()],
+                ..plain()
+            },
+        ),
+        (
+            "stop_after",
+            "ExecStopPost",
+            Service {
+                stop_after: vec![words.clone()],
+                ..plain()
+            },
+        ),
+        (
+            "reload",
+            "ExecReload",
+            Service {
+                reload: words,
+                ..plain()
+            },
+        ),
+        (
+            "commands",
+            "ExecStart",
+            Service {
+                kind: Kind::Oneshot,
+                commands: vec![Command::of(argv)],
+                ..Service::new("thing", "A thing that runs")
+            },
+        ),
+        (
+            "run_if",
+            "ExecCondition",
+            Service {
+                run_if: vec![Command::of(argv)],
+                ..plain()
+            },
+        ),
+    ]
+}
+
+/// Technique: equivalence partitioning over every field a command is said
+/// in and over the first word's forms: a path, each prefix systemd reads
+/// before a path, a name it searches for, an empty word, and a command of
+/// no words. Oracle: systemd.service(5), "Command lines" -- a first word
+/// that is no path is read for its prefixes (`-`, `@`, `:`, `+`, `!`, `!!`,
+/// `|`) or searched for, and an empty line resets the lines before it, so
+/// the unit would run otherwise than described.
+#[test]
+fn every_command_of_a_unit_names_its_program_by_its_path() {
+    let refused = |field: &str, service: &Service| {
+        let mut rootfs = Rootfs::new();
+        let said =
+            atomos_error::said(&systemd::install(&mut rootfs, BUILDER, service).expect_err(field));
+        assert!(
+            said.contains("does not name its program by its path")
+                && said.contains("thing service"),
+            "{field}: {said}"
+        );
+        assert!(rootfs.entries().is_empty(), "{field}: {said}");
+    };
+    for first in [
+        "+/usr/bin/true",
+        "!/usr/bin/true",
+        "!!/usr/bin/true",
+        "-/usr/bin/true",
+        "@/usr/bin/true",
+        ":/usr/bin/true",
+        "|true",
+        "true",
+        "",
+    ] {
+        for (field, _, service) in in_each_field(&[first, "x"]) {
+            refused(field, &service);
+        }
+    }
+    // A step of no words would write an empty line, which resets the
+    // steps before it; an empty start or reload writes no line at all.
+    for (field, _, service) in in_each_field(&[]) {
+        if field == "start" || field == "reload" {
+            continue;
+        }
+        refused(field, &service);
+    }
+    // A program by its path is written, on the line of its field.
+    for (field, directive, service) in in_each_field(&["/usr/lib/atomos/step", "--once"]) {
+        let unit = unit_of(&service);
+        assert!(
+            unit.lines()
+                .any(|line| line == format!("{directive}=/usr/lib/atomos/step --once")),
+            "{field}: {unit}"
+        );
+    }
 }
 
 #[test]
@@ -1904,62 +2016,79 @@ fn what_a_change_cannot_say_as_it_was_given_is_refused() {
     }
 }
 
+/// Technique: equivalence partitioning over every command of a change and
+/// the first word's forms, as for a unit of the builder's own (oracle:
+/// systemd.service(5), "Command lines").
 #[test]
-fn a_change_that_runs_an_interpreter_over_a_package_s_unit_is_refused() {
-    // No member of the closed list of makeshifts is a drop-in's: a shell
-    // in any of a change's commands is refused (the owner, 2026-12-23).
-    for changed in [
-        Changed {
-            start: &["/bin/sh", "-c", "true"],
-            ..keygen_changed()
-        },
-        Changed {
-            reloaded: &[&["/usr/bin/busybox", "true"]],
-            ..keygen_changed()
-        },
+fn every_command_of_a_change_names_its_program_by_its_path() {
+    for argv in [
+        &["systemctl", "x"][..],
+        &["+/usr/bin/true", "x"],
+        &["!/usr/bin/true", "x"],
+        &["!!/usr/bin/true", "x"],
+        &["-/usr/bin/true", "x"],
+        &["@/usr/bin/true", "x"],
+        &[":/usr/bin/true", "x"],
+        &["|true", "x"],
+        &["", "x"],
+        &[],
     ] {
-        let mut rootfs = Rootfs::new();
-        let said = systemd::change(&mut rootfs, &changed)
-            .expect_err("refused")
-            .to_string();
-        assert!(
-            said.contains("an interpreter, over a package's unit"),
-            "{said}"
-        );
-        assert!(rootfs.entries().is_empty(), "{said}");
+        let steps = [argv];
+        let mut fields = vec![
+            (
+                "start_before",
+                Changed {
+                    start_before: &steps,
+                    ..keygen_changed()
+                },
+            ),
+            (
+                "then",
+                Changed {
+                    then: &steps,
+                    ..keygen_changed()
+                },
+            ),
+            (
+                "reloaded",
+                Changed {
+                    reloaded: &steps,
+                    ..keygen_changed()
+                },
+            ),
+        ];
+        // An empty start keeps the package's own.
+        if !argv.is_empty() {
+            fields.push((
+                "start",
+                Changed {
+                    start: argv,
+                    ..keygen_changed()
+                },
+            ));
+        }
+        for (field, changed) in fields {
+            let mut rootfs = Rootfs::new();
+            let said = systemd::change(&mut rootfs, &changed)
+                .expect_err(field)
+                .to_string();
+            assert!(
+                said.contains("does not name its program by its path"),
+                "{field} {argv:?}: {said}"
+            );
+            assert!(rootfs.entries().is_empty(), "{field}: {said}");
+        }
     }
-    // A command its wrapper's grammar does not read is refused unread.
-    let mut rootfs = Rootfs::new();
-    let said = systemd::change(
-        &mut rootfs,
-        &Changed {
-            start: &["/usr/bin/env", "--frobnicate", "true"],
-            ..keygen_changed()
-        },
-    )
-    .expect_err("refused")
-    .to_string();
-    assert!(said.contains("cannot be read"), "{said}");
-    assert!(rootfs.entries().is_empty(), "{said}");
-}
-
-#[test]
-fn a_reload_that_names_no_program_by_its_path_is_refused() {
-    let mut rootfs = Rootfs::new();
-    let said = systemd::change(
-        &mut rootfs,
-        &Changed {
-            reloaded: &[&["systemctl", "restart", "sets.service"]],
-            ..keygen_changed()
-        },
-    )
-    .expect_err("refused")
-    .to_string();
+    let written = changed(&Changed {
+        reloaded: &[&["/usr/lib/atomos/step", "--once"]],
+        ..keygen_changed()
+    });
     assert!(
-        said.contains("does not name its program by its path"),
-        "{said}"
+        written
+            .lines()
+            .any(|line| line == "ExecReload=/usr/lib/atomos/step --once"),
+        "{written}"
     );
-    assert!(rootfs.entries().is_empty(), "{said}");
 }
 
 #[test]

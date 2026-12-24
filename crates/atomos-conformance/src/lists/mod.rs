@@ -40,7 +40,7 @@
 
 mod cases;
 mod declaration;
-pub(crate) mod records;
+mod records;
 mod row;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,7 +61,7 @@ const BASE_ID: &str = "C-LISTS-2";
 const ROADMAP: &str = "docs/planning/roadmap.md";
 
 /// The owner's questions, whose settled answers are the owner's grants.
-pub(crate) const QUESTIONS: &str = "docs/QUESTIONS.md";
+const QUESTIONS: &str = "docs/QUESTIONS.md";
 
 /// How many days ahead a debt's last day may be: about a quarter of a year
 /// (the owner's condition of 2026-12-22, a temporary exception goes soon).
