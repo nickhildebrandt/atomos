@@ -57,8 +57,8 @@
 //!   <list>` -- golden files written by a test's own run, and listed
 //!   ([`crate::bless`]);
 //! - `cargo xtask release build|compare|request|sign ...` -- a release
-//!   built by each of two builders, compared, and signed only where they
-//!   agree ([`crate::release`], decision 0115);
+//!   built once and signed as that build, and two builds compared byte for
+//!   byte ([`crate::release`], decision 0115);
 //! - `cargo xtask schedule [list | run <job> | check <job> | install]` --
 //!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
 //! - `cargo xtask continuous import <results>` and `continuous record
@@ -254,8 +254,8 @@ fn usage() -> String {
          \x20                    golden files written by a test's own run, each listed with its\n\
          \x20                    object; and a list's files checked against it where they arrived\n\
          \x20 release build|compare|request|sign ...\n\
-         \x20                    a release built by each of two builders, compared byte for byte,\n\
-         \x20                    and signed only where they agree (decision 0115)\n\
+         \x20                    a release built once and signed as that build, and two builds\n\
+         \x20                    compared byte for byte (decision 0115)\n\
          \x20 schedule [list | run <job> | check <job> | install]\n\
          \x20                    the CI's scheduled jobs: the snapshots stages 1 and 2 judge against\n\
          \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\

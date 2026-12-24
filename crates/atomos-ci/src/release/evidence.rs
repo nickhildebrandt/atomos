@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What two builders disagree on, kept (decision 0115, §3): a mismatch
-//! stops the release, and its first difference, as `diffoscope` reports it,
-//! is a finding to be fixed in a block of its own.
-//!
-//! Kept on the release VM, by the release lane's own unit
-//! (`ci/jobs/atomos-release-evidence@.service`): on a refusal, the lane
-//! fetches the one artefact named of the rebuild, beside its own build, and
-//! `release compare --evidence <builds>/<commit>.evidence` writes the
-//! refusal there first and then `diffoscope`'s report -- bounded in time
-//! ([`WITHIN`]), in size ([`LONGEST_REPORT`]) and, by its unit, in memory.
-//! Never on the signing machine, and never where the key is: `diffoscope`
-//! reads whatever an archive holds. The refusal itself does not wait for
-//! the report: a release that differs is not signed whatever `diffoscope`
-//! answers; but the refused build is kept out of its builder's rotation
-//! until the report is there ([`awaited`]). Where `diffoscope` is not
-//! installed, the report says it could not be started.
+//! What two builds of one commit disagree on, kept: `release compare
+//! --evidence <directory>` writes the refusal there first and then
+//! `diffoscope`'s report on the first artefact that differs, a finding to
+//! be fixed in a block of its own -- bounded in time ([`WITHIN`]) and in
+//! size ([`LONGEST_REPORT`]). A release is built once (decision 0115 as
+//! amended on 2026-12-24); the comparison is a test of repeatability, and
+//! no job runs it. Never where the release key is: `diffoscope` reads
+//! whatever an archive holds. A build whose refusal is kept beside it in
+//! `<builds>/<commit>.evidence/` and whose report is not made yet stays out
+//! of its builder's rotation until the report is there ([`awaited`]).
+//! Where `diffoscope` is not installed, the report says it could not be
+//! started.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -106,7 +102,7 @@ impl Report {
     }
 }
 
-/// `artefact` of the first builder's directory `first` and of the second's
+/// `artefact` of the first build's directory `first` and of the second's
 /// `second` compared by `diffoscope`, its report kept in `into`, which is
 /// there.
 fn report(first: &Path, second: &Path, artefact: &str, into: &Path) -> Report {

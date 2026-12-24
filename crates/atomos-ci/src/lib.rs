@@ -56,9 +56,10 @@
 //! (decision 0059), and the commit-msg hook builds the driver to commit it.
 //!
 //! Beside the pipeline, the release's own steps of decision 0115: a
-//! release built anew by each of two builders, their lists of sums compared
-//! byte for byte, and the release key's signer, which signs only what both
-//! agree on ([`release`], `cargo xtask release`).
+//! release built once, the release key's signer, which signs only that
+//! build's list checked against its statement and commit, and two builds'
+//! lists compared byte for byte, a test of repeatability ([`release`],
+//! `cargo xtask release`).
 //!
 //! A check that is new is written here from the start (decision 0200's
 //! slices), and a legacy stage asks it as a task of the program the driver
