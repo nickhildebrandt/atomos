@@ -1476,9 +1476,15 @@ mod tests {
         let most = drawing_of(&"<g/>".repeat(65_535));
         assert_eq!(read_ok(&most).figures.len(), 65_535);
         let crowded = drawing_of(&"<g/>".repeat(65_536));
+        // Refused at the element past the bound: the last `<g/>`, on the
+        // drawing's one line.
+        let column = crowded.len() - "<g/></svg>".len() + 1;
         assert_eq!(
             refusal(&crowded),
-            "the drawing is no XML the reader takes: the document holds more than the 65536 elements it may"
+            format!(
+                "the drawing is no XML the reader takes: the XML document, at line 1, column \
+                 {column}: the document holds more than the 65536 elements it may"
+            )
         );
     }
 

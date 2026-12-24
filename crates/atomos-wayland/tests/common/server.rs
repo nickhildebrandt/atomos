@@ -56,7 +56,7 @@ where
 {
     SeatState::new::<D>(
         handle,
-        "seat0",
+        super::wire("seat0"),
         KeymapFile::new(KEYMAP).expect("the keymap's file"),
         REPEAT,
         serials,
@@ -124,10 +124,10 @@ pub(crate) trait Served: Sized + 'static {
 pub(crate) fn screen() -> Output {
     Output::new(
         Identity {
-            name: "HEADLESS-1".to_owned(),
-            description: "the tests' screen".to_owned(),
-            make: "atomos".to_owned(),
-            model: "headless".to_owned(),
+            name: super::wire("HEADLESS-1"),
+            description: super::wire("the tests' screen"),
+            make: super::wire("atomos"),
+            model: super::wire("headless"),
             size_millimetres: Size::new(300, 200),
         },
         State {

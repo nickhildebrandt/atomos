@@ -623,11 +623,11 @@ fn a_switch_without_windows_does_nothing_and_its_keys_reach_no_one() {
 fn alt_above_tab_switches_between_the_windows_of_the_application_with_the_focus() {
     let (mut world, _seated) = seated();
     let first = world.window();
-    first.toplevel.set_app_id("org.example.Text".to_owned());
+    first.toplevel.set_app_id(common::wire("org.example.Text"));
     world.show(&first.surface, 200, 160, RED);
     let other = world.shown(120, 100, GREEN);
     let second = world.window();
-    second.toplevel.set_app_id("org.example.Text".to_owned());
+    second.toplevel.set_app_id(common::wire("org.example.Text"));
     world.show(&second.surface, 60, 60, BLUE);
     // Alt+Tab passes over the second window of the application.
     world.key(KEY_LEFTALT, true);
@@ -671,10 +671,10 @@ fn alt_above_tab_switches_between_the_windows_of_the_application_with_the_focus(
 fn down_shows_an_application_s_windows_below_and_the_arrows_choose_among_them() {
     let (mut world, _seated) = seated();
     let first = world.window();
-    first.toplevel.set_app_id("org.example.Text".to_owned());
+    first.toplevel.set_app_id(common::wire("org.example.Text"));
     world.show(&first.surface, 200, 160, RED);
     let second = world.window();
-    second.toplevel.set_app_id("org.example.Text".to_owned());
+    second.toplevel.set_app_id(common::wire("org.example.Text"));
     world.show(&second.surface, 60, 60, BLUE);
     let other = world.shown(120, 100, GREEN);
     // The Text application is the one used before: two windows, an arrow
@@ -719,10 +719,10 @@ fn down_shows_an_application_s_windows_below_and_the_arrows_choose_among_them() 
 fn q_asks_every_window_of_the_application_chosen_to_close_and_its_end_gives_the_keyboard_back() {
     let (mut world, _seated) = seated();
     let first = world.window();
-    first.toplevel.set_app_id("org.example.Text".to_owned());
+    first.toplevel.set_app_id(common::wire("org.example.Text"));
     world.show(&first.surface, 200, 160, RED);
     let second = world.window();
-    second.toplevel.set_app_id("org.example.Text".to_owned());
+    second.toplevel.set_app_id(common::wire("org.example.Text"));
     world.show(&second.surface, 60, 60, BLUE);
     world.key(KEY_LEFTALT, true);
     world.tap(KEY_TAB);
@@ -778,10 +778,10 @@ fn q_asks_every_window_of_the_application_chosen_to_close_and_its_end_gives_the_
 fn a_second_key_shows_the_popup_at_once_and_an_application_s_windows_show_by_themselves() {
     let (mut world, _seated) = seated();
     let first = world.window();
-    first.toplevel.set_app_id("org.example.Text".to_owned());
+    first.toplevel.set_app_id(common::wire("org.example.Text"));
     world.show(&first.surface, 200, 160, RED);
     let second = world.window();
-    second.toplevel.set_app_id("org.example.Text".to_owned());
+    second.toplevel.set_app_id(common::wire("org.example.Text"));
     world.show(&second.surface, 60, 60, BLUE);
     let other = world.shown(120, 100, GREEN);
     // Tab twice at once: the popup shows with the second key, before its

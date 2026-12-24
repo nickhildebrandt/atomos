@@ -42,6 +42,7 @@ mod outbox;
 
 use std::collections::{BTreeMap, HashMap};
 
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::{self, AtomosShellV1};
 use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
@@ -178,13 +179,14 @@ impl Area {
     }
 }
 
-/// A window as the components are told of it.
+/// A window as the components are told of it: its texts as the wire
+/// carries them, as its client set them.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Window {
     /// Its application's identifier, empty where it set none.
-    pub app_id: String,
+    pub app_id: WireString,
     /// Its title, empty where it set none.
-    pub title: String,
+    pub title: WireString,
     /// Its workspace's index.
     pub workspace: u32,
 }
@@ -299,8 +301,8 @@ impl ShellState {
     /// and is told as shown last once a window told closes and it fits.
     pub fn window(&mut self, window: u32, client: &ClientId, shown: &Window) -> Result<(), Untold> {
         let shown = Window {
-            app_id: cut(&shown.app_id, APP_ID_BYTES).to_owned(),
-            title: cut(&shown.title, TITLE_BYTES).to_owned(),
+            app_id: shown.app_id.clone().truncated(APP_ID_BYTES),
+            title: shown.title.clone().truncated(TITLE_BYTES),
             workspace: shown.workspace,
         };
         match self.state.windows.get(&window) {
@@ -535,15 +537,6 @@ fn entries(windows: &[u32]) -> Vec<u8> {
         .collect()
 }
 
-/// `text` cut to at most `bytes`, at a character's boundary.
-fn cut(text: &str, bytes: usize) -> &str {
-    let mut end = text.len().min(bytes);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
-}
-
 impl<D> GlobalDispatch<AtomosShellV1, ShellGlobal, D> for ShellState
 where
     D: GlobalDispatch<AtomosShellV1, ShellGlobal>
@@ -636,7 +629,7 @@ fn handle<D: ShellHandler>(
             _ => return Err(Refused::Shown(shown)),
         },
         atomos_shell_v1::Request::ActivateApplication { app_id } => {
-            state.activate_application(&app_id);
+            state.activate_application(app_id.as_str());
         }
         atomos_shell_v1::Request::ActivateWindow { window } => state.activate_window(window),
         atomos_shell_v1::Request::CloseWindow { window } => state.close_window(window),
@@ -685,20 +678,7 @@ macro_rules! delegate_shell {
 
 #[cfg(test)]
 mod tests {
-    use super::{APP_ID_BYTES, Area, cut, entries};
-
-    #[test]
-    fn text_is_cut_at_a_character_s_boundary() {
-        assert_eq!(
-            cut("de.ts13.atomos.Clocks", APP_ID_BYTES),
-            "de.ts13.atomos.Clocks"
-        );
-        let long = "a".repeat(APP_ID_BYTES + 10);
-        assert_eq!(cut(&long, APP_ID_BYTES).len(), APP_ID_BYTES);
-        // A two-byte character across the bound is left out whole.
-        let across = format!("{}\u{e9}", "a".repeat(APP_ID_BYTES - 1));
-        assert_eq!(cut(&across, APP_ID_BYTES).len(), APP_ID_BYTES - 1);
-    }
+    use super::{Area, entries};
 
     #[test]
     fn the_switcher_s_entries_are_numbers_in_the_host_s_byte_order() {

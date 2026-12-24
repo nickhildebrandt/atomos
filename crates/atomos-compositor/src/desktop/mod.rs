@@ -116,6 +116,7 @@ use atomos_wayland::{
     delegate_session_lock, delegate_shm, delegate_text_input, delegate_viewporter,
     delegate_virtual_keyboard, delegate_xdg_shell,
 };
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
 use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ZwpTextInputV3;
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
@@ -151,8 +152,9 @@ pub const REPEAT: Repeat = Repeat {
     delay: 500,
 };
 
-/// The seat's name, as logind names the one with a screen.
-pub const SEAT: &str = "seat0";
+/// The seat's name, as logind names the one with a screen: a literal the
+/// wire carries, checked as the program is compiled.
+pub const SEAT: WireString = WireString::literal("seat0");
 
 /// The most frame callbacks held for one client until a frame shows their
 /// surfaces, those of surfaces nobody sees counted however long they wait.
@@ -2268,7 +2270,7 @@ mod tests {
     use atomos_wayland::seat::KeymapFile;
     use wayland_server::Display;
 
-    use super::{Desktop, buffer_damage, grown, sampled_on};
+    use super::{Desktop, WireString, buffer_damage, grown, sampled_on};
 
     #[test]
     fn a_device_is_named_by_its_major_and_minor_numbers_and_none_is_said_too() {
@@ -2288,10 +2290,10 @@ mod tests {
         let display = Display::<Desktop>::new().expect("a display");
         let output = Output::new(
             Identity {
-                name: String::from("HEADLESS-1"),
-                description: String::from("a screen of no device"),
-                make: String::from("atomos"),
-                model: String::from("headless"),
+                name: WireString::new("HEADLESS-1").expect("no NUL"),
+                description: WireString::new("a screen of no device").expect("no NUL"),
+                make: WireString::new("atomos").expect("no NUL"),
+                model: WireString::new("headless").expect("no NUL"),
                 size_millimetres: Size::default(),
             },
             State {

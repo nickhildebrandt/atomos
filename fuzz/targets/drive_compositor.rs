@@ -61,7 +61,7 @@
 //! the backend's read buffer of 4 KiB full behind the message ends it --
 //! and takes its windows with it. Behind raw bytes or a replaced size word
 //! the decoder's place is not known, and nothing is held. A message the wire refuses outright -- a string not ended
-//! by its one nul, a null where the protocol allows none -- ends its client
+//! by its one nul or not UTF-8, a null where the protocol allows none -- ends its client
 //! (told nothing, D-1), and the client that sent one is no longer served.
 //!
 //! The input is a run of instructions, each a byte and what it takes:
@@ -121,6 +121,7 @@ use atomos_wayland::compositor::{self, Role};
 use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, Scale, State};
 use atomos_wayland::seat::KeymapFile;
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::{self, AtomosShellV1};
 use atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
 use atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
@@ -291,16 +292,22 @@ struct Client {
     error: Option<(u32, u32)>,
 }
 
+/// `text` as the wire carries it: the target's own names, none holding a
+/// NUL.
+fn carried(text: &str) -> WireString {
+    WireString::new(text).expect("a name the wire carries")
+}
+
 impl Driven {
     /// A compositor whose pointer shows `pointer`, and a client connected.
     fn new(pointer: Option<&cursor::Theme>) -> Self {
         let display = Display::<Desktop>::new().expect("a display");
         let output = Output::new(
             Identity {
-                name: "FUZZ-1".to_owned(),
-                description: "the fuzzer's screen".to_owned(),
-                make: "atomos".to_owned(),
-                model: "fuzz".to_owned(),
+                name: carried("FUZZ-1"),
+                description: carried("the fuzzer's screen"),
+                make: carried("atomos"),
+                model: carried("fuzz"),
                 size_millimetres: Size::default(),
             },
             State {
@@ -901,8 +908,8 @@ enum Framing {
     /// Its arguments read inside its frame.
     Read,
     /// Its arguments read inside its frame, and refused: a string not
-    /// ended by its one nul, or a null string where the protocol allows
-    /// none. The decoder ends the client.
+    /// ended by its one nul or not UTF-8, or a null string where the
+    /// protocol allows none. The decoder ends the client.
     Refused,
     /// An argument runs past its frame: a length larger than what is left
     /// of it, or a number where nothing is left. A decoder refuses it;
@@ -935,9 +942,12 @@ fn framing(signature: &[ArgumentType], words: &[u32]) -> Framing {
         if let ArgumentType::Str(allow) = argument {
             let bytes: Vec<u8> = body.iter().flat_map(|word| word.to_ne_bytes()).collect();
             let text = &bytes[..length];
+            // The generated code reads a string as UTF-8 or refuses it.
             let refused = match text.split_last() {
                 None => *allow == AllowNull::No,
-                Some((last, rest)) => *last != 0 || rest.contains(&0),
+                Some((last, rest)) => {
+                    *last != 0 || rest.contains(&0) || std::str::from_utf8(rest).is_err()
+                }
             };
             if refused {
                 return Framing::Refused;

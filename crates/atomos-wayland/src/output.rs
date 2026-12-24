@@ -16,6 +16,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::wayland::server::wl_output::{self, Subpixel, WlOutput};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::{ClientId, GlobalId};
@@ -37,17 +38,19 @@ pub struct Mode {
     pub refresh: i32,
 }
 
-/// What an output is, which does not change while it is plugged in.
+/// What an output is, which does not change while it is plugged in: its
+/// texts held as the wire carries them, each made once and told to every
+/// client that binds the output.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Identity {
     /// The connector's name, `DP-1` or `HEADLESS-1`, unique among outputs.
-    pub name: String,
+    pub name: WireString,
     /// What the output is, for a person.
-    pub description: String,
+    pub description: WireString,
     /// Its manufacturer.
-    pub make: String,
+    pub make: WireString,
     /// Its model.
-    pub model: String,
+    pub model: WireString,
     /// Its size in millimetres; nought where unknown.
     pub size_millimetres: Size<Physical>,
 }
@@ -213,7 +216,7 @@ impl Output {
     /// Its connector's name.
     #[must_use]
     pub fn name(&self) -> String {
-        locked(&self.inner).identity.name.clone()
+        locked(&self.inner).identity.name.as_str().to_owned()
     }
 
     /// What it is.

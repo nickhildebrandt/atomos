@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- A page of the Settings (decision 0217): GNOME Settings' panel shape (shell/cc-panel.blp -->
 <!-- and each panel's AdwToolbarView with its header bar and AdwPreferencesPage), drawn of -->
-<!-- the model's view -- its groups of rows in the preferences page, or its status in the -->
+<!-- the model's view - its groups of rows in the preferences page, or its status in the -->
 <!-- status page where it has nothing else to show. The page code fills both. -->
 <interface domain="atomos-system-settings">
   <requires lib="gtk" version="4.18"/>

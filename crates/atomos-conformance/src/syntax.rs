@@ -580,6 +580,9 @@ mod tests {
         // macros' list, which rule 46 does, and the protocols' generated
         // code, which M22.74 does.
         tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
+        // The text formats' readers, which the place rule finds absent
+        // otherwise.
+        tree.insert("ci/text-readers.tsv", "# No reader.\n");
         // The oracle groups, which §5d rule 33 finds absent otherwise.
         tree.insert("ci/oracles.tsv", "");
         // The registry of generated files, which C-GENERATED-1 finds

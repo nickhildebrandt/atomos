@@ -18,6 +18,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::{Role, role};
 use atomos_wayland::seat::Modifiers;
 use atomos_wayland::text_input::{Preedit, Sent, TextInputData, TextState};
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::input_method::client::zwp_input_method_keyboard_grab_v2;
 use atomos_wayland_protocols::input_method::client::zwp_input_method_v2;
 use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{
@@ -193,7 +194,7 @@ fn a_committed_state_is_what_the_compositor_reads_and_enable_begins_it_anew() {
     let mut field = world.field(true);
     let input = field.input.clone();
     input.enable();
-    input.set_surrounding_text("Gr\u{fc}\u{df}e".to_owned(), 4, 2);
+    input.set_surrounding_text(common::wire("Gr\u{fc}\u{df}e"), 4, 2);
     input.set_text_change_cause(ChangeCause::Other);
     input.set_content_type(
         ContentHint::SPELLCHECK | ContentHint::MULTILINE,
@@ -261,7 +262,7 @@ fn a_committed_state_is_what_the_compositor_reads_and_enable_begins_it_anew() {
             None,
         )
         .expect("a cause no version names");
-    input.set_surrounding_text("a\u{e4}".to_owned(), 2, 0);
+    input.set_surrounding_text(common::wire("a\u{e4}"), 2, 0);
     input.commit();
     let _ = field.heard(&mut world);
     let state = committed.data::<TextInputData>().expect("data").current();
@@ -304,8 +305,8 @@ fn text_sent_to_a_field_arrives_in_the_protocol_s_order_with_its_commit_count() 
     world.server.text_input.send(
         Some(&input),
         &Sent {
-            preedit: Some(Preedit::checked("ni".to_owned(), 2, 2)),
-            commit: Some("\u{4f60}".to_owned()),
+            preedit: Some(Preedit::checked(common::wire("ni"), 2, 2)),
+            commit: Some(common::wire("\u{4f60}")),
             delete: Some((1, 0)),
         },
     );
@@ -343,7 +344,7 @@ fn a_second_text_input_enabled_while_one_is_stays_disabled_until_the_first_is_no
     field.input.enable();
     field.input.commit();
     second.enable();
-    second.set_surrounding_text("ab".to_owned(), 1, 1);
+    second.set_surrounding_text(common::wire("ab"), 1, 1);
     second.commit();
     let _ = field.heard(&mut world);
     // The second's enable is passed over, the rest of what it committed
@@ -413,7 +414,7 @@ fn one_input_method_a_seat_and_a_second_is_told_it_is_unavailable() {
     );
     assert_eq!(world.server.arrived, 1);
     // The second is inert: what it asks for is passed over, and made inert.
-    second.commit_string("lost".to_owned());
+    second.commit_string(common::wire("lost"));
     second.commit(0);
     let surface = world.surface();
     let _popup = second.get_input_popup_surface(&surface, &world.queue(), ());
@@ -450,7 +451,7 @@ fn an_activated_input_method_is_told_what_the_field_says_and_its_commits_arrive(
     world.pump();
     let text = TextState {
         enabled: true,
-        surrounding: atomos_wayland::text_input::Surrounding::checked("abc".to_owned(), 1, 1),
+        surrounding: atomos_wayland::text_input::Surrounding::checked(common::wire("abc"), 1, 1),
         hint: atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ContentHint::LATIN,
         ..TextState::default()
     };
@@ -477,22 +478,22 @@ fn an_activated_input_method_is_told_what_the_field_says_and_its_commits_arrive(
         ),
         "{heard:?}"
     );
-    input_method.set_preedit_string("ka".to_owned(), 0, 2);
+    input_method.set_preedit_string(common::wire("ka"), 0, 2);
     input_method.delete_surrounding_text(1, 2);
-    input_method.commit_string("\u{304b}".to_owned());
+    input_method.commit_string(common::wire("\u{304b}"));
     // Its commit of the activation's serial applies.
     input_method.commit(1);
     world.pump();
     let first = Sent {
-        preedit: Some(Preedit::checked("ka".to_owned(), 0, 2)),
-        commit: Some("\u{304b}".to_owned()),
+        preedit: Some(Preedit::checked(common::wire("ka"), 0, 2)),
+        commit: Some(common::wire("\u{304b}")),
         delete: Some((1, 2)),
     };
     assert_eq!(world.server.sent, std::slice::from_ref(&first));
     // What a commit applied is gone from the next; and one of a serial
     // before the activation's, made for the field before, applies nothing.
     input_method.commit(1);
-    input_method.commit_string("stale".to_owned());
+    input_method.commit_string(common::wire("stale"));
     input_method.commit(0);
     world.pump();
     assert_eq!(world.server.sent, [first, Sent::default()]);
@@ -552,7 +553,7 @@ fn an_input_method_is_told_each_update_and_its_commits_reach_no_field_once_deact
         "{heard:?}"
     );
     // Deactivated, its commits reach no field.
-    input_method.commit_string("late".to_owned());
+    input_method.commit_string(common::wire("late"));
     input_method.commit(5);
     world.pump();
     assert_eq!(world.server.sent, []);
@@ -562,7 +563,7 @@ fn an_input_method_is_told_each_update_and_its_commits_reach_no_field_once_deact
     world.server.input_method.activate(&TextState::default());
     world.server.input_method.update(&TextState::default());
     input_method.commit(5);
-    input_method.commit_string("ahead".to_owned());
+    input_method.commit_string(common::wire("ahead"));
     input_method.commit(7);
     world.pump();
     assert_eq!(world.server.sent, [Sent::default()]);
@@ -1076,7 +1077,7 @@ fn fcitx5_composes_dead_keys_and_a_compose_sequence_over_the_input_method() {
         .server
         .sent
         .iter()
-        .filter_map(|sent| sent.commit.as_deref())
+        .filter_map(|sent| sent.commit.as_ref().map(WireString::as_str))
         .collect();
     // An e with a circumflex, an a with an acute, and the ligature ae.
     assert_eq!(committed, ["\u{ea}", "\u{e1}", "\u{e6}"]);

@@ -11,6 +11,17 @@ namespace of atomos's identifiers) · **Amends:**
 documents read by `atomos-xml`, not by quick-xml into the crate's own
 tree: `atomos-escl` now depends on `atomos-xml`; see item 8)
 
+> **Amended 2026-12-24** (block scannerstrict, its review's finding 1;
+> the coordinator's ruling): `atomos-xml` is no longer a leaf. It depends
+> on `atomos-yaml` for the one place type alone -- `Location` and
+> `Lines`, a place in a text and the index of its lines, no I/O -- so
+> that a refusal of XML names the line and the column as every reader of
+> a text format does (CONTRIBUTING.md §6, "A refusal names its place").
+> The place type was not moved into `atomos-error`, the candidate both
+> readers might share: that crate's one job is an error said whole, as
+> one line (decision 0200), which a line index with its cache would bend,
+> and neither reader links it outside its tests. Item 8 reads with this.
+
 ## Context
 
 The image editor research (`research/image-editor.md` §4, its E9) chose

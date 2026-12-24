@@ -259,6 +259,10 @@ const CONFORMANT: &[(&str, &str)] = &[
         "// SPDX-License-Identifier: Apache-2.0\n\n//! Generated.\n",
     ),
     (
+        "ci/text-readers.tsv",
+        "# The readers of text formats.\n# kind: data\n# columns:\tpath\ttype\tstate\twhy\n",
+    ),
+    (
         "ci/secrets-allowed.tsv",
         "# The findings made on purpose.\n# kind: data\n# columns:\tpath\tdigest\twhy\n",
     ),

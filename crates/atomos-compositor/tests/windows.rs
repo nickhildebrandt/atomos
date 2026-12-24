@@ -756,8 +756,8 @@ fn the_shell_is_told_the_windows_the_focus_and_the_workspaces_and_is_obeyed() {
     let mut world = World::new(60_000);
     world.session.desktop_mut().record_shell_changes(true);
     let first = world.shown(100, 80, RED);
-    first.toplevel.set_title("First".to_owned());
-    first.toplevel.set_app_id("org.example.First".to_owned());
+    first.toplevel.set_title(common::wire("First"));
+    first.toplevel.set_app_id(common::wire("org.example.First"));
     world.show(&first.surface, 100, 80, RED);
     let second = world.shown(100, 80, GREEN);
     let changes = world.session.desktop_mut().take_shell_changes();
@@ -1348,14 +1348,18 @@ fn a_window_retitled_again_and_again_holds_one_change_and_none_while_unbound() {
     let window = world.shown(100, 80, RED);
     // No component bound: nothing is held, however often it changes.
     for index in 0..20 {
-        window.toplevel.set_title(format!("Unbound {index}"));
+        window
+            .toplevel
+            .set_title(common::wire(&format!("Unbound {index}")));
         world.show(&window.surface, 100, 80, RED);
     }
     assert_eq!(world.session.desktop_mut().take_shell_changes(), []);
     // Bound: the changes of one thing replace each other until taken.
     world.session.desktop_mut().record_shell_changes(true);
     for index in 0..20 {
-        window.toplevel.set_title(format!("Title {index}"));
+        window
+            .toplevel
+            .set_title(common::wire(&format!("Title {index}")));
         world.show(&window.surface, 100, 80, RED);
     }
     let changes = world.session.desktop_mut().take_shell_changes();
@@ -1366,12 +1370,12 @@ fn a_window_retitled_again_and_again_holds_one_change_and_none_while_unbound() {
             _ => None,
         })
         .collect();
-    assert_eq!(titles, [Some("Title 19".to_owned())], "{changes:?}");
+    assert_eq!(titles, [Some(common::wire("Title 19"))], "{changes:?}");
     // A window that closes leaves its closing alone: its untaken change
     // and its slot go with it.
     let number = held(&world, &window).number;
     world.session.desktop_mut().set_overview(true);
-    window.toplevel.set_title("Last".to_owned());
+    window.toplevel.set_title(common::wire("Last"));
     world.show(&window.surface, 100, 80, RED);
     destroy(&mut world, &window);
     let changes = world.session.desktop_mut().take_shell_changes();

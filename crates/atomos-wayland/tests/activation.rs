@@ -45,7 +45,7 @@ fn a_token_is_answered_with_what_it_was_asked_for_and_handed_back_once() {
     let surface = world.surface();
     let request = activation.get_activation_token(&world.queue(), ());
     request.set_serial(7, &world.seat);
-    request.set_app_id("de.ts13.atomos.TextEditor".to_owned());
+    request.set_app_id(common::wire("de.ts13.atomos.TextEditor"));
     request.set_surface(&surface);
     request.commit();
     let answered = tokens(world.heard());
@@ -72,13 +72,13 @@ fn a_token_is_answered_with_what_it_was_asked_for_and_handed_back_once() {
     // A token handed out outlives its request object.
     request.destroy();
     let shown = world.surface();
-    activation.activate(token.clone(), &shown);
+    activation.activate(common::wire(token), &shown);
     world.assert_served();
     let (data, activated) = world.server.activations.last().expect("an activation");
     assert_eq!(data.app_id.as_deref(), Some("de.ts13.atomos.TextEditor"));
     assert_eq!(activated, &world.on_server::<ServerSurface>(&shown));
     // Used once, it is gone.
-    activation.activate(token.clone(), &shown);
+    activation.activate(common::wire(token), &shown);
     world.assert_served();
     assert_eq!(world.server.activations.len(), 1);
     assert_eq!(world.server.activation.held(world.server.now_us), 0);
@@ -93,7 +93,7 @@ fn a_token_refused_looks_like_one_and_activates_nothing() {
     assert!(Token::read(&token).is_some(), "a refusal must not show");
     assert_eq!(world.server.activation.held(world.server.now_us), 0);
     let surface = world.surface();
-    activation.activate(token, &surface);
+    activation.activate(common::wire(&token), &surface);
     world.assert_served();
     assert!(world.server.activations.is_empty());
 }
@@ -104,7 +104,7 @@ fn an_unknown_or_malformed_token_is_ignored() {
     let activation: XdgActivationV1 = world.bind(1);
     let surface = world.surface();
     for token in ["", "not a token", "00000000000000000000000000000000"] {
-        activation.activate(token.to_owned(), &surface);
+        activation.activate(common::wire(token), &surface);
     }
     world.assert_served();
     assert!(world.server.activations.is_empty());
@@ -118,12 +118,12 @@ fn a_token_lives_its_lifetime_and_not_a_microsecond_more() {
     let kept = asked(&mut world, &activation);
     let late = asked(&mut world, &activation);
     world.server.now_us += TOKEN_LIFETIME_US;
-    activation.activate(kept, &surface);
+    activation.activate(common::wire(&kept), &surface);
     world.assert_served();
     assert_eq!(world.server.activations.len(), 1, "at its last microsecond");
     world.server.now_us += 1;
     assert_eq!(world.server.activation.held(world.server.now_us), 0);
-    activation.activate(late, &surface);
+    activation.activate(common::wire(&late), &surface);
     world.assert_served();
     assert_eq!(world.server.activations.len(), 1, "a token too old");
 }
@@ -138,7 +138,7 @@ fn a_request_changed_or_committed_after_its_commit_is_already_used() {
         request.commit();
         match change {
             0 => request.set_serial(1, &world.seat),
-            1 => request.set_app_id("de.ts13.atomos.Calculator".to_owned()),
+            1 => request.set_app_id(common::wire("de.ts13.atomos.Calculator")),
             2 => request.set_surface(&surface),
             _ => request.commit(),
         }
@@ -151,12 +151,12 @@ fn an_application_id_too_long_to_name_an_app_is_not_kept() {
     let mut world = World::new();
     let activation: XdgActivationV1 = world.bind(1);
     let request = activation.get_activation_token(&world.queue(), ());
-    request.set_app_id("a".repeat(quota::APP_ID_BYTES + 1));
+    request.set_app_id(common::wire(&"a".repeat(quota::APP_ID_BYTES + 1)));
     request.commit();
     world.assert_served();
     assert_eq!(world.server.token_requests[0].app_id, None);
     let request = activation.get_activation_token(&world.queue(), ());
-    request.set_app_id("a".repeat(quota::APP_ID_BYTES));
+    request.set_app_id(common::wire(&"a".repeat(quota::APP_ID_BYTES)));
     request.commit();
     world.assert_served();
     assert_eq!(
@@ -194,9 +194,9 @@ fn a_client_past_its_bound_ends_its_own_oldest_token() {
             created_us: world.server.now_us,
         })
         .expect("a token of the compositor's own");
-    activation.activate(made[0].clone(), &surface);
-    activation.activate(made[1].clone(), &surface);
-    activation.activate(own, &surface);
+    activation.activate(common::wire(&made[0]), &surface);
+    activation.activate(common::wire(&made[1]), &surface);
+    activation.activate(common::wire(&own), &surface);
     world.assert_served();
     let activated: Vec<Option<String>> = world
         .server
@@ -256,7 +256,7 @@ fn the_global_and_its_destruction_leave_the_tokens_asked_for() {
     world.assert_served();
     let again: XdgActivationV1 = world.bind(1);
     let surface = world.surface();
-    again.activate(token, &surface);
+    again.activate(common::wire(&token), &surface);
     world.assert_served();
     assert_eq!(world.server.activations.len(), 1);
     assert!(

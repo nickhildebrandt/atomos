@@ -1883,6 +1883,7 @@ mod tests {
         use atomos_wayland::geometry::{Physical, Point, Size as Extent, Transform};
         use atomos_wayland::output::{self, Output, Scale};
         use atomos_wayland::seat::KeymapFile;
+        use atomos_wayland_protocols::WireString;
         use wayland_server::Display as Wayland;
 
         use crate::compose::{self, Composer};
@@ -2298,10 +2299,10 @@ mod tests {
             let display = Wayland::<Desktop>::new().expect("a display");
             let output = Output::new(
                 output::Identity {
-                    name: String::from("Virtual-1"),
-                    description: String::from("both heads"),
-                    make: String::from("atomos"),
-                    model: String::from("test"),
+                    name: WireString::literal("Virtual-1"),
+                    description: WireString::literal("both heads"),
+                    make: WireString::literal("atomos"),
+                    model: WireString::literal("test"),
                     size_millimetres: Extent::default(),
                 },
                 output::State {

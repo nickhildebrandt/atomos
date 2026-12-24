@@ -17,7 +17,7 @@
      - A table's columns are kept in a child schema of the table's (processes, file-systems),
        as upstream's proctree and disktreenew: the columns shown, in their order, by the
        model's words for them (`columns`), the widths a person dragged (`column-widths`), the
-       column sorted by and its direction (`sort-column`, `sort-descending`) -- in place of
+       column sorted by and its direction (`sort-column`, `sort-descending`) - in place of
        upstream's col-N-width, col-N-visible, columns-order, sort-col and sort-order, which
        name a column by its number in the code's table.
      - The graphs' update interval is at least half a second (upstream: 50 ms): the kernel's

@@ -30,6 +30,7 @@ use std::collections::BTreeMap;
 use atomos_journal::Priority;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::shell::{self as protocol, ShellHandler, ShellState, Switching, Untold};
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_server::Resource as _;
 use wayland_server::backend::ClientId;
@@ -90,9 +91,9 @@ pub enum ShellChange {
         /// not itself told.
         client: ClientId,
         /// The application id its toplevel set.
-        app_id: Option<String>,
+        app_id: Option<WireString>,
         /// The title it set.
-        title: Option<String>,
+        title: Option<WireString>,
         /// The number of its workspace, from 0.
         workspace: u32,
     },
@@ -276,7 +277,10 @@ impl Desktop {
         let window = self.recent.iter().find(|id| {
             self.index_of(id).is_some_and(|index| {
                 self.windows[index].location.is_some()
-                    && self.windows[index].toplevel.app_id().as_deref() == Some(app_id)
+                    && self.windows[index]
+                        .toplevel
+                        .app_id()
+                        .is_some_and(|known| known == app_id)
             })
         });
         if let Some(window) = window.cloned() {
@@ -636,7 +640,7 @@ mod tests {
     use wayland_server::Display;
     use wayland_server::backend::ClientId;
 
-    use super::{Desktop, ShellChange, WindowNumber, next_number, tell};
+    use super::{Desktop, ShellChange, WindowNumber, WireString, next_number, tell};
 
     /// A client of `display`, served on one end of a socket pair whose
     /// other end is returned with it, to be held for as long as it is to
@@ -674,10 +678,10 @@ mod tests {
         let display = Display::<Desktop>::new().expect("a display");
         let output = Output::new(
             Identity {
-                name: "TEST-1".to_owned(),
-                description: "the test's screen".to_owned(),
-                make: "atomos".to_owned(),
-                model: "test".to_owned(),
+                name: WireString::new("TEST-1").expect("no NUL"),
+                description: WireString::new("the test's screen").expect("no NUL"),
+                make: WireString::new("atomos").expect("no NUL"),
+                model: WireString::new("test").expect("no NUL"),
                 size_millimetres: Size::default(),
             },
             State {
@@ -715,7 +719,7 @@ mod tests {
             window: WindowNumber(window),
             client: client.clone(),
             app_id: None,
-            title: Some(title.to_owned()),
+            title: Some(WireString::new(title).expect("no NUL")),
             workspace: 0,
         };
         let past = 2 * per_client + 1;
@@ -802,8 +806,8 @@ mod tests {
         let window = |number: u32, client: &ClientId, title: &str| ShellChange::Window {
             window: WindowNumber(number),
             client: client.clone(),
-            app_id: Some("org.example.Past".to_owned()),
-            title: Some(title.to_owned()),
+            app_id: Some(WireString::new("org.example.Past").expect("no NUL")),
+            title: Some(WireString::new(title).expect("no NUL")),
             workspace: 0,
         };
         assert_eq!(

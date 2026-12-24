@@ -68,7 +68,7 @@ where
             get_layer_surface(
                 state,
                 shell,
-                (id, &surface, output, layer, namespace),
+                (id, &surface, output, layer, String::from(namespace)),
                 data_init,
             );
         }
