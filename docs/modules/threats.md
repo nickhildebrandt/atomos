@@ -100,6 +100,12 @@ What the build writes for it:
   `/etc/unbound/atomos.d/20-threats.conf`, which tags the clients an
   allowance is scoped to and names every zone in the order they are asked:
   the names never refused, the allowances, the versions' zone, the feeds.
+  The order of the three layers is stated once, in the protection itself
+  (`atomos_config::threats::Layer::ORDER`): the resolver's fragment is
+  written in it, and `atomos dns why` reads its verdict from the same rules,
+  the first that holds a name for a client deciding it -- so the two never
+  disagree. The versions' zone opens the feeds' layer, before every feed,
+  so that no feed's list refuses what the machine says of its feeds.
 - **Debian's OpenSSL** (`libssl3t64`), which the program is linked against,
   and **Debian's certificates** (`ca-certificates`), which it checks the
   feeds' servers against.

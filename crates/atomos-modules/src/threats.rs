@@ -49,7 +49,7 @@ use std::fmt::Write as _;
 use atomos_config::layers::Layer;
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
 use atomos_config::schema::{Config, at};
-use atomos_config::threats::{ACCOUNT, FETCHER, LOADER, PROGRAM, SETS};
+use atomos_config::threats::{ACCOUNT, FETCHER, LOADER, PROGRAM, Passed, Protection, SETS};
 use atomos_feeds::feed::Feed;
 use atomos_feeds::floor;
 use atomos_feeds::program::{
@@ -172,53 +172,40 @@ impl Module for Threats {
         let resolved = protection
             .as_ref()
             .map_or_else(Vec::new, |protection| protection.feeds.clone());
-        let mut used = BTreeSet::new();
-        let allowed: Vec<String> = protection
-            .iter()
-            .flat_map(|protection| protection.allowed.iter())
-            .map(|allowed| {
-                let tags = allowed.tags();
-                used.extend(tags.iter().cloned());
-                format!("{}\t{}\t{}", allowed.name, allowed.reason(), tags.join(" "))
-            })
-            .collect();
+        let (step, used) = resolving(
+            apt::installing(
+                Step::new(ID, title(&fetched), crate::limits::INSTALLS),
+                PACKAGES.iter().copied(),
+            ),
+            &fetched.passed,
+            protection.as_ref(),
+        );
         let tagged: Vec<String> = tagged(config, &used)
             .into_iter()
             .map(|tagged| format!("{}\t{}", tagged.clients, tagged.tags.join(" ")))
             .collect();
-        let passed: Vec<String> = fetched
-            .passed
-            .iter()
-            .map(|passed| format!("{}\t{}", passed.name, passed.why))
-            .collect();
-        let mut step = apt::installing(
-            Step::new(ID, title(&fetched), crate::limits::INSTALLS),
-            PACKAGES.iter().copied(),
-        )
-        .with("feeds", words(&fetched.feeds))
-        .with("resolved", words(&resolved))
-        .with("blocked", words(&fetched.blocked))
-        .with(
-            "countries",
-            fetched
-                .countries
-                .iter()
-                .map(|countries| countries.join(" "))
-                .collect::<Vec<_>>()
-                .join("\n"),
-        )
-        .with(
-            "needed",
-            fetched
-                .needed
-                .iter()
-                .map(|needed| format!("{}\t{}", needed.address, needed.what))
-                .collect::<Vec<_>>()
-                .join("\n"),
-        )
-        .with("passed", passed.join("\n"))
-        .with("allowed", allowed.join("\n"))
-        .with("tagged", tagged.join("\n"));
+        let mut step = step
+            .with("feeds", words(&fetched.feeds))
+            .with("blocked", words(&fetched.blocked))
+            .with(
+                "countries",
+                fetched
+                    .countries
+                    .iter()
+                    .map(|countries| countries.join(" "))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
+            .with(
+                "needed",
+                fetched
+                    .needed
+                    .iter()
+                    .map(|needed| format!("{}\t{}", needed.address, needed.what))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
+            .with("tagged", tagged.join("\n"));
         step = match (dns, protection.is_some()) {
             (Some(dns), true) => step.declared("dns", at(dns)),
             _ => match config.firewall.routes.first() {
@@ -309,6 +296,45 @@ impl Module for Threats {
         loader(build, &resolved)?;
         unbound::protect(build, &protected)
     }
+}
+
+/// `step` with what the resolver is held to (decision 0089), each layer of
+/// the protection as its own input, in the protection's order within it --
+/// `passed`, the names never refused, which the fetcher is told as well;
+/// `allowed`, a line for each name let through, with its reason and the tags
+/// of its clients; `resolved`, the feeds -- and the tags the allowances use.
+/// In which order the resolver asks the layers is the protection's to say
+/// ([`atomos_config::threats::Layer::ORDER`]), which [`unbound::protect`]
+/// writes them in.
+fn resolving(
+    step: Step,
+    passed: &[Passed],
+    protection: Option<&Protection>,
+) -> (Step, BTreeSet<String>) {
+    let mut used = BTreeSet::new();
+    let allowed: Vec<String> = protection
+        .iter()
+        .flat_map(|protection| protection.allowed.iter())
+        .map(|allowed| {
+            let tags = allowed.tags();
+            used.extend(tags.iter().cloned());
+            format!("{}\t{}\t{}", allowed.name, allowed.reason(), tags.join(" "))
+        })
+        .collect();
+    let resolved: Vec<&str> = protection
+        .iter()
+        .flat_map(|protection| protection.feeds.iter())
+        .map(|feed| feed.word())
+        .collect();
+    let passed: Vec<String> = passed
+        .iter()
+        .map(|passed| format!("{}\t{}", passed.name, passed.why))
+        .collect();
+    let step = step
+        .with("resolved", resolved.join(" "))
+        .with("passed", passed.join("\n"))
+        .with("allowed", allowed.join("\n"));
+    (step, used)
 }
 
 /// What the step is called: what the fetcher's lists are for.
@@ -784,3 +810,231 @@ const RELOADED_NAME: &str = "20-atomos-feeds-sets";
 /// systemd's client, which the drop-in [`RELOADED`] restarts the sets' unit
 /// with.
 const SYSTEMCTL: &str = "/usr/bin/systemctl";
+
+#[cfg(test)]
+mod tests {
+    use atomos_config::error::Location;
+    use atomos_config::threats::{Allowed, Passed, Protection, Rule, network_tag};
+    use atomos_feeds::feed::Feed;
+    use atomos_feeds::name::{self, Name};
+    use atomos_modulekit::step::Step;
+
+    use crate::systemfile::SystemFile;
+    use crate::unbound::{self, PASSED};
+
+    /// The names a protection is drawn from: each of the first three below
+    /// the one before it, the fourth apart.
+    const NAMES: [&str; 4] = [
+        "example.org",
+        "shop.example.org",
+        "cdn.shop.example.org",
+        "example.net",
+    ];
+
+    /// The names asked: those, and one below all of the first three.
+    const ASKED: [&str; 5] = [
+        "example.org",
+        "shop.example.org",
+        "cdn.shop.example.org",
+        "example.net",
+        "www.cdn.shop.example.org",
+    ];
+
+    /// The networks an allowance may name.
+    const NETWORKS: [&str; 2] = ["lan", "guests"];
+
+    /// The feeds the resolver refuses by, in the catalogue's order.
+    const FEEDS: [Feed; 3] = [Feed::Feodo, Feed::Urlhaus, Feed::Threatfox];
+
+    /// A zone of the resolver's configuration, read back from it: its
+    /// origin, the tags of the clients it is for, and what it holds -- the
+    /// names of a zone the image carries, each with every name below it, or
+    /// the feed whose zone it is.
+    struct Zone {
+        origin: String,
+        tags: Vec<String>,
+        names: Vec<Name>,
+        feed: Option<Feed>,
+    }
+
+    /// The value of `key: "value"` in an `rpz:` clause.
+    fn quoted<'a>(clause: &'a str, key: &str) -> Option<&'a str> {
+        clause.lines().find_map(|line| {
+            line.trim()
+                .strip_prefix(key)?
+                .strip_prefix(": \"")?
+                .strip_suffix('"')
+        })
+    }
+
+    /// The zones `written`, the resolver's configuration, names, in the
+    /// order it names them -- the order Unbound asks them in -- each read
+    /// from its file among `files` where the image carries it.
+    fn read_back(written: &SystemFile, files: &[SystemFile]) -> Vec<Zone> {
+        written
+            .contents
+            .split("\nrpz:\n")
+            .skip(1)
+            .filter_map(|clause| {
+                let origin = quoted(clause, "name")?.trim_end_matches('.').to_owned();
+                let file = quoted(clause, "zonefile").expect("a zone file");
+                let tags = quoted(clause, "tags").map_or_else(Vec::new, |tags| {
+                    tags.split(' ').map(str::to_owned).collect()
+                });
+                let names = files
+                    .iter()
+                    .filter(|carried| carried.path == file)
+                    .flat_map(|carried| carried.contents.lines())
+                    .filter_map(|record| record.strip_suffix(" CNAME rpz-passthru."))
+                    .filter(|owner| !owner.starts_with("*."))
+                    .map(|owner| name::read(owner).expect("a name"))
+                    .collect();
+                let feed = FEEDS.into_iter().find(|feed| feed.zone() == origin);
+                Some(Zone {
+                    origin,
+                    tags,
+                    names,
+                    feed,
+                })
+            })
+            .collect()
+    }
+
+    /// The zone Unbound answers `name` from for a client on `network` (its
+    /// tag, where it has one), each feed listing what `listed` says: the
+    /// first whose tags take the client and which holds the name -- RPZ's
+    /// own rule (Unbound's `rpz:` clauses are asked in the order written).
+    fn answering<'a>(
+        zones: &'a [Zone],
+        name: &Name,
+        network: Option<&str>,
+        listed: impl Fn(Feed) -> bool,
+    ) -> Option<&'a str> {
+        let tag = network.map(network_tag);
+        zones
+            .iter()
+            .find(|zone| {
+                let takes =
+                    zone.tags.is_empty() || tag.as_ref().is_some_and(|tag| zone.tags.contains(tag));
+                let holds = match zone.feed {
+                    Some(feed) => listed(feed),
+                    None => zone.names.iter().any(|held| name.is_within(held)),
+                };
+                takes && holds
+            })
+            .map(|zone| zone.origin.as_str())
+    }
+
+    /// The origin of the zone the resolver writes for `rule` of
+    /// `protection`.
+    fn origin_of(protection: &Protection, rule: Rule<'_>) -> String {
+        match rule {
+            Rule::Passed(_) => PASSED.to_owned(),
+            Rule::Allowed(allowed) => {
+                let index = protection
+                    .allowed
+                    .iter()
+                    .position(|each| std::ptr::eq(each, allowed))
+                    .expect("one of the protection's");
+                format!("allow-{}.{}", index + 1, atomos_feeds::zone::ATOMOS)
+            }
+            Rule::Fed(feed) => feed.zone(),
+        }
+    }
+
+    /// The protection of the names `passed` never refused, the allowances
+    /// `allowed` -- a name and the networks it is for, none for every client
+    /// -- and the feeds `fed` takes.
+    fn protection(passed: &[usize], allowed: &[(usize, Vec<usize>)], fed: &[bool]) -> Protection {
+        Protection {
+            passed: passed
+                .iter()
+                .map(|index| Passed {
+                    name: NAMES[*index].to_owned(),
+                    why: "a name the machine needs".to_owned(),
+                })
+                .collect(),
+            allowed: allowed
+                .iter()
+                .map(|(index, networks)| Allowed {
+                    name: NAMES[*index].to_owned(),
+                    because: "the vendor's  update server".to_owned(),
+                    networks: networks
+                        .iter()
+                        .map(|network| NETWORKS[*network].to_owned())
+                        .collect(),
+                    at: Location { line: 1, column: 1 },
+                    project: false,
+                })
+                .collect(),
+            feeds: FEEDS
+                .into_iter()
+                .zip(fed)
+                .filter_map(|(feed, taken)| taken.then_some(feed))
+                .collect(),
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: decision 0089. Technique: property. Oracle: specification.
+        /// The resolver's configuration decides every name for every client
+        /// as the protection's rules do (decision 0089). Technique: property,
+        /// over every combination of names never refused, allowances for
+        /// every client or for some networks, and feeds, each name asked by
+        /// a client of each network and of none, with each set of feeds
+        /// listing it. Oracle: RPZ's first-match rule applied to the
+        /// configuration as written, read back from its text, which is to
+        /// name the zone of the rule [`Protection::deciding`] says decides
+        /// -- the one order both read.
+        #[test]
+        fn the_resolver_decides_every_name_for_every_client_as_the_protection_s_rules_do(
+            passed in proptest::collection::vec(0..NAMES.len(), 0..3),
+            allowed in proptest::collection::vec(
+                (
+                    0..NAMES.len(),
+                    proptest::collection::vec(0..NETWORKS.len(), 0..3),
+                ),
+                0..4,
+            ),
+            fed in proptest::collection::vec(proptest::bool::ANY, FEEDS.len()),
+        ) {
+            let protection = protection(&passed, &allowed, &fed);
+            let (step, _) = super::resolving(
+                Step::new(super::ID, "the threats", crate::limits::INSTALLS),
+                &protection.passed,
+                Some(&protection),
+            );
+            let step = step.with("tagged", "");
+            let resolved = super::feeds_of(&step, "resolved").expect("the feeds");
+            proptest::prop_assert_eq!(&resolved, &protection.feeds);
+            let protected = super::protected_of(&step, &resolved).expect("what the resolver holds");
+            let (written, files) = unbound::clauses(&protected).expect("the clauses");
+            let zones = read_back(&written, &files);
+            for asked in ASKED {
+                let asked = name::read(asked).expect("a name");
+                for network in [None, Some(NETWORKS[0]), Some(NETWORKS[1])] {
+                    for listing in 0..(1_u8 << FEEDS.len()) {
+                        let listed = |feed: Feed| {
+                            FEEDS
+                                .iter()
+                                .position(|each| *each == feed)
+                                .is_some_and(|index| listing & (1 << index) != 0)
+                        };
+                        let expected = protection
+                            .deciding(&asked, network, listed)
+                            .map(|rule| origin_of(&protection, rule));
+                        proptest::prop_assert_eq!(
+                            answering(&zones, &asked, network, listed),
+                            expected.as_deref(),
+                            "{} asked by a client on {:?}, listed by {:#05b}",
+                            asked,
+                            network,
+                            listing
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

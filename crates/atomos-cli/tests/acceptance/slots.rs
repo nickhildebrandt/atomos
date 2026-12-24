@@ -985,7 +985,7 @@ fn as_published(at: &Path) -> PathBuf {
         uki: held_of("efi"),
         requirements: serde_json::from_value(record["requirements"].clone())
             .expect("the record says what the image needs"),
-        expires: atomos_vault::administrator::Day::of(std::time::SystemTime::now())
+        expires: atomos_vault::administrator::Day::today()
             .days_later(atomos_update::manifest::VALID_DAYS),
         declared,
     };

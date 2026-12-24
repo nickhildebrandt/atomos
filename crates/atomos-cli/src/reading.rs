@@ -372,7 +372,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
 /// and every use of the recovery key no administrator acknowledged yet
 /// (Q-384).
 fn reminded(display: &str, read: &atomos_config::project::Project) -> Result<Vec<Warning>, Error> {
-    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+    let today = atomos_vault::administrator::Day::today();
     let mut reminders = atomos_config::schema::administrators::reminders(
         display,
         &read.administrators,

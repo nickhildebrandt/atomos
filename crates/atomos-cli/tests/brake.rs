@@ -81,7 +81,7 @@ fn with_second(at: &Path) {
 /// year, the most a key is (Q-389), so that it signs on the day the test
 /// runs and reads in the lists of the image and of a manifest.
 fn administrator(name: &str, key: PublicKey) -> Administrator {
-    let created = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+    let created = atomos_vault::administrator::Day::today();
     Administrator {
         name: name.to_owned(),
         key,
@@ -595,7 +595,10 @@ fn an_approval_is_signed_only_as_read_and_by_a_key_of_the_project_s() {
     );
     assert!(ok, "{said}");
     let (ok, said) = approving(&at, &stranger, &[&hex, because[0], because[1]]);
-    assert!(!ok && said.contains("none the project admits"), "{said}");
+    assert!(
+        !ok && said.contains("is no administrator's the project admits"),
+        "{said}"
+    );
     std::fs::write(
         at.join("other.txt"),
         common::recovery::another_projects("elsewhere"),

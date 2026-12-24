@@ -33,7 +33,7 @@ use anyhow::{Context as _, Error};
 use atomos_config::error::Location;
 use atomos_config::schema::Config;
 use atomos_config::schema::networks::Role;
-use atomos_config::threats::{Allowed, Passed, Protection};
+use atomos_config::threats::{Allowed, Passed, Protection, Rule};
 use atomos_feeds::asked::{self, Answer, Code, Kind};
 use atomos_feeds::feed::{Feed, Format};
 use atomos_feeds::name::{self, Name};
@@ -173,29 +173,29 @@ enum Settled {
 
 /// Where `name` stands with a machine's `protection`, whose project's
 /// `threats` is on the line `off` -- which takes no feed of names where the
-/// protection has none.
+/// protection has none. It reads the protection's rules in the resolver's
+/// own order ([`Protection::deciding`]): settled where the rule that decides
+/// the name for a client of no allowance's network -- every feed taken to
+/// list it -- is a pass, as it is then for every client; asked otherwise,
+/// beside each allowance that holds it for some clients.
 fn standing(name: &Name, protection: Option<Protection>, off: Option<Location>) -> Standing {
     let Some(protection) = protection.filter(|protection| !protection.feeds.is_empty()) else {
         return Standing::Settled(off.map_or(Settled::Unprotected, Settled::TurnedOff));
     };
-    let holds = |text: &str| name::read(text).is_ok_and(|other| name.is_within(&other));
-    if let Some(passed) = protection
-        .passed
-        .into_iter()
-        .find(|passed| holds(&passed.name))
-    {
-        return Standing::Settled(Settled::Passed(passed));
-    }
-    let (everywhere, scoped): (Vec<Allowed>, Vec<Allowed>) = protection
-        .allowed
-        .into_iter()
-        .filter(|allowed| holds(&allowed.name))
-        .partition(Allowed::everywhere);
-    match everywhere.into_iter().next() {
-        Some(allowed) => Standing::Settled(Settled::Allowed(allowed)),
-        None => Standing::Asked {
-            feeds: protection.feeds,
-            allowed: scoped,
+    let listing = |_: Feed| true;
+    match protection.deciding(name, None, listing) {
+        Some(Rule::Passed(passed)) => Standing::Settled(Settled::Passed(passed.clone())),
+        Some(Rule::Allowed(allowed)) => Standing::Settled(Settled::Allowed(allowed.clone())),
+        // An allowance for every client that held it would have decided.
+        Some(Rule::Fed(_)) | None => Standing::Asked {
+            allowed: protection
+                .rules()
+                .filter_map(|rule| match rule {
+                    Rule::Allowed(allowed) if rule.holds(name, listing) => Some(allowed.clone()),
+                    Rule::Passed(_) | Rule::Allowed(_) | Rule::Fed(_) => None,
+                })
+                .collect(),
+            feeds: protection.feeds.clone(),
         },
     }
 }
@@ -1025,6 +1025,88 @@ mod tests {
                 allowed: Vec::new(),
             }
         );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: decision 0089. Technique: property. Oracle: specification.
+        /// `atomos dns why` settles a name exactly where decision 0089's
+        /// precedence lets it through for every client by the configuration
+        /// alone, and otherwise says each allowance that lets it through
+        /// for some. Technique: property, over every combination of names
+        /// never refused, allowances for every client or for some networks,
+        /// and feeds, each name asked. Oracle: the precedence written out
+        /// here by hand, apart from the rules `standing` reads -- a name
+        /// never refused, the first that holds it, settles it; else the
+        /// first allowance for every client that holds it; else it is asked,
+        /// with every feed and each allowance for some networks that holds
+        /// it, in their order -- a name holding itself and every name below
+        /// it, compared as text.
+        #[test]
+        fn dns_why_settles_a_name_where_the_rules_pass_it_for_every_client(
+            passed in proptest::collection::vec(0..4_usize, 0..3),
+            allowances in proptest::collection::vec(
+                (0..4_usize, proptest::collection::vec(0..2_usize, 0..3)),
+                0..4,
+            ),
+            fed in 1..8_u8,
+            asked in 0..5_usize,
+        ) {
+            const NAMES: [&str; 5] = [
+                "example.org",
+                "shop.example.org",
+                "cdn.shop.example.org",
+                "example.net",
+                "www.cdn.shop.example.org",
+            ];
+            const NETWORKS: [&str; 2] = ["lan", "guests"];
+            let protection = Protection {
+                passed: passed
+                    .iter()
+                    .map(|index| Passed {
+                        name: NAMES[*index].to_owned(),
+                        why: "a name the machine needs".to_owned(),
+                    })
+                    .collect(),
+                allowed: allowances
+                    .iter()
+                    .map(|(index, networks)| {
+                        let networks: Vec<&str> =
+                            networks.iter().map(|network| NETWORKS[*network]).collect();
+                        allowed(NAMES[*index], &networks)
+                    })
+                    .collect(),
+                feeds: [Feed::Feodo, Feed::Urlhaus, Feed::Threatfox]
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(index, feed)| (fed & (1 << index) != 0).then_some(feed))
+                    .collect(),
+            };
+            let name = named(NAMES[asked]);
+            let holds = |written: &str| {
+                NAMES[asked] == written || NAMES[asked].ends_with(&format!(".{written}"))
+            };
+            let expected = match protection.passed.iter().find(|each| holds(&each.name)) {
+                Some(passed) => Standing::Settled(Settled::Passed(passed.clone())),
+                None => match protection
+                    .allowed
+                    .iter()
+                    .find(|each| each.networks.is_empty() && holds(&each.name))
+                {
+                    Some(allowed) => Standing::Settled(Settled::Allowed(allowed.clone())),
+                    None => Standing::Asked {
+                        feeds: protection.feeds.clone(),
+                        allowed: protection
+                            .allowed
+                            .iter()
+                            .filter(|each| !each.networks.is_empty() && holds(&each.name))
+                            .cloned()
+                            .collect(),
+                    },
+                },
+            };
+            proptest::prop_assert_eq!(standing(&name, Some(protection.clone()), None), expected);
+        }
     }
 
     #[test]

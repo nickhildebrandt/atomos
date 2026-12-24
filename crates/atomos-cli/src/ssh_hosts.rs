@@ -34,7 +34,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_config::edit::{Operation, Path as At, Replacement, Value};
+use atomos_config::edit::{self, Operation, Path as At, Placement, Replacement, Value};
 use atomos_config::expectations::SSH_CLIENT_POLICY;
 use atomos_config::schema::Config;
 use atomos_config::warnings::Warning;
@@ -406,10 +406,9 @@ pub(crate) fn admit(
         return Ok(());
     }
     let source = crate::reading::hand_written(project)?;
-    let mut document = crate::admin::document(&source)?;
+    let mut document = edit::read(&source).context("reading the project's file to change it")?;
     without_entry(&mut document, machine)?;
-    crate::admin::appended(
-        &mut document,
+    document.appended(
         &At::root(),
         (
             "host_keys",
@@ -418,14 +417,13 @@ pub(crate) fn admit(
                 ("key", Value::text(&key.to_string())),
             ]),
         ),
-        &[],
+        Placement::Last,
     )?;
     if let Some(before) = &before {
-        crate::admin::appended(
-            &mut document,
+        document.appended(
             &At::root(),
             ("revoked_host_keys", Value::text(&before.to_string())),
-            &[],
+            Placement::Last,
         )?;
     }
     written(project, &source, document.text())?;
@@ -463,13 +461,12 @@ pub(crate) fn revoke(project: &Path, machine: &str, output: &Output) -> Result<(
         )
     })?;
     let source = crate::reading::hand_written(project)?;
-    let mut document = crate::admin::document(&source)?;
+    let mut document = edit::read(&source).context("reading the project's file to change it")?;
     without_entry(&mut document, machine)?;
-    crate::admin::appended(
-        &mut document,
+    document.appended(
         &At::root(),
         ("revoked_host_keys", Value::text(&key.to_string())),
-        &[],
+        Placement::Last,
     )?;
     written(project, &source, document.text())?;
     let mut summary = Summary::new("SSH host key revoked");
@@ -1130,7 +1127,7 @@ mod tests {
 
     #[test]
     fn one_machine_s_entry_is_taken_out_and_the_others_kept_the_list_with_the_last() {
-        let mut document = crate::admin::document(
+        let mut document = atomos_config::edit::read(
             "name: office\nhost_keys:\n  - machine: gw\n    key: ssh-ed25519 AAAA\n  - \
              machine: files\n    key: ssh-ed25519 BBBB\nsites: []\n",
         )

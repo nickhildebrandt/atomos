@@ -84,7 +84,7 @@ pub const RECEIVER_KEY: &str = "receiver.key";
 pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
     let context = Context {
         root: root.to_path_buf(),
-        today: Day::of(std::time::SystemTime::now()),
+        today: Day::today(),
         idle: source::IDLE,
         credentials: atomos_secret::credential::directory(),
         clocks: Clocks::read,

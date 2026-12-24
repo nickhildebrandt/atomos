@@ -495,7 +495,7 @@ fn the_reference_s_administrators_keys_are_not_near_their_day() {
     )
     .expect("the reference reads")
     .project;
-    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+    let today = atomos_vault::administrator::Day::today();
     let reminded = atomos_config::schema::administrators::reminders(
         project::FILE,
         &read.administrators,

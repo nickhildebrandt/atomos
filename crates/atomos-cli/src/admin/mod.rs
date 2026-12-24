@@ -33,12 +33,13 @@ pub(crate) mod renew;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_config::edit::{
-    self, Document, Operation, Path as At, Placement, Replacement, Scalar, Value,
-};
+use atomos_config::edit::{self, Replacement};
+use atomos_config::schema::administrators::change::{self, Admission, Change};
 use atomos_output::{Output, Summary};
-use atomos_vault::administrator::rights::Grants;
-use atomos_vault::administrator::{self, Administrator, Appointment, Day, PrivateKey, PublicKey};
+use atomos_vault::administrator::rights::{Grants, Right};
+use atomos_vault::administrator::{
+    self, Administrator, Admitted, Appointment, Day, PrivateKey, PublicKey,
+};
 use atomos_vault::project;
 
 use crate::vault::{self, Asking};
@@ -70,31 +71,53 @@ pub(crate) fn owners(project: &Path) -> Result<Vec<Administrator>, Error> {
     ))
 }
 
-/// The administrator key `asking` opens, held to `administrators`: the key,
-/// and the administrator holding it, whose key signs on `today`.
+/// The administrator key `asking` opens, held to the project's `admitted`
+/// administrators by [`authorised`]: the key, and the administrator holding
+/// it.
 ///
 /// # Errors
 ///
-/// A key that does not open; one none of `administrators` holds, said as
-/// `unadmitted` says it; and one that does not sign on `today`.
+/// A key that does not open, or one [`authorised`] refuses.
 pub(crate) fn signing<'a>(
     asking: &Asking,
-    administrators: &'a [Administrator],
-    today: Day,
-    unadmitted: impl FnOnce() -> String,
+    admitted: &'a [Admitted],
+    (right, day): (Right, Day),
+    act: impl FnOnce() -> String,
 ) -> Result<(PrivateKey, &'a Administrator), Error> {
     let key = vault::administrator_key(asking)?;
     let public = key
         .public()
         .context("the public half of the administrator's key")?;
-    let administrator = administrators
-        .iter()
-        .find(|administrator| administrator.key == public)
-        .with_context(unadmitted)?;
-    administrator
-        .signs_on(today)
-        .with_context(|| format!("{}'s key", administrator.name))?;
+    let administrator = authorised(&public, admitted, (right, day), act)?;
     Ok((key, administrator))
+}
+
+/// The administrator among `admitted` whose key `public` is, held to the
+/// vault's one authorisation of a signer (decision 0096): admitted, granted
+/// `right` on the whole project, and their key signing on `day` -- refused
+/// with `act`, what the key was to sign and who may, before why not.
+///
+/// # Errors
+///
+/// The authorisation's [`administrator::Refusal`], under `act`.
+pub(crate) fn authorised<'a>(
+    public: &PublicKey,
+    admitted: &'a [Admitted],
+    (right, day): (Right, Day),
+    act: impl FnOnce() -> String,
+) -> Result<&'a Administrator, Error> {
+    administrator::signing_administrator(public, admitted, right, day)
+        .map_err(|refusal| anyhow::Error::new(refusal).context(act()))
+}
+
+/// The administrators the project whose file is `project` admits, with the
+/// rights their admissions grant: what [`authorised`] holds a signer to.
+///
+/// # Errors
+///
+/// As [`read`].
+pub(crate) fn admitted(project: &Path) -> Result<Vec<Admitted>, Error> {
+    Ok(read(project)?.admitted(&project.display().to_string()))
 }
 
 /// One the project's vault is encrypted to: an administrator, or the
@@ -154,11 +177,6 @@ fn recipients_of(
 /// As [`read`].
 pub(crate) fn recipients(project: &Path) -> Result<Vec<Recipient>, Error> {
     recipients_of(project, &read(project)?)
-}
-
-/// Today, as the administrators' days are counted.
-fn today() -> Day {
-    Day::of(std::time::SystemTime::now())
 }
 
 /// The administrator's key, made where there is none yet -- under a
@@ -314,7 +332,7 @@ pub(crate) fn init(
     };
     asking.ready(&init_asks(&vault::key_file()?))?;
     let (key, file, made) = own_key(asking)?;
-    let created = today();
+    let created = Day::today();
     let entry = Administrator {
         name: name.to_owned(),
         key: key.public()?,
@@ -323,12 +341,23 @@ pub(crate) fn init(
     };
     let source = crate::reading::hand_written(project)?;
     let owner = Appointment::owner(mail);
-    let admission = if founding {
-        Some((name, entry.admitted_by(&key, &owner)?.to_string(), &owner))
+    let signature = if founding {
+        Some(entry.admitted_by(&key, &owner)?.to_string())
     } else {
         None
     };
-    let changed = listed(&source, (&entry, mail), admission)?;
+    let changed = change::changed(
+        &source,
+        &[Change::Listed {
+            entry: &entry,
+            mail,
+            admission: signature.as_deref().map(|signature| Admission {
+                by: name,
+                signature,
+                appointment: Some(&owner),
+            }),
+        }],
+    )?;
     let founder = founding.then_some((&entry.key, &key));
     listing_written(project, (source, changed), founder)?;
     if let Some(config) = &repository {
@@ -387,7 +416,7 @@ pub(crate) fn init(
 pub(crate) fn list(project: &Path, output: &Output) -> Result<(), Error> {
     let display = project.display().to_string();
     let read = read(project)?;
-    let today = today();
+    let today = Day::today();
     let own = crate::reading::own_public_key();
     let mut summary = Summary::new(format!("Administrators of {display}"));
     if read.administrators.is_empty() {
@@ -602,11 +631,16 @@ pub(crate) fn add(
     let own = vault::administrator_key(asking)?;
     let admitter = acting(project, &own)?;
     let signature = entry.admitted_by(&own, &appointment)?.to_string();
-    let changed = admitted_in(
+    let changed = change::changed(
         &source,
-        name,
-        (&admitter.name, &signature),
-        Some(&appointment),
+        &[Change::Admitted {
+            name,
+            admission: Admission {
+                by: &admitter.name,
+                signature: &signature,
+                appointment: Some(&appointment),
+            },
+        }],
     )?;
     let path = vault::beside(project);
     let mut summary = Summary::new("Administrator admitted");
@@ -689,14 +723,21 @@ pub(crate) fn admittee(
             let mail = mail.with_context(|| {
                 format!("{name} is listed now, with --key: give their mail with --mail as well")
             })?;
-            let created = today();
+            let created = Day::today();
             let entry = Administrator {
                 name: name.to_owned(),
                 key: PublicKey::read(line).context("the key given with --key")?,
                 created,
                 expires: created.years_later(administrator::YEARS),
             };
-            let changed = listed(original, (&entry, mail), None)?;
+            let changed = change::changed(
+                original,
+                &[Change::Listed {
+                    entry: &entry,
+                    mail,
+                    admission: None,
+                }],
+            )?;
             Ok((entry, mail.to_owned(), changed))
         }
         (None, None) => anyhow::bail!(
@@ -825,36 +866,66 @@ fn same_recipients(
 /// The owner whose key `own` is, of the project whose file is `project`:
 /// admitted, holding `full` -- what managing the administrators and the
 /// vault takes (decision 0096) -- and their key good today.
+///
+/// # Errors
+///
+/// A project that does not read, or a key [`authorised`] refuses.
 pub(crate) fn acting(project: &Path, own: &PrivateKey) -> Result<Administrator, Error> {
-    let public = own.public()?;
-    let display = project.display().to_string();
-    let read = read(project)?;
-    let owners = atomos_config::schema::administrators::owners(&display, &read.administrators);
-    let Some(acting) = owners.into_iter().find(|each| each.key == public) else {
-        let admitted =
-            atomos_config::schema::administrators::admitted(&display, &read.administrators);
-        if let Some(scoped) = admitted.iter().find(|each| each.key == public) {
-            anyhow::bail!(
-                "{} holds no `full` in {display}, and this is an owner's to do: managing the \
-                 administrators, the vault and a new version of the project are `full`'s alone \
-                 (decision 0096)",
-                scoped.name
-            );
-        }
-        anyhow::bail!(
-            "your key, {}, is no administrator's of {display}: an owner admits it with `atomos \
-             admin add`",
-            public.fingerprint()
-        );
-    };
-    acting.signs_on(today())?;
-    Ok(acting)
+    let admitted = admitted(project)?;
+    let acting = authorised(
+        &own.public()?,
+        &admitted,
+        (Right::Full, Day::today()),
+        || {
+            format!(
+                "managing the administrators and the vault of {} is an owner's, one the \
+                 project admits with `full` (decision 0096)",
+                project.display()
+            )
+        },
+    )?;
+    Ok(acting.clone())
 }
 
 /// An administrator as `atomos admin remove` reads the list: their name,
 /// their key's record, who admitted them, and -- where they are admitted --
 /// what their admission appoints them to.
 type Listing = (String, Administrator, Option<String>, Option<Appointment>);
+
+/// `original`, the project's file, without the administrator `name`, and
+/// those they admitted -- and the remover too, where `name` was the first,
+/// `founder` -- admitted again by `remover` with `own`, over their entries
+/// in `entries`.
+///
+/// # Errors
+///
+/// A key that cannot sign, or a change the file does not take.
+fn readmitted(
+    original: &str,
+    (name, founder): (&str, bool),
+    entries: &[Listing],
+    (remover, own): (&str, &PrivateKey),
+) -> Result<String, Error> {
+    let mut signed: Vec<(&str, String)> = Vec::new();
+    for (each, entry, by, appointment) in entries {
+        let again = (founder && each == remover)
+            || (by.as_deref() == Some(name) && each != name && each != remover);
+        let (true, Some(appointment)) = (again, appointment) else {
+            continue;
+        };
+        signed.push((each, entry.admitted_by(own, appointment)?.to_string()));
+    }
+    let mut changes = vec![Change::Removed { name }];
+    changes.extend(signed.iter().map(|(each, signature)| Change::Admitted {
+        name: each,
+        admission: Admission {
+            by: remover,
+            signature,
+            appointment: None,
+        },
+    }));
+    Ok(change::changed(original, &changes)?)
+}
 
 /// `atomos admin remove <name>`: the administrator `name` taken out of the
 /// list by an owner, who admits again those they admitted -- or by
@@ -938,19 +1009,10 @@ pub(crate) fn remove(
     }
     let before = read(project)?;
     let original = crate::reading::hand_written(project)?;
-    let mut source = removed_from(&original, name)?;
-    for (each, entry, by, appointment) in &entries {
-        let again = (founder && *each == remover.name)
-            || (by.as_deref() == Some(name) && each != name && *each != remover.name);
-        let (true, Some(appointment)) = (again, appointment) else {
-            continue;
-        };
-        let signature = entry.admitted_by(&own, appointment)?.to_string();
-        source = admitted_in(&source, each, (&remover.name, &signature), None)?;
-    }
+    let source = readmitted(&original, (name, founder), &entries, (&remover.name, &own))?;
     // What the one leaving signed of the recovery key, signed again by the
     // remover; their acknowledgements withdrawn with them.
-    source = recovery::vouched_again(source, (project, &before), name, (&remover.name, &own))?;
+    let source = recovery::vouched_again(source, (project, &before), name, (&remover.name, &own))?;
     let path = vault::beside(project);
     let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
     let mut opened = vault::opened(project, asking)?;
@@ -1048,7 +1110,7 @@ fn removed_by_themselves(
 ) -> Result<(), Error> {
     let before = read(project)?;
     let original = crate::reading::hand_written(project)?;
-    let source = removed_from(&original, name)?;
+    let source = change::changed(&original, &[Change::Removed { name }])?;
     if !held_the_vault {
         checked_write(project, &original, &source)?;
         removal_said((name, leaving), None, (false, false), output);
@@ -1330,282 +1392,14 @@ fn readable(project: &Path, changed: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// The keys of an administrator's entry, in the order the reference writes
-/// them.
-const ADMINISTRATOR: [&str; 9] = [
-    "name", "mail", "key", "created", "expires", "external", "rights", "admitted", "renewed",
-];
-
-/// The placement of a key among `order`, the canonical order of its
-/// mapping's keys.
-pub(crate) fn ordered(order: &[&str]) -> Placement {
-    Placement::Ordered(order.iter().map(|key| (*key).to_owned()).collect())
-}
-
-/// The project's file `source`, read to be changed.
-///
-/// # Errors
-///
-/// A file the editor does not edit.
-pub(crate) fn document(source: &str) -> Result<Document, Error> {
-    edit::read(source).context("reading the project's file to change it")
-}
-
-/// The entry of the administrator `name` in `document`.
-///
-/// # Errors
-///
-/// Nobody of that name listed.
-fn entry_in(document: &Document, name: &str) -> Result<At, Error> {
-    let entry = At::root().key("administrators").item("name", name);
-    anyhow::ensure!(
-        document.contains(&entry),
-        "the project's file lists nobody called {name:?}"
-    );
-    Ok(entry)
-}
-
-/// The block `key: value` of the mapping at `at` in `document`, in place of
-/// the one there, at its canonical place among `order`.
-///
-/// # Errors
-///
-/// A change the editor refuses.
-pub(crate) fn put(
-    document: &mut Document,
-    at: &At,
-    (key, value): (&str, Value),
-    order: &[&str],
-) -> Result<(), Error> {
-    let there = at.clone().key(key);
-    if document.contains(&there) {
-        document.apply(&Operation::Remove { path: there })?;
-    }
-    document.apply(&Operation::Insert {
-        path: at.clone(),
-        key: key.to_owned(),
-        value,
-        placement: ordered(order),
-    })?;
-    Ok(())
-}
-
-/// `value` at the end of the list `key` of the mapping at `at` in
-/// `document` -- the list begun, at its canonical place among `order`,
-/// where there is none.
-///
-/// # Errors
-///
-/// A change the editor refuses.
-pub(crate) fn appended(
-    document: &mut Document,
-    at: &At,
-    (key, value): (&str, Value),
-    order: &[&str],
-) -> Result<(), Error> {
-    let list = at.clone().key(key);
-    if document.contains(&list) {
-        document.apply(&Operation::Append { path: list, value })?;
-    } else {
-        document.apply(&Operation::Insert {
-            path: at.clone(),
-            key: key.to_owned(),
-            value: Value::Sequence(vec![value]),
-            placement: ordered(order),
-        })?;
-    }
-    Ok(())
-}
-
-/// The single value `key` of the mapping at `at` in `document` set to
-/// `value`, where it has one -- `whose` it is, said where it has none.
-///
-/// # Errors
-///
-/// No such value, or a change the editor refuses.
-pub(crate) fn set(
-    document: &mut Document,
-    (at, whose): (&At, &str),
-    key: &str,
-    value: Scalar,
-) -> Result<(), Error> {
-    let path = at.clone().key(key);
-    anyhow::ensure!(document.contains(&path), "{whose} has no {key}");
-    match document.apply(&Operation::Set {
-        path,
-        value,
-        substitution: edit::Substitution::Kept,
-    }) {
-        Err(edit::Error::Substituted { path, expression }) => anyhow::bail!(
-            "{whose}: its {key}, {path}, is filled by `{expression}`, and atomos never writes a \
-             value over what a variable fills -- write the value there by hand, or change what \
-             the variable says, and run this again"
-        ),
-        done => Ok(done.map(drop)?),
-    }
-}
-
-/// An admission's block: who admitted, and the signature.
-fn admission(by: &str, signature: &str) -> Value {
-    Value::mapping(vec![
-        ("by", Value::text(by)),
-        ("signature", armoured(signature)),
-    ])
-}
-
-/// An armoured signature, as `ssh-keygen` writes one -- its last line ended
-/// by a line break -- and so a literal block, `|`, as the reference shows
-/// it: the signature's reader passes over the white space around its lines.
-pub(crate) fn armoured(signature: &str) -> Value {
-    Value::Scalar(armoured_text(signature))
-}
-
-/// [`armoured`], as a single value.
-pub(crate) fn armoured_text(signature: &str) -> Scalar {
-    if signature.ends_with('\n') {
-        Scalar::Text(signature.to_owned())
-    } else {
-        Scalar::Text(format!("{signature}\n"))
-    }
-}
-
-/// `source` with `entry` and its `mail` at the end of its administrators'
-/// list -- the list begun where there is none -- and `admission`, who
-/// admitted them, the signature and the appointment, under it where there
-/// is one.
-///
-/// # Errors
-///
-/// A file the editor does not edit.
-fn listed(
-    source: &str,
-    (entry, mail): (&Administrator, &str),
-    admitted: Option<(&str, String, &Appointment)>,
-) -> Result<String, Error> {
-    let mut fields = vec![
-        ("name", Value::text(&entry.name)),
-        ("mail", Value::text(mail)),
-        ("key", Value::text(&entry.key.to_string())),
-        ("created", Value::plain(&entry.created.to_string())),
-        ("expires", Value::plain(&entry.expires.to_string())),
-    ];
-    if let Some((by, signature, appointed)) = admitted {
-        fields.extend(appointment::fields(appointed));
-        fields.push(("admitted", admission(by, &signature)));
-    }
-    let mut document = document(source)?;
-    appended(
-        &mut document,
-        &At::root(),
-        ("administrators", Value::mapping(fields)),
-        &[],
-    )?;
-    Ok(document.into_text())
-}
-
-/// `source` with the entry `name` admitted by `by` with `signature`, in
-/// place of any admission it had -- and, where `appointment` is given, its
-/// `external` and `rights` written anew as it says.
-///
-/// # Errors
-///
-/// Nobody of that name listed, or a change the editor refuses.
-pub(crate) fn admitted_in(
-    source: &str,
-    name: &str,
-    (by, signature): (&str, &str),
-    appointment: Option<&Appointment>,
-) -> Result<String, Error> {
-    let mut document = document(source)?;
-    let entry = entry_in(&document, name)?;
-    if let Some(appointment) = appointment {
-        // Staff are written without `external`: one there goes.
-        let external = entry.clone().key("external");
-        if !appointment.external && document.contains(&external) {
-            document.apply(&Operation::Remove { path: external })?;
-        }
-        for field in appointment::fields(appointment) {
-            put(&mut document, &entry, field, &ADMINISTRATOR)?;
-        }
-    }
-    put(
-        &mut document,
-        &entry,
-        ("admitted", admission(by, signature)),
-        &ADMINISTRATOR,
-    )?;
-    Ok(document.into_text())
-}
-
-/// `source` without the entry `name`.
-fn removed_from(source: &str, name: &str) -> Result<String, Error> {
-    let mut document = document(source)?;
-    let entry = entry_in(&document, name)?;
-    document.apply(&Operation::Remove { path: entry })?;
-    Ok(document.into_text())
-}
-
-/// `source` with the entry `name` naming `next`'s key and days, and the key
-/// before -- `previous` -- added to its `renewed`, with `signature`, the
-/// key before's over `next`.
-fn renewed_in(
-    source: &str,
-    name: &str,
-    previous: &Administrator,
-    signature: &str,
-    next: &Administrator,
-) -> Result<String, Error> {
-    let mut document = document(source)?;
-    let entry = entry_in(&document, name)?;
-    let whose = (&entry, format!("the entry of {name:?}"));
-    let whose = (whose.0, whose.1.as_str());
-    set(
-        &mut document,
-        whose,
-        "key",
-        Scalar::Text(next.key.to_string()),
-    )?;
-    set(
-        &mut document,
-        whose,
-        "created",
-        Scalar::Plain(next.created.to_string()),
-    )?;
-    set(
-        &mut document,
-        whose,
-        "expires",
-        Scalar::Plain(next.expires.to_string()),
-    )?;
-    let renewal = Value::mapping(vec![
-        ("key", Value::text(&previous.key.to_string())),
-        ("created", Value::plain(&previous.created.to_string())),
-        ("expires", Value::plain(&previous.expires.to_string())),
-        ("signature", armoured(signature)),
-    ]);
-    appended(&mut document, &entry, ("renewed", renewal), &ADMINISTRATOR)?;
-    Ok(document.into_text())
-}
-
-/// `source` without the `renewed` of the entry `name`: what an admission of
-/// the entry as it is now makes of the chain before it.
-fn without_renewals(source: &str, name: &str) -> Result<String, Error> {
-    let mut document = document(source)?;
-    let renewed = entry_in(&document, name)?.key("renewed");
-    if document.contains(&renewed) {
-        document.apply(&Operation::Remove { path: renewed })?;
-    }
-    Ok(document.into_text())
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_config::edit::Replacement;
-    use atomos_vault::administrator::{Administrator, Appointment, PrivateKey};
+    use atomos_vault::administrator::{Administrator, PrivateKey};
 
     use super::{
-        ADMITTING, admitted_in, applied, confirmation, expiry, keep_key, listed, public_file,
-        removed_from, renewed_in, rotation, taken_away, undone, without_renewals,
+        ADMITTING, applied, confirmation, directory_of, expiry, keep_key, public_file, rotation,
+        taken_away, undone,
     };
 
     fn entry(name: &str) -> Administrator {
@@ -1619,10 +1413,14 @@ mod tests {
         }
     }
 
-    const PROJECT: &str = "name: office\n# the machines\nmachines:\n  - name: gw\n";
-
+    /// Verifies: decision 0096. Technique: partition -- admitted and signing
+    /// that day, past its days, not admitted. Oracle: the authorisation's
+    /// refusals, each under what the key was to sign.
     #[test]
     fn a_key_is_signed_with_only_where_the_project_admits_it_and_it_signs_that_day() {
+        use atomos_vault::administrator::rights::Right;
+        use atomos_vault::administrator::{Admitted, Refusal};
+
         let key = PrivateKey::generate().expect("a key");
         let nick = Administrator {
             name: "nick".to_owned(),
@@ -1630,169 +1428,36 @@ mod tests {
             created: "2026-12-01".parse().expect("a day"),
             expires: "2027-12-01".parse().expect("a day"),
         };
-        let admitted = [nick];
+        let admitted = [Admitted::owner(nick)];
         let asking = crate::vault::Asking::holding(key);
         let unadmitted = || "not admitted".to_owned();
-        let (_, signer) = super::signing(
-            &asking,
-            &admitted,
-            "2026-12-14".parse().expect("a day"),
-            unadmitted,
-        )
-        .expect("admitted, and signing that day");
+        let on = |day: &str| (Right::Full, day.parse().expect("a day"));
+        let (_, signer) = super::signing(&asking, &admitted, on("2026-12-14"), unadmitted)
+            .expect("admitted, and signing that day");
         assert_eq!(signer.name, "nick");
-        let past = super::signing(
-            &asking,
-            &admitted,
-            "2027-12-01".parse().expect("a day"),
-            unadmitted,
-        )
-        .expect_err("past its days");
+        let past = super::signing(&asking, &admitted, on("2027-12-01"), unadmitted)
+            .expect_err("past its days");
         assert!(
-            atomos_error::said(past.as_ref()).starts_with("nick's key: "),
-            "{}",
-            atomos_error::said(past.as_ref())
+            matches!(
+                past.downcast_ref::<Refusal>(),
+                Some(Refusal::Expired { name, .. }) if name == "nick"
+            ),
+            "{past:?}"
         );
         let other = crate::vault::Asking::holding(PrivateKey::generate().expect("a key"));
-        let refused = super::signing(
-            &other,
-            &admitted,
-            "2026-12-14".parse().expect("a day"),
-            unadmitted,
-        )
-        .expect_err("not admitted");
-        assert_eq!(atomos_error::said(refused.as_ref()), "not admitted");
-    }
-
-    /// An owner's appointment.
-    fn owner() -> Appointment {
-        Appointment::owner("nick@example.org")
-    }
-
-    #[test]
-    fn a_list_is_begun_at_the_end_and_continued_in_its_own_indent() {
-        let nick = entry("nick");
-        let first = listed(PROJECT, (&nick, "nick@example.org"), None).expect("listed");
+        let refused = super::signing(&other, &admitted, on("2026-12-14"), unadmitted)
+            .expect_err("not admitted");
         assert!(
-            first.starts_with(PROJECT) && first.contains("\n\nadministrators:\n  - name: nick\n"),
-            "{first}"
-        );
-        let other = "administrators:\n- name: anna\n  key: k\n\n# after\nmachines: []\n";
-        let second = listed(
-            other,
-            (&nick, "nick@example.org"),
-            Some(("nick", "SIGNED\n".to_owned(), &owner())),
-        )
-        .expect("listed");
-        // Its rights listed in the file's own style: the dashes at the
-        // key's indent, as its administrators' list writes them.
-        assert_eq!(
-            second,
-            format!(
-                "administrators:\n- name: anna\n  key: k\n- name: nick\n  mail: \
-                 nick@example.org\n  key: {}\n  created: 2026-12-12\n  expires: 2027-12-12\n  \
-                 rights:\n  - right: full\n  admitted:\n    by: nick\n    signature: \
-                 |\n      SIGNED\n\n# after\nmachines: []\n",
-                nick.key
-            )
-        );
-        // An empty list written `[]` becomes a block: an entry does not fit
-        // on its line.
-        let empty =
-            listed("administrators: []\n", (&nick, "nick@example.org"), None).expect("listed");
-        assert!(
-            empty.starts_with("administrators:\n  - name: nick\n"),
-            "{empty}"
-        );
-        // A file the editor does not edit is said.
-        assert!(listed("a: &x 1\n", (&nick, "nick@example.org"), None).is_err());
-    }
-
-    #[test]
-    fn an_admission_replaces_the_one_before_and_an_entry_is_removed_whole() {
-        let nick = entry("nick");
-        let anna = entry("anna");
-        let source = listed(
-            &listed(
-                PROJECT,
-                (&nick, "nick@example.org"),
-                Some(("nick", "ONE\nTWO\n".to_owned(), &owner())),
-            )
-            .expect("listed"),
-            (&anna, "anna@example.org"),
-            None,
-        )
-        .expect("listed");
-        let admitted = admitted_in(&source, "anna", ("nick", "THREE\n"), None).expect("admitted");
-        assert!(
-            admitted.ends_with("    expires: 2027-12-12\n    admitted:\n      by: nick\n      signature: |\n        THREE\n"),
-            "{admitted}"
-        );
-        // Appointed anew: the rights and staff said again, the admission
-        // after them.
-        let external = Appointment {
-            external: true,
-            ..owner()
-        };
-        let appointed = admitted_in(&admitted, "anna", ("nick", "SEVEN\n"), Some(&external))
-            .expect("appointed");
-        assert!(
-            appointed.ends_with(
-                "    expires: 2027-12-12\n    external: true\n    rights:\n      - right: full\n    \
-                 admitted:\n      by: nick\n      signature: |\n        SEVEN\n"
+            matches!(
+                refused.downcast_ref::<Refusal>(),
+                Some(Refusal::NotAdmitted { .. })
             ),
-            "{appointed}"
+            "{refused:?}"
         );
-        let staff = admitted_in(&appointed, "anna", ("nick", "EIGHT\n"), Some(&owner()))
-            .expect("appointed");
         assert!(
-            !staff.contains("external") && staff.matches("rights:").count() == 2,
-            "{staff}"
+            atomos_error::said(refused.as_ref()).starts_with("not admitted"),
+            "{refused:?}"
         );
-        let again = admitted_in(&admitted, "nick", ("anna", "FOUR\n"), None).expect("admitted");
-        assert!(
-            !again.contains("ONE") && again.contains("by: anna"),
-            "{again}"
-        );
-        let removed = removed_from(&again, "nick").expect("removed");
-        assert!(
-            !removed.contains("name: nick") && removed.contains("name: anna"),
-            "{removed}"
-        );
-        assert!(removed.starts_with(PROJECT), "{removed}");
-        assert!(admitted_in(PROJECT, "anna", ("nick", "X"), None).is_err());
-        assert!(admitted_in(&source, "nobody", ("nick", "X"), None).is_err());
-        // A blank line after an admission stays where it was, before the
-        // next entry.
-        let spaced = source.replace("TWO\n", "TWO\n\n");
-        let again = admitted_in(&spaced, "nick", ("nick", "FIVE\n"), None).expect("admitted");
-        assert!(again.contains("FIVE\n\n  - name: anna"), "{again}");
-        // An admission lands in its place among the entry's keys: before
-        // `renewed`, after `key` where the days are not written.
-        let gap = "administrators:\n  - name: anna\n    key: k\n\n  - name: bert\n";
-        assert_eq!(
-            admitted_in(gap, "anna", ("nick", "SIX\n"), None).expect("admitted"),
-            "administrators:\n  - name: anna\n    key: k\n    admitted:\n      by: nick\n      \
-             signature: |\n        SIX\n\n  - name: bert\n"
-        );
-        let renewed = "administrators:\n  - name: anna\n    renewed: []\n";
-        assert!(
-            admitted_in(renewed, "anna", ("nick", "SEVEN\n"), None)
-                .expect("admitted")
-                .contains("        SEVEN\n    renewed: []\n")
-        );
-        // A file ending in a blank line is begun a list after it.
-        let after_blank =
-            listed("name: office\n\n", (&anna, "anna@example.org"), None).expect("listed");
-        assert!(
-            after_blank.starts_with("name: office\n\nadministrators:\n"),
-            "{after_blank}"
-        );
-        assert_eq!(
-            super::directory_of(std::path::Path::new("atomos.project.yaml")),
-            std::path::Path::new(".")
-        );
-        assert!(removed_from(&removed, "nick").is_err());
     }
 
     #[test]
@@ -1906,80 +1571,6 @@ mod tests {
     }
 
     #[test]
-    fn a_renewal_names_the_new_key_and_keeps_the_old_under_renewed() {
-        let nick = entry("nick");
-        let anna = entry("anna");
-        let source = listed(
-            &listed(
-                PROJECT,
-                (&nick, "nick@example.org"),
-                Some(("nick", "ONE\n".to_owned(), &owner())),
-            )
-            .expect("listed"),
-            (&anna, "anna@example.org"),
-            Some(("nick", "TWO\n".to_owned(), &owner())),
-        )
-        .expect("listed");
-        let next = Administrator {
-            created: "2027-12-01".parse().expect("a day"),
-            expires: "2028-12-01".parse().expect("a day"),
-            ..entry("nick")
-        };
-        let renewed = renewed_in(&source, "nick", &nick, "THREE\n", &next).expect("renewed");
-        assert!(
-            renewed.contains(&format!(
-                "  - name: nick\n    mail: nick@example.org\n    key: {}\n    created: \
-                 2027-12-01\n    expires: 2028-12-01\n    rights:\n      - right: full\n    \
-                 admitted:\n      by: nick\n      signature: |\n        ONE\n    renewed:\n      - key: {}\n        created: 2026-12-12\n        expires: \
-                 2027-12-12\n        signature: |\n          THREE\n  - name: anna\n",
-                next.key, nick.key
-            )),
-            "{renewed}"
-        );
-        // Renewed again: the key before goes at the end of the same list,
-        // before what follows the entry.
-        let third = Administrator {
-            created: "2028-11-20".parse().expect("a day"),
-            ..entry("nick")
-        };
-        let again = renewed_in(&renewed, "nick", &next, "FOUR\n", &third).expect("again");
-        assert!(
-            again.contains(&format!(
-                "          THREE\n      - key: {}\n        created: 2027-12-01\n        \
-                 expires: 2028-12-01\n        signature: |\n          FOUR\n  - name: anna\n",
-                next.key
-            )),
-            "{again}"
-        );
-        // A blank line after an entry renewed the first time stays after it.
-        let gap = source.replace("  - name: anna", "\n  - name: anna");
-        let first = renewed_in(&gap, "nick", &nick, "THREE\n", &next).expect("renewed");
-        assert!(first.contains("THREE\n\n  - name: anna"), "{first}");
-        // A blank line after the list stays after it.
-        let spaced = renewed.replace("  - name: anna", "\n  - name: anna");
-        let again = renewed_in(&spaced, "nick", &next, "FOUR\n", &third).expect("again");
-        assert!(again.contains("FOUR\n\n  - name: anna"), "{again}");
-        // An entry the list does not have, or one missing a field.
-        assert!(renewed_in(&source, "nobody", &nick, "X", &next).is_err());
-        assert!(renewed_in(PROJECT, "nick", &nick, "X", &next).is_err());
-        let keyless = source.replace(&format!("    key: {}\n", nick.key), "");
-        let said = renewed_in(&keyless, "nick", &nick, "X", &next)
-            .expect_err("no key")
-            .to_string();
-        assert!(said.contains("has no key"), "{said}");
-
-        // Admitted again as it is now, the chain goes; one without it stays.
-        let flat = without_renewals(&renewed, "nick").expect("flattened");
-        assert!(
-            !flat.contains("renewed:") && flat.contains("  - name: anna"),
-            "{flat}"
-        );
-        assert_eq!(without_renewals(&flat, "nick").expect("as it was"), flat);
-        assert!(without_renewals(&flat, "nobody").is_err());
-        assert!(without_renewals(PROJECT, "nick").is_err());
-    }
-
-    #[test]
     fn files_are_written_together_and_a_failure_said_as_the_command_says_it() {
         let at = tempfile::Builder::new()
             .prefix("atomos-admin-applied-")
@@ -2026,42 +1617,18 @@ mod tests {
         assert!(taken_away(at.path()).is_err());
     }
 
+    /// Verifies: decision 0060. Technique: partition. Oracle: specification.
+    /// The directory a file named alone is in is the working directory.
+    /// Oracle: a relative path's parent, `.` where it has none.
     #[test]
-    fn a_value_a_variable_fills_is_never_written_over() {
-        // A value `${name}` fills is the variable's (decision 0282 T2);
-        // technique: error guessing (a key set over it); oracle: the refusal
-        // naming the expression, and the text as it was.
-        let source = "administrators:\n  - name: nick\n    key: \"${nick-key}\"\n";
-        let mut document = super::document(source).expect("read");
-        let entry = super::entry_in(&document, "nick").expect("listed");
-        let refused = super::set(
-            &mut document,
-            (&entry, "the entry of \"nick\""),
-            "key",
-            atomos_config::edit::Scalar::Text("ssh-ed25519 AAAA".to_owned()),
-        )
-        .expect_err("filled by a variable");
-        let said = atomos_error::said(refused.as_ref());
-        assert!(
-            said.starts_with(
-                "the entry of \"nick\": its key, administrators[name=nick].key, is \
-                 filled by `${nick-key}`"
-            ),
-            "{said}"
+    fn a_file_named_alone_is_in_the_working_directory() {
+        assert_eq!(
+            directory_of(std::path::Path::new("atomos.project.yaml")),
+            std::path::Path::new(".")
         );
-        assert_eq!(document.text(), source);
-        // Any other refusal is the editor's own.
-        let refused = super::set(
-            &mut document,
-            (&entry, "the entry of \"nick\""),
-            "name",
-            atomos_config::edit::Scalar::Plain("a: b".to_owned()),
-        )
-        .expect_err("not plain");
-        assert!(
-            atomos_error::said(refused.as_ref()).contains("would not read as written"),
-            "{}",
-            atomos_error::said(refused.as_ref())
+        assert_eq!(
+            directory_of(std::path::Path::new("office/atomos.project.yaml")),
+            std::path::Path::new("office")
         );
     }
 

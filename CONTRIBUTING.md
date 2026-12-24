@@ -3102,6 +3102,22 @@ atomos:
   proxy.
 - **No patchwork**: nothing that nobody can administer or develop.
 
+### A configuration file is changed by its block's module
+
+What a command changes in a configuration file is written by the module of
+the block it changes, beside the schema that reads it back, over the
+configuration editor (decision 0101) -- the administrators' list and the
+recovery key by `atomos_config::schema::administrators::change`. The command
+says which change it makes and signs what the change carries; it never
+writes a line of the file itself, so the file is written one way however
+many commands change it, and read back by the code that wrote it.
+
+Two commands still do: `atomos ssh admit` and `atomos ssh revoke` write the
+project's `host_keys` and `revoked_host_keys` themselves, until those
+blocks' module takes them (roadmap M3.256). *(Added 2026-12-23,
+archreview-r5 R5-5, roadmap M3.249; moved here from §5d rule 19 on
+2026-12-24.)*
+
 ### The architecture rules
 
 The owner restated them on 2026-12-15 (~00:25, voice), for existing code

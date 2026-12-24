@@ -24,7 +24,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use anyhow::{Context as _, Error};
-use atomos_config::edit::{Operation, Path as At, Replacement, Scalar, Value};
+use atomos_config::edit::Replacement;
+use atomos_config::schema::administrators::change::{self, Admission, Change};
 use atomos_output::{Output, Summary};
 use atomos_recovery::{
     Administrator, Cell, Ceremony, Committed, Confirmed, Event, Kind as _, Language, Ledger,
@@ -32,15 +33,14 @@ use atomos_recovery::{
 };
 use atomos_secret::SecretString;
 use atomos_vault::administrator::{
-    Acknowledgement, PrivateKey, PublicKey, Recovery, RecoveryKey, RecoveryUse, Rotation, Typed,
-    covered,
+    Acknowledgement, Day, PrivateKey, PublicKey, Recovery, RecoveryKey, RecoveryUse, Rotation,
+    Typed, covered,
 };
 use atomos_vault::project;
 
 use super::{
-    ADMITTING, PRIVATE, READABLE, RECOVERY, Undoing, acting, admitted_in, admittee, appended,
-    applied, armoured, armoured_text, checked_write, document, put, read, readable, recipients_of,
-    rotation, same_recipients, set, taken_away, today, together,
+    ADMITTING, PRIVATE, READABLE, RECOVERY, Recipient, Undoing, acting, admittee, applied,
+    checked_write, read, readable, recipients_of, rotation, same_recipients, taken_away, together,
 };
 use crate::vault::{self, Asking};
 
@@ -129,12 +129,19 @@ pub(crate) fn made_with(
         let key = RecoveryKey::committed(&committed, &scope)?;
         let record = Recovery {
             key: key.public()?,
-            created: today(),
+            created: Day::today(),
             scope: scope.clone(),
         };
         let signature = record.made_by(own)?.to_string();
         let original = crate::reading::hand_written(project)?;
-        let changed = with_block(&original, &record, &admin.name, &signature)?;
+        let changed = change::changed(
+            &original,
+            &[Change::RecoveryMade {
+                record: &record,
+                by: &admin.name,
+                signature: &signature,
+            }],
+        )?;
         let path = vault::beside(project);
         let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
         let mut opened = vault::opened_with(project, own)?;
@@ -246,7 +253,7 @@ pub(crate) fn rotated_with(
         let key = RecoveryKey::committed(&committed, &scope)?;
         let record = Recovery {
             key: key.public()?,
-            created: today(),
+            created: Day::today(),
             scope: scope.clone(),
         };
         let signature = record.made_by(own)?.to_string();
@@ -262,11 +269,16 @@ pub(crate) fn rotated_with(
         .signed_by(own)?
         .to_string();
         let original = crate::reading::hand_written(project)?;
-        let changed = rotated_in(
+        let changed = change::changed(
             &original,
-            &old,
-            (&admin.name, &record),
-            (&signature, read_uses.len(), &linked),
+            &[Change::RecoveryRotated {
+                old: &old,
+                new: &record,
+                by: &admin.name,
+                signature: &signature,
+                uses: read_uses.len(),
+                link: &linked,
+            }],
         )?;
         let path = vault::beside(project);
         let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
@@ -274,17 +286,7 @@ pub(crate) fn rotated_with(
         let listed = recipients_of(project, &before)?;
         same_recipients(project, &opened, &listed)?;
         readable(project, &changed)?;
-        let keys: Vec<PublicKey> = listed
-            .into_iter()
-            .map(|each| {
-                if each.key == old.key {
-                    record.key.clone()
-                } else {
-                    each.key
-                }
-            })
-            .collect();
-        let mut rekeyed = opened.rekeyed(&keys)?;
+        let mut rekeyed = opened.rekeyed(&replaced(listed, &old.key, &record.key))?;
         rekeyed.anchored(&vault::anchor_for(project, &changed)?)?;
         let sealed = rekeyed.written().context("sealing the vault")?;
         for opener in [own, key.key()] {
@@ -331,6 +333,21 @@ pub(crate) fn rotated_with(
     }
     output.summary(&summary);
     Ok(())
+}
+
+/// The keys of `listed`, the vault's recipients, with `old` replaced by
+/// `new`.
+fn replaced(listed: Vec<Recipient>, old: &PublicKey, new: &PublicKey) -> Vec<PublicKey> {
+    listed
+        .into_iter()
+        .map(|each| {
+            if each.key == *old {
+                new.clone()
+            } else {
+                each.key
+            }
+        })
+        .collect()
 }
 
 /// `atomos admin recovery-key --blank-sheet <file>`: the blank sheet of the
@@ -528,20 +545,30 @@ pub(crate) fn admitted(
         corrected,
     } = typed(file, asking, (&recovery.scope.value, &theirs.key))?;
     let admission = entry.admitted_by(recovery_key.key(), &appointment)?;
-    let mut changed = admitted_in(
-        &source,
-        name,
-        (BY, &admission.to_string()),
-        Some(&appointment),
-    )?;
     let used = RecoveryUse {
-        on: today(),
+        on: Day::today(),
         admitted: name.to_owned(),
         fingerprint: entry.key.fingerprint(),
         admission: admission.digest(),
     };
     let record = used.signed_with(&recovery_key)?.to_string();
-    changed = used_in(&changed, &used, &record)?;
+    let changed = change::changed(
+        &source,
+        &[
+            Change::Admitted {
+                name,
+                admission: Admission {
+                    by: BY,
+                    signature: &admission.to_string(),
+                    appointment: Some(&appointment),
+                },
+            },
+            Change::RecoveryUsed {
+                used: &used,
+                signature: &record,
+            },
+        ],
+    )?;
     let path = vault::beside(project);
     let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
     let mut opened = vault::opened_with(project, recovery_key.key())?;
@@ -774,61 +801,6 @@ fn offered(print: Print) -> Option<&'static str> {
     }
 }
 
-/// The keys of the recovery key's block, in the order the reference writes
-/// them.
-const BLOCK: [&str; 6] = ["key", "created", "scope", "made", "used", "rotated"];
-
-/// The keys of a use of the recovery key, in the order the reference writes
-/// them.
-const USE: [&str; 6] = [
-    "on",
-    "admitted",
-    "fingerprint",
-    "admission",
-    "signature",
-    "acknowledged",
-];
-
-/// The recovery key's block, said where `document` has none.
-fn block(document: &atomos_config::edit::Document) -> Result<At, Error> {
-    let block = At::root().key("recovery");
-    anyhow::ensure!(
-        document.contains(&block),
-        "the project's file has no recovery key"
-    );
-    Ok(block)
-}
-
-/// Who vouched for a recovery key: `by`, with `signature`.
-fn vouching(by: &str, signature: &str) -> Value {
-    Value::mapping(vec![
-        ("by", Value::text(by)),
-        ("signature", armoured(signature)),
-    ])
-}
-
-/// `source` with a `recovery:` block at its end, for `record`, vouched for
-/// by `by` with `signature`.
-///
-/// # Errors
-///
-/// A file the editor does not edit, or one with a recovery key.
-fn with_block(source: &str, record: &Recovery, by: &str, signature: &str) -> Result<String, Error> {
-    let mut document = document(source)?;
-    document.apply(&Operation::Insert {
-        path: At::root(),
-        key: "recovery".to_owned(),
-        value: Value::mapping(vec![
-            ("key", Value::text(&record.key.to_string())),
-            ("created", Value::plain(&record.created.to_string())),
-            ("scope", Value::text(&record.scope)),
-            ("made", vouching(by, signature)),
-        ]),
-        placement: atomos_config::edit::Placement::Last,
-    })?;
-    Ok(document.into_text())
-}
-
 /// `source`, the project's file that reads as `read`, with what `whose`
 /// signed of its recovery key signed again: by `by` with `key`, where they
 /// removed `whose` -- the voucher and each replacement; their
@@ -837,7 +809,8 @@ fn with_block(source: &str, record: &Recovery, by: &str, signature: &str) -> Res
 ///
 /// # Errors
 ///
-/// A recovery key that does not read, or a key that cannot sign.
+/// A recovery key that does not read, a key that cannot sign, or a change
+/// the file does not take.
 pub(crate) fn vouched_again(
     source: String,
     (project, read): (&Path, &atomos_config::project::Project),
@@ -850,78 +823,64 @@ pub(crate) fn vouched_again(
         return Ok(source);
     };
     let display = project.display().to_string();
-    let mut document = document(&source)?;
-    let block = block(&document)?;
-    if recovery.made.by.value == whose {
+    let made = if recovery.made.by.value == whose {
         let record = schema::read(&display, recovery)?;
-        vouched_in(&mut document, by, &record.made_by(key)?.to_string())?;
-    }
+        Some(record.made_by(key)?.to_string())
+    } else {
+        None
+    };
     let statements = schema::rotations(&display, recovery)?;
+    let mut rotations = Vec::new();
     for (index, (rotated, rotation)) in recovery.rotated.iter().zip(statements).enumerate() {
         if rotated.by.value == whose {
-            let item = block.clone().key("rotated").index(index);
-            let whose = (&item, "a replacement of the recovery key");
-            set(&mut document, whose, "by", Scalar::Text(by.to_owned()))?;
-            let signature = rotation.signed_by(key)?.to_string();
-            set(&mut document, whose, "signature", armoured_text(&signature))?;
+            rotations.push((index, rotation.signed_by(key)?.to_string()));
         }
     }
     let read_uses = schema::uses(&display, recovery)?;
+    let mut acknowledgements = Vec::new();
     for (index, (used, (record, _))) in recovery.used.iter().zip(read_uses).enumerate() {
         let Some(acknowledged) = used.acknowledged.as_ref().filter(|it| it.by.value == whose)
         else {
             continue;
         };
-        let at = block.clone().key("used").index(index).key("acknowledged");
-        if by != whose {
-            document.apply(&Operation::Remove { path: at })?;
-            continue;
-        }
-        let signature = Acknowledgement {
-            used: record,
-            because: acknowledged.because.value.clone(),
-        }
-        .signed_by(key)?;
-        let whose = (&at, "an acknowledgement of a use of the recovery key");
-        set(
-            &mut document,
-            whose,
-            "signature",
-            armoured_text(&signature.to_string()),
-        )?;
+        // Withdrawn with the one removed; signed anew by one renewed.
+        let signature = if by == whose {
+            let signed = Acknowledgement {
+                used: record,
+                because: acknowledged.because.value.clone(),
+            }
+            .signed_by(key)?;
+            Some(signed.to_string())
+        } else {
+            None
+        };
+        acknowledgements.push((index, signature));
     }
-    Ok(document.into_text())
-}
-
-/// `source` with the `index`th use of its recovery key acknowledged by `by`,
-/// `because`, with `signature`.
-///
-/// # Errors
-///
-/// A file with no recovery key, or not that many uses.
-fn acknowledged_in(
-    source: &str,
-    index: usize,
-    (by, because): (&str, &str),
-    signature: &str,
-) -> Result<String, Error> {
-    let mut document = document(source)?;
-    let used = block(&document)?.key("used").index(index);
-    anyhow::ensure!(document.contains(&used), "no such use of the recovery key");
-    put(
-        &mut document,
-        &used,
-        (
-            "acknowledged",
-            Value::mapping(vec![
-                ("by", Value::text(by)),
-                ("because", Value::text(because)),
-                ("signature", armoured(signature)),
-            ]),
-        ),
-        &USE,
-    )?;
-    Ok(document.into_text())
+    let mut changes: Vec<Change<'_>> = made
+        .iter()
+        .map(|signature| Change::RecoveryVouched { by, signature })
+        .collect();
+    changes.extend(
+        rotations
+            .iter()
+            .map(|(index, signature)| Change::RotationVouched {
+                index: *index,
+                by,
+                signature,
+            }),
+    );
+    changes.extend(
+        acknowledgements
+            .iter()
+            .map(|(index, signature)| match signature {
+                Some(signature) => Change::AcknowledgementSigned {
+                    index: *index,
+                    signature,
+                },
+                None => Change::AcknowledgementWithdrawn { index: *index },
+            }),
+    );
+    Ok(change::changed(&source, &changes)?)
 }
 
 /// `atomos admin recovery-key --acknowledge <name> --because <why>`: the
@@ -985,11 +944,14 @@ pub(crate) fn acknowledged(
     }
     .signed_by(&own)?;
     let original = crate::reading::hand_written(project)?;
-    let changed = acknowledged_in(
+    let changed = change::changed(
         &original,
-        index,
-        (&admin.name, because),
-        &signature.to_string(),
+        &[Change::UseAcknowledged {
+            index,
+            by: &admin.name,
+            because,
+            signature: &signature.to_string(),
+        }],
     )?;
     checked_write(project, &original, &changed)?;
 
@@ -1012,251 +974,12 @@ pub(crate) fn acknowledged(
     Ok(())
 }
 
-/// The recovery key of `document` vouched for by `by` with `signature`, in
-/// place of whoever vouched for it before: what a replacement, a removal or
-/// a renewal of that administrator makes of it.
-///
-/// # Errors
-///
-/// A file with no recovery key.
-fn vouched_in(
-    document: &mut atomos_config::edit::Document,
-    by: &str,
-    signature: &str,
-) -> Result<(), Error> {
-    let block = block(document)?;
-    put(document, &block, ("made", vouching(by, signature)), &BLOCK)
-}
-
-/// `source` with `used`, signed by the recovery key with `signature`, at the
-/// end of the block's `used` -- begun where there is none.
-///
-/// # Errors
-///
-/// A file with no recovery key.
-fn used_in(source: &str, used: &RecoveryUse, signature: &str) -> Result<String, Error> {
-    let mut document = document(source)?;
-    let block = block(&document)?;
-    let item = Value::mapping(vec![
-        ("on", Value::plain(&used.on.to_string())),
-        ("admitted", Value::text(&used.admitted)),
-        ("fingerprint", Value::text(&used.fingerprint)),
-        ("admission", Value::text(&used.admission)),
-        ("signature", armoured(signature)),
-    ]);
-    appended(&mut document, &block, ("used", item), &BLOCK)?;
-    Ok(document.into_text())
-}
-
-/// `source` with the recovery key `old` replaced on `new`'s day by `new`,
-/// which `by` vouched for with `signature`, and `old` kept at the end of the
-/// block's `rotated` -- begun where there is none -- covering `uses`, linked
-/// to `new` by `by`'s signature `linked`.
-///
-/// # Errors
-///
-/// A file with no recovery key, or one missing a field of it.
-fn rotated_in(
-    source: &str,
-    old: &Recovery,
-    (by, new): (&str, &Recovery),
-    (signature, uses, linked): (&str, usize, &str),
-) -> Result<String, Error> {
-    let mut document = document(source)?;
-    let block = block(&document)?;
-    let whose = (&block, "the project's recovery key");
-    set(
-        &mut document,
-        whose,
-        "key",
-        Scalar::Text(new.key.to_string()),
-    )?;
-    set(
-        &mut document,
-        whose,
-        "created",
-        Scalar::Plain(new.created.to_string()),
-    )?;
-    set(
-        &mut document,
-        whose,
-        "scope",
-        Scalar::Text(new.scope.clone()),
-    )?;
-    let item = Value::mapping(vec![
-        ("key", Value::text(&old.key.to_string())),
-        ("created", Value::plain(&old.created.to_string())),
-        ("scope", Value::text(&old.scope)),
-        ("replaced", Value::plain(&new.created.to_string())),
-        ("uses", Value::plain(&uses.to_string())),
-        ("by", Value::text(by)),
-        ("signature", armoured(linked)),
-    ]);
-    appended(&mut document, &block, ("rotated", item), &BLOCK)?;
-    vouched_in(&mut document, by, signature)?;
-    Ok(document.into_text())
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_output::Summary;
     use atomos_recovery::{Presentation, ProjectRecoveryKey};
-    use atomos_vault::administrator::{PrivateKey, Recovery, RecoveryUse};
 
-    use super::{
-        acknowledged_in, kept_new, kept_safe, rotated_in, shown, taken_back, used_in, vouched_in,
-        with_block,
-    };
-
-    const PROJECT: &str = "name: office\n# the machines\nmachines:\n  - name: gw\n";
-
-    fn record(created: &str, scope: &str) -> Recovery {
-        Recovery {
-            key: PrivateKey::generate()
-                .and_then(|key| key.public())
-                .expect("a key"),
-            created: created.parse().expect("a day"),
-            scope: scope.to_owned(),
-        }
-    }
-
-    /// `source` with its recovery key vouched for by `by` with `signature`.
-    fn made_in(source: &str, by: &str, signature: &str) -> anyhow::Result<String> {
-        let mut document = super::document(source)?;
-        vouched_in(&mut document, by, signature)?;
-        Ok(document.into_text())
-    }
-
-    #[test]
-    fn a_recovery_key_is_written_at_the_end_and_vouched_for_again_in_place() {
-        let first = record("2026-12-12", "office");
-        let written = with_block(PROJECT, &first, "ada", "ONE\nTWO\n").expect("written");
-        assert_eq!(
-            written,
-            format!(
-                "{PROJECT}\nrecovery:\n  key: {}\n  created: 2026-12-12\n  scope: office\n  \
-                 made:\n    by: ada\n    signature: |\n      ONE\n      TWO\n",
-                first.key
-            )
-        );
-        let again = made_in(&written, "bert", "THREE\n").expect("vouched for");
-        assert!(
-            again.ends_with("  made:\n    by: bert\n    signature: |\n      THREE\n"),
-            "{again}"
-        );
-        // A block followed by another keeps what follows, and the blank line
-        // and the comment before it.
-        let followed = format!("{written}\n# after\nsites: []\n");
-        let again = made_in(&followed, "bert", "THREE\n").expect("vouched for");
-        assert!(
-            again.ends_with("      THREE\n\n# after\nsites: []\n"),
-            "{again}"
-        );
-        assert!(made_in(PROJECT, "bert", "X").is_err());
-        // A file that ends in a blank line gets no second one.
-        let blank = with_block("name: office\n\n", &first, "ada", "ONE\n").expect("written");
-        assert!(blank.starts_with("name: office\n\nrecovery:\n"), "{blank}");
-        // A second recovery key is refused, as the reader would refuse it.
-        assert!(with_block("recovery: []\n", &first, "ada", "ONE\n").is_err());
-    }
-
-    #[test]
-    fn a_use_is_recorded_at_the_end_of_used_begun_where_there_is_none() {
-        let first = record("2026-12-12", "office");
-        let written = with_block(PROJECT, &first, "ada", "ONE\n").expect("written");
-        let used = RecoveryUse {
-            on: "2027-03-01".parse().expect("a day"),
-            admitted: "bert".to_owned(),
-            fingerprint: "SHA256:abc".to_owned(),
-            admission: "SHA256:def".to_owned(),
-        };
-        let once = used_in(&written, &used, "USED\n").expect("recorded");
-        assert!(
-            once.ends_with(
-                "  used:\n    - on: 2027-03-01\n      admitted: bert\n      fingerprint: \
-                 SHA256:abc\n      admission: SHA256:def\n      signature: |\n        USED\n"
-            ),
-            "{once}"
-        );
-        let twice = used_in(&once, &used, "AGAIN\n").expect("recorded");
-        assert!(
-            twice.ends_with(
-                "        USED\n    - on: 2027-03-01\n      admitted: bert\n      \
-                 fingerprint: SHA256:abc\n      admission: SHA256:def\n      \
-                 signature: |\n        AGAIN\n"
-            ),
-            "{twice}"
-        );
-        // Acknowledged, in the use's own record; a reason that reads as
-        // text written plain, one that would not quoted.
-        let acknowledged =
-            acknowledged_in(&twice, 0, ("carl", "it's right"), "ACK\n").expect("acknowledged");
-        assert!(
-            acknowledged.contains(
-                "        USED\n      acknowledged:\n        by: carl\n        because: it's \
-                 right\n        signature: |\n          ACK\n    - on:"
-            ),
-            "{acknowledged}"
-        );
-        let quoted =
-            acknowledged_in(&twice, 1, ("carl", "yes: really"), "ACK\n").expect("acknowledged");
-        assert!(quoted.contains("because: 'yes: really'"), "{quoted}");
-        assert!(acknowledged_in(&twice, 2, ("carl", "x"), "ACK\n").is_err());
-        assert!(acknowledged_in(PROJECT, 0, ("carl", "x"), "ACK\n").is_err());
-        assert_eq!(twice.matches("used:").count(), 1);
-        // A use is recorded at the end of `used`, before a field after it.
-        let spaced = format!("{once}\n  rotated:\n    - key: k\n");
-        let after = used_in(&spaced, &used, "AGAIN\n").expect("recorded");
-        assert!(
-            after.ends_with("        AGAIN\n\n  rotated:\n    - key: k\n"),
-            "{after}"
-        );
-        assert!(used_in(PROJECT, &used, "X").is_err());
-    }
-
-    #[test]
-    fn a_key_rotated_names_the_new_and_keeps_the_old_under_rotated() {
-        // The project renamed between the two: each key keeps the scope it
-        // was derived under.
-        let old = record("2026-06-01", "office");
-        let new = record("2026-12-12", "home");
-        let written = with_block(PROJECT, &old, "ada", "ONE\n").expect("written");
-        let rotated =
-            rotated_in(&written, &old, ("bert", &new), ("TWO\n", 0, "LINK\n")).expect("rotated");
-        assert!(
-            rotated.contains(&format!(
-                "recovery:\n  key: {}\n  created: 2026-12-12\n  scope: home\n  made:\n    by: \
-                 bert\n    signature: |\n      TWO\n  rotated:\n    - key: {}\n      created: \
-                 2026-06-01\n      scope: office\n      replaced: 2026-12-12\n      uses: 0\n      \
-                 by: bert\n      signature: |\n        LINK\n",
-                new.key, old.key
-            )),
-            "{rotated}"
-        );
-        let third = record("2026-12-20", "home");
-        let again =
-            rotated_in(&rotated, &new, ("ada", &third), ("THREE\n", 2, "LINK\n")).expect("rotated");
-        assert_eq!(again.matches("rotated:").count(), 1);
-        assert!(
-            again.contains(&format!(
-                "        LINK\n    - key: {}\n      created: 2026-12-12\n      scope: home\n      \
-                 replaced: 2026-12-20\n      uses: 2\n      by: ada\n",
-                new.key
-            )),
-            "{again}"
-        );
-        assert!(rotated_in(PROJECT, &old, ("bert", &new), ("X", 0, "X")).is_err());
-        let keyless = written.replace(&format!("  key: {}\n", old.key), "");
-        let said = rotated_in(&keyless, &old, ("bert", &new), ("X", 0, "X"))
-            .expect_err("no key")
-            .to_string();
-        assert!(said.contains("has no key"), "{said}");
-        let scopeless = written.replace("  scope: office\n", "");
-        let said = rotated_in(&scopeless, &old, ("bert", &new), ("X", 0, "X"))
-            .expect_err("no scope")
-            .to_string();
-        assert!(said.contains("has no scope"), "{said}");
-    }
+    use super::{kept_new, kept_safe, shown, taken_back};
 
     #[test]
     fn a_key_file_is_never_written_over_and_taken_back_where_what_names_it_fails() {

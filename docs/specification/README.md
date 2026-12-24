@@ -661,7 +661,7 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/requirements.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md) | what an image needs of its hardware; a wrong need refuses an installation, visibly |
 | crates/atomos-config/src/risk.rs | major | Q-338; M5.16 | the ordinal risk analysis of each machine, said |
 | crates/atomos-config/src/schema/ | major | [0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md) | the configuration schema's blocks; a field it does not know is refused |
-| crates/atomos-config/src/schema/administrators.rs | critical | [0057](../decisions/0057-the-administrators-trust-model.md); Q-349; REQ-PERM-127; REQ-PERM-131; REQ-PERM-141 | who is an administrator, with which public key, expiry and rights; a misread grants a key the project's rights |
+| crates/atomos-config/src/schema/administrators/ | critical | [0057](../decisions/0057-the-administrators-trust-model.md); Q-349; REQ-PERM-127; REQ-PERM-131; REQ-PERM-141 | who is an administrator, with which public key, expiry and rights; a misread grants a key the project's rights |
 | crates/atomos-config/src/schema/brake.rs | critical | [0097](../decisions/0097-the-velocity-brake.md); REQ-UPDATE-105 | the velocity brake's limits a project sets; a misread raises a limit unseen |
 | crates/atomos-config/src/schema/delivery.rs | major | REQ-BOOT-3 | refuses `network_boot` |
 | crates/atomos-config/src/schema/files.rs | critical | CONTRIBUTING §12b; REQ-PERM-36 | files copied into the image with their owner and mode; a misread ships a file to another owner or with wider rights |

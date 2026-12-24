@@ -1247,6 +1247,27 @@ impl Project {
         self.with_places(|places| crate::schema::administrators::appointment(path, entry, places))
     }
 
+    /// Every administrator this project, read from `path`, admits, with the
+    /// rights their admission grants: what the vault's one authorisation of
+    /// a signer is held to
+    /// ([`atomos_vault::administrator::signing_administrator`]).
+    ///
+    /// Read from a project its own check passed: an entry not admitted is
+    /// none of them.
+    #[must_use]
+    pub fn admitted(&self, path: &str) -> Vec<atomos_vault::administrator::Admitted> {
+        self.administrators
+            .iter()
+            .filter(|entry| entry.admitted.is_some())
+            .filter_map(|entry| {
+                Some(atomos_vault::administrator::Admitted {
+                    administrator: crate::schema::administrators::read(path, entry).ok()?,
+                    rights: self.appointment(path, entry).ok()?.rights,
+                })
+            })
+            .collect()
+    }
+
     /// Whether the administrator `name` is a competent co-signer of an act
     /// that uses `used` on the machine `machine` (decision 0096): admitted,
     /// and holding that right on it, or `full`. The one question of rights

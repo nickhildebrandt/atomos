@@ -46,6 +46,7 @@
 use std::net::IpAddr;
 
 use atomos_feeds::feed::Feed;
+use atomos_feeds::name::Name;
 use atomos_feeds::settings::Needed;
 use atomos_yaml::Spanned;
 
@@ -255,6 +256,104 @@ impl Allowed {
 #[must_use]
 pub fn network_tag(network: &str) -> String {
     format!("network-{network}")
+}
+
+/// A layer of a machine's protection: its rules of one kind, which answer
+/// every name they hold alike -- a pass, or a refusal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Layer {
+    /// The names never refused: each passed, for every client.
+    Passed,
+    /// The names let through: each passed, for the clients it names.
+    Allowed,
+    /// The feeds: what each lists, refused.
+    Fed,
+}
+
+impl Layer {
+    /// The layers in the one order the resolver asks them (decision 0089),
+    /// which every reader of the protection follows -- the resolver's
+    /// configuration ([`Protection::rules`]) as `atomos dns why`: the names
+    /// never refused first, so that a feed that lists one, poisoned or by
+    /// mistake, cannot cut the machine off from what it needs; then the
+    /// names let through, which the operator vouches for; the feeds last.
+    /// The first rule that holds a name for a client decides it.
+    pub const ORDER: [Self; 3] = [Self::Passed, Self::Allowed, Self::Fed];
+}
+
+/// One rule of a machine's protection, as its resolver holds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rule<'a> {
+    /// A name never refused.
+    Passed(&'a Passed),
+    /// A name let through.
+    Allowed(&'a Allowed),
+    /// A feed.
+    Fed(Feed),
+}
+
+impl Rule<'_> {
+    /// Whether it holds `name`: a pass or an allowance where the name is
+    /// its own or lies below it; a feed where `listed` says it lists the
+    /// name -- what only the feed's version on the machine knows.
+    #[must_use]
+    pub fn holds(self, name: &Name, listed: impl Fn(Feed) -> bool) -> bool {
+        let below =
+            |text: &str| atomos_feeds::name::read(text).is_ok_and(|its| name.is_within(&its));
+        match self {
+            Self::Passed(passed) => below(&passed.name),
+            Self::Allowed(allowed) => below(&allowed.name),
+            Self::Fed(feed) => listed(feed),
+        }
+    }
+
+    /// Whether it applies to a client on `network`, the network the machine
+    /// serves it on where an allowance may name it, none otherwise: every
+    /// rule but an allowance for some clients applies to every client.
+    #[must_use]
+    pub fn applies_to(self, network: Option<&str>) -> bool {
+        match self {
+            Self::Allowed(allowed) => {
+                allowed.everywhere()
+                    || network
+                        .is_some_and(|network| allowed.networks.iter().any(|its| its == network))
+            }
+            Self::Passed(_) | Self::Fed(_) => true,
+        }
+    }
+}
+
+impl Protection {
+    /// Its rules of `layer`, in the order the protection holds them.
+    fn layer(&self, layer: Layer) -> Vec<Rule<'_>> {
+        match layer {
+            Layer::Passed => self.passed.iter().map(Rule::Passed).collect(),
+            Layer::Allowed => self.allowed.iter().map(Rule::Allowed).collect(),
+            Layer::Fed => self.feeds.iter().copied().map(Rule::Fed).collect(),
+        }
+    }
+
+    /// Its rules, in the order the resolver asks them: layer by layer in
+    /// [`Layer::ORDER`], each in its own order.
+    pub fn rules(&self) -> impl Iterator<Item = Rule<'_>> {
+        Layer::ORDER.into_iter().flat_map(|layer| self.layer(layer))
+    }
+
+    /// The rule that decides `name` for a client on `network` (as
+    /// [`Rule::applies_to`] reads it), each feed listing it where `listed`
+    /// says so: the first of [`Self::rules`] that holds it and applies to
+    /// the client. None, and the resolver answers as the resolvers it asks
+    /// upstream answer.
+    #[must_use]
+    pub fn deciding(
+        &self,
+        name: &Name,
+        network: Option<&str>,
+        listed: impl Fn(Feed) -> bool,
+    ) -> Option<Rule<'_>> {
+        self.rules()
+            .find(|rule| rule.applies_to(network) && rule.holds(name, &listed))
+    }
 }
 
 /// The protection `config` derives: none where the machine asks no resolver
@@ -484,13 +583,23 @@ pub fn fills_sets(config: &Config) -> bool {
 /// together: none where it fetches nothing.
 #[must_use]
 pub fn fetched(config: &Config) -> Option<Fetched> {
-    let resolved = of(config).map_or_else(Vec::new, |protection| protection.feeds);
+    let protection = of(config);
+    let resolved = protection
+        .as_ref()
+        .map_or_else(Vec::new, |protection| protection.feeds.clone());
     let feeds = every_feed(config, resolved);
     if feeds.is_empty() {
         return None;
     }
+    // The resolver's own list where the machine is protected, so that the
+    // fetcher, the resolver and `atomos dns why` hold one list; derived for
+    // the fetcher alone where only the firewall's lists are fetched.
+    let passed = match protection {
+        Some(protection) => protection.passed,
+        None => passed(config, &feeds),
+    };
     Some(Fetched {
-        passed: passed(config, &feeds),
+        passed,
         needed: needed(config),
         collection: feeds
             .contains(&Feed::Collection)
