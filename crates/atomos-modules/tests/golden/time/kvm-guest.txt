@@ -216,9 +216,6 @@ WantedBy=multi-user.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-
-[Service]
-RestartMode=direct
 == /etc/systemd/system/boot-complete.target.requires/atomos-time.service  link to ../atomos-time.service, 0777, 0:0
 == /etc/systemd/system/modprobe@ptp_kvm.service.d/10-atomos.conf  file, 0644, 0:0
 # Written by atomos: the conditions of modprobe@ptp_kvm.service.
