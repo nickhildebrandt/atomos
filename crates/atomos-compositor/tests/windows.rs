@@ -14,7 +14,7 @@ use std::path::PathBuf;
 
 use atomos_compositor::desktop::{
     ANIMATION_US, Direction, MINIMUM_WORKSPACES, Mode, OutOfRange, SUSPEND_AFTER_US, ShellChange,
-    Side, Snap, Suspension, WindowNumber,
+    ShownAgain, Side, Snap, Suspension, WindowNumber,
 };
 use atomos_compositor::headless::Headless;
 use atomos_compositor::session::{Head, Rendered, Screen, Session};
@@ -28,6 +28,9 @@ use wayland_client::protocol::wl_seat::WlSeat;
 
 use common::clock::Stepped;
 use common::desktop::{active, held, server_id};
+use common::returns::{
+    DARK_AFTER_A_SECOND, dark_until_suspended_and_lit, darkening_session, shown_full,
+};
 use common::world::{HEIGHT, Told, WIDTH, Window, World, background, states_of};
 
 /// The kernel's key numbers the tests press.
@@ -2778,4 +2781,20 @@ fn a_dialog_answering_a_close_from_the_overview_leaves_the_overview_to_be_answer
     );
     overview_settled(&mut world, false);
     assert!(placed_at(&world, &first).is_some());
+}
+
+/// Verifies: R22.29. Technique: state-transition. Oracle: specification --
+/// Mutter's: a window seen again shows as it was; only the greeter's and
+/// the lock's are drawn anew (`desktop::occlusion`).
+#[test]
+fn an_application_s_window_suspended_in_the_dark_returns_as_it_was() {
+    let (session, clock) = darkening_session();
+    let mut world = World::kiosk_stepped(session, DARK_AFTER_A_SECOND, clock);
+    let (window, _) = shown_full(&mut world, RED);
+    dark_until_suspended_and_lit(&mut world);
+    // The first frame after the return shows its buffer from before.
+    assert_eq!(world.pixel(160, 120), RED_READ);
+    let record = held(&world, &window);
+    assert_eq!(record.suspension, Suspension::Active);
+    assert_eq!(record.shown_again, ShownAgain::AsItWas);
 }

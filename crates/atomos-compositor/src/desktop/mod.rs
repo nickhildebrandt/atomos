@@ -132,7 +132,7 @@ use crate::scene::region::Region as Covered;
 use overview::{between, close_place, miniature, scaled};
 use pointer::Pointer;
 
-pub use occlusion::{SUSPEND_AFTER_US, Suspension};
+pub use occlusion::{SUSPEND_AFTER_US, ShownAgain, Suspension, drawn_anew};
 pub use outputs::RETIRED_FOR;
 pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Direction};
 pub use pointer::Cursor;
@@ -1128,12 +1128,51 @@ impl Desktop {
 
     /// Everything a frame shows, bottom to top: while the session is
     /// locked, its lock screen alone; else the windows and the shell's parts
-    /// above them ([`Self::placed_windows`]).
+    /// above them ([`Self::placed_windows`]). A window withheld is left out,
+    /// and its popups with it ([`ShownAgain::Withheld`]).
     pub(crate) fn placed(&self) -> Vec<Placed> {
+        let mut placed = self.placed_withheld_too();
+        let withheld = self.withheld_roots();
+        if !withheld.is_empty() {
+            placed.retain(|placed| match placed {
+                Placed::Surface { root, .. } => !withheld.contains(&root.id()),
+                Placed::Fill { .. } | Placed::Close { .. } => true,
+            });
+        }
+        placed
+    }
+
+    /// Everything a frame would show were no window withheld: what is
+    /// seen is reckoned by it ([`Desktop::update_occlusion`]).
+    fn placed_withheld_too(&self) -> Vec<Placed> {
         if self.lock.is_engaged() {
             return self.placed_lock();
         }
         self.placed_windows()
+    }
+
+    /// The surfaces of the windows withheld, and of the popups over them.
+    fn withheld_roots(&self) -> Vec<ObjectId> {
+        let mut roots: Vec<ObjectId> = self
+            .windows
+            .iter()
+            .filter(|window| window.is_withheld())
+            .map(|window| window.toplevel.wl_surface().id())
+            .collect();
+        if roots.is_empty() {
+            return roots;
+        }
+        let popups: Vec<ObjectId> = self
+            .popups
+            .iter()
+            .filter(|popup| {
+                self.window_under(&popup.popup)
+                    .is_some_and(|window| roots.contains(&window.id()))
+            })
+            .map(|popup| popup.popup.wl_surface().id())
+            .collect();
+        roots.extend(popups);
+        roots
     }
 
     /// Whether the window with the focus is shown full screen, over the
@@ -1365,8 +1404,18 @@ impl Desktop {
     /// no client's menu covers another window further than its shadow
     /// reaches (D-8). A drag's icon comes last, above every window.
     pub fn visible(&self, area: Rectangle<Logical>) -> impl Iterator<Item = Drawn<'_>> {
+        self.drawn_of(self.placed(), area)
+    }
+
+    /// What `placed` draws on `area`, as [`Desktop::visible`] draws what a
+    /// frame shows.
+    fn drawn_of(
+        &self,
+        placed: Vec<Placed>,
+        area: Rectangle<Logical>,
+    ) -> impl Iterator<Item = Drawn<'_>> {
         let output = area;
-        self.placed()
+        placed
             .into_iter()
             .flat_map(move |placed| -> Vec<Drawn<'_>> {
                 match placed {
@@ -1910,6 +1959,7 @@ impl CompositorHandler for Desktop {
             && self
                 .window_of(surface)
                 .is_some_and(|index| self.windows[index].location.is_some());
+        let drew = matches!(buffer, Some(BufferAssignment::New(_)));
         let opaque_from = with_state(surface, |state| state.opaque_region.clone()).flatten();
         let content = self.contents.entry(surface.id()).or_default();
         content.scale = scale;
@@ -1987,7 +2037,7 @@ impl CompositorHandler for Desktop {
                 let gone = focus::Gone::of(&mut self.windows[index]);
                 self.window_gone(&gone, parent.as_ref());
             } else if mapped {
-                self.window_committed(index);
+                self.window_committed(index, drew);
             }
         }
         match role(surface) {
@@ -2051,8 +2101,8 @@ impl XdgShellHandler for Desktop {
     }
 
     fn new_toplevel(&mut self, toplevel: ToplevelSurface) {
-        let part = Self::part_of(&toplevel);
-        self.windows.push(Window::new(toplevel, part));
+        let role = Self::role_of(&toplevel);
+        self.windows.push(Window::new(toplevel, role));
     }
 
     fn new_popup(&mut self, popup: PopupSurface) {

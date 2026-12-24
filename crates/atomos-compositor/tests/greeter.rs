@@ -4,7 +4,9 @@
 //! it connected itself and in the greeter's role, handed the login
 //! daemon's connection; the session stopping when the greeter ends, with
 //! the greeter's status -- each with a program of the test's own standing
-//! in for the greeter (roadmap M22.17, `docs/desktop/login.md`).
+//! in for the greeter (roadmap M22.17, `docs/desktop/login.md`); and the
+//! greeter's window, suspended in the dark, shown again only as it draws
+//! after its return.
 
 mod common;
 
@@ -24,6 +26,9 @@ use atomos_wayland::output::Scale;
 
 use common::keyboard::us;
 use common::logind::{Bus, FakeLogind, Keeping, seat, system_bus};
+use common::returns::{
+    dark_until_suspended_and_lit, darkening_session, shown_full, withheld_until_it_draws,
+};
 use common::world::{World, heard, interfaces, keys, pressed_together, stepped_headless};
 
 const KEY_ESC: u32 = 1;
@@ -37,6 +42,8 @@ const KEY_UP: u32 = 103;
 const KEY_LEFTMETA: u32 = 125;
 const BTN_LEFT: u32 = 0x110;
 const GREY: u32 = 0xff80_8080;
+const RED: u32 = 0xffff_0000;
+const RED_READ: [u8; 4] = [0xff, 0, 0, 0xff];
 
 /// A program at `directory/greeter` that runs `body` as a shell script.
 fn greeter(directory: &Path, body: &str) -> PathBuf {
@@ -309,4 +316,21 @@ fn a_greeter_keeps_the_virtual_terminals_keys_alone_and_every_other_key_reaches_
         logind.calls(),
         world.session.take_said()
     );
+}
+
+/// Verifies: R22.29. Technique: state-transition. Oracle: specification --
+/// the greeter's old picture, a password half typed in it, is never shown
+/// on a return (`desktop::occlusion`, "Drawn anew").
+#[test]
+fn a_greeter_suspended_in_the_dark_is_shown_again_only_as_it_draws_after_its_return() {
+    // State transitions: shown -- dark, hidden, told it is suspended --
+    // lit, told it is not, withheld: its place the background from the
+    // first frame, however long it draws nothing -- its first buffer since
+    // shown.
+    let (session, clock) = darkening_session();
+    let mut world = World::greeter(session, clock);
+    let (window, size) = shown_full(&mut world, RED);
+    assert_eq!(world.pixel(160, 120), RED_READ);
+    dark_until_suspended_and_lit(&mut world);
+    withheld_until_it_draws(&mut world, &window, size, RED_READ);
 }

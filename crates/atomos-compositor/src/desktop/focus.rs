@@ -25,7 +25,7 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 
-use super::{Changed, Desktop, Press, Suspension, Window, WindowNumber};
+use super::{Changed, Desktop, Press, ShownAgain, Suspension, Window, WindowNumber};
 
 /// What is kept of a window no longer shown, to say it went: its surface,
 /// its number, and whether the shell was told of it.
@@ -40,7 +40,8 @@ impl Gone {
     /// `window` going: the shell is told it closed, and again of it if it
     /// is shown again, under the same number; it no longer takes a place
     /// it was given; and it starts anew as to its suspension, its next
-    /// first configure without the state.
+    /// first configure without the state, and withheld no longer: it shows
+    /// again by a buffer of its own.
     pub(super) fn of(window: &mut Window) -> Self {
         let gone = Self {
             window: window.toplevel.wl_surface().id(),
@@ -50,6 +51,9 @@ impl Gone {
         window.pending = None;
         window.location = None;
         window.suspension = Suspension::Active;
+        if window.is_withheld() {
+            window.shown_again = ShownAgain::DrawnAnew;
+        }
         window.toplevel.with_pending(|pending| {
             pending
                 .states

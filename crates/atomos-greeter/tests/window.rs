@@ -13,8 +13,9 @@
 //! window's widgets and keys: a person chosen, a password typed and
 //! confirmed, a failure, a wait, PAM's notes and prompts, going back,
 //! "Not listed?"; the breakers of the greeter's security claims; the top
-//! bar; the window's pictures, its accessibility tree and a language; and
-//! the program itself.
+//! bar; the window's pictures, its accessibility tree and a language; the
+//! program itself; and the greeter on the compositor it runs on, told it is
+//! suspended and back.
 //!
 //! The reference pictures and the accessibility trees are under
 //! `tests/golden/<topic>/`; `ATOMOS_BLESS=1` writes them anew.
@@ -31,6 +32,8 @@ mod fakes;
 mod program_tests;
 #[path = "window/screens.rs"]
 mod screens;
+#[path = "window/suspension.rs"]
+mod suspension;
 #[path = "window/top_bar.rs"]
 mod top_bar;
 
@@ -53,6 +56,7 @@ fn main() -> ExitCode {
     tests.extend(daemon_tests::daemon_tests());
     tests.extend(program_tests::program_tests());
     tests.extend(screens::screen_tests());
+    tests.extend(suspension::suspension_tests());
     tests.extend(top_bar::top_bar_tests());
     Harness::new(tests)
         .language(atomos_greeter::program::translate_from)
