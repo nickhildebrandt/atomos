@@ -38,7 +38,9 @@
 //! start and end, each failing case a property test kept during the run
 //! ([`kept_cases`]), and each place under the crates that could not be read
 //! for them, which fails the run but takes no job's outcome with it --, the
-//! plan as `-n` (`--dry-run`) says it, and each job's log, whole -- and the QEMU
+//! plan as `-n` (`--dry-run`) says it, and each job's log, whole -- the
+//! effect stage's with the timelines of every build and test it ran beside
+//! it, summed by phase at its log's end ([`crate::timelines`]) -- and the QEMU
 //! tests' records, which the test harness writes there; the last
 //! [`KEPT_RUNS`] runs' directories are kept, the older removed as a run
 //! starts, and the records of a week ago with them ([`pruned`]). A job that
@@ -78,7 +80,8 @@ pub const ENDING: Duration = Duration::from_secs(1);
 /// (2026-12-21), so that fifty -- a few days' runs on one worktree -- are
 /// 3 MiB at most beside the gigabytes of the target directory they sit in;
 /// and a run that boots QEMU tests their records besides, kept for
-/// [`RECORDS_KEPT_FOR`] at most.
+/// [`RECORDS_KEPT_FOR`] at most; an effect run's timelines beside, under
+/// 100 KiB a test on build14 (2026-12-24): fifty such runs under 600 MiB.
 pub const KEPT_RUNS: usize = 50;
 
 /// What a run's directory keeps the records of its QEMU tests in: each
@@ -331,6 +334,9 @@ struct Slot {
     /// Where a job that passed says what it did not reach
     /// ([`crate::inputs::NOTE`]).
     note: PathBuf,
+    /// Where the effect stage's programs write their timelines, beside its
+    /// log ([`crate::timelines`]): none for any other stage's job.
+    timelines: Option<PathBuf>,
     running: Option<Supervised>,
     done: Option<Done>,
     relayed: u64,
@@ -537,14 +543,17 @@ fn kept_named(
 }
 
 /// The slots of `plan`'s jobs, each with its log, its skips and, for a
-/// test job, the judging of its tests.
+/// test job, the judging of its tests; the effect stage's timelines beside
+/// its log.
 fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
     plan.jobs
         .iter()
         .map(|job| {
             let id = job.id();
+            let log = named(setting.directory, &id, "log");
             Slot {
-                log: named(setting.directory, &id, "log"),
+                timelines: (job.stage == Stage::Effect).then(|| crate::timelines::directory(&log)),
+                log,
                 skips: named(setting.directory, &id, "skips"),
                 division: named(setting.directory, &id, "division"),
                 work: named(setting.directory, &id, "work"),
@@ -639,6 +648,9 @@ fn start(
 ) -> Result<Started, std::io::Error> {
     let log = File::create(&slot.log)?;
     headed(&log, job)?;
+    if let Some(timelines) = &slot.timelines {
+        std::fs::create_dir_all(timelines)?;
+    }
     slot.places = places(&job.need)?;
     slot.steps = crate::steps::shares(
         job.stage,
@@ -707,6 +719,10 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
         (Work::Mutation, Some(record)) => program.env(crate::mutation::recorded::RECORD, record),
         _ => program,
     };
+    let program = match &slot.timelines {
+        Some(timelines) => program.env(crate::timelines::VARIABLE, timelines),
+        None => program,
+    };
     let program = setting
         .environment
         .iter()
@@ -748,9 +764,13 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
     }
 }
 
-/// What `slot`'s job held while it ran let go of as it ends: its places,
-/// and its share of image steps, what that held said ([`crate::steps`]).
+/// What `slot`'s job held while it ran let go of as it ends: its
+/// timelines, summed into its log ([`crate::timelines`]), its places, and
+/// its share of image steps, what that held said ([`crate::steps`]).
 fn let_go(slot: &mut Slot, output: &Output) {
+    if let Some(timelines) = &slot.timelines {
+        crate::timelines::summed_into(timelines, &slot.log);
+    }
     slot.places = None;
     if let Some(shared) = slot.steps.take() {
         output.note(&shared.ended());
@@ -1828,6 +1848,7 @@ mod tests {
             work: log.with_extension("work"),
             note: log.with_extension("note"),
             log,
+            timelines: None,
             running: Some(Supervised {
                 started,
                 tokens: Tokens::default(),
@@ -1895,6 +1916,7 @@ mod tests {
             work: log.with_extension("work"),
             note: log.with_extension("note"),
             log: log.clone(),
+            timelines: None,
             running: Some(Supervised {
                 started,
                 tokens: Tokens::default(),
@@ -1952,6 +1974,7 @@ mod tests {
             work: log.with_extension("work"),
             note: log.with_extension("note"),
             log,
+            timelines: None,
             running: Some(Supervised {
                 started,
                 tokens: Tokens::default(),
@@ -2510,6 +2533,7 @@ mod tests {
             division: log.with_extension("division"),
             work: log.with_extension("work"),
             note: log.with_extension("note"),
+            timelines: None,
             running: None,
             done: Some(Done {
                 outcome: Outcome::Failed("it ended with status 1".to_owned()),
