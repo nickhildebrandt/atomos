@@ -7,7 +7,9 @@ builder, as the implementation of roadmap M14.9; replaces the design's
 is printed is held by `atomos_testkit::transcript`, `[..]` one field of a
 line, and the brain's transcripts by the same rule in `tests/documented.rs`;
 snapbox runs the commands -- and on 2026-12-20 (below, "Later"):
-`atomos_testkit::run` runs them, and snapbox is gone
+`atomos_testkit::run` runs them, and snapbox is gone; Q-516 (2026-12-17)
+and Q-586 (2026-12-18): stage 3 on the build VM, the releases on
+`atomos-build4`, no longer on the test laptop (noted 2026-12-24)
 
 ## Context
 
@@ -106,7 +108,11 @@ stage 3 marker.
 - A page that adds a step stage 3 cannot follow -- a command other than
   the three, an `atomos` that asks what the page does not say -- fails in
   stage 3, on the test laptop; the stage-2 test refuses the first kind
-  already.
+  already. *Amended 2026-12-24* (recordsconform): stage 3's tests run on
+  the build VM since 2026-12-17 (Q-516), and the releases are built on the
+  release VM, `atomos-build4`, since 2026-12-18 (Q-586); the test laptop
+  runs the hardware tests, not this one, so such a page fails on a build
+  VM.
 
 ## Later
 

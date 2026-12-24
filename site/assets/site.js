@@ -600,9 +600,17 @@
         const log = slots.querySelector("[data-slot-log]");
         const tries = [...slots.querySelectorAll("[data-slot-tries] li")];
         const buttons = [...slots.querySelectorAll("[data-push]")];
-        const state = { running: "a", versions: { a: 41, b: 40 }, next: 42, busy: false };
+        // A version is the moment its image was built, UTC to the minute
+        // (`20261216T0900Z`, Q-325); the next build comes a week and some
+        // hours after the last.
+        const later = (version) => {
+            const [, year, month, day, hour, minute] = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})Z$/.exec(version).map(Number);
+            const built = new Date(Date.UTC(year, month - 1, day + 7, hour + 8, minute + 15));
+            return `${built.toISOString().slice(0, 16).replace(/[-:]/g, "")}Z`;
+        };
+        const state = { running: "a", versions: { a: "20261216T0900Z", b: "20261209T0130Z" }, next: "20261223T1715Z", busy: false };
         const say = (element, version, text, kind) => {
-            element.querySelector("[data-slot-version]").textContent = `version ${version}`;
+            element.querySelector("[data-slot-version]").textContent = version;
             element.querySelector("[data-slot-state]").textContent = text;
             element.classList.remove("is-booted", "is-writing", "is-failing");
             if (kind) {
@@ -645,7 +653,7 @@
             if (booted) {
                 state.versions[into] = version;
                 state.running = into;
-                state.next += 1;
+                state.next = later(version);
                 show();
                 log.textContent = `Version ${version} proved itself and is kept. Version ${state.versions[from]} stays in slot ${from.toUpperCase()}, the way back.`;
             } else {

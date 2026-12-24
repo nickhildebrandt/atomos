@@ -1,7 +1,10 @@
 # 0132 -- The world keeps the machine's clock
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-20, the builder's (the
-brief named the direction, Q-533 logs it) · **Measured by:**
+**Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-20, the builder's (the
+brief named the direction, Q-533 logs it) · **Amended by:** Q-632 (the
+owner, voice, 2026-12-20 ~22:53, and again 2026-12-22 19:59,
+D-20261222-1959: no chrony anywhere, the test world included; tests judge
+against the standard and a known true time; noted 2026-12-24) · **Measured by:**
 [0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md) ·
 [the prober](../boot/testd.md#the-worlds-clock), [the long
 run](../planning/the-long-run.md)
@@ -16,6 +19,23 @@ run](../planning/the-long-run.md)
 > under the delay against 13 s on a clear link (measurement 0199, its
 > amendment). The waits of item 6 stay the virtual clock's alone; one
 > port asked alone (`port-open`) is still asked by connecting, one socket.
+
+> **Amended 2026-12-24** (recordsconform; Q-632, the owner, voice,
+> 2026-12-20 ~22:53, owner register N01565; restated 2026-12-22 19:59,
+> D-20261222-1959): **no chrony anywhere, the test world included.** What
+> items 2 and 3 and the paragraph on the real clock give chronyd -- the
+> world's NTS servers, and the prober's own clock, stopped on the virtual
+> clock and following its hypervisor on the real one -- the owner took
+> away: chrony leaves the prober as it leaves the machine, and the
+> coordinator's answer that kept it on the prober as a reference was
+> withdrawn the same evening of 12-22. A test judges a machine's time
+> against the standard (RFC 5905, RFC 8915) and a known true time -- on
+> the virtual clock, the world's clock item 1 keeps -- never against
+> another implementation, whose faults it would copy. The test world's
+> NTS server becomes atomos's own time service on that true clock (roadmap
+> M5.133 and M5.155, block timeserver); until it lands the prober runs
+> what is described below. Item 1, the world keeping the machine's clock,
+> and items 4 to 6 are untouched by it.
 
 ## Context
 

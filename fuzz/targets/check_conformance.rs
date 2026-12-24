@@ -16,7 +16,8 @@
 //! table, a module's page, read as CommonMark by the docs rules, and the
 //! bench's scenarios and its list of accepted slowdowns, as §10's rule
 //! reads them, and the documentation's two entries and a page, whose links
-//! are walked (C-DOCS-1); and the same bytes stand as a member's manifest,
+//! are walked (C-DOCS-1), and the questions, whose rows' relations the
+//! records rule reads (§8), with their list of unmarked rows; and the same bytes stand as a member's manifest,
 //! its crate root and its `raw` module, so that the rules of decision 0286
 //! read them too: the manifests' keys, a root's attributes, a
 //! precondition's definition and its `SAFETY:` comments. Whoever changes
@@ -35,7 +36,7 @@
 use atomos_conformance::{RULES, Tree, check};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 37] = [
+const PATHS: [&str; 39] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -73,6 +74,8 @@ const PATHS: [&str; 37] = [
     "docs/README.md",
     "docs/fuzzed.md",
     "manual/src/SUMMARY.md",
+    "docs/QUESTIONS.md",
+    "ci/questions-unmarked.tsv",
 ];
 
 /// One run: the input as each file of a tree, and every rule asked.

@@ -373,7 +373,8 @@ hook of M9.21 and the publish step call it.
 
 ## Left
 
-- The key in a TPM or on a FIDO2 key (Q-349).
+- The key on a FIDO2 key, optionally (Q-349; never in a TPM, as amended
+  2026-12-24: a key in a TPM is the machine's, not the person's).
 - Plans and publishes signed and checked, the push hook calling the commit
   check (M9.21).
 - Reads of the vault through a Management Server logged (Q-350).

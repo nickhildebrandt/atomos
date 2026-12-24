@@ -62,6 +62,16 @@ including what a person sees and what a screen reader reads.
    macro expansion included (§3). Nothing is a GResource: templates and
    stylesheets are compiled in, so there is no resource compiler and no
    build script.
+   *Amended 2026-12-24* (recordsconform): templates and stylesheets are
+   still compiled in, but an app's own in-window icons and sounds are a
+   GResource, as [decision
+   0109](0109-an-app-s-own-icons-and-sounds-are-a-compiled-gresource.md)
+   proposes -- compiled by `glib-compile-resources` as a developer's step,
+   committed under `data/resources/`, embedded with `include_bytes!` and
+   held to the compiler by an oracle test, still with no build script. The
+   Calculator, Clocks, the Console, Settings, the Text Editor and Weather
+   carry one today. 0109 is proposed, so it changes no state of this
+   record until the owner accepts it.
 4. **No `unsafe`**: every desktop crate is `#![forbid(unsafe_code)]`.
    - A GObject type is subclassed only where GTK must see it, through
      gtk-rs's macros.
@@ -156,7 +166,10 @@ including what a person sees and what a screen reader reads.
 - **A GResource made by `gvdb` in a build script**: it buys nothing an
   app here needs. The Calculator ships no icon of its own, and templates
   and stylesheets compile in without it. It is taken up when an app has
-  resources that must be one.
+  resources that must be one. *Amended 2026-12-24* (recordsconform): such
+  apps came with the port of GNOME Clocks; the GResource that
+  [decision 0109](0109-an-app-s-own-icons-and-sounds-are-a-compiled-gresource.md)
+  proposes is compiled by the developer, not by `gvdb` in a build script.
 - **`#[gtk::test]`**: it runs every test of a binary on one thread of a
   pool, in the developer's own session, with whatever display, bus, fonts
   and settings that session has. A reference picture made there is

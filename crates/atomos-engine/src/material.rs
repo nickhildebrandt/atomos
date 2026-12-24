@@ -541,10 +541,10 @@ impl std::fmt::Debug for WireGuardPair {
 }
 
 impl WireGuardPair {
-    /// A pair nobody has seen before ([decision 0035](../../../docs/decisions/0035-x25519-dalek.md)):
-    /// 32 bytes of OpenSSL's randomness, clamped as `wg genkey` clamps them
-    /// (RFC 7748), and the curve's base point multiplied by them, by OpenSSL
-    /// (decision 0040).
+    /// A pair nobody has seen before: 32 bytes of OpenSSL's randomness,
+    /// clamped as `wg genkey` clamps them (RFC 7748), and the curve's base
+    /// point multiplied by them, by OpenSSL
+    /// ([decision 0040](../../../docs/decisions/0040-openssl-everywhere.md)).
     ///
     /// # Errors
     ///

@@ -10,7 +10,10 @@ the fetcher stays in `atomos-update` for a Management Server's machines
 (M9.2) · **Paragraphs:** §3, §4, §5, §12 · **Superseded in part by:**
 [0098](0098-versions-pushed-without-a-management-server.md) · **Amended
 by:** Q-585 (2026-12-20: every boot disk written; on a PIN machine updates
-staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-counting-try.md)
+staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-counting-try.md);
+Q-410 (2026-12-13, the cryptography standard: the manifest signed by RFC
+10073's composite of ML-DSA-87 and ECDSA P-384, not OpenSSH's Ed25519;
+roadmap M4.41, M4.16; noted 2026-12-24)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -44,6 +47,21 @@ staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-cou
 > sandbox. A writer of a fetched version, when a Management Server's
 > machines have one (M9.2), needs the fetcher's socket, argued for that
 > unit.
+
+> **Amended 2026-12-24** (recordsconform; Q-410, the owner, voice,
+> 2026-12-13, the same day as this record): **the manifest's signature is
+> the composite, not OpenSSH's.** The administrator's OpenSSH Ed25519
+> signature the text below has the manifest carry, and the scheme line
+> naming it, are replaced by the cryptography standard the owner set that
+> day: every signature atomos makes is RFC 10073's
+> `COMPSIG-MLDSA87-ECDSA-P384-SHA512`, an administrator's included
+> ([decision 0074](0074-the-cryptography-crate.md), which supersedes
+> [0060](0060-the-administrators-keys.md)'s Ed25519 key in part); Ed25519
+> stays only where a protocol fixes it, as SSH's keys. Roadmap M4.16 builds
+> the signature (its first slice built 2026-12-23), M4.41 the manifest's
+> check in the writer -- signed by the composite, its version only rising,
+> a revoked signer refused -- and M2.12 the release's side. M4.41 is not
+> begun: until it is, the writer checks what the text below describes.
 
 ## Context
 

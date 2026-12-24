@@ -65,7 +65,9 @@
 //!   decisions' and the measurements' indices or the roadmap's milestones
 //!   begin with one id; one number a rule of each of the rulebook's
 //!   paragraphs; the decisions agree with their index and with one
-//!   another; every reference to a decision or a numbered rule resolves;
+//!   another; the questions' relations -- supersedes, amends, withdraws
+//!   -- are said by both their rows; every reference to a decision or a
+//!   numbered rule resolves;
 //!   and a record that is not there or is no UTF-8 is a finding
 //!   ([`records`](self));
 //! - **§9**, no commit holds a conflict's marker: no line of any file is
