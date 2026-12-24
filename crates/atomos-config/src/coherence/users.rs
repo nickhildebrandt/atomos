@@ -135,7 +135,7 @@ fn an_account_is_not_one_atomos_makes(path: &str, config: &Config) -> Result<(),
     let Some(user) = config
         .users
         .iter()
-        .find(|user| accounts::is_atomos(&user.name.value))
+        .find(|user| accounts::reserved(&user.name.value))
     else {
         return Ok(());
     };
@@ -146,18 +146,22 @@ fn an_account_is_not_one_atomos_makes(path: &str, config: &Config) -> Result<(),
         problem: "a name atomos gives a service account of its own".to_owned(),
         expected: format!(
             "a name none of {} is, nor one beginning with {}",
-            accounts::ATOMOS.join(", "),
-            accounts::ATOMOS_FAMILIES.join(" or ")
+            names(accounts::ATOMOS).join(", "),
+            names(accounts::ATOMOS_FAMILIES).join(" or ")
         ),
         found: format!("{:?}", user.name.value),
         remedy: format!(
-            "atomos makes the service account {:?} for a service of its own, and an account \
-             declared under that name would be the same account only by coincidence; choose \
-             another name",
+            "atomos keeps the name {:?} for a service account of its own, and an account \
+             declared under it would be that account only by coincidence; choose another name",
             user.name.value
         ),
     }
     .at())
+}
+
+/// The names of atomos's own accounts, or of its families' beginnings.
+fn names(own: &[accounts::Own]) -> Vec<&'static str> {
+    own.iter().map(|own| own.name).collect()
 }
 
 /// A person who joins a group nothing creates: a spelling mistake the build
