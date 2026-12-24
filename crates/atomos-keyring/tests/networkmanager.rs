@@ -614,6 +614,47 @@ fn nobody_but_network_manager_is_answered() {
     assert_eq!(answer.body().expect("its body"), []);
 }
 
+/// Verifies: REQ-DBUS-1, REQ-DBUS-2. Technique: scenario. Oracle: specification.
+///
+/// A stranger saying, as the bus would, that it holds NetworkManager's name
+/// -- broadcast, and to the keyring alone -- is no NetworkManager: its
+/// question for a secret is refused, and NetworkManager's is answered still.
+#[test]
+fn a_stranger_s_word_that_it_holds_network_manager_s_name_gives_it_no_secret() {
+    let bus = network_manager_s_bus("forged");
+    let (known, taken) = mpsc::channel();
+    agent(&bus, known);
+    let mut nm = NetworkManager::start(&bus);
+    let (agent_name, _) = nm.registration();
+    taken.recv_timeout(PATIENCE).expect("taken");
+    let mut nm = nm.connection;
+    let mut stranger = common::connected(bus.address());
+    let forged = || {
+        Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
+            .and_then(|signal| {
+                signal.with_body(vec![
+                    NETWORK_MANAGER.into(),
+                    nm.unique_name().as_ref().into(),
+                    stranger.unique_name().as_ref().into(),
+                ])
+            })
+            .expect("a signal")
+    };
+    for signal in [
+        forged(),
+        forged().with_destination(&agent_name).expect("addressed"),
+    ] {
+        stranger.send(&signal, PATIENCE).expect("sent");
+    }
+    // Its question comes after its signals: by then the keyring has read
+    // them.
+    assert_eq!(
+        ask(&mut stranger, &agent_name, EXTERNAL, "pppoe").expect_err("a stranger"),
+        PERMISSION_DENIED
+    );
+    assert!(ask(&mut nm, &agent_name, EXTERNAL, "pppoe").is_ok());
+}
+
 #[test]
 fn a_stranger_s_message_that_breaks_the_rules_ends_the_stranger_and_never_the_keyring() {
     let bus = network_manager_s_bus("junk");

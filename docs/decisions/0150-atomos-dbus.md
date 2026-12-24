@@ -181,6 +181,42 @@ service writing and reading its message's body is the only use of
 speaks no other D-Bus of `atomos-dbus`'s. The Console is the first: its
 caller's unit, asked of the person's service manager by the process's
 pidfd.
+**Amended 2026-12-23** (roadmap M22.287; archreview-r17 R17-21): **one
+follower of a name's owner, `atomos_dbus::owner::Followed`**, in place of
+the copy each program wrote -- the compositor, the settings daemon,
+notifications, the portal, the keyring and the network manager's
+Wi-Fi client, each of which followed one service's name by hand and
+reacted to the same change differently. It keeps two rules of trust, both
+the D-Bus Specification's: who owns the name is taken from the bus's
+`NameOwnerChanged` alone (the bus sets every sender, so nobody else sends
+as `org.freedesktop.DBus`), and a message counts as the service's only
+where its sender owns the name at the moment it comes. It asks for the
+name's changes before it asks who owns it, so that no change falls
+between, and the answer is the owner from then on, the one a program calls.
+The changes that came while the answer was waited for are already in the
+connection's queue: they are past, no change to the program, and the
+messages around them are judged by the owner they came under -- from the
+old owner the first of them names, each in its turn, the answer once the
+last is heard. Where the connection let a message go, what came before it
+is believed of nobody: the message let go may have been the change it came
+under, and the changes kept cannot show it -- the owner may have left and
+come back -- so the connection counts what it queued before its last loss,
+and the follower judges only what came after. Each message is believed
+exactly when its sender owned the name as it came, and none ever where its
+sender did not, which a property test over the interleavings of changes,
+signals and forgeries, and of what a connection lets go before the answer,
+holds it to (the specification's `REQ-DBUS-1` to `REQ-DBUS-3`), and the
+fuzz target `drive_name_follower` through a connection to a bus of its
+own. The compositor asked `GetNameOwner` before it asked for the changes,
+a gap now closed, and the settings daemon did not ask again where messages
+were let go; both do now, and a change the daemon learns by asking again
+is met as one the bus signalled.
+What a program does on a change stays its own and is said in its own
+documentation. The Secret Service follows every unique name's departure, a
+peer's lifetime rather than one name's owner, by a plain match rule of the
+bus's own signal. GLib's programs keep GDBus's follower
+(`g_bus_watch_name`): the shell's dock follows each sender of a launcher
+entry by it, in place of its own match of every name's change.
 
 ## What checks it
 

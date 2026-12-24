@@ -188,6 +188,9 @@ pub(crate) struct Wire {
     queued_fds: usize,
     /// How many messages were let go, the queue full, since last asked.
     let_go: u64,
+    /// How many of the queued messages, from the front, came before the
+    /// last message let go.
+    before_loss: usize,
     /// The senders whose messages alone are kept while a call waits, where
     /// the program named them ([`Connection::keep_only_from`]).
     kept_from: Option<Vec<String>>,
@@ -260,6 +263,21 @@ impl Connection {
     /// that follows state by signals asks for it again.
     pub const fn let_go(&mut self) -> u64 {
         self.wire.let_go()
+    }
+
+    /// What came while calls waited and [`Connection::receive`] has not
+    /// handed on yet, in the order it came: all of it came before the last
+    /// call's answer, but for what the connection discarded
+    /// ([`Connection::keep_only_from`]) or let go ([`Connection::let_go`]).
+    /// With it, how many of it, from the front, came before the last
+    /// message let go: a message after them may have said what they came
+    /// under. A follower of a name's owner reads both to judge what came
+    /// before the answer by the owner it came under ([`crate::owner`]).
+    pub(crate) fn queued(&self) -> (impl Iterator<Item = &Message>, usize) {
+        (
+            self.wire.queued.iter().map(|(_, message)| message),
+            self.wire.before_loss,
+        )
     }
 
     /// While a call waits, keeps only what `senders` send -- unique names,
@@ -434,6 +452,7 @@ impl Wire {
             queued_bytes: 0,
             queued_fds: 0,
             let_go: 0,
+            before_loss: 0,
             kept_from: None,
             chunk: vec![0_u8; CHUNK],
             broken: false,
@@ -502,6 +521,7 @@ impl Wire {
         if let Some((length, message)) = self.queued.pop_front() {
             self.queued_bytes -= length;
             self.queued_fds -= message.fds().len();
+            self.before_loss = self.before_loss.saturating_sub(1);
             return Ok(Some(message));
         }
         Ok(self
@@ -604,6 +624,7 @@ impl Wire {
         let fds = self.queued_fds + message.fds().len();
         if !self.queued.is_empty() && (bytes > QUEUED_BYTES || fds > QUEUED_FDS) {
             self.let_go += 1;
+            self.before_loss = self.queued.len();
             return;
         }
         self.queued_bytes = bytes;

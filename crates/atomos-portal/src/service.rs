@@ -30,19 +30,25 @@
 //! person's database (`ca.desrt.dconf.Writer.Notify`); the portal then
 //! reads the settings again and says each that changed
 //! (`SettingChanged`). It heeds the notice of the holder of dconf's name
-//! (`ca.desrt.dconf`) alone, which it follows by the bus's own
-//! `NameOwnerChanged`: anybody else's, broadcast or sent to it, is passed
-//! over. Where messages were let go while it waited for an answer, it asks
-//! who holds the name and reads the settings again. dconf's own notices
+//! (`ca.desrt.dconf`) alone, which it follows by the bus's own word, with
+//! atomos-dbus's follower of a name's owner
+//! ([`atomos_dbus::owner::Followed`]): anybody else's, broadcast or sent to
+//! it, is passed over. **Its one reaction to the name changing hands**: the
+//! new holder's notices alone are heeded from then on, and nobody's while
+//! nobody holds it; the settings are not read again then, as a write is
+//! told by the holder that made it, before it leaves the name. Where
+//! messages were let go while it waited for an answer, it asks who holds
+//! the name and reads the settings again. dconf's own notices
 //! come as often as anybody asks dconf to write, which the broker of
 //! roadmap M22.37 limits (decision 0227).
 
 use std::path::PathBuf;
 use std::time::Duration;
 
-use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection, REPLY_TIMEOUT};
+use atomos_dbus::connection::{self, Connection, REPLY_TIMEOUT};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{self, Flags, Kind, Message};
+use atomos_dbus::owner::{Followed, Heard};
 use atomos_dbus::value::{self, Array, Value};
 use atomos_error::said;
 use atomos_journal::Priority;
@@ -129,9 +135,6 @@ pub struct Places {
 pub struct Portal {
     places: Places,
     settings: Option<(Vec<Schema>, Snapshot)>,
-    /// The unique name of the holder of [`DCONF`]: none while nobody
-    /// holds it, or before [`Portal::follow`].
-    writer: Option<String>,
     /// What was said of the person's settings' files when they were last
     /// read -- a database read as empty, a profile that did not read --:
     /// said again only once it changed.
@@ -174,139 +177,37 @@ impl Portal {
         Self {
             places,
             settings,
-            writer: None,
             unread,
         }
     }
 
-    /// Asks the bus on `connection` for dconf's notices of writes and for
-    /// each change of who holds dconf's name; then who holds it now, and
-    /// the settings read again -- a write since [`Portal::new`] read them,
-    /// before the portal followed dconf, is not lost.
+    /// The portal that serves, following dconf: the bus on `connection`
+    /// asked for dconf's notices of writes and for each change of who holds
+    /// dconf's name, then who holds it now, and the settings read again --
+    /// a write since [`Portal::new`] read them, before the portal followed
+    /// dconf, is not lost.
     ///
     /// # Errors
     ///
     /// What failed on the connection.
     pub fn follow(
-        &mut self,
+        self,
         connection: &mut Connection,
         journal: &mut dyn atomos_journal::Journal,
-    ) -> Result<(), Error> {
+    ) -> Result<Serving, Error> {
         let notices = MatchRule::new()
             .kind(Kind::Signal)
             .sender(DCONF)
             .and_then(|rule| rule.interface(DCONF_WRITER))
             .and_then(|rule| rule.member("Notify"))
             .map_err(connection::Error::from)?;
-        let holders = MatchRule::new()
-            .kind(Kind::Signal)
-            .sender(BUS)
-            .and_then(|rule| rule.path(BUS_PATH))
-            .and_then(|rule| rule.interface(BUS))
-            .and_then(|rule| rule.member("NameOwnerChanged"))
-            .and_then(|rule| rule.argument(0, DCONF))
-            .map_err(connection::Error::from)?;
         connection.add_match(&notices, PATIENCE)?;
-        // Followed before asked: a change after the answer is told.
-        connection.add_match(&holders, PATIENCE)?;
-        self.resync(connection, journal)
-    }
-
-    /// Who holds dconf's name asked again, and the settings read again:
-    /// where what the bus said may have been lost.
-    fn resync(
-        &mut self,
-        connection: &mut Connection,
-        journal: &mut dyn atomos_journal::Journal,
-    ) -> Result<(), Error> {
-        self.writer = connection
-            .name_owner(DCONF, PATIENCE)?
-            .map(|holder| holder.to_string());
-        self.reread(connection, journal)
-    }
-
-    /// Answers every message that comes on `connection` until the bus
-    /// closes it, which ends the person's session.
-    ///
-    /// # Errors
-    ///
-    /// What failed on the connection but its close, and an answer that
-    /// made no message.
-    pub fn serve(
-        &mut self,
-        connection: &mut Connection,
-        journal: &mut dyn atomos_journal::Journal,
-    ) -> Result<(), Error> {
-        loop {
-            // More came while a call of the portal's waited than the
-            // connection keeps -- a client can send that much --: what was
-            // let go may have been dconf's name changing hands, or its
-            // notice, so both are asked again.
-            let lost = connection.let_go();
-            if lost > 0 {
-                say(
-                    journal,
-                    Priority::Warning,
-                    format_args!(
-                        "{lost} message(s) were let go while the portal waited for an answer; who holds dconf's name is asked again and the settings read again"
-                    ),
-                );
-                self.resync(connection, journal)?;
-            }
-            // Nothing, where nothing came within IDLE: the loop waits again.
-            let received = match connection.receive(IDLE) {
-                Err(connection::Error::Closed) => return Ok(()),
-                received => received?,
-            };
-            let handled = received.map(|message| self.handle(connection, message, journal));
-            handled.transpose()?;
-        }
-    }
-
-    /// One message: a call answered, a notice of dconf's followed, a change
-    /// of who holds dconf's name noted, and anything else passed over.
-    ///
-    /// # Errors
-    ///
-    /// What failed on the connection.
-    pub fn handle(
-        &mut self,
-        connection: &mut Connection,
-        mut message: Message,
-        journal: &mut dyn atomos_journal::Journal,
-    ) -> Result<(), Error> {
-        match message.kind() {
-            Kind::MethodCall => {
-                let answer = self.answer(connection, &mut message, journal)?;
-                if !message.flags().contains(Flags::NO_REPLY_EXPECTED) {
-                    connection.send(&answer, PATIENCE)?;
-                }
-                Ok(())
-            }
-            Kind::Signal => {
-                let sender = message.sender().map(ToString::to_string);
-                let is = |interface: &str, member: &str| {
-                    message.interface().is_some_and(|name| **name == *interface)
-                        && message.member().is_some_and(|name| **name == *member)
-                };
-                if sender.as_deref() == Some(BUS)
-                    && is(BUS, "NameOwnerChanged")
-                    && let Ok([name, _, holder]) = message.body()
-                    && name.string() == Some(DCONF)
-                {
-                    self.writer = holder
-                        .string()
-                        .filter(|holder| !holder.is_empty())
-                        .map(str::to_owned);
-                    return Ok(());
-                }
-                if is(DCONF_WRITER, "Notify") && sender.is_some() && sender == self.writer {
-                    return self.reread(connection, journal);
-                }
-                Ok(())
-            }
-            _ => Ok(()),
-        }
+        let mut serving = Serving {
+            writer: Followed::follow(connection, DCONF, PATIENCE)?,
+            portal: self,
+        };
+        serving.portal.reread(connection, journal)?;
+        Ok(serving)
     }
 
     /// The settings read again, and each that changed said: nothing where
@@ -496,6 +397,103 @@ enum Answer {
     Return(Vec<Value>),
     /// A refusal: the error's name, and its text.
     Refusal(&'static str, String),
+}
+
+/// The portal following who holds dconf's name: what answers on the bus,
+/// made by [`Portal::follow`].
+#[derive(Debug)]
+pub struct Serving {
+    portal: Portal,
+    /// Who holds [`DCONF`], followed.
+    writer: Followed,
+}
+
+impl Serving {
+    /// Who holds dconf's name asked again, and the settings read again:
+    /// where what the bus said may have been lost.
+    fn resync(
+        &mut self,
+        connection: &mut Connection,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<(), Error> {
+        self.writer.ask_again(connection, PATIENCE)?;
+        self.portal.reread(connection, journal)
+    }
+
+    /// Answers every message that comes on `connection` until the bus
+    /// closes it, which ends the person's session.
+    ///
+    /// # Errors
+    ///
+    /// What failed on the connection but its close, and an answer that
+    /// made no message.
+    pub fn serve(
+        &mut self,
+        connection: &mut Connection,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<(), Error> {
+        loop {
+            // More came while a call of the portal's waited than the
+            // connection keeps -- a client can send that much --: what was
+            // let go may have been dconf's name changing hands, or its
+            // notice, so both are asked again.
+            let lost = connection.let_go();
+            if lost > 0 {
+                say(
+                    journal,
+                    Priority::Warning,
+                    format_args!(
+                        "{lost} message(s) were let go while the portal waited for an answer; who holds dconf's name is asked again and the settings read again"
+                    ),
+                );
+                self.resync(connection, journal)?;
+            }
+            // Nothing, where nothing came within IDLE: the loop waits again.
+            let received = match connection.receive(IDLE) {
+                Err(connection::Error::Closed) => return Ok(()),
+                received => received?,
+            };
+            let handled = received.map(|message| self.handle(connection, message, journal));
+            handled.transpose()?;
+        }
+    }
+
+    /// One message: a call answered, a notice of dconf's followed, a change
+    /// of who holds dconf's name noted, and anything else passed over.
+    ///
+    /// # Errors
+    ///
+    /// What failed on the connection.
+    pub fn handle(
+        &mut self,
+        connection: &mut Connection,
+        mut message: Message,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<(), Error> {
+        // Every message heard, in order: the follower counts what came
+        // before its answer.
+        let heard = self.writer.heard(&message);
+        match message.kind() {
+            Kind::MethodCall => {
+                let answer = self.portal.answer(connection, &mut message, journal)?;
+                if !message.flags().contains(Flags::NO_REPLY_EXPECTED) {
+                    connection.send(&answer, PATIENCE)?;
+                }
+                Ok(())
+            }
+            Kind::Signal => {
+                let notice = message
+                    .interface()
+                    .is_some_and(|name| **name == *DCONF_WRITER)
+                    && message.member().is_some_and(|name| **name == *"Notify");
+                if notice && heard == Heard::FromOwner {
+                    return self.portal.reread(connection, journal);
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
 }
 
 /// `value` in a variant.

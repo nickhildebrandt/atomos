@@ -409,6 +409,44 @@ fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
     assert_eq!(daemon.end(bus), BUS_GONE);
 }
 
+/// Verifies: REQ-DBUS-1, REQ-DBUS-2. Technique: scenario. Oracle: specification.
+///
+/// A stranger saying, as the bus would, that it owns the shell's name --
+/// broadcast, and to the daemon alone -- makes nobody the shell: the shell's
+/// interface refuses it and answers the true owner still.
+#[test]
+fn a_stranger_s_word_that_it_owns_the_shell_s_name_makes_it_no_shell() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let bus = Bus::start("notifications");
+    let mut shell = the_shell(&bus);
+    let (daemon, _) = Daemon::start(&bus, state.path());
+    let mut stranger = bus.connect();
+    let forged = || {
+        Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
+            .and_then(|signal| {
+                signal.with_body(vec![
+                    SHELL.into(),
+                    shell.unique_name().as_ref().into(),
+                    stranger.unique_name().as_ref().into(),
+                ])
+            })
+            .expect("a signal")
+    };
+    for signal in [
+        forged(),
+        forged().with_destination(FREEDESKTOP).expect("addressed"),
+    ] {
+        stranger.send(&signal, PATIENCE).expect("sent");
+    }
+    // Its call comes after its signals: by then the daemon has read them.
+    assert_eq!(
+        refused(&mut stranger, "List"),
+        "org.freedesktop.DBus.Error.AccessDenied"
+    );
+    assert_eq!(summaries(&mut shell), Vec::<String>::new());
+    assert_eq!(daemon.end(bus), BUS_GONE);
+}
+
 #[test]
 fn a_record_it_cannot_read_is_said_and_it_starts_empty() {
     let state = tempfile::tempdir().expect("a state directory");
