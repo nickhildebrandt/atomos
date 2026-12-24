@@ -176,10 +176,15 @@ fn opening_limits(config: &Config) -> Vec<Expectation> {
 /// answers in on each port it opens, by what the opening is for, and how it
 /// asks for names -- its own resolver over TLS, a declared upstream with no
 /// exemption (STD-SEC-59, Q-634), or one a network it joins names where it
-/// runs none -- and the links it provides, by its own address on each: a
-/// wire's, never a tunnel's, whose peers are reached over another network.
+/// runs none ([`Config::resolution`]) -- the links it provides, by its own
+/// address on each: a wire's, never a tunnel's, whose peers are reached over
+/// another network; and the resolvers of its project it asks, each machine's
+/// of its project that runs a network it is on (`networks.named_by`), with
+/// the zones of the project's names its own resolver asks them for
+/// ([`Config::project_zones`]).
 fn declared_traffic(config: &Config) -> super::traffic::Declared {
     use super::traffic::{Declared, NamesAsked, Speaks};
+    use crate::schema::dns::Resolution;
     let mut answers: Vec<(Port, Speaks)> = crate::openings::openings(config)
         .iter()
         .map(|opening| {
@@ -194,26 +199,38 @@ fn declared_traffic(config: &Config) -> super::traffic::Declared {
         .collect();
     answers.sort();
     answers.dedup();
-    let providing = || {
-        config
-            .networks
-            .iter()
-            .filter(|network| network.role.value == crate::schema::networks::Role::Provider)
-            .filter(|network| !config.is_tunnel(network))
+    let names = match config.resolution() {
+        Resolution::Local(_) => NamesAsked::OverTls,
+        Resolution::Assigned | Resolution::Absent => NamesAsked::OfTheNetwork,
     };
-    let names = if providing().next().is_some() {
-        NamesAsked::OverTls
-    } else {
-        NamesAsked::OfTheNetwork
-    };
-    let provides = providing()
+    let provides = config
+        .networks
+        .iter()
+        .filter(|network| network.role.value == Role::Provider)
+        .filter(|network| !config.is_tunnel(network))
         .filter_map(|network| network.address.value.fixed())
         .map(|fixed| (fixed.host(), fixed.prefix()))
         .collect();
+    let mut project_resolvers: Vec<Ipv4Addr> = config
+        .networks
+        .iter()
+        .filter_map(|network| network.named_by.as_ref()?.resolver.parse().ok())
+        .collect();
+    project_resolvers.sort_unstable();
+    project_resolvers.dedup();
+    let mut project_zones: Vec<String> = config
+        .project_zones()
+        .into_iter()
+        .map(|zone| zone.zone)
+        .collect();
+    project_zones.sort_unstable();
+    project_zones.dedup();
     Declared {
         answers,
         names,
         provides,
+        project_resolvers,
+        project_zones,
     }
 }
 

@@ -41,8 +41,8 @@ pub(crate) const LINKED_AGAIN: Duration = Duration::from_mins(1);
 /// How long the machine is left between two askings.
 pub(crate) const ASKED_AGAIN: Duration = Duration::from_secs(1);
 
-/// How long its daemon has to answer one asking: its question to the world
-/// waits two seconds for the answer, a claim is asked once.
+/// How long its daemon has to answer one asking: its handshake with the
+/// world waits two seconds for the answer, a claim is asked once.
 pub(crate) const SAYING: Duration = Duration::from_secs(15);
 
 /// How long its cables stay out where every one is pulled: long enough that

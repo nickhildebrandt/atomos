@@ -2053,7 +2053,7 @@ machine depends on it:
 | `cables` | Every cable pulled out, and plugged back after ten seconds | Every machine |
 | `provider` | Every provider it dials hangs up, and its line stays dead for 45 seconds — longer than the machine's keepalive takes to notice — before it is back | A machine that dials PPPoE |
 | `air` | The access point of every WLAN it joins, which the test stands for, off the air for a minute — nothing broadcast, nothing joined — and on it again | A machine that joins a WLAN |
-| `uplink` | The cable of its first way out pulled out, and the machine asked once a second which way a question to the world's resolver leaves by ([`way`](boot/testd.md#asked-on-its-line)), until it is the next's and answered -- within 30 seconds -- and, where it is an end of a link between sites, the link's echo asked until it holds by the next, within a minute; plugged back, until it is the first's again -- within a minute. How long each took is said beside the summary's row | A machine with several ways out (Q-272), each on a socket of its own, that forwards to the world's resolvers |
+| `uplink` | The cable of its first way out pulled out, and the machine asked once a second which way the world's resolver is reached by -- a TCP handshake with it, nothing said in it ([`way`](boot/testd.md#asked-on-its-line)) -- until it is the next's and answered -- within 30 seconds -- and, where it is an end of a link between sites, the link's echo asked until it holds by the next, within a minute; plugged back, until it is the first's again -- within a minute. How long each took is said beside the summary's row | A machine with several ways out (Q-272), each on a socket of its own, that forwards to the world's resolvers |
 | `dhcp` | The DHCP server of every network it joins by DHCP gone for a minute and a half, longer than the prober's lease of a minute, and back with the leases it kept | A machine that joins a network by DHCP |
 | `dns` | The world's resolvers, and the one each such network names, gone for half a minute, and back | A machine that joins a network by DHCP or PPPoE |
 | `disk` | Its root's writable layer, then every pool -- through the first dataset its configuration declares there, or, where it declares none, a dataset of the daemon's own made for it and destroyed after -- filled as root with what does not compress until a write is refused, held full five seconds and emptied (Q-265) -- the places it writes to, and never its ESP or atomos's own reserved datasets. A place that cannot be filled, or is not full in five minutes, fails it, and so does a pool it declares that the daemon said nothing of; the summary names each place filled | Every machine |
@@ -2214,8 +2214,15 @@ and answers the claim every image with a network makes, `traffic:encrypted`:
   record too — or WireGuard. The resolver, DHCP and the clock are exempt by
   protocol; an operator's service speaks its own. A port no opening names
   answers nothing.
-- **What it opens itself** is TLS or SSH, or DNS, DHCP and NTP; a WireGuard
-  datagram is encrypted.
+- **What it opens itself** is encrypted -- TLS, SSH, WireGuard, NTP with
+  NTS -- or DHCP, or a question for a name in the clear of a resolver it may
+  ask so: one a network it joins named to it, where it runs no resolver of
+  its own (`dns-joined`), or its project's router on a network the two
+  share, which the configuration names (`networks.named_by`; `dns-project`)
+  -- for the project's names alone where it runs a resolver of its own.
+  Both are debts that lapse on their days, listed in the protection matrix
+  of the atomos Manual; a question in the clear to any other resolver, a
+  declared upstream among them, is a finding.
 - **The link's discovery the reflector passes on** (decision 0284) has no
   encrypted form: multicast DNS from port 5353, SSDP from port 1900, and a
   search from the reflector's search port -- each a port the configuration
@@ -2231,6 +2238,13 @@ and answers the claim every image with a network makes, `traffic:encrypted`:
   where one end is an address it says it has — to ARP, or in a PPPoE session
   — and what it masquerades for a client, from the client's port, is the
   client's.
+- **Its frames** are those it sends from its card on a wire, and from its
+  radio on a WLAN: the access point the test stands for bridges the radio's
+  frames onto a card of its own, whose frames are the test's -- but for the
+  layer 2 update it sends in the machine's name as it lets it in, a row of
+  the link's own. A card on whose capture the machine said nothing is a
+  finding: every wire carries a network it joins, so the address judged
+  there was somebody else's.
 
 A finding names the port, the other end and the first line of what was said
 in the clear. The captures are `card<N>.pcap` in the run's directory, which

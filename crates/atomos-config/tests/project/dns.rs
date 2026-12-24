@@ -371,3 +371,97 @@ fn a_router_s_lease_name_claims_are_broken_through_the_network_s_names_file() {
         ]
     );
 }
+
+#[test]
+fn the_wires_claim_names_the_resolver_of_the_project_s_machine_that_runs_a_network_alone() {
+    // Verifies: STD-SEC-59
+    // Class: P.
+    // The `dns-project` row's declaration (Q-634, M5.132): a machine asks
+    // the resolver of its project's router on the network the two share,
+    // and the claim of its wires names that address -- nobody's else.
+    // Technique: equivalence partitioning of the office's machines -- the
+    // router, which runs `lan` and joins `uplink`, nobody's in the project;
+    // a server at a fixed address and a desk by DHCP on `lan` -- and a
+    // breaker: the server's network run by a router of no project of its
+    // (oracle: the project's derivation, `networks.named_by`).
+    use atomos_config::expectations::traffic::{CLAIM, NamesAsked};
+    let mut machines = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", BOUND_DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    let declared = |machine: &atomos_config::schema::Config| {
+        let claim = atomos_config::expectations::derive(machine)
+            .into_iter()
+            .find(|claim| claim.id == CLAIM)
+            .expect("the wires' claim");
+        let atomos_config::expectations::Check::WiresEncrypted(declared) = claim.check else {
+            panic!("the wires' claim: {:?}", claim.check);
+        };
+        (declared.names, declared.project_resolvers)
+    };
+    let router = std::net::Ipv4Addr::new(192, 168, 10, 1);
+    assert_eq!(
+        machines.iter().map(declared).collect::<Vec<_>>(),
+        [
+            (NamesAsked::OverTls, vec![]),
+            (NamesAsked::OfTheNetwork, vec![router]),
+            (NamesAsked::OfTheNetwork, vec![router]),
+            (NamesAsked::OfTheNetwork, vec![router]),
+        ]
+    );
+    // Breaker: the network run by a router of no project of the server's.
+    machines[1].networks[0].named_by = None;
+    assert_eq!(declared(&machines[1]).1, Vec::<std::net::Ipv4Addr>::new());
+}
+
+#[test]
+fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_zones_alone() {
+    // Verifies: STD-SEC-59
+    // Class: P.
+    // The way of asking names the wires' claim declares is the machine's
+    // own (`Config::resolution`): a server that provides no network but
+    // forwards to the resolvers its `dns` block names runs a resolver of
+    // its own, asks over TLS, and asks the project's router on `lan` for
+    // the project's names alone -- the instance's domain and `lan`'s
+    // reverse zone (the owner's answer of 2026-12-22 to item 11.8).
+    // Technique: equivalence partitioning by resolution, against
+    // `of-the-network` above (oracle: `Config::project_zones`).
+    let machines = office(&[
+        ("gw", ROUTER),
+        (
+            "files",
+            &format!(
+                "{SERVER}  - network: uplink\n    role: consumer\n    address: dhcp\n\
+                 dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+            ),
+        ),
+        ("desk", BOUND_DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    let claim = atomos_config::expectations::derive(&machines[1])
+        .into_iter()
+        .find(|claim| claim.id == atomos_config::expectations::traffic::CLAIM)
+        .expect("the wires' claim");
+    let atomos_config::expectations::Check::WiresEncrypted(declared) = claim.check else {
+        panic!("the wires' claim: {:?}", claim.check);
+    };
+    assert_eq!(
+        (
+            declared.names,
+            declared.project_resolvers,
+            declared.project_zones
+        ),
+        (
+            atomos_config::expectations::traffic::NamesAsked::OverTls,
+            vec![std::net::Ipv4Addr::new(192, 168, 10, 1)],
+            vec![
+                "10.168.192.in-addr.arpa".to_owned(),
+                "office.example.com".to_owned()
+            ]
+        )
+    );
+}

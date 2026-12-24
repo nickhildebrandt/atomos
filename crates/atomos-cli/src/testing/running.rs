@@ -225,7 +225,7 @@ fn answered_here(
         let file = run.join(format!("card{index}.pcap"));
         let capture =
             std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
-        cards.push((wire.card.as_str(), capture));
+        cards.push((machine_on(wire, &carried.radios), capture));
     }
     // Every verdict kept beside the captures: what was encrypted, which rows
     // let what pass in the clear, and what was found.
@@ -237,6 +237,18 @@ fn answered_here(
         Answer::Failed(answered.findings.join("; "))
     };
     Ok(BTreeMap::from([(WIRES.to_owned(), answer)]))
+}
+
+/// The hardware address the machine itself sends from on `wire`: the
+/// image's card -- or, where the wire is a WLAN's, the radio the machine
+/// joins it by, whose frames the access point the test stands for inside
+/// the machine bridges onto the wire. The card there is the access point's
+/// own, and what it and its bridge say is the test's, not the machine's.
+fn machine_on<'a>(wire: &'a plan::Wire, radios: &'a [plan::Aerial]) -> &'a str {
+    radios
+        .iter()
+        .find(|aerial| aerial.wire == wire.card)
+        .map_or(wire.card.as_str(), |aerial| aerial.port.as_str())
 }
 
 /// The claims the run leaves out and the ones it does not break, each as
@@ -342,6 +354,51 @@ mod tests {
 
     use super::super::tests::{asked_plainly, wire, wired};
 
+    /// The six octets of a hardware address as the plan writes it.
+    fn octets(card: &str) -> Vec<u8> {
+        card.split(':')
+            .map(|pair| u8::from_str_radix(pair, 16).expect("a hexadecimal pair"))
+            .collect()
+    }
+
+    /// `frames` in a capture of pcap's format, little-endian: version 2.4,
+    /// Ethernet.
+    fn capture_of(frames: &[Vec<u8>]) -> Vec<u8> {
+        let mut capture = vec![0xd4, 0xc3, 0xb2, 0xa1, 2, 0, 4, 0];
+        capture.extend([0; 8]);
+        capture.extend(65_535_u32.to_le_bytes());
+        capture.extend(1_u32.to_le_bytes());
+        for frame in frames {
+            capture.extend([0; 8]);
+            let length = u32::try_from(frame.len()).expect("small");
+            capture.extend(length.to_le_bytes());
+            capture.extend(length.to_le_bytes());
+            capture.extend(frame);
+        }
+        capture
+    }
+
+    /// An ARP announcement from `card` of 192.168.10.5 (RFC 5227).
+    fn announced(card: &str) -> Vec<u8> {
+        let mut frame = vec![0xff; 6];
+        frame.extend(octets(card));
+        frame.extend([0x08, 0x06, 0, 1, 8, 0, 6, 4, 0, 1]);
+        frame.extend(octets(card));
+        frame.extend([192, 168, 10, 5]);
+        frame.extend([0; 6]);
+        frame.extend([192, 168, 10, 5]);
+        frame
+    }
+
+    /// One frame of IPv6's `EtherType`, a router solicitation's start, from
+    /// `card`.
+    fn solicited(card: &str) -> Vec<u8> {
+        let mut frame = vec![0x33, 0x33, 0, 0, 0, 2];
+        frame.extend(octets(card));
+        frame.extend([0x86, 0xdd, 0x60, 0, 0, 0]);
+        frame
+    }
+
     #[test]
     fn an_image_made_for_a_test_already_is_never_broken_and_one_that_ships_is_as_asked() {
         // Q-239: the breaking run as asked -- but for an image a test was
@@ -375,7 +432,7 @@ mod tests {
         // The image's claim of its wires, as the build writes it: it answers
         // on no port, asks for names over TLS and provides no link.
         let claimed = format!(
-            "{}\t4\ttraffic:-\twires-encrypted\t-;over-tls;-\n",
+            "{}\t4\ttraffic:-\twires-encrypted\t-;over-tls;-;-;-\n",
             super::WIRES
         );
         let carried = wired("", &claimed, vec![wire("52:54:00:00:00:02", "lan")]);
@@ -386,12 +443,19 @@ mod tests {
             format!("{:#}", answered(true).expect_err("not kept"))
                 .starts_with(&format!("reading {}", card.display()))
         );
-        // pcap's global header, little-endian: version 2.4, Ethernet.
-        let mut header = vec![0xd4, 0xc3, 0xb2, 0xa1, 2, 0, 4, 0];
-        header.extend([0; 8]);
-        header.extend(65_535_u32.to_le_bytes());
-        header.extend(1_u32.to_le_bytes());
-        std::fs::write(&card, &header).expect("written");
+        let silent = format!(
+            "the card {} said nothing on its wire: none of the machine's frames there was \
+             judged",
+            carried.wires[0].card
+        );
+        std::fs::write(&card, capture_of(&[])).expect("written");
+        assert_eq!(
+            answered(true).expect("read"),
+            BTreeMap::from([(super::WIRES.to_owned(), super::Answer::Failed(silent))])
+        );
+        // An ARP announcement of the card's: nothing in the clear but by its
+        // row.
+        std::fs::write(&card, capture_of(&[announced(&carried.wires[0].card)])).expect("written");
         assert_eq!(
             answered(true).expect("read"),
             BTreeMap::from([(super::WIRES.to_owned(), super::Answer::Held)])
@@ -407,12 +471,78 @@ mod tests {
     }
 
     #[test]
+    fn a_wlan_s_frames_are_the_machine_s_by_its_radio_and_the_access_point_s_are_the_test_s() {
+        // Technique: partition of the senders on a WLAN's wire -- the
+        // access point's card the test gives the machine, and the radio the
+        // machine joins the WLAN by -- and of wires with and without an
+        // access point. Oracle: the plan (`plan::radios`), which bridges the
+        // radio's frames onto the access point's card, and the
+        // classification's table, which names no IPv6 frame.
+        use atomos_config::expectations::wire::Radio;
+        let run = tempfile::Builder::new()
+            .prefix("atomos-running-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let claimed = format!(
+            "{}\t4\ttraffic:-\twires-encrypted\t-;of-the-network;-;-;-\n",
+            super::WIRES
+        );
+        let mut carried = wired("", &claimed, vec![wire("52:54:00:00:00:02", "shop")]);
+        let card = carried.wires[0].card.clone();
+        assert_eq!(super::machine_on(&carried.wires[0], &carried.radios), card);
+        carried.radios = vec![super::super::plan::Aerial {
+            radio: Radio {
+                network: "shop".to_owned(),
+                ssid: "Shop Floor".to_owned(),
+                entry: "shop-passphrase".to_owned(),
+            },
+            port: "3c:22:fb:5a:10:01".to_owned(),
+            wire: card.clone(),
+        }];
+        assert_eq!(
+            super::machine_on(&carried.wires[0], &carried.radios),
+            "3c:22:fb:5a:10:01"
+        );
+        let radio = "3c:22:fb:5a:10:01";
+        let captured = |frames: &[Vec<u8>]| {
+            std::fs::write(run.path().join("card0.pcap"), capture_of(frames)).expect("written");
+            super::answered_here(&carried, run.path(), true).expect("read")
+        };
+        // The access point's own, and its bridge's, are the test's: beside
+        // the machine's announcement by its radio, nothing is found.
+        assert_eq!(
+            captured(&[announced(radio), solicited(&card)]),
+            BTreeMap::from([(super::WIRES.to_owned(), super::Answer::Held)])
+        );
+        // The machine's, by its radio: judged.
+        assert_eq!(
+            captured(&[announced(radio), solicited(radio)]),
+            BTreeMap::from([(
+                super::WIRES.to_owned(),
+                super::Answer::Failed("a frame of EtherType 0x86dd, which no row names".to_owned())
+            )])
+        );
+        // The access point alone: its card is no machine's, and the machine
+        // said nothing that was judged.
+        assert_eq!(
+            captured(&[announced(&card)]),
+            BTreeMap::from([(
+                super::WIRES.to_owned(),
+                super::Answer::Failed(format!(
+                    "the card {radio} said nothing on its wire: none of the machine's frames \
+                     there was judged"
+                ))
+            )])
+        );
+    }
+
+    #[test]
     fn the_frames_are_kept_where_the_image_claims_what_crosses_its_wires() {
         // Technique: partition -- the claim made or not, left out or not,
         // wires or none. Oracle: round 14's security scan, which reads the
         // frames of the first boot alone where the claim is asked.
         let claimed = format!(
-            "{}\t4\ttraffic:-\twires-encrypted\t-;over-tls;-\n",
+            "{}\t4\ttraffic:-\twires-encrypted\t-;over-tls;-;-;-\n",
             super::WIRES
         );
         let wires = || vec![wire("52:54:00:00:00:02", "lan")];

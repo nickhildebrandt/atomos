@@ -6481,8 +6481,10 @@ The owner's rule (2026-10-18), as Q-183 and Q-200 settled it:
   reason), or a row of the protocols §12 exempts (`Clear::EXEMPT`: names
   answered by the machine's validating resolver, the time answered to a
   client that asks without NTS, never setting the machine's own clock; and,
-  as a debt that lapses on its day, names asked of a resolver the capture
-  shows a joined network naming), or a service the operator declares --
+  as debts that lapse on their days, names asked of a resolver the capture
+  shows a joined network naming, and names asked in the clear of a resolver
+  of the project's own that the configuration names, until the project's router
+  offers DNS over TLS (Q-634, M5.132)), or a service the operator declares --
   anything else fails the claim, a question in the clear to a declared
   upstream among it (STD-SEC-59, Q-634). The classification names the
   row of everything it lets pass, and the run keeps its verdicts beside the

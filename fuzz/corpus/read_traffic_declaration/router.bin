@@ -1,1 +1,1 @@
-tcp/22=ssh,udp/53=dns,tcp/53=dns,udp/67=dhcp,udp/123=ntp,tcp/4460=tls,tcp/5201=service,udp/51820=wireguard,udp/1900=discovery,udp/5353=discovery,udp/61900=discovery;over-tls;192.168.10.1/24
+tcp/22=ssh,udp/53=dns,tcp/53=dns,udp/67=dhcp,udp/123=ntp,tcp/4460=tls,tcp/5201=service,udp/51820=wireguard,udp/1900=discovery,udp/5353=discovery,udp/61900=discovery;over-tls;192.168.10.1/24;192.168.20.1;office.example.com,20.168.192.in-addr.arpa

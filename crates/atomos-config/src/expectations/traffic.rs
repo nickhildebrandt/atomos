@@ -21,7 +21,10 @@
 //!
 //! and anything else is a finding. A resolver upstream the configuration
 //! declares is asked over TLS and nothing else (STD-SEC-59, Q-634): no row
-//! lets a question to it pass in the clear. The two tables are
+//! lets a question to it pass in the clear. A resolver of the project's own
+//! -- a machine of the project that runs a network this one is on -- is
+//! asked in the clear until it is offered over TLS (Q-634, M5.132): a debt
+//! of its own row, which passes no other address. The two tables are
 //! classification data: a row states what a protocol is and why it is not
 //! encrypted, the classification names the row of each frame it lets pass
 //! in the clear ([`Verdict::Clear`]), and a run keeps the verdicts it came
@@ -30,6 +33,8 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::net::Ipv4Addr;
+
+use atomos_dns::name::Name;
 
 use crate::openings::{MDNS_PORT, REFLECTOR_SEARCH_PORT, SSDP_PORT};
 use crate::schema::firewall::{Port, Protocol, parse_port};
@@ -107,11 +112,17 @@ pub enum Clear {
     Ssdp,
     /// IGMP's word of the link-local groups a machine listens to.
     Igmp,
+    /// An access point's word to the link's switches that a station joined
+    /// it, in the station's name: never the machine's own.
+    Layer2Update,
     /// DNS answered by the machine's resolver.
     DnsServed,
     /// DNS asked of a resolver a joined network names, by DHCP or by its
     /// provider: a debt ([`Debt`]).
     DnsJoined,
+    /// DNS asked of a resolver of the project's own, which the
+    /// configuration names: a debt ([`Debt`]).
+    DnsProject,
     /// NTP answered without NTS.
     NtpServed,
 }
@@ -120,7 +131,7 @@ impl Clear {
     /// The link's own protocols, which cannot be encrypted: each is how a
     /// machine finds its neighbours, gets an address or a session, or is
     /// told a packet of its could not be delivered.
-    pub const LINK: [Self; 10] = [
+    pub const LINK: [Self; 11] = [
         Self::Arp,
         Self::Dhcp,
         Self::PppoeDiscovery,
@@ -131,13 +142,19 @@ impl Clear {
         Self::Mdns,
         Self::Ssdp,
         Self::Igmp,
+        Self::Layer2Update,
     ];
 
     /// The protocols §12 exempts by decision (Q-183, Q-220: "exempt by
     /// protocol: DHCP, DNS with DNSSEC, NTP with NTS"), as a machine
     /// answers them where an opening names their port, or asks them of the
     /// network it joins.
-    pub const EXEMPT: [Self; 3] = [Self::DnsServed, Self::DnsJoined, Self::NtpServed];
+    pub const EXEMPT: [Self; 4] = [
+        Self::DnsServed,
+        Self::DnsJoined,
+        Self::DnsProject,
+        Self::NtpServed,
+    ];
 
     /// Its row.
     #[must_use]
@@ -213,6 +230,18 @@ impl Clear {
                          of one and never routed",
                 debt: None,
             },
+            Self::Layer2Update => Row {
+                id: "layer2-update",
+                protocol: "the layer 2 update: an IEEE 802.2 XID frame of six bytes, null, \
+                           to the broadcast address, with a station's address as its \
+                           source -- the practice of IEEE 802.11F, withdrawn in 2006, as \
+                           Linux's mac80211 sends it (ieee80211_send_layer2_update)",
+                reason: "the access point of a WLAN says it in a station's name the moment \
+                         it lets the station in, so that the link's switches learn where \
+                         it is; the machine never sends it, and it carries nothing but \
+                         the address every frame of the station shows",
+                debt: None,
+            },
             Self::DnsServed => Row {
                 id: "dns-served",
                 protocol: "DNS (RFC 1035), answered on a port an opening of the resolver names",
@@ -221,6 +250,7 @@ impl Clear {
                 debt: None,
             },
             Self::DnsJoined => DNS_JOINED,
+            Self::DnsProject => DNS_PROJECT,
             Self::NtpServed => Row {
                 id: "ntp-served",
                 protocol: "NTP (RFC 5905), answered on a port an opening of the clock names",
@@ -248,6 +278,26 @@ const DNS_JOINED: Row = Row {
                    DDR, then plain with a finding",
         row: "M3.196",
         until: "2027-01-31",
+    }),
+};
+
+/// The row of DNS asked of a resolver of the project's own: a debt
+/// ([`Clear::DnsProject`]).
+const DNS_PROJECT: Row = Row {
+    id: "dns-project",
+    protocol: "DNS (RFC 1035), asked of a resolver the configuration names that is \
+               the address of a machine of the same project running a network the \
+               two share (`networks.named_by`)",
+    reason: "the project's router answers its clients, and the project's names to \
+             the machines that run a resolver of their own, on port 53 alone until \
+             it offers DNS over TLS with the project's authority (Q-634); no \
+             warning of the configuration says so yet, which the owner's answer to \
+             item 11.8 asks of a resolver asked in the clear",
+    debt: Some(Debt {
+        question: "Q-634, the owner of 2026-12-20: DNS over TLS from a client to the \
+                   router, with the project's authority, before 1.0 and on by default",
+        row: "M5.132",
+        until: "2027-01-15",
     }),
 };
 
@@ -418,8 +468,8 @@ impl std::str::FromStr for NamesAsked {
 }
 
 /// What the configuration declares of the machine's traffic: what it
-/// answers on each port it opens, how it asks for names, and the links it
-/// provides.
+/// answers on each port it opens, how it asks for names, the links it
+/// provides, and the resolvers of its project it asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declared {
     /// Each port the machine answers on, and the protocol it answers in.
@@ -431,51 +481,64 @@ pub struct Declared {
     /// of, or whose address it takes by DHCP or a session, is none -- the
     /// reflector's discovery reaches no further than these (decision 0284).
     pub provides: Vec<(Ipv4Addr, u8)>,
+    /// The resolvers of the project's own it asks, as the configuration
+    /// names them: each the address of a machine of the project that runs a
+    /// network this one is on, there ([`Clear::DnsProject`]).
+    pub project_resolvers: Vec<Ipv4Addr>,
+    /// The zones of the project's names, where it runs a resolver of its own
+    /// ([`NamesAsked::OverTls`]): the names it asks the project's resolvers
+    /// for, and no other. A machine that runs none asks them every name.
+    pub project_zones: Vec<String>,
 }
 
 impl Declared {
     /// The declaration as the claim's line says it, one field: the answers
-    /// as `tcp/22=ssh,udp/53=dns` (`-` for none), a semicolon, the way
-    /// names are asked, a semicolon, and the links provided as
-    /// `192.168.10.1/24` (`-` for none) -- `tcp/22=ssh;over-tls;-`.
+    /// as `tcp/22=ssh,udp/53=dns`, a semicolon, the way names are asked, a
+    /// semicolon, the links provided as `192.168.10.1/24`, a semicolon, the
+    /// project's resolvers as `192.168.46.1`, a semicolon, and the project's
+    /// zones as `office.example.com` -- each list `-` for none:
+    /// `tcp/22=ssh;over-tls;-;-;-`.
     #[must_use]
     pub fn written(&self) -> String {
-        let answers: Vec<String> = self
-            .answers
-            .iter()
-            .map(|(port, speaks)| format!("{}={}", port.written(), speaks.word()))
-            .collect();
-        let answers = if answers.is_empty() {
-            "-".to_owned()
-        } else {
-            answers.join(",")
-        };
-        let provides: Vec<String> = self
-            .provides
-            .iter()
-            .map(|(address, prefix)| format!("{address}/{prefix}"))
-            .collect();
-        let provides = if provides.is_empty() {
-            "-".to_owned()
-        } else {
-            provides.join(",")
-        };
-        format!("{answers};{};{provides}", self.names.word())
+        let answers = listed(
+            self.answers
+                .iter()
+                .map(|(port, speaks)| format!("{}={}", port.written(), speaks.word())),
+        );
+        let provides = listed(
+            self.provides
+                .iter()
+                .map(|(address, prefix)| format!("{address}/{prefix}")),
+        );
+        let resolvers = listed(self.project_resolvers.iter().map(Ipv4Addr::to_string));
+        let zones = listed(self.project_zones.iter().cloned());
+        format!(
+            "{answers};{};{provides};{resolvers};{zones}",
+            self.names.word()
+        )
     }
 
     /// The declaration as [`Declared::written`] says it, read back.
     ///
     /// # Errors
     ///
-    /// [`Error::Declared`]: a port, a protocol, a way of asking or a link
-    /// that is none of those written, or not three fields.
+    /// [`Error::Declared`]: a port, a protocol, a way of asking, a link, a
+    /// resolver or a zone that is none of those written, or not five
+    /// fields.
     pub fn read(text: &str) -> Result<Self, Error> {
         let (answers, rest) = text
             .split_once(';')
             .ok_or_else(|| Error::Declared(format!("{text:?} says no way of asking")))?;
-        let (names, provides) = rest
+        let (names, rest) = rest
             .split_once(';')
             .ok_or_else(|| Error::Declared(format!("{text:?} says no links provided")))?;
+        let (provides, rest) = rest
+            .split_once(';')
+            .ok_or_else(|| Error::Declared(format!("{text:?} says no resolvers of the project")))?;
+        let (resolvers, zones) = rest
+            .split_once(';')
+            .filter(|(_, zones)| !zones.contains(';'))
+            .ok_or_else(|| Error::Declared(format!("{text:?} is not five fields")))?;
         let names: NamesAsked = names.parse()?;
         let mut out = Vec::new();
         if answers != "-" {
@@ -506,11 +569,48 @@ impl Declared {
                 );
             }
         }
+        let mut project_resolvers = Vec::new();
+        if resolvers != "-" {
+            for resolver in resolvers.split(',') {
+                // Four decimal octets alone: the standard library refuses
+                // a leading zero, a sign and every shorter form.
+                project_resolvers.push(
+                    resolver
+                        .parse::<Ipv4Addr>()
+                        .map_err(|_| Error::Declared(format!("{resolver:?} is no resolver")))?,
+                );
+            }
+        }
+        let mut project_zones = Vec::new();
+        if zones != "-" {
+            for zone in zones.split(',') {
+                // A name as DNS writes one, and never the root, which holds
+                // every name.
+                zone.parse::<Name>()
+                    .ok()
+                    .filter(|name| !name.is_root())
+                    .ok_or_else(|| Error::Declared(format!("{zone:?} is no zone")))?;
+                project_zones.push(zone.to_owned());
+            }
+        }
         Ok(Self {
             answers: out,
             names,
             provides: links,
+            project_resolvers,
+            project_zones,
         })
+    }
+}
+
+/// `items` joined by commas, as a field of the declaration says a list:
+/// `-` for none.
+fn listed(items: impl Iterator<Item = String>) -> String {
+    let items: Vec<String> = items.collect();
+    if items.is_empty() {
+        "-".to_owned()
+    } else {
+        items.join(",")
     }
 }
 
@@ -587,6 +687,10 @@ pub struct Answered {
 /// against what the image's claims, in the format the daemon reads them
 /// ([`super::wire::write`]), declare of its traffic.
 ///
+/// A card on whose capture the machine said nothing is a finding of its
+/// own: every wire carries a network the machine joins, so the address
+/// judged there was not the machine's.
+///
 /// # Errors
 ///
 /// A card's address or its capture unread ([`Error::Of`]), or claims that
@@ -594,15 +698,34 @@ pub struct Answered {
 pub fn answered(cards: &[(&str, Vec<u8>)], claims: &str) -> Result<Answered, Error> {
     let mut machine = Vec::with_capacity(cards.len());
     let mut captured = Capture::default();
+    let mut silent = Vec::new();
     for (card, capture) in cards {
         let of = |why| Error::Of {
             card: (*card).to_owned(),
             why: Box::new(why),
         };
-        machine.push(card.parse::<Card>().map_err(of)?);
-        captured.extend(read(capture).map_err(of)?);
+        let address = card.parse::<Card>().map_err(of)?;
+        let read = read(capture).map_err(of)?;
+        // The machine joins every network a wire carries and speaks there:
+        // NetworkManager announces every IPv4 address it sets (RFC 5227,
+        // section 2.3), and a DHCP client or PPPoE's discovery asks first
+        // where none is fixed. A wire on which the address judged said
+        // nothing judged somebody else's.
+        if !read
+            .frames
+            .iter()
+            .any(|frame| Card(frame.from_card) == address)
+        {
+            silent.push(Verdict::Finding(format!(
+                "the card {card} said nothing on its wire: none of the machine's frames \
+                 there was judged"
+            )));
+        }
+        machine.push(address);
+        captured.extend(read);
     }
-    let verdicts = classified(&captured, &machine, &declared_in(claims)?);
+    let mut verdicts = silent;
+    verdicts.extend(classified(&captured, &machine, &declared_in(claims)?));
     let record = verdicts.iter().fold(String::new(), |mut out, verdict| {
         let _ = writeln!(out, "{verdict}");
         out
@@ -681,6 +804,8 @@ enum Below {
     PppoeDiscovery,
     /// A PPP session's own protocol, by its number: anything but IPv4.
     Ppp(u16),
+    /// The layer 2 update an access point sends in a station's name.
+    Layer2Update,
     /// Anything else, by its `EtherType`.
     Other(u16),
 }
@@ -818,6 +943,12 @@ fn frame(at: f64, bytes: &[u8], into: &mut Capture) -> Option<Frame> {
             into.named.extend(named.map(|address| (from_card, address)));
             Carries::Ip(packet)
         }
+        LAYER2_UPDATE_LENGTH
+            if bytes.get(..6) == Some(&[0xff; 6][..])
+                && bytes.get(at_payload..at_payload + 6) == Some(&LAYER2_UPDATE[..]) =>
+        {
+            Carries::Below(Below::Layer2Update)
+        }
         other => Carries::Below(Below::Other(other)),
     };
     Some(Frame {
@@ -826,6 +957,17 @@ fn frame(at: f64, bytes: &[u8], into: &mut Capture) -> Option<Frame> {
         carries,
     })
 }
+
+/// The length an IEEE 802.3 frame of the layer 2 update says in place of
+/// an `EtherType`: its LLC header and its XID information, six bytes.
+const LAYER2_UPDATE_LENGTH: u16 = 6;
+
+/// The layer 2 update's six bytes (IEEE 802.11F; Linux's
+/// `ieee80211_send_layer2_update`): LLC's null DSAP, SSAP 1 as a response,
+/// XID's control with the final bit set (0xaf), and XID's information --
+/// the IEEE 802.2 format (0x81), type 1 LLC (0x01) and a receive window of
+/// none.
+const LAYER2_UPDATE: [u8; 6] = [0x00, 0x01, 0xaf, 0x81, 0x01, 0x00];
 
 /// One IPv4 packet.
 fn packet(ip: &[u8], in_session: bool) -> Option<Packet> {
@@ -1065,12 +1207,13 @@ pub fn classified(capture: &Capture, machine: &[Card], declared: &Declared) -> V
     out
 }
 
-/// What a frame of the machine's own below IP is: ARP and PPPoE's discovery
-/// are rows, and of a PPP session its control and its authentication;
-/// anything else is a finding.
+/// What a frame of the machine's own below IP is: ARP, the layer 2 update
+/// and PPPoE's discovery are rows, and of a PPP session its control and its
+/// authentication; anything else is a finding.
 fn unrouted(below: Below) -> Verdict {
     match below {
         Below::Arp => Verdict::Clear(Clear::Arp),
+        Below::Layer2Update => Verdict::Clear(Clear::Layer2Update),
         Below::PppoeDiscovery => Verdict::Clear(Clear::PppoeDiscovery),
         // LCP, IPCP, IPv6CP and CCP.
         Below::Ppp(0xc021 | 0x8021 | 0x8057 | 0x80fd) => Verdict::Clear(Clear::PppControl),
@@ -1294,10 +1437,18 @@ fn judged(
     }
     let (word, line) = (protocol.word(), first_line(bytes));
     if !answering {
-        // What the machine asks itself: encrypted, or names of a resolver a
-        // network it joins named, where it runs none of its own.
+        // What the machine asks itself: encrypted; or names, of a resolver
+        // of its project the configuration names, or of one a network it
+        // joins named, where it runs none of its own.
         return match (encrypted(protocol, said), peer.1, declared.names) {
             (Some(name), ..) => Verdict::Encrypted(name),
+            (None, 53, asking)
+                if declared.project_resolvers.contains(&peer.0)
+                    && (asking == NamesAsked::OfTheNetwork
+                        || of_the_project(protocol, bytes, &declared.project_zones)) =>
+            {
+                Verdict::Clear(Clear::DnsProject)
+            }
             (None, 53, NamesAsked::OfTheNetwork) if named.contains(&peer.0) => {
                 Verdict::Clear(Clear::DnsJoined)
             }
@@ -1348,6 +1499,24 @@ fn judged(
             ),
         })
     })
+}
+
+/// Whether the DNS question `said` over `protocol` asks a name within one
+/// of the project's `zones` (RFC 1035 section 4.1.2: the question's name
+/// after the header's twelve bytes; over TCP, after the message's length,
+/// RFC 1035 section 4.2.2). A question unread asks none.
+fn of_the_project(protocol: Protocol, said: &[u8], zones: &[String]) -> bool {
+    let start = match protocol {
+        Protocol::Tcp => 2,
+        Protocol::Udp => 0,
+    };
+    let Ok((asked, _)) = atomos_dns::name::read(said, start + 12, start) else {
+        return false;
+    };
+    zones
+        .iter()
+        .filter_map(|zone| zone.parse::<Name>().ok())
+        .any(|zone| asked.is_within(&zone))
 }
 
 /// `said` as the encrypted protocol `name`, where it is that one.

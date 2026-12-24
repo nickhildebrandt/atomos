@@ -2270,12 +2270,15 @@ mod tests {
     }
 
     /// A declaration of a machine that answers on no port, asks names over
-    /// TLS and provides no link.
+    /// TLS, provides no link and asks no resolver of its project, for no
+    /// zone.
     fn declaring_nothing() -> crate::expectations::traffic::Declared {
         crate::expectations::traffic::Declared {
             answers: Vec::new(),
             names: crate::expectations::traffic::NamesAsked::OverTls,
             provides: Vec::new(),
+            project_resolvers: Vec::new(),
+            project_zones: Vec::new(),
         }
     }
 

@@ -286,6 +286,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-cryptography",
  "atomos-debian",
+ "atomos-dns",
  "atomos-error",
  "atomos-feeds",
  "atomos-hardware",

@@ -7,10 +7,8 @@
 //! test sees the machine's traffic leave by the next and come back to the
 //! first (docs/boot/testd.md, "Asked on its line").
 
-use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
 use std::time::Duration;
-
-use atomos_cryptography::tls::Uninterrupted;
 
 /// How long the world is given to answer.
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -18,13 +16,10 @@ const PATIENCE: Duration = Duration::from_secs(2);
 /// What asks the kernel the route to an address, the address after it.
 const ROUTE: &[&str] = &["ip", "-4", "-o", "route", "get"];
 
-/// A question for the root's name servers, the smallest a resolver
-/// answers: an id, recursion desired, one question -- the root, `NS`,
-/// `IN`. What it answers is not read; that it answers is the question.
-const QUESTION: [u8; 17] = [
-    0x61, 0x74, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
-    0x01,
-];
+/// The port the world's resolver takes a connection on: DNS over TCP (RFC
+/// 7766), which it serves at every address it stands at, asked over TLS or
+/// not.
+const RESOLVER: u16 = 53;
 
 /// Say which way out `address` is reached by, on the daemon's line: `TESTD
 /// way <address> <device>`, and why after a tab where the world's resolver
@@ -36,7 +31,7 @@ const QUESTION: [u8; 17] = [
 pub(crate) fn tell(address: Ipv4Addr) {
     println!(
         "{}",
-        line(address, &out(ROUTE, SocketAddrV4::new(address, 53)))
+        line(address, &out(ROUTE, SocketAddrV4::new(address, RESOLVER)))
     );
 }
 
@@ -78,19 +73,15 @@ fn device(said: &str) -> Option<&str> {
     words.next()
 }
 
-/// Whether whatever listens at `at` answers [`QUESTION`] within
-/// `patience`, from a port of its own: a socket connected to it, so that
-/// only its answer is read.
+/// Whether whatever listens at `at` answers within `patience`: a TCP
+/// handshake, which the world answers by the way out the kernel routes it,
+/// and nothing said in it -- so that asking which way the machine goes out
+/// puts no byte of a question on the wire, in the clear or otherwise
+/// (`traffic:encrypted`). A signal to the daemon -- a child of its ending --
+/// is no silence: the handshake is waited out whole.
 fn answered(at: SocketAddrV4, patience: Duration) -> Result<(), String> {
-    let failed = |error: std::io::Error| format!("{at}: {}", atomos_error::said(&error));
-    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(failed)?;
-    socket.connect(at).map_err(failed)?;
-    socket.send(&QUESTION).map_err(failed)?;
-    let mut answer = [0u8; 512];
-    // A signal to the daemon -- a child of its ending -- is no silence.
-    Uninterrupted::new(&socket, patience)
-        .received(|socket| socket.recv(&mut answer))
-        .map(|_| ())
+    TcpStream::connect_timeout(&at.into(), patience)
+        .map(drop)
         .map_err(|error| {
             format!(
                 "{at} did not answer within {patience:?}: {}",
@@ -101,23 +92,26 @@ fn answered(at: SocketAddrV4, patience: Duration) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
+    use std::io::Read as _;
+    use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
     use std::time::Duration;
 
     use atomos_testkit::timeout::Timeout;
 
-    /// A world on the loopback that answers one question, and where it is.
-    fn world() -> (std::thread::JoinHandle<()>, SocketAddrV4) {
-        let world = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+    /// A world on the loopback that takes one connection, and where it is:
+    /// what the connection said, read to its end, is what the thread gives
+    /// back.
+    fn world() -> (std::thread::JoinHandle<Vec<u8>>, SocketAddrV4) {
+        let world = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let at = SocketAddrV4::new(
             Ipv4Addr::LOCALHOST,
             world.local_addr().expect("its address").port(),
         );
         let answering = std::thread::spawn(move || {
-            let mut question = [0u8; 512];
-            let (length, from) = world.recv_from(&mut question).expect("asked");
-            assert_eq!(&question[..length], &super::QUESTION);
-            world.send_to(&question[..length], from).expect("answered");
+            let (mut asked, _) = world.accept().expect("asked");
+            let mut said = Vec::new();
+            asked.read_to_end(&mut said).expect("read to its end");
+            said
         });
         (answering, at)
     }
@@ -138,21 +132,33 @@ mod tests {
     }
 
     #[test]
-    fn the_world_answers_or_is_said_not_to() {
+    fn the_world_answers_a_handshake_in_which_nothing_is_said() {
+        // The world answers, and is said nothing: no byte of a question
+        // crosses the wire.
         let (answering, at) = world();
         assert_eq!(super::answered(at, Timeout::Answer.duration()), Ok(()));
-        answering.join().expect("the world");
-        // Nobody listens there any more: refused, or not answered in time.
+        assert_eq!(answering.join().expect("the world"), Vec::<u8>::new());
+        // Nobody listens there any more: refused, and said so.
         let silent = super::answered(at, super::PATIENCE);
-        assert!(silent.is_err(), "{silent:?}");
-        // No patience at all is none a socket can have; and a broadcast is
-        // no address a socket that did not ask for one is let send to.
+        assert!(
+            silent
+                .as_ref()
+                .is_err_and(|why| why.starts_with(&format!("{at} did not answer within 2s: "))),
+            "{silent:?}"
+        );
+        // No patience at all is none a handshake can have; and a broadcast
+        // is no address a connection is made to.
         let impatient = super::answered(at, Duration::ZERO);
         assert!(impatient.is_err(), "{impatient:?}");
-        let everybody = super::answered(SocketAddrV4::new(Ipv4Addr::BROADCAST, 53), Duration::ZERO);
+        let everybody = super::answered(
+            SocketAddrV4::new(Ipv4Addr::BROADCAST, super::RESOLVER),
+            super::PATIENCE,
+        );
         assert!(
-            everybody.is_err_and(|why| why.starts_with("255.255.255.255:53: ")),
-            "a broadcast"
+            everybody
+                .as_ref()
+                .is_err_and(|why| why.starts_with("255.255.255.255:53 did not answer within 2s: ")),
+            "{everybody:?}"
         );
     }
 

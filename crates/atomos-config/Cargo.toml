@@ -28,6 +28,10 @@ atomos-cryptography = { workspace = true }
 # A package's name as Debian Policy 5.6.1 allows one: the one rule of
 # Debian's own formats (decision 0273), a pure leaf.
 atomos-debian = { workspace = true }
+# A question's name in a captured DNS message, read by DNS's one codec
+# (decision 0271), which a question to the project's resolver is held to
+# the project's zones by (`traffic:encrypted`, Q-634): a pure leaf.
+atomos-dns = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The DNS threat feeds' catalogue -- each feed's terms, its host, its zone --

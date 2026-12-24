@@ -42,6 +42,11 @@ fn exercise(data: &[u8]) {
         },
         // The office's network, provided: the reflector's links.
         provides: vec![(std::net::Ipv4Addr::new(192, 168, 10, 1), 24)],
+        // The resolver of the project's machine that runs the office's
+        // network, as a machine on it asks it.
+        project_resolvers: vec![std::net::Ipv4Addr::new(192, 168, 10, 254)],
+        // And the project's names its own resolver asks it for.
+        project_zones: vec!["office.example.com".to_owned()],
     };
     let verdicts = classified(&captured, &[Card(card)], &declared);
     let mut once: Vec<String> = verdicts.iter().map(ToString::to_string).collect();

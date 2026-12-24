@@ -28,7 +28,7 @@ crates/atomos-cli/src/testing/mod.rs	121
 crates/atomos-cli/src/testing/plan.rs	3
 crates/atomos-cli/src/testing/qemu.rs	49
 crates/atomos-cli/src/testing/report.rs	2
-crates/atomos-cli/src/testing/running.rs	159
+crates/atomos-cli/src/testing/running.rs	158
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	63
 crates/atomos-cli/src/validate.rs	7
