@@ -23,6 +23,7 @@ pub mod disabled;
 pub mod disks;
 pub mod download;
 pub mod edges;
+pub mod environment;
 pub mod facility;
 pub mod images;
 pub mod index;
