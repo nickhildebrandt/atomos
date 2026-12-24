@@ -22,7 +22,8 @@ use atomos_pppoe::ppp::{Method, options};
 
 use crate::common::{
     AC, ACCOUNT, CHAP_MD5, HOST, Harness, PASSWORD, SESSION, Seeded, authenticated, challenge,
-    concentrator_request, control_write, ipv4_up, offer, settings, spread, termination,
+    concentrator_request, control_write, ipv4_up, offer, option_written, settings, spread,
+    termination,
 };
 
 /// The client against the concentrator `atomos test` dials, over its
@@ -441,7 +442,7 @@ mod end_to_end {
 mod passed_by {
     use super::{
         AC, CHAP, CHAP_MD5, Duration, Event, Fact, Failure, Harness, IPCP, LCP, Notice, SESSION,
-        Timer, authenticated, code, ipv4_up, offer, options, settings, termination,
+        Timer, authenticated, code, ipv4_up, offer, option_written, options, settings, termination,
     };
 
     #[test]
@@ -457,27 +458,30 @@ mod passed_by {
             LCP,
             code::CONFIGURE_NAK,
             identifier,
-            &options::write(3, CHAP_MD5),
+            &option_written(3, CHAP_MD5),
         );
         let (code, identifier, data) = harness.last(LCP);
         assert_eq!((code, data), (code::CONFIGURE_REQUEST, asked));
         // Without a magic number, a Nak of one is not taken up.
         harness.control(LCP, code::CONFIGURE_REJECT, identifier, &[]);
         let (_, identifier, data) = harness.last(LCP);
-        let magic = options::read(&data).expect("options")[1].value.to_vec();
+        let magic = options::read(&data).expect("options")[1]
+            .value
+            .slice()
+            .to_vec();
         harness.control(
             LCP,
             code::CONFIGURE_REJECT,
             identifier,
-            &options::write(5, &magic),
+            &option_written(5, &magic),
         );
         let (_, identifier, data) = harness.last(LCP);
-        assert_eq!(data, options::write(1, &1492_u16.to_be_bytes()));
+        assert_eq!(data, option_written(1, &1492_u16.to_be_bytes()));
         harness.control(
             LCP,
             code::CONFIGURE_NAK,
             identifier,
-            &options::write(5, &[1, 2, 3, 4]),
+            &option_written(5, &[1, 2, 3, 4]),
         );
         assert_eq!(harness.last(LCP).2, data);
     }
@@ -490,17 +494,17 @@ mod passed_by {
             IPCP,
             code::CONFIGURE_REJECT,
             identifier,
-            &options::write(131, &[0; 4]),
+            &option_written(131, &[0; 4]),
         );
         let (_, identifier, data) = harness.last(IPCP);
-        let asked = [options::write(3, &[0; 4]), options::write(129, &[0; 4])].concat();
+        let asked = [option_written(3, &[0; 4]), option_written(129, &[0; 4])].concat();
         assert_eq!(data, asked);
         // The address itself: asked again, until the negotiation's bound.
         harness.control(
             IPCP,
             code::CONFIGURE_REJECT,
             identifier,
-            &options::write(3, &[0; 4]),
+            &option_written(3, &[0; 4]),
         );
         assert_eq!(harness.last(IPCP).2, asked);
         // A packet that is no control packet.
@@ -543,7 +547,7 @@ mod passed_by {
             LCP,
             code::CONFIGURE_REQUEST,
             0x41,
-            &super::concentrator_request(&options::write(3, CHAP_MD5)),
+            &super::concentrator_request(&option_written(3, CHAP_MD5)),
         );
         let (_, identifier, data) = harness
             .sent(LCP, 0)
