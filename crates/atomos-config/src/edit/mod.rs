@@ -421,6 +421,68 @@ impl Document {
         self.spliced(operation, &planned)
     }
 
+    /// The entry `key: value` of the mapping at `at`, in place of the one
+    /// there -- taken out whole, with the comments directly above it -- and
+    /// landing at `placement`: both steps, or neither.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::apply`] of the removal or the insertion, with the
+    /// document as it was.
+    pub fn put(
+        &mut self,
+        at: &Path,
+        (key, value): (&str, Value),
+        placement: Placement,
+    ) -> Result<(), Error> {
+        let before = self.clone();
+        let there = at.clone().key(key);
+        let put = if self.contains(&there) {
+            self.apply(&Operation::Remove { path: there }).map(drop)
+        } else {
+            Ok(())
+        }
+        .and_then(|()| {
+            self.apply(&Operation::Insert {
+                path: at.clone(),
+                key: key.to_owned(),
+                value,
+                placement,
+            })
+            .map(drop)
+        });
+        if put.is_err() {
+            *self = before;
+        }
+        put
+    }
+
+    /// `value` at the end of the list `key` of the mapping at `at` -- the
+    /// list begun, landing at `placement`, where there is none.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::apply`] of the appending or the insertion.
+    pub fn appended(
+        &mut self,
+        at: &Path,
+        (key, value): (&str, Value),
+        placement: Placement,
+    ) -> Result<(), Error> {
+        let list = at.clone().key(key);
+        if self.contains(&list) {
+            self.apply(&Operation::Append { path: list, value })?;
+        } else {
+            self.apply(&Operation::Insert {
+                path: at.clone(),
+                key: key.to_owned(),
+                value: Value::Sequence(vec![value]),
+                placement,
+            })?;
+        }
+        Ok(())
+    }
+
     /// The text after its byte order mark, where it has one: what the
     /// layout and every plan place their ranges in.
     fn body(&self) -> &str {
@@ -757,7 +819,74 @@ pub enum Error {
 #[cfg(test)]
 mod tests {
     use super::operations::Planned;
-    use super::{Error, Operation, Path, read};
+    use super::{Error, Operation, Path, Placement, Value, read};
+
+    /// Verifies: decision 0101. Technique: state transition. Oracle: specification.
+    /// State transitions of an entry put: absent, it is inserted at its
+    /// canonical place; present, it is replaced whole there, the comment
+    /// above it with it; refused, the document is left as it was. Oracle:
+    /// the operations' own specification ([`Operation::Remove`],
+    /// [`Operation::Insert`]) and their layout rule, that a block the root
+    /// gains stands apart by blank lines.
+    #[test]
+    fn an_entry_put_lands_at_its_place_and_replaces_the_one_there_whole() {
+        let order = || Placement::Ordered(vec!["a".to_owned(), "b".to_owned(), "c".to_owned()]);
+        let mut document = read("a: 1\nc: 3\n").expect("read");
+        document
+            .put(&Path::root(), ("b", Value::plain("2")), order())
+            .expect("inserted");
+        assert_eq!(document.text(), "a: 1\nb: 2\nc: 3\n");
+        let mut document = read("a: 1\n# old\nb:\n  x: 1\nc: 3\n").expect("read");
+        document
+            .put(
+                &Path::root(),
+                ("b", Value::mapping(vec![("y", Value::plain("2"))])),
+                order(),
+            )
+            .expect("replaced");
+        assert_eq!(document.text(), "a: 1\n\nb:\n  y: 2\n\nc: 3\n");
+        let mut document = read("a: [1]\n").expect("read");
+        assert!(
+            document
+                .put(&Path::root().key("a"), ("b", Value::plain("2")), order())
+                .is_err()
+        );
+        assert_eq!(document.text(), "a: [1]\n");
+        // Refused after the entry there was taken out: put back whole. A
+        // plain scalar that would read as another value is refused at its
+        // insertion.
+        let mut document = read("a: 1\nb: 2\n").expect("read");
+        assert!(
+            document
+                .put(&Path::root(), ("b", Value::plain("x: y")), order())
+                .is_err()
+        );
+        assert_eq!(document.text(), "a: 1\nb: 2\n");
+    }
+
+    /// Verifies: decision 0101. Technique: state transition. Oracle: specification.
+    /// State transitions of an item appended: with no list, one is begun
+    /// at its place holding the item; with one, the item goes at its end;
+    /// a key that holds no list refuses it. Oracle: [`Operation::Insert`]
+    /// and [`Operation::Append`], and the layout rule above.
+    #[test]
+    fn an_item_appended_begins_its_list_or_ends_the_one_there() {
+        let mut document = read("a: 1\n").expect("read");
+        document
+            .appended(&Path::root(), ("l", Value::plain("x")), Placement::Last)
+            .expect("begun");
+        assert_eq!(document.text(), "a: 1\n\nl:\n  - x\n");
+        document
+            .appended(&Path::root(), ("l", Value::plain("y")), Placement::Last)
+            .expect("appended");
+        assert_eq!(document.text(), "a: 1\n\nl:\n  - x\n  - y\n");
+        let mut document = read("l: 1\n").expect("read");
+        assert!(
+            document
+                .appended(&Path::root(), ("l", Value::plain("y")), Placement::Last)
+                .is_err()
+        );
+    }
 
     #[test]
     fn a_plan_whose_result_is_not_what_it_planned_is_refused_unchanged() {

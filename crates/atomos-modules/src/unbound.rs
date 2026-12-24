@@ -52,6 +52,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::layers::Layer;
+use atomos_config::threats;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
@@ -913,8 +914,10 @@ pub fn protected_file() -> String {
     format!("{FRAGMENTS}/20-threats.conf")
 }
 
-/// What the resolver holds answers to (decision 0089), in the order it asks:
-/// the names never refused, the names let through, and the feeds.
+/// What the resolver holds answers to (decision 0089), each layer of it in
+/// its own order: the names never refused, the names let through, and the
+/// feeds. In which order it asks the layers is the protection's to say
+/// ([`threats::Layer::ORDER`]), and [`protect`] writes them in it.
 ///
 /// The rich face (§5b): the zones, their files and who each applies to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -966,7 +969,7 @@ pub struct Tagged {
 }
 
 /// The zone of the names never refused.
-const PASSED: &str = "passthru.atomos.ts13.de";
+pub(crate) const PASSED: &str = "passthru.atomos.ts13.de";
 
 /// The zone that answers every name beneath a zone of a policy's that none
 /// of them holds -- this one's among them -- as absent, here: the
@@ -976,9 +979,16 @@ pub const ABSENT: &str = "absent.atomos.ts13.de";
 /// The word the resolver's log names the answers of [`ABSENT`] by.
 const ABSENT_WORD: &str = "absent";
 
+/// One of the image's response policy zones: its origin, its file's text, and the tags of
+/// the clients it is for -- none for every client.
+type PolicyZone = (String, String, Vec<String>);
+
 /// What every file of a zone the image carries says first.
 const WRITTEN_BY: &str = "Written by atomos; changes here are replaced on the next build: change \
                           the configuration instead.";
+
+/// What a name of the zones the image carries is, where it cannot be one.
+const LET_THROUGH: &str = "a name the check step lets through";
 
 /// A trigger for `name` and every name below it, `name` being `what`.
 fn below(name: &str, what: &str) -> Result<atomos_feeds::zone::Trigger, Error> {
@@ -990,32 +1000,36 @@ fn below(name: &str, what: &str) -> Result<atomos_feeds::zone::Trigger, Error> {
         })
 }
 
-/// The zones the image carries itself, each with its file's text and the
-/// tags of the clients it is for: the names never refused, then a zone for
-/// each name let through.
-fn zones_of(protected: &Protected) -> Result<Vec<(String, String, Vec<String>)>, Error> {
+/// The zone of `passed`, the names never refused: one zone, for every
+/// client.
+fn passed_zone(passed: &[(String, String)]) -> Result<PolicyZone, Error> {
     use atomos_feeds::zone::{Action, written};
-    const LET_THROUGH: &str = "a name the check step lets through";
-    let mut zones: Vec<(String, String, Vec<String>)> = Vec::new();
-    let mut triggers = Vec::new();
     let mut about = vec![
         WRITTEN_BY.to_owned(),
         "The names never refused, which the build derives (decision 0089):".to_owned(),
     ];
-    for (name, why) in &protected.passed {
+    let mut triggers = Vec::new();
+    for (name, why) in passed {
         triggers.push(below(name, LET_THROUGH)?);
         about.push(format!("{name}: {why}"));
     }
-    zones.push((
+    Ok((
         PASSED.to_owned(),
         written(PASSED, &about, Action::Passed, &triggers),
         Vec::new(),
-    ));
-    for (index, allowed) in protected.allowed.iter().enumerate() {
-        let origin = format!("allow-{}.{}", index + 1, atomos_feeds::zone::ATOMOS);
-        zones.push((
-            origin.clone(),
-            written(
+    ))
+}
+
+/// A zone for each of `allowed`, the names let through, each for its
+/// clients.
+fn allowed_zones(allowed: &[Allowed]) -> Result<Vec<PolicyZone>, Error> {
+    use atomos_feeds::zone::{Action, written};
+    allowed
+        .iter()
+        .enumerate()
+        .map(|(index, allowed)| {
+            let origin = format!("allow-{}.{}", index + 1, atomos_feeds::zone::ATOMOS);
+            let text = written(
                 &origin,
                 &[
                     WRITTEN_BY.to_owned(),
@@ -1026,11 +1040,10 @@ fn zones_of(protected: &Protected) -> Result<Vec<(String, String, Vec<String>)>,
                 ],
                 Action::Passed,
                 &[below(&allowed.name, LET_THROUGH)?],
-            ),
-            allowed.tags.clone(),
-        ));
-    }
-    Ok(zones)
+            );
+            Ok((origin, text, allowed.tags.clone()))
+        })
+        .collect()
 }
 
 /// The fragment's zones of a policy's, written as they are asked: the one
@@ -1063,11 +1076,64 @@ impl Policies<'_> {
         self.origins.push(origin.to_owned());
     }
 
+    /// A zone the image carries itself, its clause and its tags, and its
+    /// file.
+    fn carried(&mut self, (origin, text, tags): PolicyZone) -> SystemFile {
+        let file = format!("{POLICIES}/{origin}.rpz");
+        let mut clause = format!("    zonefile: \"{file}\"\n");
+        if !tags.is_empty() {
+            let _ = writeln!(clause, "    tags: \"{}\"", tags.join(" "));
+        }
+        self.zone(&origin, &clause);
+        SystemFile {
+            path: file,
+            contents: text,
+            because: "dns.allow, and the names the machine needs itself (decision 0089)".to_owned(),
+        }
+    }
+
+    /// The feeds' zones: first the versions' zone, what the fetcher keeps
+    /// of each feed, as local data -- answered, never logged, and asked of
+    /// nobody, and before every feed, so that no feed's list refuses what
+    /// the machine says of its feeds -- then each feed's zone, as its
+    /// fetcher keeps it. A protected machine fetches one feed at the least
+    /// -- Feodo Tracker, free for any use -- so there is always a version
+    /// to say.
+    fn fed(&mut self, feeds: &[Fed]) {
+        self.zone(
+            atomos_feeds::zone::VERSIONS,
+            &format!(
+                "    zonefile: \"{}/{}\"\n",
+                atomos_feeds::program::DIRECTORY,
+                atomos_feeds::kept::VERSIONS
+            ),
+        );
+        for fed in feeds {
+            self.zone(
+                &fed.zone,
+                &format!(
+                    "    zonefile: \"{file}\"\n\
+                     \x20   # Whatever a zone says, a refusal: NXDOMAIN, logged.\n\
+                     \x20   rpz-action-override: nxdomain\n\
+                     \x20   # A refusal by the name asked says recursion is unavailable, which\n\
+                     \x20   # tells it from a name that does not exist; one by an address in\n\
+                     \x20   # the answer cannot (Unbound keeps RA there), and its log line does.\n\
+                     \x20   rpz-signal-nxdomain-ra: yes\n\
+                     \x20   rpz-log: yes\n\
+                     \x20   rpz-log-name: \"{word}\"\n",
+                    file = fed.file,
+                    word = fed.word
+                ),
+            );
+        }
+    }
+
     /// Last, what none of the zones holds beneath them -- a feed's canary
     /// before the feed is first fetched, a name nobody lists -- answered
     /// here as absent and logged as such: the machine's own names, which
-    /// nobody else answers and nobody is asked for.
-    fn absent(&mut self, build: &mut Build<'_>) -> Result<(), Error> {
+    /// nobody else answers and nobody is asked for. Its clause, and its
+    /// file.
+    fn absent(&mut self) -> Result<SystemFile, Error> {
         use atomos_feeds::zone::{Action, written};
         let mut triggers = Vec::new();
         for origin in self.origins.iter().map(String::as_str).chain([ABSENT]) {
@@ -1082,42 +1148,38 @@ impl Policies<'_> {
                  \x20   rpz-log-name: \"{ABSENT_WORD}\"\n"
             ),
         );
-        systemfile::install_value(
-            build.image,
-            &SystemFile {
-                contents: written(
-                    ABSENT,
-                    &[
-                        WRITTEN_BY.to_owned(),
-                        "Every name beneath the machine's own zones of a policy's that none \
-                         of them holds: absent, answered here."
-                            .to_owned(),
-                    ],
-                    Action::Blocked,
-                    &triggers,
-                ),
-                path: file,
-                because: "the names beneath the zones of the machine's policy, its own".to_owned(),
-            },
-        )?;
-        Ok(())
+        Ok(SystemFile {
+            contents: written(
+                ABSENT,
+                &[
+                    WRITTEN_BY.to_owned(),
+                    "Every name beneath the machine's own zones of a policy's that none of them \
+                     holds: absent, answered here."
+                        .to_owned(),
+                ],
+                Action::Blocked,
+                &triggers,
+            ),
+            path: file,
+            because: "the names beneath the zones of the machine's policy, its own".to_owned(),
+        })
     }
 }
 
-/// Hold every answer to response policy zones: the names never refused and
-/// those let through, written here as zones of the image's, the feeds'
-/// zones, which their fetcher keeps (decision 0089), and last [`ABSENT`],
-/// which answers what none of them holds beneath them. Each beside its
-/// cover, a zone forwarded to the machine's resolvers at its very name.
-///
-/// The interface the module that derives them calls (§5a).
+/// What [`protect`] writes for `protected`: the resolver's clauses, the
+/// tags first, then a zone's for each layer in the order the protection
+/// says ([`threats::Layer::ORDER`]) -- Unbound asks its zones in the order
+/// they are written -- each beside its cover, a zone forwarded to the
+/// machine's resolvers at its very name, and last [`ABSENT`], which answers
+/// what none of them holds beneath them; and the file of each zone the
+/// image carries itself.
 ///
 /// # Errors
 ///
 /// [`Error::Unsupported`] where the machine asks no resolver -- a cover
 /// forwarded to nobody would be a zone Unbound resolves from the root --
-/// and [`Error::Tree`] naming the file.
-pub fn protect(build: &mut Build<'_>, protected: &Protected) -> Result<(), Error> {
+/// and for a name no zone can hold.
+pub(crate) fn clauses(protected: &Protected) -> Result<(SystemFile, Vec<SystemFile>), Error> {
     if protected.resolvers.addresses.is_empty() {
         return Err(Error::Unsupported {
             module: ID,
@@ -1126,7 +1188,6 @@ pub fn protect(build: &mut Build<'_>, protected: &Protected) -> Result<(), Error
                 .to_owned(),
         });
     }
-    let zones = zones_of(protected)?;
     let mut out = String::from("server:\n");
     let mut tags: Vec<&str> = protected
         .tagged
@@ -1156,65 +1217,50 @@ pub fn protect(build: &mut Build<'_>, protected: &Protected) -> Result<(), Error
         origins: Vec::new(),
         resolvers: &protected.resolvers,
     };
-    for (origin, text, tags) in &zones {
-        let file = format!("{POLICIES}/{origin}.rpz");
-        let mut clause = format!("    zonefile: \"{file}\"\n");
-        if !tags.is_empty() {
-            let _ = writeln!(clause, "    tags: \"{}\"", tags.join(" "));
+    let mut zones = Vec::new();
+    for layer in threats::Layer::ORDER {
+        match layer {
+            threats::Layer::Passed => {
+                zones.push(policies.carried(passed_zone(&protected.passed)?));
+            }
+            threats::Layer::Allowed => {
+                for zone in allowed_zones(&protected.allowed)? {
+                    zones.push(policies.carried(zone));
+                }
+            }
+            threats::Layer::Fed => policies.fed(&protected.feeds),
         }
-        policies.zone(origin, &clause);
-        // A zone file's comments begin with `;`: the header `install` writes
-        // would be a record the resolver cannot read, so the zone says it.
-        systemfile::install_value(
-            build.image,
-            &SystemFile {
-                path: file,
-                contents: text.clone(),
-                because: "dns.allow, and the names the machine needs itself (decision 0089)"
-                    .to_owned(),
-            },
-        )?;
     }
-    // What the fetcher keeps of each feed, as local data: answered, never
-    // logged, and asked of nobody. A protected machine fetches one feed at
-    // the least -- Feodo Tracker, free for any use -- so there is always a
-    // version to say.
-    policies.zone(
-        atomos_feeds::zone::VERSIONS,
-        &format!(
-            "    zonefile: \"{}/{}\"\n",
-            atomos_feeds::program::DIRECTORY,
-            atomos_feeds::kept::VERSIONS
-        ),
-    );
-    for fed in &protected.feeds {
-        policies.zone(
-            &fed.zone,
-            &format!(
-                "    zonefile: \"{file}\"\n\
-                 \x20   # Whatever a zone says, a refusal: NXDOMAIN, logged.\n\
-                 \x20   rpz-action-override: nxdomain\n\
-                 \x20   # A refusal by the name asked says recursion is unavailable, which\n\
-                 \x20   # tells it from a name that does not exist; one by an address in\n\
-                 \x20   # the answer cannot (Unbound keeps RA there), and its log line does.\n\
-                 \x20   rpz-signal-nxdomain-ra: yes\n\
-                 \x20   rpz-log: yes\n\
-                 \x20   rpz-log-name: \"{word}\"\n",
-                file = fed.file,
-                word = fed.word
-            ),
-        );
+    zones.push(policies.absent()?);
+    let written = SystemFile {
+        path: protected_file(),
+        contents: policies.out,
+        because: "the DNS threat feeds, and the names never refused (decision 0089)".to_owned(),
+    };
+    Ok((written, zones))
+}
+
+/// Hold every answer to response policy zones: the names never refused and
+/// those let through, written here as zones of the image's, the feeds'
+/// zones, which their fetcher keeps (decision 0089), and last [`ABSENT`],
+/// which answers what none of them holds beneath them -- each beside its
+/// cover, in the order the protection says, as `clauses` writes them.
+///
+/// The interface the module that derives them calls (§5a).
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where the machine asks no resolver -- a cover
+/// forwarded to nobody would be a zone Unbound resolves from the root --
+/// and [`Error::Tree`] naming the file.
+pub fn protect(build: &mut Build<'_>, protected: &Protected) -> Result<(), Error> {
+    let (written, zones) = clauses(protected)?;
+    // A zone file's comments begin with `;`: the header `install` writes
+    // would be a record the resolver cannot read, so the zone says it.
+    for zone in &zones {
+        systemfile::install_value(build.image, zone)?;
     }
-    policies.absent(build)?;
-    let out = policies.out;
-    systemfile::install(
-        build.image,
-        &SystemFile {
-            path: protected_file(),
-            contents: out,
-            because: "the DNS threat feeds, and the names never refused (decision 0089)".to_owned(),
-        },
-    )
+    systemfile::install(build.image, &written)
 }
 
 /// The module itself, for the registry.
