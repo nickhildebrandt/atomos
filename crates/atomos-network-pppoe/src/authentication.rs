@@ -25,7 +25,7 @@ use atomos_network_plan::{Authentication, PAP_ACKNOWLEDGEMENT};
 use atomos_pppoe::ppp::chap::code as chap_code;
 use atomos_pppoe::ppp::{self, Method, control, pap, protocol};
 
-use crate::{Failure, Packet};
+use crate::{Error, Failure, Packet};
 
 /// What LCP makes of the Authentication-Protocol option the concentrator
 /// asks for.
@@ -166,13 +166,45 @@ pub(crate) enum Step {
     Refused(Failure),
 }
 
-/// What proves us: the account and its password.
+/// What proves us: the account and its password, each within what PAP's
+/// fields carry -- and so within CHAP's Name, which is wider. Made where a
+/// client's settings are read, so that no request or response it writes
+/// can be handed one that does not fit.
 #[derive(Debug)]
 pub(crate) struct Credentials {
     /// The account, as the provider issued it.
-    pub(crate) account: Vec<u8>,
+    account: pap::Field<Vec<u8>>,
     /// Its password.
-    pub(crate) password: atomos_secret::Bytes,
+    password: pap::Field<Password>,
+}
+
+/// A password, its bytes lent to the writer of the field that carries it
+/// alone: printed as withheld.
+#[derive(Debug)]
+struct Password(atomos_secret::Bytes);
+
+impl AsRef<[u8]> for Password {
+    fn as_ref(&self) -> &[u8] {
+        self.0.expose_secret()
+    }
+}
+
+impl Credentials {
+    /// `account` and `password`, where PAP carries each.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Account`] or [`Error::Password`], for one longer than PAP's
+    /// field.
+    pub(crate) fn new(account: Vec<u8>, password: atomos_secret::Bytes) -> Result<Self, Error> {
+        let account = pap::Field::new(account).map_err(|error| Error::Account {
+            length: error.length,
+        })?;
+        let password = pap::Field::new(Password(password)).map_err(|error| Error::Password {
+            length: error.length,
+        })?;
+        Ok(Self { account, password })
+    }
 }
 
 impl Proof {
@@ -270,14 +302,17 @@ fn chap_answer(
             let Ok(challenge) = ppp::chap::read(packet.data) else {
                 return Step::Wait;
             };
-            let Ok(digest) = chap::response(identifier, &credentials.password, challenge.value)
-            else {
+            let Ok(digest) = chap::response(
+                identifier,
+                &credentials.password.get_ref().0,
+                challenge.value.slice(),
+            ) else {
                 return Step::Refused(Failure::NoMd5);
             };
-            let response = ppp::chap::write(ppp::chap::Exchange {
-                value: &digest,
-                name: &credentials.account,
-            });
+            let response = ppp::chap::write(
+                ppp::chap::Value::fixed(&digest),
+                credentials.account.borrowed().widened(),
+            );
             let sent = control::write(chap_code::RESPONSE, identifier, &response);
             *answered = Some((identifier, response));
             *succeeded = false;
@@ -314,8 +349,8 @@ fn chap_answer(
 /// written to its length with no growing that would leave one behind.
 fn pap_request(credentials: &Credentials, identifier: u8) -> Packet {
     let data = atomos_secret::Bytes::from(pap::write(pap::Request {
-        account: &credentials.account,
-        password: credentials.password.expose_secret(),
+        account: credentials.account.borrowed(),
+        password: credentials.password.borrowed(),
     }));
     let request = atomos_secret::Bytes::from(control::write(
         pap::code::REQUEST,

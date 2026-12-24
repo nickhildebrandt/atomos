@@ -4,6 +4,8 @@
 //! VLANs, subdomains, DHCP ranges, wireless links, and a network behind
 //! somebody else's router.
 
+use std::fmt::Write as _;
+
 use indoc::indoc;
 
 use super::{accepts_on, gateway, providing};
@@ -1235,4 +1237,121 @@ fn a_dhcp_run_on_a_network_nobody_of_the_project_provides_is_refused() {
         "networks.dhcp",
         11,
     );
+}
+
+/// A project of `count` networks on VLANs 1 to `count`, and the machine
+/// that joins each of them -- tagged on the bond `trunk` of `cards` cards,
+/// where there are any, the first untagged -- with `more` after them.
+fn joining(count: u16, cards: usize, more: &str) -> (String, String) {
+    let project = (1..=count).fold(String::new(), |mut text, number| {
+        write!(
+            text,
+            "  - name: n{number}\n    vlan: {number}\n    internet: none\n"
+        )
+        .expect("a string takes what is written");
+        text
+    });
+    let socket = |number: u16| {
+        if cards == 0 {
+            String::new()
+        } else {
+            format!("    socket: trunk\n    tagged: {}\n", number > 1)
+        }
+    };
+    let machine = (1..=count).fold(String::new(), |mut text, number| {
+        write!(text, "  - network: n{number}\n{}", socket(number))
+            .expect("a string takes what is written");
+        text
+    });
+    let bonds = if cards == 0 {
+        String::new()
+    } else {
+        let sockets: Vec<String> = (0..cards)
+            .map(|card| format!("pci-0000:03:00.{card}"))
+            .collect();
+        format!(
+            "bonds:\n  - name: trunk\n    mode: lacp\n    sockets: [{}]\n",
+            sockets.join(", ")
+        )
+    };
+    (
+        format!("networks:\n{project}"),
+        format!("networks:\n{machine}{more}{bonds}"),
+    )
+}
+
+#[test]
+fn the_ingress_program_protects_as_many_networks_as_its_table_holds_and_no_more() {
+    // Requirement: a configuration whose networks the XDP ingress program
+    // would judge at more places than its table of interfaces holds is
+    // refused before the build, naming the number and the limit (decision
+    // 0086; archreview-r39 R39-10). Technique: boundary (256 and 257
+    // networks of one port each); oracle: specification -- the 256 entries
+    // of the program's `interfaces` table (`ingress.c`).
+    let (project, machine) = joining(256, 0, "");
+    let config = accepts_on(&project, &machine);
+    assert_eq!(atomos_config::ingress::attachments(&config).len(), 256);
+    let (project, machine) = joining(257, 0, "");
+    let c = expect_contradiction_on(&project, &machine);
+    assert_eq!(
+        c.problem,
+        "the XDP ingress program would judge this machine's networks at 257 places -- a port or \
+         a bond's card, each with its VLAN -- and its table holds 256"
+    );
+    assert_eq!(
+        (
+            c.primary.field.as_str(),
+            c.primary.location.line,
+            c.primary.note.as_str()
+        ),
+        (
+            "networks.name",
+            258,
+            "\"n257\": its places run past the 256 the table holds"
+        )
+    );
+    assert_eq!(
+        (c.related[0].location.line, c.related[0].note.as_str()),
+        (257, "\"n256\": the last network the table has room for")
+    );
+    assert!(
+        c.remedy.contains("give the networks past it"),
+        "{}",
+        c.remedy
+    );
+}
+
+#[test]
+fn each_card_of_a_bond_is_a_place_the_ingress_program_judges_its_networks_at() {
+    // Requirement: a network on a bond is judged on each of the bond's
+    // cards, an entry each (decision 0086), so the table's room is counted
+    // in cards. Technique: boundary (128 and 129 networks on a bond of two
+    // cards, 256 and 258 places); oracle: specification.
+    let (project, machine) = joining(128, 2, "");
+    accepts_on(&project, &machine);
+    let (project, machine) = joining(129, 2, "");
+    let c = expect_contradiction_on(&project, &machine);
+    assert!(c.problem.contains(" at 258 places "), "{}", c.problem);
+    assert_eq!(
+        (c.primary.note.as_str(), c.related[0].note.as_str()),
+        (
+            "\"n129\": its places run past the 256 the table holds",
+            "\"n128\": the last network the table has room for"
+        )
+    );
+}
+
+#[test]
+fn a_session_past_the_ingress_program_s_networks_is_none_of_them() {
+    // Requirement: the program is attached for no PPPoE session, which
+    // carries no hardware address, so one does not count against its table
+    // (decision 0086). Technique: partition (a session as the 257th
+    // network); oracle: specification.
+    let session = "  - network: wan\n    pppoe:\n      username: ISP-user\n      \
+                   password: vault:pppoe-isp\nvault:\n  unlock: passphrase\n";
+    let (mut project, machine) = joining(256, 0, session);
+    project.push_str("  - name: wan\n    vlan: 4000\n    internet: none\n");
+    let config = accepts_on(&project, &machine);
+    assert_eq!(config.networks.len(), 257);
+    assert_eq!(atomos_config::ingress::attachments(&config).len(), 256);
 }
