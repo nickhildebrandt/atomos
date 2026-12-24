@@ -1199,6 +1199,40 @@ fn every_unit_an_example_s_modules_write_is_held_by_its_ceiling_or_a_debt_row() 
     );
 }
 
+/// Verifies: REQ-CI-620. Technique: exhaustive. Oracle: relation. Every
+/// example's every machine, each unit as systemd reads it before and after
+/// a measured image's files are laid over it
+/// (`deliver::measurement_laid_over`): the
+/// same units are in a mount namespace of their own, so that measuring a
+/// machine gives no unit one -- in which systemd would hide every other
+/// unit's credentials -- and takes none away.
+#[test]
+fn a_measured_image_of_every_example_machine_keeps_each_unit_s_mount_namespace_as_it_is() {
+    use atomos_engine::{deliver, measured};
+    use atomos_image::initramfs::Content;
+
+    let (mut namespaced, mut opened) = (0, 0);
+    for machine in &every_example_machine() {
+        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        let before = measured::in_a_mount_namespace(&image);
+        let mut laid = Rootfs::seeded(image.entries().clone()).expect("the image's tree");
+        for (path, mode, content) in deliver::measurement_laid_over(&image) {
+            match content {
+                Content::File(bytes) => laid.write(&path, &bytes, mode),
+                Content::Symlink(to) => laid.link(&path, &to),
+                Content::Directory => panic!("{path}: a measured image lays no directory"),
+            }
+            .expect("a path of systemd's");
+            opened += usize::from(path.ends_with("/atomos-measurement-share.conf"));
+        }
+        assert_eq!(measured::in_a_mount_namespace(&laid), before, "{machine}");
+        namespaced += before.len();
+    }
+    // Not vacuous: the examples' units have sandboxes of their own, and the
+    // share is opened to atomos's among them.
+    assert!(namespaced > 0 && opened > 0, "{namespaced} {opened}");
+}
+
 /// Verifies: STD-SEC-77. Requirement: no unit that loads a credential from
 /// a keyring starts before the keyring answers. Technique: every
 /// example's every machine, as above. Oracle: the image audit's twelfth

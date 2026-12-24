@@ -138,13 +138,129 @@ impl Loaded {
         }
         listed.contains(family) == allows
     }
+
+    /// Its name, as systemd knows it: its file's.
+    pub(crate) fn name(&self) -> &str {
+        self.path.rsplit('/').next().unwrap_or(&self.path)
+    }
+
+    /// Whether systemd starts it in a mount namespace of its own, as its
+    /// `[Service]` settings say (measurement 0339): a list of paths
+    /// laid out for it ([`NAMESPACED_BY_A_LIST`]), a switch that is on
+    /// ([`NAMESPACED_BY_A_SWITCH`]), a system or home protected, a network
+    /// of its own where its mounts are not said to be the machine's, or a
+    /// root of its own -- an image, or a directory other than `/`, unless
+    /// the API file systems are said not to be mounted in it. Each read as
+    /// systemd 257 reads its assignments ([`Loaded::switched`]), and each
+    /// measured with it, the version the images run, but for a user of the
+    /// moment, which implies a strictly protected system (systemd.exec(5)),
+    /// and the images a unit mounts, which no mount outside a namespace of
+    /// the unit's own could hold.
+    ///
+    /// What is not here leaves the unit in the machine's namespace, or in
+    /// one whose `/run` it may write and whose mounts the machine's reach:
+    /// `ProtectProc=`, `ProcSubset=` and `MountFlags=`, which a manager of
+    /// a user cannot apply and a system's may, put a unit in a namespace
+    /// of that kind at most. Read as none, such a unit is told nothing of a
+    /// share it reaches as it is.
+    pub(crate) fn in_a_mount_namespace(&self) -> bool {
+        let on = |key: &str, words: &[&str]| self.switched(key, words, false) == Some(true);
+        // A switch whose default is on: on unless it is said to be off.
+        let unless_off = |key: &str| self.switched(key, &[], true) != Some(false);
+        let rooted = self
+            .service
+            .last("RootDirectory")
+            .is_some_and(|root| !matches!(root.trim(), "" | "/"))
+            && unless_off("MountAPIVFS");
+        NAMESPACED_BY_A_LIST
+            .iter()
+            .any(|key| !self.service.listed(key).is_empty())
+            || NAMESPACED_BY_A_SWITCH.iter().any(|key| on(key, &[]))
+            || NAMESPACED_BY_A_TRISTATE
+                .iter()
+                .any(|key| self.switched(key, &[], true) == Some(true))
+            || on("ProtectSystem", &["full", "strict"])
+            || on("ProtectHome", &["read-only", "tmpfs"])
+            || (on("PrivateNetwork", &[]) && unless_off("PrivateMounts"))
+            || self
+                .service
+                .last("RootImage")
+                .is_some_and(|image| !image.trim().is_empty())
+            || rooted
+    }
+
+    /// A switch's value as systemd 257 reads its assignments in order
+    /// (measurement 0339): on for a yes or one of `words`, off for a no,
+    /// and a value it cannot parse -- an empty one among them -- ignored
+    /// with a warning, the assignment before it standing; but where the
+    /// switch has a default of its own, `tristate`, an empty value takes
+    /// it back to that default. None where nothing stands.
+    fn switched(&self, key: &str, words: &[&str], tristate: bool) -> Option<bool> {
+        let mut value = None;
+        for said in self.service.assigned(key) {
+            let said = said.trim();
+            if yes(said) || words.contains(&said) {
+                value = Some(true);
+            } else if no(said) {
+                value = Some(false);
+            } else if tristate && said.is_empty() {
+                value = None;
+            }
+        }
+        value
+    }
 }
+
+/// The settings of a list of paths that give a unit a mount namespace of
+/// its own where they list one ([`Loaded::in_a_mount_namespace`]): the
+/// paths opened, closed or hidden, those bound in or given a file system of
+/// their own, and the images mounted.
+const NAMESPACED_BY_A_LIST: &[&str] = &[
+    "ReadWritePaths",
+    "ReadOnlyPaths",
+    "InaccessiblePaths",
+    "ExecPaths",
+    "NoExecPaths",
+    "BindPaths",
+    "BindReadOnlyPaths",
+    "TemporaryFileSystem",
+    "MountImages",
+    "ExtensionImages",
+    "ExtensionDirectories",
+];
+
+/// The switches that give a unit a mount namespace of its own where they
+/// are on ([`Loaded::in_a_mount_namespace`]).
+const NAMESPACED_BY_A_SWITCH: &[&str] = &[
+    "PrivateTmp",
+    "PrivateDevices",
+    "PrivateIPC",
+    "PrivatePIDs",
+    "ProtectKernelTunables",
+    "ProtectKernelModules",
+    "ProtectKernelLogs",
+    "ProtectControlGroups",
+    "DynamicUser",
+];
+
+/// The switches with a default of their own that give a unit a mount
+/// namespace of its own where they are on ([`Loaded::in_a_mount_namespace`]):
+/// an empty value takes them back to it ([`Loaded::switched`]).
+const NAMESPACED_BY_A_TRISTATE: &[&str] = &["PrivateMounts", "MountAPIVFS"];
 
 /// Whether a boolean setting says yes, as systemd reads one.
 pub(crate) fn yes(value: &str) -> bool {
     matches!(
         value.trim().to_ascii_lowercase().as_str(),
         "1" | "yes" | "y" | "true" | "t" | "on"
+    )
+}
+
+/// Whether a boolean setting says no, as systemd reads one.
+fn no(value: &str) -> bool {
+    matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "0" | "no" | "n" | "false" | "f" | "off"
     )
 }
 
@@ -298,4 +414,168 @@ fn assignments(contents: &str, section: &str) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Loaded, Section};
+
+    /// A service of `settings`, each `key=value`, in order.
+    fn service(settings: &[&str]) -> Loaded {
+        Loaded {
+            path: "/usr/lib/systemd/system/atomos-a.service".to_owned(),
+            unit: Section::default(),
+            service: Section(
+                settings
+                    .iter()
+                    .map(|setting| {
+                        let (key, value) = setting.split_once('=').unwrap_or((setting, ""));
+                        (key.to_owned(), value.to_owned())
+                    })
+                    .collect(),
+            ),
+        }
+    }
+
+    /// Verifies: REQ-CI-620. Technique: decision-table. Oracle: specification.
+    /// Each row's answer is systemd 257's, measured (measurement 0339), but
+    /// for two kinds. Derived from systemd.exec(5), not measured:
+    /// `DynamicUser=` (which a manager of a user refuses), `RootImage=`,
+    /// `MountImages=`, `ExtensionImages=` and `ExtensionDirectories=` (each
+    /// a mount in the unit's namespace). Read as none on the safe side:
+    /// `ProtectProc=`, `ProcSubset=` and `MountFlags=`, which a manager of
+    /// a user cannot apply.
+    #[test]
+    fn a_unit_is_in_a_mount_namespace_exactly_where_systemd_puts_it_in_one() {
+        let rows: &[(&[&str], bool)] = &[
+            (&[], false),
+            (
+                &["ExecStart=/usr/bin/true", "User=a", "NoNewPrivileges=yes"],
+                false,
+            ),
+            (&["ProtectSystem=yes"], true),
+            (&["ProtectSystem=true"], true),
+            (&["ProtectSystem=full"], true),
+            (&["ProtectSystem=strict"], true),
+            (&["ProtectSystem=no"], false),
+            (&["ProtectSystem=strict", "ProtectSystem=no"], false),
+            (&["ProtectHome=yes"], true),
+            (&["ProtectHome=read-only"], true),
+            (&["ProtectHome=tmpfs"], true),
+            (&["ProtectHome=no"], false),
+            (&["PrivateTmp=yes"], true),
+            (&["PrivateTmp=no"], false),
+            (&["PrivateDevices=yes"], true),
+            (&["PrivateMounts=yes"], true),
+            (&["PrivateMounts=no"], false),
+            (&["PrivateIPC=yes"], true),
+            (&["PrivatePIDs=yes"], true),
+            (&["ProtectKernelTunables=yes"], true),
+            (&["ProtectKernelModules=yes"], true),
+            (&["ProtectKernelLogs=yes"], true),
+            (&["ProtectControlGroups=yes"], true),
+            (&["ProtectControlGroups=no"], false),
+            (&["MountAPIVFS=yes"], true),
+            (&["MountAPIVFS=no"], false),
+            (&["DynamicUser=yes"], true),
+            (&["PrivateNetwork=yes"], true),
+            (&["PrivateNetwork=yes", "PrivateMounts=no"], false),
+            (
+                &["PrivateNetwork=yes", "PrivateMounts=no", "PrivateMounts="],
+                true,
+            ),
+            (&["PrivateNetwork=no"], false),
+            (&["ProtectSystem=yes", "PrivateMounts=no"], true),
+            (&["ReadWritePaths=-/run/atomos-measurement"], true),
+            (&["ReadWritePaths=/tmp", "ReadWritePaths="], false),
+            (&["ReadOnlyPaths=/tmp"], true),
+            (&["InaccessiblePaths=-/nonexistent"], true),
+            (&["ExecPaths=/usr"], true),
+            (&["NoExecPaths=/tmp"], true),
+            (&["BindPaths=-/nonexistent:/mnt"], true),
+            (&["BindReadOnlyPaths=/tmp:/mnt"], true),
+            (&["TemporaryFileSystem=/mnt"], true),
+            (&["MountImages=/a.raw:/mnt"], true),
+            (&["ExtensionImages=/a.raw"], true),
+            (&["ExtensionDirectories=/srv/a"], true),
+            (&["RootImage=/a.raw"], true),
+            (&["RootImage="], false),
+            (&["RootDirectory=/srv/root"], true),
+            (&["RootDirectory=/srv/root", "MountAPIVFS=no"], false),
+            (
+                &["RootDirectory=/srv/root", "MountAPIVFS=no", "MountAPIVFS="],
+                true,
+            ),
+            (&["RootDirectory=/"], false),
+            (&["PrivateUsers=yes"], false),
+            (&["ProtectProc=invisible"], false),
+            (&["ProcSubset=pid"], false),
+            (&["ProtectHostname=yes"], false),
+            (&["ProtectClock=yes"], false),
+            (&["MountFlags=private"], false),
+            (&["RuntimeDirectory=a", "StateDirectory=a"], false),
+            (
+                &["LoadCredential=h:/etc/hostname", "SetCredential=a:b"],
+                false,
+            ),
+            (
+                &[
+                    "RestrictNamespaces=yes",
+                    "MemoryDenyWriteExecute=yes",
+                    "SystemCallFilter=@system-service",
+                    "LockPersonality=yes",
+                    "RestrictSUIDSGID=yes",
+                    "RemoveIPC=yes",
+                    "KeyringMode=private",
+                ],
+                false,
+            ),
+        ];
+        for (settings, namespaced) in rows {
+            assert_eq!(
+                service(settings).in_a_mount_namespace(),
+                *namespaced,
+                "{settings:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-620. Technique: decision-table. Oracle: specification.
+    /// What takes a setting back, each row systemd 257's, measured in unit
+    /// files and their drop-ins (measurement 0339, section 1b).
+    #[test]
+    fn a_value_systemd_cannot_parse_is_ignored_and_an_empty_one_takes_back_what_it_may() {
+        let rows: &[(&[&str], bool)] = &[
+            // A value systemd cannot parse, the empty one among them, is
+            // ignored: the assignment before it stands.
+            (&["ProtectSystem=strict", "ProtectSystem="], true),
+            (&["ProtectHome=yes", "ProtectHome="], true),
+            (&["PrivateTmp=yes", "PrivateTmp="], true),
+            (&["PrivateTmp=yes", "PrivateTmp=maybe"], true),
+            (&["PrivateDevices=yes", "PrivateDevices="], true),
+            (&["PrivateIPC=yes", "PrivateIPC="], true),
+            (&["PrivatePIDs=yes", "PrivatePIDs="], true),
+            (
+                &["ProtectKernelTunables=yes", "ProtectKernelTunables="],
+                true,
+            ),
+            (&["ProtectKernelModules=yes", "ProtectKernelModules="], true),
+            (&["ProtectKernelLogs=yes", "ProtectKernelLogs="], true),
+            (&["ProtectControlGroups=yes", "ProtectControlGroups="], true),
+            (&["PrivateNetwork=yes", "PrivateNetwork="], true),
+            // A switch with a default of its own goes back to it.
+            (&["PrivateMounts=yes", "PrivateMounts="], false),
+            (&["MountAPIVFS=yes", "MountAPIVFS="], false),
+            (&["BindPaths=/tmp:/mnt", "BindPaths="], false),
+            (&["TemporaryFileSystem=/mnt", "TemporaryFileSystem="], false),
+            (&["RootDirectory=/srv/root", "RootDirectory="], false),
+        ];
+        for (settings, namespaced) in rows {
+            assert_eq!(
+                service(settings).in_a_mount_namespace(),
+                *namespaced,
+                "{settings:?}"
+            );
+        }
+    }
 }
