@@ -13,7 +13,7 @@
 //! of the factor against the least change that counts, at the bench's 99 %.
 //! Every draw is seeded, so the table is the same each time.
 
-use atomos_ci::bench::{CONFIDENCE, scenario};
+use atomos_ci::bench::CONFIDENCE;
 use atomos_statistics::{BudgetSequence, Level, Standing, Verdict, compared};
 
 /// A scenario's rounds: its processor time a round, before and candidate.
@@ -107,10 +107,20 @@ fn the_rounds_the_bench_needs_by_each_rule_measured_on_its_baseline() {
     println!(
         "host\tscenario\trounds\tleast\tfixed: verdict, interval\tsequential: verdict, at pair"
     );
+    // Each scenario's least change that counts, as the table of budgets
+    // bounds it (decision 0279 section 4).
+    let bounded = atomos_ci::bench::bounds::read(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(atomos_conformance::budgets::LIST),
+        None,
+    )
+    .expect("the table of budgets");
     for host in ["atomos-build", "atomos-build8"] {
         for rounds in measured_on(host) {
-            let least = scenario::named(&rounds.scenario)
-                .expect("a scenario of the bench")
+            let least = bounded
+                .get(&rounds.scenario)
+                .expect("a scenario the table bounds")
                 .least;
             let shift = compared(&rounds.before, &rounds.candidate, CONFIDENCE).expect("times");
             let differences: Vec<f64> = rounds
