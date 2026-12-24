@@ -166,21 +166,9 @@ pub(crate) mod tests {
     use crate::io::FdFlags;
     use crate::net::{RecvFlags, Waiting};
 
-    /// The lab's wires: virtual cards made over route netlink for the tests of
-    /// `net`, `net::sockopt` and this module.
+    /// The lab's wires: virtual cards made for the tests of `net`,
+    /// `net::sockopt` and this module, by the test harness's one way.
     pub(crate) mod wire {
-        /// A route netlink attribute, `struct nlattr` and its value, padded to four
-        /// bytes as rtnetlink(7) aligns one.
-        pub(super) fn attribute(kind: u16, value: &[u8]) -> Vec<u8> {
-            let length = u16::try_from(4 + value.len()).expect("a short attribute");
-            let mut bytes = Vec::new();
-            bytes.extend_from_slice(&length.to_ne_bytes());
-            bytes.extend_from_slice(&kind.to_ne_bytes());
-            bytes.extend_from_slice(value);
-            bytes.resize(bytes.len().next_multiple_of(4), 0);
-            bytes
-        }
-
         /// A `struct ifinfomsg` of the card `index` -- nought for one to be made
         /// -- with `flags` changed where `change` says.
         pub(super) fn link_message(index: i32, flags: u32, change: u32) -> Vec<u8> {
@@ -261,146 +249,32 @@ pub(crate) mod tests {
             }
         }
 
-        /// `IFLA_IFNAME`, `IFLA_LINKINFO`, `IFLA_INFO_KIND`, `IFLA_INFO_DATA`
-        /// (`if_link.h`) and `VETH_INFO_PEER` (`veth.h`): the attributes of a wire,
-        /// held to the kernel's by `the_wire_s_attributes_are_the_kernel_s` -- the
-        /// last, which linux-raw-sys does not carry, by the kernel making the
-        /// wire's second card by it.
-        pub(super) const NAME: u16 = 3;
-        pub(super) const LINK_INFORMATION: u16 = 18;
-        pub(super) const KIND: u16 = 1;
-        pub(super) const DATA: u16 = 2;
-        const PEER: u16 = 1;
-
-        /// Two virtual cards made in the caller's network namespace, the ends of
-        /// one wire (veth(4)): what one sends, the other receives; both up and
-        /// operational, so that a frame sent on one is never dropped. The caller
-        /// has `CAP_NET_ADMIN` there, a network namespace of a user namespace of
-        /// its own; a step the kernel refused fails the test, saying which.
+        /// Two virtual cards made in the caller's network namespace, the
+        /// ends of one wire (veth(4)): what one sends, the other receives;
+        /// both up and transmitting as the one rule of atomos says
+        /// (`atomos_testkit::card::transmitting`, REQ-NETLINK-9), so that a
+        /// frame sent on one is never dropped. The caller has
+        /// `CAP_NET_ADMIN` there, a network namespace of a user namespace
+        /// of its own; a step the kernel refused fails the test, saying
+        /// which.
         pub(crate) fn made(one: &str, other: &str) {
-            const CREATE_EXCLUSIVE: u16 = 0x400 | 0x200;
-            let named = |name: &str| attribute(NAME, format!("{name}\0").as_bytes());
-            let peer = [link_message(0, 0, 0), named(other)].concat();
-            let information = [
-                attribute(KIND, b"veth\0"),
-                attribute(DATA, &attribute(PEER, &peer)),
-            ]
-            .concat();
-            let body = [
-                link_message(0, 0, 0),
-                named(one),
-                attribute(LINK_INFORMATION, &information),
-            ]
-            .concat();
-            let up = libc::IFF_UP.cast_unsigned();
-            let probe = crate::net::socket(
-                crate::net::AddressFamily::INET,
-                crate::net::SocketType::DGRAM,
-                None,
-            )
-            .expect("a socket to ask for cards by");
-            let index = |name: &str| {
-                atomos_syscall_process::netdevice::name_to_index(&probe, name)
-                    .ok()
-                    .and_then(|index| i32::try_from(index).ok())
-                    .unwrap_or_else(|| panic!("the card {name} there"))
-            };
-            // Up, then operational: the kernel's link watch, a worker of its
-            // own, sees the carrier and only then gives each card the queue its
-            // frames leave by -- until then a frame sent is dropped, though its
-            // send succeeds. The end brought up first has its queue from the
-            // link watch alone; the second, whose opening brings both carriers,
-            // gives its own at once. The link watch writes the card's
-            // operational state, up, and gives the queue in one hold of the
-            // routing lock, which a request taken after the state is seen up
-            // waits for: once that request is answered, the queue is the card's.
-            // The operational state is read itself (operstates.rst), never as
-            // `IFF_RUNNING`, which the kernel also says of a state unknown: a
-            // new card's is unknown until the link watch first looks at it,
-            // which it may put off for a second while other cards' changes
-            // come -- as in a stage, whose other tests make and end cards --
-            // and a card was then called running with no queue to send by.
-            // The kernel announces each change of a card to RTMGRP_LINK: a
-            // card not yet operational is looked at again once an announcement
-            // came, within the bound of an answer in all.
-            let announced = crate::net::netlink::socket(
-                crate::net::netlink::ROUTE,
-                crate::net::Waiting::Returns,
-            )
-            .expect("a socket for the cards' announcements");
-            crate::net::bind(
-                &announced,
-                &crate::net::netlink::SocketAddrNetlink::new(0, 1),
-            )
-            .expect("RTMGRP_LINK joined");
-            let within = atomos_testkit::timeout::Timeout::Answer.duration();
-            let deadline = std::time::Instant::now() + within;
-            let operational = |name: &str| loop {
-                let state = operational_state(index(name));
-                if state == u8::try_from(libc::IF_OPER_UP).ok() {
-                    return;
-                }
-                let left = deadline.saturating_duration_since(std::time::Instant::now());
-                let mut watched = [crate::event::PollFd::new(
-                    &announced,
-                    crate::event::PollFlags::IN,
-                )];
-                assert!(
-                    !left.is_zero()
-                        && crate::event::poll(
-                            &mut watched,
-                            Some(&crate::time::Timespec::from(left))
-                        ) == Ok(1),
-                    "{name} operational within {within:?}: its state {state:?} (if.h's IF_OPER_*)"
-                );
-                // What came is read away; the state is asked again.
-                let mut announcement = [0_u8; 4096];
-                while crate::net::recv(
-                    &announced,
-                    &mut announcement,
-                    crate::net::RecvFlags::empty(),
-                )
-                .is_ok()
-                {}
-            };
-            assert!(
-                new_link(CREATE_EXCLUSIVE, &body),
-                "the wire of {one} and {other} made"
-            );
-            for name in [one, other] {
-                assert!(new_link(0, &link_message(index(name), up, up)), "{name} up");
-            }
-            for name in [one, other] {
-                operational(name);
-                assert!(
-                    new_link(0, &link_message(index(name), up, up)),
-                    "{name} up, asked again after its link watch"
-                );
-            }
+            use atomos_testkit::card;
+            card::wire(one, other)
+                .and_then(|()| card::up(one))
+                .and_then(|()| card::up(other))
+                .and_then(|()| card::transmitting(one))
+                .and_then(|()| card::transmitting(other))
+                .unwrap_or_else(|error| panic!("the wire of {one} and {other}: {error}"));
         }
     }
 
     /// Verifies: REQ-SYSCALL-3. Technique: partition. Oracle: specification.
-    #[test]
-    fn the_wire_s_attributes_are_the_kernel_s() {
-        use linux_raw_sys::netlink as kernel;
-        assert_eq!(kernel::IFLA_IFNAME as u32, u32::from(wire::NAME));
-        assert_eq!(
-            kernel::IFLA_LINKINFO as u32,
-            u32::from(wire::LINK_INFORMATION)
-        );
-        assert_eq!(kernel::IFLA_INFO_KIND as u32, u32::from(wire::KIND));
-        assert_eq!(kernel::IFLA_INFO_DATA as u32, u32::from(wire::DATA));
-        assert_eq!(size_of::<kernel::ifinfomsg>(), 16);
-        assert_eq!(size_of::<kernel::nlattr>(), 4);
-        assert_eq!(wire::link_message(0, 0, 0).len(), 16);
-    }
-
-    /// Verifies: REQ-SYSCALL-3. Technique: partition. Oracle: specification.
-    /// The premise of `wire::made`, held to the kernel (operstates.rst): a
-    /// card up whose operational state nothing ever wrote -- the loopback's,
-    /// whose carrier never changes -- is unknown, and the kernel calls it
-    /// running all the same; a card that is not there has no state.
+    /// The premise of the rule `wire::made` waits by
+    /// (`atomos_netlink::route::KernelLink::transmits`), held to the kernel
+    /// (operstates.rst): a card up whose operational state nothing ever
+    /// wrote -- the loopback's, whose carrier never changes -- is unknown,
+    /// and the kernel calls it running all the same; a card that is not
+    /// there has no state.
     #[test]
     fn a_card_in_an_operational_state_unknown_is_called_running() {
         let status = crate::raw::process::forked(|| {

@@ -11,6 +11,7 @@ use std::net::Ipv4Addr;
 
 use atomos_dns::message::{CLASS_IN, Data, Flag, Flags, Message, Question, Record, TYPE_PTR};
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
+use atomos_testkit::timeout::Timeout;
 
 /// The cache-flush bit of a record's class (RFC 6762 section 10.2).
 const FLUSH: u16 = 0x8000;
@@ -174,10 +175,85 @@ fn the_control_is_heard(told: &str) {
     }
 }
 
+/// The test run again as root of a user and network namespace of its own,
+/// where the switch's ports are in its own network, which it waits on.
+fn namespaced() {
+    let ran = atomos_testkit::run::command("timeout")
+        .arg(Timeout::Scenario.duration().as_secs().to_string())
+        .args(["unshare", "--map-root-user", "--net"])
+        .arg(std::env::current_exe().expect("the test's own binary"))
+        .args([
+            "--exact",
+            NAME,
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(INSIDE, "1")
+        .output()
+        .expect("timeout and unshare are installed");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&ran.stdout),
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert!(ran.status.success(), "{said}");
+    assert!(said.contains("1 passed"), "{said}");
+}
+
+/// What the script says, run in `work` with the table, the questions and the
+/// answers, and ended well.
+fn told_by_the_script(work: &std::path::Path) -> String {
+    let written = work.join("table.json");
+    std::fs::write(&written, table().json()).expect("the table written");
+    let said = work.join("said");
+    std::fs::create_dir(&said).expect("a directory for what is said");
+    let (question, mdns_answer) = multicast_dns();
+    let (search, ssdp_answer) = ssdp();
+    let script = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/isolation/within.sh"
+    );
+    // The switch's ports are in the test's own network, inside its
+    // namespaces: the script asks it to wait until they transmit
+    // (`atomos_testkit::card::scripted`).
+    let ran = atomos_testkit::card::scripted(
+        atomos_testkit::run::command("timeout")
+            .arg(Timeout::Start.duration().as_secs().to_string())
+            .args(["sh", script])
+            .args([&written, &said])
+            .args([
+                env!("CARGO_BIN_EXE_atomos-reflect").to_owned(),
+                hex::encode(&question),
+                hex::encode(&mdns_answer),
+                hex::encode(&search),
+                hex::encode(&ssdp_answer),
+            ]),
+    )
+    .unwrap_or_else(|error| panic!("the script: {}", atomos_error::said(&error)));
+    let told = format!(
+        "{}{}",
+        String::from_utf8_lossy(&ran.stdout),
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert!(ran.status.success(), "{}: {told}", ran.status);
+    told
+}
+
+/// Set where the test runs itself again inside its namespaces.
+const INSIDE: &str = "ATOMOS_REFLECT_WITHIN_INSIDE";
+
+/// The test's name, which it runs itself again by.
+const NAME: &str = "a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_its_answer_the_client_alone";
+
 #[test]
-#[ignore = "an oracle: needs unshare, nsenter, ip and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs unshare, nsenter, ip, timeout and python3, and the mechanism stage runs it"]
 fn a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_its_answer_the_client_alone()
  {
+    if std::env::var_os(INSIDE).is_none() {
+        namespaced();
+        return;
+    }
     // Technique: a system test of both reflectors over a switch whose ports
     // are kept apart, three devices in namespaces of their own. Oracle:
     // decision 0284 (review finding 3) -- the question asked of the server
@@ -190,35 +266,7 @@ fn a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_i
         .prefix("reflect-within-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
-    let written = work.path().join("table.json");
-    std::fs::write(&written, table().json()).expect("the table written");
-    let said = work.path().join("said");
-    std::fs::create_dir(&said).expect("a directory for what is said");
-    let (question, mdns_answer) = multicast_dns();
-    let (search, ssdp_answer) = ssdp();
-    let script = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/isolation/within.sh"
-    );
-    let ran = atomos_testkit::run::Run::new("unshare")
-        .args(["--map-root-user", "--net", "sh", script])
-        .args([&written, &said])
-        .args([
-            env!("CARGO_BIN_EXE_atomos-reflect").to_owned(),
-            hex::encode(&question),
-            hex::encode(&mdns_answer),
-            hex::encode(&search),
-            hex::encode(&ssdp_answer),
-        ])
-        .timeout(atomos_testkit::timeout::Timeout::Start)
-        .output()
-        .expect("unshare and sh are installed");
-    let told = format!(
-        "{}{}",
-        String::from_utf8_lossy(&ran.stdout),
-        String::from_utf8_lossy(&ran.stderr)
-    );
-    assert!(ran.status.success(), "{}: {told}", ran.status);
+    let told = told_by_the_script(work.path());
     the_control_is_heard(&told);
     let lines = |who: &str| words_of(&told, who);
     // The server: each question from the router alone, by unicast.

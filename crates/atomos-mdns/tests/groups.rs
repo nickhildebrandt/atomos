@@ -106,7 +106,7 @@ fn a_browse_with_no_card_to_ask_on_says_so() {
         .run()
         .expect_err("nothing to ask");
     assert!(matches!(error, Unasked::Unreachable), "{}", said(&error));
-    assert_eq!(said(&error), "no network card that carries multicast is up");
+    assert_eq!(said(&error), "no network: no card carries multicast to one");
 }
 
 /// Set where the oracle runs inside its namespace.

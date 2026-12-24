@@ -89,6 +89,8 @@
 //! reader of [`http`]'s may until atomos-http reads chunks (decision 0336).
 //! And the [`workspace`]'s crates as a test of the repository itself finds
 //! them in its checkout, wherever they lie.
+//! And a network [`card`] of a test's own namespace, waited for until a
+//! frame sent out of it leaves it, and the cards a test makes there.
 //! And the one shape of a test of a fetcher's body bound -- its length
 //! read, a byte more refused: [`bound`].
 //!
@@ -101,6 +103,7 @@ pub mod accepting;
 pub mod bound;
 pub mod budget;
 pub mod bus;
+pub mod card;
 pub mod case;
 pub mod changed;
 pub mod contention;

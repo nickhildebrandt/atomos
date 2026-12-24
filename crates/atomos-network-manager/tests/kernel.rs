@@ -17,6 +17,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
+use atomos_netlink::OperationalState;
 use atomos_netlink::route::{KernelKind, KernelLink, KernelRoute, Observed};
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
@@ -1244,6 +1245,8 @@ fn a_radio_is_told_by_its_device_type_and_nothing_else() {
         parent: None,
         up: false,
         carrier: None,
+        state: OperationalState::Down,
+        multicast: true,
         promote_secondaries: None,
         port: None,
     };
