@@ -55,6 +55,10 @@ atomos-output = { workspace = true }
 # The secrets stage's scan of one file and its list's rows (decision
 # 0059), a leaf on regex alone.
 atomos-secret-patterns = { workspace = true }
+# The synthetic heavy user project, which the bench writes and measures
+# (decision 0279 section 4): a pure leaf, so that the driver still builds
+# while the product does not.
+atomos-synthetic = { workspace = true }
 # A process group ended, the run's own signals taken, the orphans reaped,
 # the parent's end heard, the mask of permissions fixed, a file replaced
 # and a name moved the one way (§5d rule 52): the calls beneath

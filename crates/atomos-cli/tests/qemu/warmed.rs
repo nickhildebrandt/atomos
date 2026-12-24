@@ -24,6 +24,19 @@
 //! builds of unchanged input runs its step again and every step after it;
 //! a cache that takes what a later machine of the command asks for runs
 //! that machine's steps again (measurement 0204's cause).
+//!
+//! Beside the steps, two more count gates of `ci/budgets.tsv` (decision
+//! 0279 section 4, STD-BUILD-01): what a warm build fetches, a machine --
+//! the signed indexes of the archive's suites, asked on every build so
+//! that a security update reaches it (docs/build/cache.md), and nothing
+//! else (rows warm-fetches-*); and what the cache keeps of its steps once
+//! the project is built from the fresh checkout -- the set its records
+//! reach, and nothing beside it (BT-6, rows warm-store-*).
+
+#![expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 
 use std::path::{Path, PathBuf};
 
@@ -199,11 +212,9 @@ fn every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_ch
             example.name, first.said
         );
         // Again, where it was built: every root lives.
-        every_step_from_the_cache(
-            example.name,
-            &first.checkout,
-            &checkout_built(&first.checkout, (example, None), &first.cache),
-        );
+        let again = checkout_built(&first.checkout, (example, None), &first.cache);
+        every_step_from_the_cache(example.name, &first.checkout, &again);
+        fetched_within_the_bound(example.name, &again);
         every_machine_joined(&first.checkout);
         // A fresh checkout elsewhere, the first one gone with its records,
         // and more than the cache's hour since anything of it was used: the
@@ -218,11 +229,10 @@ fn every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_ch
         );
         std::fs::remove_dir_all(&first.checkout).expect("the first checkout taken away");
         aged(&first.cache);
-        every_step_from_the_cache(
-            example.name,
-            &fresh,
-            &checkout_built(&fresh, (example, Some(CAP)), &first.cache),
-        );
+        let fresh_built = checkout_built(&fresh, (example, Some(CAP)), &first.cache);
+        every_step_from_the_cache(example.name, &fresh, &fresh_built);
+        fetched_within_the_bound(example.name, &fresh_built);
+        kept_within_the_bound(example.name, &cache_shown(&first.cache));
         every_machine_joined(&fresh);
     }
 }
@@ -296,6 +306,80 @@ fn every_machine_joined(project: &Path) {
         joined += 1;
     }
     assert!(joined > 0, "{}: no record of a machine", project.display());
+}
+
+#[test]
+#[should_panic(expected = "beyond the bound")]
+fn a_warm_build_that_fetched_more_than_the_archive_s_indexes_fails_the_gate() {
+    // Technique: fault injection, the breaker of the warm build's fetch
+    // gate (ci/budgets.tsv, its rows warm-fetches-*): a summary of a
+    // machine that fetched nothing and one of a machine that fetched a
+    // file more than the bound. Oracle: the gate's bound, the archive's
+    // signed indexes alone.
+    fetched_within_the_bound(
+        "office",
+        "\u{2502} Fetched          nothing, every file at hand                \u{2502}\n\
+         \u{2502} Fetched          4 files, 151.2 KiB in 0.3 s, at most 3 connections at once \u{2502}\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "beyond the bound")]
+fn a_cache_keeping_a_step_no_record_reaches_fails_the_gate() {
+    // Technique: fault injection, the breaker of the store's count gate
+    // (ci/budgets.tsv, its rows warm-store-*: = 0 entries, BT-6): the
+    // place of the steps keeping an entry used lately that no root
+    // reaches. Oracle: the gate's bound, the store the set the project's
+    // records reach.
+    let width = 120;
+    let line = |text: &str| format!("\u{2502} {text:<inner$} \u{2502}\n", inner = width - 4);
+    let rule =
+        |(left, right): (char, char)| format!("{left}{}{right}\n", "\u{2500}".repeat(width - 2));
+    let shown = [
+        rule(('\u{250c}', '\u{2510}')),
+        line("Cache  /var/cache/atomos"),
+        rule(('\u{251c}', '\u{2524}')),
+        line("files  nothing kept, nothing used lately, nothing the next collection takes"),
+        line(
+            "steps  31 entries, 4.0 MiB kept, 1 entry, 4.0 KiB used lately, nothing the next \
+             collection takes",
+        ),
+        rule(('\u{2514}', '\u{2518}')),
+    ]
+    .concat();
+    kept_within_the_bound("office", &shown);
+}
+
+#[test]
+#[should_panic(expected = "steps ran again")]
+fn a_warm_build_of_which_one_step_ran_fails_the_gate() {
+    // Technique: fault injection, the breaker of the warm build's count
+    // gate (ci/budgets.tsv, its rows warm-steps-*: = 0 steps): a record
+    // whose one step did not come from the cache, and a summary that says
+    // one ran. Oracle: the gate's bound, no step runs (decision 0279
+    // section 4).
+    let at = tempfile::tempdir().expect("a directory");
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a machine");
+    let held = atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
+        .expect("held");
+    let version = "20261224T1200Z";
+    let moment = atomos_engine::moment::of_version(version).expect("a version");
+    let record = atomos_engine::manifest::Manifest {
+        steps: vec![atomos_engine::manifest::Step {
+            module: "packages",
+            summary: "Install packages".to_owned(),
+            key: "a key".to_owned(),
+            outcome: atomos_engine::miss::Outcome::Ran(atomos_engine::miss::Miss::Absent),
+        }],
+        ..atomos_engine::manifest::Manifest::of(
+            &config,
+            (moment, version),
+            (b"MZ, the UKI", &held.verity),
+            Vec::new(),
+        )
+    };
+    std::fs::write(at.path().join("gw.manifest.json"), record.json()).expect("a record");
+    every_step_from_the_cache("office", at.path(), "│ Steps │ 1 run, 0 from the cache │\n");
 }
 
 /// Every entry of [`EXAMPLES`], by its name, sorted; each one a project.
@@ -615,6 +699,99 @@ fn every_step_from_the_cache(example: &str, project: &Path, said: &str) {
         summaries.iter().all(|line| line.contains(" 0 run, ")),
         "{example}: {}\n{said}",
         report_line(said, "Steps")
+    );
+}
+
+/// The files each machine's build fetched, as its summary's `Fetched`
+/// row, which `said` holds a machine, begins: `nothing`, or how many.
+fn fetched(said: &str) -> Vec<u64> {
+    said.lines()
+        .filter_map(|line| line.split_once("\u{2502} Fetched"))
+        .map(|(_, after)| {
+            let first = after.split_whitespace().next().unwrap_or_default();
+            if first.trim_end_matches(',') == "nothing" {
+                0
+            } else {
+                first
+                    .parse()
+                    .unwrap_or_else(|_| panic!("a count of files: {after}"))
+            }
+        })
+        .collect()
+}
+
+/// That no machine of the warm build of `example`, which said `said`,
+/// fetched more files than the bound of its row warm-fetches-<example>
+/// of ci/budgets.tsv.
+fn fetched_within_the_bound(example: &str, said: &str) {
+    let row = format!("warm-fetches-{example}");
+    let bound = crate::common::budgets::bound(&row);
+    let fetched = fetched(said);
+    assert!(!fetched.is_empty(), "{example}: no Fetched row:\n{said}");
+    eprintln!("{example}: its machines fetched {fetched:?} files ({row}: at most {bound})");
+    assert!(
+        fetched
+            .iter()
+            .all(|&files| u32::try_from(files).is_ok_and(|files| f64::from(files) <= bound)),
+        "{example}: its machines fetched {fetched:?} files, beyond the bound of {bound} of \
+         ci/budgets.tsv's row {row}:\n{said}"
+    );
+}
+
+/// What `atomos cache show` says of the cache at `cache`.
+fn cache_shown(cache: &Path) -> String {
+    let out = crate::common::atomos()
+        .args([
+            "cache".as_ref(),
+            "show".as_ref(),
+            "--cache".as_ref(),
+            cache.as_os_str(),
+        ])
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "atomos cache show:\n{said}");
+    said
+}
+
+/// The entries `amount` says, as `atomos cache show` writes one:
+/// `nothing`, or `<n> entries, <size>`.
+fn entries(amount: &str) -> u64 {
+    let first = amount.split_whitespace().next().unwrap_or_default();
+    if first == "nothing" {
+        0
+    } else {
+        first
+            .parse()
+            .unwrap_or_else(|_| panic!("a count of entries: {amount}"))
+    }
+}
+
+/// That the cache `example` was built with, which `atomos cache show`
+/// said as `shown`, keeps of its steps -- its own place, which the tests
+/// share with no other -- no entry beyond the bound of its row
+/// warm-store-<example> of ci/budgets.tsv that no record reaches: none
+/// used lately, none the next collection takes.
+fn kept_within_the_bound(example: &str, shown: &str) {
+    let row = format!("warm-store-{example}");
+    let bound = crate::common::budgets::bound(&row);
+    let steps = report_line(shown, "steps");
+    let unreached: Option<u64> = steps.split_once(" kept, ").and_then(|(_, rest)| {
+        let (recent, rest) = rest.split_once(" used lately, ")?;
+        let taken = rest.strip_suffix(" the next collection takes")?;
+        Some(entries(recent) + entries(taken))
+    });
+    let unreached = unreached.unwrap_or_else(|| panic!("{example}: no row of the steps:\n{shown}"));
+    eprintln!("{example}: the cache's steps: {steps} ({row}: at most {bound} no record reaches)");
+    assert!(
+        u32::try_from(unreached).is_ok_and(|count| f64::from(count) <= bound),
+        "{example}: the cache keeps {unreached} entries of its steps no record reaches, beyond \
+         the bound of {bound} of ci/budgets.tsv's row {row}:\n{shown}"
     );
 }
 

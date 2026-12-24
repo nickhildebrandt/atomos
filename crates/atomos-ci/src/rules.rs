@@ -5,8 +5,8 @@
 //! files of the index they read; the lint stage's also the rules over a
 //! change, commit by commit from the change's base to the index, each
 //! commit read from Git's objects ([`crate::repository::base`],
-//! [`crate::repository::commits`]), and with them stage 1's bound, which
-//! only ever lowers against the base's ([`crate::times::loosened`]).
+//! [`crate::repository::commits`]): among them the budgets', whose table
+//! holds stage 1's bound (C-BUDGETS-2).
 //! In the commit tier a rule that judges file by file reads, of those
 //! files, only the ones the change touched against its base (roadmap
 //! M0.213, step 4), the one base the run works out once; where that base
@@ -21,8 +21,8 @@ use std::time::Duration;
 use atomos_conformance::{CHANGE_RULES, Day, History, Reach, Rule, Scope, Set, Step, Tree};
 
 use crate::model::Tier;
+use crate::repository;
 use crate::run::Outcome;
-use crate::{repository, times};
 
 /// The rules of `set` over the index of the repository at `root`, what
 /// they found written to `log`, a line each, and how the job came out: a
@@ -123,13 +123,6 @@ fn judged_against(
         findings.extend(judged.findings.iter().map(ToString::to_string));
         judged.introduced
     });
-    // Stage 1's bound, held to the change's base's with the change.
-    let held = change
-        .as_ref()
-        .map(|(base, history)| stage_one_held(base, &history.base.tree, history.last()));
-    if let Some(Err(unheld)) = &held {
-        findings.push(atomos_error::said(unheld));
-    }
     let mut lines: Vec<String> = findings
         .iter()
         .map(|finding| format!("  FAIL  {finding}"))
@@ -155,7 +148,7 @@ fn judged_against(
     };
     let (said, outcome) = crate::skips::judged(&reasons, &allowed, strict, findings.len());
     lines.extend(said.iter().map(|judged| format!("  {judged}")));
-    lines.extend(summary(&rules, tree.len(), held.as_ref(), findings.len()));
+    lines.extend(summary(&rules, tree.len(), findings.len()));
     lines.push(costliest(&checked.spent));
     if let Some((base, touched)) = &touched {
         lines.push(read_of_the_change(&rules, base, touched));
@@ -312,21 +305,11 @@ fn unread(rules: &[Rule], tree: &Tree) -> Vec<String> {
 }
 
 /// What the rules judged, after their findings: how many over how many
-/// `files`, each rule, and stage 1's bound where it was `held`.
-fn summary(
-    rules: &[Rule],
-    files: usize,
-    held: Option<&Result<String, Unheld>>,
-    findings: usize,
-) -> Vec<String> {
+/// `files`, and each rule.
+fn summary(rules: &[Rule], files: usize, findings: usize) -> Vec<String> {
     let mut lines = vec![format!(
-        "        {} rule(s) over {files} file(s) of the index{}: {findings} finding(s)",
+        "        {} rule(s) over {files} file(s) of the index: {findings} finding(s)",
         rules.len(),
-        if held.is_some() {
-            ", and stage 1's bound against the change's base's"
-        } else {
-            ""
-        },
     )];
     lines.extend(rules.iter().map(|rule| {
         format!(
@@ -336,58 +319,7 @@ fn summary(
             rule.holds
         )
     }));
-    if let Some(Ok(line)) = held {
-        lines.push(format!("        {line}"));
-    }
     lines
-}
-
-/// Why stage 1's bound does not hold against the change's base's.
-#[derive(Debug, thiserror::Error)]
-pub enum Unheld {
-    /// The index holds no bound.
-    #[error("stage 1's bound, {}, is not in the index", times::STAGE_ONE)]
-    Unwritten,
-    /// The index's bound is out of its form.
-    #[error("stage 1's bound could not be read")]
-    Unread(#[source] times::Unbounded),
-    /// The base's is out of its form.
-    #[error("stage 1's bound at the change's base {base} is out of its form")]
-    Malformed {
-        /// The base.
-        base: String,
-        /// What is out of the form.
-        #[source]
-        source: times::Unbounded,
-    },
-    /// It rose.
-    #[error(transparent)]
-    Loosened(#[from] times::Loosened),
-}
-
-/// Stage 1's bound in the change's last tree, `tree`, against the one in
-/// the tree of its base, `base`, `at_base` ([`times::loosened`]): the line
-/// that says it held.
-///
-/// # Errors
-///
-/// [`Unheld`]: a bound that rose, or one that is not there or out of its
-/// form.
-fn stage_one_held(base: &str, at_base: &Tree, tree: &Tree) -> Result<String, Unheld> {
-    let read = |tree: &Tree| {
-        tree.file(times::STAGE_ONE)
-            .map(|bytes| times::Bound::read(&String::from_utf8_lossy(bytes)))
-    };
-    let bound = read(tree)
-        .ok_or(Unheld::Unwritten)?
-        .map_err(Unheld::Unread)?;
-    let at_base = read(at_base)
-        .transpose()
-        .map_err(|source| Unheld::Malformed {
-            base: base.to_owned(),
-            source,
-        })?;
-    Ok(times::loosened(at_base.as_ref(), &bound)?)
 }
 
 /// The lines that say the rules over `history` from `base`, each step it
@@ -529,9 +461,7 @@ fn changed(
     named: Option<&str>,
     today: Day,
 ) -> Result<(String, History), Unread> {
-    // And stage 1's bound, held to the base's (stage_one_held).
-    let mut places = atomos_conformance::change_places(CHANGE_RULES);
-    places.push(times::STAGE_ONE);
+    let places = atomos_conformance::change_places(CHANGE_RULES);
     // Of each commit and of the tree before the first, the places the rules
     // compare step by step; of the base and the index, every place.
     let compared = atomos_conformance::compared_places(CHANGE_RULES);
@@ -693,8 +623,9 @@ mod tests {
     const LIST: &str = "# kind: exceptions\n# columns:\tpath\twhy\n\
                         a.rs\tuntil: 2027-01-01\trow: M0.8\twhy\n";
 
-    /// Stage 1's bound, in its list's form.
-    const BOUND: &str = "# kind: data\n# columns:\tbound\tstep\twhy\n240\tM0.213\tmeasured\n";
+    /// The table of budgets, its head alone.
+    const BUDGETS: &str = "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
+                           instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n";
 
     /// The roadmap, its row M0.8 planned.
     const ROADMAP: &str = "| M0.8 | planned | 1 | 0 | x |\n";
@@ -817,11 +748,8 @@ mod tests {
             "ci/a.tsv",
             "# kind: data\n# columns:\tpath\twhy\na.rs\ta fact\n",
         );
-        staged(
-            root,
-            "ci/bench-accepted.tsv",
-            "# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n",
-        );
+        // The table of budgets, a list of them, which C-BUDGETS-1 reads.
+        staged(root, "ci/budgets.tsv", BUDGETS);
         for (path, text) in linted() {
             staged(root, &path, &text);
         }
@@ -831,25 +759,6 @@ mod tests {
             "ci/generated.tsv",
             "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
         );
-        // No bound of stage 1's in the index: the lint stage's finding.
-        let log = root.join("unbounded.log");
-        assert_eq!(
-            run(
-                root,
-                std::fs::File::create(&log).expect("made"),
-                Set::Lint,
-                Tier::Feature,
-                true,
-                None
-            ),
-            Outcome::Failed("1 finding(s) of the repository's rules".to_owned())
-        );
-        let said = std::fs::read_to_string(&log).expect("written");
-        assert!(
-            said.starts_with("  FAIL  stage 1's bound, ci/stage-one.tsv, is not in the index"),
-            "{said}"
-        );
-        staged(root, "ci/stage-one.tsv", BOUND);
         let log = root.join("clean.log");
         let outcome = run(
             root,
@@ -863,18 +772,14 @@ mod tests {
         assert_eq!(outcome, Outcome::Passed, "{said}");
         assert!(
             said.contains(&format!(
-                "{} rule(s) over {} file(s) of the index, and stage 1's bound against the \
-                 change's base's: 0 finding(s)",
+                "{} rule(s) over {} file(s) of the index: 0 finding(s)",
                 atomos_conformance::of(Set::Lint).len(),
                 // The records, the lock and the list it is pinned from, the
-                // accuracy statement's list, the lists, the registry of
-                // generated files, what the rules lint, and stage 1's bound.
-                RECORDS.len() + 6 + linted().len() + 1
+                // accuracy statement's list, the lists -- the table of budgets
+                // among them --, the registry of generated files, and what the
+                // rules lint.
+                RECORDS.len() + 6 + linted().len()
             )),
-            "{said}"
-        );
-        assert!(
-            said.contains("        stage 1's bound 240 s, the change's base holding none"),
             "{said}"
         );
         assert!(
@@ -1470,11 +1375,8 @@ mod tests {
         }
         staged(root, "ci/oracles/packages.lock", "# The lock.\n");
         staged(root, "ci/oracles/packages", "# The packages.\n");
-        staged(
-            root,
-            "ci/bench-accepted.tsv",
-            "# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n",
-        );
+        // The table of budgets, a list of them, which C-BUDGETS-1 reads.
+        staged(root, "ci/budgets.tsv", BUDGETS);
         for (path, text) in linted() {
             staged(root, &path, &text);
         }
@@ -1490,7 +1392,6 @@ mod tests {
             "ci/accuracy.tsv",
             "# No crate held.\n# kind: data\n# columns:\tcrate\ttypes\twhy\n",
         );
-        staged(root, "ci/stage-one.tsv", BOUND);
         // A derive out of std's order (\u{a7}5d rule 24) at the base.
         staged(
             root,
@@ -1974,7 +1875,7 @@ mod tests {
         for (path, text) in linted() {
             staged(root, &path, &text);
         }
-        staged(root, "ci/stage-one.tsv", BOUND);
+        staged(root, "ci/budgets.tsv", BUDGETS);
         // The registry of generated files, which C-GENERATED-1 reads.
         staged(
             root,
@@ -2124,12 +2025,15 @@ mod tests {
         );
     }
 
-    // Requirement: stage 1's bound only ever lowers against the change's
-    // base (the coordinator's ruling of 2026-12-23 on review finding 1;
-    // decision 0279 sections 4 and 5). Technique: state transition of a
-    // branch off develop -- the bound new, held, lowered, raised, written
-    // out of its form, the base's out of its form -- and boundary values
-    // (one second either side). Oracle: the ruling's "only ever lowers".
+    // Requirement: stage 1's bound, the row stage-one of the table of
+    // budgets, only ever lowers against the change's base unless the owner
+    // grants it (the coordinator's ruling of 2026-12-23 on review finding
+    // 1; decision 0279 sections 4 and 5, the table taking the row over).
+    // Technique: state transition of a branch off develop -- the bound new,
+    // held, lowered, raised -- with boundary values (one second either
+    // side), through the base Git's history gives. Oracle: the ruling's
+    // "only ever lowers", C-BUDGETS-2's finding read where the lint job
+    // reads the rules over a change.
     #[test]
     fn stage_one_s_bound_only_ever_lowers_against_the_change_s_base() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -2152,56 +2056,53 @@ mod tests {
                 ],
             );
         };
-        let form = |bound: &str| {
-            format!("# kind: data\n# columns:\tbound\tstep\twhy\n{bound}\tM0.213\tmeasured\n")
-        };
-        let bound = |bound: &str| {
-            staged(root, "ci/stage-one.tsv", &form(bound));
+        let bound = |seconds: &str| {
+            staged(
+                root,
+                "ci/budgets.tsv",
+                &format!(
+                    "{BUDGETS}stage-one\tprocessor time\tprocessor-seconds\tstage:commit\t\
+                     cpu-gate\t<= {seconds}\tspreads\tcrates/a/src/lib.rs::said\t0220\t\
+                     STD-BUILD-09\tcrates/a/src/lib.rs::fails\tmeasured\n"
+                ),
+            );
             let base = crate::repository::base(root, None).expect("a base");
-            let (base, history) = changed(root, base, None, day()).expect("the change read");
-            super::stage_one_held(&base, &history.base.tree, history.last())
-                .map_err(|unheld| atomos_error::said(&unheld))
+            let (_, history) = changed(root, base, None, day()).expect("the change read");
+            atomos_conformance::check_history(CHANGE_RULES, &history)
+                .findings
+                .into_iter()
+                .filter(|finding| finding.rule == "C-BUDGETS-2")
+                .map(|finding| finding.message)
+                .collect::<Vec<String>>()
         };
         git(root, &["init", "-q", "-b", "develop"]);
         staged(root, "ci/a.tsv", LIST);
-        commit("a start");
-        // Develop holds no bound yet: the first one is the base's to come.
-        assert_eq!(
-            bound("240"),
-            Ok("stage 1's bound 240 s, the change's base holding none".to_owned())
+        staged(
+            root,
+            "crates/a/src/lib.rs",
+            "pub fn said() {}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn fails() {}\n}\n",
         );
+        // Develop holds stage 1's bound in the table the table of budgets
+        // took it over from: the first row is the base's to come.
+        staged(
+            root,
+            "ci/stage-one.tsv",
+            "# kind: data\n# columns:\tbound\tstep\twhy\n240\tM0.213\tmeasured\n",
+        );
+        commit("a start");
+        assert_eq!(bound("240"), Vec::<String>::new());
         commit("the bound");
         git(root, &["checkout", "-q", "-b", "feature"]);
-        assert_eq!(
-            bound("239"),
-            Ok("stage 1's bound 239 s, at most the change's base's 240 s".to_owned())
-        );
-        assert!(bound("240").is_ok());
+        assert_eq!(bound("239"), Vec::<String>::new());
+        assert_eq!(bound("240"), Vec::<String>::new());
         let rose = bound("241");
         assert!(
-            rose.as_ref()
-                .is_err_and(|finding| finding.starts_with("stage 1's bound rose from 240 s")),
+            matches!(rose.as_slice(), [finding] if finding.starts_with(
+                "stage-one: cpu-gate <= 240 processor-seconds by crates/a/src/lib.rs::said at the \
+                 base, cpu-gate <= 241 processor-seconds by crates/a/src/lib.rs::said now: \
+                 processor time loosens only by the owner's grant"
+            )),
             "{rose:?}"
-        );
-        let unread = bound("a lot");
-        assert!(
-            unread
-                .as_ref()
-                .is_err_and(|finding| finding.starts_with("stage 1's bound could not be read")),
-            "{unread:?}"
-        );
-        // A base whose bound is out of its form: a finding that names it.
-        git(root, &["checkout", "-q", "-f", "develop"]);
-        staged(root, "ci/stage-one.tsv", "a lot\tM0.213\n");
-        commit("a bound out of its form");
-        git(root, &["checkout", "-q", "-b", "later"]);
-        let malformed = bound("239");
-        assert!(
-            malformed
-                .as_ref()
-                .is_err_and(|finding| finding.contains("at the change's base ")
-                    && finding.contains("is out of its form")),
-            "{malformed:?}"
         );
     }
 }

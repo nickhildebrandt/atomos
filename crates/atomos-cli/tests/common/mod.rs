@@ -3,6 +3,7 @@
 //! What the cli's tests share.
 
 pub(crate) mod administrator;
+pub(crate) mod budgets;
 pub(crate) mod command_lines;
 pub(crate) mod fixtures;
 pub(crate) mod golden;
