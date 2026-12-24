@@ -45,6 +45,18 @@
 //!   [`CONSOLES`], and `atomos test` copies there its machines' consoles,
 //!   passed or failed --, numbered in that order and named by its path in
 //!   the workspace, `/` written `-`.
+//! - `journals/<n>-<name>.gz`, where the test failed: each journal of the
+//!   test's machines as it was written, gzip -- every file in the workspace
+//!   named `journal.export` or `<machine>.journal.export`, the harness's
+//!   machines' and those `atomos test` copies with its consoles (docs/cli.md
+//!   "Its machines' consoles") -- in journald's export format
+//!   (`journalctl --output=export`), the entries of every start that
+//!   reached its file systems one after the other, numbered in the order
+//!   of their paths and named by them, `/` written `-`. Each machine writes
+//!   its own as it runs, through a port of its own, into its own workspace
+//!   (docs/boot/testd.md, "Its journal, as it is written"): what it wrote
+//!   before it hung, or before the test or its run was stopped, is there. A
+//!   test that passed keeps none.
 //! - `left-out`, where anything was: a line for each file the record does
 //!   not keep, and why, and a line where it found no console at all.
 //!
@@ -64,7 +76,20 @@
 //! of evidence, `atomos-conformance`'s
 //! [`withheld`]: what the
 //! repository's secrets scan takes for a key, a password or a token is
-//! [`WITHHELD`](atomos_secret_patterns::WITHHELD) in it.
+//! [`WITHHELD`](atomos_secret_patterns::WITHHELD) in it. And what the test
+//! typed into a program ([`crate::run::Run::stdin`]) or on a machine's
+//! console ([`crate::qemu::Machine::type_line`]) -- a vault's passphrase,
+//! which no scan tells from words -- is withheld wherever it
+//! stands, each line of it at least as long as the shortest memorized
+//! secret NIST SP 800-63B allows ([`TYPED_SECRET`]). A journal is withheld
+//! from entry by entry (`journal_masked`): an entry the scan finds nothing
+//! in is kept byte for byte, one it does is written again with each value
+//! withheld from as a console is, and a private key printed line by line --
+//! an entry for each line -- is withheld whole.
+//!
+//! The journals of a failed test are bounded by no figure of the record's:
+//! a run's are bounded together where the gate brings them home, the
+//! oldest cut first.
 //!
 //! **What a phase is.** The harness marks what it knows: a program run to
 //! its end ([`Phase::Build`] for `atomos build`, [`Phase::Install`] for
@@ -98,6 +123,7 @@
 //!   phases.
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -140,6 +166,21 @@ const KEPT_CONSOLES: &str = "consoles";
 
 /// What the record does not keep, and why.
 const LEFT_OUT: &str = "left-out";
+
+/// The journals of a failed test, in its record.
+const KEPT_JOURNALS: &str = "journals";
+
+/// What a machine's journal is written into in its directory, as the
+/// harness starts every machine ([`crate::qemu::JOURNAL`]), and what ends
+/// the name of one `atomos test` keeps beside its console.
+const JOURNAL_SUFFIX: &[u8] = b"journal.export";
+
+/// The shortest line a test types into a program that the record
+/// withholds: eight characters, the shortest a memorized secret may be
+/// (NIST SP 800-63B, 3.1.1.2) -- and so every passphrase a vault takes. A
+/// shorter line is an answer such as `y`, which withheld wherever it
+/// stands would leave nothing readable.
+pub const TYPED_SECRET: usize = 8;
 
 /// Where records outside a run are kept, in the test program's profile.
 const ALONE: &str = "qemu-records";
@@ -346,6 +387,9 @@ struct Recording {
     machines: Vec<(PathBuf, Watched)>,
     /// What first kept its timeline from being written.
     unwritten: Option<atomos_output::timeline::Error>,
+    /// The lines it typed into programs that are withheld from its record
+    /// ([`TYPED_SECRET`]).
+    typed: Vec<String>,
 }
 
 /// What is known of a machine as its console is heard.
@@ -482,6 +526,7 @@ impl Recording {
             programs: 0,
             machines: Vec::new(),
             unwritten: named.err(),
+            typed: Vec::new(),
         })
     }
 
@@ -580,6 +625,7 @@ impl Recording {
         let mut room = Room {
             left: self.bounds.record,
             left_out: Vec::new(),
+            typed: self.typed.clone(),
         };
         let mut timelines = vec![self.record.join(TIMELINE)];
         timelines.extend(
@@ -610,6 +656,36 @@ impl Recording {
             let name = format!("{}-{}.gz", number + 1, inside.display()).replace('/', "-");
             room.console(console, &consoles.join(name), self.bounds)?;
         }
+        if !passed {
+            let journals = self.record.join(KEPT_JOURNALS);
+            let inside = |path: &Path| {
+                let inside = path.strip_prefix(&self.workspace).unwrap_or(path);
+                inside.display().to_string()
+            };
+            let mut kept: Vec<PathBuf> = Vec::new();
+            for journal in journals_in(&self.workspace) {
+                let export = std::fs::read(&journal).map_err(at(&journal))?;
+                // A journal `atomos test` kept in its run and copied beside
+                // its consoles is one journal, kept once.
+                let length = u64::try_from(export.len()).unwrap_or(u64::MAX);
+                let same = kept.iter().find(|earlier| {
+                    std::fs::metadata(earlier).is_ok_and(|file| file.len() == length)
+                        && std::fs::read(earlier).is_ok_and(|bytes| bytes == export)
+                });
+                if let Some(same) = same {
+                    room.left_out.push(format!(
+                        "{}: the same journal as {}, kept once\n",
+                        inside(&journal),
+                        inside(same)
+                    ));
+                    continue;
+                }
+                std::fs::create_dir_all(&journals).map_err(at(&journals))?;
+                let name = format!("{}-{}.gz", kept.len() + 1, inside(&journal)).replace('/', "-");
+                room.journal(&export, &journals.join(name))?;
+                kept.push(journal);
+            }
+        }
         if !room.left_out.is_empty() {
             let path = self.record.join(LEFT_OUT);
             std::fs::write(&path, room.left_out.concat()).map_err(at(&path))?;
@@ -624,6 +700,8 @@ struct Room {
     left: u64,
     /// A line for each file not kept, and why.
     left_out: Vec<String>,
+    /// What the test typed that is withheld from every file.
+    typed: Vec<String>,
 }
 
 impl Room {
@@ -636,7 +714,7 @@ impl Room {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(at(path)(error)),
         };
-        let kept = withheld(&path.display().to_string(), &bytes);
+        let kept = masked(&path.display().to_string(), &bytes, &self.typed);
         let size = u64::try_from(kept.len()).unwrap_or(u64::MAX);
         if size > self.left {
             std::fs::remove_file(path).map_err(at(path))?;
@@ -663,7 +741,7 @@ impl Room {
             return Ok(());
         }
         let text = cut(console, bounds)?;
-        let kept = withheld("serial.log", text.as_bytes());
+        let kept = masked("serial.log", text.as_bytes(), &self.typed);
         let mut compressed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
         compressed.write_all(kept.as_bytes()).map_err(at(into))?;
         let compressed = compressed.finish().map_err(at(into))?;
@@ -680,6 +758,286 @@ impl Room {
         self.left -= size;
         Ok(())
     }
+
+    /// The journal `export` kept at `into`: whole, every secret withheld
+    /// entry by entry ([`journal_masked`]), compressed -- outside the
+    /// record's bound, which a failed test's journals are not held to (the
+    /// module says where they are bounded).
+    fn journal(&self, export: &[u8], into: &Path) -> Result<(), Unkept> {
+        let kept = journal_masked(export, &self.typed);
+        let mut compressed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        compressed.write_all(&kept).map_err(at(into))?;
+        let compressed = compressed.finish().map_err(at(into))?;
+        std::fs::write(into, compressed).map_err(at(into))
+    }
+}
+
+/// `bytes`, the content of a file at `path`, as text with every secret
+/// withheld: each of the `typed` lines wherever it stands, then what the
+/// one redaction of evidence finds ([`withheld`]).
+fn masked(path: &str, bytes: &[u8], typed: &[String]) -> String {
+    let mut text = atomos_secret_patterns::decoded(bytes).into_owned();
+    for line in typed {
+        if text.contains(line.as_str()) {
+            text = text.replace(line.as_str(), atomos_secret_patterns::WITHHELD);
+        }
+    }
+    withheld(path, text.as_bytes())
+}
+
+/// The journal `export`, in journald's export format ([`export_entries`]),
+/// with every secret withheld, entry by entry. An entry with nothing to
+/// withhold is written again as it was, byte for byte. An entry is
+/// suspected where it holds a line of `typed`, where the secrets scan finds
+/// one in its fields, or where it stands inside a private key's armour:
+/// journald keeps every line a program writes as an entry of its own, so
+/// a key printed line by line is an armour's first line, then entries of
+/// its body, then its last line, each of which is suspected -- the
+/// entries of the program that opened it (`_PID`), until it closes or the
+/// boot ends. A suspected
+/// entry is written again field by field. Each value is withheld from as
+/// [`masked`] withholds from a file, so a value that is no UTF-8 is
+/// written as the scan reads it. A value is written as text where it was
+/// text and holds no line's end, else as binary, with its length. Where
+/// the scan or a typed line still finds a secret in what that leaves, or
+/// the entry is part of an armour, every value of the entry is withheld
+/// whole but journald's own address of it ([`addressing`]), which no
+/// program writes.
+fn journal_masked(export: &[u8], typed: &[String]) -> Vec<u8> {
+    let mut kept = Vec::with_capacity(export.len());
+    // The writers, by `_PID`, inside an armour they opened, in the boot
+    // read last: an armour another program's lines run through is its
+    // writer's alone, and one that never closed ends with its boot.
+    let mut armoured: BTreeSet<Vec<u8>> = BTreeSet::new();
+    let mut boot: Option<Vec<u8>> = None;
+    for mut entry in export_entries(export) {
+        let value_of = |name: &[u8]| {
+            entry
+                .iter()
+                .find(|field| field.name == name)
+                .map(|field| field.value.clone())
+        };
+        if let Some(this) = value_of(b"_BOOT_ID")
+            && boot.as_ref() != Some(&this)
+        {
+            armoured.clear();
+            boot = Some(this);
+        }
+        let writer = value_of(b"_PID").unwrap_or_default();
+        let message =
+            String::from_utf8_lossy(&value_of(b"MESSAGE").unwrap_or_default()).into_owned();
+        let armour = armoured.contains(&writer)
+            || (message.contains(ARMOUR_BEGINS) && message.contains(ARMOURED_KEY));
+        if armour && !message.contains(ARMOUR_ENDS) {
+            armoured.insert(writer);
+        } else {
+            armoured.remove(&writer);
+        }
+        let text = entry_text(&entry);
+        if armour
+            || typed.iter().any(|line| text.contains(line.as_str()))
+            || !atomos_secret_patterns::scan(JOURNAL_SCANNED, text.as_bytes()).is_empty()
+        {
+            for field in &mut entry {
+                field.value = masked(JOURNAL_SCANNED, &field.value, typed).into_bytes();
+            }
+            let left = entry_text(&entry);
+            if armour
+                || typed.iter().any(|line| left.contains(line.as_str()))
+                || !atomos_secret_patterns::scan(JOURNAL_SCANNED, left.as_bytes()).is_empty()
+            {
+                for field in entry.iter_mut().filter(|field| !addressing(&field.name)) {
+                    field.value = atomos_secret_patterns::WITHHELD.as_bytes().to_vec();
+                }
+            }
+        }
+        for field in &entry {
+            kept.extend_from_slice(&field.name);
+            if field.binary || field.value.contains(&b'\n') {
+                kept.push(b'\n');
+                kept.extend_from_slice(
+                    &u64::try_from(field.value.len())
+                        .unwrap_or(u64::MAX)
+                        .to_le_bytes(),
+                );
+            } else {
+                kept.push(b'=');
+            }
+            kept.extend_from_slice(&field.value);
+            kept.push(b'\n');
+        }
+        kept.push(b'\n');
+    }
+    kept
+}
+
+/// The path a journal's text is scanned as: it names no directory of keys
+/// and no vault, so the scan judges its text alone.
+const JOURNAL_SCANNED: &str = "journal.export";
+
+/// An armour's first line begins with this.
+const ARMOUR_BEGINS: &str = "-----BEGIN ";
+
+/// What an armour that holds a private key says in its first line.
+const ARMOURED_KEY: &str = "PRIVATE KEY";
+
+/// An armour's last line begins with this.
+const ARMOUR_ENDS: &str = "-----END ";
+
+/// What every entry `journalctl --output=export` writes begins with: its
+/// cursor.
+const CURSOR: &[u8] = b"__CURSOR=";
+
+/// What `journalctl --output=export` writes on the line after an entry's
+/// cursor: the entry's time.
+const REALTIME: &[u8] = b"__REALTIME_TIMESTAMP=";
+
+/// Whether the field `name` is journald's own address of an entry -- its
+/// cursor, times and sequence, `__` before each, and the boot it was
+/// written in -- which a program cannot write and an entry withheld whole
+/// keeps, so that it can still be ordered and told by its boot.
+fn addressing(name: &[u8]) -> bool {
+    name.starts_with(b"__") || name == b"_BOOT_ID"
+}
+
+/// A field of a journal's entry: its name and its value, and whether it was
+/// written as binary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Field {
+    /// Its name.
+    name: Vec<u8>,
+    /// Its value.
+    value: Vec<u8>,
+    /// Written as binary: its name's line, the value's length in eight
+    /// bytes, little-endian, then the value and a line's end. Else as
+    /// text, `NAME=value` and a line's end.
+    binary: bool,
+}
+
+/// The text the scan reads in `entry`: a line `NAME=value` for each field,
+/// each value read as [`masked`] reads it, and a NUL read as U+FFFD -- a
+/// binary field may hold one, and the scan would read an entry with one as
+/// no text, finding no value given to a name.
+fn entry_text(entry: &[Field]) -> String {
+    entry.iter().fold(String::new(), |mut text, field| {
+        text.push_str(&String::from_utf8_lossy(&field.name));
+        text.push('=');
+        text.push_str(&atomos_secret_patterns::decoded(&field.value).replace('\0', "\u{fffd}"));
+        text.push('\n');
+        text
+    })
+}
+
+/// Where in `export`, from `from` on, the next whole entry begins: the
+/// first cursor whose line the entry's time follows, as journalctl writes
+/// one -- a field's text that says `__CURSOR=` is followed by no time.
+fn next_entry(export: &[u8], from: usize) -> Option<usize> {
+    let mut at = from;
+    loop {
+        let cursor = at
+            + export
+                .get(at..)?
+                .windows(CURSOR.len())
+                .position(|window| window == CURSOR)?;
+        let line_end = cursor + export[cursor..].iter().position(|byte| *byte == b'\n')?;
+        if export[line_end + 1..].starts_with(REALTIME) {
+            return Some(cursor);
+        }
+        at = cursor + 1;
+    }
+}
+
+/// The entries of the journal `export`, in journald's export format, each
+/// its fields in their order. An empty line ends an entry. A machine writes
+/// its journal across all of its starts into one file, so an entry cut
+/// short by a stop can stand anywhere, and the next start's first entry
+/// follows straight after it. A cut entry keeps its whole fields, and the
+/// next entry is read from where its cursor begins -- a cursor whose line
+/// the entry's time follows, as journalctl writes them, so that a field
+/// whose text says `__CURSOR=` is read as a field:
+/// - where a line holds such a cursor past its start, or begins with one in
+///   the middle of an entry;
+/// - where a binary field's length runs past the end, or its value is not
+///   followed by a line's end. The next entry is then read from the first
+///   such cursor after the field's name ([`next_entry`]).
+///
+/// A field cut short at the end of `export`, and anything after a cut
+/// with no cursor in it, is not read.
+fn export_entries(export: &[u8]) -> Vec<Vec<Field>> {
+    let find = |within: &[u8]| {
+        within
+            .windows(CURSOR.len())
+            .position(|window| window == CURSOR)
+    };
+    let mut entries = Vec::new();
+    let mut fields: Vec<Field> = Vec::new();
+    let mut ended = |fields: &mut Vec<Field>| {
+        if !fields.is_empty() {
+            entries.push(std::mem::take(fields));
+        }
+    };
+    let mut at = 0;
+    while let Some(end) = export[at..].iter().position(|byte| *byte == b'\n') {
+        let line = &export[at..at + end];
+        let after = at + end + 1;
+        let begins = if line.starts_with(CURSOR) {
+            (!fields.is_empty()).then_some(0)
+        } else if export[after..].starts_with(REALTIME) {
+            find(line)
+        } else {
+            None
+        };
+        if let Some(next) = begins {
+            ended(&mut fields);
+            at += next;
+            continue;
+        }
+        if line.is_empty() {
+            ended(&mut fields);
+            at = after;
+        } else if let Some(equals) = line.iter().position(|byte| *byte == b'=') {
+            fields.push(Field {
+                name: line[..equals].to_vec(),
+                value: line[equals + 1..].to_vec(),
+                binary: false,
+            });
+            at = after;
+        } else {
+            let value_at = after.saturating_add(8);
+            let value_end = export
+                .get(after..value_at)
+                .and_then(|bytes| <[u8; 8]>::try_from(bytes).ok())
+                .map(u64::from_le_bytes)
+                .and_then(|length| usize::try_from(length).ok())
+                .and_then(|length| value_at.checked_add(length))
+                .filter(|value_end| export.get(*value_end) == Some(&b'\n'));
+            if let Some(value_end) = value_end {
+                fields.push(Field {
+                    name: line.to_vec(),
+                    value: export[value_at..value_end].to_vec(),
+                    binary: true,
+                });
+                at = value_end + 1;
+            } else {
+                ended(&mut fields);
+                at = next_entry(export, after).unwrap_or(export.len());
+            }
+        }
+    }
+    ended(&mut fields);
+    entries
+}
+
+/// The journals in the workspace `workspace`: every file named
+/// `journal.export` or `<machine>.journal.export` under it, in the order of
+/// their paths, found as [`consoles_in`] finds consoles.
+fn journals_in(workspace: &Path) -> Vec<PathBuf> {
+    files_in(workspace, |name| {
+        name == JOURNAL_SUFFIX
+            || name
+                .strip_suffix(JOURNAL_SUFFIX)
+                .is_some_and(|machine| machine.ends_with(b"."))
+    })
 }
 
 /// The text of the console at `path`, whole when it is no longer than
@@ -729,10 +1087,17 @@ fn cut(path: &Path, bounds: Bounds) -> Result<String, Unkept> {
 
 /// The consoles in the workspace `workspace` that no machine of the harness
 /// said: every file named `serial.log` or `<machine>.serial.log` under it,
-/// in the order of their paths. A link is not followed, and a directory
-/// that cannot be read -- an overlay's `work`, a build's sandbox -- is
-/// passed over.
+/// in the order of their paths.
 fn consoles_in(workspace: &Path) -> Vec<PathBuf> {
+    files_in(workspace, |name| {
+        name == b"serial.log" || name.ends_with(b".serial.log")
+    })
+}
+
+/// Every file under `workspace` whose name `named` takes, in the order of
+/// their paths. A link is not followed, and a directory that cannot be read
+/// -- an overlay's `work`, a build's sandbox -- is passed over.
+fn files_in(workspace: &Path, named: impl Fn(&[u8]) -> bool) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut directories = vec![workspace.to_owned()];
     while let Some(directory) = directories.pop() {
@@ -744,18 +1109,8 @@ fn consoles_in(workspace: &Path) -> Vec<PathBuf> {
             let path = entry.path();
             match entry.file_type() {
                 Ok(kind) if kind.is_dir() => directories.push(path),
-                Ok(kind)
-                    if kind.is_file()
-                        && entry
-                            .file_name()
-                            .as_encoded_bytes()
-                            .ends_with(b"serial.log") =>
-                {
-                    let name = entry.file_name();
-                    let name = name.as_encoded_bytes();
-                    if name == b"serial.log" || name.ends_with(b".serial.log") {
-                        found.push(path);
-                    }
+                Ok(kind) if kind.is_file() && named(entry.file_name().as_encoded_bytes()) => {
+                    found.push(path);
                 }
                 _ => {}
             }
@@ -1005,6 +1360,24 @@ impl Drop for Marked {
     }
 }
 
+/// `input`, typed into a program or on a machine's console by the test
+/// this thread records: each of its lines at least [`TYPED_SECRET`]
+/// characters long withheld from the record from now on. Nothing where no
+/// test is recorded.
+pub(crate) fn typed(input: &[u8]) {
+    let input = String::from_utf8_lossy(input);
+    with(|recording| {
+        for line in input.lines() {
+            let line = line.trim_end_matches('\r');
+            if line.chars().count() >= TYPED_SECRET
+                && !recording.typed.iter().any(|known| known == line)
+            {
+                recording.typed.push(line.to_owned());
+            }
+        }
+    });
+}
+
 /// `phase`, called `name`, spent from now until what this returns is
 /// dropped, where this thread records a test: for what the harness cannot
 /// tell on its own, such as a disk a test lays out around an image itself
@@ -1162,8 +1535,9 @@ mod tests {
     use std::time::{Duration, Instant, SystemTime};
 
     use super::{
-        Bounds, Phase, Recording, State, Unkept, Watched, begin, begin_for, begin_in, begin_timed,
-        end, heard, phase, placed, program, reset, shutting_down, started, swept, told, waiting,
+        Bounds, Phase, Recording, State, TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in,
+        begin_timed, end, export_entries, heard, journal_masked, phase, placed, program, reset,
+        shutting_down, started, swept, told, waiting,
     };
     use crate::run::Run;
     use crate::timeout::Timeout;
@@ -1812,6 +2186,308 @@ mod tests {
         assert_eq!(console, "said <withheld>\n");
         let timeline = std::fs::read_to_string(record.join("programs/1.json")).expect("kept");
         assert_eq!(timeline, "[\n{\"name\":\"<withheld>\"}");
+    }
+
+    /// A journal in journald's export format: an entry of text fields, one
+    /// with a binary field -- a message over two lines -- and one cut short
+    /// in its binary field, as a machine stopped mid-write leaves it.
+    fn exported(message: &str) -> Vec<u8> {
+        let mut export = b"__CURSOR=s=1\nMESSAGE=Starting wpa_supplicant\n_PID=1\n\n".to_vec();
+        export.extend_from_slice(b"__CURSOR=s=2\nMESSAGE\n");
+        export.extend_from_slice(&u64::try_from(message.len()).expect("short").to_le_bytes());
+        export.extend_from_slice(message.as_bytes());
+        export.extend_from_slice(b"\n_PID=2\n\n__CURSOR=s=3\nMESSAGE\n\x40\0\0\0\0\0\0\0cut");
+        export
+    }
+
+    #[test]
+    fn a_failed_test_keeps_every_machine_s_journal_and_a_passed_one_none() {
+        // Technique: equivalence classes of a test's end (failed, passed)
+        // and of a workspace's files (the harness's machine's journal, one
+        // `atomos test` kept in its run and the same copied beside its
+        // console, a file that is none). Oracle: the record's journals,
+        // unpacked byte for byte as each machine wrote it -- an entry with
+        // nothing to withhold is kept as written -- numbered in the order
+        // of their paths, the copy kept once and said.
+        for passed in [false, true] {
+            let (_directory, workspace, record) = places();
+            begin_in("evidence::journals", &workspace, &record, Bounds::KEPT).expect("begun");
+            let own = exported("first line\nsecond line");
+            std::fs::write(workspace.join("journal.export"), &own).expect("written");
+            std::fs::create_dir_all(workspace.join("consoles/1/a1b2")).expect("made");
+            let tested = b"MESSAGE=the machine under test\n\n".to_vec();
+            std::fs::write(workspace.join("consoles/1/a1b2/gw.journal.export"), &tested)
+                .expect("written");
+            std::fs::create_dir_all(workspace.join("cache/test/a1b2")).expect("made");
+            std::fs::write(workspace.join("cache/test/a1b2/gw.journal.export"), &tested)
+                .expect("written");
+            std::fs::write(workspace.join("consoles/1/a1b2/gw.export"), "none").expect("written");
+            end(passed).expect("kept");
+            let journals = record.join("journals");
+            if passed {
+                assert!(!journals.exists(), "a passed test keeps no journal");
+                continue;
+            }
+            let mut names: Vec<String> = std::fs::read_dir(&journals)
+                .expect("kept")
+                .map(|entry| {
+                    entry
+                        .expect("an entry")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .collect();
+            names.sort();
+            assert_eq!(
+                names,
+                [
+                    "1-cache-test-a1b2-gw.journal.export.gz",
+                    "2-journal.export.gz"
+                ]
+            );
+            let left_out = std::fs::read_to_string(record.join("left-out")).expect("kept");
+            assert!(
+                left_out.lines().any(|line| line
+                    == "consoles/1/a1b2/gw.journal.export: the same journal as \
+                        cache/test/a1b2/gw.journal.export, kept once"),
+                "{left_out}"
+            );
+            let bytes = |name: &str| {
+                let mut kept = Vec::new();
+                flate2::read::GzDecoder::new(
+                    std::fs::File::open(journals.join(name)).expect("kept"),
+                )
+                .read_to_end(&mut kept)
+                .expect("gzip");
+                kept
+            };
+            assert_eq!(bytes("1-cache-test-a1b2-gw.journal.export.gz"), tested);
+            // Its whole entries as written; the one cut short ends it.
+            let whole = own.len() - b"__CURSOR=s=3\nMESSAGE\n\x40\0\0\0\0\0\0\0cut".len();
+            let mut expected = own[..whole].to_vec();
+            expected.extend_from_slice(b"__CURSOR=s=3\n\n");
+            assert_eq!(bytes("2-journal.export.gz"), expected);
+        }
+    }
+
+    /// The entries of `export` as text, each field a name and a value.
+    fn entries_of(export: &[u8]) -> Vec<Vec<(String, String)>> {
+        export_entries(export)
+            .into_iter()
+            .map(|entry| {
+                entry
+                    .into_iter()
+                    .map(|field| {
+                        (
+                            String::from_utf8(field.name).expect("a name"),
+                            String::from_utf8_lossy(&field.value).into_owned(),
+                        )
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// A field `name` of the value `value`, as [`entries_of`] gives one.
+    fn field(name: &str, value: &str) -> (String, String) {
+        (name.to_owned(), value.to_owned())
+    }
+
+    #[test]
+    fn a_journal_entry_that_holds_a_secret_is_written_again_without_it() {
+        // Technique: equivalence classes of a field (text, binary) and of
+        // a secret (one the scan finds in a value, a line the test typed,
+        // one found only by a value's name, a private key printed line by
+        // line, none). Oracle: the export format's own rules -- a text
+        // field `NAME=value`, a binary one its name, its length in eight
+        // bytes little-endian and its value -- read back field by field.
+        let token = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].concat();
+        let password = ["Zq8#vR2!", "mXp4tLw9"].concat();
+        let typed = vec!["a passphrase for an acceptance test".to_owned()];
+        let mut export =
+            format!("MESSAGE=token {token}\n_PID=7\n\nMESSAGE=nothing here\n\n").into_bytes();
+        let binary = format!("typed {}\nthen more", typed[0]);
+        export.extend_from_slice(b"MESSAGE\n");
+        export.extend_from_slice(&u64::try_from(binary.len()).expect("short").to_le_bytes());
+        export.extend_from_slice(binary.as_bytes());
+        export.extend_from_slice(b"\n\n");
+        export.extend_from_slice(format!("PASSWORD={password}\n_PID=8\n\n").as_bytes());
+        let armour = [
+            ["-----BEGIN ", "OPENSSH ", "PRIVATE KEY-----"].concat(),
+            "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW".to_owned(),
+            ["-----END ", "OPENSSH ", "PRIVATE KEY-----"].concat(),
+        ];
+        for (number, line) in armour.iter().enumerate() {
+            export.extend_from_slice(
+                format!("__CURSOR=s=k\nMESSAGE={line}\n_PID=9\n_BOOT_ID=b\n\n").as_bytes(),
+            );
+            if number == 0 {
+                // Another program's line inside the armour: not its writer's.
+                export
+                    .extend_from_slice(b"MESSAGE=another program's line\n_PID=10\n_BOOT_ID=b\n\n");
+            }
+        }
+        export.extend_from_slice(b"MESSAGE=after the key\n_PID=9\n\n");
+        // An armour's first line that no last line follows, as a program
+        // that names one in a message writes it: withheld to the boot's end.
+        let opened = ["-----BEGIN ", "PRIVATE KEY-----"].concat();
+        for (message, boot) in [
+            (format!("expected {opened} in its place"), "b"),
+            ("its next line".to_owned(), "b"),
+            ("the next boot".to_owned(), "c"),
+        ] {
+            export.extend_from_slice(
+                format!("MESSAGE={message}\n_PID=11\n_BOOT_ID={boot}\n\n").as_bytes(),
+            );
+        }
+        // A value given to a name beside a binary field that holds a NUL, as
+        // a crash's record keeps a process's environment beside its memory.
+        export.extend_from_slice(format!("ENVIRON=PASSWORD={password}\nAUXV\n").as_bytes());
+        export.extend_from_slice(b"\x03\0\0\0\0\0\0\0\0\x01\0\n\n");
+        let withheld = || {
+            vec![
+                field("__CURSOR", "s=k"),
+                field("MESSAGE", "<withheld>"),
+                field("_PID", "<withheld>"),
+                field("_BOOT_ID", "b"),
+            ]
+        };
+        assert_eq!(
+            entries_of(&journal_masked(&export, &typed)),
+            [
+                vec![field("MESSAGE", "token <withheld>"), field("_PID", "7")],
+                vec![field("MESSAGE", "nothing here")],
+                vec![field("MESSAGE", "typed <withheld>\nthen more")],
+                vec![field("PASSWORD", "<withheld>"), field("_PID", "<withheld>")],
+                withheld(),
+                vec![
+                    field("MESSAGE", "another program's line"),
+                    field("_PID", "10"),
+                    field("_BOOT_ID", "b")
+                ],
+                withheld(),
+                withheld(),
+                vec![field("MESSAGE", "after the key"), field("_PID", "9")],
+                withheld()[1..].to_vec(),
+                withheld()[1..].to_vec(),
+                vec![
+                    field("MESSAGE", "the next boot"),
+                    field("_PID", "11"),
+                    field("_BOOT_ID", "c")
+                ],
+                vec![
+                    field("ENVIRON", "PASSWORD=<withheld>"),
+                    field("AUXV", "\0\u{1}\0")
+                ],
+            ]
+        );
+        // Nothing to withhold: the journal as it was, byte for byte, a
+        // binary field that holds no line's end with it.
+        let mut plain = b"MESSAGE=nothing here\n\nMESSAGE\n\x03\0\0\0\0\0\0\0a\x01b\n\n".to_vec();
+        plain.extend_from_slice(b"_PID=1\n\n");
+        assert_eq!(journal_masked(&plain, &typed), plain);
+    }
+
+    #[test]
+    fn an_entry_cut_short_keeps_its_whole_fields_and_every_entry_after_it() {
+        // Technique: equivalence classes of where a machine stopped
+        // mid-write before it started again and wrote on (in a binary
+        // field's value, in its length, in a text field, between fields,
+        // at the file's end), of a field that says `__CURSOR=` in its text,
+        // and boundary value of a length (the largest). Oracle: the entries
+        // written whole before and after each cut, in their order, and the
+        // cut entry's whole fields; an entry begins as journalctl writes
+        // one, its cursor and then its time.
+        let begun = |number: &str| format!("__CURSOR=s={number}\n__REALTIME_TIMESTAMP={number}\n");
+        let mut export = format!("{}MESSAGE=first boot\n\n\n", begun("1")).into_bytes();
+        export.extend_from_slice(begun("2").as_bytes());
+        export.extend_from_slice(b"MESSAGE\n\x08\0\0\0\0\0\0\0part");
+        export.extend_from_slice(format!("{}MESSAGE=second boot\n\n", begun("3")).as_bytes());
+        export.extend_from_slice(format!("{}MESSAGE=cut he", begun("4")).as_bytes());
+        export.extend_from_slice(format!("{}MESSAGE=third boot\n\n", begun("5")).as_bytes());
+        export.extend_from_slice(format!("{}MESSAGE=whole\n", begun("6")).as_bytes());
+        export.extend_from_slice(format!("{}MESSAGE=fourth boot\n\n", begun("7")).as_bytes());
+        export.extend_from_slice(format!("{}MESSAGE\n", begun("8")).as_bytes());
+        export.extend_from_slice(&u64::MAX.to_le_bytes());
+        export.extend_from_slice(b"__CURSOR=s=8b in a value\n");
+        export.extend_from_slice(format!("{}MESSAGE=fifth boot\n\n", begun("9")).as_bytes());
+        export.extend_from_slice(
+            format!(
+                "{}MESSAGE=it says __CURSOR=s=x in its text\n\n",
+                begun("10")
+            )
+            .as_bytes(),
+        );
+        export.extend_from_slice(format!("{}MESSAGE=cut at the e", begun("11")).as_bytes());
+        let cursor = |number: &str| {
+            vec![
+                field("__CURSOR", &format!("s={number}")),
+                field("__REALTIME_TIMESTAMP", number),
+            ]
+        };
+        let booted = |number: &str, boot: &str| {
+            let mut entry = cursor(number);
+            entry.push(field("MESSAGE", boot));
+            entry
+        };
+        let expected = [
+            booted("1", "first boot"),
+            cursor("2"),
+            booted("3", "second boot"),
+            cursor("4"),
+            booted("5", "third boot"),
+            booted("6", "whole"),
+            booted("7", "fourth boot"),
+            cursor("8"),
+            booted("9", "fifth boot"),
+            booted("10", "it says __CURSOR=s=x in its text"),
+            cursor("11"),
+        ];
+        assert_eq!(entries_of(&export), expected);
+        // Kept as read: every entry ended by its empty line.
+        assert_eq!(entries_of(&journal_masked(&export, &[])), expected);
+        // A cut with no cursor after it: nothing more is read.
+        assert_eq!(
+            entries_of(b"__CURSOR=s=1\n\n__CURSOR=s=2\nMESSAGE\n\x09\0\0\0\0\0\0\0truncated\0"),
+            [
+                vec![field("__CURSOR", "s=1")],
+                vec![field("__CURSOR", "s=2")]
+            ]
+        );
+    }
+
+    #[test]
+    fn a_line_a_test_types_into_a_program_is_withheld_from_its_record() {
+        // Technique: boundary values of a typed line's length (one short
+        // of the shortest memorized secret, the shortest), on the test's
+        // thread and on one that records nothing. Oracle: the console as
+        // kept -- the long line withheld wherever it stands, the short one
+        // left, since it may be any word.
+        let short = "y".repeat(TYPED_SECRET - 1);
+        let long = "z".repeat(TYPED_SECRET);
+        let (_directory, workspace, record) = places();
+        let (at, into) = (workspace.clone(), record.clone());
+        let (said_short, said_long) = (short.clone(), long.clone());
+        std::thread::Builder::new()
+            .name("evidence::typed".to_owned())
+            .spawn(move || {
+                begin_in("evidence::typed", &at, &into, Bounds::KEPT).expect("begun");
+                drop(Run::new("true").stdin(format!("{said_short}\r\n{said_long}\n")));
+                std::fs::write(
+                    at.join("serial.log"),
+                    format!("{said_short} and {said_long}, twice {said_long}\n"),
+                )
+                .expect("written");
+                end(true).expect("kept");
+            })
+            .expect("a thread")
+            .join()
+            .expect("recorded");
+        assert_eq!(
+            unpacked(&record.join("consoles/1-serial.log.gz")),
+            format!("{short} and <withheld>, twice <withheld>\n")
+        );
     }
 
     #[test]
