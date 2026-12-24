@@ -559,6 +559,7 @@ pub(crate) mod card {
             },
             name: String::from("card0"),
             uevents: File::open("/dev/null").expect("the null device").into(),
+            refusals: crate::kms::udev::Refusals::default(),
             card: Scripted(Rc::clone(&script)),
         };
         (kms, script)

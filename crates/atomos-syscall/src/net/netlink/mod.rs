@@ -7,6 +7,7 @@
 //! atomos speaks over them.
 
 pub mod audit;
+pub mod udev;
 pub mod uevent;
 
 use std::os::fd::{AsFd, OwnedFd};
