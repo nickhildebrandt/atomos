@@ -220,6 +220,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-output",
+ "atomos-synthetic",
  "atomos-syscall-process",
  "atomos-toolchain-file",
  "jiff",
@@ -1505,6 +1506,10 @@ dependencies = [
  "atomos-matching",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-synthetic"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-syscall"

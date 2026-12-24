@@ -85,10 +85,9 @@
 //!   error ([`errors`](self));
 //! - **C-UNSAFE-2** (§3), every precondition of an exception crate held by
 //!   a running test ([`preconditions`](self));
-//! - **§10**, the slowdowns the bench accepts: every line of
-//!   `ci/bench-accepted.tsv` as its head says -- a scenario of the bench's,
-//!   a factor above 1, the commit of `main` in full, why, and a row of the
-//!   roadmap ([`accepted`]), whose reading of the list the bench shares.
+//! - **C-BUDGETS-1** (§5d rule 45), every row of `ci/budgets.tsv` in its
+//!   form and class, on its record, its instrument and breaker in the
+//!   crates, every scenario of the bench with its shift ([`budgets`]).
 //! - **Q-230**, every module of atomos-modules has its golden cases, or is
 //!   listed as writing nothing of its own; **§7 test levels**, every module
 //!   is named by a test; **§7 core**, `ci/core-paths.tsv` names Rust files
@@ -165,13 +164,14 @@
 //! - **C-LISTS-1** (§10), every list of `ci/` says whether it is data or
 //!   exceptions, and each exception is a debt that expires or the owner's
 //!   grant; **C-LISTS-2**, against the base, the exceptions and the figures
-//!   only fall but by the owner's grant ([`lists`]).
+//!   only fall but by the owner's grant ([`lists`]); **C-BUDGETS-2**, a
+//!   budget loosens only with its justification ([`budgets`]).
 
 #![forbid(unsafe_code)]
 
-pub mod accepted;
 mod attributes;
 mod binaries;
+pub mod budgets;
 mod catalogue;
 mod change;
 pub mod commits;
@@ -423,7 +423,7 @@ pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
     /// program, every YAML file beneath a place of the YAML differential,
     /// no secret printed, the desktop's one motion, no conflict's marker,
-    /// an index's id naming one row, the bench's accepted slowdowns, no
+    /// an index's id naming one row, the one table of budgets, no
     /// `unwrap` or `expect` outside the tests, an error's form, how a test
     /// is written, the inventory of the tests held to the tables and lists
     /// that name it, one public path an item, no file longer than the limit
@@ -459,7 +459,7 @@ pub const RULES: &[Rule] = &[
     markers::RULE,
     records::RULE,
     catalogue::RULE,
-    accepted::RULE,
+    budgets::ROWS,
     surfaces::RULE,
     lengths::RULE,
     binaries::RULE,
@@ -637,7 +637,7 @@ mod tests {
                 "\u{a7}9",
                 "\u{a7}8 records",
                 "\u{a7}13",
-                "\u{a7}10",
+                "C-BUDGETS-1",
                 "\u{a7}5d rule 11",
                 "\u{a7}5d rule 10",
                 "\u{a7}10 own binaries",
@@ -927,7 +927,7 @@ mod tests {
             tree.insert("crates/atomos-ci/src/any.rs", text.as_bytes());
             tree.insert("crates/atomos-ci/src/bytes.rs", bytes.clone());
             tree.insert("crates/atomos-ci/src/bench/scenario.rs", bytes);
-            tree.insert("ci/bench-accepted.tsv", text.as_bytes());
+            tree.insert("ci/budgets.tsv", text.as_bytes());
             tree.insert("docs/planning/roadmap.md", text.as_bytes());
             tree.insert("docs/modules/any.md", text.as_bytes());
             // The gtk-rs macros' list, which R6.5 finds absent otherwise,
@@ -961,7 +961,7 @@ mod tests {
                 prop_assert!(
                     finding.path.starts_with("crates/")
                         || finding.path.starts_with("docs/")
-                        || finding.path == "ci/bench-accepted.tsv"
+                        || finding.path == "ci/budgets.tsv"
                         || [owners::TABLE, owners::CLIPPY, owners::DENY]
                             .contains(&finding.path.as_str())
                         || absent

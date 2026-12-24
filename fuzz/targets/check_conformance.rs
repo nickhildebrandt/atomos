@@ -44,7 +44,7 @@ const PATHS: [&str; 37] = [
     "crates/atomos-fuzzed/src/lib.rs",
     "crates/atomos-fuzzed/src/raw.rs",
     "crates/atomos-ci/src/bench/scenario.rs",
-    "ci/bench-accepted.tsv",
+    "ci/budgets.tsv",
     "ci/gtk-macros.tsv",
     "ci/hand-written-errors.tsv",
     "ci/string-errors.tsv",

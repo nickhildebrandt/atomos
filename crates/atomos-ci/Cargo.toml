@@ -36,6 +36,10 @@ atomos-frametrace = { workspace = true }
 # How the driver shows what it does, as every atomos tool does (§6b): the
 # route of its jobs, what each said, the summary.
 atomos-output = { workspace = true }
+# The synthetic heavy user project, which the bench writes and measures
+# (decision 0279 section 4): a pure leaf, so that the driver still builds
+# while the product does not.
+atomos-synthetic = { workspace = true }
 # A process group ended, the run's own signals taken, the orphans reaped,
 # the parent's end heard, the mask of permissions fixed: the calls beneath
 # atomos-syscall, so that the driver builds while atomos-syscall does not

@@ -141,6 +141,7 @@ members = [
     "crates/atomos-camera",
     "crates/atomos-syscall-process",
     "crates/atomos-frametrace",
+    "crates/atomos-synthetic",
     "crates/atomos-matching",
     "crates/atomos-search",
     "crates/atomos-search-feed",
@@ -419,6 +420,7 @@ atomos-dns = { path = "crates/atomos-dns", version = "0.1.0" }
 atomos-dhcp = { path = "crates/atomos-dhcp", version = "0.1.0" }
 atomos-feeds = { path = "crates/atomos-feeds", version = "0.1.0" }
 atomos-frametrace = { path = "crates/atomos-frametrace", version = "0.1.0" }
+atomos-synthetic = { path = "crates/atomos-synthetic", version = "0.1.0" }
 atomos-gettext = { path = "crates/atomos-gettext", version = "0.1.0" }
 atomos-greeter-model = { path = "crates/atomos-greeter-model", version = "0.1.0" }
 atomos-graph = { path = "crates/atomos-graph", version = "0.1.0" }
