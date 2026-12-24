@@ -24,6 +24,7 @@ pub(crate) mod login;
 pub(crate) mod manual;
 pub(crate) mod media;
 pub(crate) mod mirrored;
+pub(crate) mod pointer;
 pub(crate) mod pooled;
 pub(crate) mod portal;
 pub(crate) mod prober;
