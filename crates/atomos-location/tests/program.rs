@@ -601,7 +601,7 @@ fn a_caller_that_is_no_process_of_a_logged_in_person_s_caller_is_refused_as_it_c
     // call: each connection is closed before a byte of it is read, and the
     // refusal said.
     let outside = format!(
-        "process {} of user {} is in none of the units that may ask",
+        "process {} of user {} is admitted by none of the rules",
         std::process::id(),
         own_uid()
     );
@@ -609,14 +609,24 @@ fn a_caller_that_is_no_process_of_a_logged_in_person_s_caller_is_refused_as_it_c
         (
             vec![caller("atomos-shell.service", &[Method::Uses])],
             Some("active"),
-            outside.clone(),
+            format!("{outside}: not in atomos-shell.service"),
         ),
         (
             vec![caller(CALLER, &[Method::Watch])],
             Some("closing"),
-            format!("user {} is not logged in: logind says closing", own_uid()),
+            format!(
+                "{outside}: user {} is not logged in: logind says closing",
+                own_uid()
+            ),
         ),
-        (Vec::new(), Some("active"), outside.clone()),
+        (
+            Vec::new(),
+            Some("active"),
+            format!(
+                "a process of user {} is admitted by none of the rules",
+                own_uid()
+            ),
+        ),
     ] {
         let mut served = Served::judging(
             Service::new(settings(false), offset()),

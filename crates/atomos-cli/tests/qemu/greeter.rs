@@ -237,7 +237,8 @@ fn refused_elsewhere(seated: &Seated, uid: u32) {
     let unanswered = awaited(seated, &elsewhere, "a connection is not answered");
     assert!(
         unanswered.contains(&format!(
-            "of user {uid} is in none of the units that may ask"
+            "of user {uid} is admitted by none of the rules: not user 0; not in \
+             atomos-greeter.service of user {uid}'s session slice"
         )),
         "{unanswered}"
     );
