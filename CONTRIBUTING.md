@@ -5169,6 +5169,25 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 programming error, and there with a message that names the violated
 assumption.
 
+**A public writer of a wire format is total** (archreview-r46 R46-12): it
+writes every input it accepts, so it never panics on a length, and nothing
+under `# Panics` stands in its documentation. Either it takes a type that
+holds only what the format can carry -- made by a constructor that checks
+and returns the refusal as a value, by the format's reader, whose own
+length fields bound what it reads, or by the compiler from a constant --
+or it returns a `Result` whose error names what did not fit. The bound is
+the format's own and is said where the type is made: `atomos-dhcp`'s
+`datagram::Payload` holds what IPv4's sixteen-bit total length leaves
+behind the headers (RFC 791), and PPP's fields hold what the length bytes
+that carry them can say -- PAP's Peer-ID and Password 255 bytes (RFC
+1334), CHAP's Value 1 to 255 (RFC 1994). The type is the first choice,
+where the bound is known before the writing begins, so that a read value
+is written again without a second check; a `Result` is for a bound only
+the writing finds. **Enforcement:** by construction -- the bounded type is
+the writer's parameter, and its fields are private to its constructors --
+and by review: which functions write a wire format is no question of
+syntax, so no rule of the lint stage decides it.
+
 **An error says its cause once** (C-ERROR-6). It either names the cause in its own message
 or returns it as `source()`, never both. Which one: `source()` when the cause is
 another error type a caller might inspect, the message when it is a string that
