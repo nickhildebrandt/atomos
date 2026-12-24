@@ -72,29 +72,23 @@ fn asked(machine: &Machine, method: &str, parameters: Value) -> Reply {
         .reply
 }
 
-/// Until the machine made visible is answered the error named `expected`.
+/// What the daemon says once Bluetooth is held as locked: every call
+/// answered after it is answered so.
+const HELD_LOCKED: &str =
+    "atomos-settingsd: Bluetooth: the session is held as locked: nothing pairs";
+
+/// What the daemon says once Bluetooth is held as unlocked again.
+const HELD_UNLOCKED: &str =
+    "atomos-settingsd: Bluetooth: the session is held as unlocked: pairing may be asked again";
+
+/// The machine made visible, answered the error named `expected`.
 fn visible_answered(machine: &Machine, expected: &str) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    loop {
-        let reply = asked(
-            machine,
-            "MakeVisible",
-            json!({ "adapter": "/org/bluez/hci0", "seconds": 60 }),
-        );
-        if reply.error.as_deref() == Some(expected) {
-            return;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "never {expected}, but {}",
-            reply.error.as_deref().unwrap_or("no error")
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): Visible asked again every 20 ms until it is answered with the error expected; the event it should wait on instead: the service's word that BlueZ's state changed, which it does not yet say"
-        )]
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    let reply = asked(
+        machine,
+        "MakeVisible",
+        json!({ "adapter": "/org/bluez/hci0", "seconds": 60 }),
+    );
+    assert_eq!(reply.error.as_deref(), Some(expected));
 }
 
 #[test]
@@ -131,20 +125,25 @@ fn nothing_pairs_while_the_session_is_locked_or_not_the_seat_s_active_one() {
     // Requirement (Q-594): nothing pairs while locked or unoccupied.
     // Technique: state transitions of logind's session -- unlocked,
     // locked, unlocked, inactive, active. Oracle: the interface's answer
-    // to making the machine visible.
+    // to making the machine visible, asked once the daemon said it took
+    // each change.
     let machine = served();
     visible_answered(&machine, "org.atomos.Bluetooth.UnknownObject");
     machine
         .logind
         .emit(session_changed("LockedHint", true.into()));
+    machine.journal.heard(HELD_LOCKED, 1);
     visible_answered(&machine, "org.atomos.Bluetooth.Locked");
     machine
         .logind
         .emit(session_changed("LockedHint", false.into()));
+    machine.journal.heard(HELD_UNLOCKED, 1);
     visible_answered(&machine, "org.atomos.Bluetooth.UnknownObject");
     machine.logind.emit(session_changed("Active", false.into()));
+    machine.journal.heard(HELD_LOCKED, 2);
     visible_answered(&machine, "org.atomos.Bluetooth.Locked");
     machine.logind.emit(session_changed("Active", true.into()));
+    machine.journal.heard(HELD_UNLOCKED, 2);
     visible_answered(&machine, "org.atomos.Bluetooth.UnknownObject");
 }
 
@@ -264,9 +263,9 @@ fn a_round_whose_client_failed_is_said_and_the_next_rests() {
     let said = journal.text();
     hosted.serve(now, &mut journal);
     assert_eq!(journal.text(), said, "a resting round is no round");
-    // Locked with nothing to withdraw: nothing said.
+    // Locked with nothing to withdraw: the hold said, and no failure.
     hosted.lock(true, &mut journal);
-    assert_eq!(journal.text(), said);
+    assert_eq!(journal.text(), format!("{said}<6>{HELD_LOCKED}\n"));
     // A daemon started again finds the socket the one before left, and
     // takes its place.
     let again = common::bus::logind_and_systemd_s_bus();
