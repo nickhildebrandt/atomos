@@ -147,6 +147,9 @@ atomos-error = { workspace = true }
 # fetches them, read by its readers, and a name as they read one (decision
 # 0089).
 atomos-feeds = { workspace = true }
+# `--sign-commits`: the repository's configuration read as Git reads it,
+# and the key's path written in its grammar (roadmap M3.231).
+atomos-git-configuration = { workspace = true }
 # What an image needs of a machine's hardware and what this machine has:
 # the summary's profile, the installer's check before it writes, and
 # `atomos doctor` (Q-318).
