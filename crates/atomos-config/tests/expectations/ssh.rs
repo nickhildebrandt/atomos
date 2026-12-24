@@ -94,6 +94,7 @@ fn an_account_not_granted_access_is_claimed_to_be_denied() {
     );
 }
 
+/// Verifies: REQ-SEC-15. Technique: partition. Oracle: specification.
 #[test]
 fn a_security_key_is_claimed_accepted_and_only_when_touched() {
     let source = indoc! {"
@@ -140,6 +141,34 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
             .any(|expectation| expectation.id == "ssh:security_key/ada"),
         "an account without one has no such claim"
     );
+    // Both claims of sshd's reading for an account are broken by the
+    // configuration set aside -- but for where it reads OpenSSH's directory
+    // and its host key, so that sshd still reads one, and the claim fails
+    // for want of its own line.
+    for id in [
+        "ssh:security_key/nick",
+        "ssh:allowed/nick",
+        "ssh:allowed/ada",
+    ] {
+        let claim = expectations
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .expect("the claim");
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("a breaker of commands: {:?}", claim.breaker);
+        };
+        assert_eq!(
+            breaks,
+            "mv /etc/ssh/sshd_config /run/atomos-broken-sshd.conf && grep -E \
+             '^(Include|HostKey|HostKeyAgent) ' /run/atomos-broken-sshd.conf > \
+             /etc/ssh/sshd_config",
+            "{id}"
+        );
+        assert_eq!(
+            mends, "mv /run/atomos-broken-sshd.conf /etc/ssh/sshd_config",
+            "{id}"
+        );
+    }
 }
 
 #[test]

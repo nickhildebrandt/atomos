@@ -175,7 +175,7 @@ const WITHOUT: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: pri
 const PROJECT: &str = "domain: home.arpa\nnetworks:\n  - name: private\n    range: \
                        192.168.10.0/24\n    vlan: 10\n  - name: wan\n    internet: exposed\n";
 
-const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
+const CONFIGURATION: &str = "/etc/ssh/sshd_config";
 
 // --- off unless asked for ----------------------------------------------
 
@@ -199,6 +199,32 @@ fn a_machine_that_did_not_ask_for_ssh_does_not_get_it() {
     assert_eq!(
         plan::steps_of(&plan, "ssh"),
         Vec::<&atomos_engine::plan::Planned>::new()
+    );
+}
+
+/// Verifies: REQ-SEC-17. Technique: partition. Oracle: specification.
+#[test]
+fn a_server_brought_without_the_block_is_closed_and_never_started() {
+    // `packages` names openssh-server, and no `ssh` block lets anybody in:
+    // the package's own file -- an SFTP subsystem started through the
+    // account's shell among it -- is replaced by one that lets nobody in,
+    // and the package's units stay disabled.
+    let sandbox = OpensshPackaging::default();
+    let image = common::build_on(
+        PROJECT,
+        &format!("{WITHOUT}packages: [openssh-server]\n"),
+        &sandbox,
+    );
+    assert_eq!(
+        text(&image, CONFIGURATION),
+        "# Written by atomos: OpenSSH's own server, which nothing starts, written whole.\n\
+         # Changes here are replaced on the next build; change the configuration instead.\n\
+         # No ssh block: this server is never started, and would let nobody in.\n\
+         DenyUsers *\n"
+    );
+    assert!(
+        !image.exists("/etc/systemd/system/multi-user.target.wants/ssh.service"),
+        "nothing starts it"
     );
 }
 
@@ -244,18 +270,21 @@ fn openssh_server_s_units_are_not_noticed_where_the_ssh_module_runs_them() {
     };
     let named = "packages: [openssh-server]\n";
     assert_eq!(noticed(&format!("{GRANTED}{named}")), Vec::<String>::new());
-    // Its counterpart: the package alone, no `ssh` block, and each of its
-    // units is said, naming the module that would run it.
-    let said = noticed(&format!("{WITHOUT}{named}"));
-    assert_eq!(said.len(), PACKAGED_UNITS.len(), "{said:?}");
-    for (unit, _) in PACKAGED_UNITS {
-        assert!(
-            said.contains(&format!(
-                "openssh-server brings {unit}; it is left disabled -- the `ssh` module runs it"
-            )),
-            "{said:?}"
-        );
-    }
+    // Its counterpart: the package alone, no `ssh` block. The `ssh` module
+    // decides its units there too -- it closes the server's configuration
+    // and leaves them disabled -- and its step says so, and what runs it.
+    assert_eq!(noticed(&format!("{WITHOUT}{named}")), Vec::<String>::new());
+    let config = common::on(PROJECT, &format!("{WITHOUT}{named}"));
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    let said: Vec<String> = plan::steps_of(&plan, "ssh")
+        .iter()
+        .map(|step| step.step.summary.clone())
+        .collect();
+    assert_eq!(
+        said,
+        ["Close OpenSSH's own server, which nothing starts: an `ssh` block runs it"]
+    );
 }
 
 // --- what it says ------------------------------------------------------
@@ -330,28 +359,51 @@ fn the_algorithms_are_written_out_rather_than_left_to_the_distribution() {
     assert!(!written.contains("chacha20"), "{written}");
     assert!(written.contains("MACs hmac-sha2-512-etm@openssh.com"));
     assert!(
-        written.contains("HostKeyAlgorithms ssh-ed25519,"),
+        written.contains("HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com,ssh-ed25519\n"),
         "{written}"
     );
     assert!(written.contains("RekeyLimit 1G 1h"), "{written}");
-    // As long as the check step lets through, and no longer.
-    assert!(
-        written.contains(&format!(
-            "RequiredRSASize {}",
-            atomos_config::schema::SHORTEST_RSA
-        )),
-        "{written}"
-    );
-    // Ed25519 on a security key too, and such a key only when it is touched
-    // (Q-087); ECDSA on the NIST curves neither way.
-    assert!(written.contains("sk-ssh-ed25519@openssh.com,"), "{written}");
+    // A security key only when it is touched (Q-087).
     assert!(
         written.contains("PubkeyAuthOptions touch-required"),
         "{written}"
     );
-    assert!(!written.contains("ecdsa"), "{written}");
     assert!(!written.contains("hmac-sha1"), "{written}");
     assert!(!written.contains("cbc"), "{written}");
+}
+
+/// Verifies: REQ-SEC-15. Technique: partition. Oracle: specification.
+///
+/// Each list of algorithms a key is judged by, as the server and the
+/// machine's own client are told it, whole: a person's key, a host key and
+/// an authority's signature, Ed25519 each, on a security key or not.
+#[test]
+fn the_server_and_its_client_offer_ed25519_alone() {
+    let sandbox = OpensshPackaging::default();
+    let written = text(&common::build_on(PROJECT, GRANTED, &sandbox), CONFIGURATION);
+    for line in [
+        "PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,\
+         sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com\n",
+        "HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com,ssh-ed25519\n",
+        "CASignatureAlgorithms ssh-ed25519\n",
+    ] {
+        assert!(written.contains(line), "{line:?} in:\n{written}");
+    }
+    let image = common::build_config(
+        &certified(Some(CERTIFICATE), &[REVOKED]),
+        &OpensshPackaging::default(),
+    );
+    let client = text(&image, "/etc/ssh/ssh_config.d/10-atomos.conf");
+    assert!(
+        client.ends_with(
+            "\n    StrictHostKeyChecking yes\n    HostKeyAlgorithms \
+             ssh-ed25519-cert-v01@openssh.com,ssh-ed25519\n    CASignatureAlgorithms \
+             ssh-ed25519\n    PubkeyAcceptedAlgorithms ssh-ed25519,\
+             ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,\
+             sk-ssh-ed25519-cert-v01@openssh.com\n"
+        ),
+        "{client}"
+    );
 }
 
 #[test]
@@ -432,22 +484,44 @@ fn the_unit_that_makes_the_keys_asks_about_the_keys() {
     }
 }
 
+/// Verifies: REQ-SEC-16. Technique: partition. Oracle: specification.
 #[test]
-fn the_program_behind_sftp_is_still_there_because_a_package_shipped_it() {
-    // This module used to delete it, which was the only way to turn SFTP off:
-    // `Subsystem` may be defined once, and a second definition makes sshd refuse
-    // to start. §12a settled it the other way (Q-057) -- nothing a package ships
-    // is removed -- so SFTP stays on and the option to turn it off is gone.
+fn sftp_is_sshd_s_own_for_the_accounts_the_block_names() {
+    // Q-057 as amended 2026-12-24: SFTP stays on, `sshd`'s own, which never
+    // starts a program through the account's shell as Debian's file had it
+    // (`Subsystem sftp /usr/lib/openssh/sftp-server`, run as `<shell> -c`).
+    // `sshd_config` is written whole -- the one way to take Debian's line
+    // back, as `Subsystem` is defined once -- OpenSSH's own directory
+    // included first; the SFTP of the accounts named last, as a `Match`
+    // block ends at the file's end. The program the package shipped stays:
+    // nothing a package ships is deleted (§12a).
     let sandbox = OpensshPackaging::default();
     let image = common::build_on(PROJECT, GRANTED, &sandbox);
-
+    let written = text(&image, CONFIGURATION);
+    assert!(
+        written.starts_with(
+            "# Written by atomos: ssh.users, and the configuration from master prompt section \
+             20, written whole.\n"
+        ),
+        "{written}"
+    );
+    assert!(
+        written.contains("\nInclude /etc/ssh/sshd_config.d/*.conf\n"),
+        "{written}"
+    );
+    assert!(
+        written.ends_with("\nMatch User nick\n    Subsystem sftp internal-sftp\n"),
+        "{written}"
+    );
+    // Refused to every other account, by the main part: a Match block's
+    // `Subsystem` where the main part defines none takes sshd down.
+    assert!(
+        written.contains("\nSubsystem sftp internal-sftp -p none\n"),
+        "{written}"
+    );
     assert!(
         image.exists("/usr/lib/openssh/sftp-server"),
         "a file a package installed is not this project's to delete"
-    );
-    assert!(
-        image.exists("/etc/ssh/sshd_config"),
-        "and the distribution's own file is untouched"
     );
 }
 
@@ -714,9 +788,10 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
         image.exists("/etc/systemd/system/multi-user.target.wants/ssh.service"),
         "installed and started"
     );
-    assert!(
-        !image.exists("/etc/ssh/sshd_config.d/10-atomos.conf"),
-        "and nobody let in by the step that installs it"
+    assert_eq!(
+        text(&image, CONFIGURATION),
+        "Include /etc/ssh/sshd_config.d/*.conf\n",
+        "and nobody let in by the step that installs it: the package's own file"
     );
 }
 
@@ -1318,55 +1393,93 @@ fn a_machine_that_starts_keeping_its_key_builds_its_server_again() {
 
 // --- what sshd itself says (§7) ------------------------------------------
 
+/// The configuration this build writes, `configuration`, its include of
+/// OpenSSH's own directory moved into `directory`: never the directory of
+/// the machine the test runs on, whose files are not the image's.
+fn included_from(configuration: &str, directory: &std::path::Path) -> String {
+    configuration.replace(
+        "Include /etc/ssh/sshd_config.d/*.conf",
+        &format!("Include {}/sshd_config.d/*.conf", directory.display()),
+    )
+}
+
+/// What `sshd` reads the files of this build with: a directory of the
+/// test's own, and a host key made in it for the occasion, which `sshd`
+/// wants to start from.
+struct Reader {
+    directory: tempfile::TempDir,
+    key: std::path::PathBuf,
+}
+
+impl Reader {
+    fn new() -> Self {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-sshd-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let key = directory.path().join("host_key");
+        let made = atomos_testkit::run::command("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+            .arg(&key)
+            .output()
+            .expect("ssh-keygen is installed; the mechanism stage checks for it");
+        assert!(made.status.success(), "a host key for the occasion");
+        Self { directory, key }
+    }
+
+    /// `sshd`, given `arguments`, reading `configuration`, its include
+    /// moved into the test's directory.
+    fn read(&self, configuration: &str, arguments: &[&str]) -> std::process::Output {
+        let file = self.directory.path().join("sshd_config");
+        std::fs::write(&file, included_from(configuration, self.directory.path()))
+            .expect("written");
+        atomos_testkit::run::command("/usr/sbin/sshd")
+            .args(arguments)
+            .arg("-f")
+            .arg(&file)
+            .arg("-h")
+            .arg(&self.key)
+            .output()
+            .expect("sshd is installed; the mechanism stage checks for it")
+    }
+
+    /// `sshd -T`'s reading for a connection by `user`, lowercase: what it
+    /// would do for that account.
+    fn read_for(&self, configuration: &str, user: &str) -> String {
+        let effective = self.read(
+            configuration,
+            &[
+                "-T",
+                "-C",
+                &format!("user={user},host=client,addr=192.168.10.20"),
+            ],
+        );
+        assert!(effective.status.success(), "{effective:?}");
+        String::from_utf8_lossy(&effective.stdout).to_lowercase()
+    }
+}
+
 /// sshd's own reading of the file this build writes for it.
 ///
 /// `-t` checks the configuration and starts nothing, as any user; `-T` prints
 /// what sshd would then do for a given connection, which is the part a typo in
-/// a keyword's *value* would change without `-t` minding. It wants a host key
-/// to start from, and one is made for the occasion.
+/// a keyword's *value* would change without `-t` minding.
 #[test]
 #[ignore = "an oracle: needs sshd and ssh-keygen, and the mechanism stage runs it"]
 fn sshd_reads_the_file_this_build_writes_for_it() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-sshd-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let directory = temporary.path();
-    let key = directory.join("host_key");
-    let made = atomos_testkit::run::command("ssh-keygen")
-        .args(["-q", "-t", "ed25519", "-N", "", "-f"])
-        .arg(&key)
-        .output()
-        .expect("ssh-keygen is installed; the mechanism stage checks for it");
-    assert!(made.status.success(), "a host key for the occasion");
-
+    let reader = Reader::new();
     // The host key named and the agent that holds it, as sshd reads the
     // file: where the machine keeps nothing, and where it keeps it. The agent
     // is not there to answer, which sshd says and goes on.
     for source in [GRANTED.to_owned(), keeping()] {
         let image = common::build_on(PROJECT, &source, &OpensshPackaging::default());
-        let file = directory.join("10-atomos.conf");
-        std::fs::write(&file, text(&image, CONFIGURATION)).expect("written");
-
-        let sshd = |arguments: &[&str]| {
-            atomos_testkit::run::command("/usr/sbin/sshd")
-                .args(arguments)
-                .arg("-f")
-                .arg(&file)
-                .arg("-h")
-                .arg(&key)
-                .output()
-                .expect("sshd is installed; the mechanism stage checks for it")
-        };
-        let checked = sshd(&["-t"]);
+        let checked = reader.read(&text(&image, CONFIGURATION), &["-t"]);
         assert!(
             checked.status.success(),
             "sshd refused what this build wrote for it:\n{}",
             String::from_utf8_lossy(&checked.stderr)
         );
-
-        let effective = sshd(&["-T", "-C", "user=nick,host=client,addr=192.168.10.20"]);
-        let said = String::from_utf8_lossy(&effective.stdout).to_lowercase();
+        let said = reader.read_for(&text(&image, CONFIGURATION), "nick");
         for line in [
             "allowusers nick",
             "permitrootlogin no",
@@ -1377,9 +1490,12 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
         // Verifies: STD-SEC-57
         // Class: P.
         // Every line of the policy as the policy says sshd reports it, the
-        // line `ssh:policy` holds the running server to (oracle: Debian's own
+        // line `ssh:policy` holds the running server to -- its main part,
+        // as the claim asks it, no connection given (oracle: Debian's own
         // sshd reading the file this build wrote).
-        let read = String::from_utf8_lossy(&effective.stdout);
+        let main = reader.read(&text(&image, CONFIGURATION), &["-T"]);
+        assert!(main.status.success(), "{main:?}");
+        let read = String::from_utf8_lossy(&main.stdout);
         for directive in atomos_config::expectations::SSH_POLICY {
             let reported = directive.reported();
             assert!(
@@ -1404,16 +1520,7 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
     // Root, where the block lets it in (Q-178): by key alone, as sshd reads
     // the file for root.
     let image = common::build_on(PROJECT, &rooted(), &OpensshPackaging::default());
-    let file = directory.join("10-atomos.conf");
-    std::fs::write(&file, text(&image, CONFIGURATION)).expect("written");
-    let effective = atomos_testkit::run::command("/usr/sbin/sshd")
-        .args(["-T", "-C", "user=root,host=client,addr=192.168.10.20", "-f"])
-        .arg(&file)
-        .arg("-h")
-        .arg(&key)
-        .output()
-        .expect("sshd is installed");
-    let said = String::from_utf8_lossy(&effective.stdout).to_lowercase();
+    let said = reader.read_for(&text(&image, CONFIGURATION), "root");
     for line in [
         "permitrootlogin without-password",
         "allowusers root",
@@ -1421,36 +1528,41 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
     ] {
         assert!(said.contains(line), "sshd would not do {line:?}:\n{said}");
     }
-    // The diagnostics principal (decision 0096), included as Debian's
-    // sshd_config includes the fragment, where a Match block ends with the
-    // file: its keys and no terminal for the principal, and for nobody else.
+    // What the breaker of `ssh:allowed/<account>` and
+    // `ssh:security_key/<account>` leaves of the file: sshd still reads it,
+    // and neither line those claims ask is in its reading.
+    let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
+    let left: String = text(&image, CONFIGURATION)
+        .lines()
+        .filter(|line| {
+            atomos_config::expectations::SSH_KEPT_WHEN_SET_ASIDE
+                .iter()
+                .any(|keyword| line.starts_with(&format!("{keyword} ")))
+        })
+        .flat_map(|line| [line, "\n"])
+        .collect();
+    assert_eq!(left.lines().count(), 3, "{left}");
+    let said = reader.read_for(&left, "nick");
+    assert!(
+        !said
+            .lines()
+            .any(|line| line == "allowusers nick" || line == "pubkeyauthoptions touch-required"),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-SEC-16. Technique: partition. Oracle: observation.
+///
+/// The diagnostics principal (decision 0096), whose Match block ends with
+/// the file: its keys and no terminal for the principal, and for nobody
+/// else; SFTP, sshd's own, whole for the person, and every request of it
+/// refused for the principal -- as Debian's own `sshd` reads the file.
+#[test]
+#[ignore = "an oracle: needs sshd and ssh-keygen, and the mechanism stage runs it"]
+fn sshd_gives_sftp_to_the_persons_alone_and_a_principal_no_terminal() {
+    let reader = Reader::new();
     let image = common::build_config(&administered(Some("berlin")), &OpensshPackaging::default());
-    let drop_ins = directory.join("sshd_config.d");
-    std::fs::create_dir(&drop_ins).expect("a directory");
-    std::fs::write(drop_ins.join("10-atomos.conf"), text(&image, CONFIGURATION)).expect("written");
-    let main = directory.join("sshd_config");
-    std::fs::write(
-        &main,
-        format!("Include {}/*.conf\nPermitTTY yes\n", drop_ins.display()),
-    )
-    .expect("written");
-    let read_for = |user: &str| {
-        let effective = atomos_testkit::run::command("/usr/sbin/sshd")
-            .args([
-                "-T",
-                "-C",
-                &format!("user={user},host=client,addr=192.168.10.20"),
-                "-f",
-            ])
-            .arg(&main)
-            .arg("-h")
-            .arg(&key)
-            .output()
-            .expect("sshd is installed");
-        assert!(effective.status.success(), "{effective:?}");
-        String::from_utf8_lossy(&effective.stdout).to_lowercase()
-    };
-    let principal = read_for("atomos-diagnostics");
+    let principal = reader.read_for(&text(&image, CONFIGURATION), "atomos-diagnostics");
     for line in [
         "authorizedkeysfile /etc/atomos/ssh/%u",
         "permittty no",
@@ -1464,10 +1576,26 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
             "{line:?}:\n{principal}"
         );
     }
-    let nick = read_for("nick");
+    let subsystems = |read: &str| -> Vec<String> {
+        read.lines()
+            .filter(|line| line.starts_with("subsystem "))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(
+        subsystems(&principal),
+        ["subsystem sftp internal-sftp -p none"],
+        "{principal}"
+    );
+    let nick = reader.read_for(&text(&image, CONFIGURATION), "nick");
     for line in ["authorizedkeysfile /etc/atomos/ssh/%u", "permittty yes"] {
         assert!(nick.lines().any(|said| said == line), "{line:?}:\n{nick}");
     }
+    assert_eq!(
+        subsystems(&nick),
+        ["subsystem sftp internal-sftp"],
+        "{nick}"
+    );
 }
 
 /// A command line of a unit as systemd splits it into words: at blanks,
@@ -1622,7 +1750,7 @@ fn stopped(pid: &str, socket: &std::path::Path) {
 }
 
 /// What the build's `sshd` shows a client, started on `configuration` at
-/// `at` -- the fragment, its paths moved -- on a port proven its own, and
+/// `at` -- the whole file, its paths moved -- on a port proven its own, and
 /// keeping no client's penalty, so that each answer below is the agent's
 /// alone: as it is, once the agent at `socket` is emptied, and once the
 /// agent, `pid`, is stopped; and what `sshd` said. The agent is stopped
@@ -1726,8 +1854,12 @@ fn sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds() {
     let unit = text(&image, AGENT);
     let socket = runtime.join("socket");
     let agent = the_agent_as_its_unit_runs_it(&unit, &here, &socket);
-    let ([seen, emptied, gone], said) =
-        shown_by_sshd(at, &here(&text(&image, CONFIGURATION)), &agent.pid, &socket);
+    let ([seen, emptied, gone], said) = shown_by_sshd(
+        at,
+        &included_from(&here(&text(&image, CONFIGURATION)), at),
+        &agent.pid,
+        &socket,
+    );
 
     // As systemd starts it: the program forks once its socket is bound, so
     // the agent answers the moment it has ended -- 1, holding no key yet; 2
@@ -2022,8 +2154,14 @@ fn whoever_holds_diagnostics_here_reaches_the_machine_as_its_principal_and_nothi
         "{written}"
     );
     assert!(
-        written.ends_with("Match User atomos-diagnostics\n    PermitTTY no\n"),
-        "the Match block last, where it ends with the file:\n{written}"
+        written.ends_with(
+            "\nMatch User nick\n    Subsystem sftp internal-sftp\n\n# The administrators' \
+             principals (decision 0096): no terminal. Their keys\n# are each principal's file \
+             of root's, as every account's are.\nMatch User atomos-diagnostics\n    PermitTTY \
+             no\n"
+        ),
+        "the Match blocks last, each ending at the next or with the file, SFTP the \
+         persons' alone:\n{written}"
     );
     // Its keys are its account's file, which sshd reads for every account.
     assert_eq!(
@@ -2069,8 +2207,9 @@ fn an_administrator_whose_scope_is_elsewhere_has_no_key_here_and_nobody_no_accou
     assert!(!text(&image, "/etc/passwd").contains("atomos-diagnostics"));
     let written = text(&image, CONFIGURATION);
     assert!(
-        !written.contains("atomos-diagnostics") && !written.contains("Match"),
-        "{written}"
+        !written.contains("atomos-diagnostics")
+            && written.ends_with("\nMatch User nick\n    Subsystem sftp internal-sftp\n"),
+        "the persons' SFTP the one Match block: {written}"
     );
     // A machine without SSH has no principal, whoever holds the right.
     let mut config = administered(Some("berlin"));
@@ -2328,9 +2467,11 @@ fn a_certified_machine_shows_its_certificate_and_trusts_the_authority_refusing_t
     // Every key held to the list, and the project's machines taken by their
     // certificates alone: never offered to be trusted.
     assert!(
-        client.ends_with(&format!(
-            "RevokedHostKeys /etc/atomos/ssh-revoked-hosts.krl\n\nHost {}\n    \
-             StrictHostKeyChecking yes\n",
+        client.starts_with(&format!(
+            "# Written by atomos: the project's SSH host keys revoked, and its machines never \
+             taken on trust (decision 0268).\n# Changes here are replaced on the next build; \
+             change the configuration instead.\nRevokedHostKeys \
+             /etc/atomos/ssh-revoked-hosts.krl\n\nHost {}\n    StrictHostKeyChecking yes\n",
             config.ssh_hosts.patterns.join(" ")
         )),
         "{client}"
