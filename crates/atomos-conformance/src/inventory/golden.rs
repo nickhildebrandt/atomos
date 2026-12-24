@@ -30,7 +30,7 @@ use proc_macro2::{Delimiter, TokenTree};
 use super::{MODULES, modules};
 use crate::syntax::{self, is_punct};
 use crate::unsafety::streams;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-MODULES-2";
@@ -64,6 +64,7 @@ pub(crate) const RULE: Rule = Rule {
     // needs none.
     class: Class::TestRegistry,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[

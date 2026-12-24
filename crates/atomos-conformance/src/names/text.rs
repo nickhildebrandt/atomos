@@ -37,7 +37,7 @@ use proc_macro2::{TokenStream, TokenTree};
 
 use crate::syntax::{self, is_punct, is_rust, lexed, place};
 use crate::unsafety::{streams, unread};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-NAMES-3";
@@ -64,6 +64,10 @@ pub(crate) const RULE: Rule = Rule {
     // product-wide refactoring that is not this block's; ported as it is.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: PLACES,
     check,
     breakers: &[

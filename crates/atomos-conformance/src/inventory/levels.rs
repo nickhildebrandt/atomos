@@ -32,7 +32,7 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use super::{MODULES, modules};
 use crate::syntax::{self, is_punct, string_value, unraw};
 use crate::unsafety::{is_separator, streams};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-INVENTORY-1";
@@ -55,6 +55,7 @@ pub(crate) const RULE: Rule = Rule {
     // module has a test that names it.
     class: Class::TestRegistry,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[

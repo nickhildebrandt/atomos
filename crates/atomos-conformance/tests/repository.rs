@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_conformance::{
-    CHANGE_RULES, Change, Day, RULES, Tree, change_places, check, check_change,
+    CHANGE_RULES, Change, Day, RULES, Scope, Tree, change_places, check, check_change,
 };
 
 /// The repository's entries at its root, each named rather than the root,
@@ -133,7 +133,7 @@ fn the_repository_breaks_none_of_its_rules() {
         tree.under(&["docs/QUESTIONS.md"]).next().is_some(),
         "the indices are read"
     );
-    let found: Vec<String> = check(RULES, &tree)
+    let found: Vec<String> = check(RULES, &tree, Scope::Whole)
         .iter()
         .map(ToString::to_string)
         .collect();
