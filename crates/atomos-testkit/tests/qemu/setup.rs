@@ -215,8 +215,8 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
     // UKI, `@1`, as an `EV_IPL` event, and the stub the profile it started,
     // `1`, as an `EV_EVENT_TAG` event of its tag 0x13aed6db -- each UTF-16
     // with its nought, the records read out of the event log.
-    let parts = Parts::fetched();
     let at = workspace();
+    let parts = Parts::fetched();
     let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");
     let (archive, line, system, written) =
         the_shipped_init_starting(&parts, &root_probing_the_tpm(&parts.busybox));

@@ -15,10 +15,14 @@
 //! expression. And by a vault that is not one: a file of a project's key
 //! directory, or a vault file that does not open with its magic line.
 //!
-//! This module is the scan of one file's bytes and nothing around it: which
+//! This crate is the scan of one file's bytes and nothing around it: which
 //! paths and which versions of the history are read, a finding's digest
 //! (taken of [`fingerprint_input`]), the list's bookkeeping across files
-//! and the report are the CI driver's.
+//! and the report are the CI driver's. It is also the one redaction of
+//! evidence ([`withheld`]), which the test kit keeps a QEMU test's record
+//! through (roadmap M0.268): a crate of its own, on `regex` alone, so that
+//! what every crate's tests reach through the test kit is the scan and not
+//! the repository's rules.
 //!
 //! It answers what `ci/secrets.py` answered, character for character. A
 //! file is read as Python read it: UTF-16 where a byte order mark says so,
@@ -50,6 +54,8 @@
 //! secret. And a long s in a recovery key's body, which Python's caseless
 //! expression lets through and its checksum then failed on with a
 //! `ValueError` that ended the whole scan, makes no key.
+
+#![forbid(unsafe_code)]
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
@@ -637,6 +643,17 @@ pub fn scan(path: &str, bytes: &[u8]) -> Vec<Suspect> {
 /// compiled: a refused expression is a finding of every file, which says
 /// it, and no file passes unread.
 fn scanned(patterns: &Result<Patterns, regex::Error>, path: &str, bytes: &[u8]) -> Vec<Suspect> {
+    scanned_text(patterns, path, &decoded(bytes), binary(bytes))
+}
+
+/// [`scanned`] of `text`, the text of the file at `path`, read as no text
+/// where `not_text`.
+fn scanned_text(
+    patterns: &Result<Patterns, regex::Error>,
+    path: &str,
+    text: &str,
+    not_text: bool,
+) -> Vec<Suspect> {
     let mut found = Vec::new();
     if path.starts_with(KEY_DIRECTORY) || path.contains(&format!("/{KEY_DIRECTORY}")) {
         found.push(Suspect {
@@ -647,11 +664,11 @@ fn scanned(patterns: &Result<Patterns, regex::Error>, path: &str, bytes: &[u8]) 
         });
     }
     match patterns {
-        Ok(patterns) => scan_text(patterns, path, &decoded(bytes), binary(bytes), &mut found),
+        Ok(patterns) => scan_text(patterns, path, text, not_text, &mut found),
         Err(_) => found.push(Suspect {
             line: 0,
             what: "a file the scan could not read: an expression of the secrets scan is refused \
-                   (\u{a7}10); it is the stage's own: mend it in atomos-conformance's secret_scan module"
+                   (\u{a7}10); it is the stage's own: mend it in atomos-secret-patterns"
                 .to_owned(),
             found: format!("{path}: an expression of the secrets scan is refused"),
         }),
@@ -687,7 +704,7 @@ fn scan_text(
     for key in patterns.armoured.find_iter(text) {
         found.push(Suspect {
             line: counter.line_at(key.start()),
-            what: "a private key".to_owned(),
+            what: PRIVATE_KEY.to_owned(),
             found: key.as_str().to_owned(),
         });
     }
@@ -739,6 +756,76 @@ fn scan_text(
                 });
             }
         }
+    }
+}
+
+/// What stands where a secret was: the word a `Debug` of a secret prints
+/// in its place (CONTRIBUTING §5d rule 48).
+pub const WITHHELD: &str = "<withheld>";
+
+/// What a private key's armour found is called: the scan finds it by its
+/// first line and the body's first line after it.
+const PRIVATE_KEY: &str = "a private key";
+
+/// The armour's last line begins with this.
+const ARMOUR_END: &str = "-----END ";
+
+/// The private key `key`, found in `text`, through the end of its armour's
+/// last line -- every line of its body -- or to the text's end where it has
+/// none.
+fn armoured_whole(text: &str, key: &str) -> String {
+    let after = text.find(key).map_or(key, |begins| &text[begins..]);
+    let end = after.find(ARMOUR_END).map_or(after.len(), |end| {
+        end + after[end..].find(LINE_END).unwrap_or(after.len() - end)
+    });
+    after[..end].to_owned()
+}
+
+/// `bytes`, the content of a file at `path`, as the text the scan reads in
+/// them, every secret it finds withheld: the text of each finding replaced
+/// by [`WITHHELD`] wherever it stands -- a private key through its
+/// armour's last line --, the longest first, and the text
+/// scanned again until nothing in it reads as a secret -- each round makes
+/// it shorter, since everything the scan finds by its form or its name is
+/// longer than the word. Withheld whole where a finding is the file as a
+/// whole -- a file of a project's key directory, a scan that could not read
+/// -- or where a round changes nothing: a vault that is no vault, found as
+/// its whole text, is the word after one round and the same word after the
+/// next. The one redaction of what is kept as evidence: what
+/// counts as a secret there is what counts as one in the repository.
+#[must_use]
+pub fn withheld(path: &str, bytes: &[u8]) -> String {
+    let mut text = decoded(bytes).into_owned();
+    loop {
+        // As text whatever bytes it holds: a console a firmware wrote a NUL
+        // on still gives values to names.
+        let found = scanned_text(&PATTERNS, path, &text, false);
+        if found.is_empty() {
+            return text;
+        }
+        if found.iter().any(|suspect| suspect.line == 0) {
+            return WITHHELD.to_owned();
+        }
+        let mut secrets: Vec<String> = found
+            .iter()
+            .filter(|suspect| !suspect.found.is_empty())
+            .map(|suspect| {
+                if suspect.what == PRIVATE_KEY {
+                    armoured_whole(&text, &suspect.found)
+                } else {
+                    suspect.found.clone()
+                }
+            })
+            .collect();
+        secrets.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
+        secrets.dedup();
+        let replaced = secrets
+            .iter()
+            .fold(text.clone(), |text, secret| text.replace(secret, WITHHELD));
+        if replaced == text {
+            return WITHHELD.to_owned();
+        }
+        text = replaced;
     }
 }
 
@@ -820,8 +907,8 @@ mod tests {
 
     use super::{
         BECH32, BECH32M_CONSTANT, FORMS, Form, PATTERNS, Patterns, RECOVERY_HRP, SPACE, Suspect,
-        allowed_rows, binary, decoded, entropy, expanded, fingerprint_input, is_space, is_word,
-        polymod, random_enough, scan, scanned,
+        WITHHELD, allowed_rows, binary, decoded, entropy, expanded, fingerprint_input, is_space,
+        is_word, polymod, random_enough, scan, scanned, withheld,
     };
 
     /// The scan's expressions, which compile.
@@ -1648,6 +1735,62 @@ mod tests {
         assert!(Patterns::with(&FORMS).is_ok());
     }
 
+    #[test]
+    fn every_secret_the_scan_finds_is_withheld_and_the_rest_is_kept() {
+        // Technique: example, one of each way a secret is found, a private
+        // key as PEM writes one -- its body on lines of 64 characters, its
+        // armour closed -- and a NUL a firmware wrote on the console.
+        // Oracle: the scan itself -- what is withheld is what it finds, a
+        // key through its armour's last line, and the text around it is
+        // kept as it was.
+        let token = github_token();
+        let password = password();
+        let armour = |word: &str| format!("-----{word} {}", "PRIVATE KEY-----");
+        let closed = format!(
+            "{}\n{BODY}\n{BODY}\n{BODY}\n{}",
+            armour("BEGIN"),
+            armour("END")
+        );
+        let console = format!(
+            "[  OK  ] Reached target multi-user.target.\n\0said {token} once\n\
+             password = \"{password}\"\n{closed}\nTESTD summary 12 ok\n"
+        );
+        let kept = withheld("console.log", console.as_bytes());
+        assert!(scan("console.log", kept.as_bytes()).is_empty(), "{kept}");
+        assert_eq!(
+            kept,
+            format!(
+                "[  OK  ] Reached target multi-user.target.\n\0said {WITHHELD} once\n\
+                 password = \"{WITHHELD}\"\n{WITHHELD}\nTESTD summary 12 ok\n"
+            )
+        );
+        assert!(!kept.contains(BODY), "no line of the key's body");
+        // A key whose armour the console never closed: to its end.
+        assert_eq!(
+            withheld(
+                "console.log",
+                format!("before\n{}after\n", key()).as_bytes()
+            ),
+            format!("before\n{WITHHELD}")
+        );
+        let plain = "a console that says nothing secret\n";
+        assert_eq!(withheld("console.log", plain.as_bytes()), plain);
+    }
+
+    #[test]
+    fn a_file_that_is_a_secret_as_a_whole_is_withheld_whole() {
+        // Technique: equivalence classes of a finding of the file as a
+        // whole. Oracle: the scan's findings of line nought -- a file of a
+        // project's key directory -- and of a vault that is no vault, its
+        // whole text, which no round of replacing makes any shorter.
+        assert_eq!(
+            withheld("p/atomos.project.keys/passphrase", b"nothing to see\n"),
+            WITHHELD
+        );
+        assert_eq!(withheld("gw.vault", b"not sealed\n"), WITHHELD);
+        assert_eq!(withheld("gw.vault", b""), WITHHELD);
+    }
+
     proptest! {
         #[test]
         fn any_bytes_are_scanned_and_every_suspect_is_on_a_line_of_them(
@@ -1662,6 +1805,24 @@ mod tests {
                 prop_assert!(begins_on_its_line(&text, &suspect), "{suspect:?} in {text:?}");
                 prop_assert!(!suspect.found.is_empty() || suspect.line == 1);
             }
+        }
+
+        #[test]
+        fn whatever_is_withheld_reads_as_no_secret_and_a_token_in_it_is_gone(
+            bytes in proptest::collection::vec(any::<u8>(), 0..600),
+            path in "[a-z/.]{0,12}(\\.rs|\\.log)",
+            before in "[ -~\n]{0,80}",
+        ) {
+            // Property, oracle: the scan -- withheld text, scanned again,
+            // finds nothing, whatever bytes were handed; and metamorphic:
+            // a token set into any text is not in what is kept of it.
+            let kept = withheld(&path, &bytes);
+            prop_assert!(scan(&path, kept.as_bytes()).is_empty(), "{kept:?}");
+            let token = github_token();
+            let text = format!("{before} {token} ");
+            let kept = withheld("console.log", text.as_bytes());
+            prop_assert!(!kept.contains(&token), "{kept:?}");
+            prop_assert!(kept.contains(WITHHELD), "{kept:?}");
         }
 
         #[test]

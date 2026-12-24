@@ -68,8 +68,8 @@ fn a_module_only_a_soft_dependency_asks_for_may_fail_and_the_system_starts() {
     // 2026-12-23, finding 3). Technique: fault injection, a module no
     // kernel loads placed before dm-mod; oracle: the slot found and the
     // system handed over, and the line naming the module.
-    let parts = Parts::fetched();
     let at = workspace();
+    let parts = Parts::fetched();
     let disk = image_with_the_modules(&parts, &at, modules_with_a_refused_one(&parts, false));
     let said = boot(&at, &disk);
     assert!(
@@ -96,8 +96,8 @@ fn a_module_a_driver_needs_that_fails_stops_the_boot_naming_its_file() {
     // driver's own line of modules.dep is required, and one that does not
     // load stops the boot, saying which. Technique: fault injection, the
     // same module as dm-mod's need; oracle: the init's last words.
-    let parts = Parts::fetched();
     let at = workspace();
+    let parts = Parts::fetched();
     let disk = image_with_the_modules(&parts, &at, modules_with_a_refused_one(&parts, true));
     let machine = Machine::start(
         &firmware(&at),

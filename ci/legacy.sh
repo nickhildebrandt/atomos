@@ -15,7 +15,8 @@
 # cores the driver's allotment granted the stage (ATOMOS_CI_JOB_CORES), which
 # its checks run side by side on, the driver itself, for the judge of
 # times, the deadline of each test step and acceptance test and the tests
-# a program runs (ATOMOS_CI_DRIVER: `judge`, `deadlines`, `gating`), a
+# a program runs (ATOMOS_CI_DRIVER: `judge`, `deadlines`, `gating`), the
+# directory the QEMU tests keep their records in (ATOMOS_CI_RECORDS), a
 # system bus where nothing listens (DBUS_SYSTEM_BUS_ADDRESS, CONTRIBUTING
 # §7), and no journal's stream (JOURNAL_STREAM empty, decision 0256), which
 # every program a stage starts inherits. Run by itself a stage refuses:
@@ -6289,13 +6290,19 @@ acceptance_tests() {
     # Each time held to the test's own on this machine (Q-269, Q-286):
     # judged by the driver's judge (`cargo xtask judge`, decision 0200)
     # before the run is kept, which says how it is kept. A test far slower
-    # than its level fails; one above it, or one whose level moved, is said.
-    local verdicts=""
+    # than its level fails; one above it, or one whose level moved, is said,
+    # with the phase of it that grew the most: each test's record in the
+    # run's evidence (atomos-testkit's evidence module) held to the history
+    # of its phases, which the judge keeps (roadmap M0.268).
+    # The records are where the test harness puts them in a run: in the
+    # directory the driver names its run's records (ATOMOS_CI_RECORDS).
+    local verdicts="" records="$ATOMOS_CI_RECORDS/${binary##*/}"
     if [ ${#asked[@]} -gt 0 ]; then
         # A judge that could not judge is a failure, not a run with no
         # verdict: its times would be kept unjudged.
         if ! verdicts="$(printf '%s\n' "${asked[@]}" \
-            | "$ATOMOS_CI_DRIVER" judge "$history" "$KEPT")"; then
+            | "$ATOMOS_CI_DRIVER" judge "$history" "$KEPT" \
+                "$records" "$TIMES/phases-$crate-$name.tsv")"; then
             fail "$what: the tests' times could not be judged"
             failed=$((failed + 1))
             verdicts=""

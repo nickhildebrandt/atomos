@@ -57,6 +57,9 @@ atomos-namespace = { workspace = true }
 # and its answer read by the one netlink layer, `inet_diag`'s messages
 # written and read by netlink-packet-sock-diag (decision 0312).
 atomos-netlink = { workspace = true }
+# A QEMU test's phases written by the one writer of a timeline, in the one
+# form `atomos` writes its own in (the evidence module, roadmap M15.49).
+atomos-output = { workspace = true }
 # The machine the harness boots an image on: QEMU and its firmware where
 # Debian installs them, and QMP -- the product's, which the harness uses and
 # the product does not reach through it (§5d rule 3).
@@ -65,6 +68,10 @@ atomos-qemu = { workspace = true }
 # machine holds them: wiped when they go and never printed (roadmap
 # M5.175).
 atomos-secret = { workspace = true }
+# What a QEMU test keeps as its evidence holds no secret: the one
+# redaction, what the secrets scan finds withheld (the evidence module) --
+# the scan's crate alone, on regex, never the repository's rules.
+atomos-secret-patterns = { workspace = true }
 # Whose a port is, and a port held that refuses: a socket bound and never
 # listening, which the standard library cannot make, and a server that never
 # listened signalled to end -- by its process id, the handle being the

@@ -1156,7 +1156,7 @@ fn ran(
     let mut program = Program::new(&arm.atomos)
         .args(scenario.arguments(cache, lock))
         .current_dir(project_of(arm, scenario.project))
-        .env("ATOMOS_TIMINGS", &timings)
+        .env(atomos_output::timeline::VARIABLE, &timings)
         .env("http_proxy", &arm.proxy)
         .env_remove("no_proxy")
         .env_remove("NO_PROXY");

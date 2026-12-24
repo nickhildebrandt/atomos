@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::Network;
+use atomos_testkit::evidence::{Phase, phase};
 use atomos_testkit::qemu::Firmware;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -857,6 +858,9 @@ pub(crate) fn around_in(
     listed: &[u8],
     starting: Starting<'_>,
 ) {
+    // The test's own installation, a phase of its record as `atomos
+    // install` is (atomos_testkit::evidence).
+    let _installing = phase(Phase::Install, "the disk laid out around the image");
     match starting {
         Starting::Disk(image) => {
             let mut file = std::fs::File::create(disk).expect("a writable disk file");
@@ -884,6 +888,7 @@ pub(crate) fn around_with(
     built: &Path,
     also: &[atomos_image::fat::File<'_>],
 ) {
+    let _installing = phase(Phase::Install, "the disk laid out around the image");
     laid_around(
         (disk, atomos_image::sector::Size::Bytes512),
         uki,

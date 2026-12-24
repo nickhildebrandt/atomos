@@ -31,7 +31,7 @@ mod log;
 mod look;
 mod route;
 mod summary;
-mod timeline;
+pub mod timeline;
 
 use std::io::{IsTerminal as _, Write as _};
 use std::path::Path;
@@ -40,10 +40,11 @@ use std::time::Instant;
 
 use tracing::Level;
 
+use timeline::Timed;
+
 pub use look::{duration, size};
 pub use route::{Ended, Route};
 pub use summary::Summary;
-pub use timeline::Timed;
 
 /// How one thing a command checked came out ([`Output::outcome`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
