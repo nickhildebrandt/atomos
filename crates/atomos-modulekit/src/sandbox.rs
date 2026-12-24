@@ -2,8 +2,8 @@
 
 //! Somewhere a module may run somebody else's program.
 //!
-//! What a sandbox *is* belongs to the engine — namespaces, mounts, the two
-//! setuid helpers — and a module has no business knowing any of it. What a
+//! What a sandbox *is* belongs to the engine -- namespaces, mounts, the ids
+//! they map -- and a module has no business knowing any of it. What a
 //! module needs is the sentence in §15.5: *give it the image, run this, and
 //! make the image what the programs made of it.*
 //!
@@ -16,14 +16,18 @@
 //! else**: §15.5 grants the one, §15.11 the other ([decision 0056]) -- a
 //! recipe's fixed commands over a verified source, in an environment of its
 //! own ([`crate::facility`]). A third module that wanted to run a program
-//! would be a third exception, argued on its own.
+//! would be a third exception, argued on its own. The two run in sandboxes
+//! of two shapes: [`Sandbox::run`] in the package path's, which maps a range
+//! of subordinate ids for dpkg and leaves with it (the Debian exit's stage
+//! B5, roadmap M24.29), and [`Sandbox::build`] in the recipe's, which maps the person
+//! building alone.
 //!
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
 use std::collections::BTreeMap;
 
 use crate::download::Downloads;
-use crate::facility::Facility;
+use crate::facility::{Facility, Recipe};
 use crate::packages::Packages;
 use crate::rootfs::Rootfs;
 
@@ -136,6 +140,13 @@ pub trait Sandbox: Sync {
         Ok(())
     }
 
+    /// What other builds left beside this sandbox that it could not take
+    /// away, each a warning of the catalogue (decision 0042) the build says
+    /// with its own; none for a sandbox that keeps nothing on disk.
+    fn left_behind(&self) -> Vec<atomos_config::warnings::Warning> {
+        Vec::new()
+    }
+
     /// Hand `with` the processes its runs in progress started, and its
     /// siblings' -- by their ids as this process sees them, none of which
     /// ends and is forgotten until `with` returns, so that an id it is handed
@@ -143,6 +154,20 @@ pub trait Sandbox: Sync {
     /// (decision 0051); none for a sandbox that starts none.
     fn running(&self, with: &mut dyn FnMut(&[u32])) {
         with(&[]);
+    }
+
+    /// Build a recipe ([`crate::facility::Facility::build`]): what the
+    /// engine's sandbox does in a namespace of the builder's own id. A
+    /// sandbox that builds nothing refuses, naming the first program.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`], as [`crate::facility::Facility::build`] says.
+    fn build(&self, recipe: &Recipe<'_>) -> Result<Rootfs, Refusal> {
+        Err(Refusal(format!(
+            "this sandbox builds no recipe, so {} cannot be run",
+            first_program(recipe.commands)
+        )))
     }
 
     /// The build facility a recipe is built with ([`crate::facility`]):
@@ -174,6 +199,15 @@ pub trait Sandbox: Sync {
     }
 }
 
+/// The first program of `commands`, as a refusal names it: `a program` for
+/// none.
+fn first_program(commands: &[Vec<String>]) -> &str {
+    commands
+        .first()
+        .and_then(|command| command.first())
+        .map_or("a program", String::as_str)
+}
+
 /// The sandbox a build has when it has none.
 ///
 /// Every module that does not run programs is unaffected, and the one that
@@ -192,10 +226,7 @@ impl Sandbox for Refusing {
         Err(Refusal(format!(
             "this build has no sandbox, so {} cannot be run. A build that installs packages \
              needs one; one that does not, does not",
-            commands
-                .first()
-                .and_then(|command| command.first())
-                .map_or("a program", String::as_str)
+            first_program(commands)
         )))
     }
 
@@ -244,6 +275,32 @@ mod tests {
         assert_eq!(started, Some(Vec::new()));
         // The one a build has when it has none refuses even to be ready.
         assert!(Refusing.ready().is_err());
+    }
+
+    /// A sandbox that is not the engine's builds no recipe, and says which
+    /// program it did not run (requirement M24.6; technique: example per
+    /// equivalence class, a program and none; oracle: the trait's contract,
+    /// a refusal naming the program).
+    #[test]
+    fn a_sandbox_that_builds_no_recipe_refuses_naming_its_first_program() {
+        let (root, variables, declared) = (Rootfs::new(), BTreeMap::new(), BTreeMap::new());
+        let refused = |commands: &[Vec<String>]| {
+            let recipe = crate::facility::Recipe {
+                root: &root,
+                sources: &[],
+                commands,
+                variables: &variables,
+                declared: &declared,
+            };
+            let Err(Refusal(why)) = Willing.build(&recipe) else {
+                panic!("a sandbox that builds nothing built {commands:?}");
+            };
+            why
+        };
+        let why = refused(&[vec!["make".to_owned()]]);
+        assert_eq!(why, "this sandbox builds no recipe, so make cannot be run");
+        let why = refused(&[]);
+        assert!(why.ends_with("so a program cannot be run"), "{why}");
     }
 
     #[test]
