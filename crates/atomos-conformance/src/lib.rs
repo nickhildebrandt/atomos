@@ -209,6 +209,7 @@ mod preconditions;
 mod processor;
 mod records;
 mod rustdoc;
+mod search;
 pub mod secret_scan;
 mod secrets;
 mod starters;
@@ -518,6 +519,7 @@ pub const RULES: &[Rule] = &[
     data_places::RULE,
     desktop::CONFORMANCE_RULE,
     desktop::SHIPPED_RULE,
+    search::RULE,
     module_contract::RULE,
 ];
 
@@ -678,6 +680,7 @@ mod tests {
                 "\u{a7}5d rule 7",
                 "R23",
                 "R9.5",
+                "R23.4",
                 "Q-230 contract"
             ]
         );

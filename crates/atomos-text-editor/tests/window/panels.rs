@@ -14,6 +14,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::typing;
 use atomos_gettext::Message;
 use atomos_text_editor::application;
 use atomos_text_editor::messages::{self, translated};
@@ -549,16 +550,26 @@ fn highlighted_row(
 }
 
 /// The popover lists closed files with their names and folders, narrows the
-/// list as the search is typed and highlights it, says where nothing
-/// matches, opens the best match on Enter and a row on its activation, and
-/// forgets a document through its row's button.
+/// list as the search is typed -- in the same turn, before the next key or
+/// Enter -- and highlights it, lists a document that matches by its folder
+/// alone after those that match by name, says where nothing matches, opens
+/// the best match on Enter and a row on its activation, and forgets a
+/// document through its row's button.
 fn popover_searches() {
     let scratch = scratch();
     let window = window();
+    // "quokka" lies in this folder's name, its letters apart.
+    let folder = scratch.path().join("quiet-old-kakapo-kiwi-area");
+    std::fs::create_dir(&folder).unwrap_or_else(|error| panic!("{}", said(&error)));
     let files = closed_files(
         &window,
         scratch.path(),
-        &["quokka-alpha.txt", "quokka-beta.txt", "quokka-gamma.txt"],
+        &[
+            "quokka-alpha.txt",
+            "quokka-beta.txt",
+            "quokka-gamma.txt",
+            "quiet-old-kakapo-kiwi-area/notes.txt",
+        ],
     );
     let popover = shown_popover(&window);
     let entry: gtk::SearchEntry = first_of(&popover);
@@ -572,12 +583,22 @@ fn popover_searches() {
 
     entry.set_text("quokka");
     assert_eq!(popover.query(), "quokka");
-    let mut titles = shown_titles(&popover);
-    titles.sort();
+    let titles = shown_titles(&popover);
+    let Some((by_folder, by_name)) = titles.split_last() else {
+        panic!("the search listed nothing");
+    };
+    let mut by_name = by_name.to_vec();
+    by_name.sort();
     assert_eq!(
-        titles,
+        by_name,
         ["quokka-alpha.txt", "quokka-beta.txt", "quokka-gamma.txt"]
     );
+    assert_eq!(by_folder, "notes.txt", "a folder's match ranks last");
+    // Forgotten, so that the narrower searches below match the three
+    // quokka files alone: their letters could lie in notes.txt's folder
+    // too, wherever the scratch directory lies.
+    session().forget(&files[3].uri());
+    assert_eq!(shown_titles(&popover).len(), 3);
     let row = highlighted_row(&popover, "quokka-alpha.txt", scratch.path(), (0, 6));
     assert_eq!(
         row.tooltip_text().as_deref(),
@@ -604,7 +625,7 @@ fn popover_searches() {
 
     entry.set_text("quokka-beta");
     assert_eq!(shown_titles(&popover), ["quokka-beta.txt"]);
-    entry.emit_activate();
+    assert!(typing::enter(&entry));
     until("the best match opened", || {
         window.visible_page().is_some_and(|shown| {
             shown
