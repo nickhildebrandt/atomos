@@ -26,6 +26,11 @@ atomos-syscall-process = { workspace = true }
 # An anchor's path in a root's file, whatever bytes it holds.
 hex = { workspace = true }
 thiserror = { workspace = true }
+# libzstd, linked rather than invoked (decision 0008) -- Debian's,
+# dynamically, found by pkg-config (decision 0039): every file of a tree
+# kept compressed where that makes it smaller (roadmap M15.123). Already
+# linked by the engine through atomos-image; no package is added.
+zstd = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).

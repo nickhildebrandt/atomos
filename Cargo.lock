@@ -392,6 +392,7 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+ "zstd",
 ]
 
 [[package]]
