@@ -4,20 +4,25 @@
 // the MIT licence, whose notice is in this crate's ATTRIBUTION.md; adopted
 // and changed for atomos as decision 0149 records.
 
-//! The atomos compositor's event loop: descriptors, timers and signals
-//! waited for on one epoll instance, each source's events handed to the
-//! callback it was inserted with (decision 0149).
+//! atomos's event loop: descriptors, timers and signals waited for on one
+//! epoll instance, each source's events handed to the callback it was
+//! inserted with (decision 0149). The compositor, its Wayland frontend
+//! atomos-wayland, atomos-notifications and atomos-reflect each wait on one.
 //!
 //! It is calloop adopted: its design -- an [`EventLoop`] of sources, each an
 //! [`EventSource`] with a callback, composed sources telling their parts
 //! apart by [`Token`]s, timers kept by the loop rather than the kernel --
-//! cut down to what the compositor and atomos-wayland use, and made over
-//! [`atomos_syscall`]'s safe calls: `epoll_pwait2(2)`; one
-//! `timerfd_create(2)` descriptor every timed wait ends by, as epoll's own
-//! timeout is stretched by the timer slack (measurement 0137); and
-//! `signalfd(2)`; and `eventfd(2)` for a wakeup. There is no `unsafe` here,
-//! no thread and no logging; a source's failure is the error
-//! [`EventLoop::dispatch`] returns.
+//! cut down to what those programs use, and made over [`atomos_syscall`]'s
+//! safe calls: `epoll_pwait2(2)`; one `timerfd_create(2)` descriptor every
+//! timed wait ends by, as epoll's own timeout is stretched by the timer
+//! slack (measurement 0137); and `signalfd(2)`; and `eventfd(2)` for a
+//! wakeup. There is no `unsafe` here, no thread and no logging.
+//!
+//! A source's failure is its own error type ([`EventSource::Error`]), the
+//! cause of the [`Error::Source`] that [`EventLoop::dispatch`] returns; and
+//! a dispatch that fails ends the loop: every later one is refused
+//! ([`Error::Ended`]), so that the timers due in the failed one are never
+//! silently lost.
 //!
 //! Five sources are here:
 //!
@@ -26,7 +31,8 @@
 //!   the epoll set;
 //! - [`Timer`]: a deadline, kept in the loop's own heap, which ends the
 //!   wait at it;
-//! - [`Signals`]: signals blocked in the calling thread and read from a
+//! - [`Signals`]: signals blocked in the process's one thread -- made
+//!   beside another thread it is refused -- never lifted, and read from a
 //!   signalfd, so that their default action never runs;
 //! - [`PingSource`]: a wakeup sent by a [`Ping`] from any thread, on an
 //!   eventfd -- one call of its callback however often it was pinged
