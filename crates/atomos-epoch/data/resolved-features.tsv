@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	472beac9422c1112
+inputs	21edabeddb772219
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -55,12 +55,13 @@ workspace	atomos-console 0.1.0	-
 workspace	atomos-console-host 0.1.0	-
 workspace	atomos-console-model 0.1.0	-
 workspace	atomos-crc 0.1.0	-
-workspace	atomos-cryptography 0.1.0	audit
+workspace	atomos-cryptography 0.1.0	audit,tpm
 workspace	atomos-cyclonedx 0.1.0	-
 workspace	atomos-dbus 0.1.0	-
 workspace	atomos-debian 0.1.0	-
 workspace	atomos-desktop-kit 0.1.0	-
 workspace	atomos-desktop-testkit 0.1.0	-
+workspace	atomos-device-signer 0.1.0	-
 workspace	atomos-dhcp 0.1.0	-
 workspace	atomos-dns 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
@@ -171,6 +172,7 @@ workspace	atomos-settingsd 0.1.0	-
 workspace	atomos-shell 0.1.0	-
 workspace	atomos-shell-interface 0.1.0	-
 workspace	atomos-shell-model 0.1.0	-
+workspace	atomos-signer 0.1.0	-
 workspace	atomos-sound-recorder 0.1.0	-
 workspace	atomos-sound-recorder-model 0.1.0	-
 workspace	atomos-syscall 0.1.0	-
@@ -189,6 +191,7 @@ workspace	atomos-textdomain 0.1.0	-
 workspace	atomos-time 0.1.0	-
 workspace	atomos-time-record 0.1.0	-
 workspace	atomos-toolchain-file 0.1.0	-
+workspace	atomos-tpm 0.1.0	-
 workspace	atomos-trial-generator 0.1.0	-
 workspace	atomos-tui 0.1.0	-
 workspace	atomos-unbound-control 0.1.0	-
@@ -209,7 +212,9 @@ workspace	atomos-yaml 0.1.0	-
 workspace	autocfg 1.5.1	-
 workspace	aya 0.16.0	-
 workspace	aya-obj 0.6.0	-
-workspace	base64 0.23.1	alloc,std
+workspace	base64 0.23.1	alloc,default,simd-unsafe,std
+workspace	bitfield 0.19.5	-
+workspace	bitfield-macros 0.19.5	-
 workspace	bitflags 2.13.2	std
 workspace	block-buffer 0.12.1	-
 workspace	brotli 9.1.6	alloc-stdlib,std
@@ -247,6 +252,8 @@ workspace	downcast-rs 1.2.1	default,std
 workspace	ego-tree 0.11.1	-
 workspace	either 1.19.0	std,use_std
 workspace	elasticlunr-rs 3.1.0	-
+workspace	enumflags2 0.7.12	-
+workspace	enumflags2_derive 0.7.12	-
 workspace	equivalent 1.0.3	-
 workspace	escape8259 0.5.4	-
 workspace	fastrand 2.5.0	-
@@ -304,6 +311,7 @@ workspace	hashbrown 0.17.2	-
 workspace	hashbrown 0.17.2	default-hasher,equivalent
 workspace	heck 0.5.0	-
 workspace	hex 0.4.3	alloc,default,std
+workspace	hostname-validator 1.1.1	-
 workspace	html5ever 0.39.0	-
 workspace	http 1.5.0	std
 workspace	httparse 1.10.1	-
@@ -335,6 +343,7 @@ workspace	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netli
 workspace	lock_api 0.4.14	atomic_usize,default
 workspace	log 0.4.34	alloc,std
 workspace	markup5ever 0.39.0	-
+workspace	mbox 0.7.1	default,stable_deref_trait,std
 workspace	mdbook-core 0.5.4	-
 workspace	mdbook-driver 0.5.4	search
 workspace	mdbook-html 0.5.4	search
@@ -352,6 +361,7 @@ workspace	netlink-packet-core 0.9.0	-
 workspace	netlink-packet-route 0.34.0	-
 workspace	netlink-packet-sock-diag 0.5.0	-
 workspace	new_debug_unreachable 1.0.6	-
+workspace	num-derive 0.4.2	-
 workspace	num-integer 0.1.47	i128
 workspace	num-modular 0.6.5	-
 workspace	num-order 1.2.0	default
@@ -359,6 +369,7 @@ workspace	num-rational 0.4.2	-
 workspace	num-traits 0.2.19	default,i128,std
 workspace	object 0.39.1	archive,coff,elf,macho,pe,read,read_core,std,xcoff
 workspace	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff
+workspace	oid 0.2.1	default,serde,serde_support,std
 workspace	once_cell 1.21.4	alloc,default,race,std
 workspace	option-operations 0.6.1	default,std
 workspace	pango 0.22.9	v1_42,v1_44,v1_46,v1_48,v1_50,v1_52
@@ -376,6 +387,9 @@ workspace	phf 0.13.1	default,std
 workspace	phf_codegen 0.13.1	-
 workspace	phf_generator 0.13.1	-
 workspace	phf_shared 0.13.1	default,std
+workspace	picky-asn1 0.10.3	-
+workspace	picky-asn1-der 0.5.9	-
+workspace	picky-asn1-x509 0.15.6	-
 workspace	pin-project-lite 0.2.19	-
 workspace	pkg-config 0.3.34	-
 workspace	png 0.18.1	-
@@ -402,6 +416,7 @@ workspace	roff 1.1.1	-
 workspace	rustix 1.1.7	alloc,default,event,fs,net,process,std
 workspace	scopeguard 1.2.0	-
 workspace	serde 1.0.228	default,derive,serde_derive,std
+workspace	serde_bytes 0.11.19	default,std
 workspace	serde_core 1.0.228	alloc,result,std
 workspace	serde_derive 1.0.228	default
 workspace	serde_json 1.0.157	default,float_roundtrip,std
@@ -417,16 +432,18 @@ workspace	smallvec 1.16.1	-
 workspace	smallvec 1.16.1	const_generics,const_new,union,write
 workspace	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
+workspace	stable_deref_trait 1.2.1	-
 workspace	stacker 0.1.25	-
 workspace	static_assertions 1.1.0	-
 workspace	string_cache 0.9.0	-
 workspace	string_cache_codegen 0.6.1	-
 workspace	strsim 0.11.1	-
-workspace	syn 2.0.119	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro
+workspace	syn 2.0.119	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit
 workspace	syn 3.0.10	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit-mut
 workspace	syn 3.0.10	full,parsing,printing,visit
 workspace	system-deps 7.0.8	-
 workspace	system-deps 9.0.1	default
+workspace	target-lexicon 0.12.16	default
 workspace	target-lexicon 0.13.5	default
 workspace	tempfile 3.27.0	default,getrandom
 workspace	tendril 0.5.1	-
@@ -447,6 +464,8 @@ workspace	tracing 0.1.44	attributes,default,std,tracing-attributes
 workspace	tracing-attributes 0.1.32	-
 workspace	tracing-core 0.1.36	once_cell,std
 workspace	tracing-subscriber 0.3.23	alloc,registry,sharded-slab,std,thread_local
+workspace	tss-esapi 7.7.0	-
+workspace	tss-esapi-sys 0.6.0	-
 workspace	typenum 1.20.1	const-generics
 workspace	ucd-trie 0.1.8	std
 workspace	udev 0.9.3	-
@@ -475,7 +494,8 @@ workspace	xkbcommon 0.9.0	-
 workspace	xkeysym 0.2.1	-
 workspace	zerocopy 0.8.66	derive,zerocopy-derive
 workspace	zerocopy-derive 0.8.66	-
-workspace	zeroize 1.9.2	alloc,default
+workspace	zeroize 1.9.2	alloc,default,zeroize_derive
+workspace	zeroize_derive 1.5.0	-
 workspace	zmij 1.0.23	-
 workspace	zstd 0.14.5	pkg-config
 workspace	zstd-safe 8.4.0	alloc,pkg-config,std
@@ -530,12 +550,13 @@ workspace-tests	atomos-console 0.1.0	-
 workspace-tests	atomos-console-host 0.1.0	-
 workspace-tests	atomos-console-model 0.1.0	-
 workspace-tests	atomos-crc 0.1.0	-
-workspace-tests	atomos-cryptography 0.1.0	audit
+workspace-tests	atomos-cryptography 0.1.0	audit,tpm
 workspace-tests	atomos-cyclonedx 0.1.0	-
 workspace-tests	atomos-dbus 0.1.0	-
 workspace-tests	atomos-debian 0.1.0	-
 workspace-tests	atomos-desktop-kit 0.1.0	-
 workspace-tests	atomos-desktop-testkit 0.1.0	-
+workspace-tests	atomos-device-signer 0.1.0	-
 workspace-tests	atomos-dhcp 0.1.0	-
 workspace-tests	atomos-dns 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
@@ -646,6 +667,7 @@ workspace-tests	atomos-settingsd 0.1.0	-
 workspace-tests	atomos-shell 0.1.0	-
 workspace-tests	atomos-shell-interface 0.1.0	-
 workspace-tests	atomos-shell-model 0.1.0	-
+workspace-tests	atomos-signer 0.1.0	-
 workspace-tests	atomos-sound-recorder 0.1.0	-
 workspace-tests	atomos-sound-recorder-model 0.1.0	-
 workspace-tests	atomos-syscall 0.1.0	-
@@ -664,6 +686,7 @@ workspace-tests	atomos-textdomain 0.1.0	-
 workspace-tests	atomos-time 0.1.0	-
 workspace-tests	atomos-time-record 0.1.0	-
 workspace-tests	atomos-toolchain-file 0.1.0	-
+workspace-tests	atomos-tpm 0.1.0	-
 workspace-tests	atomos-trial-generator 0.1.0	-
 workspace-tests	atomos-tui 0.1.0	-
 workspace-tests	atomos-unbound-control 0.1.0	-
@@ -684,7 +707,9 @@ workspace-tests	atomos-yaml 0.1.0	-
 workspace-tests	autocfg 1.5.1	-
 workspace-tests	aya 0.16.0	-
 workspace-tests	aya-obj 0.6.0	-
-workspace-tests	base64 0.23.1	alloc,std
+workspace-tests	base64 0.23.1	alloc,default,simd-unsafe,std
+workspace-tests	bitfield 0.19.5	-
+workspace-tests	bitfield-macros 0.19.5	-
 workspace-tests	bitflags 2.13.2	std
 workspace-tests	block-buffer 0.12.1	-
 workspace-tests	brotli 9.1.6	alloc-stdlib,std
@@ -725,6 +750,8 @@ workspace-tests	downcast-rs 1.2.1	default,std
 workspace-tests	ego-tree 0.11.1	-
 workspace-tests	either 1.19.0	std,use_std
 workspace-tests	elasticlunr-rs 3.1.0	-
+workspace-tests	enumflags2 0.7.12	-
+workspace-tests	enumflags2_derive 0.7.12	-
 workspace-tests	equivalent 1.0.3	-
 workspace-tests	escape8259 0.5.4	-
 workspace-tests	fastrand 2.5.0	alloc,default,std
@@ -781,6 +808,7 @@ workspace-tests	handlebars 6.4.4	default
 workspace-tests	hashbrown 0.17.2	default-hasher,equivalent
 workspace-tests	heck 0.5.0	-
 workspace-tests	hex 0.4.3	alloc,default,std
+workspace-tests	hostname-validator 1.1.1	-
 workspace-tests	html5ever 0.39.0	-
 workspace-tests	http 1.5.0	std
 workspace-tests	httparse 1.10.1	-
@@ -813,6 +841,7 @@ workspace-tests	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,lan
 workspace-tests	lock_api 0.4.14	atomic_usize,default
 workspace-tests	log 0.4.34	alloc,std
 workspace-tests	markup5ever 0.39.0	-
+workspace-tests	mbox 0.7.1	default,stable_deref_trait,std
 workspace-tests	mdbook-core 0.5.4	-
 workspace-tests	mdbook-driver 0.5.4	search
 workspace-tests	mdbook-html 0.5.4	search
@@ -830,6 +859,7 @@ workspace-tests	netlink-packet-core 0.9.0	-
 workspace-tests	netlink-packet-route 0.34.0	-
 workspace-tests	netlink-packet-sock-diag 0.5.0	-
 workspace-tests	new_debug_unreachable 1.0.6	-
+workspace-tests	num-derive 0.4.2	-
 workspace-tests	num-integer 0.1.47	i128
 workspace-tests	num-modular 0.6.5	-
 workspace-tests	num-order 1.2.0	default
@@ -837,6 +867,7 @@ workspace-tests	num-rational 0.4.2	-
 workspace-tests	num-traits 0.2.19	default,i128,std
 workspace-tests	object 0.39.1	archive,coff,elf,macho,pe,read,read_core,std,xcoff
 workspace-tests	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff
+workspace-tests	oid 0.2.1	default,serde,serde_support,std
 workspace-tests	once_cell 1.21.4	alloc,default,race,std
 workspace-tests	option-operations 0.6.1	default,std
 workspace-tests	pango 0.22.9	v1_42,v1_44,v1_46,v1_48,v1_50,v1_52
@@ -854,6 +885,9 @@ workspace-tests	phf 0.13.1	default,std
 workspace-tests	phf_codegen 0.13.1	-
 workspace-tests	phf_generator 0.13.1	-
 workspace-tests	phf_shared 0.13.1	default,std
+workspace-tests	picky-asn1 0.10.3	-
+workspace-tests	picky-asn1-der 0.5.9	-
+workspace-tests	picky-asn1-x509 0.15.6	-
 workspace-tests	pin-project-lite 0.2.19	-
 workspace-tests	pkg-config 0.3.34	-
 workspace-tests	png 0.18.1	-
@@ -881,6 +915,7 @@ workspace-tests	rustix 1.1.7	alloc,default,event,fs,net,process,std
 workspace-tests	rustversion 1.0.23	-
 workspace-tests	scopeguard 1.2.0	-
 workspace-tests	serde 1.0.228	alloc,default,derive,serde_derive,std
+workspace-tests	serde_bytes 0.11.19	default,std
 workspace-tests	serde_core 1.0.228	alloc,result,std
 workspace-tests	serde_derive 1.0.228	default
 workspace-tests	serde_json 1.0.157	default,float_roundtrip,std
@@ -896,16 +931,18 @@ workspace-tests	smallvec 1.16.1	-
 workspace-tests	smallvec 1.16.1	const_generics,const_new,union,write
 workspace-tests	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace-tests	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
+workspace-tests	stable_deref_trait 1.2.1	-
 workspace-tests	stacker 0.1.25	-
 workspace-tests	static_assertions 1.1.0	-
 workspace-tests	string_cache 0.9.0	-
 workspace-tests	string_cache_codegen 0.6.1	-
 workspace-tests	strsim 0.11.1	-
-workspace-tests	syn 2.0.119	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro
+workspace-tests	syn 2.0.119	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit
 workspace-tests	syn 3.0.10	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit,visit-mut
 workspace-tests	syn 3.0.10	full,parsing,printing,visit
 workspace-tests	system-deps 7.0.8	-
 workspace-tests	system-deps 9.0.1	default
+workspace-tests	target-lexicon 0.12.16	default
 workspace-tests	target-lexicon 0.13.5	default
 workspace-tests	tempfile 3.27.0	default,getrandom
 workspace-tests	tendril 0.5.1	-
@@ -926,6 +963,8 @@ workspace-tests	tracing 0.1.44	attributes,default,std,tracing-attributes
 workspace-tests	tracing-attributes 0.1.32	-
 workspace-tests	tracing-core 0.1.36	once_cell,std
 workspace-tests	tracing-subscriber 0.3.23	alloc,registry,sharded-slab,std,thread_local
+workspace-tests	tss-esapi 7.7.0	-
+workspace-tests	tss-esapi-sys 0.6.0	-
 workspace-tests	typenum 1.20.1	const-generics
 workspace-tests	ucd-trie 0.1.8	std
 workspace-tests	udev 0.9.3	-
@@ -954,7 +993,8 @@ workspace-tests	xkbcommon 0.9.0	-
 workspace-tests	xkeysym 0.2.1	-
 workspace-tests	zerocopy 0.8.66	derive,simd,zerocopy-derive
 workspace-tests	zerocopy-derive 0.8.66	-
-workspace-tests	zeroize 1.9.2	alloc,default
+workspace-tests	zeroize 1.9.2	alloc,default,zeroize_derive
+workspace-tests	zeroize_derive 1.5.0	-
 workspace-tests	zmij 1.0.23	-
 workspace-tests	zstd 0.14.5	pkg-config
 workspace-tests	zstd-safe 8.4.0	alloc,pkg-config,std
@@ -1026,6 +1066,7 @@ atomos-cli	atomos-ruleset 0.1.0	-
 atomos-cli	atomos-scan 0.1.0	-
 atomos-cli	atomos-secret 0.1.0	-
 atomos-cli	atomos-settings 0.1.0	-
+atomos-cli	atomos-signer 0.1.0	-
 atomos-cli	atomos-syscall 0.1.0	-
 atomos-cli	atomos-syscall-process 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
@@ -1187,6 +1228,7 @@ atomos-manual-build	atomos-ruleset 0.1.0	-
 atomos-manual-build	atomos-scan 0.1.0	-
 atomos-manual-build	atomos-secret 0.1.0	-
 atomos-manual-build	atomos-settings 0.1.0	-
+atomos-manual-build	atomos-signer 0.1.0	-
 atomos-manual-build	atomos-syscall 0.1.0	-
 atomos-manual-build	atomos-syscall-process 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-

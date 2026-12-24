@@ -39,6 +39,7 @@ use atomos_openssl::x509::{
 };
 
 use crate::Refused;
+use crate::der::element;
 use crate::key::{PrivateKey, PublicKey, certificate_digest};
 
 /// How many seconds a day has: what OpenSSL counts a time's distance in,
@@ -513,36 +514,16 @@ fn marked(role: Role) -> Result<(X509Extension, X509Extension), Refused> {
 /// builders have none for it.
 fn within(domain: &str) -> Result<X509Extension, Refused> {
     // permittedSubtrees [0]: one GeneralSubtree, a dNSName [2] IMPLICIT.
-    let permitted = tagged(0xa0, &tagged(0x30, &tagged(0x82, domain.as_bytes())));
+    let permitted = element(0xa0, &element(0x30, &element(0x82, domain.as_bytes())));
     // excludedSubtrees [1]: two GeneralSubtrees, each an iPAddress [7]
     // IMPLICIT of an address and its mask, all noughts -- 0.0.0.0/0 and
     // ::/0, every address of either family.
-    let every = |bytes: usize| tagged(0x30, &tagged(0x87, &vec![0; bytes]));
-    let excluded = tagged(0xa1, &[every(8), every(32)].concat());
-    let constraints = tagged(0x30, &[permitted, excluded].concat());
+    let every = |bytes: usize| element(0x30, &element(0x87, &vec![0; bytes]));
+    let excluded = element(0xa1, &[every(8), every(32)].concat());
+    let constraints = element(0x30, &[permitted, excluded].concat());
     let name = Asn1Object::from_str("2.5.29.30")?;
     let value = Asn1OctetString::new_from_bytes(&constraints)?;
     Ok(X509Extension::new_from_der(&name, true, &value)?)
-}
-
-/// A DER value: its tag, its length -- short below 128 bytes, long from
-/// there -- and its contents.
-fn tagged(tag: u8, contents: &[u8]) -> Vec<u8> {
-    let mut out = vec![tag];
-    let length = contents.len();
-    if length < 0x80 {
-        out.push(u8::try_from(length).unwrap_or(0));
-    } else {
-        let bytes: Vec<u8> = length
-            .to_be_bytes()
-            .into_iter()
-            .skip_while(|byte| *byte == 0)
-            .collect();
-        out.push(0x80 | u8::try_from(bytes.len()).unwrap_or(0));
-        out.extend(bytes);
-    }
-    out.extend_from_slice(contents);
-    out
 }
 
 /// Why a chain does not verify, in OpenSSL's words.
@@ -613,9 +594,7 @@ pub fn verify(
 mod tests {
     use std::path::Path;
 
-    use super::{
-        Certificate, Issuer, Purpose, Request, Role, Serial, issue, tagged, verify, written,
-    };
+    use super::{Certificate, Issuer, Purpose, Request, Role, Serial, issue, verify, written};
     use crate::key::tests::{foreign, openssl};
     use crate::key::{Kind, PrivateKey, RsaBits};
 
@@ -1266,12 +1245,5 @@ mod tests {
         let words = stack.to_string();
         assert_ne!(words, "");
         assert_eq!(super::Unverified::from(stack).to_string(), words);
-    }
-
-    #[test]
-    fn a_der_length_is_short_below_128_bytes_and_long_from_there() {
-        assert_eq!(tagged(0x04, &[7; 3]), [&[0x04, 3][..], &[7; 3]].concat());
-        assert_eq!(tagged(0x04, &[7; 128])[..3], [0x04, 0x81, 128]);
-        assert_eq!(tagged(0x04, &[7; 256])[..4], [0x04, 0x82, 1, 0]);
     }
 }

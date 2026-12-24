@@ -176,23 +176,6 @@ const SSH_HOST_KEY_DIRECTORY_UNIT: &str = "atomos-ssh-host-key-directory";
 /// and the sealed key's directory is made.
 const ESP_DIRECTORY: &str = "/efi/EFI/atomos";
 
-/// systemd's units that reach the TPM before `sysinit.target` as the opening
-/// unit does, which it starts after: each measures into a PCR -- the machine
-/// ID, a file system -- or makes the storage root key, and a PCR measured
-/// while `systemd-creds` holds a policy session open fails that session
-/// (`TPM_RC_PCR_CHANGED`, 0x128), which it starts again a bounded number of
-/// times -- 30 in systemd 257 (`RETRY_UNSEAL_MAX`). A booted machine showed
-/// it: PCR 15 measured in the middle of the opening, which then took 3
-/// seconds and six sessions. Ordered after them, the opening on the emulated
-/// TPM still starts its session again three or four times, with no
-/// measurement systemd records -- a cause not yet found, well inside the 30.
-const EARLY_TPM_UNITS: [&str; 4] = [
-    "systemd-tpm2-setup-early.service",
-    "systemd-tpm2-setup.service",
-    "systemd-pcrmachine.service",
-    "systemd-pcrfs-root.service",
-];
-
 /// Where `atomos-init` hands systemd the image's signed PCR policy
 /// (decision 0065): the public key a secret is sealed to, and the
 /// signature that opens it.
@@ -851,7 +834,7 @@ fn opening(name: &str) -> Service {
     // `systemd-pcrphase-sysinit.service` ends after `sysinit.target`, and
     // before Debian's unit asks whether there is a key.
     open.after = std::iter::once("tpm2.target")
-        .chain(EARLY_TPM_UNITS.iter().copied())
+        .chain(systemd::EARLY_TPM_UNITS.iter().copied())
         .map(str::to_owned)
         .collect();
     open.before = vec!["sysinit.target".to_owned(), KEYGEN.to_owned()];

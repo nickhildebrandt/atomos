@@ -146,6 +146,20 @@ pub const CONSOLE_HOST: Program = Program {
     profile: "release",
 };
 
+/// `atomos-device-signer`, built by `crates/atomos-device-signer`.
+pub const DEVICE_SIGNER: Program = Program {
+    name: "atomos-device-signer",
+    package: "atomos-device-signer",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-device-signer",
+    identifier: None,
+    data: &[],
+    session: false,
+    needs: &[],
+    carried: false,
+    profile: "release",
+};
+
 /// `atomos-document-scanner`, built by `crates/atomos-document-scanner`.
 pub const DOCUMENT_SCANNER: Program = Program {
     name: "atomos-document-scanner",
@@ -718,6 +732,7 @@ pub const PROGRAMS: &[Program] = &[
     CONNECTION_TABLE,
     CONSOLE,
     CONSOLE_HOST,
+    DEVICE_SIGNER,
     DOCUMENT_SCANNER,
     DYNDNS,
     FEEDS,

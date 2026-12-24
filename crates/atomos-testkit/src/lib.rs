@@ -45,6 +45,8 @@
 //! And the Wayland [`wire`] spoken by hand, as a hostile client speaks it.
 //! And whether a run compares with its golden files or blesses them, the
 //! one reading of `ATOMOS_BLESS`: [`golden`].
+//! And a software [`tpm`] a test asks as a program asks the machine's,
+//! with an image's PCR-policy key of the run's own.
 //! And the builds a test runs weighed below the test and its machines, and the
 //! load a timed bound met: [`contention`]; and a point of a boot, its time
 //! by the kernel's clock, waited for within a liveness bound, and a boot
@@ -128,6 +130,7 @@ pub mod systemd;
 pub mod timed;
 pub mod timeout;
 pub mod told;
+pub mod tpm;
 pub mod transcript;
 pub mod variants;
 pub mod watched;

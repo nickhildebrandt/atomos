@@ -62,7 +62,7 @@ use atomos_modulekit::step::Step;
 use crate::apt::{self, Request};
 use crate::systemd::{
     self, Device, Failing, Kind, Network, Output, Patience, Restart, Root, Service, SystemCalls,
-    User,
+    TpmRole, User,
 };
 
 /// The name the configuration and the build log use.
@@ -458,16 +458,6 @@ const POLICY_KEY: &str = "/run/systemd/tpm2-pcr-public-key.pem";
 /// sealed to [`POLICY_KEY`].
 const POLICY_SIGNATURE: &str = "/run/systemd/tpm2-pcr-signature.json";
 
-/// systemd's units that reach the TPM before `sysinit.target`, which the
-/// unit that opens starts after: a PCR measured while `systemd-creds` holds
-/// a policy session open fails that session (`TPM_RC_PCR_CHANGED`).
-const EARLY_TPM_UNITS: [&str; 4] = [
-    "systemd-tpm2-setup-early.service",
-    "systemd-tpm2-setup.service",
-    "systemd-pcrmachine.service",
-    "systemd-pcrfs-root.service",
-];
-
 /// The tools the units ask the TPM for its NV indices with, and define the
 /// vault's mark with ([`MARK_INDEX`]), as the updater's units keep the
 /// minimum version.
@@ -550,7 +540,7 @@ fn marked() -> String {
 /// devices, no socket and no capability, and decision 0065's barrier where
 /// the SSH step does not lay it.
 fn sealed_to_the_tpm(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
-    let mut open = opening();
+    let mut open = TpmRole::EarlyVaultOpener.granted(opening());
     let mut seal = sealing();
     let mut directory = directory_of_the_seal();
     let mut mark = marking();
@@ -562,7 +552,9 @@ fn sealed_to_the_tpm(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
         unit.standard_error = Output::JournalAndConsole;
         unit.limits.time = Some(SEALING_LIMIT.to_owned());
     }
-    for unit in [&mut open, &mut seal, &mut mark] {
+    // The seal and the mark reach the TPM after the moment, role-less
+    // (decision 0065 as amended); the opener holds it in its role.
+    for unit in [&mut seal, &mut mark] {
         unit.devices = vec![Device::Tpm];
         unit.groups = vec![systemd::TPM_GROUP.to_owned()];
     }
@@ -610,7 +602,7 @@ fn opening() -> Service {
     open.directories.runtime_preserved = true;
     open.early = true;
     open.after = std::iter::once("tpm2.target")
-        .chain(EARLY_TPM_UNITS.iter().copied())
+        .chain(systemd::EARLY_TPM_UNITS.iter().copied())
         .map(str::to_owned)
         .collect();
     open.before = vec![
