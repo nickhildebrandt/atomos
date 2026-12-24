@@ -12,7 +12,11 @@
 //! for a member and the root itself, the fuzz targets' own for theirs. A
 //! table
 //! matched to the tree (class P): a second dependent is found, and so is
-//! the policy without its binding.
+//! the policy without its binding. A workspace without the binding -- no
+//! manifest of it, as a test's repository of the driver's own holds none,
+//! and as the deps stage's binding job passes it -- has nothing to fence;
+//! one whose crates name the binding without holding it, taken out or
+//! renamed, is refused.
 //!
 //! [`AUDIT`], C-CRYPTO-2: the TLS checker's handshake --
 //! `atomos-cryptography`'s module `tls::audit` under its feature `audit`,
@@ -189,8 +193,19 @@ fn bound(tree: &Tree) -> Vec<Finding> {
         })
         .map(|manifest| (manifest.name.as_str(), manifest.path.as_str()))
         .collect();
+    let held = read.iter().any(|manifest| manifest.name == BINDING);
     for (name, path) in &dependents {
-        if !BINDERS.contains(name) {
+        if !held {
+            found.push(finding(
+                path,
+                (0, 0),
+                BOUNDARY,
+                format!(
+                    "{name} depends on {BINDING}, which no manifest of the tree is: OpenSSL's \
+                     binding taken out or renamed while a crate names it (decision 0261)"
+                ),
+            ));
+        } else if !BINDERS.contains(name) {
             found.push(finding(
                 path,
                 (0, 0),
@@ -201,6 +216,10 @@ fn bound(tree: &Tree) -> Vec<Finding> {
                 ),
             ));
         }
+    }
+    if !held {
+        // A workspace without the binding has nothing to fence.
+        return found;
     }
     for binder in BINDERS {
         if !dependents.contains_key(binder) {
@@ -526,6 +545,23 @@ pub(crate) const OPENSSL: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "the binding taken out while the policy still names it",
+            files: &[WORKSPACE, THE_POLICY],
+            links: &[],
+        },
+        Case {
+            name: "the binding renamed while the policy still names it",
+            files: &[
+                WORKSPACE,
+                THE_POLICY,
+                (
+                    "crates/atomos-openssl/Cargo.toml",
+                    "[package]\nname = \"atomos-ssl\"\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a manifest that is no TOML",
             files: &[
                 WORKSPACE,
@@ -566,23 +602,36 @@ pub(crate) const OPENSSL: Rule = Rule {
             links: &[],
         },
     ],
-    passers: &[Case {
-        name: "the policy alone binds OpenSSL, and every other crate asks the policy",
-        files: &[
-            WORKSPACE,
-            THE_POLICY,
-            THE_BINDING,
-            (
-                "crates/atomos-vault/Cargo.toml",
-                "[package]\nname = \"atomos-vault\"\n\n[dependencies]\natomos-cryptography = { workspace = true }\n",
-            ),
-            (
-                FUZZ,
-                "[package]\nname = \"atomos-fuzz\"\n\n[dependencies]\natomos-cryptography = { path = \"../crates/atomos-cryptography\" }\n",
-            ),
-        ],
-        links: &[],
-    }],
+    passers: &[
+        Case {
+            name: "a workspace without the binding, which has nothing to fence",
+            files: &[
+                (ROOT, "[workspace]\nmembers = [\"crates/*\"]\n"),
+                (
+                    "crates/atomos-vault/Cargo.toml",
+                    "[package]\nname = \"atomos-vault\"\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the policy alone binds OpenSSL, and every other crate asks the policy",
+            files: &[
+                WORKSPACE,
+                THE_POLICY,
+                THE_BINDING,
+                (
+                    "crates/atomos-vault/Cargo.toml",
+                    "[package]\nname = \"atomos-vault\"\n\n[dependencies]\natomos-cryptography = { workspace = true }\n",
+                ),
+                (
+                    FUZZ,
+                    "[package]\nname = \"atomos-fuzz\"\n\n[dependencies]\natomos-cryptography = { path = \"../crates/atomos-cryptography\" }\n",
+                ),
+            ],
+            links: &[],
+        },
+    ],
 };
 
 /// The C-CRYPTO-2 rule.
@@ -785,3 +834,46 @@ pub(crate) const AUDIT: Rule = Rule {
         links: &[],
     }],
 };
+
+#[cfg(test)]
+mod tests {
+    use crate::Tree;
+
+    /// Verifies: C-CRYPTO-1 never passes emptily on atomos's own workspace.
+    /// Technique: a test of the repository itself. Oracle: decision 0261 --
+    /// the workspace holds the binding, and its dependents are the policy.
+    #[test]
+    fn atomos_s_own_workspace_holds_the_binding_and_the_rule_judges_it() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let mut paths = vec![super::ROOT.to_owned(), super::FUZZ.to_owned()];
+        for entry in std::fs::read_dir(format!("{root}/crates")).expect("the crates listed") {
+            let name = entry.expect("an entry").file_name();
+            let path = format!("crates/{}/Cargo.toml", name.to_string_lossy());
+            if std::path::Path::new(&format!("{root}/{path}")).is_file() {
+                paths.push(path);
+            }
+        }
+        let mut tree = Tree::new();
+        for path in paths {
+            let bytes = std::fs::read(format!("{root}/{path}")).expect("a manifest");
+            tree.insert(path, bytes);
+        }
+        let mut found = Vec::new();
+        let read = super::read_manifests(&tree, super::BOUNDARY, &mut found);
+        assert!(found.is_empty(), "{found:?}");
+        assert!(read.iter().any(|manifest| manifest.name == super::BINDING));
+        let dependents: Vec<&str> = read
+            .iter()
+            .filter(|manifest| {
+                manifest
+                    .declared
+                    .iter()
+                    .any(|entry| entry.package == super::BINDING)
+            })
+            .map(|manifest| manifest.name.as_str())
+            .collect();
+        assert_eq!(dependents, super::BINDERS);
+        let judged = super::bound(&tree);
+        assert!(judged.is_empty(), "{judged:?}");
+    }
+}

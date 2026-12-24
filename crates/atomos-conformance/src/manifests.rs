@@ -1848,6 +1848,16 @@ mod tests {
         ),
         (
             "C-CRYPTO-1",
+            "the binding taken out while the policy still names it",
+            "atomos-cryptography depends on atomos-openssl, which no manifest of the tree is",
+        ),
+        (
+            "C-CRYPTO-1",
+            "the binding renamed while the policy still names it",
+            "atomos-cryptography depends on atomos-openssl, which no manifest of the tree is",
+        ),
+        (
+            "C-CRYPTO-1",
             "a manifest that is no TOML",
             "crates/atomos-vault/Cargo.toml is no TOML",
         ),
