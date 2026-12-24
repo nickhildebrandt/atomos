@@ -413,6 +413,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: §7 (the directory's readers never panic on any
         /// input, and what reads is held to its forms). Technique:
         /// property, any text. Oracle: every entry read is a name and a

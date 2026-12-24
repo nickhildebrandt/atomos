@@ -230,6 +230,7 @@ fn rule() -> impl Strategy<Value = Rule> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     #[ignore = "an oracle: needs systemctl, and the mechanism stage runs it"]
     fn systemctl_presets_agree_with_atomos_s_for_every_order_of_lines(

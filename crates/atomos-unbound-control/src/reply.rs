@@ -146,6 +146,7 @@ mod tests {
         use super::super::{MOST, Malformed, Reply, read};
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             /// Verifies: REQ-UNBOUND-3. Technique: property. Oracle: invariant.
             #[test]
             fn any_bytes_read_to_a_reply_or_a_reason(answer in proptest::collection::vec(any::<u8>(), 0..512)) {

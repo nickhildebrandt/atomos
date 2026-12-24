@@ -98,6 +98,7 @@ fn answer(body: Value) -> Message {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn what_bluez_writes_is_read_back_whatever_its_order(
         devices in proptest::collection::vec(0_usize..64, 0..8)

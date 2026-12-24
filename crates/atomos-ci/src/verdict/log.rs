@@ -649,6 +649,7 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-602. Technique: property over arbitrary text
         /// (robustness): whatever a program prints, the log is read, and
         /// every test read names a program the log named. Oracle: the

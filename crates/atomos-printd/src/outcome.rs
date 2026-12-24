@@ -180,6 +180,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: the line reads back into its fields whatever a value
         /// holds. Technique: property, round trip. Oracle: the value.
         #[test]

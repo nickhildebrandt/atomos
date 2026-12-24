@@ -491,6 +491,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: the bundle holds exactly the roots given, and every
         /// certificate among them is found by its hash. Technique:
         /// property (round trip). Oracle: reading the bundle back.

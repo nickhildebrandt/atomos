@@ -347,6 +347,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-3, REQ-PERIPHERAL-15. Technique: property. Oracle: invariant.
         /// Over every state, origin, class and match: locking never admits
         /// what unlocking holds, a locked machine admits nothing new that a

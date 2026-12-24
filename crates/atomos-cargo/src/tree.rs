@@ -128,6 +128,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Requirement: any text is read or refused, and the line cargo
         /// prints for a crate reads back as that crate. Technique:
         /// property. Oracle: no panic, and the row's parts are the line's.

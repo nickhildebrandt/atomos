@@ -434,6 +434,7 @@ fn contents(store: &Store, order: &[u64]) -> Vec<(u64, Option<u64>)> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-PDF-16. Technique: property-based (invariant). Oracle: reference implementation (the least-recently-used model above, a list in use order that evicts from its front for the shortfall).
     #[test]
     fn the_store_evicts_as_the_least_recently_used_model(

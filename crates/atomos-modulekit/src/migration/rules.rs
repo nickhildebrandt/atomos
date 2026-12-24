@@ -416,6 +416,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-MIGRATIONS-5. Technique: property, boundary. Oracle: specification.
         #[test]
         fn n_minus_k_admits_exactly_the_generations_within_k(k in 1_u32..64, distance in 0_u32..128) {

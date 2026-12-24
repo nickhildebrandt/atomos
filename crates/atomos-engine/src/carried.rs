@@ -978,6 +978,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-BUILD-1. Technique: property. Oracle: invariant.
         #[test]
         fn images_of_one_release_are_one_catalogue_of_what_each_carries(

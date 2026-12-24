@@ -13,6 +13,9 @@ description = "The desktop's label colours (decision 0267, R23.16): libadwaita's
 # colours are by word and order: held to one another, so that the two
 # leaves never name the accents apart.
 atomos-palette = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Any word, a colour's or not: a word is a colour's exactly where that
 # colour's word is it (§7).
 proptest = { workspace = true }

@@ -534,6 +534,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_announcement_the_kernel_could_write_reads_back_its_fields(
             action in 0..Action::ALL.len(),

@@ -11,7 +11,7 @@
 //! firewall is on every machine this project builds (§12), so its manual page is
 //! the one that is always there to find.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Section, quoted, unit_written};
+use super::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
 
 /// What every image promises about its own documentation.
 pub(super) fn derive() -> Vec<Expectation> {
@@ -49,17 +49,18 @@ pub(super) fn derive() -> Vec<Expectation> {
 }
 
 /// That `unit`, of man-db's package, is not in the image: systemd finds no
-/// file of it. Broken by one put where the package's would have been, with
-/// `line` in its `section`, and taken away again.
+/// file of it. Broken by one added where systemd reads it before the
+/// package's place ([`AddedUnit`]), with `line` in its `section`, and taken
+/// away again.
 fn not_shipped(unit: &str, section: Section, line: &str) -> Expectation {
-    let path = format!("/etc/systemd/system/{}", quoted(unit));
+    let added = AddedUnit::new(unit);
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
                 "{} && systemctl daemon-reload",
-                unit_written(&path, &[(section, line)])
+                added.laid(&[(section, line)])
             ),
-            mends: format!("rm {path} && systemctl daemon-reload"),
+            mends: format!("rm {} && systemctl daemon-reload", added.file()),
         },
         id: format!("manuals:not_shipped/{unit}"),
         level: Level::Three,
