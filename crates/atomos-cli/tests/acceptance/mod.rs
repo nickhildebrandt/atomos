@@ -50,6 +50,7 @@ pub(crate) mod secrets;
 pub(crate) mod session_scope;
 pub(crate) mod settings;
 pub(crate) mod shell_memory;
+pub(crate) mod shares;
 pub(crate) mod shipped;
 pub(crate) mod slots;
 pub(crate) mod threats;
