@@ -163,10 +163,11 @@ release_manual() {
 # the program's name --, the directory, under the image's root, the
 # desktop's tree lays it in, and the cargo profile it is built with. Its
 # internal programs -- the compositor, the broker that wakes the machine,
-# the Clocks' alarm service, the Secret Service and the grant of realtime
-# scheduling -- in usr/lib/atomos, the helpers apps start -- Files's
-# thumbnailer and the Archive Manager's archive reader -- in
-# usr/libexec/atomos, and every app of the kit in
+# the Clocks' alarm service, the Secret Service, the grant of realtime
+# scheduling, the person's search service and the feed of a home's changes
+# -- in usr/lib/atomos, the helpers apps start -- Files's thumbnailer and
+# the Archive Manager's archive reader -- in usr/libexec/atomos, and every
+# app of the kit in
 # usr/bin, as atomos_config::schema::desktop's INTERNAL_PROGRAMS and APPS
 # place them (atomos-manual-build's tests hold this list, and the
 # compositor's profile, to them). Every one with
@@ -186,6 +187,8 @@ release_desktop_programs() {
         'atomos-clocks-alarms usr/lib/atomos release' \
         'atomos-secret-service usr/lib/atomos release' \
         'atomos-realtime usr/lib/atomos release' \
+        'atomos-search usr/lib/atomos release' \
+        'atomos-search-feed usr/lib/atomos release' \
         'atomos-files-thumbnailer usr/libexec/atomos release' \
         'atomos-archive-reader usr/libexec/atomos release' \
         'atomos-text-editor usr/bin release' \

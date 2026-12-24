@@ -24,6 +24,11 @@
 //! - **realtime scheduling**: the service that grants it to the
 //!   compositor's and the sound server's threads of the person at the
 //!   screen, [`REALTIME`] (decision 0253).
+//! - **the person's search of their files' names**: the person's search
+//!   service, [`SEARCH`], which keeps the index of their home's names and
+//!   answers the shell's overview for Files, and the one privileged step it
+//!   asks for the feed of the home's changes, [`SEARCH_FEED`] (decision
+//!   0205, roadmap M22.48).
 //!
 //! - **the atomos Desktop**: the person's session at boot -- the compositor,
 //!   at [`COMPOSITOR`], and every app of the kit, [`APPS`], with their
@@ -86,6 +91,23 @@ pub const CLOCKS: &str = "de.ts13.atomos.Clocks";
 /// beside atomos's other programs.
 pub const SECRETS: &str = "/usr/lib/atomos/atomos-secret-service";
 
+/// Where the build puts the person's search service, `atomos-search`, run
+/// as `atomos-search serve` in each person's session (decision 0205,
+/// roadmap M22.48): beside atomos's other programs.
+pub const SEARCH: &str = "/usr/lib/atomos/atomos-search";
+
+/// Where the build puts the feed of a home's changes, `atomos-search-feed`,
+/// the search's one privileged step, which its socket starts for each
+/// person's search service that asks (decision 0205 point 6): beside
+/// atomos's other programs.
+pub const SEARCH_FEED: &str = "/usr/lib/atomos/atomos-search-feed";
+
+/// The Files app's identifier: its icon's name, which the section of file
+/// results in the shell's overview shows beside the name Files, as GNOME's
+/// does -- the person's search service declares itself the provider of
+/// them under it.
+pub const FILES: &str = "de.ts13.atomos.Files";
+
 /// The compositor, as the image carries it: atomos's own program, which no
 /// person starts by name, so under `/usr/lib/atomos` with the others.
 pub const COMPOSITOR: &str = "/usr/lib/atomos/atomos-compositor";
@@ -130,19 +152,22 @@ pub const ARCHIVE_READER: &str = "/usr/libexec/atomos/atomos-archive-reader";
 /// The atomos Desktop's internal programs, as the Filesystem Hierarchy
 /// Standard has `/usr/lib`'s and `/usr/libexec`'s: those a unit runs and no
 /// person starts by name -- the compositor, the broker that wakes the
-/// machine, the alarm service, the Secret Service and the grant of realtime
-/// scheduling, under `/usr/lib/atomos` with atomos's others -- and the
-/// helpers an app runs, Files's thumbnailer and the Archive Manager's
-/// archive reader, under `/usr/libexec/atomos`; each delivered with the
-/// desktop and laid into every image with a desktop session. The one list
-/// of them: the packaging, the manual's bundle, the release's flags and the
-/// package check all read it.
-pub const INTERNAL_PROGRAMS: [&str; 7] = [
+/// machine, the alarm service, the Secret Service, the grant of realtime
+/// scheduling, the search service and the feed of a home's changes, under
+/// `/usr/lib/atomos` with atomos's others -- and the helpers an app runs,
+/// Files's thumbnailer and the Archive Manager's archive reader, under
+/// `/usr/libexec/atomos`; each delivered with the desktop and laid into
+/// every image with a desktop session. The one list of them: the
+/// packaging, the manual's bundle, the release's flags and the package
+/// check all read it.
+pub const INTERNAL_PROGRAMS: [&str; 9] = [
     COMPOSITOR,
     WAKE,
     ALARMS,
     SECRETS,
     REALTIME,
+    SEARCH,
+    SEARCH_FEED,
     FILES_THUMBNAILER,
     ARCHIVE_READER,
 ];
@@ -221,7 +246,7 @@ pub const APPS: [App; 10] = [
     },
     App {
         program: "atomos-files",
-        identifier: "de.ts13.atomos.Files",
+        identifier: FILES,
     },
     App {
         program: "atomos-console",

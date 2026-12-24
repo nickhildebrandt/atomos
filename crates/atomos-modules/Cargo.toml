@@ -160,6 +160,10 @@ atomos-keyring = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
+# Where the feed of a home's changes listens, which the desktop's units
+# name: written again in the module and held equal to the program's own
+# here, so that the build links nothing of the feed's (decision 0205).
+atomos-search-feed = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); and a server an oracle starts, on a port proven its own.

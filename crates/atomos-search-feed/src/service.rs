@@ -51,15 +51,9 @@ use atomos_varlink::service::{Failure, Info};
 use serde_json::{Map, Value};
 
 use crate::grant::{self, Dataset, Refusal};
-use crate::{ASK, BATCH, DESCRIPTION, EVENTS, Error, GRANT, INTERFACE, LIMIT, PATIENCE, REPORTS};
-
-/// The most reads of the group one answer holds: 16 MiB, more than the
-/// kernel's queue holds when full -- 16384 events of at most some 600 bytes
-/// each, the two handles and the name -- so that an answer takes a full
-/// queue whole, its overflow last, and still ends where a group never runs
-/// dry, a build writing beneath the home: what it holds beyond is passed
-/// on after the answer.
-const ANSWER: usize = 256;
+use crate::{
+    ASK, BATCH, DESCRIPTION, EVENTS, Error, GRANT, INTERFACE, LIMIT, PATIENCE, READS, REPORTS,
+};
 
 /// What a group marks of the home and of each dataset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -341,14 +335,14 @@ pub fn relay(group: &impl AsFd, connection: &UnixStream, read: &[u8]) -> Result<
     }
 }
 
-/// A `?` answered: every event that waits, [`ANSWER`] reads at most, then
+/// A `?` answered: every event that waits, [`READS`] reads at most, then
 /// an empty frame.
 fn answered(
     group: BorrowedFd<'_>,
     buffer: &mut [u8],
     connection: &UnixStream,
 ) -> Result<(), Error> {
-    for _ in 0..ANSWER {
+    for _ in 0..READS {
         if !passed_on(group, buffer, connection)? {
             break;
         }
@@ -414,29 +408,30 @@ mod tests {
 
     #[test]
     fn a_peer_that_asks_what_the_service_is_but_never_for_a_grant_is_ended() {
-        // Each answer comes at once, and the next call before the patience
-        // is out: the patience is the connection's, not each call's.
+        // Each answer comes at once and the next call follows it at once,
+        // so no call's own wait is ever near the patience: only the
+        // connection's deadline can end the asking. The asking ends on its
+        // event, the connection's end, never after a pause of the test's.
         let (ours, theirs) = UnixStream::pair().expect("a pair");
         let patience = Duration::from_millis(200);
+        let started = Instant::now();
         let served = std::thread::spawn(move || {
             served(theirs, || Ok(Vec::new()), Scope::Directory, patience)
         });
         let mut client = Client::over(ours, LIMIT);
         let asked = Call::new("org.varlink.service.GetInfo", Map::new());
-        let mut answered = 0;
-        for _ in 0..40 {
-            if client.call(&asked, Vec::new(), PATIENCE).is_err() {
-                break;
-            }
+        let mut answered = 0_u64;
+        while client.call(&asked, Vec::new(), PATIENCE).is_ok() {
             answered += 1;
-            std::thread::sleep(patience / 4);
         }
         let ended = served.join().expect("served").expect_err("ended");
         assert!(
             matches!(ended, Error::Varlink(connection::Error::TimedOut(_))),
             "{ended:?}"
         );
-        // Ten seconds of asking, were each call's patience its own.
-        assert!(answered < 40, "{answered} answered");
+        assert!(answered > 0, "every call before the deadline answered");
+        // A lower bound, which load only lengthens: the asking was let go
+        // on for the patience, and ended by it.
+        assert!(started.elapsed() >= patience, "{:?}", started.elapsed());
     }
 }

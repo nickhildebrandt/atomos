@@ -106,10 +106,12 @@ pub(crate) fn named(path: &'static str) -> &'static str {
 /// What `file` -- a path under the image's root, without the leading `/` --
 /// is of the desktop, or `None` where no part of it goes there: an internal
 /// program -- the compositor, the broker that wakes the machine, the alarm
-/// service, the Secret Service, Files's thumbnailer and the archive
-/// reader; an app's program, desktop entry, metadata, compiled schema and
-/// its source; an icon named by an app's identifier in the `hicolor` theme;
-/// and a message catalogue of an app's domain, its program's name.
+/// service, the Secret Service, the grant of realtime scheduling, the
+/// search service, the feed of a home's changes, Files's thumbnailer and
+/// the archive reader; an app's program, desktop entry, metadata, compiled
+/// schema and its source; an icon named by an app's identifier in the
+/// `hicolor` theme; and a message catalogue of an app's domain, its
+/// program's name.
 fn placed(file: &str) -> Option<Placed> {
     if let Some(program) = INTERNAL_PROGRAMS
         .into_iter()
@@ -408,7 +410,7 @@ pub(crate) mod tests {
 
     use atomos_config::schema::desktop::{
         ALARMS, APPS, ARCHIVE_READER, COMPOSITOR, FILES_THUMBNAILER, INTERNAL_PROGRAMS, REALTIME,
-        SCHEMAS, SECRETS, WAKE,
+        SCHEMAS, SEARCH, SEARCH_FEED, SECRETS, WAKE,
     };
     use atomos_modulekit::rootfs::Rootfs;
 
@@ -462,6 +464,8 @@ pub(crate) mod tests {
             (REALTIME, "atomos-realtime"),
             (ALARMS, "atomos-clocks-alarms"),
             (SECRETS, "atomos-secret-service"),
+            (SEARCH, "atomos-search"),
+            (SEARCH_FEED, "atomos-search-feed"),
             (FILES_THUMBNAILER, "atomos-files-thumbnailer"),
             (ARCHIVE_READER, "atomos-archive-reader"),
         ] {
