@@ -17,9 +17,6 @@
 //!   an update believes it only where the manifest an administrator signed
 //!   for that version, beside the UKI on the ESP, names the root hash the
 //!   system was verified against (`atomos_update::proof`, decision 0078).
-//! - **The root hash the system was verified against**: the one dm-verity
-//!   was given from the UKI's signed command line, written to [`ROOT_HASH`]
-//!   ([`root_hash`]) -- what booted, which no file on the ESP stands in for.
 //! - **The device the root came from**: the root is an overlay over the
 //!   system read through dm-verity, which no program can trace to a disk.
 //!   `/run/systemd/volatile-root` names the slot's partition by its numbers,
@@ -70,19 +67,6 @@ pub enum Error {
 
 /// Where systemd looks for the device the root was laid over.
 pub const VOLATILE_ROOT: &str = "run/systemd/volatile-root";
-
-/// Where the root hash the system was verified against is written, under
-/// the new root: on `/run`, which only root writes, in a directory of its
-/// own that the updater's writer is shown read-only (decision 0078).
-pub const ROOT_HASH: &str = "run/atomos-init/root-hash";
-
-/// What [`ROOT_HASH`] holds for the root hash `root_hash`, hexadecimal as
-/// the command line names it: the digits in small letters and a line's
-/// end -- the one way `atomos-update` reads it.
-#[must_use]
-pub fn root_hash(root_hash: &str) -> String {
-    format!("{}\n", root_hash.to_ascii_lowercase())
-}
 
 /// What every name of a version's UKI begins with, as the build writes it
 /// (`atomos_image::disk::version_name`).
@@ -324,9 +308,7 @@ pub fn volatile_root(numbers: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Entry, counted_file, os_release, root_hash, stops_the_machine, version, volatile_root,
-    };
+    use super::{Entry, counted_file, os_release, stops_the_machine, version, volatile_root};
 
     #[test]
     fn a_unit_that_halts_or_powers_off_when_it_fails_stops_the_machine_and_no_other() {
@@ -458,12 +440,6 @@ mod tests {
             "{}",
             Entry::Unnamed
         );
-    }
-
-    #[test]
-    fn the_root_hash_is_written_in_small_letters_on_a_line() {
-        assert_eq!(root_hash("AB01"), "ab01\n");
-        assert_eq!(super::ROOT_HASH, "run/atomos-init/root-hash");
     }
 
     #[test]
