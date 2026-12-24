@@ -1114,6 +1114,7 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
                     devices: nowhere,
                     profiles: None,
                     engines: nowhere,
+                    sys: nowhere,
                 },
                 (
                     &mut Told::watched(Duration::from_millis(20)),
@@ -1163,6 +1164,7 @@ fn served_once() -> (u8, String) {
             devices: &directory.path().join("devices"),
             profiles: None,
             engines: &directory.path().join("engines"),
+            sys: &directory.path().join("sys"),
         },
         (
             &mut Told::watched(Duration::from_millis(20)),
@@ -1284,6 +1286,7 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
             devices: &directory.path().join("devices"),
             profiles: None,
             engines: &directory.path().join("engines"),
+            sys: &directory.path().join("sys"),
         };
         let mut told = Told::watched(Duration::from_millis(20));
         let mut journal = Vec::new();
@@ -1603,6 +1606,7 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
                 devices: &directory.path().join("devices"),
                 profiles: None,
                 engines: &directory.path().join("engines"),
+                sys: &directory.path().join("sys"),
             };
             let model = kept_with_a_lease();
             let generation = model.generation;
@@ -1705,6 +1709,7 @@ fn a_radio_is_told_by_its_device_type_and_nothing_else() {
         multicast: true,
         promote_secondaries: None,
         port: None,
+        permanent: None,
     };
     let observed = Observed {
         links: vec![
@@ -1784,6 +1789,7 @@ fn a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing() {
                 devices: &directory.path().join("devices"),
                 profiles: Some(&profiles),
                 engines: &directory.path().join("engines"),
+                sys: &directory.path().join("sys"),
             };
             let before = files(&profiles);
             let mut told = Told::watched(Duration::from_millis(20));
@@ -1862,6 +1868,7 @@ fn a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so() {
                 devices: &directory.path().join("devices"),
                 profiles: Some(&profiles),
                 engines: &directory.path().join("engines"),
+                sys: &directory.path().join("sys"),
             };
             let model = kept_with_a_lease();
             let retained = Retained {
