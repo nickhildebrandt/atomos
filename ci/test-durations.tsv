@@ -1240,3 +1240,5 @@ crates/atomos-output/src/route.rs	Duration::from_secs(29)	how long a step runs, 
 crates/atomos-output/src/route.rs	Duration::from_secs(30)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
 crates/atomos-output/src/route.rs	Duration::from_mins(5)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
 crates/atomos-output/src/route.rs	Duration::from_mins(25)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
+crates/atomos-document-store/src/protocol.rs	Duration::from_millis(2500)	how long a reply says the kernel may keep an entry, encoded and read back, never waited for
+crates/atomos-document-store/tests/mounted.rs	Duration::from_secs(1_700_000_000)	a moment, 2023-11-14T22:13:20Z, set as a file's modification time through a view

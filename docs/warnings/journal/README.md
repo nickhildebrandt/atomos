@@ -336,6 +336,17 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`document-scanner-draft-not-kept`](#document-scanner-draft-not-kept) | `atomos-document-scanner` | The Document Scanner's draft could not be kept |
 | [`document-scanner-draft-not-restored`](#document-scanner-draft-not-restored) | `atomos-document-scanner` | The Document Scanner's draft could not be read back |
 | [`document-scanner-worker-ended`](#document-scanner-worker-ended) | `atomos-document-scanner` | A worker of the Document Scanner's window ended in a panic |
+| [`document-store-ended`](#document-store-ended) | `atomos-document-store` | The document store ended |
+| [`document-store-view-ended`](#document-store-view-ended) | `atomos-document-store` | An app's view of its documents ended |
+| [`document-store-files-unanswered`](#document-store-files-unanswered) | `atomos-document-store` | A call's files did not answer in time |
+| [`document-store-worker-ended`](#document-store-worker-ended) | `atomos-document-store` | A worker left waiting on a call's files ended |
+| [`document-store-caller-refused`](#document-store-caller-refused) | `atomos-document-store` | A caller of the document store was refused |
+| [`document-store-document-made`](#document-store-document-made) | `atomos-document-store` | A document was made |
+| [`document-store-document-deleted`](#document-store-document-deleted) | `atomos-document-store` | A document was deleted |
+| [`document-store-permissions-changed`](#document-store-permissions-changed) | `atomos-document-store` | What an app may do with a document changed |
+| [`document-store-view-given`](#document-store-view-given) | `atomos-document-store` | An app was given its view of its documents |
+| [`document-store-view-not-given`](#document-store-view-not-given) | `atomos-document-store` | An app was given no view of its documents |
+| [`document-store-request-unreadable`](#document-store-request-unreadable) | `atomos-document-store` | An app's view sent a request that does not read |
 | [`exchange-rates-started-wrongly`](#exchange-rates-started-wrongly) | `atomos-exchange-rates` | The exchange rates' program was started wrongly |
 | [`exchange-rates-no-cache`](#exchange-rates-no-cache) | `atomos-exchange-rates` | The exchange rates have no cache directory |
 | [`exchange-rates-held-unreadable`](#exchange-rates-held-unreadable) | `atomos-exchange-rates` | The exchange rates held do not read |
@@ -5017,6 +5028,138 @@ The Document Scanner scans, reads and saves pages on workers beside its window. 
 ### What to do
 
 A panic is a defect of atomos: report it with the entry.
+
+## document-store-ended
+
+**The document store ended.** · Said by `atomos-document-store` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=de6389d89fe2491b84a182309ee858c8`
+
+### What it says
+
+atomos-document-store, the person's document store, ended with a failure, for the reason the entry says: DBUS_SESSION_BUS_ADDRESS or XDG_RUNTIME_DIR is not set, the bus could not be reached, org.freedesktop.portal.Documents is held by another program or could not be taken, or the bus failed while it served. Until an app asks the bus for the store again, which starts it, no app is given a file through it.
+
+### What to do
+
+Where another program holds org.freedesktop.portal.Documents -- another document store, as xdg-document-portal -- end it: one store serves a session. Where the bus failed, read dbus-broker's entries just before this one.
+
+## document-store-view-ended
+
+**An app's view of its documents ended.** · Said by `atomos-document-store` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e214d95257794cbaae1a5b7e9bbf3011`
+
+### What it says
+
+The view of the documents the app the entry names was given -- a file system the store serves to that app alone -- ended, for the reason the entry says: the app's sandbox ended and unmounted it, or its device failed. The app reaches none of its documents until its view is given again, as its next start asks.
+
+### What to do
+
+Nothing, where the app ended. Where it runs on, start it again.
+
+## document-store-files-unanswered
+
+**A call's files did not answer in time.** · Said by `atomos-document-store` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aa66db7a9d9149e7bd82347131767007`
+
+### What it says
+
+An app handed the store files to make documents of, and their file system did not say what they are by the store's deadline: a network file system or a FUSE server that hangs. The call is refused, so that the store goes on answering every other caller, and the worker that asked is left waiting until the file system answers.
+
+### What to do
+
+See to the file system the app's files are on: a server that does not answer, or a network that is down.
+
+## document-store-worker-ended
+
+**A worker left waiting on a call's files ended.** · Said by `atomos-document-store` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=99d4b3ebb34240acbd29bfb6b29dcd23`
+
+### What it says
+
+A worker the store left waiting on the files of a call it had refused -- their file system did not answer in time -- ended after the time the entry says: the file system answered at last.
+
+### What to do
+
+Nothing.
+
+## document-store-caller-refused
+
+**A caller of the document store was refused.** · Said by `atomos-document-store` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a841fc08a8694418931ace3fe896e014`
+
+### What it says
+
+The store tells each caller by the unit its process runs in, as the bus and the kernel say it (decisions 0216 and 0227), and refused a call whose caller it could not tell, for the reason the entry says: the bus did not say who it is, it runs as another user, where it runs could not be read, or it runs where apps run and as no app.
+
+### What to do
+
+Nothing, where a program not started as an app asked. Where an app was refused, start it again from the desktop, which starts it in its own unit.
+
+## document-store-document-made
+
+**A document was made.** · Said by `atomos-document-store` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e3a73a6d6ae94ed9be5f89ebc26c52fb`
+
+### What it says
+
+The caller the entry names handed the store a file, and the store made it a document, granted to the apps the entry names: they reach that file, and no other, through their views.
+
+### What to do
+
+Nothing.
+
+## document-store-document-deleted
+
+**A document was deleted.** · Said by `atomos-document-store` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=889fc3e6a6754007b0bc2d3f83b78b00`
+
+### What it says
+
+The caller the entry names deleted the document the entry names: no app reaches its file through the store any more. The person's file itself is left as it is.
+
+### What to do
+
+Nothing.
+
+## document-store-permissions-changed
+
+**What an app may do with a document changed.** · Said by `atomos-document-store` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c29710e85401403b81192e4fc9df2f72`
+
+### What it says
+
+The caller the entry names granted the app the entry names what the entry says on a document, or took it back; a permission taken back ends what the app reads or writes through it at once.
+
+### What to do
+
+Nothing.
+
+## document-store-view-given
+
+**An app was given its view of its documents.** · Said by `atomos-document-store` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=46e1bdf7bdf646179606c7d7e740a5fd`
+
+### What it says
+
+The store mounted a file system of the app's alone, which holds the documents it was given and nothing else, and handed it to the app's sandbox detached, to be attached where the app reads its documents (decision 0334).
+
+### What to do
+
+Nothing.
+
+## document-store-view-not-given
+
+**An app was given no view of its documents.** · Said by `atomos-document-store` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3f154665a90a46d9a3f61f92ec1f11ae`
+
+### What it says
+
+The store could not make the file system the app the entry names would see its documents in, for the reason the entry says: the kernel refused the store its user namespace or the mount, or FUSE is not there. The app reaches none of its documents.
+
+### What to do
+
+Where the kernel says FUSE is not there, load its module (fuse). Where user namespaces are refused, see that the image allows the person's services one.
+
+## document-store-request-unreadable
+
+**An app's view sent a request that does not read.** · Said by `atomos-document-store` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0a3ca7ad74b24aff870bc4927032c43c`
+
+### What it says
+
+The kernel handed the store a request from the view of the app the entry names that the store could not read as FUSE's protocol has it, for the reason the entry says. The request is answered with an error, and the view goes on.
+
+### What to do
+
+Report it, with the entry: the kernel speaks a form of FUSE the store does not read.
 
 ## exchange-rates-started-wrongly
 
