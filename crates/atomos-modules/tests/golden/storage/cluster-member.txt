@@ -589,13 +589,10 @@ WantedBy=local-fs.target
 == /etc/systemd/system/zfs-zed.service.d/20-atomos.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of zfs-zed.service.
 # Changes here are replaced on the next build; change the configuration instead.
-# zed keeps its process ID and its state in a directory systemd makes for
-# it: the rest of /run is not its to write.
+# zed reads the pools' events from the module this image loads: it starts
+# once the module is loaded, or its unit's condition finds no ZFS.
 [Unit]
 After=systemd-modules-load.service
-[Service]
-ExecStart=
-ExecStart=/usr/sbin/zed -F -p /run/zfs-zed/zed.pid -s /run/zfs-zed/zed.state
 == /etc/systemd/system/zfs-zed.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of zfs-zed.service (Q-091).
 # Changes here are replaced on the next build; change the configuration instead.
