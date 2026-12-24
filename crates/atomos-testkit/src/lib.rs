@@ -62,6 +62,8 @@
 //! And the one way a property test draws a float from a range, an integer
 //! scaled onto it, never proptest's own sampler, which fails now and then:
 //! [`floats`].
+//! And a network [`card`] of a test's own namespace, waited for until a
+//! frame sent out of it leaves it, and the cards a test makes there.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -71,6 +73,7 @@
 pub mod accepting;
 pub mod budget;
 pub mod bus;
+pub mod card;
 pub mod contention;
 pub mod credentials;
 pub mod escl;

@@ -262,6 +262,7 @@ fn script(files: &[(std::path::PathBuf, bool)]) -> String {
          $O sh -c 'ip addr add 192.0.2.1/24 dev wire1; ip link set wire1 up; ip route add \
          default via 192.0.2.254'\n\
          $W sh -c 'ip addr add 8.8.8.8/24 dev wire2; ip link set wire2 up'\n\
+         echo 'transmitting: a x b'; read -r _\n\
          for side in \"$W\" \"$C\" \"$O\"; do echo 'table inet w { chain i { type filter hook \
          input priority 0; policy drop; }; }' | $side nft -f -; done\n\
          SEND='import socket, sys, time\n\
@@ -513,7 +514,13 @@ fn evaluated(
 
 /// What the kernel's listings say once every packet is sent through each of
 /// `texts`, the rulesets from `plain` on the SYN proxy's: the rulesets
-/// loaded, in a user, mount and network namespace of the test's own.
+/// loaded where the test runs, as root of a user, mount and network
+/// namespace of its own. The router's ends of the wires, `a`, `x` and `b`,
+/// are brought up before the other ends: each is the end whose queue the
+/// kernel's link watch gives, a moment after it says `IFF_RUNNING`, so the
+/// script asks the test to wait until they transmit
+/// (`atomos_testkit::card::scripted`) before the first packet, whose
+/// answer to an ARP request leaves by one of them.
 fn sent(texts: &[String], plain: usize) -> String {
     let scratch = common::oracle::scratch("rule-evaluation");
     let files: Vec<(std::path::PathBuf, bool)> = texts
@@ -539,18 +546,8 @@ fn sent(texts: &[String], plain: usize) -> String {
         ),
     )
     .expect("written");
-    let out = atomos_testkit::run::command("timeout")
-        .args([
-            "900",
-            "unshare",
-            "--map-root-user",
-            "--mount",
-            "--net",
-            "sh",
-        ])
-        .arg(&sent)
-        .output()
-        .expect("unshare runs");
+    let out = atomos_testkit::card::scripted(atomos_testkit::run::command("sh").arg(&sent))
+        .unwrap_or_else(|error| panic!("the script: {}", atomos_error::said(&error)));
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(
         out.status.success(),
@@ -560,6 +557,43 @@ fn sent(texts: &[String], plain: usize) -> String {
     said
 }
 
+/// Set where the test runs itself again inside its namespaces.
+const INSIDE: &str = "ATOMOS_RULE_EVALUATION_INSIDE";
+
+/// The test's name, which it runs itself again by.
+const NAME: &str = "the_kernel_decides_every_packet_where_the_evaluation_says";
+
+/// The test run again as root of a user, mount and network namespace of
+/// its own, where the router's wires are in its own network, which it
+/// waits on.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn namespaced() {
+    let out = atomos_testkit::run::command("timeout")
+        .args(["900", "unshare", "--map-root-user", "--mount", "--net"])
+        .arg(std::env::current_exe().expect("the test's own binary"))
+        .args([
+            "--exact",
+            NAME,
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(INSIDE, "1")
+        .output()
+        .expect("unshare runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "{said}");
+    assert!(said.contains("1 passed"), "{said}");
+    println!("{said}");
+}
+
 /// Verifies: REQ-FIREWALL-2. Technique: differential testing against the
 /// kernel, every packet of the domain through every ruleset of the family
 /// in every state of its set. Oracle: the kernel's nftables, its rules'
@@ -567,6 +601,10 @@ fn sent(texts: &[String], plain: usize) -> String {
 #[test]
 #[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, nsenter, timeout, sleep and python3, and the mechanism stage runs it"]
 fn the_kernel_decides_every_packet_where_the_evaluation_says() {
+    if std::env::var_os(INSIDE).is_none() {
+        namespaced();
+        return;
+    }
     let plain = family();
     let texts: Vec<String> = plain.iter().cloned().chain(proxies()).collect();
     let said = sent(&texts, plain.len());
