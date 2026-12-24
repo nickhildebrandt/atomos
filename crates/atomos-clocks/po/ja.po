@@ -679,6 +679,9 @@ msgstr "時間が来ました"
 msgid "Alarms and timers could not be changed"
 msgstr ""
 
+msgid "The sound could not be played"
+msgstr ""
+
 msgid "_Pause"
 msgstr "一時停止(_P)"
 

@@ -20,8 +20,9 @@ mod imp;
 
 use std::collections::HashMap;
 
-use atomos_calculator_model::budget::Limits;
 use atomos_calculator_model::number::Number;
+use atomos_calculator_model::text::Text;
+use atomos_calculator_model::units::value;
 use atomos_calculator_model::units::{self, Category, Unit};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -34,19 +35,23 @@ use crate::unit_item::UnitItem;
 const NUMBER_BASE: &str = "numberbase";
 /// The unit of degrees, minutes and seconds.
 const DMS: &str = "dms";
-/// Pi, which a value may end in.
-const PI: char = '\u{3c0}';
 /// The minus sign.
 const MINUS: &str = "\u{2212}";
-/// The separator of digit groups in the bases other than ten, the
-/// serialiser's narrow no-break space.
-const GROUP_SEPARATOR: char = '\u{202f}';
 
 glib::wrapper! {
     /// The converter.
     pub struct Converter(ObjectSubclass<imp::Converter>)
         @extends gtk::Box, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
+}
+
+/// How a paste changes its entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pasting {
+    /// At the cursor, over the selection: the window's paste.
+    AtCursor,
+    /// In place of the whole text: the entry's context menu.
+    Whole,
 }
 
 /// Which of the two entries.
@@ -95,12 +100,16 @@ impl Converter {
         imp.from_entry.buffer().connect_changed(glib::clone!(
             #[weak(rename_to = converter)]
             self,
-            move |_| converter.entry_changed(Side::From)
+            #[weak]
+            equation,
+            move |_| converter.entry_changed(&equation, Side::From)
         ));
         imp.to_entry.buffer().connect_changed(glib::clone!(
             #[weak(rename_to = converter)]
             self,
-            move |_| converter.entry_changed(Side::To)
+            #[weak]
+            equation,
+            move |_| converter.entry_changed(&equation, Side::To)
         ));
         imp.from_number.replace(self.zero());
         imp.to_number.replace(self.zero());
@@ -232,10 +241,7 @@ impl Converter {
     /// Inserts text at an entry's cursor; a lone zero at the end is
     /// replaced unless `replace_zero` is false.
     fn insert_into(buffer: &gtk::TextBuffer, text: &str, replace_zero: bool) {
-        if replace_zero
-            && text_of(buffer) == "0"
-            && buffer.iter_at_mark(&buffer.get_insert()).is_end()
-        {
+        if replace_zero && holds_a_lone_zero(buffer) {
             buffer.set_text("");
         }
         buffer.delete_selection(true, true);
@@ -334,8 +340,7 @@ impl Converter {
                 let side = converter.imp().menu.get();
                 let (entry, _) = converter.side(side);
                 entry.grab_focus();
-                entry.buffer().set_text("");
-                converter.paste_into(side);
+                converter.paste_into(side, Pasting::Whole);
             }
         ));
         actions.add_action(&paste);
@@ -375,32 +380,75 @@ impl Converter {
         entry.clipboard().set_text(&text);
     }
 
-    /// Pastes the clipboard into the entry being edited; nothing where
-    /// neither is.
+    /// Pastes the clipboard into the entry being edited, at its cursor;
+    /// nothing where neither is.
     pub fn paste(&self) {
         if let Some(side) = self.imp().focused.get() {
-            self.paste_into(side);
+            self.paste_into(side, Pasting::AtCursor);
         }
     }
 
-    /// Pastes the clipboard into an entry, its line breaks spaces; a text
-    /// longer than an expression may be is refused.
-    fn paste_into(&self, side: Side) {
+    /// Pastes the clipboard into an entry, its line breaks spaces, once its
+    /// text has come: the entry is changed only then, so that a clipboard
+    /// without text leaves it as it was. A clipboard without text, and a
+    /// text that would make the entry longer than a value may be, are
+    /// said on the converter's status line, and change nothing.
+    fn paste_into(&self, side: Side, pasting: Pasting) {
         let (entry, _) = self.side(side);
         self.clipboard().read_text_async(
             gio::Cancellable::NONE,
             glib::clone!(
+                #[weak(rename_to = converter)]
+                self,
                 #[weak]
                 entry,
-                move |text| {
-                    if let Ok(Some(text)) = text
-                        && text.chars().count() <= Limits::interactive().input_characters
-                    {
-                        Self::insert_into(&entry.buffer(), &text.replace('\n', " "), true);
+                move |read| {
+                    let buffer = entry.buffer();
+                    let pasted = crate::equation::pasted(read)
+                        .map_err(Some)
+                        .and_then(|text| {
+                            let text = text.replace('\n', " ");
+                            let kept = match pasting {
+                                Pasting::Whole => 0,
+                                Pasting::AtCursor => kept_characters(&buffer),
+                            };
+                            value::check_length(kept + text.chars().count())
+                                .map(|()| text)
+                                .map_err(value::Error::text)
+                        });
+                    match pasted {
+                        Ok(text) => {
+                            if pasting == Pasting::Whole {
+                                buffer.set_text("");
+                            }
+                            Self::insert_into(&buffer, &text, true);
+                        }
+                        Err(failure) => converter.say(failure),
                     }
                 }
             ),
         );
+    }
+
+    /// Says a failure of the converter on its own status line, in place of
+    /// the one it said before, and announces it, or ends the one it said: a
+    /// message belongs to the view that caused it, so the display's line,
+    /// hidden in the Conversion view, never says the converter's, and a
+    /// failure that comes while the converter is hidden -- a clipboard read
+    /// that ends after the view was left -- is not said. GTK speaks no
+    /// status by its role alone, so a new failure is announced, as the
+    /// display announces its own.
+    fn say(&self, failure: Option<Text>) {
+        let status = &self.imp().status;
+        let shown = status.is_visible().then(|| status.text());
+        let said = failure
+            .filter(|_| self.is_visible())
+            .map(|failure| messages::text(&failure));
+        if let Some(text) = announced(shown.as_deref(), said.as_deref()) {
+            self.announce(text, gtk::AccessibleAnnouncementPriority::Medium);
+        }
+        status.set_text(said.as_deref().unwrap_or_default());
+        status.set_visible(said.is_some());
     }
 
     /// Lists the category's units, and chooses those last used in it.
@@ -557,7 +605,9 @@ impl Converter {
             self.show(side, true);
         } else {
             imp.focused.set(None);
-            let number = self.read(side);
+            let number = self
+                .equation()
+                .and_then(|equation| self.read(equation, side).ok());
             let read = number.is_some();
             let number = number.unwrap_or_else(|| self.zero());
             match side {
@@ -575,15 +625,16 @@ impl Converter {
         self.changed();
     }
 
-    /// Converts an entry's edited value to the other.
-    fn entry_changed(&self, side: Side) {
+    /// Converts an entry's edited value to the other, read as the
+    /// equation the converter is attached to writes.
+    fn entry_changed(&self, equation: &Equation, side: Side) {
         let imp = self.imp();
         if imp.holding.get() {
             return;
         }
-        let read = self.read(side);
-        let failed = read.is_none();
-        let number = read.unwrap_or_else(|| self.zero());
+        let read = self.read(equation, side);
+        let failed = read.is_err();
+        let number = read.clone().unwrap_or_else(|_| self.zero());
         let converted = self.converted(&number, side).unwrap_or_else(|| self.zero());
         let other = match side {
             Side::From => {
@@ -598,9 +649,10 @@ impl Converter {
             }
         };
         let (entry, _) = self.side(other);
+        self.say(read.err().and_then(value::Error::text));
         if failed {
             imp.holding.set(true);
-            entry.buffer().set_text(&translated(messages::ERROR));
+            entry.buffer().set_text("");
             imp.holding.set(false);
         } else {
             self.show(
@@ -634,31 +686,18 @@ impl Converter {
         }
     }
 
-    /// An entry's value: a number in its base, perhaps times pi. The digit
-    /// groups' separators the converter writes, as the display's grouping
-    /// asks, are read past.
-    fn read(&self, side: Side) -> Option<Number> {
-        let equation = self.equation()?;
+    /// An entry's value, as the engine reads it ([`value::read`]): a
+    /// number in the entry's base, perhaps times pi, the digit groups'
+    /// separators the converter writes read past, in the notation and at
+    /// the precision of the equation the converter is attached to.
+    fn read(&self, equation: &Equation, side: Side) -> Result<Number, value::Error> {
         let (entry, _) = self.side(side);
-        let text = text_of(&entry.buffer());
-        let text = text
-            .trim()
-            .replace(&equation.thousands_separator(), "")
-            .replace(GROUP_SEPARATOR, "")
-            .replace(&equation.radix(), ".");
-        let base = self.base(side);
-        let precision = equation.precision();
-        let Some(factor) = text.strip_suffix(PI) else {
-            return equation.read(&text, base);
-        };
-        let pi = Number::pi(precision);
-        match factor {
-            "" => Some(pi),
-            "-" | MINUS => Some(pi.negate()),
-            factor => equation
-                .read(factor, base)
-                .map(|factor| pi.multiply(&factor)),
-        }
+        value::read(
+            &text_of(&entry.buffer()),
+            equation.notation(),
+            self.base(side),
+            equation.precision(),
+        )
     }
 
     /// Writes a side's value: in the fixed format, or the display's; as
@@ -688,6 +727,7 @@ impl Converter {
         imp.holding.set(true);
         entry.buffer().set_text(&written);
         imp.holding.set(false);
+        self.say(None);
     }
 
     /// Opens the first entry's context menu on a secondary click.
@@ -792,11 +832,36 @@ impl Converter {
     }
 }
 
+/// Whether an entry holds a lone zero with the cursor after it, which an
+/// insertion replaces.
+fn holds_a_lone_zero(buffer: &gtk::TextBuffer) -> bool {
+    text_of(buffer) == "0" && buffer.iter_at_mark(&buffer.get_insert()).is_end()
+}
+
+/// What the status line announces as it says `said` where it showed
+/// `shown`: a failure it did not show yet, once, so that a failure repeated
+/// by each keystroke is spoken only the first time.
+fn announced<'a>(shown: Option<&str>, said: Option<&'a str>) -> Option<&'a str> {
+    said.filter(|said| shown != Some(*said))
+}
+
 /// A buffer's whole text.
 fn text_of(buffer: &gtk::TextBuffer) -> String {
     buffer
         .text(&buffer.start_iter(), &buffer.end_iter(), false)
         .into()
+}
+
+/// The characters of a buffer a paste at its cursor keeps: none of a lone
+/// zero it replaces, else all but the selected ones, which it replaces.
+fn kept_characters(buffer: &gtk::TextBuffer) -> usize {
+    if holds_a_lone_zero(buffer) {
+        return 0;
+    }
+    let selected = buffer
+        .selection_bounds()
+        .map_or(0, |(start, end)| end.offset() - start.offset());
+    usize::try_from(buffer.char_count() - selected).unwrap_or(0)
 }
 
 /// The unit a list has chosen.
@@ -818,4 +883,25 @@ fn by_category(units: &[String]) -> HashMap<String, String> {
                 .map(|category| (category.identifier.to_owned(), unit.clone()))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::announced;
+
+    #[test]
+    fn a_failure_is_announced_once_as_it_is_first_said() {
+        // Requirement: a converter's failure reaches a screen reader, as the
+        // display's do (archreview-r31 R31-10; the fix round's self-review).
+        // Technique: decision table of what the line showed and says.
+        // Oracle: one announcement per new failure, none for an ended or a
+        // repeated one.
+        let failure = "The value to convert is not a number";
+        let other = "The value to convert is too long";
+        assert_eq!(announced(None, Some(failure)), Some(failure));
+        assert_eq!(announced(Some(other), Some(failure)), Some(failure));
+        assert_eq!(announced(Some(failure), Some(failure)), None);
+        assert_eq!(announced(Some(failure), None), None);
+        assert_eq!(announced(None, None), None);
+    }
 }

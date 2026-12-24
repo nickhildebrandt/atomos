@@ -1364,6 +1364,12 @@ msgstr "توان صفر برای توان‌های منفی تعریف نشده 
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "نتیجه برای نمایش در قالب ثابت بیش از حد بلند است. آزمودن قالب‌های نتیجهٔ دیگر"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "ریشهٔ صفرِ یک عدد تعریف نشده است"
 
@@ -2156,8 +2162,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "خطا"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "ویرایش"

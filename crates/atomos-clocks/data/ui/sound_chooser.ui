@@ -7,18 +7,23 @@
     <property name="title" translatable="yes">Alarm Sound</property>
     <property name="tag">sound-chooser</property>
     <property name="child">
-      <object class="AdwToolbarView">
-        <child type="top">
-          <object class="AdwHeaderBar"/>
-        </child>
-        <property name="content">
-          <object class="AdwPreferencesPage">
-            <child>
-              <object class="AdwPreferencesGroup" id="silent_group"/>
+      <!-- Where the page says that a sound could not be played. -->
+      <object class="AdwToastOverlay">
+        <property name="child">
+          <object class="AdwToolbarView">
+            <child type="top">
+              <object class="AdwHeaderBar"/>
             </child>
-            <child>
-              <object class="AdwPreferencesGroup" id="sound_group"/>
-            </child>
+            <property name="content">
+              <object class="AdwPreferencesPage">
+                <child>
+                  <object class="AdwPreferencesGroup" id="silent_group"/>
+                </child>
+                <child>
+                  <object class="AdwPreferencesGroup" id="sound_group"/>
+                </child>
+              </object>
+            </property>
           </object>
         </property>
       </object>

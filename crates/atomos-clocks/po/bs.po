@@ -690,6 +690,9 @@ msgstr "Odbrojavanje tajmera je završeno"
 msgid "Alarms and timers could not be changed"
 msgstr ""
 
+msgid "The sound could not be played"
+msgstr ""
+
 msgid "_Pause"
 msgstr ""
 

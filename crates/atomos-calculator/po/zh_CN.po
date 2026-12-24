@@ -1363,6 +1363,12 @@ msgstr "负数的零次幂未定义"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "结果太长无法以固定格式显示。请尝试其他结果格式"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "对一个数字求零次方根无意义"
 
@@ -2162,8 +2168,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "错误"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "编辑"

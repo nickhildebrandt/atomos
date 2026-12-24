@@ -9,14 +9,18 @@
 //!
 //! Upstream ordered the sounds by `strcmp` of their translated names; here
 //! they are collated in the user's language. The preview stops when the
-//! page is left.
+//! page is left. A preview whose stream fails is no longer marked as
+//! playing, and a toast of the page says that the sound could not be
+//! played (R31-10); the bell says why in the journal.
 
 mod imp;
 
 use adw::prelude::*;
 use atomos_clocks_model::sound::Sound;
+use atomos_desktop_kit::toast;
 use glib::subclass::prelude::*;
 
+use crate::messages;
 use crate::sound_item::SoundItem;
 use crate::sound_row::SoundRow;
 
@@ -73,9 +77,30 @@ impl SoundChooser {
             self.set_sound(word);
         }
         if let Some(file) = self.chosen().file() {
-            imp.bell.ring(file, true);
+            imp.bell.ring(
+                file,
+                true,
+                glib::clone!(
+                    #[weak(rename_to = chooser)]
+                    self,
+                    move || chooser.failed()
+                ),
+            );
         }
         self.mark();
+    }
+
+    /// The preview's stream: the one rung last and not stopped since,
+    /// failed or not.
+    #[must_use]
+    pub fn preview(&self) -> Option<gtk::MediaStream> {
+        self.imp().bell.stream()
+    }
+
+    /// The preview's stream failed: its mark goes, and a toast says so.
+    fn failed(&self) {
+        self.mark();
+        toast::show(self, &messages::translated(messages::SOUND_NOT_PLAYED));
     }
 
     /// Stops the preview.

@@ -543,6 +543,17 @@ is decided. "#N" = <https://gitlab.gnome.org/GNOME/gnome-clocks/-/issues/N>,
     (`stopwatch::extremes`); an alarm's bell fades in over 30 s (the
     alarm service's `bell::loudness`).
 
+### 9.9 Found in review
+
+48. **F** The sound chooser's preview stayed marked as playing after its
+    stream failed, its failure said to the journal alone (archreview
+    R31-10): the bell asked only whether its sound had ended, and GTK's
+    `gtk_media_stream_gerror` pauses a failed stream without ending it.
+    The bell keeps no state beside its stream and reads the stream's error
+    itself (`Bell::is_ringing`); it tells whoever rang it once, as the
+    stream fails, and the chooser drops the mark and says in a toast of
+    its page that the sound could not be played (R13.2).
+
 ## 10. The model's API
 
 The model, `atomos-clocks-model`, knows no GLib: the program hands it the

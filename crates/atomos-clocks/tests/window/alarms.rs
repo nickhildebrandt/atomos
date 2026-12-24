@@ -40,8 +40,8 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{motion, picture};
 
 use crate::{
-    MINUTE, SECOND, START, act, advance, clock, dialog, engine, fresh_settings, looks, narrowest,
-    of_type, part, registered, said, serve, settled, test, toasted, until, window_with,
+    MINUTE, START, act, advance, clock, dialog, engine, fresh_settings, looks, narrowest, of_type,
+    part, registered, said, serve, settled, test, toasted, until, window_with,
 };
 
 /// The tests of the alarms.
@@ -96,7 +96,18 @@ pub(crate) fn alarm_tests() -> Vec<Test> {
             face_alone,
         ),
         test("the_day_picker_orders_names_and_counts_days", day_picker),
-        test("a_bell_that_cannot_ring_says_so_and_stops", bell_failing),
+        test(
+            "a_bell_that_cannot_ring_tells_its_ringer_once_and_stops",
+            bell_failing,
+        ),
+        test(
+            "a_bell_whose_stream_fails_rings_no_longer_and_says_so_once",
+            bell_stream_failing,
+        ),
+        test(
+            "a_preview_that_fails_loses_its_mark_and_is_toasted",
+            preview_failing,
+        ),
         test("the_ringing_page_is_drawn_and_named", ringing_drawn),
         test("a_row_made_without_an_item_shows_nothing", rows_alone),
         test(
@@ -990,19 +1001,147 @@ fn day_picker() {
     window.destroy();
 }
 
-/// A bell of a sound the resource does not hold: the journal says the
-/// stream's error, and the bell stops all the same.
+/// A counter of the calls of a bell's `then`, and the `then` that counts.
+fn told() -> (Rc<Cell<u32>>, impl Fn() + 'static) {
+    let count = Rc::new(Cell::new(0));
+    let then = glib::clone!(
+        #[strong]
+        count,
+        move || count.set(count.get() + 1)
+    );
+    (count, then)
+}
+
+/// A failure planted in a stream, as a media backend reports one.
+fn planted() -> glib::Error {
+    glib::Error::new(glib::FileError::Io, "a planted failure")
+}
+
+/// A bell of a sound the resource does not hold: the bell tells whoever
+/// rang it, once, rings no longer, and is stopped and rung again all the
+/// same.
+///
+/// Verifies: R13.2. Technique: fault-injection -- a sound the resource
+/// does not hold, the failure GTK reports itself. Oracle: specification --
+/// the ringer told once, the bell not ringing, its stream holding the
+/// error.
 fn bell_failing() {
     let bell = Bell::new();
     assert!(!bell.is_ringing());
-    bell.ring("no-such-sound.oga", false);
-    assert!(bell.is_ringing());
-    atomos_desktop_testkit::main_loop::ran_for(SECOND * 2);
+    let (count, then) = told();
+    bell.ring("no-such-sound.oga", false, then);
+    until("the failure of a sound the resource does not hold", || {
+        count.get() > 0
+    });
+    let context = glib::MainContext::default();
+    while context.iteration(false) {}
+    assert_eq!(count.get(), 1, "the ringer is told once");
+    assert!(!bell.is_ringing(), "a failed bell rings no longer");
+    assert!(
+        bell.stream().and_then(|stream| stream.error()).is_some(),
+        "the bell keeps the failed stream until it is stopped"
+    );
     bell.stop();
-    assert!(!bell.is_ringing());
-    bell.ring("complete.oga", true);
+    assert_eq!(bell.stream(), None);
+    let (_, then) = told();
+    bell.ring("complete.oga", true, then);
     assert!(bell.is_ringing());
     drop(bell);
+}
+
+/// A stream that fails while it plays: GTK pauses it and leaves it not
+/// ended (`gtk_media_stream_gerror`), so the bell reads the error itself,
+/// says it once, and rings no longer.
+///
+/// Verifies: R13.2, R22.18. Technique: fault-injection -- an error
+/// planted in a playing stream, then a second one. Oracle: observation --
+/// GTK's own stream's state; specification -- the ringer told once.
+fn bell_stream_failing() {
+    let bell = Bell::new();
+    let (count, then) = told();
+    bell.ring("complete.oga", true, then);
+    let stream = bell
+        .stream()
+        .unwrap_or_else(|| panic!("a rung bell has a stream"));
+    assert!(stream.is_playing(), "a rung stream plays");
+    assert!(bell.is_ringing());
+    stream.set_error(planted());
+    // What GTK does with a stream that fails, which the bell relies on.
+    assert_eq!(
+        stream.error().map(|error| error.to_string()).as_deref(),
+        Some("a planted failure"),
+        "the stream holds its error"
+    );
+    assert!(!stream.is_playing(), "GTK pauses a stream that fails");
+    assert!(
+        !stream.is_ended(),
+        "GTK leaves a stream that fails not ended, so ended alone cannot tell it"
+    );
+    assert!(!bell.is_ringing(), "a failed bell rings no longer");
+    assert_eq!(count.get(), 1, "the ringer is told when it fails");
+    // GTK keeps the first error; a second neither replaces it nor tells
+    // the ringer again.
+    stream.set_error(glib::Error::new(glib::FileError::Noent, "a second"));
+    assert_eq!(
+        stream.error().map(|error| error.to_string()).as_deref(),
+        Some("a planted failure")
+    );
+    assert_eq!(count.get(), 1, "the ringer is told once");
+    bell.stop();
+    assert_eq!(bell.stream(), None);
+}
+
+/// The sound chooser's preview through its states: silent, ringing when a
+/// sound is chosen, failed when its stream fails -- its mark gone and a
+/// toast saying so -- ringing again when it is chosen again, and stopped
+/// by choosing it once more.
+///
+/// Verifies: R13.2. Technique: state-transition -- silent to ringing,
+/// ringing to failed, failed to ringing, ringing to stopped. Oracle:
+/// specification -- the items' marks, the stream's state and the toast's
+/// words.
+fn preview_failing() {
+    let clock = clock();
+    let window = alarm_window(&clock);
+    let setup = new_dialog(&window);
+    let chooser = chooser_of(&setup);
+    WidgetExt::activate(&part::<adw::ActionRow>(&setup, "sound_row"));
+    settled();
+    let item = |word: &str| {
+        chooser
+            .items()
+            .into_iter()
+            .find(|item| item.word() == word)
+            .unwrap_or_else(|| panic!("no {word}"))
+    };
+    // Silent: the chosen sound is marked, and nothing plays.
+    assert!(item("toys").selected() && !item("toys").ringing());
+    assert_eq!(chooser.preview(), None);
+    // Silent to ringing: a sound chosen plays.
+    chooser.choose("bird");
+    assert!(item("bird").selected() && item("bird").ringing());
+    // Ringing to failed: the stream fails, the mark goes, a toast says so.
+    let stream = chooser
+        .preview()
+        .unwrap_or_else(|| panic!("a sound chosen has a preview"));
+    stream.set_error(planted());
+    assert!(item("bird").selected(), "the failed sound stays chosen");
+    assert!(!item("bird").ringing(), "the failed preview's mark is gone");
+    toasted(&window, "The sound could not be played");
+    // Failed to ringing: chosen again, it plays again, on a new stream.
+    chooser.choose("bird");
+    assert!(item("bird").ringing());
+    let again = chooser
+        .preview()
+        .unwrap_or_else(|| panic!("a sound chosen again has a preview"));
+    assert_ne!(again, stream, "a new stream plays");
+    assert!(again.error().is_none() && again.is_playing());
+    // Ringing to stopped: chosen once more, the preview stops.
+    chooser.choose("bird");
+    assert!(item("bird").selected() && !item("bird").ringing());
+    assert_eq!(chooser.preview(), None);
+    act(&setup, "setup.cancel", None);
+    window.destroy();
 }
 
 /// The ringing page as a person and a screen reader meet it.

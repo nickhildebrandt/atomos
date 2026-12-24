@@ -1365,6 +1365,12 @@ msgstr "Степінь від нуля не визначена для від'є�
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "Результат є надто довгим для показу у фіксованому форматі. Спробуйте інший формат результатів"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "Корінь нульового степеня не визначено"
 
@@ -2160,8 +2166,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "Помилка"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "Змінити"

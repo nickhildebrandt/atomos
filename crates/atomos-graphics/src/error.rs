@@ -132,6 +132,14 @@ pub enum Error {
         /// `eglGetError`'s code.
         code: i32,
     },
+    /// A string of the display could not be asked (`eglQueryString`).
+    #[error("the EGL display's string {name:#x} could not be asked (EGL error {code:#x})")]
+    StringQuery {
+        /// The name of the string asked, such as `EGL_EXTENSIONS`.
+        name: i32,
+        /// `eglGetError`'s code.
+        code: i32,
+    },
     /// The frame could not be swapped to the front.
     #[error("the frame could not be swapped to the front (EGL error {code:#x})")]
     Swap {
@@ -317,6 +325,10 @@ mod tests {
             Error::SoftwareOnRenderNode,
             Error::Swap { code: 0x300d },
             Error::Query { code: 0x300d },
+            Error::StringQuery {
+                name: 0x3055,
+                code: 0x3001,
+            },
             Error::Foreign { what: "texture" },
             Error::FrontBuffer,
             Error::Share,
@@ -369,6 +381,7 @@ mod tests {
                 "the software rasteriser draws into GBM surfaces only on a primary node, and this is a render node",
                 "the frame could not be swapped to the front (EGL error 0x300d)",
                 "a surface's attribute could not be asked (EGL error 0x300d)",
+                "the EGL display's string 0x3055 could not be asked (EGL error 0x3001)",
                 "the texture was made by another renderer",
                 "the GBM surface's front buffer could not be locked for scanout",
                 "a buffer locked for scanout could not be shared as a DMA-BUF",

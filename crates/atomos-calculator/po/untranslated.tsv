@@ -35,6 +35,8 @@
 	Operand is too large	new in the port: the engine refuses an operand beyond its limits, which upstream did not bound
 	Result is too large	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
 	The base has no inverse modulo the modulus	new in the port: the engine's error for modular exponentiation with a negative exponent and a base without an inverse
+	The value to convert is not a number	new in the port: the status where a converter's entry holds no number of its base, which upstream said as "Error" written into the other entry (archreview R31-10)
+	The value to convert is too long	new in the port: the status where a converter's entry, or a paste into it, is longer than an expression an evaluation reads, which upstream read whatever its length (archreview R31-10)
 	“%s” is a function and cannot be assigned	new in the port: the engine's error for an assignment to a function's name
 	Keyboard Shortcuts	new in the port: the title of the kit's shortcuts dialog, looked up without upstream's context; only catalogues of upstream versions before 51.1 translate it
 	Part of the atomos Desktop.	new in the atomos Desktop's kit (the rulebook, R23): the about dialog's line under the summary (R23.12)
@@ -78,6 +80,7 @@
 	The windows of the last session could not be read, and these windows will not be kept	new in the port: the session that keeps the windows and their tabs (roadmap M12.54)
 	The windows could not be kept	new in the port: the session that keeps the windows and their tabs (roadmap M12.54)
 	The windows hold at most %s tabs: close one first	new in the port: the windows hold at most 256 tabs together, as many as the session's file keeps (roadmap M12.54)
+	The clipboard holds no text to paste	new in the port: the status where a paste finds no text on the clipboard, which upstream left unsaid (archreview R31-10)
 shortcuts dialog	Open a New Tab	new in the port: a key of the tabs (roadmap M12.54)
 shortcuts dialog	Close Current Tab	new in the port: a key of the tabs (roadmap M12.54)
 shortcuts dialog	Reopen the Closed Tab	new in the port: a key of the tabs (roadmap M12.54)
