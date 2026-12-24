@@ -181,7 +181,10 @@ WantedBy=multi-user.target
 Description=Answer the backup's hub, or a machine fetching its backups back
 Requires=atomos-backup-delegation.service
 Wants=network-online.target
-After=network-online.target atomos-keyring.service atomos-backup-delegation.service
+After=network-online.target atomos-backup-delegation.service
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=simple
@@ -276,8 +279,11 @@ DevicePolicy=closed
 [Unit]
 Description=Snapshot the pool data for its backup
 Requires=atomos-backup-delegation.service atomos-backup-mark-data.service
-After=atomos-backup-delegation.service atomos-backup-mark-data.service atomos-keyring.service
+After=atomos-backup-delegation.service atomos-backup-mark-data.service
 RequiresMountsFor=/srv
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=oneshot
@@ -338,7 +344,10 @@ WantedBy=timers.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Check that the pool data's backups fetched are its own, and read them whole
-After=atomos-restore-fetch-data.service atomos-keyring.service
+After=atomos-restore-fetch-data.service
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=oneshot
@@ -391,7 +400,10 @@ DevicePolicy=closed
 Description=Fetch the pool data's newest backups back from the hub
 Requires=atomos-backup-delegation.service
 Wants=network-online.target
-After=atomos-backup-delegation.service network-online.target atomos-keyring.service
+After=atomos-backup-delegation.service network-online.target
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=oneshot
@@ -1193,8 +1205,9 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the keyring module runs:
-enable atomos-ask-password-serial.service
+enable atomos-ask-password-serial.path
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the networks module runs:
 enable NetworkManager-dispatcher.service

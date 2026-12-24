@@ -10,10 +10,13 @@
 //! nothing -- the seal's bytes and the TPM's NV indices as the stand-in
 //! left them -- at every start after, and in each version `atomos publish`
 //! pushes; a version that never starts falls back to the one before, which
-//! opens it again; and another Secure Boot state -- another certificate in
-//! db, so another PCR 7 -- opens nothing, said, asking for nothing (Q-484),
-//! and the machine runs on without what needs its secrets (decision 0152,
-//! which replaced the halt of decision 0031).
+//! opens it again. Where it does not open, the machine runs without its
+//! secrets, said, asking for nothing (Q-484, Q-499; decision 0152 §7 as
+//! amended 2026-12-26, which replaced the halt of decision 0031): another
+//! Secure Boot state -- another certificate in db, so another PCR 7 -- is
+//! the machine's, and a version on trial is marked good all the same; a
+//! seal that does not read is not, and a version on trial falls back (the
+//! coordinator's ruling of 2026-12-24).
 
 use std::path::Path;
 
@@ -24,7 +27,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::booted::tail;
 use crate::acceptance::sealed::{Sealed, sealed_by_its_tpm, the_firmware};
 use crate::acceptance::slots::{
-    Started, after_the_last, held_with_the_updater, starting, writes_said,
+    Started, after_the_last, held_with_the_updater, on_the_esp, starting, writes_said,
 };
 
 /// What the stand-in for atomos Setup says once the seal is on the ESP.
@@ -51,7 +54,7 @@ const OPENED: [&str; 7] = [
 const RUNS_ON: &str = "Reached target multi-user.target";
 
 /// What the kernel says where the machine halts, as a vault that did not
-/// open made it until decision 0152.
+/// open made it until decision 0152; nor does a seal that does not read.
 const HALTED: &str = "reboot: System halted";
 
 /// What PID 1 says where a version on trial did not start.
@@ -176,34 +179,165 @@ fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_ev
     drop(machine);
     assert_eq!(sealed.seal(&at), left.0, "no start sealed again");
 
-    runs_on_without_its_vault(&sealed, &at);
+    another_secure_boot_state(&at, &sealed);
+    a_seal_that_does_not_read(&at, &sealed);
 }
 
-/// The machine `sealed` built in `at` started in another Secure Boot state:
-/// the seal is not this start's moment's, the keyring opens nothing, asks
-/// for nothing, says how the vault is recovered, its fallback is asked, and
-/// the machine runs on: no halt (decision 0152).
-fn runs_on_without_its_vault(sealed: &Sealed, at: &Path) {
-    let Started { machine, .. } = sealed.started(at, &the_firmware(at, true));
-    let refused = plain(&machine.waiting_for(
-        "the machine running on without its vault, or halted",
-        Timeout::Boot.duration(),
-        |said| {
-            let said = plain(said);
-            said.contains(RUNS_ON) || said.contains(HALTED)
-        },
+/// The version `sealed`'s second, laid on its ESP as on trial: renamed with
+/// three tries, as the writer lays a version it wrote; and the name it has
+/// there, with `count`.
+fn on_trial(sealed: &Sealed) -> impl Fn(&str) -> String + '_ {
+    let named = move |count: &str| {
+        format!(
+            "::/{}/atomos_{}{count}.efi",
+            atomos_image::disk::BOOT_IMAGES,
+            sealed.second.version
+        )
+    };
+    on_the_esp(
+        &sealed.disk,
+        &[("/usr/bin/mren", vec![named(""), named("+3")])],
+    );
+    named
+}
+
+/// The machine sealed by its TPM, `sealed` in `at`, started under another
+/// Secure Boot state with its version on trial -- an update landing
+/// together with a firmware update that moves PCR 7. The keyring tells the
+/// seal apart as made for this image under another PCR 7, opens nothing,
+/// asks for nothing, says why and how the vault is recovered, and the
+/// machine runs without its secrets (Q-499, roadmap M7.34): what needs one
+/// -- the receiver of pushed versions, given the vault's key -- does not
+/// start, skipped by its condition on the keyring's socket that gives
+/// secrets, and it answers its claims. The vault's gate ends with the
+/// status declared its success, no unit fails, and the version is marked
+/// good: a changed measured state is the machine's, never the version's
+/// (the coordinator's ruling of 2026-12-24) -- systemd marks the boot good,
+/// `updates:blessed` holds, and the UKI is left on the ESP under its own
+/// name, uncounted, the one atomos Setup is the second profile of
+/// (`@setup`, decision 0260), from which `atomos machine recover-vault`
+/// recovers the vault (M8.24).
+fn another_secure_boot_state(at: &Path, sealed: &Sealed) {
+    let named = on_trial(sealed);
+    let Started { mut machine, .. } = sealed.started(at, &the_firmware(at, true));
+    let degraded = plain(&machine.waiting_for(
+        "TESTD summary",
+        Timeout::Boot.duration() * 2,
+        |said| plain(said).contains("TESTD summary"),
     ));
     for line in [
-        "the TPM opened no unlock key of the vault at this start",
-        "each seal of the vault was refused",
-        "is never asked for on the machine (Q-484): recover it through atomos Setup (M8.24)",
-        "Failed to start atomos-keyring.service",
-        "atomos-keyring.service: Triggering OnFailure= dependencies.",
+        "atomos-keyring: warning[vault-not-opened]: the vault did not open at this start: this \
+         machine's Secure Boot state is not the one the vault was sealed in",
+        "the vault's seal was made for another Secure Boot state of this machine: PCR 7 was",
+        "recover it through atomos Setup, `atomos machine recover-vault` (M8.24)",
+        // What needs a secret is skipped, not failed.
+        "unmet condition check ConditionPathExists=/run/atomos-keyring/give",
+        // On trial, and marked good: systemd's unit that renames the UKI
+        // runs only where the boot was counted.
+        "Finished systemd-bless-boot.service",
+        "TESTD ok vault:not_opened_stops_itself/tpm ",
+        // Up, and never halted (decision 0152 §7).
         RUNS_ON,
+        "TESTD failed vault:held_open/tpm ",
+        "TESTD ok updates:blessed ",
+    ] {
+        assert!(degraded.contains(line), "{line}:\n{}", tail(&degraded));
+    }
+    assert!(
+        degraded.contains(&starting(&sealed.second.version)),
+        "{}",
+        tail(&degraded)
+    );
+    for line in [
+        ON_TRIAL,
+        HALTED,
+        "atomos-ask-password-serial",
+        "Failed to start atomos-keyring.service",
+        "Failed to start atomos-vault-opened.service",
+        "Dependency failed",
+    ] {
+        assert!(!degraded.contains(line), "{line}:\n{}", tail(&degraded));
+    }
+    machine
+        .power_off(Timeout::Boot.duration())
+        .expect("the machine shut down");
+    drop(machine);
+    // Kept under its own name: listed, or the listing fails.
+    on_the_esp(&sealed.disk, &[("/usr/bin/mdir", vec![named("")])]);
+}
+
+/// The breaker of [`another_secure_boot_state`]: the same version on trial,
+/// in the Secure Boot state it was sealed in, its seal on the ESP damaged --
+/// a cause that may be the version's, or that the version before may not
+/// share. The vault stays shut and the gate fails at each start, so
+/// `systemd-boot-check-no-failures` counts the one failed unit, the boot is
+/// never marked good, and the updater starts the machine again (decision
+/// 0067): the version on trial spends its three tries, and with no version
+/// before keeping a try on this disk the machine stays, said, never
+/// blessing it.
+fn a_seal_that_does_not_read(at: &Path, sealed: &Sealed) {
+    let named = on_trial(sealed);
+    let damaged = at.join("seal.damaged");
+    std::fs::write(&damaged, [0, 5, 1]).expect("written");
+    let place = SEALED.strip_prefix("/efi").expect("the seal is on the ESP");
+    on_the_esp(
+        &sealed.disk,
+        &[(
+            "/usr/bin/mcopy",
+            vec![
+                "-o".to_owned(),
+                damaged.display().to_string(),
+                format!("::{place}"),
+            ],
+        )],
+    );
+    // The updater's word once the last try's boot did not complete.
+    let stays = "atomos-update: the version that runs is on trial, its boot did not complete, \
+                 and no version on the ESP has a try left";
+    let Started { mut machine, .. } = sealed.started(at, &the_firmware(at, false));
+    let refused = plain(
+        &machine.waiting_for(stays, Timeout::Scenario.duration() * 4, |said| {
+            plain(said).contains(stays)
+        }),
+    );
+    let started = starting(&sealed.second.version);
+    assert_eq!(refused.matches(&started).count(), 3, "{}", tail(&refused));
+    for (line, count) in [
+        (
+            "atomos-keyring: warning[vault-not-opened]: the vault did not open at this start: the \
+             TPM opened no unlock key of the vault: no ESP keeps a seal of the vault that reads",
+            3,
+        ),
+        // The gate's failure starts the fallback at once (its `OnFailure=`,
+        // decision 0152 §7 as amended 2026-12-26), which counts a try off
+        // and starts the machine again -- twice, and then it stays.
+        ("Failed to start atomos-vault-opened.service", 3),
+        (
+            "the version that runs is on trial, and its boot did not complete: the machine \
+             starts again, a try counted off",
+            2,
+        ),
+    ] {
+        assert_eq!(
+            refused.matches(line).count(),
+            count,
+            "{line}:\n{}",
+            tail(&refused)
+        );
+    }
+    for line in [
+        "atomos-vault-opened.service: Triggering OnFailure= dependencies.",
+        "Failed to start atomos-vault-opened.service",
     ] {
         assert!(refused.contains(line), "{line}:\n{}", tail(&refused));
     }
-    for line in [HALTED, "atomos-ask-password-serial"] {
+    for line in ["Finished systemd-bless-boot.service", HALTED] {
         assert!(!refused.contains(line), "{line}:\n{}", tail(&refused));
     }
+    machine
+        .power_off(Timeout::Boot.duration())
+        .expect("the machine shut down");
+    drop(machine);
+    // Its tries spent, never marked good: listed, or the listing fails.
+    on_the_esp(&sealed.disk, &[("/usr/bin/mdir", vec![named("+0-3")])]);
 }

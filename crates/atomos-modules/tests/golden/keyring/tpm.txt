@@ -68,7 +68,66 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+== /etc/systemd/system/atomos-vault-opened.service  file, 0644, 0:0
+# Written by atomos: the atomos-vault-opened service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Hold back what needs a secret of this machine's vault until it is open
+StartLimitIntervalSec=infinity
+StartLimitBurst=1
+Wants=atomos-keyring.service
+After=atomos-keyring.service
+
+[Service]
+Type=oneshot
+Slice=base-trust.slice
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-keyring opened
+Restart=no
+SuccessExitStatus=69
+# As root (§12b): this unit looks whether the keyring holds the vault open, by its socket in a directory root's alone.
+User=root
+Group=root
+PrivatePIDs=yes
+TimeoutStartSec=10s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-vault-opened.service  link to ../atomos-vault-opened.service, 0777, 0:0
 == /etc/systemd/system/systemd-pcrphase-sysinit.service.d/10-atomos.conf  file, 0644, 0:0
 # Written by atomos: decision 0065's barrier, before any network.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -107,6 +166,7 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the networks module runs:
 enable NetworkManager-dispatcher.service

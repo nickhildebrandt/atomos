@@ -160,7 +160,8 @@ impl World {
         std::fs::write(directory.path().join(CERTIFICATE), &certificate).expect("written");
         std::fs::write(directory.path().join(KEY), key.expose_secret()).expect("written");
         let server = serve::credentialed(Some(directory.path()))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .expect("given");
         let datagrams = UdpSocket::bind((loopback, 0)).expect("a port of the loopback");
         let streams = TcpListener::bind((loopback, 0)).expect("a port of the loopback");
         let ntp = datagrams.local_addr().expect("its address");
@@ -758,6 +759,65 @@ fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
     let said = journal.said();
     assert!(
         said.contains("<6>atomos-time: answering NTP at 127.0.0.1:"),
+        "{said}"
+    );
+    assert!(!said.contains("agreeing NTS keys"), "{said}");
+}
+
+#[test]
+fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_ntp() {
+    // Q-499: where the vault did not open, the keyring issues no
+    // certificate, and systemd hands the server its unit's default for it
+    // (atomos-modules' unit): it serves NTP plain, and refuses the key
+    // exchange at once rather than leave a client waiting.
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    for name in [CERTIFICATE, KEY] {
+        std::fs::write(
+            directory.path().join(name),
+            atomos_secret::credential::NOT_GIVEN,
+        )
+        .expect("written");
+    }
+    let record = directory.path().join("status");
+    atomos_time_record::write(&record, &keeping(0)).expect("a record");
+    let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+    let ntp = socket.local_addr().expect("its address");
+    let copy = socket.try_clone().expect("a copy");
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+    let key_exchange = listener.local_addr().expect("its address");
+    let journal = Shared::default();
+    let shared = Arc::new(Journal::new(Box::new(journal.clone())));
+    let credentials = directory.path().to_owned();
+    let serving = std::thread::spawn(move || {
+        serve::run(
+            Ok(vec![OwnedFd::from(socket), OwnedFd::from(listener)]),
+            Some(&credentials),
+            &record,
+            &shared,
+        )
+    });
+    let mut plain = vec![0_u8; 48];
+    plain[0] = (4 << 3) | 3;
+    let answer = packet::read_unopened(&asked_at(ntp, &plain).0).expect("a packet");
+    assert_eq!(answer.mode(), NtpAssociationMode::Server);
+    // Answered, so the server runs, and closed the key exchange before.
+    let refused = TcpStream::connect(key_exchange).expect_err("closed");
+    assert_eq!(refused.kind(), std::io::ErrorKind::ConnectionRefused);
+    // A request over NTS is given no time: the negative acknowledgement
+    // alone, a kiss-o'-death a client of NTS takes no time from (RFC 8915
+    // section 5.7), so nothing sent makes it fall back to plain.
+    let key = Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[7; 32])).expect("a key");
+    let (request, identifier) =
+        NtpPacket::nts_request(vec![7; 104], 0, PollInterval::default()).expect("randomness");
+    let bytes = request.write(Some(&key)).expect("sealed");
+    let refusal = packet::read_unopened(&asked_at(ntp, &bytes).0).expect("a packet");
+    assert!(refusal.is_kiss_ntsn() && refusal.answers(&identifier));
+    assert_eq!(refusal.stratum(), 0);
+    let _ = shutdown(&copy, Shutdown::Read);
+    assert_eq!(serving.join().expect("it ended"), ExitCode::FAILURE);
+    let said = journal.said();
+    assert!(
+        said.contains("over NTS with the negative acknowledgement alone: no certificate"),
         "{said}"
     );
     assert!(!said.contains("agreeing NTS keys"), "{said}");

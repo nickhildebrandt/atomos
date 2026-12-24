@@ -207,6 +207,7 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the networks module runs:
 enable NetworkManager-dispatcher.service

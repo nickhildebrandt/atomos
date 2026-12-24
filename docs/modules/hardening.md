@@ -575,7 +575,8 @@ not a claim of a running machine: a unit file is the same on every machine
 built from it, and a template is only ever its instances there, so the image
 audit asks it of the finished tree -- every service unit that loads a
 credential from the keyring's socket or the early unlock's says `After=` the
-unit that answers there, or the build stops ([what the finished image may not
+unit until which nothing answers there -- the vault's gate, or the early
+unlock -- or the build stops ([what the finished image may not
 carry](../build/modules.md#what-the-finished-image-may-not-carry)). The firewall's half is
 `firewall:before_the_network`: nothing is reached before the networks are up,
 and they come up only after the ruleset. AppArmor's half waits for its

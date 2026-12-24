@@ -155,8 +155,9 @@ pub enum Patience {
     APerson,
     /// Until the program says it is ready, whatever it waits for first: no
     /// limit, for a unit whose wait no span bounds -- the keyring handed its
-    /// passphrase by the hypervisor or the TPM, which waits for the runtime
-    /// vault's pool beside the derivation of its key, and the early key,
+    /// passphrase by the hypervisor or the TPM, ready with its vault open or
+    /// without it (Q-499), which waits for the runtime vault's pool beside
+    /// the derivation of its key, and the early key,
     /// which stops the machine where it fails; k3s, whose start ends once its cluster answers, which takes as
     /// long as too few of the other members are there, and which, stopped
     /// at a time, would only start over (decision 0148).
@@ -177,7 +178,8 @@ pub enum Failing {
     /// (`OnFailure=` it): a version on trial starts the version before, and
     /// one marked good runs on (decisions 0067, 0078) -- for a unit whose
     /// failure leaves the base serving and only what needs it down: the
-    /// vault that does not open (decision 0152 §7).
+    /// vault's gate, where the vault did not open for a cause that is the
+    /// version's (Q-499, amending decision 0152 §7).
     FallsBack,
 }
 

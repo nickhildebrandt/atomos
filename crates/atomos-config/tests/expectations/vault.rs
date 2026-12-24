@@ -2,7 +2,7 @@
 
 //! The vault: the way it opens at boot and the secrets it gives.
 
-use atomos_config::expectations::{Check, Level, derive};
+use atomos_config::expectations::{Breaker, Check, Level, derive};
 use indoc::indoc;
 
 use super::check_of;
@@ -58,6 +58,8 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
                 "vault:known_to_networkmanager".to_owned(),
                 "vault:holds/isp".to_owned(),
                 "vault:holds_only".to_owned(),
+                "vault:serves_without/NetworkManager.service".to_owned(),
+                "vault:serves_without/nftables.service".to_owned(),
             ],
             "{unlock}"
         );
@@ -164,6 +166,8 @@ fn a_vault_the_tpm_opens_claims_its_seal_kept_and_its_moment_over() {
                 "vault:sealed_moment_closed",
                 "vault:holds/isp",
                 "vault:holds_only",
+                "vault:serves_without/NetworkManager.service",
+                "vault:serves_without/nftables.service",
             ],
             "{target}"
         );
@@ -265,13 +269,19 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
     assert_eq!(given, ["networks:secret_from_vault/wan"]);
 }
 
+/// Requirement: decision 0152 §7 as amended 2026-12-26 (Q-499, roadmap
+/// M7.34) -- a vault that does not open never takes the machine down: the
+/// keyring's unit asks systemd for nothing as it fails, nothing of the
+/// network's waits for it, and the vault's gate starts the fallback on a
+/// version on trial. Technique: specification-based, each claim's check
+/// and its breaker. Oracle: systemd.unit(5) -- `none` is `FailureAction=`'s
+/// default -- and the breakers, decision 0031's halt and order.
 #[test]
 fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
     // Each claim one property of the keyring's unit, and each one's breaker
     // that property as decision 0031 had it: the claim decided with
     // systemd's answer stood in for, healthy and as its own breaker leaves
     // it, and the others' breakers leaving it whole.
-    use atomos_config::expectations::Breaker;
     let fallback = atomos_config::schema::update::FALLBACK;
     let healthy = [
         ("FailureAction", "none"),
@@ -291,11 +301,11 @@ fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
             "not_opened_falls_back",
             // A drop-in adds to a unit's dependencies and never takes one
             // away: the unit's own line taken out of it.
-            "sed -i '/^OnFailure=/d' /etc/systemd/system/atomos-keyring.service",
+            "sed -i '/^OnFailure=/d' /etc/systemd/system/atomos-vault-opened.service",
             ("OnFailure", ""),
             format!(
-                "atomos-keyring.service does not start {fallback} where it fails: a version on \
-                 trial whose vault does not open is kept\n"
+                "atomos-vault-opened.service does not start {fallback} where it fails: a \
+                 version on trial whose vault does not open is kept\n"
             ),
         ),
         (
@@ -361,4 +371,81 @@ fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
             }
         }
     }
+}
+
+/// Requirement: Q-499 and roadmap M7.34 -- what needs no secret runs
+/// whether the vault opened or not: the network's backend and the firewall
+/// where there are networks, the resolver where the machine serves one,
+/// each claimed to be behind no gate and broken by a drop-in that puts it
+/// behind the vault's. Technique: equivalence partitioning over a machine
+/// that serves no network and one that does. Oracle: the brief's list --
+/// the LAN, DHCP's and DNS's networks, the firewall -- and systemd's
+/// `Requires=` and `After=` as `systemctl show` lists them.
+#[test]
+fn what_needs_no_secret_is_claimed_to_serve_without_the_vault_and_broken_behind_its_gate() {
+    let units = |config| -> Vec<String> {
+        derive(&config)
+            .iter()
+            .filter_map(|expectation| expectation.id.strip_prefix("vault:serves_without/"))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(
+        units(vaulted("vm", "hypervisor")),
+        ["NetworkManager.service", "nftables.service"]
+    );
+    let serving = on(
+        indoc! {"
+            domain: home.arpa
+            networks:
+              - name: lan
+                vlan: 10
+                range: 192.168.10.0/24
+        "},
+        indoc! {"
+            target: vm
+            vault:
+              unlock: hypervisor
+            networks:
+              - network: lan
+                role: provider
+        "},
+    )
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert_eq!(
+        units(serving),
+        [
+            "NetworkManager.service",
+            "nftables.service",
+            "unbound.service"
+        ]
+    );
+    let derived = derive(&vaulted("vm", "hypervisor"));
+    let claim = derived
+        .iter()
+        .find(|expectation| expectation.id == "vault:serves_without/nftables.service")
+        .expect("claimed");
+    assert_eq!(claim.level, Level::Two);
+    let Check::CommandOutputExcludes { argv, needle } = &claim.check else {
+        panic!("{:?}", claim.check);
+    };
+    assert_eq!(
+        argv,
+        &[
+            "systemctl",
+            "show",
+            "--property=Requires",
+            "--property=After",
+            "nftables.service"
+        ]
+    );
+    assert_eq!(needle, "atomos-vault-opened.service");
+    let Breaker::Commands { breaks, .. } = &claim.breaker else {
+        panic!("{:?}", claim.breaker);
+    };
+    assert!(breaks.contains("nftables.service.d"), "{breaks}");
+    assert!(
+        breaks.contains("Requires=atomos-vault-opened.service"),
+        "{breaks}"
+    );
 }

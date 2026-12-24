@@ -182,8 +182,8 @@ fn receiver() -> Service {
         connections,
         answers: Answers::InTheJournal,
     });
-    // The key it answers with is the vault's, which the keyring gives.
-    service.after = vec![KEYRING_UNIT.to_owned()];
+    // The key it answers with is the vault's, which the keyring gives once
+    // the vault is open: it waits for that, and does not start without it.
     service
 }
 
@@ -221,7 +221,7 @@ fn slot_writer(slot: &'static str) -> Service {
         &format!("Write a version an administrator pushes into slot {slot}"),
     )
     .running(&[PROGRAM, "take", slot]);
-    program.refused_status = Some(TAKE_REFUSED);
+    program.declared_status = Some(TAKE_REFUSED);
     program.devices = vec![Device::Slot(slot)];
     program.dev = DevSeen::ReadOnly;
     program.stopped = Stopped::AtOnce;
@@ -1027,7 +1027,11 @@ mod tests {
             "StandardOutput=journal",
             "User=atomos-receive",
             "Group=atomos-receive",
-            "After=atomos-keyring.service",
+            // Given the vault's key: the vault opened waited for, and never
+            // started without it (Q-499).
+            "Requires=atomos-vault-opened.service",
+            "After=atomos-vault-opened.service",
+            "ConditionPathExists=/run/atomos-keyring/give",
             "LoadCredential=receiver.key:/run/atomos-keyring/give",
             "PrivateNetwork=yes",
             "IPAddressDeny=any",
@@ -2179,7 +2183,14 @@ mod tests {
             .map(|(name, _)| *name)
             .filter(|name| !name.contains('/'))
             .collect();
-        let systemd_s = ["sysinit.target", "tpm2.target", "dev-tpmrm0.device"];
+        // systemd's own, and the vault's gate, which the keyring module
+        // writes wherever the keyring gives a credential (Q-499).
+        let systemd_s = [
+            "sysinit.target",
+            "tpm2.target",
+            "dev-tpmrm0.device",
+            atomos_config::schema::vault::OPENED_UNIT,
+        ];
         let pulling = [
             "Requires",
             "Wants",

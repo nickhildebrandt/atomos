@@ -306,8 +306,13 @@ Decided here and not offered:
   own, since the network's clients ask the pair's shared address by the
   pair's name and whichever member holds it answers. The unit is given
   `nts.pem` and `nts.key` by the keyring's socket (`LoadCredential=`),
-  requires the keyring and starts after it: a keyring that does not start
-  leaves the networks unserved and the machine's own clock kept. Such a
+  both optional to it (a `SetCredential=` default beside each, the words
+  "not given: the vault did not open at this start", which the credential
+  reader takes for none), and wants the vault's gate and starts after it,
+  never requiring it: where the vault opened it is given the keyring's,
+  and where it did not it serves NTP plain, closes the key exchange's
+  socket so that a client is refused at once, and the machine's own clock
+  is kept (Q-499, the coordinator's ruling of 2026-12-24). Such a
   machine needs the vault, and the CA's root in it, which the build makes
   where it lacks it; one without a vault is refused.
 

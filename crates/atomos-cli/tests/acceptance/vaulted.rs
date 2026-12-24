@@ -325,6 +325,74 @@ pub(crate) const VAULTED_CLAIMS: &[&str] = &[
     "time:nts_given",
 ];
 
+/// What the vaulted machine does not do where its vault does not open, each
+/// claim's beginning and why (Q-499, roadmap M7.34): exactly what needs a
+/// secret of the vault -- nothing else stays down. The clock is kept:
+/// the time server's NTS certificate is optional to it (the coordinator's
+/// ruling of 2026-12-24).
+pub(crate) const WITHOUT_ITS_VAULT: &[(&str, &str)] = &[
+    (
+        "vault:held_open/",
+        "the keyring is up without the vault, and says so instead",
+    ),
+    (
+        "networks:secret_from_vault/external",
+        "NetworkManager is given no PPPoE password",
+    ),
+    (
+        "networks:pppoe_session/external",
+        "and so no session comes up, though the provider answers",
+    ),
+    (
+        "networks:way_out/external",
+        "and so the machine has no way out",
+    ),
+    ("networks:up/vpn", "the WireGuard access is given no key"),
+    ("networks:up/lab", "nor the lab's"),
+    (
+        "wireguard:listens/",
+        "nor any tunnel its key, so none is there",
+    ),
+    ("wireguard:keyed/", "with no key of its own"),
+    ("wireguard:peer/", "and no peer"),
+    ("wireguard:routed/", "and no route to one"),
+    ("wireguard:up/office", "the office's tunnel among them"),
+    (
+        "dyndns:reads/",
+        "the program that keeps the domain needs the vault's key, and does not start",
+    ),
+    ("dyndns:learns/", "so it learns no address"),
+    ("dyndns:given", "and is given no key"),
+    (
+        "hardening:running/atomos-dyndns.service",
+        "nor is it running",
+    ),
+    (
+        "time:answers/vpn",
+        "the clock is kept and served, but not on the tunnels, which are not up",
+    ),
+    ("time:answers/lab", "the lab's among them"),
+    (
+        "updates:receiver_powerless",
+        "the receiver of pushed versions is given the vault's key, and does not start: no \
+         version is pushed to the machine until its vault is recovered",
+    ),
+    (
+        "updates:receiver_unnetworked",
+        "nor is it there to be asked",
+    ),
+    ("updates:receiver_unix_alone", "nor what it reaches"),
+    ("updates:receiver_sees_its_sockets", "nor what it sees"),
+    (
+        "networks:pppoe_dials_with_its_password/external",
+        "and NetworkManager dials with no password the keyring gave",
+    ),
+    (
+        "wireguard:test_peer/",
+        "nor is the test's own peer let into a tunnel that is not there",
+    ),
+];
+
 /// The operator's own tests of the vaulted machine's clock (Q-186): the
 /// certificate it agrees NTS keys with, trusted as a device given the
 /// instance's root trusts it, and the port, which speaks TLS.

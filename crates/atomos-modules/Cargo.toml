@@ -163,6 +163,10 @@ atomos-ruleset = { workspace = true }
 # it may run -- one place, the program's own, as the broker's socket is
 # atomos-wake's.
 atomos-scand = { workspace = true }
+# What systemd gives a unit for a credential it starts without, which the
+# one reader of a credential takes for none: one default between the units
+# and the programs (Q-499).
+atomos-secret = { workspace = true }
 # The device signer's socket, program and account, and the image's
 # admissions written as the signer reads them: one format between the
 # module and the program, linking no TPM stack (roadmap M4.69).

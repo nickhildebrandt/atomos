@@ -97,6 +97,11 @@ pub enum Root {
     /// the machine's processes, said in its unit, and opens local sockets
     /// alone -- the one it answers on, and the system bus.
     Vault,
+    /// The vault's gate, which looks whether the keyring holds the vault
+    /// open (Q-499, roadmap M7.34): whether its socket that gives secrets is
+    /// there, in a directory root's alone, as the vault is. It opens no
+    /// socket, and reaches nothing.
+    VaultOpened,
     /// The keyring's early half, which derives the key of the first pool's
     /// encrypted datasets before the local filesystems are mounted (Q-399):
     /// as [`Root::Vault`], it holds a key and tells who asks it by
@@ -183,7 +188,8 @@ impl Root {
             | Self::Update
             | Self::Consoles
             | Self::Sizing
-            | Self::ClusterAuthorities => None,
+            | Self::ClusterAuthorities
+            | Self::VaultOpened => None,
         }
     }
 
@@ -209,7 +215,8 @@ impl Root {
             | Self::Consoles
             | Self::Sizing
             | Self::ClusterAuthorities
-            | Self::ContainerHost => false,
+            | Self::ContainerHost
+            | Self::VaultOpened => false,
         }
     }
 
@@ -236,7 +243,8 @@ impl Root {
             | Self::Consoles
             | Self::Sizing
             | Self::ClusterAuthorities
-            | Self::ContainerHost => None,
+            | Self::ContainerHost
+            | Self::VaultOpened => None,
         }
     }
 
@@ -247,6 +255,10 @@ impl Root {
             Self::Vault => {
                 "opens the machine's vault and holds its keys, which are root's, and answers \
                  NetworkManager, which is root"
+            }
+            Self::VaultOpened => {
+                "looks whether the keyring holds the vault open, by its socket in a directory \
+                 root's alone"
             }
             Self::EarlyKey => {
                 "derives the early key of the first pool's encrypted datasets, which is root's, \

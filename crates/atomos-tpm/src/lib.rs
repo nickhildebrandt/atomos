@@ -60,6 +60,20 @@ pub enum Error {
     /// moment's.
     #[error("the object is not the vault's seal: {0}")]
     NotTheSeal(String),
+    /// The vault's seal, made by this TPM for this image's PCR-policy key
+    /// and reference, under another PCR 7: the machine's measured Secure
+    /// Boot state is not the one it was sealed for -- a firmware update, a
+    /// certificate enrolled in db or dbx, Secure Boot turned off (Q-499).
+    #[error(
+        "the vault's seal was made for another Secure Boot state of this machine: PCR 7 was {sealed} \
+         when it was sealed, and is {now} now"
+    )]
+    AnotherSecureBootState {
+        /// PCR 7 the seal was made for, hexadecimal.
+        sealed: String,
+        /// PCR 7 now, hexadecimal.
+        now: String,
+    },
     /// The policy worked out without a TPM is not the one the TPM works out
     /// for the same steps: nothing is sealed to a policy that might never
     /// open.

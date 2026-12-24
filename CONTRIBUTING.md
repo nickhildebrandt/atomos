@@ -9103,8 +9103,9 @@ pool or a dataset, what removes the journal's files once the security
 evidence's period (`retention.security_evidence`) has passed, from journald's
 directories, which are root's (decision 0295), what keeps the SSH host key
 sealed to the TPM, the keyring and its early half, which hold the vault's
-keys (Q-115, Q-399), systemd's password agent on the serial line, the
-updater's units, whose slots, ESP, TPM and firmware variables are root's, and
+keys (Q-115, Q-399), the vault's gate, which looks whether the keyring's
+socket is there in its directory of root's alone (Q-499), systemd's
+password agent on the serial line, the updater's units, whose slots, ESP, TPM and firmware variables are root's, and
 what sizes one of the kernel's tables by the machine's memory at every start
 -- the ARC's most, the connection table -- whose module parameter and image
 files are root's and ask no capability, so that it holds none. Root adds

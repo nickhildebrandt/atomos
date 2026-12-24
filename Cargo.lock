@@ -1999,6 +1999,7 @@ dependencies = [
  "atomos-ruleset",
  "atomos-scand",
  "atomos-search-feed",
+ "atomos-secret",
  "atomos-signer",
  "atomos-template",
  "atomos-testkit",

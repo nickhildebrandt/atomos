@@ -35,6 +35,13 @@ units see a `/run` of their own, its question answered beside it)
 > keyring: it is ordered before the console's logins and the agent that
 > would stop the console's, where it asks a person there, and before
 > nothing else.
+>
+> **Built 2026-12-26** (block vaultdegraded, roadmap M7.34, Q-499; decision
+> 0152 §7 as amended 2026-12-26): the keyring stays up without the vault,
+> says the operational finding `vault-not-opened`, and every unit that
+> declares a secret of the vault requires `atomos-vault-opened.service`,
+> which fails in the keyring's place -- and ends as declared, failing
+> nothing, where the machine's measured Secure Boot state kept it shut.
 
 > **Amended 2026-12-23** ([decision 0327](0327-who-acts-on-the-service-manager.md),
 > roadmap M4.132): **the keyring, its early half and the serial agent see

@@ -22,6 +22,31 @@ without a Management Server), [0057](0057-the-administrators-trust-model.md)
 · **Amended by:** the owner's answer D-20261223-0242 (by voice, 2026-12-23),
 which Q-115 records
 
+> **Amended 2026-12-24** (roadmap M7.34, Q-499; the coordinator's
+> confirmation D-20261223-0818-2 and rulings of 2026-12-24): the stop is
+> built away. Where nothing opens -- no seal that reads, a seal refused,
+> another TPM, another Secure Boot state -- the keyring says the
+> operational finding [`vault-not-opened`](../warnings/vault-not-opened.md)
+> with the cause and the way back through atomos Setup, stays up without
+> the vault, and the machine runs without its secrets: what declares one
+> requires `atomos-vault-opened.service`, is conditioned on the keyring's
+> giving socket and does not start; everything else runs. The vault's gate
+> fails for every cause but one, so that a version on trial falls back to
+> the one before, which may well open the vault. The one is the machine's
+> measured state: the seal records, after its two halves, the PCR 7 it was
+> made for, and where its policy is this start's worked out under that
+> PCR 7 -- this image's key and reference -- the keyring says another
+> Secure Boot state, the gate ends with 69, declared its success, no unit
+> fails, and a version on trial is marked good, Setup's `recover-vault`
+> reached from it. The recorded value proves nothing by itself: the policy
+> the TPM loaded is the proof. Open: a version signed under another db
+> certificate than the one the seal was made under moves PCR 7 as well,
+> and is not told apart from the machine's change yet -- the updater never
+> seals again (above), and nothing compares the certificates (draft brief
+> `vaultcertificate`). Decision 0065's barrier still halts where `sysinit`
+> cannot be measured (D-20261223-0809-3): no unseal failure, and not
+> changed.
+
 ## Amended 2026-12-23 (D-20261223-0242): sealed once, opened by the keyring
 
 The owner, by voice, 2026-12-23, on the block that carried it out:
@@ -446,8 +471,8 @@ conflict -- it is reported to the owner through the coordinator. The `passphrase
   every way now, so a machine the TPM opens that sealed its host key to the
   TPM gets one new host key once (no compatibility before 1.0).
 - A firmware update that changes the Secure Boot state (PCR 7) leaves the
-  full form shut: the machine stops until M7.34's degraded mode (Q-499)
-  keeps it running without secrets, and is recovered through Setup.
+  full form shut: the machine runs without its secrets (M7.34's degraded
+  mode, Q-499; amended above), and is recovered through Setup.
 - *(Superseded 2026-12-23 by the [amendment](#amended-2026-12-23-d-20261223-0242-sealed-once-opened-by-the-keyring): the
   passphrase crosses no file, and the keyring opens it from the seal.)*
   The passphrase the TPM opened is read once: the keyring takes it away from

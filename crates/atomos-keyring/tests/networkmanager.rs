@@ -36,9 +36,10 @@ use atomos_journal::notify::Supervisor;
 use atomos_keyring::credentials;
 use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::Issued;
-use atomos_keyring::networkmanager::{self, IDENTIFIER};
+use atomos_keyring::networkmanager::{self, IDENTIFIER, Secrets};
 use atomos_keyring::runtime::{Kept, Place};
 use atomos_keyring::secrets::{self, Table};
+use atomos_keyring::state::Cause;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_secret::SecretBox;
 use atomos_testkit::bus::Configuration;
@@ -308,19 +309,21 @@ impl Watching {
     }
 }
 
-/// The keyring, answering on `bus` from its own thread; `known` is told each
-/// time NetworkManager took it. What ended it, once it ended.
+/// The keyring, answering on `bus` from its own thread from the open vault;
+/// `known` is told each time NetworkManager took it. What ended it, once it
+/// ended.
 fn agent(bus: &Bus, known: mpsc::Sender<()>) -> JoinHandle<Error> {
+    answering(bus, known, Secrets::Open(vault_of_secrets()))
+}
+
+/// [`agent`], answering from `secrets`.
+fn answering(bus: &Bus, known: mpsc::Sender<()>, secrets: Secrets) -> JoinHandle<Error> {
     let address = bus.address().to_owned();
     std::thread::spawn(move || {
-        let Err(ended) = networkmanager::answer(
-            Some(&address),
-            vault_of_secrets(),
-            secrets_table(),
-            &mut || {
+        let Err(ended) =
+            networkmanager::answer(Some(&address), secrets, secrets_table(), &mut || {
                 let _ = known.send(());
-            },
-        );
+            });
         ended
     })
 }
@@ -500,6 +503,48 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
         ask(&mut nm, &agent_name, BROKEN, "pppoe").expect_err("not text"),
         FAILED
     );
+}
+
+/// Requirement: Q-499 and roadmap M7.34 -- where the vault did not open,
+/// the keyring still makes itself known and answers NetworkManager at
+/// once, for every network the table names, that it has no secret and
+/// why, so that exactly the networks needing a secret stay down. Technique:
+/// state transition (the shut vault) over the questions the open vault
+/// answers. Oracle: the secret agent's `NoSecrets` error, carrying the
+/// cause.
+#[test]
+fn a_shut_vault_answers_network_manager_at_once_that_it_has_no_secret_and_why() {
+    let bus = network_manager_s_bus("shut");
+    let (known, taken) = mpsc::channel();
+    answering(&bus, known, Secrets::Shut(Cause::NoCredential));
+    let mut nm = NetworkManager::start(&bus);
+    let (agent_name, _) = nm.registration();
+    taken.recv_timeout(PATIENCE).expect("taken");
+    let mut nm = nm.connection;
+    for (uuid, setting) in [(EXTERNAL, "pppoe"), (OFFICE, "802-11-wireless-security")] {
+        let hints = Array::new(Type::String, Vec::new()).expect("no hints");
+        let call = get_secrets(
+            &agent_name,
+            vec![
+                settings(Some(uuid)),
+                profile(),
+                setting.into(),
+                hints.into(),
+                1_u32.into(),
+            ],
+        );
+        match nm.call(&call, PATIENCE) {
+            Err(Error::Refused { name, text }) => {
+                assert_eq!(name, NO_SECRETS);
+                assert!(
+                    text.contains("the vault is not open at this start"),
+                    "{text}"
+                );
+                assert!(text.contains(&Cause::NoCredential.to_string()), "{text}");
+            }
+            other => panic!("{setting}: refused, not {other:?}"),
+        }
+    }
 }
 
 #[test]
@@ -1013,7 +1058,7 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
             let mut said = Vec::new();
             networkmanager::agent(
                 Some(&address),
-                vault,
+                Secrets::Open(vault),
                 secrets_table(),
                 "The vault is open, 3 entries",
                 &mut Told(told),

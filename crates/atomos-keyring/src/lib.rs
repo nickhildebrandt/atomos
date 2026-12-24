@@ -8,7 +8,9 @@
 //! and its root end (Q-201); before any of it, the early key that opens
 //! the datasets the vault itself needs first (Q-399); and the vault's
 //! passphrase as the TPM keeps it, opened by the keyring itself from its
-//! seal on the ESP (decision 0258 as amended 2026-12-23).
+//! seal on the ESP (decision 0258 as amended 2026-12-23); and, where the
+//! vault does not open, the machine running without it (Q-499, roadmap
+//! M7.34).
 //!
 //! A library beside the program so that a test can put the keyring on a bus of
 //! its own, with a NetworkManager of its own, and ask it: the program's paths
@@ -54,6 +56,7 @@ pub mod periods;
 pub mod runtime;
 pub mod sealed;
 pub mod secrets;
+pub mod state;
 pub mod watch;
 
 /// Says `text` to the journal at `priority`, through the process's

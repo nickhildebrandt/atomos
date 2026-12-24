@@ -177,8 +177,9 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the keyring module runs:
-enable atomos-ask-password-serial.service
+enable atomos-ask-password-serial.path
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the networks module runs:
 enable NetworkManager-dispatcher.service

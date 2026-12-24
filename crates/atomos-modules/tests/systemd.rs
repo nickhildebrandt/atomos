@@ -338,7 +338,8 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     }
     .wanted_by("multi-user.target");
 
-    let rendered = directives(&unit_of(&service));
+    let unit = unit_of(&service);
+    let rendered = directives(&unit);
     assert_eq!(rendered["Type"], "notify");
     assert_eq!(rendered["Restart"], "always");
     assert_eq!(rendered["WorkingDirectory"], "/srv/app");
@@ -370,10 +371,22 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert_eq!(rendered["LimitNOFILE"], "65536");
     assert_eq!(rendered["MemorySwapMax"], "0");
     assert_eq!(rendered["MemoryZSwapMax"], "0");
-    assert_eq!(rendered["After"], "network-online.target");
+    // What it is ordered after, and -- given a secret of the vault -- the
+    // vault opened, which it requires too (Q-499): a line each.
+    for line in [
+        "After=network-online.target",
+        "Requires=nginx.service",
+        "Requires=atomos-vault-opened.service",
+        "After=atomos-vault-opened.service",
+        "ConditionPathExists=/run/atomos-keyring/give",
+    ] {
+        assert!(
+            unit.lines().any(|written| written == line),
+            "{line}:\n{unit}"
+        );
+    }
     assert_eq!(rendered["Before"], "unbound.service");
     assert_eq!(rendered["ConditionVirtualization"], "kvm");
-    assert_eq!(rendered["Requires"], "nginx.service");
     assert_eq!(rendered["PartOf"], "nginx.service");
     assert_eq!(rendered["WantedBy"], "multi-user.target");
     assert_eq!(
@@ -1456,7 +1469,20 @@ fn every_shape() -> Vec<Service> {
     shapes.extend(excepted_shapes());
     shapes.extend(root_shapes());
     shapes.extend(conditioned_shapes());
+    shapes.extend(the_vault_s_gate());
     shapes
+}
+
+/// The vault's gate, which a shape given a secret of the keyring requires
+/// (Q-499): once a boot, root of its own case, reaching nothing.
+fn the_vault_s_gate() -> Vec<Service> {
+    vec![Service::declared(ProgramManifest {
+        kind: Kind::Standing,
+        restart: Restart::OnceABoot,
+        user: User::Root(Root::VaultOpened),
+        network: Network::None,
+        ..ProgramManifest::new("atomos-vault-opened", "One shape").running(&["/usr/bin/true", "-x"])
+    })]
 }
 
 /// Units asked something before they start: a value as it is, started
@@ -1621,6 +1647,11 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "PartOf=atomos-keyring.service",
             "Wants=atomos-keyring.service",
             "After=atomos-keyring.service",
+            // Given a secret of the vault: it waits for the vault opened,
+            // and does not start without it (Q-499).
+            "Requires=atomos-vault-opened.service",
+            "After=atomos-vault-opened.service",
+            "ConditionPathExists=/run/atomos-keyring/give",
             "[Service]",
             // Where it stands (decision 0152), first.
             "Slice=base-agent.slice",
@@ -1658,13 +1689,17 @@ fn a_change_of_one_part_writes_that_part_alone() {
         reloaded: &[],
         ..keygen_changed()
     });
-    assert!(!written.contains("[Unit]"), "{written}");
-    assert!(!written.contains("SupplementaryGroups"), "{written}");
-    assert!(!written.contains("ExecStart"), "{written}");
+    // The credential's part: the vault opened waited for, as its
+    // credential says (Q-499), and the credential.
     assert!(
-        written.contains("[Service]\nLoadCredential=k:/run/atomos-keyring/give\n"),
+        written.contains(
+            "[Unit]\nRequires=atomos-vault-opened.service\nAfter=atomos-vault-opened.service\n\
+             ConditionPathExists=/run/atomos-keyring/give\n[Service]\nLoadCredential=k:/run/atomos-keyring/give\n"
+        ),
         "{written}"
     );
+    assert!(!written.contains("SupplementaryGroups"), "{written}");
+    assert!(!written.contains("ExecStart"), "{written}");
     // And one of the description alone has no service part at all.
     let written = changed(&Changed {
         slice: None,

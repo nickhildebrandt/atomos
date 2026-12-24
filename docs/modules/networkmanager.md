@@ -117,6 +117,11 @@ never waits for the trust layer above it ([decision 0152](../decisions/0152-laye
 gone). It stands in the network's layer, `base-network.slice`, said by its
 hardening drop-in; the package's wait for the network and its dispatcher
 are placed there too (`systemd::place`).
+NetworkManager activates again the connections it held back for want of a
+secret once the keyring registers, so the LAN comes up with nobody at the
+console while the keyring still waits for a passphrase typed there (Q-499,
+the coordinator's ruling on finding 6 of the vaultdegraded review,
+2026-12-24).
 
 **The daemon runs confined** (Q-091). Debian's unit keeps NetworkManager from
 little — `systemd-analyze security` scores it 7.8 — and it is the one daemon
@@ -189,7 +194,7 @@ that records what it was asked to install:
 | A configuration with no networks has neither the file nor the service link | An image carries what it needs |
 | `90-atomos.conf` is the only file in `conf.d` | The number is part of the decision |
 | A step that reaches this module is refused, naming `own_the_interfaces` | It contributes no steps; one arriving is a defect |
-| `networkmanager_stands_in_the_network_s_layer_on_a_vaulted_machine`: on a machine with a vault, the hardening drop-in says `Slice=base-network.slice` once, and no drop-in orders it after the keyring | The network waits for nothing above it (decision 0152 §7) |
+| `networkmanager_stands_in_the_network_s_layer_on_a_vaulted_machine`: on a machine with a vault, the hardening drop-in says `Slice=base-network.slice` once, and no drop-in of NetworkManager's names the keyring | The network waits for nothing above it (decision 0152 §7, Q-499) |
 
 `crates/atomos-modules/tests/networks.rs` adds the two answers to who writes
 `/etc/resolv.conf`: `dns=none` and `rc-manager=unmanaged` on a machine that

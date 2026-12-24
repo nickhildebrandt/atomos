@@ -134,7 +134,9 @@ fn what_a_manifest_says_of_its_start_end_and_identity_reaches_its_unit() {
         "CapabilityBoundingSet=CAP_NET_BIND_SERVICE",
         "MemoryMax=64M",
         "ImportCredential=thing.key",
-        "SetCredential=thing.key:",
+        // The default where the keyring gives nothing: the words systemd 257
+        // takes, as it takes no empty one (Q-499).
+        "SetCredential=thing.key:not given: the vault did not open at this start",
     ] {
         assert!(
             unit.lines().any(|written| written == line),

@@ -311,7 +311,13 @@ fn a_project_that_takes_abuse_ch_s_keyed_feeds_fetches_with_its_key() {
         fetcher.contains("\nLoadCredential=feeds_key:/run/atomos-keyring/give\n"),
         "{fetcher}"
     );
-    assert!(fetcher.contains("atomos-keyring.service"), "{fetcher}");
+    // Given the vault's key: the vault opened waited for (Q-499).
+    assert!(
+        fetcher.contains(
+            "\nRequires=atomos-vault-opened.service\nAfter=atomos-vault-opened.service\nConditionPathExists=/run/atomos-keyring/give\n"
+        ),
+        "{fetcher}"
+    );
     let passed = text(&image, PASSED);
     for name in [
         "club.example.org",

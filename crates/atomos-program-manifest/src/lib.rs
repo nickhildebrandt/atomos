@@ -167,13 +167,14 @@ pub struct ProgramManifest {
     pub kept_descriptors: Option<NonZeroU8>,
     /// How it is told to stop.
     pub stopped: Stopped,
-    /// The exit status a run ends with that refused what it was handed and
-    /// said so, or whose wait ran out on what is the world's doing and not
-    /// the machine's -- `atomos-time wait`'s 3, a clock no server set within
-    /// it, which a boot's assessment, failing on any unit failed, would
-    /// otherwise count against the version that runs: no failure of the
-    /// unit (`SuccessExitStatus=`).
-    pub refused_status: Option<u8>,
+    /// The exit status a run ends with that is no failure of the unit, as
+    /// the program declares and says it: a hand-over it refused; a wait
+    /// that ran out on what is the world's doing and not the machine's --
+    /// `atomos-time wait`'s 3, a clock no server set within it, which a
+    /// boot's assessment, failing on any unit failed, would otherwise count
+    /// against the version that runs; or the vault shut by the machine's
+    /// measured state (Q-499) (`SuccessExitStatus=`).
+    pub declared_status: Option<u8>,
     /// How long its start may take, for one whose start is not its run --
     /// a oneshot's is its [`Limits::time`] (`TimeoutStartSec=`).
     pub start_patience: Option<Patience>,
@@ -184,8 +185,9 @@ pub struct ProgramManifest {
     /// Where what it says on its standard error goes: the journal, or the
     /// machine's console as well -- for a word that has to leave the
     /// machine as it is said, where somebody at the console, or the host of
-    /// a virtual machine that keeps its console's log, reads it. One that
-    /// halts the machine says its reason there in any case.
+    /// a virtual machine that keeps its console's log, reads it: the
+    /// keyring's alarm where the vault did not open (Q-499). One that halts
+    /// the machine says its reason there in any case.
     pub standard_error: Output,
     /// Who it runs as.
     pub user: User,
@@ -338,7 +340,7 @@ impl ProgramManifest {
             watchdog: None,
             kept_descriptors: None,
             stopped: Stopped::AsAnything,
-            refused_status: None,
+            declared_status: None,
             start_patience: None,
             failing: Failing::Said,
             succeeding: Succeeding::Said,

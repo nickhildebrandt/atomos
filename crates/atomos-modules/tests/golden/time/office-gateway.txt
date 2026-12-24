@@ -71,10 +71,10 @@ nick:!:::::::
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Serve the clock over NTS and NTP to the networks this machine runs
-Requires=atomos-keyring.service
-After=atomos-keyring.service
 Requires=atomos-time-serve.socket
 After=atomos-time-serve.socket
+Wants=atomos-vault-opened.service
+After=atomos-vault-opened.service
 
 [Service]
 Type=exec
@@ -85,6 +85,8 @@ User=atomos-time-serve
 Group=atomos-time-serve
 LoadCredential=nts.pem:/run/atomos-keyring/give
 LoadCredential=nts.key:/run/atomos-keyring/give
+SetCredential=nts.pem:not given: the vault did not open at this start
+SetCredential=nts.key:not given: the vault did not open at this start
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -367,6 +369,7 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the networks module runs:
 enable NetworkManager-dispatcher.service

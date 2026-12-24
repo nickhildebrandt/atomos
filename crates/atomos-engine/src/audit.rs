@@ -178,7 +178,7 @@
 
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, WHOLE_PROC};
-use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_UNIT};
+use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, OPENED_UNIT};
 use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 
@@ -490,7 +490,7 @@ pub enum Carries {
     /// A unit given a credential by a keyring that is not ordered after it.
     #[error(
         "{unit:?} in the finished image loads {credential:?} from {socket}, and is not ordered \
-         after {giver}, which answers there: started beside it, the unit asks before anything \
+         after {giver}, until which nothing answers there: started beside it, the unit asks before anything \
          answers, is refused its credential and fails -- closed, but by a race rather than by \
          design (STD-SEC-77). A unit given a credential by a keyring says After={giver}"
     )]
@@ -501,7 +501,7 @@ pub enum Carries {
         credential: String,
         /// Where the keyring answers.
         socket: &'static str,
-        /// The unit of the keyring that answers there.
+        /// The unit until which nothing answers there.
         giver: &'static str,
     },
 
@@ -681,13 +681,16 @@ fn shipped_by(image: &Rootfs, path: &str) -> Option<String> {
 }
 
 /// The keyrings that give a unit its credentials: where each answers, and
-/// the unit that answers there.
-const GIVERS: [(&str, &str); 2] = [(GIVE, KEYRING_UNIT), (EARLY_GIVE, EARLY_UNIT)];
+/// the unit until which nothing answers there -- the early unit for its own
+/// socket, and for the keyring's the vault's gate, which looks once the
+/// keyring is ready whether it gives anything (Q-499).
+const GIVERS: [(&str, &str); 2] = [(GIVE, OPENED_UNIT), (EARLY_GIVE, EARLY_UNIT)];
 
 /// The twelfth rule, alone: every service unit of `image` -- of any
 /// writer's, a template among them, with every drop-in over it -- that
-/// loads a credential from a keyring is ordered after the keyring's unit
-/// (STD-SEC-77). What [`fit_to_ship`] asks of the finished image.
+/// loads a credential from a keyring is ordered after the unit until which
+/// nothing answers there -- the vault's gate for the keyring's socket, the
+/// early unit for its own (STD-SEC-77). What [`fit_to_ship`] asks of the finished image.
 ///
 /// Verifies: STD-SEC-77, class C: the build refuses to make an image that
 /// holds such a unit, so no image that ships can.

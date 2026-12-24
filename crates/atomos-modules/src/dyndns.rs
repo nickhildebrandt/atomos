@@ -246,14 +246,13 @@ impl Module for Dyndns {
 /// atomos-dyndns's unit: its program ([`manifest`]), asked once there is a
 /// way out, once the provider's name can be asked -- the machine's resolver
 /// is up before `nss-lookup.target`, and a first update asked before it
-/// waits a minute for its second -- and once the keyring that gives the
-/// secret answers.
+/// waits a minute for its second; the vault that gives the secret is
+/// waited for as its credential says (Q-499).
 fn unit(netlink: bool) -> Service {
     let mut service = Service::declared(manifest(netlink)).in_layer(Layer::Agent);
     service.after = vec![
         "network-online.target".to_owned(),
         "nss-lookup.target".to_owned(),
-        atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
     ];
     service.wants = vec!["network-online.target".to_owned()];
     service.wanted_by("multi-user.target")

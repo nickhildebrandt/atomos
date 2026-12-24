@@ -600,7 +600,8 @@ pub struct Changed<'a> {
     pub then: &'a [&'a [&'a str]],
     /// What systemd reads into the unit's own credential directory as it
     /// starts it: the credential's name, and where it is read from — a file,
-    /// or a socket that answers with it.
+    /// or a socket that answers with it. One the keyring gives makes the
+    /// unit wait for the vault, and not start without it (Q-499).
     pub credentials: &'a [(&'a str, &'a str)],
     /// What its processes find in their environment beside what systemd sets
     /// for them: a variable's name, and its value -- one word, never a
@@ -961,6 +962,19 @@ pub fn for_root(rootfs: &mut Rootfs, socket: &str, because: &[&str]) -> Result<(
     )
 }
 
+/// Whether a package's unit under `changed` waits for the vault (Q-499), by
+/// the one rule of the units written here: it is given a secret of the
+/// vault, or hands the keyring something to keep -- a package's unit is
+/// given no credential it starts without.
+fn needs_the_vault(changed: &Changed<'_>) -> bool {
+    let hands_over = std::iter::once(changed.start)
+        .chain(changed.start_before.iter().copied())
+        .chain(changed.then.iter().copied())
+        .any(super::hands_over);
+    let optional: [&str; 0] = [];
+    super::needs_the_vault(changed.credentials.iter().copied(), &optional, hands_over)
+}
+
 /// Lay a [`Changed`] over a unit the image already has, in a drop-in of this
 /// project's own.
 ///
@@ -994,12 +1008,14 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     for line in changed.because {
         let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
     }
+    let vault = needs_the_vault(changed);
     if changed.description.is_some()
         || !changed.requires.is_empty()
         || !changed.after.is_empty()
         || !changed.bound_to.is_empty()
         || !changed.wants.is_empty()
         || !changed.part_of.is_empty()
+        || vault
     {
         out.push_str("[Unit]\n");
         if let Some(description) = changed.description {
@@ -1019,6 +1035,12 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         if !changed.after.is_empty() {
             let _ = writeln!(out, "After={}", changed.after.join(" "));
+        }
+        // A package's unit given a secret of the vault, or handing it
+        // something to keep: as every unit written here, it waits for the
+        // vault and does not start without it (Q-499).
+        if vault {
+            super::vault_opened(&mut out);
         }
     }
     if changed.slice.is_some()

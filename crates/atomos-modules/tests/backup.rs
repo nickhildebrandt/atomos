@@ -359,7 +359,10 @@ fn a_pool_is_checked_by_units_nothing_starts_but_a_person_and_its_check_reaches_
             "PrivateNetwork=yes\n",
             "SystemCallFilter=@mount\n",
             "PrivateMounts=yes\n",
-            "After=atomos-restore-fetch-data.service atomos-keyring.service\n",
+            "After=atomos-restore-fetch-data.service\n",
+            // The pool's key the keyring gives: the vault opened waited for,
+            // and nothing started without it (Q-499).
+            "Requires=atomos-vault-opened.service\nAfter=atomos-vault-opened.service\nConditionPathExists=/run/atomos-keyring/give\n",
         ],
         &["WantedBy=", "SuccessAction", "~@mount"],
     );
@@ -401,7 +404,8 @@ fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_
             "ExecStart=/usr/lib/atomos/fetch-a-restore data ordered\n",
             "User=atomos-restore\n",
             "After=atomos-backup-delegation.service network-online.target \
-             atomos-keyring.service atomos-restore-release-data.service\n",
+             atomos-restore-release-data.service\n",
+            "Requires=atomos-vault-opened.service\nAfter=atomos-vault-opened.service\nConditionPathExists=/run/atomos-keyring/give\n",
             "WantedBy=multi-user.target\n",
         ],
         &["PrivateNetwork=yes"],

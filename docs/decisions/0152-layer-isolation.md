@@ -14,7 +14,11 @@ typed field of the unit builder, said where the unit is written, not a table
 of names; §5 -- one rule sizes every slice's memory, this decision's and
 Q-229's (measurement 0193) together; §7 -- NetworkManager's drop-in that
 ordered it after the keyring, the form the upward edge took once the unit
-builder wrote it, is gone with the edge ·
+builder wrote it, is gone with the edge · **Amended 2026-12-26** (block
+vaultdegraded, Q-499, the coordinator's ruling of 2026-12-26): §7 -- a
+vault that does not open fails the vault's gate, `atomos-vault-opened.service`,
+not the keyring's unit, and a change of the machine's measured Secure Boot
+state fails nothing ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -171,7 +175,21 @@ third of its pace beside a busy workload at equal shares and all of it at
    `atomos-update-fallback.service`, which starts a version on trial again
    (decision 0067) and does nothing on a version marked good. A person at
    the console may still take any time: only what needs a secret waits.
-   The early key's halt stays (below).
+   The early key's halt stays (below). *(Amended 2026-12-26, block
+   vaultdegraded, Q-499 and roadmap M7.34, by the coordinator's ruling of
+   2026-12-26 on its port: a vault that does not open no longer fails the
+   keyring's unit. The keyring stays up, answers "not opened" and says the
+   finding `vault-not-opened` with its cause and the way back at every
+   start; the vault's gate, `atomos-vault-opened.service`, is the one rule
+   by which exactly the units that need a secret stay down, and it fails in
+   the keyring's place and starts `atomos-update-fallback.service`. Where the
+   cause is the machine's measured Secure Boot state -- another PCR 7 than
+   the seal was made for, never the version's doing -- the gate ends with
+   69, declared its success, nothing fails and a version on trial is marked
+   good, atomos Setup's `recover-vault` reached from it. Why: a keyring that
+   fails cannot answer the units that ask it, and only the gate tells the
+   version's causes from the machine's. The order above stands whole, and
+   the early key's halt with it, but for the measured state's 69.)*
 8. **Claims on every image**: `layers:floor` and `layers:workload_bounded`
    (L2), and `layers:lower_layers_serve` (L3) -- the workload frozen, killed
    and stopped, with a stand-in of the claim's own so that an empty workload

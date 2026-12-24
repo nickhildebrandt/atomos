@@ -16,14 +16,14 @@
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
 use crate::schema::Config;
 use crate::schema::vault::{
-    CARRIED, KEYRING_UNIT, PROGRAM, RUNTIME_DATASET, RUNTIME_MOUNT, SEALED, Unlock,
+    CARRIED, KEYRING_UNIT, OPENED_UNIT, PROGRAM, RUNTIME_DATASET, RUNTIME_MOUNT, SEALED, Unlock,
 };
 
-/// The keyring's unit, as the build writes it.
-const UNIT: &str = "/etc/systemd/system/atomos-keyring.service";
+/// The vault's gate's unit, as the build writes it (Q-499).
+const GATE: &str = "/etc/systemd/system/atomos-vault-opened.service";
 
-/// Where the keyring's unit is kept while a claim about it is broken.
-const UNIT_ASIDE: &str = "/run/atomos-keyring.service.kept";
+/// Where the gate's unit is kept while a claim about it is broken.
+const GATE_ASIDE: &str = "/run/atomos-vault-opened.service.kept";
 
 /// The units the network is up by, none of which the keyring may be
 /// ordered before (decision 0152): the network never waits for the vault.
@@ -35,20 +35,21 @@ const NETWORK: [&str; 5] = [
     "time-sync.target",
 ];
 
-/// The claims of what the keyring's failure stops, and of what waits for
-/// it (decision 0152, which replaced the halt of decision 0031): each one
-/// property of its unit as systemd shows it, so that each breaker -- the
-/// property changed back to what it was -- is seen to break its own claim
-/// on the running machine.
+/// The claims of what a vault that does not open stops, and of what waits
+/// for it (decision 0152, which replaced the halt of decision 0031, as
+/// amended 2026-12-26 by Q-499): each one property of a unit as systemd
+/// shows it, so that each breaker -- the property changed back to what it
+/// was -- is seen to break its own claim on the running machine.
 ///
 /// - `vault:not_opened_stops_itself`: a vault that does not open is never
 ///   worked around -- what needs a secret does not start -- and the rest
-///   of the machine runs on: no `FailureAction=`.
+///   of the machine runs on: the keyring's unit has no `FailureAction=`.
 /// - `vault:not_opened_falls_back`, where an administrator signs versions
 ///   for the machine (`falls_back`, decision 0078) -- the one whose boots
 ///   are counted and whose updater keeps a fallback: a version on trial
-///   whose vault does not open starts the version before (decision 0067),
-///   `OnFailure=` names the fallback.
+///   whose vault does not open for a cause of the version's starts the
+///   version before (decision 0067) -- the vault's gate's `OnFailure=`
+///   names the fallback; the keyring stays up, and fails no more.
 /// - `vault:network_never_waits`: the network never waits for a person at
 ///   the console: the keyring is ordered before none of the units the
 ///   network is up by ([`NETWORK`]).
@@ -81,14 +82,14 @@ fn not_opened(way: &str, origin: &dyn Fn() -> Origin, falls_back: bool) -> Vec<E
             // unit put back.
             Breaker::Commands {
                 breaks: format!(
-                    "cp {UNIT} {UNIT_ASIDE} && sed -i '/^OnFailure=/d' {UNIT} && systemctl \
+                    "cp {GATE} {GATE_ASIDE} && sed -i '/^OnFailure=/d' {GATE} && systemctl \
                      daemon-reload"
                 ),
-                mends: format!("mv {UNIT_ASIDE} {UNIT} && systemctl daemon-reload"),
+                mends: format!("mv {GATE_ASIDE} {GATE} && systemctl daemon-reload"),
             },
             format!(
-                "case \" $(systemctl show -P OnFailure {KEYRING_UNIT}) \" in *\" {FALLBACK} \"*) ;; \
-                 *) echo \"{KEYRING_UNIT} does not start {FALLBACK} where it fails: a version on \
+                "case \" $(systemctl show -P OnFailure {OPENED_UNIT}) \" in *\" {FALLBACK} \"*) ;; \
+                 *) echo \"{OPENED_UNIT} does not start {FALLBACK} where it fails: a version on \
                  trial whose vault does not open is kept\"; exit 1;; esac"
             ),
         ));
@@ -146,13 +147,96 @@ fn shows(property: &str, needle: String) -> Check {
     }
 }
 
+/// `vault:serves_without/<unit>` (Q-499, roadmap M7.34): `unit`, which
+/// needs no secret of the vault, runs whether it opened or not -- it does
+/// not require the vault's gate, nor start after it. The other half of the
+/// one rule that what needs a secret waits for it: broken by a drop-in that
+/// puts the unit behind the gate.
+fn serves_without(unit: &str, origin: Origin) -> Expectation {
+    Expectation {
+        breaker: dropped_in(
+            unit,
+            Section::Unit,
+            &format!("Requires={OPENED_UNIT}\nAfter={OPENED_UNIT}\n"),
+        ),
+        id: format!("vault:serves_without/{unit}"),
+        level: Level::Two,
+        origin,
+        check: Check::CommandOutputExcludes {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=Requires".to_owned(),
+                "--property=After".to_owned(),
+                unit.to_owned(),
+            ],
+            needle: OPENED_UNIT.to_owned(),
+        },
+    }
+}
+
+/// What serves without the vault on a machine of `config` (Q-499), each
+/// claimed from `origin`: the network's backend and the firewall where it
+/// has networks, the resolver where it serves a network.
+fn served_without(config: &Config, origin: impl Fn() -> Origin) -> Vec<Expectation> {
+    use crate::schema::networks::Role;
+    let mut units = Vec::new();
+    if !config.networks.is_empty() {
+        units.extend(["NetworkManager.service", "nftables.service"]);
+    }
+    if config
+        .networks
+        .iter()
+        .any(|network| network.role.value == Role::Provider)
+    {
+        units.push(super::RESOLVER);
+    }
+    units
+        .into_iter()
+        .map(|unit| serves_without(unit, origin()))
+        .collect()
+}
+
 /// Why what the keyring says of itself is not broken.
 const SAID_ONCE: &str = "what the keyring says once it opened the vault: stopped to break the \
                          claim, it would want what opens the vault again to say it, and \
                          nothing on the machine has it";
 
+/// What the machine keeps is kept on its state pool (Q-128): the keyring
+/// says so once it opened the runtime vault there, and not where the pool
+/// was not mounted -- and the pool's dataset is what is mounted there.
+fn kept_on_its_pool(config: &Config) -> Vec<Expectation> {
+    let Some(pool) = config.runtime_vault_pool() else {
+        return Vec::new();
+    };
+    let origin = || Origin::declared("pools", pool.name.defined.line());
+    vec![
+        Expectation {
+            breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
+            id: "vault:runtime_kept".to_owned(),
+            level: Level::Three,
+            origin: origin(),
+            check: shows("StatusText", "kept on this machine".to_owned()),
+        },
+        super::mounts::answered(
+            "vault:runtime_on_pool".to_owned(),
+            origin(),
+            RUNTIME_MOUNT,
+            "FSTYPE",
+            "zfs",
+        ),
+        super::mounts::answered(
+            "vault:runtime_dataset".to_owned(),
+            origin(),
+            RUNTIME_MOUNT,
+            "SOURCE",
+            &crate::schema::storage::dataset(&pool.name.value, RUNTIME_DATASET),
+        ),
+    ]
+}
+
 /// The vault is open, opened only the way the configuration says, and a vault
-/// that does not open stops what needs a secret and nothing else.
+/// that does not open stops what needs a secret and nothing else (Q-499).
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(vault) = &config.vault else {
         return Vec::new();
@@ -198,7 +282,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         claims.push(ordered_after_the_bus(origin()));
     }
     // The fallback where the version that runs may be on trial: a machine an
-    // administrator signs versions for, as the keyring's unit says it
+    // administrator signs versions for, as the vault's gate's unit says it
     // (decision 0078).
     claims.extend(not_opened(way.word(), &origin, config.published.is_some()));
     // Where a network's secret is the vault's, NetworkManager took the keyring
@@ -212,33 +296,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             (_, Some(wifi)) => Some(("networks.wifi.passphrase", wifi.passphrase.defined.line())),
             _ => None,
         });
-    // What the machine keeps is kept on its state pool (Q-128): the keyring
-    // says so once it opened the runtime vault there, and not where the pool
-    // was not mounted -- and the pool's dataset is what is mounted there.
-    if let Some(pool) = config.runtime_vault_pool() {
-        let origin = || Origin::declared("pools", pool.name.defined.line());
-        claims.push(Expectation {
-            breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
-            id: "vault:runtime_kept".to_owned(),
-            level: Level::Three,
-            origin: origin(),
-            check: shows("StatusText", "kept on this machine".to_owned()),
-        });
-        claims.push(super::mounts::answered(
-            "vault:runtime_on_pool".to_owned(),
-            origin(),
-            RUNTIME_MOUNT,
-            "FSTYPE",
-            "zfs",
-        ));
-        claims.push(super::mounts::answered(
-            "vault:runtime_dataset".to_owned(),
-            origin(),
-            RUNTIME_MOUNT,
-            "SOURCE",
-            &crate::schema::storage::dataset(&pool.name.value, RUNTIME_DATASET),
-        ));
-    }
+    claims.extend(kept_on_its_pool(config));
     if let Some((field, line)) = secret {
         claims.push(Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
@@ -262,7 +320,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             ));
         }
     }
-    [claims, held(config, origin())].concat()
+    [
+        claims,
+        held(config, origin()),
+        served_without(config, origin),
+    ]
+    .concat()
 }
 
 /// `vault:sealed/tpm` (decision 0258 as amended 2026-12-23): the ESP the

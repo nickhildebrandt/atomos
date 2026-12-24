@@ -11,8 +11,13 @@
 //! hypervisor passes (Q-123) -- and tells
 //! systemd it is ready only then, so
 //! that whatever waits for it waits for an open vault. A vault that does not
-//! open is never worked around: a wrong passphrase is asked again, and
-//! anything else stops the machine with the reason on its console (§6a).
+//! open is never worked around -- a wrong passphrase is asked again -- and
+//! never takes the machine down (Q-499, roadmap M7.34): the keyring says the
+//! cause and the way back on the console at every start, stays up, and
+//! answers every question with a typed "not opened"; what cannot start
+//! without a secret waits on `atomos-vault-opened.service` and is
+//! conditioned on the socket that gives secrets, and everything else runs
+//! ([`atomos_keyring::state`]).
 //!
 //! Once it is open, it opens the machine's runtime vault on the first pool --
 //! or makes it, on a first boot -- and answers: NetworkManager for the
@@ -36,7 +41,15 @@
 //! opened it, and gives the key to the unit that loads it into the runtime
 //! vault's and the journal's datasets -- and the unlock key a person's
 //! passphrase gave to the keyring, so that they type it once and the start
-//! derives it once ([`atomos_keyring::early`]).
+//! derives it once ([`atomos_keyring::early`]). A key that does not open is
+//! said as the vault's is, and the unit ends without giving it, which stops
+//! nothing but the datasets it opens: with the status declared its success
+//! where the machine's measured state changed, failed otherwise.
+//!
+//! `atomos-keyring opened` is what `atomos-vault-opened.service` runs: it
+//! ends well where the keyring holds the vault open -- its socket that
+//! gives secrets is there --, with the declared status where the machine's
+//! measured state keeps it shut, and fails otherwise.
 //!
 //! This is the thirteenth crate, and it exists because the responsibility is
 //! genuinely new. Folding it into `atomos-vault` would have put a process that
@@ -57,9 +70,11 @@ use std::sync::{Arc, Mutex, RwLock};
 use atomos_journal::Priority;
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_keyring::credentials::{self, TABLES};
+use atomos_keyring::networkmanager::Secrets;
 use atomos_keyring::periods::Periods;
 use atomos_keyring::runtime::{self, Kept, MARKS, Place};
 use atomos_keyring::secrets::{self, TABLE};
+use atomos_keyring::state::{self, Cause, Gate, Held};
 use atomos_keyring::{
     PROCESSES, VAULT, early, give, issue, keep, networkmanager, say, sealed, watch,
 };
@@ -129,14 +144,71 @@ enum Failure {
     #[error("a table at {TABLES}")]
     Credentials(#[from] credentials::Malformed),
     /// A socket could not be made.
-    #[error("the socket at {0} cannot be made")]
-    Socket(&'static str, #[source] std::io::Error),
+    #[error("the socket at {} cannot be made", .0.display())]
+    Socket(PathBuf, #[source] std::io::Error),
+    /// The mark of the machine's measured state could not be left.
+    #[error("the mark at {} cannot be left", .0.display())]
+    Mark(PathBuf, #[source] std::io::Error),
     /// The early key was not derived.
     #[error(transparent)]
     Early(#[from] early::Unopened),
     /// Nor held while it is given.
     #[error("the early key could not be given")]
     Giving(#[source] std::io::Error),
+}
+
+impl Failure {
+    /// Why the vault -- or the early key -- did not open, where that is what
+    /// this says: the machine then runs without it (Q-499). None for what
+    /// failed once it was open, or in an image built wrong, which ends the
+    /// keyring.
+    fn cause(&self) -> Option<Cause> {
+        use atomos_vault::Error::{Passphrase, Unlock};
+        Some(match self {
+            Self::Unsealed(unopened) if unopened.is_measured_state_changed() => {
+                Cause::MeasuredStateChanged(atomos_error::said(unopened))
+            }
+            Self::Unsealed(unopened) => Cause::Unsealed(atomos_error::said(unopened)),
+            // An unlock key opened from a seal that does not open the vault
+            // carried: a seal of another vault.
+            Self::Vault(Unlock) | Self::Early(early::Unopened::Vault(Unlock)) => {
+                Cause::Unsealed(atomos_error::said(self))
+            }
+            Self::Credential(hypervisor::Missing::NoDirectory | hypervisor::Missing::NotPassed) => {
+                Cause::NoCredential
+            }
+            Self::Asking(_)
+            | Self::Withdrawn
+            | Self::Early(early::Unopened::Asking(_) | early::Unopened::Withdrawn) => {
+                Cause::NotAsked
+            }
+            Self::Vault(Passphrase) | Self::Early(early::Unopened::Vault(Passphrase)) => {
+                Cause::PassphraseRefused
+            }
+            Self::Unreadable(_)
+            | Self::Credential(hypervisor::Missing::Unreadable(_))
+            | Self::Vault(_)
+            | Self::Early(early::Unopened::Vault(_)) => Cause::Unreadable(atomos_error::said(self)),
+            Self::Way(_)
+            | Self::Table(_)
+            | Self::Malformed(_)
+            | Self::NotHeld(_)
+            | Self::Runtime(_)
+            | Self::Tables(_)
+            | Self::Credentials(_)
+            | Self::Socket(..)
+            | Self::Mark(..)
+            | Self::Giving(_) => return None,
+        })
+    }
+}
+
+/// What came of opening the vault at this start.
+enum Opening {
+    /// It opened: the vault, and how many entries it holds.
+    Opened(Vault, usize),
+    /// It did not, for this cause: the machine runs without it.
+    Degraded(Cause),
 }
 
 fn main() -> ExitCode {
@@ -152,6 +224,11 @@ fn main() -> ExitCode {
     {
         return hand_over(Path::new(keep::SOCKET), entry, Path::new(file));
     }
+    if let [command] = arguments.as_slice()
+        && command == "opened"
+    {
+        return opened(Path::new(give::SOCKET), Path::new(state::MEASURED));
+    }
     // systemd as the unit names it: told through this one value alone.
     let mut systemd = Systemd::of_the_process();
     if let [command, way] = arguments.as_slice()
@@ -160,14 +237,69 @@ fn main() -> ExitCode {
         return early_at_boot(way, &mut systemd);
     }
     let runtime = arguments.get(1).map(PathBuf::from);
-    let held = open(arguments.first().map(String::as_str), &mut systemd)
-        .and_then(|(vault, entries)| answer(vault, entries, runtime.as_deref(), &mut systemd))
-        .and_then(|(vault, status)| hold(&vault, &status, &mut systemd));
+    let credentials = atomos_secret::credential::directory();
+    let ways = Ways {
+        credentials: credentials.as_deref(),
+        early: Path::new(early::SOCKET),
+        tpm: &sealed::on_this_machine,
+    };
+    let held = open(
+        arguments.first().map(String::as_str),
+        (Path::new(VAULT), &ways),
+        Path::new(ask::QUESTIONS),
+        &mut systemd,
+    )
+    .and_then(|opening| match opening {
+        Opening::Opened(vault, entries) => answer(vault, entries, runtime.as_deref(), &mut systemd)
+            .and_then(|(vault, status)| hold(&Secrets::Open(vault), &status, &mut systemd)),
+        Opening::Degraded(cause) => degraded(
+            &cause,
+            (Path::new(keep::SOCKET), Path::new(state::MEASURED)),
+            &mut systemd,
+        )
+        .and_then(|status| hold(&Secrets::Shut(cause), &status, &mut systemd)),
+    });
     let Err(failure) = held;
-    // To the console as well as the journal, as the unit sets it up: this is
-    // the reason the machine stops, and the journal has it as critical.
+    // To the console as well as the journal, as the unit sets it up: the
+    // journal has it as critical; and what needs the vault does not start.
     say!(Priority::Critical, "{}", atomos_error::said(&failure));
     ExitCode::FAILURE
+}
+
+/// What `atomos-vault-opened.service` runs: what the vault's gate finds at
+/// `give`, the keyring's socket that gives secrets, and `measured`, its mark
+/// of the machine's measured state ([`state::gate`]) -- success where the
+/// vault is open, the status declared the unit's success where the
+/// machine's measured state keeps it shut, and failure otherwise; what
+/// needs a secret starts in the first case alone.
+fn opened(give: &Path, measured: &Path) -> ExitCode {
+    match state::gate(give, measured) {
+        Gate::Open => {
+            say!(
+                Priority::Info,
+                "the vault is open: what needs a secret of it starts"
+            );
+            ExitCode::SUCCESS
+        }
+        Gate::MeasuredStateChanged => {
+            say!(
+                Priority::Notice,
+                "the vault is shut at this start because this machine's Secure Boot state is not \
+                 the one it was sealed in -- the keyring says how it changed --, so nothing that \
+                 needs a secret of it starts; and nothing failed"
+            );
+            ExitCode::from(state::MEASURED_STATE_CHANGED)
+        }
+        Gate::Shut => {
+            say!(
+                Priority::Notice,
+                "the vault is not open at this start -- the keyring gives no secret at {} -- so \
+                 nothing that needs a secret of it starts: the keyring says why",
+                give.display()
+            );
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// Hands `file` to the keyring at `socket` to keep as `entry`, and takes it
@@ -229,26 +361,69 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
     }
 }
 
-/// Opens the vault the way `way` names: the vault, and how many entries it
-/// holds.
-fn open(way: Option<&str>, systemd: &mut dyn Supervisor) -> Result<(Vault, usize), Failure> {
+/// Opens the vault written at `vault` the way `way` names, by what `ways`
+/// finds -- and, asked, by what a person answers through the password
+/// agents' `questions`: the vault, and how many entries it holds -- or why
+/// it did not open.
+fn open(
+    way: Option<&str>,
+    (vault, ways): (&Path, &Ways<'_>),
+    questions: &Path,
+    systemd: &mut dyn Supervisor,
+) -> Result<Opening, Failure> {
     let systemd = std::cell::RefCell::new(systemd);
     let status = |status: &str| systemd.borrow_mut().tell(&format!("STATUS={status}"));
-    let written = std::fs::read_to_string(VAULT).map_err(Failure::Unreadable)?;
-    let credentials = atomos_secret::credential::directory();
-    let vault = opened_by(
-        way,
-        &written,
-        &Ways {
-            credentials: credentials.as_deref(),
-            early: Path::new(early::SOCKET),
-            tpm: &sealed::on_this_machine,
+    let opened = std::fs::read_to_string(vault)
+        .map_err(Failure::Unreadable)
+        .and_then(|written| {
+            let vault = opened_by(way, &written, ways, || asked(questions), &status)?;
+            Ok((
+                vault,
+                Vault::names(&written).map_or_default(|names| names.len()),
+            ))
+        });
+    outcome(opened)
+}
+
+/// What came of `opened`: the open vault, a cause it did not open for, or a
+/// failure that is neither.
+fn outcome(opened: Result<(Vault, usize), Failure>) -> Result<Opening, Failure> {
+    match opened {
+        Ok((vault, entries)) => Ok(Opening::Opened(vault, entries)),
+        Err(failure) => match failure.cause() {
+            Some(cause) => Ok(Opening::Degraded(cause)),
+            None => Err(failure),
         },
-        || asked(Path::new(ask::QUESTIONS)),
-        &status,
-    )?;
-    let entries = Vault::names(&written).map_or_default(|names| names.len());
-    Ok((vault, entries))
+    }
+}
+
+/// The keyring where the vault did not open, for `cause` (Q-499, roadmap
+/// M7.34): the alarm said, at the critical priority on the console and in
+/// the journal; the mark at `measured` left where the cause is the
+/// machine's measured state, for the vault's gate; then up, and ready,
+/// answering whoever hands it something to keep at `keeping` with a typed
+/// "not opened" -- NetworkManager is answered so as it is held -- and
+/// giving nothing: no socket gives a credential, so that a unit that starts
+/// without one is given its default, and one that needs it is not started.
+/// What its status says now.
+fn degraded(
+    cause: &Cause,
+    (keeping, measured): (&Path, &Path),
+    systemd: &mut dyn Supervisor,
+) -> Result<String, Failure> {
+    say!(Priority::Critical, "{}", state::alarm(Held::Vault, cause));
+    if cause.is_measured_state_changed() {
+        std::fs::write(measured, b"").map_err(|error| Failure::Mark(measured.to_owned(), error))?;
+    }
+    let keeping =
+        UnixListener::bind(keeping).map_err(|error| Failure::Socket(keeping.to_owned(), error))?;
+    let status = format!(
+        "The vault did not open at this start: {cause}; the machine runs without its secrets"
+    );
+    let why = cause.to_string();
+    std::thread::spawn(move || keep::refuse(&keeping, &why));
+    systemd.tell(&format!("READY=1\nSTATUS={status}"));
+    Ok(status)
 }
 
 /// Where the keyring finds what opens the vault, each way: the hypervisor's
@@ -413,18 +588,36 @@ fn early_at_boot(way: &str, systemd: &mut dyn Supervisor) -> ExitCode {
 /// credential in `credentials`, or a person asked -- derives the early key
 /// from the unlock key that opened it, gives it, and the unlock key where a
 /// person's passphrase gave it, each once at `socket`, and ends, by `until`
-/// at the latest; or says why not, and fails, which stops the machine as a
-/// vault that does not open does.
+/// at the latest; or says why not -- the alarm where the key did not open
+/// (Q-499) -- and ends without giving it: what waits for it does not start,
+/// and nothing else stops. With the status declared its success where the
+/// machine's measured state changed, and failed for every other cause.
 fn early_unlocked(
     (way, carried, tpm): (&str, &Path, FromTheTpm<'_>),
     systemd: &mut dyn Supervisor,
     credentials: Option<&Path>,
     (socket, until): (&Path, std::time::Instant),
 ) -> ExitCode {
-    let given = early_giving((way, carried), (credentials, tpm), || {
+    let given = match early_giving((way, carried), (credentials, tpm), || {
         asked(Path::new(ask::QUESTIONS))
-    })
-    .and_then(|giving| early_given(giving, socket, systemd, until));
+    }) {
+        Ok(giving) => early_given(giving, socket, systemd, until),
+        Err(failure) => match failure.cause() {
+            Some(cause) => {
+                say!(
+                    Priority::Critical,
+                    "{}",
+                    state::alarm(Held::EarlyKey, &cause)
+                );
+                return if cause.is_measured_state_changed() {
+                    ExitCode::from(state::MEASURED_STATE_CHANGED)
+                } else {
+                    ExitCode::FAILURE
+                };
+            }
+            None => Err(failure),
+        },
+    };
     match given {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
@@ -457,7 +650,7 @@ fn early_giving(
             (vault, false)
         }
         // Handed over once, and never asked again: a credential that does
-        // not open it stops the machine.
+        // not open it leaves the key shut (Q-499).
         "hypervisor" => {
             let passphrase = hypervisor::passphrase(credentials)?;
             let vault = Vault::open(&written()?, &passphrase).map_err(early::Unopened::Vault)?;
@@ -484,7 +677,7 @@ fn early_given(
     until: std::time::Instant,
 ) -> Result<(), Failure> {
     let listener =
-        UnixListener::bind(socket).map_err(|error| Failure::Socket(early::SOCKET, error))?;
+        UnixListener::bind(socket).map_err(|error| Failure::Socket(socket.to_owned(), error))?;
     systemd.tell("READY=1\nSTATUS=The early key is open, and given to the unit that loads it");
     early::serve(&listener, giving, until).map_err(Failure::Giving)
 }
@@ -529,10 +722,10 @@ fn answer(
     let watching = issued.watched();
     let vault = Arc::new(vault);
     let kept = Arc::new(Mutex::new(kept));
-    let giving =
-        UnixListener::bind(give::SOCKET).map_err(|error| Failure::Socket(give::SOCKET, error))?;
-    let keeping =
-        UnixListener::bind(keep::SOCKET).map_err(|error| Failure::Socket(keep::SOCKET, error))?;
+    let giving = UnixListener::bind(give::SOCKET)
+        .map_err(|error| Failure::Socket(PathBuf::from(give::SOCKET), error))?;
+    let keeping = UnixListener::bind(keep::SOCKET)
+        .map_err(|error| Failure::Socket(PathBuf::from(keep::SOCKET), error))?;
     let issued = Arc::new(RwLock::new(issued));
     let giver = give::Giver {
         table: table.clone(),
@@ -607,14 +800,15 @@ fn tables(directory: &Path) -> Result<credentials::Table, Failure> {
     Ok(table)
 }
 
-/// Holds the open vault until systemd stops the keyring, answering
-/// NetworkManager for the secrets the table beside its profiles names for as
-/// long as the system bus is there -- or, where there is no table, nobody.
-/// An agent that ended is warned of once, with what answers NetworkManager
-/// again: the machine started anew, whose keyring opens the vault as at
-/// every boot. What gives and keeps answers on.
+/// Holds the secrets -- the open vault, or the cause it did not open --
+/// until systemd stops the keyring, answering NetworkManager for the
+/// secrets the table beside its profiles names for as long as the system
+/// bus is there -- or, where there is no table, nobody. An agent that ended
+/// is warned of once, with what answers NetworkManager again: the machine
+/// started anew, whose keyring opens the vault as at every boot. What gives
+/// and keeps answers on.
 fn hold(
-    vault: &Arc<Vault>,
+    secrets: &Secrets,
     open: &str,
     systemd: &mut dyn Supervisor,
 ) -> Result<Infallible, Failure> {
@@ -623,16 +817,17 @@ fn hold(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => secrets::Table::new(),
         Err(error) => return Err(Failure::Table(error)),
     };
-    if let Some(missing) = table
-        .values()
-        .find(|secret| vault.get(&secret.entry).is_err())
+    if let Secrets::Open(vault) = secrets
+        && let Some(missing) = table
+            .values()
+            .find(|secret| vault.get(&secret.entry).is_err())
     {
         return Err(Failure::NotHeld(missing.entry.clone()));
     }
     if !table.is_empty() {
         networkmanager::agent(
             None,
-            Arc::clone(vault),
+            secrets.clone(),
             table,
             open,
             systemd,
@@ -655,13 +850,15 @@ mod tests {
     use atomos_cryptography::password::Cost;
     use atomos_keyring::early;
     use atomos_keyring::runtime::{self, Place};
+    use atomos_keyring::state::Cause;
     use atomos_secret::{SecretBox, SecretString};
     use atomos_testkit::timeout::Timeout;
     use atomos_vault::{EarlyKey, UnlockKey, Vault};
 
     use super::{
-        ASKED, Failure, Systemd, Ways, asked, by_passphrase, by_the_handed, early_at_boot,
-        early_given, early_giving, early_unlocked, hand_over, opened_by, place, tables,
+        ASKED, Failure, Opening, Systemd, Ways, asked, by_passphrase, by_the_handed, degraded,
+        early_at_boot, early_given, early_giving, early_unlocked, hand_over, open, opened,
+        opened_by, outcome, place, tables,
     };
 
     /// A directory of the test's own, shallow (§5d rule 31): the program's
@@ -817,6 +1014,21 @@ mod tests {
                     lacking: lacking.clone(),
                 })
                 .ok_or(atomos_keyring::sealed::Unopened::NoSeal(lacking))
+        }
+    }
+
+    /// The TPM's opener of a test whose every seal was made under another
+    /// PCR 7: the machine's measured state changed.
+    fn tpm_measured_elsewhere()
+    -> impl Fn() -> Result<atomos_keyring::sealed::Opened, atomos_keyring::sealed::Unopened> {
+        || {
+            Err(atomos_keyring::sealed::Unopened::Refused(vec![(
+                PathBuf::from("/esp/vault.tpm"),
+                atomos_tpm::Error::AnotherSecureBootState {
+                    sealed: "07".repeat(32),
+                    now: "09".repeat(32),
+                },
+            )]))
         }
     }
 
@@ -1031,6 +1243,69 @@ mod tests {
         ));
     }
 
+    /// Requirement: Q-499 -- the keyring opens the vault written at its
+    /// path the way its unit names; a vault it cannot read, or one its way
+    /// does not open, is a cause the machine runs on without it, and a way
+    /// no unit names is a failure that ends the keyring. Technique: state
+    /// transition from the vault's file to the opening, one case of each
+    /// outcome. Oracle: the opening against the vault written, its entries
+    /// counted by `Vault::names`.
+    #[test]
+    fn the_vault_written_at_its_path_opens_or_is_a_cause_and_an_unnamed_way_a_failure() {
+        let at = directory();
+        let (written, _) = written_with("right");
+        let vault = at.path().join("vault");
+        std::fs::write(&vault, &written).expect("written");
+        let credentials = at.path().join("credentials");
+        std::fs::create_dir(&credentials).expect("made");
+        std::fs::write(credentials.join("atomos.vault"), "right\n").expect("written");
+        let nowhere = at.path().join("nowhere");
+        let unsealed = tpm_opening(None);
+        let ways = Ways {
+            credentials: Some(&credentials),
+            early: &nowhere,
+            tpm: &unsealed,
+        };
+        let opened = open(
+            Some("hypervisor"),
+            (&vault, &ways),
+            &nowhere,
+            &mut Systemd::default(),
+        );
+        assert!(
+            matches!(opened, Ok(Opening::Opened(_, 0))),
+            "{:?}",
+            opened.err().map(|failure| atomos_error::said(&failure))
+        );
+        assert!(matches!(
+            open(
+                Some("tpm"),
+                (&vault, &ways),
+                &nowhere,
+                &mut Systemd::default()
+            ),
+            Ok(Opening::Degraded(Cause::Unsealed(_)))
+        ));
+        assert!(matches!(
+            open(
+                Some("hypervisor"),
+                (&nowhere, &ways),
+                &nowhere,
+                &mut Systemd::default()
+            ),
+            Ok(Opening::Degraded(Cause::Unreadable(_)))
+        ));
+        assert!(matches!(
+            open(
+                Some("pin"),
+                (&vault, &ways),
+                &nowhere,
+                &mut Systemd::default()
+            ),
+            Err(Failure::Way(_))
+        ));
+    }
+
     #[test]
     fn the_early_unit_derives_one_early_key_whichever_way_the_vault_opens() {
         // Q-399 as amended 2026-12-23: the early key is HKDF of the unlock
@@ -1186,6 +1461,20 @@ mod tests {
             ),
             ExitCode::FAILURE
         );
+        // Shut by the machine's measured state alone: the status declared
+        // the unit's success (Q-499), and nothing is given.
+        let measured = tpm_measured_elsewhere();
+        let socket = at.path().join("give-measured");
+        assert_eq!(
+            early_unlocked(
+                ("tpm", &vault, &measured),
+                &mut Systemd::default(),
+                None,
+                (&socket, now)
+            ),
+            ExitCode::from(atomos_keyring::state::MEASURED_STATE_CHANGED)
+        );
+        assert!(!socket.exists());
         // A way it does not know is said, and fails.
         assert_eq!(
             early_unlocked(
@@ -1317,6 +1606,219 @@ mod tests {
                 until
             ),
             Err(Failure::Socket(..))
+        ));
+    }
+
+    /// Requirement: Q-499, M7.34 and the coordinator's ruling of
+    /// 2026-12-24 -- `atomos-vault-opened.service` succeeds exactly where
+    /// the keyring holds the vault open, ends with the status declared its
+    /// success where the machine's measured state keeps it shut, and fails
+    /// otherwise. Technique: decision table over the keyring's socket that
+    /// gives secrets and its mark of the measured state. Oracle: the unit's
+    /// exit status as systemd reads it under `SuccessExitStatus=69`.
+    #[test]
+    fn the_gate_opens_where_the_keyring_gives_secrets_and_fails_where_the_version_may_be_at_fault()
+    {
+        let at = directory();
+        let (give, measured) = (at.path().join("give"), at.path().join("measured"));
+        assert_eq!(opened(&give, &measured), ExitCode::FAILURE);
+        std::fs::write(&measured, b"").expect("the mark");
+        assert_eq!(
+            opened(&give, &measured),
+            ExitCode::from(atomos_keyring::state::MEASURED_STATE_CHANGED)
+        );
+        let _giving = UnixListener::bind(&give).expect("bound");
+        assert_eq!(opened(&give, &measured), ExitCode::SUCCESS);
+    }
+
+    /// Every way opening the vault fails, each with the cause it is -- none
+    /// for what is no cause -- a cause said with what was found left empty,
+    /// filled in by who reads it.
+    fn every_failure() -> Vec<(Failure, Option<Cause>)> {
+        use atomos_keyring::sealed::Unopened;
+        use atomos_vault::Error::{Damaged, Passphrase, Unlock};
+        let io = || std::io::Error::other("refused");
+        let damaged = || Damaged {
+            what: "broken".to_owned(),
+        };
+        let measured = || {
+            Unopened::Refused(vec![(
+                PathBuf::from("/esp/vault.tpm"),
+                atomos_tpm::Error::AnotherSecureBootState {
+                    sealed: "07".repeat(32),
+                    now: "09".repeat(32),
+                },
+            )])
+        };
+        let planted = || {
+            Unopened::Refused(vec![(
+                PathBuf::from("/esp/vault.tpm"),
+                atomos_tpm::Error::NotTheSeal("its policy is".to_owned()),
+            )])
+        };
+        // Said with what was found, filled in below.
+        let unread = || Some(Cause::Unreadable(String::new()));
+        let unsealed = || Some(Cause::Unsealed(String::new()));
+        vec![
+            (
+                Failure::Unsealed(measured()),
+                Some(Cause::MeasuredStateChanged(String::new())),
+            ),
+            (Failure::Unsealed(planted()), unsealed()),
+            (Failure::Unsealed(Unopened::NoSeal(Vec::new())), unsealed()),
+            (Failure::Unsealed(Unopened::NotAKey(20)), unsealed()),
+            (
+                Failure::Unsealed(Unopened::Tpm(atomos_tpm::Error::Configured(
+                    "01".to_owned(),
+                ))),
+                unsealed(),
+            ),
+            (Failure::Vault(Unlock), unsealed()),
+            (Failure::Early(early::Unopened::Vault(Unlock)), unsealed()),
+            (
+                Failure::Credential(super::hypervisor::Missing::NotPassed),
+                Some(Cause::NoCredential),
+            ),
+            (
+                Failure::Credential(super::hypervisor::Missing::NoDirectory),
+                Some(Cause::NoCredential),
+            ),
+            // A credential there that cannot be read is no credential
+            // missing: what it is kept as cannot be read.
+            (
+                Failure::Credential(super::hypervisor::Missing::Unreadable(
+                    atomos_secret::credential::Error::Unread {
+                        name: "atomos.vault".to_owned(),
+                        source: io(),
+                    },
+                )),
+                unread(),
+            ),
+            (Failure::Asking(io()), Some(Cause::NotAsked)),
+            (Failure::Withdrawn, Some(Cause::NotAsked)),
+            (
+                Failure::Early(early::Unopened::Withdrawn),
+                Some(Cause::NotAsked),
+            ),
+            (
+                Failure::Early(early::Unopened::Asking(io())),
+                Some(Cause::NotAsked),
+            ),
+            (Failure::Vault(Passphrase), Some(Cause::PassphraseRefused)),
+            (
+                Failure::Early(early::Unopened::Vault(Passphrase)),
+                Some(Cause::PassphraseRefused),
+            ),
+            (Failure::Unreadable(io()), unread()),
+            (Failure::Vault(damaged()), unread()),
+            (Failure::Early(early::Unopened::Vault(damaged())), unread()),
+            (Failure::Way("pin".to_owned()), None),
+            (Failure::Table(io()), None),
+            (Failure::NotHeld("isp".to_owned()), None),
+            (Failure::Tables(io()), None),
+            (Failure::Socket(PathBuf::from("/run/give"), io()), None),
+            (Failure::Mark(PathBuf::from("/run/measured"), io()), None),
+            (Failure::Giving(io()), None),
+        ]
+    }
+
+    /// Requirement: Q-499 and the coordinator's ruling of 2026-12-24 -- a
+    /// vault that does not open is a cause the machine runs on without it,
+    /// the machine's measured state one cause among them and the only one
+    /// told apart; what failed once it was open, or in an image built
+    /// wrong, ends the keyring. Technique: equivalence partitioning over
+    /// every way opening fails, and the open vault. Oracle: Q-499's list
+    /// and the ruling's, against the failures that are not about opening.
+    #[test]
+    fn what_keeps_the_vault_shut_is_a_cause_and_anything_else_a_failure() {
+        let causes = every_failure();
+        for (failure, cause) in causes {
+            // What each says is said with what was found: the vault's
+            // failure, or the TPM's as it stands.
+            let said = atomos_error::said(&failure);
+            let found = match &failure {
+                Failure::Unsealed(unopened) => atomos_error::said(unopened),
+                _ => said.clone(),
+            };
+            let cause = cause.map(|cause| match cause {
+                Cause::Unreadable(_) => Cause::Unreadable(found.clone()),
+                Cause::Unsealed(_) => Cause::Unsealed(found.clone()),
+                Cause::MeasuredStateChanged(_) => Cause::MeasuredStateChanged(found.clone()),
+                other => other,
+            });
+            assert_eq!(failure.cause(), cause, "{said}");
+        }
+        // The cause is the open vault's, or it is the failure's.
+        let (written, unlock) = written_with("right");
+        let vault = Vault::open_with(&written, unlock).expect("opened");
+        assert!(matches!(outcome(Ok((vault, 3))), Ok(Opening::Opened(_, 3))));
+        assert!(matches!(
+            outcome(Err(Failure::Unsealed(
+                tpm_measured_elsewhere()().expect_err("shut")
+            ))),
+            Ok(Opening::Degraded(Cause::MeasuredStateChanged(_)))
+        ));
+        assert!(matches!(
+            outcome(Err(Failure::Way("pin".to_owned()))),
+            Err(Failure::Way(_))
+        ));
+    }
+
+    /// Requirement: Q-499, M7.34 and the coordinator's ruling of
+    /// 2026-12-24 -- where the vault did not open, the keyring stays up and
+    /// answers whoever hands it something to keep with a typed "not opened"
+    /// and the cause; it leaves its mark for the gate where the machine's
+    /// measured state is the cause, and for no other. Technique: state
+    /// transition into the degraded keyring, then its socket asked; a cause
+    /// of each kind; and a socket or a mark it cannot make. Oracle: the
+    /// keep protocol's `refused:`, the mark's presence, and the failure
+    /// that ends the keyring.
+    #[test]
+    fn a_shut_vault_s_keyring_refuses_what_it_is_handed_and_marks_the_machine_s_cause_alone() {
+        use atomos_keyring::keep;
+        let at = directory();
+        let (keeping, measured) = (at.path().join("keep"), at.path().join("measured"));
+        let status = degraded(
+            &Cause::NoCredential,
+            (&keeping, &measured),
+            &mut Systemd::default(),
+        )
+        .expect("up");
+        assert!(
+            status.contains(&Cause::NoCredential.to_string()),
+            "{status}"
+        );
+        assert!(!measured.exists(), "no mark for a credential missing");
+        let refused = keep::hand_over(&keeping, "ssh_host_key", b"made")
+            .expect("answered")
+            .expect_err("refused");
+        assert!(
+            refused.why.contains("not open at this start"),
+            "{}",
+            refused.why
+        );
+        let changed = Cause::MeasuredStateChanged("PCR 7".to_owned());
+        let again = at.path().join("keep-again");
+        degraded(&changed, (&again, &measured), &mut Systemd::default()).expect("up");
+        assert!(measured.is_file(), "the mark of the measured state");
+        assert!(matches!(
+            degraded(
+                &Cause::NoCredential,
+                (&at.path().join("absent/keep"), &measured),
+                &mut Systemd::default()
+            ),
+            Err(Failure::Socket(..))
+        ));
+        assert!(matches!(
+            degraded(
+                &changed,
+                (
+                    &at.path().join("keep-third"),
+                    &at.path().join("absent/measured")
+                ),
+                &mut Systemd::default()
+            ),
+            Err(Failure::Mark(..))
         ));
     }
 }

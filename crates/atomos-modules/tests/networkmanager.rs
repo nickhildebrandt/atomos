@@ -368,7 +368,8 @@ fn networkmanager_reads_the_settings_this_build_writes_for_it() {
 /// above it. Technique: equivalence partitioning -- a machine whose vault
 /// opens at boot, built through every module. Oracle: systemd.resource-
 /// control(5) -- `Slice=` in a drop-in places a package's service -- and
-/// decision 0152's table of layers.
+/// decision 0152's table of layers; none of its drop-ins names the keyring
+/// (Q-499).
 #[test]
 fn networkmanager_stands_in_the_network_s_layer_on_a_vaulted_machine() {
     let sandbox = Recording::default();
@@ -391,4 +392,19 @@ fn networkmanager_stands_in_the_network_s_layer_on_a_vaulted_machine() {
             .is_some(),
         "the machine's vault opens at boot"
     );
+    // And after nothing of the keyring's: a passphrase nobody types keeps no
+    // network down (Q-499; decision 0152 §7).
+    let directory = "/etc/systemd/system/NetworkManager.service.d/";
+    let drop_ins: Vec<String> = image
+        .entries()
+        .keys()
+        .map(|path| format!("/{}", path.trim_start_matches('/')))
+        .filter(|path| path.starts_with(directory))
+        .collect();
+    for path in &drop_ins {
+        if let Some(bytes) = image.read(path) {
+            let said = String::from_utf8_lossy(bytes);
+            assert!(!said.contains("atomos-keyring"), "{path}: {said}");
+        }
+    }
 }

@@ -19,7 +19,7 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{declined_for, provider_saw};
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, reported, tail,
+    claim_held, every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
 use crate::acceptance::building::{
     enrolled_firmware, its_raw_disk, on_its_floor, output, started_from,
@@ -28,8 +28,8 @@ use crate::acceptance::kept::{said_times, with_ssh_forwarded_to};
 use crate::acceptance::shares::{every_part_held_within_its_share, its_uki};
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, ISP_PASSWORD, OPERATORS_TESTS_OF_THE_CLOCK, ROOT_READS_THE_JOURNAL,
-    VAULTED_CLAIMS, every_secret_reaches_only_its_consumer, its_journal_and_powered_off,
-    its_provider, named, on_its_office, the_sensor_is_handed_its_file,
+    VAULTED_CLAIMS, WITHOUT_ITS_VAULT, every_secret_reaches_only_its_consumer,
+    its_journal_and_powered_off, its_provider, named, on_its_office, the_sensor_is_handed_its_file,
     the_vaulted_machine_as_atomos_test_tests_it, vaulted, vaulted_built, vaulted_card,
     vaulted_office, vaulted_office_on, with_root_over_ssh,
 };
@@ -58,10 +58,11 @@ const VAULTED: &[Measured] = &[
 fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // Q-115, Q-120, Q-123 on a booted machine: the image carries the vault,
     // the hypervisor hands the machine its passphrase as the credential
-    // `atomos.vault`, and the keyring opens the vault and holds it. With a
-    // credential that does not open it, the keyring stops and says why, and
-    // the machine runs on without its secrets (decision 0152 §7) -- never a
-    // way around the vault.
+    // `atomos.vault`, and the keyring opens the vault and holds it, and
+    // NetworkManager asks it the network's secrets. With a credential that
+    // does not open it, the machine runs without its secrets and says why
+    // (Q-499; decision 0152 §7 as amended 2026-12-26) -- never a way around
+    // it.
     let at = workspace();
     // With the operator's own tests, which `atomos test` asks below: one
     // project and one build for both, so that the test's build is the
@@ -136,75 +137,15 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // within what the requirements count it by (measurement 0240).
     let uki = its_uki(&output(&at, "manifest.json"));
     every_part_held_within_its_share(&mut machine, "vaulted", VAULTED, uki);
+    let opened = held_claims(&said);
     // Read once the keyring gave NetworkManager the password the provider
     // took.
     let journal = its_journal_and_powered_off(&at, &mut machine, port);
     every_secret_reaches_only_its_consumer(&at, &own, (&said, &journal));
 
-    runs_on_without_its_secrets(&at);
+    without_its_vault(&at, &opened);
 
     the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
-}
-
-/// The vaulted machine of `at`'s disk booted with a credential that is not
-/// its passphrase: it runs on without its secrets, and hands none out.
-fn runs_on_without_its_secrets(at: &Path) {
-    // The same disk, and a credential that is not the passphrase.
-    let wrong = at.join("wrong");
-    std::fs::create_dir_all(&wrong).expect("a directory for the second machine");
-    // On the floor of its image, a plane's, as every machine of it.
-    let machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &wrong),
-        &wrong,
-        &on_its_floor(
-            at,
-            machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
-                disks: vec![booted_from(&started_from(at))],
-                cards: vec![vaulted_card()],
-                credentials: vec![credential("atomos.vault", "not the passphrase")],
-                ..described(&wrong)
-            },
-        ),
-    );
-    // Decision 0152 §7, which replaced decision 0031's halt: a vault that
-    // does not open stops the keyring alone, and the machine runs on
-    // without its secrets -- its network, its base -- where a version on
-    // trial would fall back instead. No secret is handed out: what needs
-    // one fails, and says why -- NetworkManager's connections that need the
-    // vault's keys with the reason `no-secrets` (the run of 2026-12-24 saw
-    // the WireGuard tunnel and the line fail so).
-    let said = plain(&machine.until(
-        &[
-            "atomos-keyring: the vault does not open",
-            "(reason 'no-secrets'",
-            "Reached target multi-user.target",
-        ],
-        Timeout::Boot.duration(),
-    ));
-    assert!(
-        !said.contains("reboot: System halted"),
-        "a machine whose vault did not open halted, where it runs on without its secrets:\n{}",
-        tail(&said)
-    );
-    assert!(
-        said.contains("(reason 'no-secrets'") && !said.contains("the ISP's password"),
-        "a connection that needs the vault's secrets did not fail for want of them, or a \
-         secret reached the console:\n{}",
-        tail(&said)
-    );
-    // The reason, as a person at the console reads it: the line's priority
-    // is the journal's to keep, not the screen's to show.
-    assert!(
-        said.lines()
-            .any(|line| line.contains("atomos-keyring: the vault does not open"))
-            && !said.contains("<2>atomos-keyring"),
-        "{}",
-        tail(&said)
-    );
-    // Running on, it holds its memory until it is gone: gone before the
-    // test boots two more.
-    drop(machine);
 }
 
 /// What the vaulted machine `said` as it booted holds no ordering cycle:
@@ -223,6 +164,119 @@ fn built_without_an_ordering_cycle(said: &str) {
         .filter(|line| line.contains("ordering cycle"))
         .collect();
     assert_eq!(cycles, Vec::<&str>::new(), "{}", tail(said));
+}
+
+/// The vaulted machine of the disk started from `at`, given a credential
+/// that is not the passphrase: the vault does not open, and the machine runs
+/// without its secrets (Q-499, roadmap M7.34) -- the provider there as
+/// before, the office's wire too. The oracle is the same disk's start that
+/// opened the vault, whose claims that held are `opened`: each holds again
+/// but those of what needs a secret of the vault, which the list names and
+/// each of which fails -- and nothing else fails. Named among them, as the
+/// review of the block asked: DHCP served on the office's network, the
+/// resolver answering, the firewall's ruleset loaded and NetworkManager
+/// behind it, each behind no gate. A boot whose vault does not open is
+/// marked good where everything else holds (the coordinator's ruling of
+/// 2026-12-24), so the daemon's summary comes.
+fn without_its_vault(at: &Path, opened: &[String]) {
+    let shut = at.join("shut");
+    std::fs::create_dir_all(&shut).expect("a directory for the second machine");
+    let provider = its_provider(&shut, Proof::Pap);
+    let without: Vec<(&str, &str)> = [WITHOUT_ITS_VAULT, BEHIND_THE_PROVIDER, ANOTHER_TPM].concat();
+    // On the floor of its image, a plane's, as every machine of it.
+    let machine = Machine::start(
+        &enrolled_firmware(&at.join("keys"), &shut),
+        &shut,
+        &on_its_floor(
+            at,
+            machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(at))],
+                cards: vec![
+                    Card {
+                        network: provider.card().clone(),
+                        ..vaulted_card()
+                    },
+                    vaulted_office(),
+                ],
+                credentials: std::iter::once(credential("atomos.vault", "not the passphrase"))
+                    .chain(qemu::failing(&named(&without)))
+                    .collect(),
+                ..described(&shut)
+            },
+        ),
+    );
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    for line in [
+        "atomos-keyring: warning[vault-not-opened]: the vault did not open at this start: the \
+         passphrase it was given does not open it",
+        "start the machine again with the vault's passphrase",
+        "Failed to start atomos-vault-opened.service",
+    ] {
+        assert!(said.contains(line), "{line}:\n{}", tail(&said));
+    }
+    // Never halted (decision 0152 §7), and the reason as a person at the
+    // console reads it: the line's priority is the journal's to keep, not
+    // the screen's to show.
+    for line in ["reboot: System halted", "<2>atomos-keyring"] {
+        assert!(!said.contains(line), "{line}:\n{}", tail(&said));
+    }
+    for claim in [
+        "vault:not_opened_stops_itself/hypervisor",
+        "vault:network_never_waits/hypervisor",
+        "vault:opened_by/hypervisor",
+        "vault:serves_without/NetworkManager.service",
+        "vault:serves_without/nftables.service",
+        "vault:serves_without/unbound.service",
+        // DHCP served on the office's network, its resolver answering, the
+        // firewall's ruleset loaded, the clock kept and served without its
+        // NTS certificate, and the version marked good.
+        DEGRADED_DHCP,
+        "hardening:running/unbound.service",
+        "dns:resolves_through_itself",
+        "firewall:reverse_path/vpn",
+        "firewall:before_the_network",
+        "hardening:running/atomos-time.service",
+        "time:synchronised",
+        "updates:blessed",
+    ] {
+        assert!(claim_held(&said, claim), "{claim}:\n{}", tail(&said));
+        assert!(
+            opened.iter().any(|held| held == claim),
+            "{claim} held on the start that opened the vault too"
+        );
+    }
+    every_claim_it_makes_about_itself(&said, &without, 20);
+    let held = held_claims(&said);
+    let lost: Vec<&String> = opened
+        .iter()
+        .filter(|claim| !held.contains(claim))
+        .filter(|claim| !without.iter().any(|(listed, _)| claim.starts_with(listed)))
+        .collect();
+    assert_eq!(lost, Vec::<&String>::new(), "{}", tail(&said));
+}
+
+/// What the same disk does not do started beside a TPM of its own, the
+/// second machine's here: the SSH host key the first machine's TPM sealed
+/// opens on no other, so it answers with another -- the harness's, not the
+/// vault's.
+const ANOTHER_TPM: &[(&str, &str)] = &[(
+    "ssh:host_key_sealed",
+    "the host key sealed to the first machine's TPM opens on no other",
+)];
+
+/// The claim the vaulted machine serves DHCP on its office's network by.
+const DEGRADED_DHCP: &str = "hardening:running/atomos-kea@office.service";
+
+/// The ids of the claims that held on the boot that `said` it.
+fn held_claims(said: &str) -> Vec<String> {
+    reported(said)
+        .into_iter()
+        .filter_map(|line| line.strip_prefix("TESTD ok "))
+        .filter_map(|line| line.split(' ').next())
+        .map(str::to_owned)
+        .collect()
 }
 
 #[test]

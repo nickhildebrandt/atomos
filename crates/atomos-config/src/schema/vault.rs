@@ -58,13 +58,49 @@ pub const CARRIED: &str = "/usr/lib/atomos/vault";
 /// Where the image carries the keyring that opens the vault and holds it.
 pub const PROGRAM: &str = atomos_programs::KEYRING.path;
 
+/// The keyring's command a unit hands it a file to keep with:
+/// `atomos-keyring keep <entry> <file>` (decision 0033).
+pub const KEEP: &str = "keep";
+
 /// The keyring's unit, which runs [`PROGRAM`] (Q-115): what a unit that
 /// asks it for a secret is ordered after.
 pub const KEYRING_UNIT: &str = "atomos-keyring.service";
 
 /// Where systemd asks the keyring for a unit's credential: what a unit's
-/// `LoadCredential=` names (Q-128, decision 0033).
+/// `LoadCredential=` names (Q-128, decision 0033). There only while the
+/// vault is open: a keyring whose vault did not open makes no such socket,
+/// so that a credential a unit starts without is given its default
+/// (Q-499, roadmap M7.34).
 pub const GIVE: &str = "/run/atomos-keyring/give";
+
+/// The vault's gate (Q-499, roadmap M7.34): a oneshot that, once the
+/// keyring is ready, ends well where [`GIVE`] is there -- made where the
+/// vault opened at the keyring's start, and never where it did not --, ends
+/// with [`MEASURED_STATE_CHANGED`] where the keyring left [`MEASURED`], and
+/// fails otherwise; and stays active after, whatever the keyring does
+/// since: its verdict is of the boot, not of the keyring as it runs. Every
+/// unit that takes a credential from [`GIVE`] and cannot start without it,
+/// or hands the keyring something to keep, requires it, is ordered after it
+/// and is conditioned on [`GIVE`] -- derived where the unit is written,
+/// never named by a module -- so that it does not start without the vault,
+/// and everything else runs.
+pub const OPENED_UNIT: &str = "atomos-vault-opened.service";
+
+/// Where the keyring leaves an empty file where the vault did not open for
+/// the one cause that is the machine's and not the version's (Q-499): its
+/// measured Secure Boot state is not the one the TPM's seal was made for.
+/// There, [`OPENED_UNIT`] ends with [`MEASURED_STATE_CHANGED`] rather than
+/// failing.
+pub const MEASURED: &str = "/run/atomos-keyring/measured-state-changed";
+
+/// The exit status [`OPENED_UNIT`] and [`EARLY_UNIT`] end with where the
+/// machine's measured state changed (Q-499), declared to systemd as their
+/// success (`SuccessExitStatus=`): 69, `EX_UNAVAILABLE` of `sysexits.h` --
+/// what they stand for is unavailable, and nothing failed. A unit that
+/// needs the vault is not started then by the condition on [`GIVE`] (or
+/// [`EARLY_GIVE`]), and a version on trial may be marked good; any other
+/// cause fails them, and a version on trial falls back.
+pub const MEASURED_STATE_CHANGED: u8 = 69;
 
 /// Where an empty file says the runtime vault holds an entry: what a unit's
 /// condition asks before it makes something the vault keeps.
@@ -133,8 +169,8 @@ pub fn receiver_public_file(machine: &str) -> String {
 /// Where the vault's unlock key is kept sealed to the TPM (decision 0258 as
 /// amended 2026-12-23), on the ESP the running machine started from: the
 /// sealed data object `atomos_tpm::vault::Sealed` writes, its public area
-/// and its private part, as atomos Setup puts it on every ESP of the boot
-/// set at installation.
+/// and its private part, and the PCR 7 it was sealed for (Q-499), as atomos
+/// Setup puts it on every ESP of the boot set at installation.
 pub const SEALED: &str = "/efi/EFI/atomos/vault/vault.tpm";
 
 /// The `vault` block: how the machine's vault opens (Q-123). Required

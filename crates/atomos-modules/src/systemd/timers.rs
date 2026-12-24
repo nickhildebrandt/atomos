@@ -162,44 +162,101 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
     )
 }
 
-/// A path unit: a service started for as long as a request of another's
-/// is there, which the service takes away before it reads anything.
+/// A path unit: a service started for as long as a request is there.
 ///
-/// Level-triggered (`PathExists=`), never edge-triggered (`PathChanged=`):
-/// systemd watches no path of a path unit while the unit it starts runs,
-/// and checks its paths again as that unit ends. A request made while the
-/// service runs is still there then, and the service is started again; a
-/// file written while it ran would be missed until the next write
-/// (systemd.path(5), stage 3 at d03b39fa).
+/// Level-triggered (`PathExists=`, `DirectoryNotEmpty=`), never
+/// edge-triggered (`PathChanged=`): systemd watches no path of a path unit
+/// while the unit it starts runs, and checks its paths again as that unit
+/// ends. A request made while the service runs is still there then, and the
+/// service is started again; a file written while it ran would be missed
+/// until the next write (systemd.path(5), stage 3 at d03b39fa).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Watch<'a> {
     /// The service it starts, without `.service`; the path unit has its name.
     pub service: &'a str,
     /// What it is for, one line.
     pub description: &'a str,
-    /// The request, a file whose being there starts the service
-    /// (`PathExists=`): at once where it is there as the path unit starts,
-    /// once it is made, and again as the service ends where it was made
-    /// again. The service's first step removes it, or it is started again
-    /// and again until systemd's start limit fails it.
+    /// The request: a file, or a directory that holds them, as
+    /// [`Watch::watched`] says.
     pub file: &'a str,
+    /// How the request is told.
+    pub watched: Watched,
+    /// What the path unit asks before it watches at all, each a condition's
+    /// directive and its value (`ConditionPathExists`, `/dev/ttyS0`): where
+    /// one is false it starts nothing -- said on the path unit, never on the
+    /// service alone, whose skipped start the path unit would answer by
+    /// starting it again and again.
+    pub conditions: &'a [(&'a str, &'a str)],
+    /// The unit whose start starts the path unit: `paths.target`, or the
+    /// one unit that asks what the service answers.
+    pub wanted_by: &'a str,
+}
+
+/// How a path unit tells a request ([`Watch::file`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Watched {
+    /// The file is there (`PathExists=`): at once where it is there as the
+    /// path unit starts, once it is made, and again as the service ends
+    /// where it was made again. The service's first step removes it, or it
+    /// is started again and again until systemd's start limit fails it.
+    Exists,
+    /// The directory holds a file (`DirectoryNotEmpty=`, made where it is
+    /// not there, `MakeDirectory=yes`): a request another takes away once
+    /// it is answered -- systemd's questions for a password, which the asker
+    /// removes as the answer comes.
+    HoldsOne,
+}
+
+/// What [`watch`] writes for `watch`: the path unit and its link where
+/// [`Watch::wanted_by`] starts it.
+#[must_use]
+pub fn watched_by(watch: &Watch<'_>) -> [Place; 2] {
+    let name = format!("{}.path", watch.service);
+    [
+        Place::path(format!("{DIRECTORY}/{name}")),
+        Place::path(format!("{DIRECTORY}/{}.wants/{name}", watch.wanted_by)),
+    ]
 }
 
 /// Write a path unit for a service, started by a request
-/// ([`Watch::file`]), and enable it for `paths.target`.
+/// ([`Watch::file`]), and enable it where [`Watch::wanted_by`] starts it.
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a part that is not one line, or nothing, or a
-/// file that is not an absolute path; [`Error::Tree`], naming the unit.
+/// [`Error::Unsupported`] for a part that is not one line, or nothing, a
+/// file that is not an absolute path, or a condition that is no
+/// `Condition...` directive; [`Error::Tree`], naming the unit.
 pub fn watch(rootfs: &mut Rootfs, module: ModuleId, watch: &Watch<'_>) -> Result<(), Error> {
-    if let Some(part) = [watch.service, watch.description, watch.file]
+    let parts = [
+        watch.service,
+        watch.description,
+        watch.file,
+        watch.wanted_by,
+    ]
+    .into_iter()
+    .chain(
+        watch
+            .conditions
+            .iter()
+            .flat_map(|(directive, value)| [*directive, *value]),
+    );
+    if let Some(part) = parts
         .into_iter()
         .find(|part| {
             part.trim().is_empty() || part.contains(char::is_control) || part.contains('%')
         })
         .or_else(|| {
             (!watch.file.starts_with('/') || watch.file.contains(' ')).then_some(watch.file)
+        })
+        .or_else(|| {
+            watch
+                .conditions
+                .iter()
+                .map(|(directive, _)| *directive)
+                .find(|directive| {
+                    !directive.starts_with("Condition")
+                        || !directive.chars().all(|c| c.is_ascii_alphanumeric())
+                })
         })
     {
         return Err(Error::Unsupported {
@@ -211,6 +268,15 @@ pub fn watch(rootfs: &mut Rootfs, module: ModuleId, watch: &Watch<'_>) -> Result
         });
     }
     let name = format!("{}.path", watch.service);
+    let conditions: String = watch
+        .conditions
+        .iter()
+        .flat_map(|(directive, value)| [directive, "=", value, "\n"])
+        .collect();
+    let told = match watch.watched {
+        Watched::Exists => format!("PathExists={}\n", watch.file),
+        Watched::HoldsOne => format!("DirectoryNotEmpty={}\nMakeDirectory=yes\n", watch.file),
+    };
     super::write_unit(
         rootfs,
         &SystemFile {
@@ -218,14 +284,15 @@ pub fn watch(rootfs: &mut Rootfs, module: ModuleId, watch: &Watch<'_>) -> Result
             contents: format!(
                 "[Unit]\n\
                  Description={}\n\
+                 {conditions}\
                  \n\
                  [Path]\n\
-                 PathExists={}\n\
+                 {told}\
                  Unit={}.service\n\
                  \n\
                  [Install]\n\
-                 WantedBy=paths.target\n",
-                watch.description, watch.file, watch.service
+                 WantedBy={}\n",
+                watch.description, watch.service, watch.wanted_by
             ),
             because: format!("what starts {}", watch.service),
         },
@@ -234,7 +301,7 @@ pub fn watch(rootfs: &mut Rootfs, module: ModuleId, watch: &Watch<'_>) -> Result
         rootfs,
         module,
         (
-            &format!("{DIRECTORY}/paths.target.wants/{name}"),
+            &format!("{DIRECTORY}/{}.wants/{name}", watch.wanted_by),
             &format!("../{name}"),
         ),
         format!("enabling {name}"),

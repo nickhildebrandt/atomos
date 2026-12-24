@@ -60,6 +60,7 @@ use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, MANAGER_BY_BUS};
 use atomos_config::expectations::GENERATORS;
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
+use atomos_config::schema::vault::{GIVE, KEEP, OPENED_UNIT, PROGRAM};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -74,6 +75,7 @@ use atomos_program_manifest::{
     NOTIFY_SOCKET, Output, Patience, Pids, ProgramManifest, Restart, Root, SESSION_UNSET, Screen,
     Session, Shown, Slice, Stopped, Succeeding, User, facts,
 };
+use atomos_secret::credential::NOT_GIVEN;
 
 use crate::systemfile::{self, SystemFile};
 use drop_ins::unloadable;
@@ -96,7 +98,9 @@ pub use sealing::{
 pub use serving::Serving;
 pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};
-pub use timers::{Deadline, First, Timer, Watch, deadline, timer, watch, written_by_deadline};
+pub use timers::{
+    Deadline, First, Timer, Watch, Watched, deadline, timer, watch, watched_by, written_by_deadline,
+};
 pub use user::run_as;
 pub use user_daemon::{UserDaemon, harden_user};
 
@@ -384,6 +388,22 @@ fn what_it_is(out: &mut String, service: &Service) {
         let _ = writeln!(out, "Requires={}.socket", service.program.name);
         let _ = writeln!(out, "After={}.socket", service.program.name);
     }
+    let credentials = || {
+        service
+            .program
+            .credentials
+            .iter()
+            .map(|(name, source)| (name.as_str(), source.as_str()))
+    };
+    if needs_the_vault(
+        credentials(),
+        &service.program.optional_credentials,
+        every_command(service).any(hands_over),
+    ) {
+        vault_opened(out);
+    } else if waits_for_the_vault(credentials(), &service.program.optional_credentials) {
+        vault_looked_at(out);
+    }
     if let Some(session) = &service.program.session {
         // The console's getty makes way, and the session starts once logins
         // are allowed at all.
@@ -391,6 +411,91 @@ fn what_it_is(out: &mut String, service: &Service) {
         let _ = writeln!(out, "Conflicts={getty}");
         let _ = writeln!(out, "After={getty} systemd-user-sessions.service");
     }
+}
+
+/// Whether a unit given `credentials` -- each its name and where it is read
+/// from -- cannot start without the vault (Q-499, roadmap M7.34): one of
+/// them is read from the keyring ([`GIVE`]) and is not among the `optional`
+/// ones it is given [`NOT_GIVEN`] for where the keyring gives nothing
+/// ([`waits_for_the_vault`]); or it
+/// `hands_over` to the keyring something to keep ([`hands_over`]), which a
+/// vault that did not open refuses -- what it made would be made again at
+/// every start, and never kept. The one rule, for every unit written here
+/// and every drop-in over a package's: a unit that declares a secret does
+/// not start without it, and everything else runs.
+pub(crate) fn needs_the_vault<'a>(
+    mut credentials: impl Iterator<Item = (&'a str, &'a str)>,
+    optional: &[impl AsRef<str>],
+    hands_over: bool,
+) -> bool {
+    hands_over
+        || credentials.any(|(name, source)| {
+            source == GIVE && !optional.iter().any(|one| one.as_ref() == name)
+        })
+}
+
+/// Whether a unit given `credentials` that does not [`needs_the_vault`]
+/// starts without one the keyring gives that it is given where the vault
+/// opened: one among the `optional` ones read from the keyring ([`GIVE`]).
+/// It starts once the vault's gate looked, which is once the keyring opened
+/// the vault or knows it did not -- so that where the vault opened it is
+/// given what the keyring gives, and where it did not it starts all the
+/// same.
+pub(crate) fn waits_for_the_vault<'a>(
+    mut credentials: impl Iterator<Item = (&'a str, &'a str)>,
+    optional: &[impl AsRef<str>],
+) -> bool {
+    credentials
+        .any(|(name, source)| source == GIVE && optional.iter().any(|one| one.as_ref() == name))
+}
+
+/// The lines of a unit that [`waits_for_the_vault`]: it wants the vault's
+/// gate ([`OPENED_UNIT`]) and starts after it, whether it ended well or
+/// not.
+pub(crate) fn vault_looked_at(out: &mut String) {
+    let _ = writeln!(out, "Wants={OPENED_UNIT}");
+    let _ = writeln!(out, "After={OPENED_UNIT}");
+}
+
+/// Every command `service` runs, each its program and its arguments: its
+/// start, each step before, after and of a start of several steps, each
+/// check that decides whether it runs, its reload and what runs as it stops.
+fn every_command(service: &Service) -> impl Iterator<Item = &[String]> {
+    let program = &service.program;
+    std::iter::once(program.start.as_slice())
+        .chain(program.start_before.iter().map(Vec::as_slice))
+        .chain(program.start_after.iter().map(Vec::as_slice))
+        .chain(program.stop_after.iter().map(Vec::as_slice))
+        .chain(std::iter::once(program.reload.as_slice()))
+        .chain(
+            program
+                .commands
+                .iter()
+                .chain(&service.run_if)
+                .map(|command| command.argv.as_slice()),
+        )
+}
+
+/// Whether `command` hands the keyring something to keep: `atomos-keyring
+/// keep <entry> <file>` (decision 0033).
+pub(crate) fn hands_over(command: &[impl AsRef<str>]) -> bool {
+    matches!(
+        command,
+        [program, verb, ..] if program.as_ref() == PROGRAM && verb.as_ref() == KEEP
+    )
+}
+
+/// The lines of a unit that [`needs_the_vault`]: it requires the vault's
+/// gate ([`OPENED_UNIT`]), starts after it, and only where the keyring's
+/// socket that gives secrets ([`GIVE`]) is there -- so that where the vault
+/// did not open at this start, it does not start: a dependency failed where
+/// the gate failed, and a condition unmet where the gate ended with the
+/// status declared its success, the machine's measured state keeping the
+/// vault shut (Q-499).
+pub(crate) fn vault_opened(out: &mut String) {
+    let _ = writeln!(out, "Requires={OPENED_UNIT}");
+    let _ = writeln!(out, "After={OPENED_UNIT}");
+    let _ = writeln!(out, "ConditionPathExists={GIVE}");
 }
 
 /// The directories `service` is given, each by its directive, and the mark
@@ -444,8 +549,8 @@ fn streams(out: &mut String, service: &Service) {
     let to_console = service.program.failing == Failing::Halts
         || service.program.standard_error == Output::JournalAndConsole;
     if to_console {
-        // The reason the machine stops, or a word that has to leave it,
-        // where somebody at it reads it.
+        // A word that has to leave the machine, where somebody at it reads
+        // it.
         let _ = writeln!(out, "StandardError=journal+console");
     }
     if service.listening.is_some() {
@@ -560,7 +665,7 @@ fn what_it_does(out: &mut String, service: &Service) {
     for line in stopping {
         let _ = writeln!(out, "{line}");
     }
-    if let Some(status) = service.program.refused_status {
+    if let Some(status) = service.program.declared_status {
         let _ = writeln!(out, "SuccessExitStatus={status}");
     }
     if let Some(patience) = service.program.start_patience {
@@ -638,7 +743,7 @@ fn environment(out: &mut String, service: &Service) {
         let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
     }
     for name in &service.program.optional_credentials {
-        let _ = writeln!(out, "SetCredential={name}:");
+        let _ = writeln!(out, "SetCredential={name}:{NOT_GIVEN}");
     }
     for name in &service.program.imported_credentials {
         let _ = writeln!(out, "ImportCredential={name}");

@@ -17,7 +17,10 @@ every 300
 [Unit]
 Description=Keep the instance's domain pointing at this machine's public address
 Wants=network-online.target
-After=network-online.target nss-lookup.target atomos-keyring.service
+After=network-online.target nss-lookup.target
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=exec
@@ -93,8 +96,9 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the keyring module runs:
-enable atomos-ask-password-serial.service
+enable atomos-ask-password-serial.path
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the networks module runs:
 enable NetworkManager-dispatcher.service

@@ -557,7 +557,7 @@ fn waiter() -> Service {
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Standing,
         restart: Restart::Never,
-        refused_status: Some(atomos_time::waiting::NOT_YET),
+        declared_status: Some(atomos_time::waiting::NOT_YET),
         clock: ClockAccess::Read,
         private_devices: true,
         limits: Limits {
@@ -618,7 +618,7 @@ fn served(image: &mut Rootfs, addresses: &str, networks: &str, nts: &str) -> Res
 /// binds nothing, and what it is handed it answers on. The time service's
 /// record it reads under `/run`, as everybody may. Where it serves NTS, the
 /// certificate and its key the keyring issues at its start, from the
-/// instance's CA.
+/// instance's CA -- each one it starts without.
 fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Service {
     let credentials = if certified {
         use atomos_config::schema::vault::GIVE;
@@ -629,11 +629,21 @@ fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Ser
     } else {
         Vec::new()
     };
+    // Optional to it (Q-499; the coordinator's ruling of 2026-12-24, made
+    // for chrony's): where the vault did not open, it is given the unit's
+    // default, serves NTP plain and refuses the key exchange; nothing else
+    // waits for the vault.
+    let optional_credentials = if certified {
+        vec![NTS_CERTIFICATE.to_owned(), NTS_KEY.to_owned()]
+    } else {
+        Vec::new()
+    };
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Exec,
         user: User::Fixed(SERVER_ACCOUNT.to_owned()),
         private_devices: true,
         credentials,
+        optional_credentials,
         ..ProgramManifest::new(
             SERVER_UNIT.trim_end_matches(".service"),
             "Serve the clock over NTS and NTP to the networks this machine runs",
@@ -649,10 +659,6 @@ fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Ser
         streams: if certified { vec![NTS_KE] } else { Vec::new() },
         from: networks,
     });
-    if certified {
-        service.requires = vec!["atomos-keyring.service".to_owned()];
-        service.after = vec!["atomos-keyring.service".to_owned()];
-    }
     service
 }
 

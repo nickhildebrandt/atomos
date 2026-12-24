@@ -266,8 +266,8 @@ fn unsayable_commands(service: &Service) -> Option<String> {
             return Some("a service that reads its callers says why".to_owned());
         }
     }
-    if service.program.refused_status == Some(0) {
-        return Some("status 0 is a success already, and no refusal".to_owned());
+    if service.program.declared_status == Some(0) {
+        return Some("status 0 is a success already, and declares nothing".to_owned());
     }
     service
         .then_starts

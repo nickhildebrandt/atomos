@@ -96,6 +96,26 @@ pub fn bytes(directory: Option<&Path>, name: &str) -> Result<Bytes, Error> {
     read_whole(directory, name, |read| Ok(crate::bytes(read)))
 }
 
+/// What systemd gives a service for a credential it starts without where
+/// the credential's source does not answer -- the default its unit sets
+/// (`SetCredential=`): words, not a key or a certificate. Not nothing:
+/// systemd 257 ignores a `SetCredential=` with no value ("Invalid syntax"),
+/// and then fails the unit's start for the credential it cannot load.
+pub const NOT_GIVEN: &str = "not given: the vault did not open at this start";
+
+/// The credential `name` in `directory`, read as [`bytes`] reads it -- or
+/// none where it is [`NOT_GIVEN`]: its source gave nothing at this start,
+/// and the service starts without it.
+///
+/// # Errors
+///
+/// [`Error`], why it could not be read.
+pub fn given_bytes(directory: Option<&Path>, name: &str) -> Result<Option<Bytes>, Error> {
+    read_whole(directory, name, |read| {
+        Ok((read != NOT_GIVEN.as_bytes()).then(|| crate::bytes(read)))
+    })
+}
+
 /// The credential `name` in `directory`, read as text into a
 /// [`SecretString`]: a password, a passphrase, a token. One line's end at
 /// its end -- `\n`, or `\r\n` -- is the end of the line a file was written
@@ -168,7 +188,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Error, LONGEST, bytes, directory, text};
+    use super::{Error, LONGEST, NOT_GIVEN, bytes, directory, given_bytes, text};
 
     /// A credentials directory holding `files`, as systemd lays one out.
     fn laid(files: &[(&str, &[u8])]) -> tempfile::TempDir {
@@ -191,6 +211,31 @@ mod tests {
         assert_eq!(read.expose_secret(), b"-----BEGIN PRIVATE KEY-----\nAAAA\n");
         let empty = bytes(Some(directory.path()), "empty").expect("read");
         assert_eq!(empty.expose_secret(), b"");
+    }
+
+    /// systemd.exec(5), `SetCredential=`: the default a unit sets for a
+    /// credential it starts without is what it is handed where the source
+    /// gave nothing. Equivalence classes: the default, which is none; a
+    /// credential, which is its bytes -- the default with a line's end
+    /// among them, which is no default; and one not there, which is its
+    /// error. The oracle is the bytes written.
+    #[test]
+    fn a_credential_given_its_default_is_none_and_any_other_its_bytes() {
+        let directory = laid(&[
+            ("default", NOT_GIVEN.as_bytes()),
+            ("key.pem", b"-----BEGIN PRIVATE KEY-----\n"),
+            ("ended", format!("{NOT_GIVEN}\n").as_bytes()),
+        ]);
+        let at = Some(directory.path());
+        assert!(given_bytes(at, "default").expect("read").is_none());
+        let read = given_bytes(at, "key.pem").expect("read").expect("given");
+        assert_eq!(read.expose_secret(), b"-----BEGIN PRIVATE KEY-----\n");
+        let ended = given_bytes(at, "ended").expect("read").expect("given");
+        assert_eq!(ended.expose_secret().len(), NOT_GIVEN.len() + 1);
+        assert!(matches!(
+            given_bytes(at, "missing"),
+            Err(Error::Absent { name }) if name == "missing"
+        ));
     }
 
     /// A line's end is the file's, never the secret's: one `\n` or `\r\n`

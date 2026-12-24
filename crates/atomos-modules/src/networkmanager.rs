@@ -245,10 +245,11 @@ pub fn own_the_interfaces(
     systemd::place(build.image, ONLINE, Layer::Network)?;
     systemd::place(build.image, DISPATCHER, Layer::Network)?;
     systemd::harden(build.image, if dials { &DIALS } else { &HARDENED })?;
-    // It asks the keyring for a network's secrets (Q-120) as its secret
-    // agent, and is ordered after nothing above the network: a connection
-    // that needs a secret comes up once the agent is there (decision 0152
-    // §7).
+    // It asks the keyring for a network's secrets (Q-120) once the keyring
+    // registered as its agent, and is ordered after nothing above the
+    // network (decision 0152 §7): a passphrase nobody types keeps no network
+    // down (Q-499). A network it had no secret for is activated again as an
+    // agent registers.
     systemfile::install(
         build.image,
         &SystemFile {

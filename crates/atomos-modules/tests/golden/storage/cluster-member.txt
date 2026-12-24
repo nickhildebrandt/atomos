@@ -93,6 +93,7 @@ Requires=atomos-pool-import-data.service atomos-early-unlock.service
 Conflicts=shutdown.target
 After=atomos-pool-import-data.service atomos-early-unlock.service
 Before=shutdown.target
+ConditionPathExists=/run/atomos-early/give
 
 [Service]
 Type=oneshot
@@ -748,6 +749,7 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the networks module runs:
 enable NetworkManager-dispatcher.service

@@ -1,0 +1,292 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Whether the vault opened at this start, and the machine without it
+//! (Q-499, roadmap M7.34): the owner's rule that failure is local -- a vault
+//! or a TPM that does not open never takes the whole machine down.
+//!
+//! Where the vault did not open, for its [`Cause`], the keyring stays up and
+//! answers every question with a typed "not opened" -- NetworkManager's
+//! agent and a hand-over to keep -- and makes no socket that gives a secret
+//! ([`crate::give::SOCKET`]), so that systemd gives a credential a unit
+//! starts without its default. That socket is there exactly while the
+//! vault is open: what cannot start without a secret requires
+//! `atomos-vault-opened.service` and is conditioned on the socket -- such a
+//! unit does not start, and everything else runs.
+//!
+//! The gate's one step, `atomos-keyring opened`, ends well where the socket
+//! is there; where the machine's measured state is not the one the TPM's
+//! seal was made for -- the one cause that is the machine's, never the
+//! version's --, with the status declared to systemd as its success
+//! ([`MEASURED_STATE_CHANGED`]); and fails for every other cause ([`gate`]):
+//! a failed unit at the start of a version on trial makes it fall back to
+//! the one before, which may well open the vault, where this machine is
+//! reachable only at its console while the vault is shut (the
+//! coordinator's ruling of 2026-12-24).
+//!
+//! The cause is said as the operational finding `vault-not-opened`
+//! ([`FINDING`], decision 0154) at the critical priority, on the console and
+//! in the journal, at every start until the vault opens ([`alarm`]) -- with
+//! the way back its cause has ([`Cause::way_back`]). The early key's unit
+//! (Q-399) says its own the same way.
+
+use std::os::unix::fs::FileTypeExt as _;
+use std::path::Path;
+
+/// Where the keyring leaves an empty file where the machine's measured
+/// state keeps the vault shut, for the gate to read:
+/// `atomos_config::schema::vault::MEASURED`.
+pub const MEASURED: &str = "/run/atomos-keyring/measured-state-changed";
+
+/// What the gate and the early unit end with where the machine's measured
+/// state keeps the vault shut, which their units declare their success:
+/// `atomos_config::schema::vault::MEASURED_STATE_CHANGED`, 69,
+/// `EX_UNAVAILABLE` of `sysexits.h`.
+pub const MEASURED_STATE_CHANGED: u8 = 69;
+
+/// The operational finding a vault or an early key that did not open is
+/// said as: `docs/warnings/vault-not-opened.md` (decision 0154).
+pub const FINDING: &str = "vault-not-opened";
+
+/// The way back where the TPM opened nothing (Q-484): nothing else is asked
+/// for on the machine.
+const BY_SETUP: &str = "a vault its TPM opens is never asked for on the machine (Q-484): \
+                        recover it through atomos Setup, `atomos machine recover-vault` (M8.24)";
+
+/// The way back where the passphrase was missing or wrong: the right one,
+/// at the next start, as the machine's way takes it.
+const BY_PASSPHRASE: &str = "start the machine again with the vault's passphrase -- typed where \
+                             it is asked, or handed in by the hypervisor as the credential \
+                             atomos.vault -- or recover it through atomos Setup, `atomos machine \
+                             recover-vault` (M8.24)";
+
+/// The way back where what keeps the vault is damaged.
+const BY_RECOVERY: &str = "the image or the pool is damaged: recover the vault through atomos \
+                           Setup, `atomos machine recover-vault` (M8.24)";
+
+/// What the vault's gate finds of the vault at this start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gate {
+    /// The keyring holds it open: its socket that gives secrets is there.
+    Open,
+    /// It is shut because the machine's measured state changed: the
+    /// keyring left [`MEASURED`].
+    MeasuredStateChanged,
+    /// It is shut for any other cause.
+    Shut,
+}
+
+/// What the vault's gate finds: open where the keyring's socket that gives
+/// secrets, `give`, is there -- made once the vault opened, and never where
+/// it did not; in its runtime directory, which goes with the keyring --,
+/// shut by the machine's measured state where `measured` is there, and
+/// shut otherwise.
+#[must_use]
+pub fn gate(give: &Path, measured: &Path) -> Gate {
+    if std::fs::symlink_metadata(give).is_ok_and(|found| found.file_type().is_socket()) {
+        Gate::Open
+    } else if std::fs::symlink_metadata(measured).is_ok_and(|found| found.file_type().is_file()) {
+        Gate::MeasuredStateChanged
+    } else {
+        Gate::Shut
+    }
+}
+
+/// Why the vault, or the early key, did not open at this start.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Cause {
+    /// The TPM's seal was made for this image under another PCR 7: the
+    /// machine's measured Secure Boot state changed since it was sealed --
+    /// what the TPM said, each seal with why.
+    #[error(
+        "this machine's Secure Boot state is not the one the vault was sealed in -- a firmware \
+         update, a certificate enrolled in db or dbx, Secure Boot turned off -- and the TPM \
+         opens its seal in that state alone: {0}"
+    )]
+    MeasuredStateChanged(String),
+    /// The TPM's way opened no unlock key for any other cause: no seal that
+    /// reads, the image's PCR key or signature unfit, a TPM that does not
+    /// answer, a seal refused as not this moment's, a secret that is no
+    /// unlock key -- said as it stands.
+    #[error("the TPM opened no unlock key of the vault: {0}")]
+    Unsealed(String),
+    /// The hypervisor handed over no passphrase (Q-123).
+    #[error("the hypervisor handed over no passphrase as the credential atomos.vault")]
+    NoCredential,
+    /// A passphrase was there, and it does not open it.
+    #[error("the passphrase it was given does not open it")]
+    PassphraseRefused,
+    /// Nobody could be asked, or asking was given up.
+    #[error("its passphrase could not be asked for, or asking was given up")]
+    NotAsked,
+    /// What the image or the pool carries cannot be read, or is damaged:
+    /// what was found.
+    #[error("what it is kept as cannot be read, or is damaged: {0}")]
+    Unreadable(String),
+}
+
+impl Cause {
+    /// Whether it is the one cause that is the machine's and never the
+    /// version's: its measured state changed. The units that stand for the
+    /// vault end with [`MEASURED_STATE_CHANGED`] then, and fail for any
+    /// other.
+    #[must_use]
+    pub fn is_measured_state_changed(&self) -> bool {
+        matches!(self, Self::MeasuredStateChanged(_))
+    }
+
+    /// The way back from it: atomos Setup where the TPM opened nothing or
+    /// what keeps the vault is damaged, the right passphrase where it was
+    /// missing or wrong.
+    #[must_use]
+    pub fn way_back(&self) -> &'static str {
+        match self {
+            Self::MeasuredStateChanged(_) | Self::Unsealed(_) => BY_SETUP,
+            Self::NoCredential | Self::PassphraseRefused | Self::NotAsked => BY_PASSPHRASE,
+            Self::Unreadable(_) => BY_RECOVERY,
+        }
+    }
+}
+
+/// What did not open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Held {
+    /// The vault the image carries (Q-115).
+    Vault,
+    /// The early key of the first pool's encrypted datasets (Q-399).
+    EarlyKey,
+}
+
+/// The alarm for `held` that did not open by `cause`, as the keyring says it
+/// at the critical priority at every start: the finding, the cause, what the
+/// machine does without it, and the way back.
+#[must_use]
+pub fn alarm(held: Held, cause: &Cause) -> String {
+    let (what, without) = match held {
+        Held::Vault => (
+            "the vault",
+            "the machine runs without its secrets: the LAN, DHCP, DNS, routing and the firewall \
+             serve, and nothing that needs a secret of the vault starts -- WireGuard, a \
+             credentialed PPPoE, an encrypted pool's datasets; the clock is kept, and served to \
+             the networks as plain NTP alone: its NTS key exchange is closed, so the time it \
+             serves them is not authenticated",
+        ),
+        Held::EarlyKey => (
+            "the early key",
+            "the runtime vault's and the journal's datasets stay shut: the runtime vault is kept \
+             in memory and the journal in /run until it opens, so this is on the console and in \
+             the journal of this start alone",
+        ),
+    };
+    format!(
+        "warning[{FINDING}]: {what} did not open at this start: {cause}. {without}; {}",
+        cause.way_back()
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BY_PASSPHRASE, BY_RECOVERY, BY_SETUP, Cause, FINDING, Gate, Held, alarm, gate};
+
+    #[test]
+    fn its_finding_is_the_one_the_catalogue_keeps() {
+        assert_eq!(FINDING, atomos_config::warnings::VAULT_NOT_OPENED.id);
+    }
+
+    /// Requirement: Q-499, M7.34 and the coordinator's ruling of
+    /// 2026-12-24 -- the vault counts as open exactly where the keyring
+    /// made its socket that gives secrets; as shut by the machine's
+    /// measured state exactly where the keyring left its mark of it and
+    /// the socket is not there; and as shut otherwise. Technique: decision
+    /// table over what is at each path (a socket, a plain file, a
+    /// directory, nothing). Oracle: the keyring makes that socket only once
+    /// the vault opened, and the mark only for that one cause.
+    #[test]
+    fn the_gate_finds_the_vault_open_by_its_socket_and_shut_by_the_machine_by_its_mark_alone() {
+        let at = atomos_testkit::shallow::directory("keyring-state").expect("a directory");
+        let (give, measured) = (at.path().join("give"), at.path().join("measured"));
+        assert_eq!(gate(&give, &measured), Gate::Shut);
+        // A file, or a directory, in the socket's place opens nothing.
+        std::fs::write(&give, b"").expect("a file");
+        assert_eq!(gate(&give, &measured), Gate::Shut);
+        std::fs::remove_file(&give).expect("taken away");
+        // A directory in the mark's place is no mark.
+        std::fs::create_dir(&measured).expect("a directory");
+        assert_eq!(gate(&give, &measured), Gate::Shut);
+        std::fs::remove_dir(&measured).expect("taken away");
+        std::fs::write(&measured, b"").expect("the mark");
+        assert_eq!(gate(&give, &measured), Gate::MeasuredStateChanged);
+        // The socket is the vault open, whatever else is there.
+        let _bound = std::os::unix::net::UnixListener::bind(&give).expect("bound");
+        assert_eq!(gate(&give, &measured), Gate::Open);
+    }
+
+    /// Requirement: the coordinator's ruling of 2026-12-24 -- one cause
+    /// alone ends the vault's units without failing: the machine's measured
+    /// state changed; every other is a failure. Technique: equivalence
+    /// partitioning over every cause. Oracle: the ruling's list.
+    #[test]
+    fn the_measured_state_alone_is_the_machine_s_cause() {
+        assert!(Cause::MeasuredStateChanged("PCR 7".to_owned()).is_measured_state_changed());
+        for cause in [
+            Cause::Unsealed("no ESP keeps a seal".to_owned()),
+            Cause::NoCredential,
+            Cause::PassphraseRefused,
+            Cause::NotAsked,
+            Cause::Unreadable("damaged".to_owned()),
+        ] {
+            assert!(!cause.is_measured_state_changed(), "{cause}");
+        }
+        assert_eq!(super::MEASURED, atomos_config::schema::vault::MEASURED);
+        assert_eq!(
+            super::MEASURED_STATE_CHANGED,
+            atomos_config::schema::vault::MEASURED_STATE_CHANGED
+        );
+    }
+
+    /// Requirement: Q-499 -- a loud alarm with the cause and the way back
+    /// at every start, as the finding `vault-not-opened` (decision 0154);
+    /// atomos Setup where nothing on the machine can open it (Q-484), the
+    /// right passphrase where it was missing or wrong. Technique: decision
+    /// table over what did not open and every cause. Oracle: the finding's
+    /// identifier, the cause's own words and its way back in each line.
+    #[test]
+    fn each_alarm_names_the_finding_its_cause_and_its_way_back() {
+        let causes = [
+            (
+                Cause::MeasuredStateChanged("PCR 7 was 07.. and is 09..".to_owned()),
+                BY_SETUP,
+            ),
+            (
+                Cause::Unsealed("no ESP keeps a seal of the vault that reads".to_owned()),
+                BY_SETUP,
+            ),
+            (Cause::NoCredential, BY_PASSPHRASE),
+            (Cause::PassphraseRefused, BY_PASSPHRASE),
+            (Cause::NotAsked, BY_PASSPHRASE),
+            (
+                Cause::Unreadable("the vault at /usr/lib/atomos/vault cannot be read".to_owned()),
+                BY_RECOVERY,
+            ),
+        ];
+        for held in [Held::Vault, Held::EarlyKey] {
+            for (cause, way_back) in &causes {
+                let said = alarm(held, cause);
+                assert!(said.starts_with("warning[vault-not-opened]: "), "{said}");
+                assert!(said.contains(&cause.to_string()), "{said}");
+                assert!(said.ends_with(way_back), "{said}");
+            }
+        }
+        assert!(alarm(Held::Vault, &Cause::NoCredential).contains("the LAN, DHCP, DNS"));
+        assert!(
+            alarm(Held::Vault, &Cause::NoCredential)
+                .contains("its NTS key exchange is closed, so the time it serves them is not")
+        );
+        assert!(alarm(Held::EarlyKey, &Cause::NotAsked).contains("journal in /run"));
+        for cause in [
+            Cause::MeasuredStateChanged("why".to_owned()),
+            Cause::Unsealed("why".to_owned()),
+        ] {
+            assert!(cause.to_string().ends_with(": why"), "{cause}");
+        }
+    }
+}
