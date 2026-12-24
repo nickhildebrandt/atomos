@@ -14,14 +14,17 @@
 //! the window. A view chosen on the command line is chosen as the person
 //! would.
 //!
-//! The history pane sits beside the tabs from the two-column width up,
-//! shown unless the person hid it there, which the settings keep
-//! (`show-history`); below that width it overlays the tabs, starts hidden
-//! and closes once a row is used. Only the person's toggle -- the header's
-//! button or F9, `win.show-history` -- writes the setting, and only where
-//! the pane sits beside the tabs: the width hiding it writes nothing. The
-//! Conversion view, which has no display to insert an answer into, has no
-//! pane, as upstream's tape was the display's.
+//! The history pane is the kit's utility pane
+//! (`atomos_desktop_kit::utility_pane`): it sits beside the tabs above the
+//! two-column width, shown unless the person hid it there, which the
+//! settings keep (`show-history`); below that width it overlays the tabs,
+//! and from the narrow width down it is a bottom sheet, in both hidden
+//! until asked for and closed once a row is used. Only the person -- the
+//! header's button or F9, `win.show-history`, or a swipe of the pane --
+//! writes the setting, and only where the pane sits beside the tabs: the
+//! width hiding it writes nothing. A window reads the setting as it
+//! opens. The Conversion view, which has no display to insert an answer
+//! into, has no pane, as upstream's tape was the display's.
 //!
 //! The tabs follow the HIG and the rulebook's R23.3: the bar shows while
 //! there are two or more, the overview and the tab button take its place
@@ -161,17 +164,11 @@ impl Window {
     /// Connects the window's parts: the picker, the tabs, the actions and
     /// the keys.
     fn made(&self) {
-        let imp = self.imp();
         self.fill_picker();
         self.follow_tabs();
         actions::add(self);
         self.bind_view();
         self.add_keys();
-        imp.split_view.connect_collapsed_notify(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |_| window.place_history()
-        ));
         for property in ["default-width", "default-height", "maximized"] {
             self.connect_notify_local(Some(property), |window, _| window.session_changed());
         }
@@ -580,31 +577,18 @@ impl Window {
         self.action_set_enabled("win.insert-answer", !converting);
     }
 
-    /// Shows the history pane as the view and the settings say: beside the
-    /// tabs as the person last chose, over them hidden until asked for,
-    /// and in the Conversion view not at all.
-    ///
-    /// libadwaita hides the pane at once as the width collapses it, and
-    /// shows it as the width lets it beside the tabs again; a pane the
-    /// person or the view hid is pinned, so that the width leaves it
-    /// hidden.
+    /// Lets the history pane be shown in every view but the Conversion
+    /// view, which has none: the kit's pane hides it there and shows it
+    /// again, beside the tabs as the person last chose, in the next.
     fn place_history(&self) {
-        let split_view = &self.imp().split_view;
-        let beside = self.view() != View::Conversion && self.settings().boolean(keys::SHOW_HISTORY);
-        split_view.set_pin_sidebar(!beside);
-        split_view.set_show_sidebar(beside && !split_view.is_collapsed());
+        self.imp()
+            .history_pane
+            .set_available(self.view() != View::Conversion);
     }
 
-    /// Shows or hides the history pane as the person asked, and keeps the
-    /// choice where the pane sits beside the tabs.
-    fn show_history(&self, shown: bool) {
-        let split_view = &self.imp().split_view;
-        if split_view.is_collapsed() {
-            split_view.set_show_sidebar(shown);
-        } else {
-            written(self.settings().set_boolean(keys::SHOW_HISTORY, shown));
-            self.place_history();
-        }
+    /// Keeps the person's choice of the history pane beside the tabs.
+    fn keep_history_choice(&self, shown: bool) {
+        written(self.settings().set_boolean(keys::SHOW_HISTORY, shown));
     }
 
     /// Adds the keys the window takes before its children, and hands them
@@ -764,9 +748,7 @@ impl Window {
             return;
         };
         sheet.insert_answer(answer);
-        if imp.split_view.is_collapsed() {
-            imp.split_view.set_show_sidebar(false);
-        }
+        imp.history_pane.close_after_use();
     }
 
     /// Pastes into the text entry with the focus, or the display, or the

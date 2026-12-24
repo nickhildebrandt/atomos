@@ -279,15 +279,6 @@ msgstr "_Doar cuvinte întregi"
 msgid "Clear Entry"
 msgstr "Șterge conținutul"
 
-msgid "Open a Document"
-msgstr "Deschide un document"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Creează un document nou (Ctrl+N) sau deschide unul existent (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "Fișier _nou gol"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Opțiuni"
 
 msgid "Document Properties"
 msgstr "Proprietăți document"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Deschide un document"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Creează un document nou (Ctrl+N) sau deschide unul existent (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "Fișier _nou gol"
 
 msgid "_New Window"
 msgstr "_Fereastră nouă"

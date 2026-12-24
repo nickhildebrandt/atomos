@@ -18,10 +18,11 @@ use atomos_desktop_kit::operations::{Indicator, Placement};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarMode};
+use atomos_desktop_kit::utility_pane::UtilityPane;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{
     activation, conformance, keys, layout, location, manual, menu, motion, operations, picture,
-    sidebar, wait, warnings,
+    sidebar, utility_pane, wait, warnings,
 };
 use atomos_gettext::Message;
 use atomos_testkit::timeout::Timeout;
@@ -73,6 +74,7 @@ fn main() -> ExitCode {
             "a_sidebar_without_the_menu_or_uncollapsed_is_said",
             sidebars,
         ),
+        Test::new("a_split_view_of_the_app_s_own_is_said", split_views),
         Test::new("a_path_bar_beside_a_search_of_its_own_is_said", path_bars),
         Test::new(
             "stacks_the_kit_moves_pass_and_every_other_motion_is_said",
@@ -1168,6 +1170,55 @@ fn sidebars() {
     );
     navigation.set_collapsed(true);
     assert_eq!(sidebar::violations(&window, true), Vec::<String>::new());
+    window.destroy();
+}
+
+/// Verifies: R23.7 (a pane that works on the content is the kit's
+/// utility pane; navigation beside it the kit's sidebar, K9). Technique:
+/// equivalence partitioning -- the kit's pane, a split view of the kit's
+/// sidebar, a split view of the app's own beside the content, hidden, and
+/// one inside a utility pane's content. Oracle: nothing said of the kit's
+/// two, each of the app's own named.
+fn split_views() {
+    let menu = gtk::gio::Menu::new();
+    menu.append_section(None, &standard(false));
+    let pane = UtilityPane::new(
+        "History",
+        gtk::PackType::End,
+        &gtk::Label::new(Some("Content")),
+        &gtk::Label::new(Some("Pane")),
+    );
+    let navigation = adw::OverlaySplitView::new();
+    split_with(&navigation, &primary(&menu), SidebarMode::Sidebar);
+    let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    all.append(&pane);
+    all.append(&navigation);
+    let window = showing(&all, 1024);
+    assert_eq!(utility_pane::violations(&window), Vec::<String>::new());
+    // A split view of the app's own, hidden or not, and one in a utility
+    // pane's content, which is the app's: said.
+    let own = identified::<adw::OverlaySplitView>("AdwOverlaySplitView", "history");
+    own.set_sidebar(Some(&gtk::ListBox::new()));
+    own.set_content(Some(&gtk::Label::new(Some("Keys"))));
+    own.set_visible(false);
+    let inner = identified::<adw::OverlaySplitView>("AdwOverlaySplitView", "properties");
+    inner.set_sidebar(Some(&gtk::Label::new(Some("Properties"))));
+    let outer = UtilityPane::new(
+        "Folder",
+        gtk::PackType::Start,
+        &inner,
+        &gtk::Label::new(Some("Folder")),
+    );
+    all.append(&own);
+    all.append(&outer);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        utility_pane::violations(&window),
+        [
+            "AdwOverlaySplitView history is a split view of the app's own: a pane that works on the content is the kit's utility pane, and navigation beside it the kit's sidebar",
+            "AdwOverlaySplitView properties is a split view of the app's own: a pane that works on the content is the kit's utility pane, and navigation beside it the kit's sidebar",
+        ]
+    );
     window.destroy();
 }
 

@@ -279,15 +279,6 @@ msgstr "Coincideix només amb la _paraula sencera"
 msgid "Clear Entry"
 msgstr "Neteja l'entrada"
 
-msgid "Open a Document"
-msgstr "Obre un document"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Crea un nou document (Ctrl+N), o obre'n un d'existent (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Crea un fitxer nou buit"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Menú principal"
 
 msgid "Document Properties"
 msgstr "Propietats del document"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Obre un document"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Crea un nou document (Ctrl+N), o obre'n un d'existent (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Crea un fitxer nou buit"
 
 msgid "_New Window"
 msgstr "_Finestra nova"

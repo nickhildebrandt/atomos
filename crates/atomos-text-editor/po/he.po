@@ -279,15 +279,6 @@ msgstr "התאמת _מילים שלמות בלבד"
 msgid "Clear Entry"
 msgstr "פינוי הרשומה"
 
-msgid "Open a Document"
-msgstr "פתיחת מסמך"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "ניתן ליצור מסמך חדש (Ctrl+N), או לפתוח מסמך קיים (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_קובץ חדש ריק"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "תפריט ראשי"
 
 msgid "Document Properties"
 msgstr "מאפייני מסמך"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "פתיחת מסמך"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "ניתן ליצור מסמך חדש (Ctrl+N), או לפתוח מסמך קיים (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_קובץ חדש ריק"
 
 msgid "_New Window"
 msgstr "_חלון חדש"

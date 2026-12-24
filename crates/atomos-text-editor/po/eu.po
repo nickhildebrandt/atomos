@@ -279,15 +279,6 @@ msgstr "Bat etorri hitz o_soarekin soilik"
 msgid "Clear Entry"
 msgstr "Garbitu sarrera"
 
-msgid "Open a Document"
-msgstr "Ireki dokumentua"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Sortu dokumentu berri bat (Ctrl+N) edo ireki lehendik dagoen bat (Ctrol+O)"
-
-msgid "_New Empty File"
-msgstr "Fitxategi _huts berria"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Menu nagusia"
 
 msgid "Document Properties"
 msgstr "Dokumentuaren propietateak"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Ireki dokumentua"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Sortu dokumentu berri bat (Ctrl+N) edo ireki lehendik dagoen bat (Ctrol+O)"
+
+msgid "_New Empty File"
+msgstr "Fitxategi _huts berria"
 
 msgid "_New Window"
 msgstr "_Leiho berria"
