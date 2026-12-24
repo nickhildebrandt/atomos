@@ -1691,8 +1691,10 @@ mod tests {
             b"renewed"
         );
         // A rebuilt machine opens what it kept on its pool.
-        let mut runtime = Runtime::create(own.runtime_key().expect("a key")).expect("made");
-        runtime.put("ssh_host", &secret("host key")).expect("put");
+        let runtime = Runtime::create(own.runtime_key().expect("a key"))
+            .expect("made")
+            .with_entries([("ssh_host", &secret("host key"))])
+            .expect("put");
         let kept_on_the_pool = runtime.written().expect("written");
         let reopened = Runtime::open(&kept_on_the_pool, own_now.runtime_key().expect("a key"))
             .expect("the runtime vault opens after the change");
