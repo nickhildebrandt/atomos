@@ -257,12 +257,15 @@ pub struct Supplies<'a> {
     pub universe: &'a crate::resolve::Universe<'a>,
     /// What has a package in the pool: fetched where it is not there yet.
     pub fetch: &'a dyn crate::pool::Fetcher,
-    /// The moment the programs stamp for now, in seconds since the epoch:
-    /// the newest date of the archive's release files (Q-277), handed to
-    /// each as `SOURCE_DATE_EPOCH` -- what `useradd` and `systemd-sysusers`
-    /// write into `/etc/shadow`, and every other program that stamps a date
-    /// and honours it, so that the same state gives the same bytes on any
-    /// day (§13).
+    /// The moment the programs stamp for now, in seconds since the epoch,
+    /// handed to each as `SOURCE_DATE_EPOCH`: what `useradd` and
+    /// `systemd-sysusers` write into `/etc/shadow`, and every other program
+    /// that stamps a date and honours it, so that the same state gives the
+    /// same bytes on any day (§13). While an image is built from Debian's
+    /// archive it is the date of the Debian release's own suite's release
+    /// file ([`crate::upstream::Asked::epoch`], Q-277 as refined on
+    /// 2026-12-09); a base built from the base line takes its release
+    /// index's date instead (decision 0300; roadmap M24.7).
     pub epoch: Option<u64>,
     /// For a build held to its project's lock list (`--locked`), what the
     /// lock list pins for the image: nothing else is handed over, and a
@@ -1314,7 +1317,7 @@ mod tests {
 
     #[test]
     fn every_program_is_given_the_archive_s_moment_unless_its_step_gives_one() {
-        // Q-277: the newest date of the release files, as SOURCE_DATE_EPOCH,
+        // Q-277: the date of the release's own suite, as SOURCE_DATE_EPOCH,
         // to every program run and every one asked -- and a step's own
         // value stands.
         let answering = Answering::default();

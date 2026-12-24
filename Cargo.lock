@@ -2285,8 +2285,10 @@ dependencies = [
  "atomos-error",
  "atomos-hardware",
  "atomos-image",
+ "atomos-release-index",
  "atomos-yaml",
  "hex",
+ "jiff",
  "proptest",
  "serde",
  "serde_json",
@@ -2312,6 +2314,19 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-release-index"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-ledger",
+ "atomos-secret",
+ "hex",
+ "proptest",
  "thiserror",
 ]
 

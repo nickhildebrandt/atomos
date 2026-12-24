@@ -40,6 +40,7 @@ members = [
     "crates/atomos-journal",
     "crates/atomos-mounts",
     "crates/atomos-recipe",
+    "crates/atomos-release-index",
     "crates/atomos-yaml",
     "crates/atomos-test-world",
     "crates/atomos-removal",
@@ -486,6 +487,7 @@ atomos-giac = { path = "crates/atomos-giac", version = "0.1.0" }
 atomos-mounts = { path = "crates/atomos-mounts", version = "0.1.0" }
 atomos-kernel-modules = { path = "crates/atomos-kernel-modules", version = "0.1.0" }
 atomos-recipe = { path = "crates/atomos-recipe", version = "0.1.0" }
+atomos-release-index = { path = "crates/atomos-release-index", version = "0.1.0" }
 atomos-network-plan = { path = "crates/atomos-network-plan", version = "0.1.0" }
 atomos-netlink = { path = "crates/atomos-netlink", version = "0.1.0" }
 atomos-ruleset = { path = "crates/atomos-ruleset", version = "0.1.0" }

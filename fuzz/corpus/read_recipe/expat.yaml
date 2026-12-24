@@ -35,7 +35,7 @@
 name: expat
 version: 2.11.0
 tag: R_2_11_0
-# released: 2026-11-23T17:57:48Z (the field baseindex adds)
+released: 2026-11-23T17:57:48Z
 licence:
   expression: MIT
   verified_in: [COPYING:1-21]

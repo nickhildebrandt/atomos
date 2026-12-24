@@ -17,6 +17,7 @@
 name: util-linux-libraries
 version: 2.42.4
 tag: v2.42.4
+released: 2026-09-21T10:47:11Z
 licence:
   expression: GPL-2.0-or-later
   verified_in: [README.licensing:30-31]

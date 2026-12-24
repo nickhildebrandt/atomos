@@ -59,7 +59,7 @@
 name: libgcrypt
 version: 1.12.5
 tag: libgcrypt-1.12.5
-# released: 2026-12-07T14:10:45Z (the field baseindex adds)
+released: 2026-12-07T14:10:45Z
 licence:
   expression: LGPL-2.1-or-later AND BSD-3-Clause
   verified_in: [README:270-282, "LICENSES:12-57", "src/gcrypt.h.in:9-11"]

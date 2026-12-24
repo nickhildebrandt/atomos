@@ -25,7 +25,7 @@ tag: v1.2.1
 # Unsigned: CHANGELOG.md:10 dates 1.2.1 2026-10-21; the time is the GitHub
 # release's publication (https://github.com/google/brotli/releases/tag/v1.2.1,
 # published_at).
-# released: 2026-10-21T19:27:34Z (the field baseindex adds)
+released: 2026-10-21T19:27:34Z
 licence:
   expression: MIT
   verified_in: ["LICENSE:1-19"]
@@ -35,6 +35,7 @@ source:
   size: 646598
   unsigned:
     reason: "brotli publishes no signature: the GitHub release v1.2.1 carries Windows builds and testdata.txz only, no source tarball or signature; the tag v1.2.1 is lightweight, on commit db24a98aed38a16de78cc05ca15cdd8dc2a0d92d, which is unsigned (GitHub API: verification reason unsigned). The source is GitHub's archive of the tag."
+    announced: https://github.com/google/brotli/releases/tag/v1.2.1
 watch:
   github: google/brotli
   # 1.2.1, 1.1.1 and 1.0.10 were released the same day: fixes reach the

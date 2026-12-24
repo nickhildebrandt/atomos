@@ -8,6 +8,7 @@
 name: zlib-rs
 version: 0.6.10
 tag: v0.6.10
+released: 2026-12-15T19:16:05Z
 licence:
   expression: Zlib
   verified_in: [LICENSE:1-19]

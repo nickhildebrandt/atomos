@@ -23,8 +23,21 @@ use super::{Error, LARGEST_MESSAGE};
 
 const SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----";
 
+/// Who signed, and when: what a signature that holds says besides that it
+/// holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    /// The fingerprints of the keys whose signatures held, in hex.
+    pub signers: Vec<String>,
+    /// When it was signed: the moment each signature that held says it was
+    /// made, in seconds since 1970, in the order of `signers` -- a release's
+    /// own moment where its project signed it (`crate::release`).
+    pub moments: Vec<u64>,
+}
+
 /// Verify `signature`, armoured or binary, over `data`, against the keys an image
-/// trusts, as of `now`: the fingerprints of the keys whose signatures hold.
+/// trusts, as of `now`: the fingerprints of the keys whose signatures hold,
+/// and when it was signed.
 ///
 /// The rule is the clear-signed message's: good when one of its signatures
 /// was made by a key in `keyring` that may sign at `now`, and holds; a
@@ -41,7 +54,7 @@ pub fn verify_detached(
     data: &[u8],
     signature: &[u8],
     now: SystemTime,
-) -> Result<Vec<String>, Error> {
+) -> Result<Held, Error> {
     if signature.len() > LARGEST_MESSAGE {
         return Err(Error::Malformed(format!(
             "a signature past the {LARGEST_MESSAGE} bytes this reads"

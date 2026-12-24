@@ -17,7 +17,8 @@
 name: libbz2-rs
 version: 0.2.8
 tag: v0.2.8
-# released: 2026-12-15T19:27:42Z (the field baseindex adds; the tag's time)
+# The time is the tag's.
+released: 2026-12-15T19:27:42Z
 licence:
   expression: bzip2-1.0.6
   verified_in: [libbz2-rs-sys-cdylib/Cargo.toml:5, LICENSE:1-48]

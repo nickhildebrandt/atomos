@@ -1,0 +1,33 @@
+[package]
+name = "atomos-release-index"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin"
+
+[dependencies]
+# The composite signature's namespaces, one for each of the two notes
+# (decision 0074, RFC 10073 section 3.2), and SHA-512, which names an index
+# in its timestamp.
+atomos-cryptography = { workspace = true }
+# The signed note, its one signing and its one trust, and C2SP's decimal
+# (decision 0307): one envelope for every note atomos signs.
+atomos-ledger = { workspace = true }
+# A digest written and read as hexadecimal: the `hex` crate (decision 0053).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The signer's seed in the tests.
+atomos-secret = { workspace = true }
+# The index's text, its date and its checks held to their properties (§5d
+# rule 41).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

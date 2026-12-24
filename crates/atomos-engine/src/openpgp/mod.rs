@@ -46,7 +46,7 @@ mod signature;
 use signature::{Kind, Signature};
 
 pub use cleartext::{Verified, verify};
-pub use detached::verify_detached;
+pub use detached::{Held, verify_detached};
 pub use key::Keyring;
 
 /// The most signatures one message carries: Debian's carry three.
@@ -109,9 +109,10 @@ fn judged(
     (kind, what): (Kind, &str),
     signed: &[u8],
     now: u32,
-) -> Result<Vec<String>, Error> {
+) -> Result<detached::Held, Error> {
     let signers = keyring.signers(now);
     let mut good = Vec::new();
+    let mut moments = Vec::new();
     let mut why = Vec::new();
     for signature in signatures {
         if signature.kind != kind {
@@ -141,11 +142,15 @@ fn judged(
             return Err(Error::Forged(issuer(signature)));
         }
         good.push(hex::encode_upper(key.fingerprint));
+        moments.push(u64::from(signature.created));
     }
     if good.is_empty() {
         return Err(Error::Unsigned(why.join("; ")));
     }
-    Ok(good)
+    Ok(detached::Held {
+        signers: good,
+        moments,
+    })
 }
 
 /// Who a signature says made it, in hex.

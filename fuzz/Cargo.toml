@@ -451,6 +451,9 @@ atomos-vault = { path = "../crates/atomos-vault" }
 # (`read_ledger_checkpoint`), and its tiles' paths, hashes and entry
 # bundles (`read_ledger_tile`, decision 0307).
 atomos-ledger = { path = "../crates/atomos-ledger" }
+# The release index and its timestamp, each note's text read
+# (`read_release_index`, roadmap M24.7).
+atomos-release-index = { path = "../crates/atomos-release-index" }
 # A record on the wake broker's socket (`read_wake_request`, decision
 # 0138).
 atomos-wake = { path = "../crates/atomos-wake" }
@@ -1841,6 +1844,10 @@ path = "targets/frame_link_response.rs"
 [[bin]]
 name = "read_ledger_checkpoint"
 path = "targets/read_ledger_checkpoint.rs"
+
+[[bin]]
+name = "read_release_index"
+path = "targets/read_release_index.rs"
 
 [[bin]]
 name = "read_ledger_tile"

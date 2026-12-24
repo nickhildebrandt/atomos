@@ -35,7 +35,7 @@
 name: xz
 version: 5.8.5
 tag: v5.8.5
-# released: 2026-12-03T16:12:17Z (the field baseindex adds)
+released: 2026-12-03T16:12:17Z
 licence:
   # What this recipe installs is 0BSD: liblzma and the translated messages
   # (COPYING:7,27-28). The scripts (GPL-2.0-or-later) and GNU getopt

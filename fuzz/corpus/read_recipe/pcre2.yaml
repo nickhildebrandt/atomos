@@ -54,7 +54,7 @@
 name: pcre2
 version: "10.50"
 tag: pcre2-10.50
-# released: 2026-12-15T09:53:37Z (the field baseindex adds)
+released: 2026-12-15T09:53:37Z
 licence:
   expression: BSD-3-Clause WITH PCRE2-exception
   verified_in: [LICENCE.md:4, LICENCE.md:10-20]

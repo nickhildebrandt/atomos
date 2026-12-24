@@ -11,6 +11,7 @@
 name: openssl
 version: 3.5.10
 tag: openssl-3.5.10
+released: 2026-12-01T14:25:36Z
 licence:
   expression: Apache-2.0
   verified_in: [LICENSE.txt:2-3]

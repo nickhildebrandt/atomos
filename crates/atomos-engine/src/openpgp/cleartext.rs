@@ -24,6 +24,9 @@ pub struct Verified {
     pub text: String,
     /// The fingerprints of the keys whose signatures held, in hex.
     pub signers: Vec<String>,
+    /// When it was signed: the moment each signature that held says it was
+    /// made, in seconds since 1970, in the order of `signers`.
+    pub moments: Vec<u64>,
 }
 
 /// Verify a clear-signed message against the keys an image trusts, as of
@@ -87,7 +90,8 @@ pub fn verify(keyring: &Keyring, message: &[u8], now: SystemTime) -> Result<Veri
     }
     Ok(Verified {
         text,
-        signers: good,
+        signers: good.signers,
+        moments: good.moments,
     })
 }
 

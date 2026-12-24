@@ -357,3 +357,40 @@ Q9 of the report (Apple's file systems) was settled by the owner at
 its veto line. Q6, the signing device (a hardware security module or a
 split), is settled by the owner at 06:52: the release key is a file, with
 no hardware token, no security module and no purchase (point 8).
+
+## Amendment (2026-12-24, block baseindex): a base goes forward only, and how it goes back in an emergency
+
+A base built from the base line is dated by its signed release index: the
+index's date is the newest moment a recipe of it was released, each
+recipe's moment the one its project signed the release at (Q-277 as
+amended; roadmap M24.7). The release signer refuses an index whose date
+would fall behind the line's last index (`atomos_release_index::sign`,
+`Declined::Earlier`): a base's `SOURCE_DATE_EPOCH` never goes back. The
+coordinator ruled so on 2026-12-24 (baseindex's question Q1, option (a)):
+a revert is a new release with the older content, never a switch that
+lets the date fall.
+
+**How a recipe goes back to an older upstream release in an emergency,**
+step by step -- the way the refusal's own sentence names:
+
+1. Pin the older release in the recipe as it was pinned before: its
+   source, its signature and its `released` moment, which the one
+   verifier holds to its project's signature as it did then.
+2. Commit that change to atomos. atomos's own programs are a recipe of the
+   line dated by their commit (the coordinator, 2026-12-24 06:00, O3), so
+   this commit's moment is newer than every moment the line held.
+3. Build the line from that commit: the changed recipe and atomos's own
+   programs anew, the rest kept by their keys.
+4. Ask the signer for the line's index (`SignIndex`) with every recipe's
+   entry: its date is now the new commit's moment, ahead of the last, and
+   the signer signs it; then the timestamp (`SignTimestamp`), which names
+   it.
+5. Publish both as any release, the emergency wave profile where the item
+   was urgent (M9.20).
+
+Nothing else is needed and no switch exists: a revert where the reverted
+recipe did not hold the line's newest moment is an ordinary index already,
+and one where it did is dated forward by step 2. Until atomos's own
+programs are a recipe of the line (M24.4), an index whose newest moment
+was the reverted recipe's is refused, and the revert waits for that recipe
+or a newer release of any recipe of the line.
