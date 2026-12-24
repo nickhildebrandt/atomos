@@ -169,6 +169,41 @@ impl Placement {
     }
 }
 
+/// Who a caller of a person's service is, by where its process runs
+/// ([`Placement::app`]): the one reading every service of the person's
+/// tells an app by (decision 0227) -- the portal, the document store.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Principal {
+    /// A process of the person's outside every app's unit: unconfined.
+    Host,
+    /// The app of this id, in its own unit.
+    App(String),
+}
+
+impl Principal {
+    /// The principal a process placed so is; a process in no unit of the
+    /// person's manager -- `None` -- is the host.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NoApp`] for a placement in the apps' slice that is no app's
+    /// own unit, or an app's unit outside it ([`Placement::app`]).
+    pub fn of(placement: Option<&Placement>) -> Result<Self, Error> {
+        let id = placement.map(Placement::app).transpose()?.flatten();
+        Ok(id.map_or(Self::Host, |id| Self::App(id.to_owned())))
+    }
+}
+
+impl std::fmt::Display for Principal {
+    /// `the host`, or `app <id>`.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Host => formatter.write_str("the host"),
+            Self::App(id) => write!(formatter, "app {id}"),
+        }
+    }
+}
+
 /// A process's control group in the unified hierarchy, as its `cgroup`
 /// file names it ([`group`]): an absolute path whose every component names
 /// a group -- the one reader of that file every service places a process
@@ -396,8 +431,58 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        APP_SLICE, Error, Placement, TERMINAL_PREFIX, group, is_terminal, names_a_bus, read,
+        APP_SLICE, Error, Placement, Principal, TERMINAL_PREFIX, group, is_terminal, names_a_bus,
+        read,
     };
+
+    /// A placement in `slices`, of `unit`.
+    fn placed_in(slices: &[&str], unit: &str) -> Placement {
+        Placement {
+            slices: slices.iter().map(|slice| (*slice).to_owned()).collect(),
+            unit: unit.to_owned(),
+        }
+    }
+
+    #[test]
+    fn an_app_s_own_unit_in_the_apps_slice_is_the_app_as_principal() {
+        assert_eq!(
+            Principal::of(Some(&placed_in(
+                &["app.slice"],
+                "app-org.gnome.Calculator.service"
+            ))),
+            Ok(Principal::App("org.gnome.Calculator".to_owned()))
+        );
+        assert_eq!(Principal::App("org.x".to_owned()).to_string(), "app org.x");
+    }
+
+    #[test]
+    fn a_process_outside_the_apps_slice_and_no_app_s_unit_is_the_host_as_principal() {
+        let session = placed_in(&["session.slice"], "org.gnome.Terminal.service");
+        assert_eq!(Principal::of(Some(&session)), Ok(Principal::Host));
+        // A terminal's shell, in the apps' slice: the host (Q-575).
+        let shell = format!("{TERMINAL_PREFIX}{}.service", "7f".repeat(16));
+        assert_eq!(
+            Principal::of(Some(&placed_in(&["app.slice"], &shell))),
+            Ok(Principal::Host)
+        );
+        assert_eq!(Principal::of(None), Ok(Principal::Host));
+        assert_eq!(Principal::Host.to_string(), "the host");
+    }
+
+    #[test]
+    fn a_process_where_apps_run_as_no_app_is_no_principal_never_the_host() {
+        for placement in [
+            placed_in(&["app.slice"], "app-gnome-org.x-12.scope"),
+            placed_in(&["app.slice", "app-org.x.slice"], "run-u7.scope"),
+            placed_in(&["app.slice"], "app-org.x@1.service"),
+            placed_in(&["session.slice"], "app-org.x.service"),
+        ] {
+            assert!(
+                matches!(Principal::of(Some(&placement)), Err(Error::NoApp(_))),
+                "{placement:?}"
+            );
+        }
+    }
 
     #[test]
     fn a_unit_of_the_person_s_manager_is_read_with_its_slices() {
