@@ -783,8 +783,8 @@ crates/atomos-power/tests/service.rs	Duration::from_secs(3)	an empty battery's h
 crates/atomos-power/tests/critical.rs	Duration::from_secs(15)	what is left of a hold, awake, when the machine wakes from a sleep
 crates/atomos-power/tests/critical.rs	Duration::from_millis(10_050)	what is left of a hold, awake, after a pause shorter than a sleep
 crates/atomos-power/tests/service.rs	Duration::from_millis(200)	systemd's watchdog time, which the test shortens from two minutes to hear the service told alive at its half, on mains
-crates/atomos-power/tests/poweroff.rs	Duration::from_secs(3)	the one wait for reaching systemd's manager and its answer, which the test shortens from 25 s
-crates/atomos-power/tests/poweroff.rs	Duration::from_secs(2)	how late the played manager takes the connection up and answers, each within the wait and both not
+crates/atomos-power/tests/service.rs	Duration::from_millis(150)	the power-off's own bound on the bus and systemd's manager answering, which the test shortens from 5 s to see a silent bus said and asked again
+crates/atomos-power/tests/poweroff.rs	Duration::from_secs(3)	the one wait for reaching the system bus and systemd's manager's answer, which the test shortens from 5 s
 crates/atomos-compositor/src/interfaces/mod.rs	Duration::from_millis(200)	the bound a silent bus's opening is given, which the opening is to end at, and the error to name
 crates/atomos-https/tests/link.rs	Duration::from_secs(1)	SC-7's bound on saying a device unplugged gone, at once and never as a time run out, asserted on what the transport took
 crates/atomos-https/tests/link.rs	Duration::from_millis(300)	the time to connect a request under test states, and the wait for a free link asserted to have lasted it

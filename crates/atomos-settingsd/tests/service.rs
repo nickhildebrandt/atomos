@@ -122,9 +122,9 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
             sessions: peers.sessions,
         },
         remembered: root.join("state/profile"),
-        // No systemd manager: the empty battery is held longer than the
-        // test waits, and nothing is powered off.
-        manager: "unix:path=/nonexistent/systemd/private".to_owned(),
+        // No system bus: the empty battery is held longer than the test
+        // waits, and nothing is powered off.
+        manager: "unix:path=/nonexistent/dbus/system_bus_socket".to_owned(),
     };
     let (announcing, heard) = UnixStream::pair().expect("the kernel's announcements");
     // systemd's word to stop, never said: the service ends with the
@@ -139,6 +139,7 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
         patience: Timeout::Answer.duration(),
         hold: Timeout::Answer.duration(),
         again: Timeout::Answer.duration(),
+        answer: Timeout::Answer.duration(),
     };
     let service = std::thread::spawn(move || {
         let mut journal = Vec::new();
