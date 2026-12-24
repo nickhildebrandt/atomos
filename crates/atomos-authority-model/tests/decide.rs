@@ -18,13 +18,14 @@ use atomos_authority_model::decide::{
     Asked, Authenticates, Caller, Challenge, Checker, Mechanism, Outcome, Refusal, Subject,
     Unentitled, check, checker, decide, verdict,
 };
+use atomos_authority_model::rights::{ORDINARY, Ordinary, grants_root};
 use atomos_authority_model::subject::{Details, VALUE};
-use atomos_authority_model::table::{Sources, Table, compile};
+use atomos_authority_model::table::{Error, Sources, Table, compile};
 use atomos_authority_model::temporary::{KEPT, MOST, Temporary};
 use atomos_dbus::value::{Array, Value};
 use proptest::prelude::*;
 
-use common::{bare, borrowed, files, table};
+use common::{bare, borrowed, declared, files, table};
 
 /// The administrator's account, `ada`.
 const ADMINISTRATOR: u32 = 1000;
@@ -298,10 +299,12 @@ fn an_action_the_image_does_not_have_is_refused() {
 
 /// `imply`: a subject authorised without a question for an action that
 /// implies another is authorised for it, from where that authorisation
-/// came -- its default, a temporary authorisation, a package's rule; one
-/// that would be asked is not.
-/// Technique: partition by how the implying action is answered. Oracle:
-/// polkit(8), `org.freedesktop.policykit.imply`.
+/// came -- its default, a package's rule, a temporary authorisation
+/// meeting the challenge of a rule; one that would be asked is not, and a
+/// temporary authorisation the implying action would not be asked for
+/// meets nothing. Technique: partition by how the implying action is
+/// answered by steps 3 and 4. Oracle: polkit(8),
+/// `org.freedesktop.policykit.imply`, and the decision's step 4.
 #[test]
 fn an_implying_action_authorises_only_where_it_asks_nothing() {
     let table = table();
@@ -316,28 +319,20 @@ fn an_implying_action_authorises_only_where_it_asks_nothing() {
         answered(&table, &subject(7, PERSON, Standing::Inactive), read),
         challenged(Authenticates::Itself, false)
     );
-    // A temporary authorisation of administer implies read too.
+    // A temporary authorisation meets only a challenge: administer is
+    // `no` for the inactive, so one kept for it implies nothing there, as
+    // it would authorise nothing of administer's own.
+    let administer = "org.example.Mechanism.administer";
     let mut temporary = Temporary::default();
-    temporary.keep(
-        mechanism(
-            7,
-            PERSON,
-            "org.example.Mechanism.administer",
-            &Details::new(),
-        ),
-        100,
-    );
-    assert_eq!(
-        decide(
-            &table,
-            &temporary,
-            &subject(7, PERSON, Standing::Inactive),
-            read,
-            &Details::new(),
-            101
-        ),
-        Outcome::Authorised(Source::Temporary)
-    );
+    temporary.keep(mechanism(7, PERSON, administer, &Details::new()), 100);
+    let inactive = subject(7, PERSON, Standing::Inactive);
+    for action in [administer, read] {
+        assert_eq!(
+            decide(&table, &temporary, &inactive, action, &Details::new(), 101),
+            answered(&table, &inactive, action),
+            "{action}"
+        );
+    }
     // A package's rule that answers administer yes implies read from the
     // package.
     let script = "polkit.addRule(function(action, subject) { if (action.id == \
@@ -366,13 +361,97 @@ fn an_implying_action_authorises_only_where_it_asks_nothing() {
         answered(&table, &member, read),
         challenged(Authenticates::Itself, false)
     );
+    // Once the member answered that question and the authorisation is
+    // kept, administer is authorised without one, and implies read from
+    // the kept authorisation -- for the process it was kept for alone.
+    let mut temporary = Temporary::default();
+    temporary.keep(mechanism(7, 1002, administer, &Details::new()), 100);
+    let at = |process| {
+        decide(
+            &table,
+            &temporary,
+            &Subject {
+                process,
+                ..member.clone()
+            },
+            read,
+            &Details::new(),
+            101,
+        )
+    };
+    assert_eq!(at(7), Outcome::Authorised(Source::Temporary));
+    assert_eq!(at(8), challenged(Authenticates::Itself, false));
+}
+
+/// Verifies: REQ-SEC-7. A plain `auth_self` challenge is met by an
+/// authorisation kept from the same action's `auth_self_keep` in another
+/// standing, and then implies what the action implies without a question
+/// -- so the build counts every challenge for what it implies, and an
+/// action implied by one granted `auth_self` is refused on no row.
+/// Technique: state-based, the person answers at the active seat and the
+/// session turns inactive; the build's breaker beside it. Oracle: step 4,
+/// whose kept authorisation meets any challenge of its action, and
+/// polkit(8)'s `org.freedesktop.policykit.imply`.
+#[test]
+fn a_challenge_that_keeps_nothing_is_met_by_one_kept_elsewhere_and_implies() {
+    let (open, inner) = ("org.example.Implied.open", "org.example.Implied.inner");
+    let file = declared(&[
+        (
+            open,
+            [Implicit::No, Implicit::AuthSelf, Implicit::AuthSelfKeep],
+            &[inner],
+        ),
+        (inner, [Implicit::AuthAdminKeep; 3], &[]),
+    ]);
+    let compiled = |ordinary: &[Ordinary<'_>]| {
+        compile(&Sources {
+            policies: &[("i.policy", file.as_bytes())],
+            ordinary,
+            ..bare()
+        })
+    };
+    let open_row = Ordinary {
+        action: open,
+        reason: "the tests' implying action",
+    };
+    assert_eq!(
+        atomos_error::said(&compiled(&[open_row]).expect_err("refused")),
+        format!(
+            "{inner}, implied by {open}, which a person who is no administrator is granted by \
+             its defaults, is classified neither root-granting nor ordinary"
+        )
+    );
+    let table = compiled(&[
+        open_row,
+        Ordinary {
+            action: inner,
+            reason: "the tests' implied action",
+        },
+    ])
+    .expect("taken");
+    let mut temporary = Temporary::default();
+    temporary.keep(mechanism(7, PERSON, open, &Details::new()), 0);
+    let inactive = subject(7, PERSON, Standing::Inactive);
+    assert_eq!(
+        answered(&table, &inactive, open),
+        challenged(Authenticates::Itself, false)
+    );
+    for action in [open, inner] {
+        assert_eq!(
+            decide(&table, &temporary, &inactive, action, &Details::new(), 1),
+            Outcome::Authorised(Source::Temporary),
+            "{action}"
+        );
+    }
 }
 
 /// A mechanism's proof, as root's check for process `process` of `uid`,
 /// `action` and `details` makes it.
 fn mechanism(process: u64, uid: u32, action: &str, details: &Details) -> Mechanism<u64> {
+    /// The tests' table, compiled once: root's check needs no more of it.
+    static TABLE: std::sync::LazyLock<Table> = std::sync::LazyLock::new(table);
     match checker(
-        &table(),
+        &TABLE,
         &Caller { process: 1, uid: 0 },
         &subject(process, uid, Standing::Active),
         action,
@@ -977,5 +1056,195 @@ proptest! {
         prop_assert_eq!(checked.verdict.grade(), Grade::Refuse);
         prop_assert_eq!(checked.verdict.reason(), said);
         prop_assert!(checked.mechanism.is_none());
+    }
+}
+
+/// The actions a generated table may declare: four of the tests' own, one
+/// atomos classifies ordinary and one that grants root, which a decided
+/// rule grants the login daemon.
+const POOL: [&str; 6] = [
+    "org.example.Gen.a",
+    "org.example.Gen.b",
+    "org.example.Gen.c",
+    "org.example.Gen.d",
+    "org.freedesktop.login1.chvt",
+    "org.freedesktop.systemd1.manage-units",
+];
+
+/// Any implicit authorisation.
+fn any_implicit() -> impl Strategy<Value = Implicit> {
+    proptest::sample::select(Implicit::ALL.to_vec())
+}
+
+/// A generated action of [`POOL`]'s: whether the image declares it, its
+/// implicit authorisations for each standing, and which of [`POOL`] it
+/// implies, one bit for each.
+fn any_action() -> impl Strategy<Value = (bool, [Implicit; 3], u8)> {
+    (
+        any::<bool>(),
+        [any_implicit(), any_implicit(), any_implicit()],
+        0u8..64,
+    )
+}
+
+/// A generated package rule: the action of [`POOL`]'s it names, whom
+/// (`bob`, `carol`, the group `example`, the administrative group `sudo`),
+/// what it answers and the standing it asks (none, local, active).
+fn any_rule() -> impl Strategy<Value = (usize, usize, Implicit, usize)> {
+    (0..POOL.len(), 0usize..4, any_implicit(), 0usize..3)
+}
+
+/// The rules file `rules` are, in the declarative form Debian's packages
+/// write.
+fn rules_file(rules: &[(usize, usize, Implicit, usize)]) -> String {
+    rules
+        .iter()
+        .map(|(action, whom, implicit, standing)| {
+            let whom = [
+                "subject.user == \"bob\"",
+                "subject.user == \"carol\"",
+                "subject.isInGroup(\"example\")",
+                "subject.isInGroup(\"sudo\")",
+            ][*whom];
+            let standing = [
+                "",
+                " && subject.local",
+                " && subject.local && subject.active",
+            ][*standing];
+            format!(
+                "polkit.addRule(function(action, subject) {{ if (action.id == \"{}\" && \
+                 {whom}{standing}) {{ return polkit.Result.{}; }} }});\n",
+                POOL[*action],
+                implicit.word().to_uppercase()
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat()
+}
+
+/// The table `file` and `rules` compile to with the fewest ordinary rows
+/// the build asks for -- each action it refuses as unclassified, directly
+/// or through what implies it, given a row and compiled again -- and those
+/// rows; or the build's other refusal.
+fn classified_by_the_build(file: &str, rules: &str) -> Result<(Table, Vec<String>), Error> {
+    let mut rows: Vec<String> = Vec::new();
+    loop {
+        let ordinary: Vec<Ordinary<'_>> = rows
+            .iter()
+            .map(|action| Ordinary {
+                action: action.as_str(),
+                reason: "asked for by the build",
+            })
+            .collect();
+        let compiled = compile(&Sources {
+            policies: &[("generated.policy", file.as_bytes())],
+            scripts: &[("10-generated.rules", rules.as_bytes())],
+            administrators: &["ada"],
+            ordinary: &ordinary,
+            ..bare()
+        });
+        match compiled {
+            Ok(table) => return Ok((table, rows)),
+            Err(Error::Unclassified { action, .. } | Error::Implied { action, .. }) => {
+                assert!(!rows.contains(&action), "{action} asked for twice");
+                rows.push(action);
+            }
+            Err(refusal) => return Err(refusal),
+        }
+    }
+}
+
+proptest! {
+    /// Verifies: REQ-SEC-7. The build and the decision never drift apart:
+    /// for any generated table -- actions with any implicit authorisations
+    /// implying any others, package rules for an account, a group or the
+    /// administrators, the decided rules -- every action the decision
+    /// authorises a subject who is no administrator for, or asks them for,
+    /// whatever their standing, details and temporary authorisations, is
+    /// classified by the build: it grants root or stands on a row the
+    /// build asked for. Technique: property over generated tables and
+    /// every subject who is no administrator. Oracle: `decide` itself, its
+    /// step 5 one step through `org.freedesktop.policykit.imply`.
+    #[test]
+    fn every_action_the_decision_grants_a_person_is_classified_by_the_build(
+        actions in proptest::collection::vec(any_action(), POOL.len()),
+        rules in proptest::collection::vec(any_rule(), 0..4),
+        kept in 0u8..64,
+    ) {
+        let declarations: Vec<(&str, [Implicit; 3], Vec<&str>)> = POOL
+            .iter()
+            .zip(&actions)
+            .filter(|(_, (declared, _, _))| *declared)
+            .map(|(identifier, (_, defaults, implies))| {
+                let implied = POOL
+                    .iter()
+                    .enumerate()
+                    .filter(|(bit, _)| implies & (1 << bit) != 0)
+                    .map(|(_, implied)| *implied)
+                    .collect();
+                (*identifier, *defaults, implied)
+            })
+            .collect();
+        let file = declared(
+            &declarations
+                .iter()
+                .map(|(identifier, defaults, implies)| (*identifier, *defaults, implies.as_slice()))
+                .collect::<Vec<_>>(),
+        );
+        let (table, rows) = match classified_by_the_build(&file, &rules_file(&rules)) {
+            Ok(found) => found,
+            Err(refusal) => {
+                // A package's rule authorising the action that grants root for
+                // anybody but the administrators, the one other refusal the
+                // generated tables meet: no table to hold the decision to.
+                prop_assert!(
+                    matches!(refusal, Error::RootGranting { .. }),
+                    "{}",
+                    atomos_error::said(&refusal)
+                );
+                return Err(TestCaseError::reject(
+                    "the build refuses a rule authorising root",
+                ));
+            }
+        };
+        let none = Details::new();
+        let session = Details::from([
+            ("unit".to_owned(), "atomos-desktop@bob.service".to_owned()),
+            ("verb".to_owned(), "start".to_owned()),
+        ]);
+        let people = [(PERSON, vec![]), (1002, vec![2000]), (LOGIN, vec![]), (991, vec![])];
+        for (uid, groups) in people {
+            for details in [&none, &session] {
+                // Root's check for the subject's process proves what is
+                // kept, as a mechanism's would.
+                let mut temporary = Temporary::default();
+                for (bit, action) in POOL.iter().enumerate() {
+                    if kept & (1 << bit) != 0 {
+                        temporary.keep(mechanism(7, uid, action, details), 0);
+                    }
+                }
+                for standing in [Standing::Any, Standing::Inactive, Standing::Active] {
+                    let subject = Subject {
+                        process: 7,
+                        uid,
+                        groups: groups.iter().copied().collect(),
+                        standing,
+                    };
+                    for action in table.actions.keys() {
+                        let outcome = decide(&table, &temporary, &subject, action, details, 1);
+                        let granted =
+                            matches!(outcome, Outcome::Authorised(_) | Outcome::Challenged(..));
+                        let classified = grants_root(action)
+                            || rows.contains(action)
+                            || ORDINARY.iter().any(|row| row.action == action);
+                        prop_assert!(
+                            !granted || classified,
+                            "{} is {:?} for {:?} and on no row: {:?}",
+                            action, outcome, subject, rows
+                        );
+                    }
+                }
+            }
+        }
     }
 }
