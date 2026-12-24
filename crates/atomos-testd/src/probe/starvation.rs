@@ -1216,7 +1216,7 @@ mod tests {
         let asked =
             atomos_dhcp::datagram::read(&frame[14..], atomos_dhcp::datagram::Checksum::Ready)
                 .ok()
-                .and_then(|datagram| message::read(datagram.payload).ok())
+                .and_then(|datagram| message::read(datagram.payload.bytes()).ok())
                 .expect("a client's message");
         let kind = if asked.kind == Kind::Discover {
             Kind::Offer
@@ -1229,11 +1229,13 @@ mod tests {
             .options
             .insert(option::SERVER_IDENTIFIER, vec![10, 30, 0, 1]);
         let mut out = frame[..14].to_vec();
-        out.extend_from_slice(&atomos_dhcp::datagram::bytes(
-            SocketAddrV4::new(Ipv4Addr::new(10, 30, 0, 1), 67),
-            SocketAddrV4::new(Ipv4Addr::BROADCAST, 68),
-            &reply.bytes(),
-        ));
+        let written = reply.bytes();
+        let answer = atomos_dhcp::datagram::Datagram {
+            source: SocketAddrV4::new(Ipv4Addr::new(10, 30, 0, 1), 67),
+            destination: SocketAddrV4::new(Ipv4Addr::BROADCAST, 68),
+            payload: atomos_dhcp::datagram::Payload::new(&written).expect("a message fits"),
+        };
+        out.extend_from_slice(&answer.bytes());
         out
     }
 
