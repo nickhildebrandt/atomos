@@ -21,7 +21,9 @@
 //!   witness holds the last boot the journal says it was asked in before
 //!   this one -- the place outlived the reboot -- and, where the place says
 //!   its content, every line of it the witness held that was still to be
-//!   there now -- a lease not yet expired -- is there: so a service that
+//!   there now -- a lease not yet expired -- is there, and what it
+//!   occupies, where it says that, is held by nothing else -- an address
+//!   by no other card: so a service that
 //!   wrote into memory a mount later hid fails it, though the place is the
 //!   dataset. A place in memory fails it at the first asking after a
 //!   reboot, the disturbance `atomos test` gives a machine. A boot the claim
@@ -154,10 +156,12 @@ fn outlived(place: &Place) -> String {
          [ \"$held\" = \"$asked\" ] || {{ echo \"the boot $asked was witnessed in {witness}, \
          which holds ${{held:-nothing}}: {path} did not outlive a boot\"; exit 1; }}; \
          lost=$({{ {content}; echo -; tail -n +2 {witness}; }} | awk -v t=\"$(date +%s)\" \
-         '$0 == \"-\" {{ past = 1; next }} !past {{ have[$1]; next }} \
-         $2 > t && !($1 in have) {{ print $1 }}'); \
+         '$0 == \"-\" {{ past = 1; next }} \
+         !past {{ have[$1]; if (NF > 2 && $2 > 0) by[$3] = $1; next }} \
+         $2 > t && !($1 in have) {{ print $1; next }} \
+         $2 > t && NF > 2 && ($3 in by) && by[$3] != $1 {{ print $1 \" (\" $3 \" now \" by[$3] \")\" }}'); \
          [ -z \"$lost\" ] || {{ echo \"{path} held $lost at the last asking of the boot \
-         $asked, still to be there, and holds none of it now\"; exit 1; }}; \
+         $asked, still to be there, and holds it no more\"; exit 1; }}; \
          fi; \
          new=$(mktemp {}) || exit 1; \
          {{ {{ echo \"$now\"; {content}; }} >\"$new\" && mv -f \"$new\" {witness}; }} || \
@@ -312,5 +316,220 @@ mod tests {
         // The breaker's boot, never witnessed: failed.
         let broken = format!("{bare_line}{SAID}{} broken\n", bare.path);
         assert!(!asked(at, &bare, ("b7", &broken, 1600)).0);
+    }
+
+    /// A line of Kea 2.6's memfile for `address`, handed to the card
+    /// `hwaddr` for `lifetime` seconds until `expire`, in `state`.
+    fn memfile(address: &str, hwaddr: &str, (lifetime, expire, state): (u32, u64, u8)) -> String {
+        format!("{address},{hwaddr},,{lifetime},{expire},1,0,0,,{state},,0\n")
+    }
+
+    /// Kea's file `name` under `at`, its header and `lines`.
+    fn written(at: &std::path::Path, name: &str, lines: &[String]) {
+        std::fs::create_dir_all(at).expect("made");
+        std::fs::write(
+            at.join(name),
+            format!(
+                "address,hwaddr,client_id,valid_lifetime,expire,subnet_id,fqdn_fwd,fqdn_rev,\
+                 hostname,state,user_context,pool_id\n{}",
+                lines.concat()
+            ),
+        )
+        .expect("written");
+    }
+
+    /// Kea's leases' content ([`LEASES`]), reading Kea's files under
+    /// `files` in place of `/var/lib/kea`.
+    fn kea_s_content(files: &std::path::Path) -> &'static str {
+        let content = LEASES.content.expect("Kea's leases say their content");
+        Box::leak(
+            content
+                .replace(
+                    crate::state::KEA_LEASES,
+                    &format!("{}/kea-leases4-*.csv", files.display()),
+                )
+                .into_boxed_str(),
+        )
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs sh, cat and awk, and the mechanism stage runs it"]
+    fn the_command_holds_the_place_s_leases_as_kea_reads_its_files_back() {
+        // Requirement: decision 0094's reboot claim holds every lease still
+        // to be there, as its holder's (RFC 2131, section 4: the server's
+        // database of allocated addresses and leases). Technique: state
+        // transition, over each way a memfile line ends a lease (Kea 2.6's
+        // `Memfile_LeaseMgr`: a renewal appends the lease anew, a release
+        // appends it with lifetime 0, a decline or a reclamation in its
+        // state) and each stage of the hourly cleanup's files, across three
+        // networks. Oracle: Kea's own reading of its files at a start
+        // (`loadLeasesFromFiles`: `.completed`, or `.2` then `.1`, then the
+        // file), the last line of a lease alone.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let files = directory.path().join("kea");
+        let (renewed, released, reclaimed, other) = (
+            "02:00:00:00:00:01",
+            "02:00:00:00:00:02",
+            "02:00:00:00:00:04",
+            "02:00:00:00:00:05",
+        );
+        written(
+            &files,
+            "kea-leases4-lan.csv",
+            &[
+                // Handed out, then renewed: the renewal's line is the lease.
+                memfile("10.0.0.101", renewed, (43_200, 2_000, 0)),
+                memfile("10.0.0.101", renewed, (43_200, 3_000, 0)),
+                // Handed out, then given back, and handed to another card:
+                // the first written and no longer held, the second held.
+                memfile("10.0.0.102", released, (43_200, 2_000, 0)),
+                memfile("10.0.0.102", released, (0, 1_500, 0)),
+                memfile("10.0.0.102", other, (43_200, 2_500, 0)),
+                // Declined by a client that found it in use: held, nobody's
+                // -- Kea keeps no card for it.
+                memfile("10.0.0.103", "", (86_400, 9_000, 1)),
+                // Expired and reclaimed.
+                memfile("10.0.0.104", reclaimed, (43_200, 2_000, 0)),
+                memfile("10.0.0.104", reclaimed, (43_200, 2_000, 2)),
+            ],
+        );
+        // A network's cleanup under way: the last cleanup's result (`.2`),
+        // the file it is cleaning now (`.1`), then the new file -- each
+        // newer than the one before.
+        written(
+            &files,
+            "kea-leases4-office.csv.2",
+            &[memfile("10.1.0.101", other, (43_200, 1_000, 0))],
+        );
+        written(
+            &files,
+            "kea-leases4-office.csv.1",
+            &[memfile("10.1.0.101", other, (43_200, 4_000, 0))],
+        );
+        written(
+            &files,
+            "kea-leases4-office.csv",
+            &[memfile("10.1.0.102", renewed, (43_200, 4_500, 0))],
+        );
+        // A network's cleanup finished but not yet taken in: its result
+        // read in place of `.2` and `.1`, which it replaces.
+        written(
+            &files,
+            "kea-leases4-guests.csv.completed",
+            &[memfile("10.2.0.101", renewed, (43_200, 5_000, 0))],
+        );
+        written(
+            &files,
+            "kea-leases4-guests.csv.1",
+            &[memfile("10.2.0.101", renewed, (43_200, 1_000, 0))],
+        );
+        written(&files, "kea-leases4-guests.csv", &[]);
+        let read = |content: &str| {
+            let out = atomos_testkit::run::command("sh")
+                .args(["-c", content])
+                .output()
+                .expect("sh runs");
+            assert!(out.status.success(), "{out:?}");
+            let mut leases: Vec<String> = String::from_utf8(out.stdout)
+                .expect("ASCII")
+                .lines()
+                .map(str::to_owned)
+                .collect();
+            leases.sort();
+            leases
+        };
+        assert_eq!(
+            read(kea_s_content(&files)),
+            [
+                format!("10.0.0.101/{renewed} 3000 10.0.0.101"),
+                format!("10.0.0.102/{released} 0 10.0.0.102"),
+                format!("10.0.0.102/{other} 2500 10.0.0.102"),
+                "10.0.0.103/ 0 10.0.0.103".to_owned(),
+                format!("10.0.0.104/{reclaimed} 0 10.0.0.104"),
+                format!("10.1.0.101/{other} 4000 10.1.0.101"),
+                format!("10.1.0.102/{renewed} 4500 10.1.0.102"),
+                format!("10.2.0.101/{renewed} 5000 10.2.0.101"),
+            ]
+        );
+        // No file yet, before any Kea wrote one: nothing, and no failure.
+        let empty = directory.path().join("none");
+        std::fs::create_dir_all(&empty).expect("made");
+        assert_eq!(read(kea_s_content(&empty)), Vec::<String>::new());
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs sh, cat, grep, sed, tail, head, awk, mktemp and mv, and the mechanism stage runs it"]
+    fn the_command_holds_the_place_s_leases_each_still_its_holder_s_after_a_reboot() {
+        // Requirement: a lease held before a reboot is still its holder's
+        // after it (decision 0094, archreview-r25 R25-2). Technique: state
+        // transition, end to end -- Kea's files as Kea writes them, read by
+        // the place's own content, held by the claim's own command across
+        // boots. Oracle: RFC 2131's binding (section 3.1, step 4: kept in
+        // persistent storage), a lease still running being its card's
+        // alone; one given back is the client's to give.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        let files = at.join("kea");
+        let place = place(at, Some(kea_s_content(&files)));
+        let line = |boot: &str| format!("{SAID}{} {boot}\n", place.path);
+        let holder = "02:00:00:00:00:01";
+        let another = "02:00:00:00:00:05";
+        let held = memfile("10.0.0.101", holder, (43_200, 3_000, 0));
+        // The first boot: the prober's lease, witnessed.
+        written(&files, "kea-leases4-lan.csv", std::slice::from_ref(&held));
+        let (ok, witness, _) = asked(at, &place, ("b1", "", 1_000));
+        assert!(ok);
+        assert_eq!(
+            witness,
+            format!("b1\n10.0.0.101/{holder} 3000 10.0.0.101\n")
+        );
+        // Rebooted with the file kept: held.
+        let journal = line("b1");
+        assert!(asked(at, &place, ("b2", &journal, 1_000)).0, "kept");
+        let journal = format!("{journal}{}", line("b2"));
+        // Rebooted with the leases lost, and the address handed to another
+        // card: failed, as with none at all.
+        written(
+            &files,
+            "kea-leases4-lan.csv",
+            &[memfile("10.0.0.101", another, (43_200, 3_500, 0))],
+        );
+        let (ok, _, _) = asked(at, &place, ("b3", &journal, 1_000));
+        assert!(!ok, "another card's");
+        written(&files, "kea-leases4-lan.csv", &[]);
+        assert!(!asked(at, &place, ("b3", &journal, 1_000)).0, "lost");
+        // The lease said ended and the address handed to another card while
+        // the holder's still ran: failed.
+        written(
+            &files,
+            "kea-leases4-lan.csv",
+            &[
+                held.clone(),
+                memfile("10.0.0.101", holder, (0, 1_000, 0)),
+                memfile("10.0.0.101", another, (43_200, 3_500, 0)),
+            ],
+        );
+        assert!(
+            !asked(at, &place, ("b3", &journal, 1_000)).0,
+            "ended, then another's"
+        );
+        // The lease moved by the hourly cleanup into its result: held.
+        written(&files, "kea-leases4-lan.csv.2", std::slice::from_ref(&held));
+        written(&files, "kea-leases4-lan.csv", &[]);
+        let (ok, witness, _) = asked(at, &place, ("b3", &journal, 1_000));
+        assert!(ok, "cleaned up");
+        assert_eq!(
+            witness,
+            format!("b3\n10.0.0.101/{holder} 3000 10.0.0.101\n")
+        );
+        // Given back by its holder, the address nobody's since: held.
+        let journal = format!("{journal}{}", line("b3"));
+        std::fs::remove_file(files.join("kea-leases4-lan.csv.2")).expect("taken in");
+        written(
+            &files,
+            "kea-leases4-lan.csv",
+            &[held.clone(), memfile("10.0.0.101", holder, (0, 1_000, 0))],
+        );
+        assert!(asked(at, &place, ("b4", &journal, 1_000)).0, "given back");
     }
 }
