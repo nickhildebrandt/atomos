@@ -30,7 +30,7 @@ beside it, and, where a provider stands on the wire, one whose far port is
 patched into the provider's own end. So every wired segment the machine is on
 has a link the test can degrade -- a WLAN's air is not one yet (M3.187): the `delay` and `loss` disturbances hold or lose
 each frame a port sends on, by a published profile, while every claim is
-asked ([a degraded link](../cli.md#a-degraded-link)).
+asked ([a degraded link](../../manual/src/concepts/how-a-machine-is-tested.md#a-degraded-link)).
 
 ## Segments
 

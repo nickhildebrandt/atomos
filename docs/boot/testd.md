@@ -106,7 +106,7 @@ unescaped is part of the field it is in.
 | `bpf-unheld` | none; the claim is that once the machine has settled no process of the machine's own units of atomos's holds a right to the `bpf` call -- the bit of `CAP_BPF` or of `CAP_SYS_ADMIN`, which permits it too, in `CapEff` or `CapPrm` of `/proc/<pid>/status`, of a process in the machine's user namespace (`/proc/<pid>/ns/user` as PID 1's), where the call asks for it -- a browser sandbox's rights in the namespaces it makes for its pages are none over the machine's; the test's own units, the daemon's among them, which loads the image's object to ask the kernel about it, run in the test's slice, `atomos-test.slice`, and are passed over by where they run, never by their names; and that the units that load and attach the ingress program, `atomos-ingress.service` and `atomos-ingress@*.service`, have no process left, their oneshots done (decision 0086). The answer names each process by the unit that holds it, its own group or one the unit made below it, read from `/proc/<pid>/cgroup` by `atomos-peer`'s one reader through the process's pidfd, the process still there once its status is read (decision 0216) |
 | `hardware-seen` | the reader's unit and where it records the machine's hardware; the claim is that the unit, started again and waited for, ends well -- the machine held to what the version that runs needs, where a manifest proves it -- and that its record is what the same reader (`atomos_hardware::inventory`) reads of the machine from the daemon, outside the unit's confinement, line for line: a confinement that hides the TPM, the firmware's variables or the disks from the reader makes a record the machine contradicts. Where the unit fails, or records nothing, its last lines of this boot are said (decision 0099); a record that is no absolute path is refused before the unit is started |
 | `memory-peak` | a service's unit, and the most bytes it may have taken; the claim is that the memory its control group has taken at its most since it started -- `memory.peak` of `<unit>` in whichever slice of `/sys/fs/cgroup` it runs in -- the system slice, or a layer's such as the workload's, where k3s runs (decision 0148) -- every process of it counted -- is no more than that: what the image's hardware requirements say it needs at the least (Q-505). The answer is the peak, in bytes and MiB, held or not, which a measurement reads (decision 0148); a unit that is no service's name of one part, or a number that is none, is refused before anything is read |
-| `wires-encrypted` | the declaration the classification reads, `answers;names;links;resolvers;zones`: each port the machine answers on with its protocol (`tcp/22=ssh,udp/53=dns`, `-` for none), how it asks for names (`over-tls` or `of-the-network`), the links it provides by its own address and prefix (`192.168.10.1/24`, `-` for none), the resolvers of its project it asks, each the address of a machine of the project that runs a network it is on (`192.168.46.1`, `-` for none), and the zones of the project's names its own resolver asks them for (`office.example.com`, `-` for none; a machine that runs no resolver asks them every name). The claim is that nothing the machine sent on its wires was plaintext but what is so by protocol. Neither daemon sees the wires: each says it is asked elsewhere, and `atomos test` answers it from [what it captured](../cli.md#what-crossed-the-wires) |
+| `wires-encrypted` | the declaration the classification reads, `answers;names;links;resolvers;zones`: each port the machine answers on with its protocol (`tcp/22=ssh,udp/53=dns`, `-` for none), how it asks for names (`over-tls` or `of-the-network`), the links it provides by its own address and prefix (`192.168.10.1/24`, `-` for none), the resolvers of its project it asks, each the address of a machine of the project that runs a network it is on (`192.168.46.1`, `-` for none), and the zones of the project's names its own resolver asks them for (`office.example.com`, `-` for none; a machine that runs no resolver asks them every name). The claim is that nothing the machine sent on its wires was plaintext but what is so by protocol. Neither daemon sees the wires: each says it is asked elsewhere, and `atomos test` answers it from [what it captured](../../manual/src/concepts/how-a-machine-is-tested.md#what-crossed-the-wires) |
 | `path-is` | path, `file`, `directory` or `anything` |
 | `default-application` | media type, desktop entry ID or `-`; the claim is that a file of the type -- a page handed to `GtkUriLauncher` -- opens in that entry, or with `-` in any application installed there (a project's own `mimeapps.list` chose it, Q-528), as GIO resolves it for the system (MIME applications associations 1.0.1): the `mimeapps.list` of `$XDG_CONFIG_DIRS` (`/etc/xdg`) before those of `$XDG_DATA_DIRS/applications` (`/usr/local/share`, `/usr/share`), the first list's default whose entry is installed and can run, else the first entry an `Added Associations` group names, then the entries that declare the type, each where no list of the same or a higher precedence removes it. An entry is installed where a data directory's `applications` holds it, and can run where it is an application not hidden, its `TryExec` is there and the program its `Exec` starts with is an executable file. The answer names the entry, its file, its program and the list whose default it is |
 | `manual-page` | path; the claim is that a page of the atomos Manual's HTML is there whole: the page, every file of the machine's it loads or links to -- each `href` and `src` with no scheme, its query and fragment left off, resolved against the page -- and the search index its `path_to_searchindex_js` names. The answer counts what it loads and names the search index |
@@ -253,7 +253,7 @@ as the settings or the configuration name it, a hardware address, a PCI slot
 or a bond, where the image is bound to one; and the network's own `range`,
 where somebody else hands the machine an address out of it; and its place
 among several ways out, its `priority` (Q-272), which the test fails the
-first of ([disturbing it](../cli.md#disturbing-it)). For example, a
+first of ([disturbing it](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine)). For example, a
 router that joins the network it reaches the world through on one socket and
 runs one of its own on another, neither bound yet:
 
@@ -273,7 +273,7 @@ the name each proves over TLS or `-` where the machine asks in the clear
 (`tls_name: none`), which the prober stands for beyond its way out
 ([the world's resolvers](#the-worlds-resolvers)); each provider it dials, the network, the
 account and the vault entry its password is in — never the password — which
-[`atomos test`](../cli.md#a-provider) stands in front of the network (Q-157);
+[`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md#a-provider) stands in front of the network (Q-157);
 each time server it keeps its clock from, by name or address, where it has a
 way to one — a network the internet is behind for atomos's own, any network for
 those `time.servers` names — which
@@ -345,11 +345,11 @@ which `atomos test`, booting them beside it, takes away a while and asks every
 claim again ([decision 0148](../decisions/0148-k3s-the-cluster-of-a-site.md));
 for each WLAN it joins, `radio`, the network, the name it is broadcast under
 and the vault entry its passphrase is in -- never the passphrase -- whose
-access point [`atomos test`](../cli.md#a-wlan) stands for
+access point [`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md#a-wlan) stands for
 ([the test's own access points](#the-tests-own-access-points));
 and, for a vault opened at boot, how, `hypervisor` or `passphrase`: what its
 hypervisor or a person at its console hands it, which
-[`atomos test`](../cli.md#a-vault) hands it instead (Q-170):
+[`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md#a-vault-opened-at-boot) hands it instead (Q-170):
 
 ```
 resolver	9.9.9.9	dns.quad9.net
@@ -434,7 +434,7 @@ placing and each removal is said on the daemon's standard error, at `info`:
 
 A network the image dials is the provider's, and the provider is
 [`atomos-pppoe`](../../crates/atomos-pppoe/src/lib.rs), which
-[`atomos test`](../cli.md#a-provider) stands in front of its wire (Q-157). The
+[`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md#a-provider) stands in front of its wire (Q-157). The
 provider and the prober agree on three addresses, in TEST-NET-3, which nothing
 routes (RFC 5737):
 
@@ -826,7 +826,7 @@ waited a minute of every round.
 
 **`reboot`** starts the machine again, cleanly, as `systemctl reboot` does,
 after saying `TESTD rebooting`; the daemon answers on the way up as at the
-first boot. It is how [a disturbance](../cli.md#disturbing-it) restarts a
+first boot. It is how [a disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine) restarts a
 machine that a person would restart.
 
 **`at <network> <address>`**, to the prober, says the machine is at another
@@ -845,7 +845,7 @@ was, with the leases it kept; **`gone dns`** and **`back dns`** the world's
 resolvers and the one each such network names. Each says `TESTD probed gone
 dhcp`, and so on, or after a tab that the prober serves none. A lease is a
 minute, so that a server gone for longer is one the machine's lease runs out
-without — which is what [the disturbance](../cli.md#disturbing-it) asks it to
+without — which is what [the disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine) asks it to
 come back from.
 
 **`air off`** and **`air on`**, to a machine that joins a WLAN, take the
@@ -870,7 +870,7 @@ pool data at /srv/home 1006632960` or `TESTD full pool tank through
 tank/atomos-full 1006632960` -- the bytes it took -- or after a tab why it
 was not filled, and the last `TESTD full
 done`. A place that is not full in five minutes is said so, emptied, and
-not filled further. It is how [the disturbance](../cli.md#disturbing-it)
+not filled further. It is how [the disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine)
 fills a machine's disk; the disturbance fails a pool the configuration
 declares that the daemon said nothing of.
 
@@ -881,7 +881,7 @@ the world's resolver takes at every address it stands at -- completed within
 two seconds, with nothing said in it, so that asking puts no question on the
 wire in the clear (`traffic:encrypted`). It says `TESTD way 9.9.9.9 lte`, or
 after a tab why the world did not answer, `-` for the way where no route
-leads there. It is how [the disturbance](../cli.md#disturbing-it) of a
+leads there. It is how [the disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine) of a
 machine with several ways out (Q-272) sees its traffic leave by the next
 when the first fails, and by the first again when it is back.
 
@@ -917,7 +917,7 @@ its own -- the first boot's answered it -- says `TESTD probed summary 0
 answered, 0 failed` once it stands on its wires, and asks only what it is
 asked on its line — the
 daemon is [the prober](../planning/the-prober.md) as well, started by [`atomos
-test`](../cli.md#atomos-test-file) or by an acceptance test: after its own
+test`](../../manual/src/concepts/how-a-machine-is-tested.md) or by an acceptance test: after its own
 machine's report it stands on every wire, says so, and answers the kinds the
 other machine can only say are asked elsewhere — ports, routes, the SSH audit
 and who answers for a neighbour — under that machine's ids. It stands in two
@@ -1078,7 +1078,7 @@ them. A prober that left with its last answer took the world with it — the
 machine behind a provider, whose prober had one claim to ask, lost its clock
 a second after it first answered. Handed no claims, it is the world and nothing
 else — for a machine booted to break what it claims
-([`atomos test`'s breaking run](../cli.md#breaking-what-it-claims)), whose networks it
+([`atomos test`'s breaking run](../../manual/src/concepts/how-a-machine-is-tested.md#breaking-what-it-claims)), whose networks it
 stays on.
 
 ### A TLS server, audited

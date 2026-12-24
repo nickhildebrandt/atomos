@@ -1295,7 +1295,8 @@ mod tests {
     fn the_recipes_alone_of_a_configuration_that_builds_none_write_nothing_beside_it() {
         // Technique: partition -- a configuration none of whose steps builds
         // from source, through the whole of `atomos build --recipes-only`;
-        // and an option of an image beside it, refused. Oracle: docs/cli.md:
+        // and an option of an image beside it, refused. Oracle: the manual's "What a build
+        // delivers", "Its recipes alone":
         // no image, no record and no key is written, and the transcript's
         // refusal of `--output`.
         use clap::Parser as _;

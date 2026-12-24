@@ -5982,8 +5982,7 @@ the brain; §8a binds the manual.
 - **Every build ends with what its image needs** (C-DOCS-4, STD-DOC-17):
   the build's last table, *What the image needs*, is the hardware profile
   its record carries, row by row as `atomos-hardware` says it, the table
-  `atomos doctor` shows too; the page's build transcript is held to the
-  configuration's derivation for the image it shows.
+  `atomos doctor` shows too.
 - **CI enforces this.** A module without a documentation page breaks the build.
   A schema field not mentioned in the documentation breaks the build
   (`atomos-config`'s `tests/schema_fields.rs`). An

@@ -136,14 +136,14 @@ which uses no try, and its next scan finds it.
 
 - **`atomos test` stands for a WLAN's access point** inside the machine, as
   a bridge from a simulated radio to a wire of the prober's
-  ([the CLI](../cli.md#a-wlan)), and the radio fixture is the drivers
+  ([the CLI](../../manual/src/concepts/how-a-machine-is-tested.md#a-wlan)), and the radio fixture is the drivers
   module's scenario.
 - **`wpa_supplicant` runs confined** where `wifi` is named, under a ceiling
   of 2.8, and is no longer among the services that run as shipped
   ([drivers](../modules/drivers.md#hardening)).
 - **A machine that joins a WLAN is disturbed by its access points going off
   the air** for a minute, the drivers module's fault injection
-  ([disturbing it](../cli.md#disturbing-it)); a WLAN's profile keeps
+  ([disturbing it](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine)); a WLAN's profile keeps
   NetworkManager's own tries, which do not run out.
 
 ## What is not measured here

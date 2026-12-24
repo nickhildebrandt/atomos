@@ -66,7 +66,23 @@ A kind asked from outside -- a port, a route, a name, a page, a
 certificate -- is asked by the prober, from the network `from` names. A
 project's file holds tests between its machines, each saying which machine
 it is a test of with `on`. Both are asked by [`atomos
-test`](test-an-image.md) like every other claim.
+test`](test-an-image.md) like every other claim, with one difference: each
+of your tests is asked once, and those the prober asks only after both
+machines have answered, where atomos's own claims are asked until they
+hold.
+
+A request's `body` and the `files` a test places are read from the build
+machine, relative to the file that names the test, before anything boots.
+Test the project rather than its image: an image tested on its own has no
+project to read them from. The test then does not ask a request with a
+body, and fails a test that places files.
+
+Once your tests held, `atomos test` disturbs the machine and breaks each
+claim, yours among them. A bound of yours that a degraded link cannot meet
+by its nature, such as a `latency` below 260 ms, is listed apart rather
+than failed, and a page that is to be answered otherwise, such as a state
+that is not deleted, cannot be broken and is said so: see [how a machine is
+tested](../../concepts/how-a-machine-is-tested.md).
 
 ## See what your tests reach
 
@@ -91,15 +107,29 @@ Write the path of a page that shows the service works in place of
 `<page>`, and add `contains` with what the page holds. `atomos validate`
 refuses the test until you do.
 
-A port that serves something other than pages is proposed a page all the
-same, and the comment says so: change the kind to what asks its protocol.
+A test of yours reaches a part by what it asks: a port from its network, a
+page by its URL's port, a name by a resolver's `udp/53`, the time by a
+time server's `udp/123`, a unit or a path by its name among the test's
+words, or a path at or below the one the service reads. A dataset counts
+when it is the deepest that holds such a path, or lies below one.
+
+A TCP port is proposed a page, over HTTPS on port 443 and over HTTP on any
+other. On a port other than 80 and 443 that is a guess, and the comment
+says so: where the port serves something other than pages, change the kind
+to what asks its protocol. Some parts are proposed nothing, and the command says why: a UDP
+port other than a resolver's, whose answer no kind asks from a network; a
+unit, whose behaviour no kind asks yet; and a dataset that holds a path the
+service reads, which the path's test reaches as well.
 
 To count what a run saw as well, write a record with `atomos test --report
 coverage=run.json` and read it with `atomos coverage show --record
 run.json`: a port that took a connection while one of your tests was asked
-counts as reached by that test. A test that asks exactly what a derived
-claim asks is said as a note, `test-repeats-a-claim`, and counts for
-nothing: the claim asks it already, and the test can go.
+counts as reached by that test. [The test record and its
+reports](../../concepts/the-test-record.md#what-a-run-saw-of-the-surface)
+explains how a run tells which test a connection belongs to. A test that
+asks exactly what a derived claim asks is said as a note,
+`test-repeats-a-claim`, and counts for nothing: the claim asks it already,
+and the test can go.
 
 ## Verify
 
@@ -115,5 +145,7 @@ test that fails says that the unit's journal printed no line holding
 - [Expectations and claims](../../concepts/expectations-and-claims.md) --
   what a claim is, and how atomos derives the rest
 - [Test an image](test-an-image.md)
+- [How a machine is tested](../../concepts/how-a-machine-is-tested.md) --
+  the world `atomos test` asks your tests in
 - [Journal integrity](../../concepts/journal-integrity.md) -- how a machine
   keeps its journal

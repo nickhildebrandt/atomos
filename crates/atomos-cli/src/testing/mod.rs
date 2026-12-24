@@ -2345,7 +2345,7 @@ mod tests {
     }
 
     /// Requirement M3.150 (`atomos build --test` tests as `atomos test`
-    /// does, docs/cli.md): the content of a request is read beside the
+    /// does; the manual's "What a build delivers"): the content of a request is read beside the
     /// configuration the build was given, before anything is started -- so
     /// that its file not being there is said, naming the test, wherever the
     /// build runs, never a test that leaves the request unasked.

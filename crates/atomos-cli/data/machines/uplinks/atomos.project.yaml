@@ -4,7 +4,7 @@
 # asks SSH from afar by each while the fibre is up -- each answers by the
 # way it was asked -- pulls the fibre's cable, sees the router's traffic
 # leave by LTE, plugs it back and sees it leave by the fibre again
-# (docs/cli.md#disturbing-it), the prober standing as both providers and the
+# (the manual's "How a machine is tested", "Disturbing the machine"), the prober standing as both providers and the
 # internet behind them.
 
 name: uplinks

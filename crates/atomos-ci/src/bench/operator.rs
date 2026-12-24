@@ -726,7 +726,8 @@ esac
     fn refusals_are_read_as_atomos_says_them() {
         // Technique: example, atomos's two ways of saying refusals -- one
         // header, several together -- and its remedies and context lines.
-        // Oracle: the refusal's form (docs/cli.md "Errors").
+        // Oracle: the refusal's form (the manual's "How atomos speaks",
+        // "An error").
         assert_eq!(
             refusals(&format!("{OWNER}{ENTRY}note: nothing\n")),
             [

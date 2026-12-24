@@ -497,7 +497,7 @@ session's unit and the session manager's under the baseline, and the
 broker's and the scan service's services and sockets; the module makes the
 scan service's account as [`account`](account.md) makes one, after its
 accounts; [`memory`](memory.md), which the desktop needs on its machine and
-which comes first ([`atomos module show desktop`](../cli.md#atomos-module-verb)),
+which comes first ([`atomos module show desktop`](../../manual/src/concepts/how-a-configuration-is-checked.md#modules-pulled-in)),
 installs what opens a login session in logind; the [firewall](firewall.md)
 lets the scan service's browse's answers in. The desktop's programs -- the
 alarms' two, the Secret Service and the scan service among them -- and the

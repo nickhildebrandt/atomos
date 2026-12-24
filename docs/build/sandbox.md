@@ -248,7 +248,7 @@ machine.
 Ubuntu, from 24.04 on, takes every capability away inside a user namespace an
 unconfined program makes. atomos ships the AppArmor profile that allows it the
 namespace and nothing else, and refuses to start a build without it, saying so
-([the CLI's requirements](../cli.md)).
+([the manual's requirements](../../manual/src/overview/requirements.md#ubuntus-restriction-of-user-namespaces)).
 
 ## What a program inside can reach
 

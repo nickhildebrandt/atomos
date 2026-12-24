@@ -157,7 +157,7 @@ key of the data it keeps.
 
 **`atomos restore <machine> [--pool <pool>]... [--at <moment>]`** writes a
 restore order beside the machine's keys (`restore.order`, the keys
-directory of [`atomos build`](../cli.md#atomos-restore-config)); the next
+directory of [`atomos build`](../../manual/src/concepts/backups.md#restoring)); the next
 image of the machine carries it (`/etc/atomos/backup/restore/<pool>`), built
 by `atomos build` and put on the machine by `atomos publish` or
 `atomos install`. The order is exactly as authentic as the image: no other
@@ -195,7 +195,7 @@ journal and the runtime vault -- are sent to the hub as every dataset is,
 and never put back: a pool made anew has another early key.
 
 A pool lost with its disks is made anew by the installer
-([`atomos install`](../cli.md#atomos-install-config---settings-file)) and
+([`atomos install`](../../manual/src/concepts/how-a-machine-is-installed.md#installing-onto-known-disks)) and
 restored by the same order: no bookmark of it is left, and the signature
 holds each dataset to this machine's key. `atomos restore` takes the first
 pool -- the system's own -- as any other: the restore runs before the pool's
@@ -516,6 +516,6 @@ acknowledge:
 
 - [Backups](../../manual/src/concepts/backups.md) — the principle, for the
   reader of the manual
-- [`atomos restore`](../cli.md#atomos-restore-config) — the order a restore is
+- [`atomos restore`](../../manual/src/concepts/backups.md#restoring) — the order a restore is
 - [`storage`](storage.md) — the pools and their datasets
 - [the keyring](../boot/atomos-keyring.md) — who gives the keys

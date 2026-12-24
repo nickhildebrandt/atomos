@@ -42,7 +42,7 @@ pub(super) fn refusers(
         Some(profile) if profile.contains(':') => {}
         Some("unconfined" | "unprivileged_userns") | None if restricting => said.push_str(
             "; AppArmor may restrict them here (Ubuntu): the profile atomos ships allows it one \
-             (docs/cli.md, \"Ubuntu\")",
+             (the atomos Manual, \"Requirements\", \"Ubuntu's restriction of user namespaces\")",
         ),
         Some("unconfined" | "unprivileged_userns") | None => {}
         Some(profile) => {
@@ -84,7 +84,8 @@ pub(super) fn restricted_by_apparmor(switch: Option<&str>, label: Option<&str>) 
          is one. The supported way is the AppArmor profile atomos ships, which allows it the \
          user namespace and nothing else: install it as /etc/apparmor.d/atomos, with atomos at \
          /usr/local/bin/atomos or /usr/bin/atomos, and load it with `apparmor_parser -r \
-         /etc/apparmor.d/atomos` as root (docs/cli.md, \"Ubuntu\")"
+         /etc/apparmor.d/atomos` as root (the atomos Manual, \"Requirements\", \"Ubuntu's \
+         restriction of user namespaces\")"
     ))
 }
 
@@ -111,7 +112,8 @@ pub(super) fn confine_the_programs(current: &Path, exec: &Path) -> Result<(), Er
             "atomos runs under its AppArmor profile, and the programs it runs could not be put \
              under {SANDBOXED}: {}. The profile installed is older than this atomos: \
              install packaging/apparmor/atomos again as /etc/apparmor.d/atomos and load it with \
-             `apparmor_parser -r /etc/apparmor.d/atomos` as root (docs/cli.md, \"Ubuntu\")",
+             `apparmor_parser -r /etc/apparmor.d/atomos` as root (the atomos Manual, \
+             \"Requirements\", \"Ubuntu's restriction of user namespaces\")",
             said(&error)
         ),
     })

@@ -48,8 +48,10 @@ pages:
 # server, as it is sent at any address.
 missing: 404.html
 
-# The terminals the start page plays, each a transcript of the
-# documentation, whose tests hold it to what the program says: from the
+# The terminals the start page plays, each a transcript of the site's own
+# page of them, `terminals.md` -- those of `atomos validate` run by
+# atomos-cli's tests/documented.rs and held to what the program says, the
+# others named there as not run: from the
 # line that is `command` to the line before the first that starts with
 # `until`, then `…`, or to the end of its block. What the transcript does
 # not hold to a value (`[..]`) is shown as `…`; the time a step took is
@@ -60,39 +62,39 @@ missing: 404.html
 # reader who does not see it.
 terminals:
   - id: init
-    source: docs/cli.md
+    source: site/terminals.md
     command: "$ mkdir office && cd office && atomos init --administrator ada --mail ada@example.org --proprietary true --people 12"
     title: "atomos init"
     about: "a project made: its administrator, its vault, its Secure Boot keys"
   - id: validate
-    source: docs/cli.md
+    source: site/terminals.md
     command: $ atomos validate examples/office/gw01.atomos.yaml
     until: "│ upstream"
     title: "atomos validate"
     about: "every decision derived from the file, and why"
   - id: refused
-    source: docs/cli.md
+    source: site/terminals.md
     command: $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
     title: "atomos validate, a misspelled key"
     about: "refused before anything is built"
   - id: build
-    source: docs/cli.md
+    source: site/terminals.md
     command: $ atomos build examples/office/gw01.atomos.yaml --output gw.efi
     until: "│ Steps "
     title: "atomos build"
     about: "every step from the configuration to a signed image"
   - id: test
-    source: docs/cli.md
+    source: site/terminals.md
     command: $ atomos test gw.efi
     title: "atomos test"
     about: "every claim asked of a booted gateway, and every one held"
   - id: publish
-    source: docs/cli.md
+    source: site/terminals.md
     command: $ atomos publish office/gw.atomos.yaml --image build/gw.efi --at gw.office.example.com
     title: "atomos publish"
     about: "a version signed, pushed over mutual TLS and proven on the machine"
   - id: studio
-    source: docs/cli.md
+    source: site/terminals.md
     command: $ atomos validate examples/studio
     title: "atomos validate, a whole project"
     about: "each machine told what the others are to it"
