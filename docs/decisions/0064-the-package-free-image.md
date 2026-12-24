@@ -33,6 +33,15 @@ Only two things on a running machine used them: `console-setup.service`
 compiled the keymap with `ckbcomp`, which is Perl, at every boot, and
 atomos's own claims asked `dpkg-query`.
 
+> **Amended 2026-12-24** (recordsconform): that the root was held in
+> memory for the machine's life is overtaken by
+> [decision 0061](0061-the-system-on-partitions-of-its-own.md) (2026-12-13):
+> the system lies on an A/B partition of its own, read through dm-verity,
+> and is no longer loaded into memory. The tooling's cost is now that much
+> of each slot, and of every update written to one; the reason of the
+> paragraph -- tools on every machine that could change it outside atomos
+> -- stands unchanged.
+
 ## Decision
 
 **A finished image carries no package tooling.** The build's stage *Remove

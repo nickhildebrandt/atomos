@@ -1,9 +1,15 @@
 # 0056 -- The build sandbox, a central build facility with two caches
 
-**Date:** 2026-12-12 · **Status:** amended; accepted 2026-12-12, by voice
-(Q-376,
-Q-377); not built (M15.24-M15.27) · **Paragraphs:** §3, §13, §14 ("The
-build sandbox"), §15 · **Amended by:** [0300](0300-the-exit-from-debian.md)
+**Date:** 2026-12-12 · **Status:** amended; accepted 2026-12-12, by voice (Q-376,
+Q-377); not built (M15.24-M15.27) -- **corrected 2026-12-24**
+(recordsconform): built in part, its first half with the ZFS recipe
+(roadmap M19.2: `atomos_modulekit::facility`, `atomos_engine::facility`);
+M15.24 and M15.25 begun, M15.26 merged into M15.45 on 2026-12-22, M15.27
+not begun · **Paragraphs:** §3, §13, §14 ("The build sandbox"), §15 ·
+**Amended by:** Q-660 (W-1, the owner, voice 2026-12-17; W-3, the night of
+2026-12-18): the build VM rejected below is reversed for people's project
+builds, the facility's sandbox running inside that VM (roadmap M15.24 as
+changed 2026-12-20, M15.42-M15.47), as that row bounds it; [0300](0300-the-exit-from-debian.md)
 (2026-12-23: the facility is the base's build system; a release builds
 everything atomos brings; 2026-12-24: one hermetic build environment on
 every host, D-20261224-0027)
@@ -128,7 +134,7 @@ preparation or compilation at build time.**
 | --- | --- |
 | A sandbox per module that needs one | The same isolation, cache and record written several times; each a separate exception |
 | Prebuilt artefacts shipped with atomos (as 0045 does for its own programs) | A kernel module must match the image's kernel and carry the operator's signature |
-| A build VM | `/dev/kvm` on every build machine; rejected with [0055](0055-packages-extracted-and-installed-by-dpkg.md) |
+| A build VM | `/dev/kvm` on every build machine; rejected with [0055](0055-packages-extracted-and-installed-by-dpkg.md). **Amended 2026-12-24** (recordsconform): reversed for people's project builds by Q-660 (W-1, W-3): each built once, in a throwaway VM of its own, the facility's sandbox inside it and only the supervisor, the fetcher and the cache on the host (roadmap M15.24 as changed 2026-12-20, M15.42-M15.47); Q-660's row says where atomos's own build runs |
 | Compiling on the machine (DKMS) | A compiler and a signing key in every image |
 
 ## Consequences
