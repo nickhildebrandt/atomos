@@ -1,0 +1,26 @@
+# The figures `cargo xtask hardware compare` judges one desktop's records by
+# against another's (measurement 0337's verdict rule, fixed before the first
+# run): a measure's name as the harness's claims write it, the scale it is
+# compared on -- `ratio`, a factor in the logarithm, or `difference`, on the
+# figure's own scale for counts mostly nought -- and its least change that
+# counts, relative for a ratio and in the figure's unit for a difference.
+# Less is better for every one. The harness's tests hold each name to a
+# claim that writes it; the controller's hold this file to what it reads.
+# A name, a tab, a scale, a tab, a number.
+package-power	ratio	0.03
+battery-drain	ratio	0.03
+battery-power	ratio	0.03
+interrupts-per-second	ratio	0.05
+session-processor-time-per-hour	ratio	0.05
+system-processor-time-per-hour	ratio	0.05
+kernel-processor-time-per-hour	ratio	0.05
+session-wakeups-per-hour	ratio	0.05
+system-wakeups-per-hour	ratio	0.05
+kernel-wakeups-per-hour	ratio	0.05
+session-pss	ratio	0.02
+system-pss	ratio	0.02
+latency-p50	ratio	0.03
+latency-p95	ratio	0.03
+first-frame-p95	ratio	0.03
+resume-max	ratio	0.03
+dropped	difference	1
