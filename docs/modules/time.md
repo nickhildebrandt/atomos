@@ -192,6 +192,30 @@ still the writable layer in memory and no pool is imported
   raise is not the boot's one step and leaves the clock marked
   unsynchronised: the first authenticated time still steps it once.
 
+- **The first step comes seconds after the first answers.** A server's
+  filter averages its first eight samples before its Kalman filter starts,
+  and until then no selection takes it over a round trip longer than some
+  15 ms; asked at the shortest poll interval, 16 s, they took two minutes,
+  and `time-sync.target`, every calendar timer and every check of one
+  waited with them (measured 2026-12-24: keys agreed with six servers
+  11.3 s into the boot, the first step at 126.6 s). So a server's first
+  source of the boot sends its first eight requests 2 s apart -- an
+  initial burst, as ntpd's and chrony's `iburst`, RFC 5905 section 13 --
+  and then at 16 s and up as before
+  ([decision 0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md),
+  item 9; M5.190). Only while the clock is not set; never for a source
+  started anew -- after a server that did not answer, or keys agreed again
+  once the clock is set -- nor in a process started again in the same
+  boot (the marker `/run/atomos-time/burst`); and not for an operator whose
+  published rules forbid it (`NO_BURST` in `atomos-time`'s
+  `configuration`: none of the default operators does -- Netnod and TimeNL
+  configure `iburst` themselves, PTB sets clients no rule, read on
+  2026-12-24). The
+  next request waits for the last one's answer as long as an answer is
+  taken; the first answer lost, a `RATE` kiss and a step each end the
+  burst. The journal says which source had one: `keys agreed with
+  <server>, … asking the time at <address>, the first requests a burst`.
+
 A saved time rolled back raises the clock less; one in the future is
 bounded by the image's horizon and stepped back by the first authenticated
 time; and the raise gives the synchroniser nothing it did not have, as it

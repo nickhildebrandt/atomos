@@ -247,6 +247,25 @@ pub fn operator(name: &str, suffixes: &SuffixList) -> Option<String> {
         .filter(|domain| domain.rsplit('.').next() != Some("arpa"))
 }
 
+/// The operators, by registrable domain ([`operator`]), whose published
+/// rules forbid a client's initial burst: their servers are asked from
+/// the first request at the shortest poll interval, as ntp-proto asks
+/// them. None: of the operators the project writes by default, Netnod's
+/// "How to use NTS" and `time.nl`'s own instructions configure `iburst`,
+/// PTB's data sheet v1.0 (2026-02-12) says "Rate Limiting: ausgeschaltet"
+/// and sets clients no rule, and RFC 8633 says nothing of bursts (read on
+/// 2026-12-24, M5.190). An operator whose rules forbid one is listed here.
+pub const NO_BURST: &[&str] = &[];
+
+/// Whether a server of `operator` may be asked with an initial burst
+/// ([`atomos_ntp::source::BURST_INTERVAL`]): unless its operator is one of
+/// `forbidding`. A server of no known operator -- a network's own clock,
+/// an address -- may.
+#[must_use]
+pub fn bursts(operator: Option<&str>, forbidding: &[&str]) -> bool {
+    operator.is_none_or(|operator| !forbidding.contains(&operator))
+}
+
 /// Whether `name` is a host name a server could have, or an IPv4 address:
 /// as the configuration's `time.servers` takes them (Q-150), by the rule a
 /// key exchange's answer is read by ([`key_exchange::host_name`]).
@@ -259,7 +278,7 @@ mod tests {
     use atomos_publicsuffix::SuffixList;
     use proptest::prelude::{prop_assert_eq, proptest};
 
-    use super::{Configuration, Error, Hypervisor, Server, operator};
+    use super::{Configuration, Error, Hypervisor, NO_BURST, Server, bursts, operator};
 
     /// The rules the tests' names end in, as the Public Suffix List writes
     /// them: `se` and `nl` with nothing under them, and suffixes deeper.
@@ -409,6 +428,22 @@ mod tests {
             of(&["ptbtime1.ptb.de", "10.0.0.1", "ntp1.lan"]).operators(&list),
             ["ptb.de"]
         );
+    }
+
+    /// Decision table, oracle the operator's published rule: a server of
+    /// an operator that forbids a burst gets none, one of any other known
+    /// operator and one of none known gets one; the project's default
+    /// operators are listed as forbidding none.
+    /// Verifies: M5.190
+    #[test]
+    fn a_server_bursts_unless_its_operator_forbids_it() {
+        let forbidding = ["forbids.example"];
+        assert!(!bursts(Some("forbids.example"), &forbidding));
+        assert!(bursts(Some("ptb.de"), &forbidding));
+        assert!(bursts(None, &forbidding));
+        for operator in ["ptb.de", "netnod.se", "time.nl"] {
+            assert!(bursts(Some(operator), NO_BURST), "{operator}");
+        }
     }
 
     #[test]

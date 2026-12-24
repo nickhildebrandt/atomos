@@ -53,7 +53,7 @@ use atomos_syscall::time::{ClockId, Timespec, Timex, clock_adjtime, clock_gettim
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 
-use crate::configuration::{Configuration, operator};
+use crate::configuration::{Configuration, NO_BURST, bursts, operator};
 use crate::hypervisor::Reads;
 use crate::key_exchange::{self, Agreed};
 use crate::lookup;
@@ -206,6 +206,15 @@ struct Server {
     failures: u32,
     /// What went wrong last, for the status record.
     reason: Option<String>,
+    /// Whether its next source is granted an initial burst: its first of
+    /// the boot alone, where its operator allows one
+    /// ([`crate::configuration::bursts`]) and the clock is not set. A
+    /// source started again -- after a server that did not answer, or
+    /// keys agreed again once the clock is set -- never bursts, nor does
+    /// any of a process started again in the boot after one did
+    /// ([`clock::BURST`]): what a burst is for, the first step, is done or
+    /// not the burst's to do.
+    burst: bool,
 }
 
 /// The hypervisor's clock.
@@ -335,6 +344,7 @@ impl Synchroniser {
                     .map(|zone| *counted.entry(zone).or_insert(next));
                 Server {
                     name: server.name.clone(),
+                    burst: bursts(zone.as_deref(), NO_BURST),
                     operator: zone,
                     counted,
                     standing: Standing::Waiting(started),
@@ -482,14 +492,24 @@ impl Synchroniser {
             }
         };
         let id = SourceId(u32::try_from(index).unwrap_or(u32::MAX));
+        let initial_burst = self.servers[index].burst && !self.set;
+        self.servers[index].burst = false;
+        if initial_burst {
+            self.marker(clock::BURST, true, journal);
+        }
         let server = &mut self.servers[index];
         say(
             journal,
             Priority::Info,
             format_args!(
-                "keys agreed with {}, {} cookie(s); asking the time at {address}",
+                "keys agreed with {}, {} cookie(s); asking the time at {address}{}",
                 server.name,
-                agreed.cookies.len()
+                agreed.cookies.len(),
+                if initial_burst {
+                    ", the first requests a burst"
+                } else {
+                    ""
+                }
             ),
         );
         match agreed.validity {
@@ -524,7 +544,10 @@ impl Synchroniser {
         let (source, actions) = self.system.create_ntp_source(
             id,
             (server.counted, agreed.validity),
-            SourceConfiguration::default(),
+            SourceConfiguration {
+                initial_burst,
+                ..SourceConfiguration::default()
+            },
             (local, address),
             session,
         );
@@ -1045,9 +1068,9 @@ mod tests {
     use atomos_ntp::algorithm::kalman::KalmanControllerMessage;
     use atomos_ntp::identifiers::ReferenceId;
     use atomos_ntp::packet::{self, Answer, NtpLeapIndicator};
-    use atomos_ntp::source::NtpSourceAction;
+    use atomos_ntp::source::{BURST_INTERVAL, NtpSourceAction};
     use atomos_ntp::system::SystemAction;
-    use atomos_ntp::time::{NtpDuration, NtpTimestamp};
+    use atomos_ntp::time::{NtpDuration, NtpTimestamp, PollInterval};
     use atomos_publicsuffix::SuffixList;
     use atomos_syscall::net::{
         AddressFamily, Shutdown, SocketAddrUnix, SocketType, bind, listen, shutdown, socket,
@@ -1666,6 +1689,51 @@ mod tests {
                 1,
                 Some("its cookies or its answers ran out".to_owned())
             )
+        );
+    }
+
+    /// State transitions, oracle the bound the burst was granted under
+    /// (M5.190): a server's first source of the process's run bursts, and
+    /// says so; its source after keys agreed again does not, however the
+    /// first ended; and none bursts once the clock is set -- a process
+    /// started again on a machine whose clock is set never bursts.
+    /// Verifies: M5.190
+    #[test]
+    fn a_server_s_first_source_alone_bursts_and_none_once_the_clock_is_set() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (_responder, address) = responder();
+        let mut synchroniser =
+            synchroniser(&["localhost", "ptbtime1.ptb.de"], false, directory.path());
+        let mut journal = Vec::new();
+        let interval =
+            |synchroniser: &Synchroniser, index: usize| match &synchroniser.servers[index].standing
+            {
+                Standing::Asking(asked) => asked.source.request_interval(),
+                standing => panic!("not asked: {standing:?}"),
+            };
+        synchroniser.asking(0, agreed(8).0, address, &mut journal);
+        assert_eq!(interval(&synchroniser, 0), BURST_INTERVAL);
+        synchroniser.asking(0, agreed(8).0, address, &mut journal);
+        assert_eq!(interval(&synchroniser, 0), PollInterval::from_exponent(4));
+        synchroniser.set = true;
+        synchroniser.asking(1, agreed(8).0, address, &mut journal);
+        assert_eq!(interval(&synchroniser, 1), PollInterval::from_exponent(4));
+        // A process started again in the boot, the clock still not set,
+        // finds the marker the first left and grants none.
+        assert!(directory.path().join(super::clock::BURST).exists());
+        let mut again = self::synchroniser(&["localhost"], false, directory.path());
+        again.bursts_spent();
+        again.asking(0, agreed(8).0, address, &mut journal);
+        assert_eq!(interval(&again, 0), PollInterval::from_exponent(4));
+        let lines = said(&journal);
+        assert_eq!(
+            lines.matches(", the first requests a burst\n").count(),
+            1,
+            "{lines}"
+        );
+        assert!(
+            lines.contains("<6>atomos-time: keys agreed with localhost, 8 cookie(s); asking the time at 127.0.0.1:"),
+            "{lines}"
         );
     }
 

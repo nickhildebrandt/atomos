@@ -35,6 +35,13 @@ use crate::steering::{Leap, Moment, Request, SMALLEST_RAISE};
 /// step, which the steerer refuses all the same.
 pub(super) const SET: &str = "set";
 
+/// The marker the synchronising process leaves beside its status record as
+/// it grants its first initial burst ([`atomos_ntp::source::BURST_INTERVAL`]),
+/// in `/run`, which the boot ends: a burst is a boot's once, so a process
+/// started again in the same boot -- however often, before the clock is
+/// set or after -- finds it and grants none (M5.190).
+pub(super) const BURST: &str = "burst";
+
 impl Synchroniser {
     /// The clock set since the machine booted: from now on the controller
     /// slews alone, and every server whose keys were agreed while the clock
@@ -89,7 +96,18 @@ impl Synchroniser {
         self.clock_set(journal);
     }
 
-    /// The process's start, before its first key exchange: whether the
+    /// No server granted a burst where an earlier process of this boot
+    /// granted one: its marker [`BURST`] is there.
+    pub(super) fn bursts_spent(&mut self) {
+        if self.status.with_file_name(BURST).exists() {
+            for server in &mut self.servers {
+                server.burst = false;
+            }
+        }
+    }
+
+    /// The process's start, before its first key exchange: no burst where
+    /// an earlier process of this boot granted one (`BURST`); whether the
     /// clock was set before, by the kernel's mark `marked`, read before
     /// this process marks it unsynchronised ([`Synchroniser::found`]); then
     /// the kernel's own discipline giving way to the controller's, the
@@ -103,6 +121,7 @@ impl Synchroniser {
         (saved, now): (Result<Option<Moment>, saved::Error>, Moment),
         journal: &mut dyn Write,
     ) {
+        self.bursts_spent();
         self.found(marked, journal);
         self.steer(Request::Release, journal);
         self.steer(Request::Leap(Leap::Unsynchronised), journal);

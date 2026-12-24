@@ -47,15 +47,26 @@ pub struct SourceConfiguration {
     pub poll_interval_limits: PollIntervalLimits,
     /// The poll interval it starts at.
     pub initial_poll_interval: PollInterval,
+    /// Whether its first requests are a burst
+    /// ([`crate::source::BURST_INTERVAL`]):
+    /// the samples its filter averages before its Kalman filter starts
+    /// asked for 2 s apart rather than at the shortest poll interval, as ntpd's and
+    /// chrony's `iburst` ask, so that a machine knows the time seconds
+    /// after its first answers rather than minutes. The caller grants it,
+    /// knowing what this library does not: whether the clock is set
+    /// already, whether this server had its burst, and whether its
+    /// operator allows one.
+    pub initial_burst: bool,
 }
 
 impl Default for SourceConfiguration {
-    /// Upstream's: 16 s to 1024 s, starting at 16 s.
+    /// Upstream's: 16 s to 1024 s, starting at 16 s, with no burst.
     fn default() -> Self {
         let poll_interval_limits = PollIntervalLimits::default();
         Self {
             poll_interval_limits,
             initial_poll_interval: poll_interval_limits.min,
+            initial_burst: false,
         }
     }
 }
@@ -92,6 +103,9 @@ mod tests {
     use super::{SourceConfiguration, Synchronisation};
     use crate::time::PollInterval;
 
+    /// Equivalence partitioning, oracle upstream's defaults: two operators,
+    /// 16 s to 1024 s from 16 s, and no burst unless the caller grants one.
+    /// Verifies: M5.190
     #[test]
     fn the_defaults_ask_two_operators_from_sixteen_seconds_on() {
         assert_eq!(
@@ -107,5 +121,6 @@ mod tests {
             source.poll_interval_limits.max,
             PollInterval::from_exponent(10)
         );
+        assert!(!source.initial_burst);
     }
 }

@@ -314,8 +314,14 @@ impl MeasurementNoiseEstimator for FixedMeasurementNoise {
     }
 }
 
-/// A filter's first eight measurements, averaged before the Kalman filter
-/// starts from them.
+/// How many measurements a filter averages before the Kalman filter starts
+/// from them: upstream's eight. Until then the source's estimate is their
+/// mean, as uncertain as their longest round trip, which over any but a
+/// short round trip -- some 15 ms -- no selection takes.
+pub(crate) const INITIAL_SAMPLES: usize = 8;
+
+/// A filter's first [`INITIAL_SAMPLES`] measurements, averaged before the
+/// Kalman filter starts from them.
 #[derive(Debug, Clone)]
 struct InitialSourceFilter<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D>> {
     /// The noise estimator.
@@ -539,7 +545,7 @@ impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D> + Clone
             Self::Initial(filter) => {
                 measurement.delay = filter.noise_estimator.preprocess(measurement.delay);
                 filter.update(measurement);
-                if filter.samples == 8 {
+                if filter.samples == INITIAL_SAMPLES {
                     *self = Self::Stable(SourceFilter {
                         state: KalmanState {
                             state: Vector::new_vector([filter.initial_offset.mean(), 0.]),

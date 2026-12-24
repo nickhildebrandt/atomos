@@ -39,7 +39,9 @@ use crate::system::TimeSnapshot;
 use crate::time::{NtpDuration, NtpTimestamp};
 
 pub use configuration::AlgorithmConfiguration;
-pub(crate) use source::{OneWayKalmanSourceController, TwoWayKalmanSourceController};
+pub(crate) use source::{
+    INITIAL_SAMPLES, OneWayKalmanSourceController, TwoWayKalmanSourceController,
+};
 
 /// `x` squared.
 fn sqr(x: f64) -> f64 {

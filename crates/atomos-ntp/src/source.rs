@@ -17,7 +17,7 @@ use atomos_cryptography::nts::Key;
 
 use crate::algorithm::ObservableSourceTimedata;
 use crate::algorithm::kalman::{
-    KalmanControllerMessage, KalmanSourceMessage, OneWayKalmanSourceController,
+    INITIAL_SAMPLES, KalmanControllerMessage, KalmanSourceMessage, OneWayKalmanSourceController,
     TwoWayKalmanSourceController,
 };
 use crate::configuration::SourceConfiguration;
@@ -35,6 +35,24 @@ const POLL_WINDOW: Duration = Duration::from_secs(5);
 /// How many requests go unanswered at the start before the source starts
 /// again from the key exchange.
 const STARTUP_TRIES_THRESHOLD: usize = 3;
+
+/// The interval of an initial burst's requests, 2 s: the spacing of RFC
+/// 5905's burst (section 13, `BURST`/`iburst`), as ntpd and chrony ask.
+/// Not upstream's: ntp-proto 1.9 asks a new source at the shortest poll
+/// interval, 16 s, so that the eight samples its filter averages before
+/// its Kalman filter starts -- and before any selection takes a source
+/// over a round trip longer than some 15 ms -- took two minutes, the
+/// clock of a machine just started unset that long, and every calendar
+/// job with it. A burst moves those requests forward in time: no request
+/// more, the same samples, the same selection.
+pub const BURST_INTERVAL: PollInterval = PollInterval::from_exponent(1);
+
+/// How many of a source's first requests a burst is at most: as many as
+/// its filter averages before its Kalman filter starts, so that the
+/// burst ends as the filter is filled and never asks more often than for
+/// that. It ends sooner at a step, at a `RATE` kiss and at an answer
+/// lost.
+pub const BURST_REQUESTS: usize = INITIAL_SAMPLES;
 
 /// The largest request a source writes, as upstream's buffer has it: room
 /// for the placeholders that ask for more cookies is measured against it.
@@ -282,6 +300,9 @@ pub struct NtpSource {
     reach: Reach,
     /// How many requests have gone.
     tries: usize,
+    /// Whether its first [`BURST_REQUESTS`] requests are a burst: as its
+    /// configuration granted, until the server's `RATE` kiss ends it.
+    bursting: bool,
     /// Its filter.
     controller: TwoWayKalmanSourceController,
     /// How it is asked.
@@ -312,6 +333,7 @@ impl NtpSource {
                 looped: false,
                 reach: Reach::default(),
                 tries: 0,
+                bursting: source.initial_burst,
                 controller,
                 source,
             },
@@ -344,12 +366,27 @@ impl NtpSource {
     }
 
     /// The interval it is asked at now: what its filter wants, no
-    /// shorter than what the server allows.
+    /// shorter than what the server allows. Its requests say it, and the
+    /// status record, a burst's included.
     #[must_use]
     pub fn current_poll_interval(&self) -> PollInterval {
         self.controller
             .desired_poll_interval()
             .max(self.remote_min_poll_interval)
+    }
+
+    /// How long after a request the next goes: a burst's interval for the
+    /// first [`BURST_REQUESTS`] requests of a source still bursting -- its
+    /// filter's first samples, which it averages before its Kalman filter
+    /// starts and asks for at the shortest poll interval all that time --
+    /// and else its poll interval.
+    #[must_use]
+    pub fn request_interval(&self) -> PollInterval {
+        if self.bursting && self.tries < BURST_REQUESTS {
+            BURST_INTERVAL
+        } else {
+            self.current_poll_interval()
+        }
     }
 
     /// Its timer ran out at `now`: a request, sealed, and the next timer,
@@ -360,6 +397,21 @@ impl NtpSource {
     ///
     /// Where the request could not be sealed or no randomness was there.
     pub fn handle_timer(&mut self, now: NtpInstant) -> Result<Vec<NtpSourceAction>, packet::Error> {
+        if self.bursting {
+            match self.current_request {
+                // A burst never cuts an answer's window short: the next
+                // request waits for the last one's answer as long as an
+                // answer is taken.
+                Some((_, until)) if now < until => {
+                    return Ok(vec![NtpSourceAction::SetTimer(now.until(until))]);
+                }
+                // Its answer lost: the burst ends, and the source is asked
+                // as one granted none, so that a server that does not
+                // answer is given up on no sooner than before.
+                Some(_) => self.bursting = false,
+                None => {}
+            }
+        }
         if !self.reach.is_reachable() && self.tries >= STARTUP_TRIES_THRESHOLD {
             return Ok(vec![NtpSourceAction::Reset]);
         }
@@ -393,20 +445,23 @@ impl NtpSource {
                 snapshot: self.snapshot(),
                 message: None,
             }),
-            NtpSourceAction::SetTimer(poll_interval.as_system_duration().mul_f64(factor)),
+            NtpSourceAction::SetTimer(self.request_interval().as_system_duration().mul_f64(factor)),
         ])
     }
 
     /// The controller's word taken in. After a step, or one in doubt, the
     /// request out is waited for no more: its answer -- in flight, or
     /// already queued with a time read before the step -- measures the
-    /// clock as it was, which the filter has moved past.
+    /// clock as it was, which the filter has moved past. And a burst ends:
+    /// it is for the first step, which came -- a source over a short round
+    /// trip may be selected before its filter has all its first samples.
     pub fn handle_system_update(&mut self, message: &KalmanControllerMessage) {
         if matches!(
             message,
             KalmanControllerMessage::Step { .. } | KalmanControllerMessage::Restart
         ) {
             self.current_request = None;
+            self.bursting = false;
         }
         self.controller.handle_message(message);
     }
@@ -447,11 +502,17 @@ impl NtpSource {
         }
         self.negatively_acknowledged = false;
         if packet.is_kiss_rate() {
+            // Asked too often: a burst ends at once, and the next request
+            // waits longer than the last (RFC 5905 section 7.4) -- from
+            // the kiss, its timer set anew, not after the one set before.
+            self.bursting = false;
             self.remote_min_poll_interval = self
                 .remote_min_poll_interval
                 .inc(self.source.poll_interval_limits)
                 .max(self.last_poll_interval);
-            Vec::new()
+            vec![NtpSourceAction::SetTimer(
+                self.current_poll_interval().as_system_duration(),
+            )]
         } else if packet.is_kiss_rstr() || packet.is_kiss_deny() {
             // Sealed under the session's key: the server's own word.
             vec![NtpSourceAction::Demobilise]
@@ -605,6 +666,29 @@ pub(crate) mod tests {
     /// A source of operator nought in a system of its own, asked from
     /// `from`.
     fn mobilised_from(from: IpAddr, nts: NtsSession) -> (System, NtpSource) {
+        mobilised_as(from, SourceConfiguration::default(), nts)
+    }
+
+    /// A source of operator nought in a system of its own, granted an
+    /// initial burst.
+    fn bursting(nts: NtsSession) -> (System, NtpSource) {
+        mobilised_as(
+            local(),
+            SourceConfiguration {
+                initial_burst: true,
+                ..SourceConfiguration::default()
+            },
+            nts,
+        )
+    }
+
+    /// A source of operator nought in a system of its own, asked from
+    /// `from` as `configuration` says.
+    fn mobilised_as(
+        from: IpAddr,
+        configuration: SourceConfiguration,
+        nts: NtsSession,
+    ) -> (System, NtpSource) {
         let mut system = System::new(
             Synchronisation::default(),
             AlgorithmConfiguration::default(),
@@ -613,7 +697,7 @@ pub(crate) mod tests {
         let (source, actions) = system.create_ntp_source(
             SourceId(0),
             (Some(Operator(0)), Validity::Current),
-            SourceConfiguration::default(),
+            configuration,
             (from, address()),
             nts,
         );
@@ -632,7 +716,7 @@ pub(crate) mod tests {
         else {
             panic!("a request, an update and a timer: {actions:?}");
         };
-        let interval = source.current_poll_interval().as_system_duration();
+        let interval = source.request_interval().as_system_duration();
         assert!(*timer >= interval.mul_f64(1.01) && *timer <= interval.mul_f64(1.05));
         bytes.clone()
     }
@@ -844,6 +928,142 @@ pub(crate) mod tests {
         assert_eq!(idle.handle_incoming(&good, now, send(), receive()), []);
     }
 
+    /// State transitions, oracle RFC 5905 section 13's burst: a source
+    /// granted a burst asks its filter's eight samples 2 s apart, then at
+    /// the shortest poll interval as one granted none asks from its first
+    /// request, and every request says the poll interval, never the
+    /// burst's; a `RATE` kiss ends the burst at once, its timer set anew
+    /// past the shortest interval; a step ends it.
+    /// Verifies: M5.190
+    #[test]
+    fn a_burst_asks_the_filter_s_samples_two_seconds_apart_and_a_rate_kiss_ends_it() {
+        let now = NtpInstant::now();
+        let shortest = SourceConfiguration::default().poll_interval_limits.min;
+        let (_, mut source) = bursting(session(8, 100));
+        let (mut spacings, mut polls) = (Vec::new(), Vec::new());
+        for _ in 0..super::BURST_REQUESTS + 2 {
+            let bytes = polled(&mut source, now);
+            spacings.push(source.request_interval());
+            polls.push(request(&bytes).poll());
+            let back = answered(&bytes, send(), 0.0, said());
+            let _ = source.handle_incoming(&back, now, send(), receive());
+        }
+        let mut expected = vec![super::BURST_INTERVAL; super::BURST_REQUESTS - 1];
+        expected.extend([shortest; 3]);
+        assert_eq!(spacings, expected);
+        assert_eq!(polls, vec![shortest; super::BURST_REQUESTS + 2]);
+        // 2^1 s apart, eight of them.
+        assert_eq!(super::BURST_INTERVAL, PollInterval::from_exponent(1));
+        assert_eq!(super::BURST_REQUESTS, 8);
+        let (_, mut plain) = mobilised(session(8, 100));
+        let _ = polled(&mut plain, now);
+        assert_eq!(plain.request_interval(), shortest, "none ungranted");
+        let (_, mut rated) = bursting(session(8, 100));
+        let bytes = polled(&mut rated, now);
+        assert_eq!(rated.request_interval(), super::BURST_INTERVAL);
+        let kiss = Answer {
+            stratum: 0,
+            reference_id: ReferenceId::KISS_RATE,
+            ..said()
+        };
+        let back = answered(&bytes, send(), 0.0, kiss);
+        let backed_off = PollInterval::from_exponent(5);
+        assert_eq!(
+            rated.handle_incoming(&back, now, send(), receive()),
+            [NtpSourceAction::SetTimer(backed_off.as_system_duration())]
+        );
+        assert_eq!(rated.request_interval(), backed_off, "the burst ended");
+        let _ = polled(&mut rated, now);
+        assert_eq!(rated.request_interval(), backed_off);
+        let (_, mut stepped) = bursting(session(8, 100));
+        let bytes = polled(&mut stepped, now);
+        let back = answered(&bytes, send(), 0.0, said());
+        let _ = stepped.handle_incoming(&back, now, send(), receive());
+        stepped.handle_system_update(&KalmanControllerMessage::Step { steer: 1.0 });
+        assert_eq!(stepped.request_interval(), shortest, "the step ended it");
+    }
+
+    /// State transitions, oracle the window an answer is taken in: during
+    /// a burst the next request waits for the last one's answer as long as
+    /// it would be taken, so that no answer is cut off by the burst; an
+    /// answer that comes ends the wait, the burst going on; one lost ends
+    /// the burst, the source asked as one granted none.
+    /// Verifies: M5.190
+    #[test]
+    fn a_burst_waits_for_each_answer_and_ends_at_the_first_lost() {
+        let start = NtpInstant::now();
+        let window = super::POLL_WINDOW;
+        let spacing = super::BURST_INTERVAL.as_system_duration();
+        let (_, mut source) = bursting(session(8, 100));
+        let bytes = polled(&mut source, start);
+        let early = start + spacing;
+        assert_eq!(
+            source.handle_timer(early).expect("an action"),
+            [NtpSourceAction::SetTimer(early.until(start + window))]
+        );
+        let back = answered(&bytes, send(), 0.0, said());
+        let _ = source.handle_incoming(&back, early, send(), receive());
+        let second = start + window;
+        let _ = polled(&mut source, second);
+        assert_eq!(source.request_interval(), super::BURST_INTERVAL);
+        // The second answer lost.
+        let waiting = second + spacing;
+        assert_eq!(
+            source.handle_timer(waiting).expect("an action"),
+            [NtpSourceAction::SetTimer(waiting.until(second + window))]
+        );
+        let _ = polled(&mut source, second + window);
+        assert_eq!(
+            source.request_interval(),
+            SourceConfiguration::default().poll_interval_limits.min
+        );
+    }
+
+    /// Error guessing, oracle the cookie count RFC 8915 section 5.7 keeps
+    /// (one spent a request, those asked for back with each answer): a
+    /// burst whose every second answer is lost ends with the cookies a
+    /// source granted none ends the same requests with -- the burst moves
+    /// the requests in time, never their count -- and no new key exchange;
+    /// one whose server answers nothing starts again from the key exchange
+    /// after the same three requests as before, most cookies unspent.
+    /// Verifies: M5.190
+    #[test]
+    fn a_burst_with_lost_answers_spends_the_cookies_the_same_requests_spend() {
+        let spent = |mut source: NtpSource| {
+            let mut now = NtpInstant::now();
+            for request in 0..super::BURST_REQUESTS {
+                let actions = source.handle_timer(now).expect("a request");
+                assert!(
+                    !actions.contains(&NtpSourceAction::Reset),
+                    "a new key exchange at request {request}"
+                );
+                let [NtpSourceAction::Send(bytes), ..] = actions.as_slice() else {
+                    panic!("a request: {actions:?}");
+                };
+                if request % 2 == 0 {
+                    let back = answered(bytes, send(), 0.0, said());
+                    let _ = source.handle_incoming(&back, now, send(), receive());
+                }
+                now = now + super::POLL_WINDOW;
+            }
+            (source.observe().nts_cookies, source.request_interval())
+        };
+        let burst = spent(bursting(session(8, 100)).1);
+        assert_eq!(burst, spent(mobilised(session(8, 100)).1));
+        assert_eq!(burst.0, 4);
+        let (_, mut silent) = bursting(session(8, 100));
+        let mut now = NtpInstant::now();
+        for _ in 0..3 {
+            let _ = polled(&mut silent, now);
+            now = now + super::POLL_WINDOW;
+        }
+        assert_eq!(
+            silent.handle_timer(now).expect("an action"),
+            [NtpSourceAction::Reset]
+        );
+        assert_eq!(silent.observe().nts_cookies, 5);
+    }
+
     #[test]
     fn kiss_codes_slow_stop_or_are_passed_over() {
         let now = NtpInstant::now();
@@ -856,7 +1076,13 @@ pub(crate) mod tests {
         let bytes = polled(&mut rated, now);
         let before = rated.current_poll_interval();
         let back = answered(&bytes, send(), 0.0, kiss(ReferenceId::KISS_RATE));
-        assert_eq!(rated.handle_incoming(&back, now, send(), receive()), []);
+        // Slowed from the kiss on, its timer set anew.
+        assert_eq!(
+            rated.handle_incoming(&back, now, send(), receive()),
+            [NtpSourceAction::SetTimer(
+                rated.current_poll_interval().as_system_duration()
+            )]
+        );
         assert!(rated.current_poll_interval() > before);
         for code in [ReferenceId::KISS_DENY, ReferenceId::KISS_RSTR] {
             let (_, mut denied) = mobilised(session(8, 100));
