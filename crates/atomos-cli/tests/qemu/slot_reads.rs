@@ -5,7 +5,8 @@
 //! one of three reference machines -- the office's gateway, its file server,
 //! and a desktop -- built several times and booted several times, each boot
 //! asked by the test daemon's `read-cost` what its boot, its page cache, the
-//! cold start of its largest programs and random reads of its system cost.
+//! cold start of its largest programs -- to their end or to their
+//! readiness -- and random reads of its system cost.
 //!
 //! A measurement, run by hand on a build VM: it measures whatever packing
 //! the `atomos` it runs with packs with, so a run for each packing is a run
@@ -21,7 +22,10 @@
 //!   done: built by an `atomos` of a packing none of the measured ones has,
 //!   it holds no block a measured build finds;
 //! - `ATOMOS_SLOT_READS_PROGRAMS`: the programs started cold, apart by
-//!   spaces, each `<path>[,<argument>]...`;
+//!   spaces, each as `read-cost` reads a start (`docs/boot/testd.md`): run
+//!   to its end, `<path>[,<argument>]...`; a service to its readiness,
+//!   `service:<unit>`; or a program of a person's session to its first
+//!   window's first frame, `window:<person>:<path>[,<argument>]...`;
 //! - `ATOMOS_SLOT_READS_BUILDS` and `ATOMOS_SLOT_READS_BOOTS`, five each
 //!   where unset, and `ATOMOS_SLOT_READS_READS`, 2,048.
 //!
@@ -45,7 +49,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::booted::{beside_its_own, judged_alone, pool_disks, pool_listed, tail};
 use crate::acceptance::building::{
     Starting, a_virtual_machine, around, atomos_build, enrolled_firmware, flagship_in,
-    installer_written, listed_on, output, shipped, signed_as_built,
+    flagship_staged, installer_written, listed_on, output, shipped, signed_as_built,
 };
 use crate::acceptance::login::BOUNDED_CONFIGURATION;
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -131,6 +135,21 @@ impl Reference {
         Some(said)
     }
 
+    /// Whether the test stands in for atomos Setup at its first start
+    /// (decision 0258), as `atomos test` does: the gateway's vault is opened
+    /// by its TPM, its seal staged at that start, which starts it again; the
+    /// server keeps no vault, and the desktop's is sealed by its installer.
+    fn sealed_at_first_start(self) -> bool {
+        self == Self::Gateway
+    }
+
+    /// What its first start is handed beside the claims left out, built in
+    /// `at`: for a machine [`Reference::sealed_at_first_start`], the
+    /// passphrase of its vault, which the stand-in seals.
+    fn staged(self, at: &Path) -> Option<machine::Credential> {
+        self.sealed_at_first_start().then(|| flagship_staged(at))
+    }
+
     /// The `atomos build` of `file`, in `at`, with the settings, programs
     /// and passphrase the reference machine's project asks for.
     fn command(self, at: &Path, file: &Path) -> Run {
@@ -207,7 +226,10 @@ impl Reference {
                 &atomos_engine::deliver::Daemon::alone(
                     &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
                 ),
-                atomos_engine::deliver::TestParts::default(),
+                atomos_engine::deliver::TestParts {
+                    setup: self.sealed_at_first_start(),
+                    ..atomos_engine::deliver::TestParts::default()
+                },
             )
             .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
         );
@@ -223,7 +245,7 @@ impl Reference {
                 Starting::Built(&output(at, "efi")),
             );
         } else {
-            let disk = output(at, "qcow2");
+            let disk = output(at, "img");
             let machine = a_virtual_machine(&file).expect("a virtual machine");
             installer_written(
                 at,
@@ -411,7 +433,7 @@ fn boot_once(told: &Told, at: &Path, pristine: &Path, round: u32) {
     reflinked(pristine, &disk);
     let_go(&disk);
     if told.reference == Reference::Desktop {
-        let_go(&output(at, "qcow2"));
+        let_go(&output(at, "img"));
     }
     let members = told
         .reference
@@ -423,7 +445,9 @@ fn boot_once(told: &Told, at: &Path, pristine: &Path, round: u32) {
         memory: machine::mebibytes(3072),
         processors: std::num::NonZeroU32::new(2).expect("two"),
         disks: beside_its_own(&disk, &members),
-        credentials: vec![machine::Credential::File(left_out(at))],
+        credentials: std::iter::once(machine::Credential::File(left_out(at)))
+            .chain(told.reference.staged(at))
+            .collect(),
         display: if desktop {
             machine::Display::Vga
         } else {
@@ -496,7 +520,7 @@ fn the_system_read_from_its_slot_costs_what_its_packing_makes_it() {
         reflinked(&at.join("cache"), &told.seed);
         // Its system beside it, which the programs to start are chosen from.
         let system = match told.reference {
-            Reference::Desktop => output(&at, "qcow2"),
+            Reference::Desktop => output(&at, "img"),
             _ => output(&at, "root.raw"),
         };
         reflinked(&system, &told.seed.with_extension("system"));
