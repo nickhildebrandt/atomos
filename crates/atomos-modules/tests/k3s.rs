@@ -439,8 +439,7 @@ impl atomos_modulekit::sandbox::Sandbox for Undownloading {
     fn run(
         &self,
         _: &mut atomos_modulekit::rootfs::Rootfs,
-        _: &[Vec<String>],
-        _: &std::collections::BTreeMap<String, String>,
+        _: &atomos_modulekit::sandbox::Grant,
     ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
         Ok(())
     }
