@@ -64,7 +64,7 @@
 //! which of its processes speaks for the greeter -- falls away: the
 //! compositor no longer connects for anybody, and starts no program.
 
-use atomos_peer::{InSession, SessionKind};
+use atomos_peer::{Role, Rule, SessionKind};
 
 use crate::people::Account;
 
@@ -77,12 +77,31 @@ pub const DESKTOP_SESSION: SessionKind<'static> = SessionKind {
     service: "atomos-desktop",
 };
 
-/// The sessions whose leaders are answered: a person's desktop's, whose
-/// leader a lock screen speaks for.
-pub const SESSIONS: [SessionKind<'static>; 1] = [DESKTOP_SESSION];
-
 /// The user whose processes are answered as [`Caller::Root`]: root's.
 pub const ROOT: u32 = 0;
+
+/// The rule of [`rules`] that admits root's processes.
+pub const ROOT_RULE: usize = 0;
+
+/// The rule of [`rules`] that admits the login screen's unit.
+pub const GREETER_RULE: usize = 1;
+
+/// The rule of [`rules`] that admits the leader of a desktop session.
+pub const DESKTOP_RULE: usize = 2;
+
+/// Who the daemon answers, in the order [`of`] reads the verdict: the
+/// processes of `root` -- [`ROOT`] but in a test --, the login screen's
+/// unit `greeter` -- [`greeter_unit`] -- in its account's session slice,
+/// and the leader of a person's desktop session (`atomos-peer`'s one
+/// admission rule, decision 0216).
+#[must_use]
+pub fn rules(root: u32, greeter: &str) -> [Rule<'_>; 3] {
+    [
+        Rule::User(root),
+        Rule::SessionUnit(greeter),
+        Rule::Session(DESKTOP_SESSION, Role::Leader),
+    ]
+}
 
 /// The session unit's template, whose instance is the person's account.
 pub const SESSION_TEMPLATE: &str = "atomos-desktop@";
@@ -144,28 +163,34 @@ pub fn session_unit(account: &str) -> String {
     format!("{SESSION_TEMPLATE}{account}.service")
 }
 
-/// The caller a process is that `found` leads or is in a session of
-/// [`SESSIONS`], running as `uid`, `people` the persons who may log in: a
-/// lock screen where it is the session's leader and a person of this
-/// machine, nobody otherwise.
+/// The caller a process is, admitted by the rule of [`rules`] at `rule`
+/// and running as `uid`: `greeter` is the greeter's account's uid, where
+/// the image has the account, and `people` the persons who may log in.
 #[must_use]
-pub fn of(found: &InSession, uid: u32, people: &[Account]) -> Caller {
-    if !found.leader || found.kind != 0 {
-        return Caller::Other;
+pub fn of(rule: usize, uid: u32, greeter: Option<u32>, people: &[Account]) -> Caller {
+    match rule {
+        ROOT_RULE => Caller::Root,
+        GREETER_RULE if greeter == Some(uid) => Caller::Greeter,
+        DESKTOP_RULE => {
+            people
+                .iter()
+                .find(|person| person.uid == uid)
+                .map_or(Caller::Other, |person| Caller::Session {
+                    account: person.person.account.clone(),
+                })
+        }
+        _ => Caller::Other,
     }
-    people
-        .iter()
-        .find(|person| person.uid == uid)
-        .map_or(Caller::Other, |person| Caller::Session {
-            account: person.person.account.clone(),
-        })
 }
 
 #[cfg(test)]
 mod tests {
-    use atomos_peer::InSession;
+    use atomos_peer::{Role, Rule};
 
-    use super::{Caller, DESKTOP_SESSION, SESSIONS, greeter_unit, of, session_unit};
+    use super::{
+        Caller, DESKTOP_RULE, DESKTOP_SESSION, GREETER_RULE, ROOT_RULE, greeter_unit, of, rules,
+        session_unit,
+    };
     use crate::people::Account;
     use crate::protocol::Person;
 
@@ -179,19 +204,23 @@ mod tests {
         }]
     }
 
-    /// Found in a session of the kind `kind`, as its leader or not.
-    fn found(kind: usize, leader: bool) -> InSession {
-        InSession {
-            kind,
-            id: "c1".to_owned(),
-            leader,
-            foreground: true,
-        }
-    }
-
+    /// Verifies: REQ-PEER-1. Technique: partition. Oracle: specification.
+    ///
+    /// The login daemon's rules admit root, the login screen's unit and
+    /// the desktop's leader, each answered as its own caller.
     #[test]
-    fn the_sessions_answered_are_the_desktop_s() {
-        assert_eq!(SESSIONS, [DESKTOP_SESSION]);
+    fn the_callers_answered_are_root_the_login_screen_and_the_desktop_s_leader() {
+        let screen = greeter_unit();
+        assert_eq!(
+            rules(0, &screen),
+            [
+                Rule::User(0),
+                Rule::SessionUnit("atomos-greeter.service"),
+                Rule::Session(DESKTOP_SESSION, Role::Leader),
+            ]
+        );
+        assert_eq!(rules(7, &screen)[ROOT_RULE], Rule::User(7));
+        assert_eq!(of(ROOT_RULE, 0, Some(990), &people()), Caller::Root);
         assert_eq!(
             (DESKTOP_SESSION.class, DESKTOP_SESSION.service),
             ("user", "atomos-desktop")
@@ -212,19 +241,28 @@ mod tests {
     }
 
     #[test]
+    fn the_greeter_is_its_account_in_the_login_screen_s_unit() {
+        assert_eq!(of(GREETER_RULE, 990, Some(990), &people()), Caller::Greeter);
+        // Another account in a unit of that name, and an image without the
+        // greeter's account (another process of the account is no rule's:
+        // rules()).
+        assert_eq!(of(GREETER_RULE, 1000, Some(990), &people()), Caller::Other);
+        assert_eq!(of(GREETER_RULE, 990, None, &people()), Caller::Other);
+    }
+
+    #[test]
     fn a_lock_screen_is_a_person_leading_a_desktop_session() {
         assert_eq!(
-            of(&found(0, true), 1000, &people()),
+            of(DESKTOP_RULE, 1000, Some(990), &people()),
             Caller::Session {
                 account: "alice".to_owned()
             }
         );
-        // Somebody who is no person of this machine; a part, an input
-        // method or an app the session started.
-        assert_eq!(of(&found(0, true), 1001, &people()), Caller::Other);
-        assert_eq!(of(&found(0, false), 1000, &people()), Caller::Other);
-        // A kind of no index answered.
-        assert_eq!(of(&found(1, true), 1000, &people()), Caller::Other);
+        // Somebody who is no person of this machine; the greeter's account.
+        assert_eq!(of(DESKTOP_RULE, 1001, Some(990), &people()), Caller::Other);
+        assert_eq!(of(DESKTOP_RULE, 990, Some(990), &people()), Caller::Other);
+        // A rule of no index answered.
+        assert_eq!(of(3, 1000, Some(990), &people()), Caller::Other);
     }
 
     #[test]

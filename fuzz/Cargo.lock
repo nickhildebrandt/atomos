@@ -2428,6 +2428,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-namespace",
+ "atomos-peer",
  "atomos-pulseaudio",
  "atomos-syscall",
  "atomos-syscall-process",
