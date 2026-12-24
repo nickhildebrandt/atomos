@@ -764,15 +764,19 @@ fn relay(
             }
             Err(error) => return Err(error),
         };
-        // Whole lines only while it writes; the rest once it ended.
-        let text = String::from_utf8_lossy(&bytes);
+        // Whole lines only while it writes; the rest once it ended. Counted
+        // in bytes, as the log holds them, and handed on as bytes, so that
+        // the display shows a malformed one escaped.
         let upto = if finished {
-            text.len()
+            bytes.len()
         } else {
-            text.rfind('\n').map_or(0, |at| at + 1)
+            bytes
+                .iter()
+                .rposition(|&byte| byte == b'\n')
+                .map_or(0, |at| at + 1)
         };
         if upto > 0 {
-            output.relayed(&text[..upto]);
+            output.relayed(&bytes[..upto]);
         }
         slot.relayed = if finished {
             end
