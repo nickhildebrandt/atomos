@@ -105,8 +105,7 @@ What the build writes for it:
   feeds' servers against.
 
 The program is one atomos ships, put into the image by the build -- beside
-the `atomos` binary in a release, or named with
-`--program atomos-feeds=<path>`
+the `atomos` binary in a release, or in the directory `--programs` names
 ([the CLI](../../manual/src/reference/commands.md)).
 
 The same program keeps the firewall's lists

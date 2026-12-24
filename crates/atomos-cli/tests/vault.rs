@@ -28,7 +28,7 @@ use atomos_testkit::network_namespace::Test;
 use atomos_testkit::timeout::Timeout;
 
 use common::vault::{PROJECT, project_of_gw};
-use common::{PHRASE, Workspace, a_static_program, built_until_it_stops, run};
+use common::{PHRASE, Workspace, built_until_it_stops, run};
 
 /// A network devices reach through a tunnel, whose end is the machine that
 /// provides it: only for a test whose `gw` provides it, as a tunnel no
@@ -514,10 +514,18 @@ fn vaulted_built_without_its_vault(at: &Path, vaulted: &str, admitted: &[&str]) 
         atomos_config::recommended::write(at).expect("its choices written");
         std::fs::remove_file(at.join("atomos.project.vault")).expect("the vault taken away");
     }
-    std::fs::write(at.join("program"), a_static_program()).expect("a program");
+    let programs = common::stand_ins_but(at, &[]);
     let (ok, said) = run(
         at,
-        &common::stood_in("build", Some("vaulted.atomos.yaml"), &[]),
+        &[
+            "--yes",
+            "build",
+            "vaulted.atomos.yaml",
+            "--programs",
+            &programs,
+            "--cache",
+            "cache",
+        ],
         &[],
     );
     assert!(!ok, "{said}");
@@ -532,8 +540,8 @@ fn vaulted_built_without_its_vault(at: &Path, vaulted: &str, admitted: &[&str]) 
 
 fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it() {
     // The program comes with the vault, as the keyring does; one that is not
-    // there is named, with the flag that says where it is, before anything
-    // is fetched.
+    // there is named, with the directory it was looked for in and how it is
+    // built, before anything is fetched.
     let at = project_of_gw("dyndns");
     with_domain(&at);
     std::fs::write(
@@ -555,23 +563,31 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
         &[PHRASE, "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="],
     );
     assert!(ok, "{said}");
-    std::fs::write(at.join("program"), a_static_program()).expect("a program");
+    let programs = common::stand_ins_but(&at, &["atomos-dyndns"]);
     let (ok, said) = run(
         &at,
-        &common::stood_in(
+        &[
+            "--yes",
             "build",
-            Some("gw.atomos.yaml"),
-            &[(atomos_programs::DYNDNS.name, "not-there")],
-        ),
+            "gw.atomos.yaml",
+            "--programs",
+            &programs,
+            "--cache",
+            "cache",
+        ],
         &[],
     );
     assert!(!ok, "{said}");
     assert!(
-        said.contains("cannot read atomos-dyndns at not-there"),
-        "{said}"
-    );
-    assert!(
-        said.contains("--program atomos-dyndns=<path> says where it is"),
+        common::says_whole(
+            &said,
+            &format!(
+                "atomos-dyndns is not in {programs}, where this atomos takes its programs from \
+                 (--programs, or beside it): a working copy builds it with `cargo build -p \
+                 atomos-dyndns --release`, and target/release/atomos-dyndns belongs into \
+                 {programs}"
+            )
+        ),
         "{said}"
     );
     assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
@@ -713,8 +729,17 @@ fn a_project_s_test_and_build_make_the_root_before_they_build_any_machine() {
     assert!(ok, "{said}");
     atomos_config::recommended::write(&at).expect("its choices written");
     as_its_bench(&at);
-    std::fs::write(at.join("program"), a_static_program()).expect("a program");
-    let arguments = |command| common::stood_in(command, None, &[common::NO_INIT]);
+    let programs = common::stand_ins_but(&at, &["atomos-init"]);
+    let arguments = |command| {
+        [
+            "--yes",
+            command,
+            "--programs",
+            programs.as_str(),
+            "--cache",
+            "cache",
+        ]
+    };
     // A test of the project makes it before it builds the first machine.
     let (ok, said) = run(&at, &arguments("test"), &[PHRASE]);
     assert!(!ok, "{said}");
@@ -770,11 +795,19 @@ fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let at = gw_with_a_tunnel("unwritable");
-    std::fs::write(at.join("program"), a_static_program()).expect("a program");
+    let programs = common::stand_ins_but(&at, &[]);
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o500)).expect("read-only");
     let (ok, said) = run(
         &at,
-        &common::stood_in("build", Some("gw.atomos.yaml"), &[]),
+        &[
+            "--yes",
+            "build",
+            "gw.atomos.yaml",
+            "--programs",
+            &programs,
+            "--cache",
+            "cache",
+        ],
         &[PHRASE],
     );
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o700)).expect("writable again");

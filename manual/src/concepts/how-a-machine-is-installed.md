@@ -346,9 +346,9 @@ settings file names the machine, binds each of its networks to a socket
 and says which disks, by their serials, make up each pool. The image is
 built as `atomos build --settings` builds it, bound to that one machine,
 and written one disk at a time. What the image carries of atomos's own is
-taken as a build takes it: each program by `--program`, and the manual and
-the desktop by `--manual` and `--desktop`, each beside the `atomos`
-program unless you name it ([What a build delivers](what-a-build-delivers.md#programs-of-atomoss-own)).
+taken as a build takes it: the programs, the manual and the desktop from
+the one directory `--programs` names, beside the `atomos` program unless
+you name another ([What a build delivers](what-a-build-delivers.md#programs-of-atomoss-own)).
 
 - **Every disk of every pool** is written, each marked as its pool's member
   by its number, its order among the pool's disks in the settings. The

@@ -856,29 +856,6 @@ fn a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unkno
     }
 }
 
-fn a_daemon_named_for_an_image_that_carries_none_is_refused() {
-    // The test's daemon named without --test used to be ignored: an image
-    // without the daemon, built for somebody who named one.
-    let out = atomos()
-        .args([
-            "build",
-            "../../examples/ci/runner.atomos.yaml",
-            "--program",
-            "atomos-testd=/nowhere/atomos-testd",
-        ])
-        .output()
-        .expect("run");
-    assert!(!out.status.success());
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains(
-            "--program names atomos-testd for a build that is not tested: it is the daemon a \
-             test lays over the image, which `atomos build --test` alone has"
-        ),
-        "{stderr}"
-    );
-}
-
 /// Verifies: REQ-ENGINE-1. Technique: boundary. Oracle: specification
 /// (`atomos build`'s own refusal of a version asked, and its failure's
 /// status, 1).
@@ -1755,10 +1732,6 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unknown_too",
         body: a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unknown_too,
-    },
-    Test {
-        name: "a_daemon_named_for_an_image_that_carries_none_is_refused",
-        body: a_daemon_named_for_an_image_that_carries_none_is_refused,
     },
     Test {
         name: "a_version_asked_in_a_year_before_any_moment_is_refused_in_the_build_s_own_words",
