@@ -5,6 +5,7 @@
 # columns:	crate	target	test	why
 atomos-engine	test/sandbox	*	the build sandbox's own tests: each makes a sandbox, which maps the person's subordinate IDs
 atomos-engine	test/offline	*	whole builds, offline: each step that installs a package runs in the build sandbox, which maps the person's subordinate IDs
+atomos-engine	test/environment	*	a Debian environment laid from the test archive: dpkg runs in the build sandbox, which maps the person's subordinate IDs
 atomos-engine	test/programs	*	the image programs built: each step that installs a package runs in the build sandbox, which maps the person's subordinate IDs
 atomos-modules	test/policy	*	a module's steps run in the build sandbox, which maps the person's subordinate IDs
 atomos-modules	test/hardened	a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_reloads_it	Unbound runs as its own account beside a member of its group and a stranger, three IDs besides root: the oracle's user namespace maps the person's subordinate IDs (unshare --map-users=auto --map-groups=auto, through newuidmap and newgidmap), which a namespace of the test's own, mapping one ID, cannot map again; the oracle gives the resolver a network of its own (--net)
