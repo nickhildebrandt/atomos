@@ -968,9 +968,32 @@ pub fn manufactured(workspace: &Path) -> Tpm {
     tpm
 }
 
-/// `tpm` manufactured, as [`manufactured`] says.
+/// What [`manufactured`], and every machine's start, write to a TPM's log
+/// after each run of `swtpm_setup`, before the seconds it took: the one
+/// time of a machine's TPM manufacture a test reads ([`manufacturing_took`]),
+/// measured where it runs, once (measurement 0349).
+pub const MANUFACTURING_TOOK: &str = "atomos-testkit: swtpm_setup took";
+
+/// Every time `swtpm_setup` took on a TPM, in the order its runs wrote them
+/// to `log`, the TPM's log ([`Tpm::log`]): the first one's manufacture, the
+/// later ones a run that found the state there.
+#[must_use]
+pub fn manufacturing_took(log: &str) -> Vec<Duration> {
+    log.lines()
+        .filter_map(|line| {
+            let seconds = line.strip_prefix(MANUFACTURING_TOOK)?.trim();
+            let seconds = seconds.strip_suffix(" s")?.parse::<f64>().ok()?;
+            Duration::try_from_secs_f64(seconds).ok()
+        })
+        .collect()
+}
+
+/// `tpm` manufactured, as [`manufactured`] says, and the time
+/// `swtpm_setup` took written to its log ([`MANUFACTURING_TOOK`]).
 fn manufacture(tpm: &Tpm) {
+    use std::io::Write as _;
     tpm.readied().expect("a writable workspace");
+    let began = Instant::now();
     let setup = crate::run::cleared(SWTPM_SETUP)
         .args(tpm.manufacture())
         .current_dir(tpm.directory())
@@ -990,6 +1013,12 @@ fn manufacture(tpm: &Tpm) {
         tpm.state().display(),
         std::fs::read_to_string(tpm.log()).unwrap_or_default()
     );
+    writeln!(
+        logged(tpm),
+        "{MANUFACTURING_TOOK} {:.6} s",
+        began.elapsed().as_secs_f64()
+    )
+    .expect("a writable workspace");
 }
 
 /// How `program` ended, waited for at most `patience` of its own time

@@ -85,7 +85,7 @@ pub(crate) fn a_desktop_machine_showing(
     display: machine::Display,
 ) -> (Machine, u16, PathBuf) {
     let key = a_desktop_built(at);
-    let (machine, port) = a_desktop_started_showing(at, at, display);
+    let (machine, port) = a_desktop_started_showing(at, at, display, PROCESSORS);
     (machine, port, key)
 }
 
@@ -127,10 +127,15 @@ pub(crate) fn a_desktop_project(at: &Path, public: &str) -> PathBuf {
 /// workspace is one machine, started the first time where its TPM is not
 /// yet there, and again where it is, its disk and TPM as the start before
 /// left them and its firmware's variables made anew, as at every start of
-/// a test's machine. Answers the machine, booted, and the port its SSH is
-/// forwarded to.
-pub(crate) fn a_desktop_started(at: &Path, workspace: &Path) -> (Machine, u16) {
-    a_desktop_started_showing(at, workspace, machine::Display::Vga)
+/// a test's machine -- on `processors`, its hardware's ([`PROCESSORS`]) or
+/// another count a measurement compares it with (measurement 0349).
+/// Answers the machine, booted, and the port its SSH is forwarded to.
+pub(crate) fn a_desktop_started(
+    at: &Path,
+    workspace: &Path,
+    processors: std::num::NonZeroU32,
+) -> (Machine, u16) {
+    a_desktop_started_showing(at, workspace, machine::Display::Vga, processors)
 }
 
 /// [`a_desktop_started`], its screen on `display`.
@@ -138,6 +143,7 @@ fn a_desktop_started_showing(
     at: &Path,
     workspace: &Path,
     display: machine::Display,
+    processors: std::num::NonZeroU32,
 ) -> (Machine, u16) {
     with_ssh_forwarded(|network| {
         Machine::start(
@@ -147,11 +153,16 @@ fn a_desktop_started_showing(
                 disks: vec![booted_from(&started_from(workspace))],
                 ports: vec![asked(workspace)],
                 display,
+                processors,
                 ..its_hardware(workspace, network)
             },
         )
     })
 }
+
+/// The processors of the machine's hardware ([`its_hardware`]): two, for
+/// the software rasteriser.
+pub(crate) const PROCESSORS: std::num::NonZeroU32 = std::num::NonZeroU32::new(2).expect("two");
 
 /// The machine's hardware, with no disk yet, its one card plugged into
 /// `network`: memory and processors for the software rasteriser, a screen
@@ -163,7 +174,7 @@ fn a_desktop_started_showing(
 pub(crate) fn its_hardware(at: &Path, network: machine::Network) -> machine::Machine {
     machine::Machine {
         memory: machine::mebibytes(3072),
-        processors: std::num::NonZeroU32::new(2).expect("two"),
+        processors: PROCESSORS,
         cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
         display: machine::Display::for_screen(true),
         sound: machine::Sound::Hda,
