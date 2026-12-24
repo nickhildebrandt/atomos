@@ -89,8 +89,7 @@ impl Framed {
 
     /// `bytes` fed in as the next field.
     pub fn field(&mut self, bytes: &[u8]) -> &mut Self {
-        self.0.update(&(bytes.len() as u64).to_le_bytes());
-        self.0.update(bytes);
+        frame(bytes, |piece| self.0.update(piece));
         self
     }
 
@@ -99,6 +98,14 @@ impl Framed {
     pub fn finish(self) -> [u8; SHA256] {
         self.0.finish()
     }
+}
+
+/// `field` framed as [`Framed`] frames a field, fed to `feed`: its length in
+/// eight bytes, least significant first, then its bytes. The one framing
+/// of both digests, [`Framed`] and [`framed_sha512`].
+fn frame(field: &[u8], mut feed: impl FnMut(&[u8])) {
+    feed(&(field.len() as u64).to_le_bytes());
+    feed(field);
 }
 
 /// The [`Framed`] digest of `domain` and `fields`, at once.
@@ -201,6 +208,19 @@ pub fn sha384(bytes: &[u8]) -> [u8; 48] {
 #[must_use]
 pub fn sha512(bytes: &[u8]) -> [u8; 64] {
     atomos_openssl::sha::sha512(bytes)
+}
+
+/// A SHA-512 over a domain and a list of fields, framed as [`Framed`]
+/// frames them: the standard's digest for the names of signed records
+/// (section 3.1, `SignedDigest`) -- a ledger's statement, and a body a
+/// statement names by its digest.
+#[must_use]
+pub fn framed_sha512(domain: &str, fields: &[&[u8]]) -> [u8; 64] {
+    let mut written = Vec::new();
+    for field in std::iter::once(domain.as_bytes()).chain(fields.iter().copied()) {
+        frame(field, |piece| written.extend_from_slice(piece));
+    }
+    sha512(&written)
 }
 
 /// SHA-1 as a format's name for something, never as a signature's digest:
@@ -372,8 +392,8 @@ mod tests {
     use proptest::prelude::{any, prop, prop_assert_eq, prop_assert_ne, proptest};
 
     use super::{
-        Checksum, Checksummer, Framed, Revoking, Sha2, Sha256, framed, git_object_name, md5_listed,
-        sha1_fingerprint, sha256, sha512,
+        Checksum, Checksummer, Framed, Revoking, Sha2, Sha256, framed, framed_sha512,
+        git_object_name, md5_listed, sha1_fingerprint, sha256, sha512,
     };
 
     /// FIPS 180-2's examples, B.1 and B.2, and the empty input's.
@@ -434,6 +454,33 @@ mod tests {
         assert_eq!(
             hex::encode(framed("", &[])),
             "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+        );
+    }
+
+    #[test]
+    fn a_framed_sha512_is_the_sha512_of_the_same_framing() {
+        // Technique: known answer; oracle: the framing as specified for
+        // `framed`, fed to FIPS 180-4's SHA-512, whose answer for "abc" is
+        // its example C.1 -- the framing of no domain and no field is
+        // eight zero bytes, whose SHA-512 the second answer is.
+        let mut written = Vec::new();
+        for field in [&b"atomos test"[..], b"ab", b"", b"c"] {
+            written.extend_from_slice(&(field.len() as u64).to_le_bytes());
+            written.extend_from_slice(field);
+        }
+        assert_eq!(
+            framed_sha512("atomos test", &[b"ab", b"", b"c"]),
+            sha512(&written)
+        );
+        assert_eq!(
+            hex::encode(sha512(b"abc")),
+            "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a\
+             2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+        );
+        assert_eq!(
+            framed_sha512("", &[]),
+            sha512(&[0; 8]),
+            "the empty domain framed alone"
         );
     }
 

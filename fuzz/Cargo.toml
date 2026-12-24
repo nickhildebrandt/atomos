@@ -551,6 +551,11 @@ atomos-ledger = { path = "../crates/atomos-ledger" }
 # The release index and its timestamp, each note's text read
 # (`read_release_index`, roadmap M24.7).
 atomos-release-index = { path = "../crates/atomos-release-index" }
+# The one statement form every ledger keeps (`read_statement`), and an
+# entry of the project ledger read and judged (`read_project_entry`,
+# decision 0349).
+atomos-statement = { path = "../crates/atomos-statement" }
+atomos-project-ledger = { path = "../crates/atomos-project-ledger" }
 # A record on the wake broker's socket (`read_wake_request`, decision
 # 0138).
 atomos-wake = { path = "../crates/atomos-wake" }
@@ -2154,6 +2159,14 @@ path = "targets/read_release_index.rs"
 [[bin]]
 name = "read_ledger_tile"
 path = "targets/read_ledger_tile.rs"
+
+[[bin]]
+name = "read_statement"
+path = "targets/read_statement.rs"
+
+[[bin]]
+name = "read_project_entry"
+path = "targets/read_project_entry.rs"
 
 [[bin]]
 name = "read_realtime_files"
