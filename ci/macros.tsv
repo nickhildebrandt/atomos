@@ -64,3 +64,4 @@ crates/atomos-wayland/src/virtual_keyboard.rs	1	generated: the dispatch delegati
 crates/atomos-wayland/src/xdg/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for xdg-shell
 crates/atomos-wayland/tests/common/server.rs	1	repetition: each of the crate's delegations on the tests' server state
 crates/atomos-yaml/src/de.rs	1	repetition: the deserializer methods of each integer type
+crates/atomos-arguments/src/value.rs	2	repetition: the reading of a decimal number for each unsigned type, and a closed list's words and its enumeration's values declared once, side by side, for every choice a program reads
