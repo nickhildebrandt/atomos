@@ -11,8 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use atomos_dbus::connection::QUEUED_BYTES;
-use atomos_dbus::message::Message;
-use atomos_dbus::specified::ACCESS_DENIED;
+use atomos_dbus::message::{Flags, Message};
+use atomos_dbus::specified::{ACCESS_DENIED, BUS};
 use atomos_dbus::value::Value;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::bus::{Service, answer, refusal};
@@ -80,6 +80,9 @@ pub(crate) enum Lost {
     Lid,
     /// The lid closed, and logind's properties refused from then on.
     Unreadable,
+    /// logind gone from the bus: its name given up, the bus's
+    /// `NameOwnerChanged` of it let go.
+    Name,
 }
 
 /// The loss the next `SetBrightness` causes, where one is to come.
@@ -168,6 +171,14 @@ fn departed(
             unreadable.store(matches!(lost, Lost::Unreadable), Ordering::Relaxed);
             manager_changed("LidClosed", true.into())
         }
+        // Asked of the bus behind the flood, unanswered: the bus's word of
+        // it comes behind the flood too.
+        Lost::Name => Message::method_call("/org/freedesktop/DBus", "ReleaseName")
+            .and_then(|call| call.with_interface(BUS))
+            .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+            .and_then(|call| call.with_body(vec!["org.freedesktop.login1".into()]))
+            .map(|call| call.with_flags(Flags::NO_REPLY_EXPECTED))
+            .expect("a call"),
     };
     let caller = call.sender().map(ToString::to_string).expect("a caller");
     // The first message queued is kept whatever its size; whatever comes
