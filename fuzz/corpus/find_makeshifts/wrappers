@@ -1,4 +1,0 @@
-[Service]
-ExecStart=/usr/bin/setpriv --nnp /usr/bin/nice -n5 /usr/bin/timeout -k 3 9 /usr/bin/env -S 'sh -c x'
-ExecStop=/usr/bin/systemd-run --wait -p A=b /usr/bin/flock /run/l -c true
-ExecReload=/usr/bin/timeout $T /usr/bin/true

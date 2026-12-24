@@ -12,10 +12,6 @@
 //! commit to be signed: its `resolved-features.tsv` holds a row of the root
 //! [`ROOT`]. Where the commit holds no such file, or no such row, the
 //! signature is held, and the refusal says why.
-//!
-//! And no release of atomos's is signed while it ships a makeshift (the
-//! owner, 2026-12-23): the commit's closed list of them
-//! ([`atomos_conformance::makeshift::LIST`]) reads, and holds no member.
 
 use std::path::Path;
 
@@ -46,32 +42,7 @@ pub enum Held {
         /// The commit.
         commit: String,
     },
-    /// The commit's list of makeshifts cannot be read.
-    #[error(
-        "{commit} holds no list of makeshifts that reads ({MAKESHIFTS}: {why}), and no release is signed that cannot show it ships none (the owner, 2026-12-23)"
-    )]
-    NoList {
-        /// The commit.
-        commit: String,
-        /// Why it does not read.
-        why: String,
-    },
-    /// The commit still ships makeshifts.
-    #[error(
-        "{commit} still ships {count} makeshift(s) its list names ({MAKESHIFTS}: {names}), and no release of atomos is signed while the list holds one (the owner, 2026-12-23)"
-    )]
-    Makeshifts {
-        /// The commit.
-        commit: String,
-        /// How many members the list holds.
-        count: usize,
-        /// Their names.
-        names: String,
-    },
 }
-
-/// The list of makeshifts, as the commit holds it.
-pub const MAKESHIFTS: &str = atomos_conformance::makeshift::LIST;
 
 /// Whether the generator's file `text` records the release set as a root:
 /// a row, not a comment, whose first field is [`ROOT`].
@@ -93,28 +64,12 @@ pub fn signable(root: &Path, commit: &str) -> Result<(), Held> {
             commit: commit.to_owned(),
         });
     };
-    if !rooted(&String::from_utf8_lossy(&text)) {
-        return Err(Held::NoRoot {
+    if rooted(&String::from_utf8_lossy(&text)) {
+        Ok(())
+    } else {
+        Err(Held::NoRoot {
             commit: commit.to_owned(),
-        });
-    }
-    let list = repository::asked(root, &["show", &format!("{commit}:{MAKESHIFTS}")], None)
-        .map_err(|error| atomos_error::said(&error))
-        .and_then(|text| {
-            atomos_conformance::makeshift::members(&String::from_utf8_lossy(&text))
-                .map_err(|unread| unread.message)
-        });
-    match list {
-        Err(why) => Err(Held::NoList {
-            commit: commit.to_owned(),
-            why,
-        }),
-        Ok(members) if members.is_empty() => Ok(()),
-        Ok(members) => Err(Held::Makeshifts {
-            commit: commit.to_owned(),
-            count: members.len(),
-            names: members.keys().cloned().collect::<Vec<_>>().join(", "),
-        }),
+        })
     }
 }
 

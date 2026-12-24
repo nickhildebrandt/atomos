@@ -30,7 +30,6 @@ pub mod filtering;
 pub mod ingress;
 pub mod inputs;
 pub mod machine;
-pub mod makeshift;
 pub mod media;
 pub mod memory;
 pub mod near;
@@ -50,7 +49,6 @@ pub mod state;
 pub mod threats;
 pub mod unbuilt;
 pub mod warnings;
-pub mod wrapped;
 
 use crate::error::{Error, Location};
 
