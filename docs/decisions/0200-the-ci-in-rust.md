@@ -57,11 +57,11 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-cargo-configuration`, `atomos-conformance`, `atomos-debian`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
-| `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features -- the resolved features written, and FNV-1a | `thiserror` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-conformance`, `atomos-debian`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
+| `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written, and FNV-1a | `thiserror` |
 | `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23) | `libc`, `bitflags`, `thiserror` |
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller | nothing |
-| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `syn`, `proc-macro2` |
+| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-error`; `jiff`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | nothing of the product |
 | `atomos-epoch` | a cache epoch worked out from source: the files under a place, the crates a manifest links and the versions the lock pins them at, the reader of a lock a fold's merge of one reads each side with ([decision 0252](0252-folding-a-batch-three-way.md)) | `thiserror` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
@@ -547,3 +547,20 @@ this decision -- the driver links no `atomos-syscall`, so that it builds
 while `atomos-syscall` does not -- stays met, and the driver and
 `atomos-removal` replace and move as every program does, with no `expect`
 of their own (review filereplace-1 finding 4; the coordinator, 2026-12-24).
+
+## Amendment of 2026-12-24: the reader of Cargo's configuration joins atomos-cargo (M0.347, block onecargocrate)
+
+The reader of Cargo's configuration, `.cargo/config.toml`, is the module
+`configuration` of `atomos-cargo`, and the crate
+`atomos-cargo-configuration` is gone: both were leaves on `thiserror`
+alone, linked by the driver and by the product, and justified by the one
+rule of one reader of each file -- one job. Its behaviour is unchanged:
+its refusals are kept, stricter on purpose than the crate's reading of
+the manifests and the lock, though its line reader is not to stay, and
+its caller still hands it the processor baseline, so that the driver
+links nothing of the product. That is the second reading of TOML in one
+crate, a step that M0.369 (block cargoleaf) ends by putting every
+refusal on the one reading.
+`atomos-toolchain-file` stays a crate of its own: `rust-toolchain.toml` is
+rustup's file, not Cargo's. M0.369 puts its reading, too, on the one
+reading of TOML (the coordinator, 2026-12-24).

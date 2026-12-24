@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	3e0dc81c19a33c20
+inputs	a3245a54824333ed
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -36,7 +36,6 @@ workspace	atomos-calculator-model 0.1.0	-
 workspace	atomos-camera 0.1.0	-
 workspace	atomos-camera-model 0.1.0	-
 workspace	atomos-cargo 0.1.0	-
-workspace	atomos-cargo-configuration 0.1.0	-
 workspace	atomos-catalogue 0.1.0	-
 workspace	atomos-cbor 0.1.0	-
 workspace	atomos-ci 0.1.0	-
@@ -534,7 +533,6 @@ workspace-tests	atomos-calculator-model 0.1.0	-
 workspace-tests	atomos-camera 0.1.0	-
 workspace-tests	atomos-camera-model 0.1.0	-
 workspace-tests	atomos-cargo 0.1.0	-
-workspace-tests	atomos-cargo-configuration 0.1.0	-
 workspace-tests	atomos-catalogue 0.1.0	-
 workspace-tests	atomos-cbor 0.1.0	-
 workspace-tests	atomos-ci 0.1.0	-
@@ -1015,7 +1013,6 @@ atomos-cli	atomos-archive 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
 atomos-cli	atomos-cargo 0.1.0	-
-atomos-cli	atomos-cargo-configuration 0.1.0	-
 atomos-cli	atomos-catalogue 0.1.0	-
 atomos-cli	atomos-cli 0.1.0	-
 atomos-cli	atomos-composition 0.1.0	-
@@ -1181,7 +1178,6 @@ atomos-manual-build	atomos-archive 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-
-atomos-manual-build	atomos-cargo-configuration 0.1.0	-
 atomos-manual-build	atomos-catalogue 0.1.0	-
 atomos-manual-build	atomos-cli 0.1.0	-
 atomos-manual-build	atomos-composition 0.1.0	-

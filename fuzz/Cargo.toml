@@ -23,9 +23,6 @@ atomos-bluetooth = { path = "../crates/atomos-bluetooth" }
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`).
 atomos-brake = { path = "../crates/atomos-brake" }
-# The workspace's `.cargo/config.toml`, read by the one reader of Cargo's
-# configuration (`read_cargo_config`).
-atomos-cargo-configuration = { path = "../crates/atomos-cargo-configuration" }
 # The workspace's `rust-toolchain.toml`, read by the one reader of the pin
 # (`read_toolchain_file`).
 atomos-toolchain-file = { path = "../crates/atomos-toolchain-file" }
@@ -106,8 +103,10 @@ atomos-engine = { path = "../crates/atomos-engine" }
 # `read_forecasts_state`).
 atomos-forecasts = { path = "../crates/atomos-forecasts" }
 # A Cargo manifest and a lock, as the cache epochs read what they link
-# (`read_cargo_manifest`, `read_cargo_lock`, decision 0159), and what cargo
-# resolves, as they read the features (`read_resolved_features`).
+# (`read_cargo_manifest`, `read_cargo_lock`, decision 0159), what cargo
+# resolves, as they read the features (`read_resolved_features`), and the
+# workspace's `.cargo/config.toml`, read by the one reader of Cargo's
+# configuration (`read_cargo_configuration`).
 atomos-cargo = { path = "../crates/atomos-cargo" }
 # A source file, as the cache epochs read what it reaches
 # (`read_rust_reach`).
@@ -824,8 +823,8 @@ name = "read_locked_crates"
 path = "targets/read_locked_crates.rs"
 
 [[bin]]
-name = "read_cargo_config"
-path = "targets/read_cargo_config.rs"
+name = "read_cargo_configuration"
+path = "targets/read_cargo_configuration.rs"
 
 [[bin]]
 name = "read_toolchain_file"

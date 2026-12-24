@@ -4,6 +4,14 @@
 //! `.cargo/config.toml`: the keys the repository's configuration may hold,
 //! each read strictly, and every other line refused by its number.
 //!
+//! It reads the file line by line, in the one spelling the repository
+//! writes each line, and so is a second reading of TOML in this crate,
+//! beside the one beneath [`crate::manifest`] and [`crate::lock`]. That is
+//! a step, not the form intended: one format has one reader. Roadmap
+//! M0.369 (block cargoleaf) ends it, putting every refusal here -- by
+//! meaning and by spelling, each with the cause it names -- on the one
+//! reading of TOML's document, after which this line reader goes.
+//!
 //! cargo reads a `.cargo/config.toml` -- or `.cargo/config` -- from the
 //! folder it runs in and every folder above it, and such a file can say far
 //! more than the processor: a `rustc-wrapper` that runs anything before
@@ -54,13 +62,11 @@
 //! A setting the workspace needs beyond these is added here, on purpose,
 //! with what it may say -- never passed on unread.
 //!
-//! [`basic_string`] is the one reading of TOML's basic string for the
-//! workspace's Cargo files, and [`strings`] of an array of them, which
-//! `atomos-toolchain-file`, the one reader of the toolchain's pin, and
-//! `atomos-engine`'s readers of the lock and the members' manifest take
-//! too.
-
-#![forbid(unsafe_code)]
+//! [`basic_string`] is the line readers' reading of TOML's basic string,
+//! and [`strings`] of an array of them: this module's, and those of
+//! `atomos-toolchain-file`, the one reader of the toolchain's pin, and of
+//! `atomos-engine`'s readers of the lock and the members' manifest, which
+//! take them from here.
 
 /// The table of the target's settings, as the file heads it.
 const TARGET_TABLE: &str = "[target.x86_64-unknown-linux-gnu]";

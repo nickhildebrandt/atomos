@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate, the CI's driver and the recipes read with"
+description = "Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- FNV-1a, the hash the cache epochs are made of, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the image programs' build read with"
 
 [dependencies]
 thiserror = { workspace = true }
@@ -14,11 +14,15 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The baseline the build hands the configuration's reader (decision 0301),
+# which the tests hold it to; never a dependency, as the CI's driver links
+# this crate and nothing of the product (decision 0200).
+atomos-hardware = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
-# The readings of a manifest, of the lock and of the resolved features held
-# to every list and to any text (§7).
+# The readings of a manifest, of the lock, of the resolved features and of
+# Cargo's configuration held to every list and to any text (§7).
 proptest = { workspace = true }
 tempfile = { workspace = true }
 
