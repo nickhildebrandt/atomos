@@ -80,11 +80,22 @@ pub enum Claim {
     /// The trial started once and the machine fell back to the version it
     /// ran: the second half, after the restart.
     Rollback,
+    /// The firmware measured into PCR 7 the `db` entry that verified each
+    /// image it started, never the image's signer (research ms-own-keys,
+    /// L2): the condition on which a seal survives a change of signer.
+    BootAuthority,
+    /// The TPM opens a sealed object by the signed policies atomos seals
+    /// with, and refuses every approval it must refuse (ms-own-keys, L3's
+    /// TPM half).
+    UnlockPolicy,
+    /// The key sizes the TPM takes, and whether it signs with a key of each
+    /// Secure Boot size it holds (ms-own-keys, L5).
+    TpmParameters,
 }
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 17] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -99,6 +110,9 @@ impl Claim {
         Self::Wifi,
         Self::RollbackTrial,
         Self::Rollback,
+        Self::BootAuthority,
+        Self::UnlockPolicy,
+        Self::TpmParameters,
     ];
 
     /// The word the claim is asked by.
@@ -119,6 +133,9 @@ impl Claim {
             Self::Wifi => "wifi",
             Self::RollbackTrial => "rollback-trial",
             Self::Rollback => "rollback",
+            Self::BootAuthority => "boot-authority",
+            Self::UnlockPolicy => "unlock-policy",
+            Self::TpmParameters => "tpm-parameters",
         }
     }
 }
@@ -142,6 +159,9 @@ impl Claim {
             Self::Sound | Self::RollbackTrial => &[],
             Self::Wifi => &["associated-by-sae"],
             Self::Rollback => &["tries-done"],
+            Self::BootAuthority => &["authorities-from-db"],
+            Self::UnlockPolicy => &["delegated-unseal"],
+            Self::TpmParameters => &["largest-rsa"],
         }
     }
 }
