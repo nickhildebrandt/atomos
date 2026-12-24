@@ -350,8 +350,9 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
         matches!(&hostid.breaker, Breaker::Commands { breaks, .. } if breaks.contains("/etc/hostid"))
     );
     // The ARC's share as the cache took it, read from its own statistics:
-    // the file cache's share, which the daemon works out as the load works
-    // it out; broken by a most a page above it, which OpenZFS takes, and
+    // the file cache's share, which the daemon works out as the ARC's unit
+    // works it out at every start; broken by a most a page above it, which
+    // OpenZFS takes, and
     // mended by the one derived.
     let arc = claim(&pooled, "storage:arc");
     assert_eq!(arc.check, Check::ArcLimits { share: 50 });
@@ -414,6 +415,70 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
         !none
             .iter()
             .any(|claim| claim.id.starts_with("storage:") || claim.id.contains("zfs-zed"))
+    );
+}
+
+#[test]
+fn block_cloning_off_is_claimed_once_by_a_copy_on_a_pool_that_can_clone() {
+    // The owner, 2026-12-24 14:24 (Q-510, as amended): block cloning off
+    // until OpenZFS mends its issue 19739, on every machine with a pool.
+    let pooled = claims(&two_pools(true));
+    assert_eq!(
+        pooled
+            .iter()
+            .filter(|claim| claim.id == "storage:block_cloning_off")
+            .count(),
+        1
+    );
+    let off = claim(&pooled, "storage:block_cloning_off");
+    let Check::CommandSucceeds { argv } = &off.check else {
+        panic!("a yes or no: {:?}", off.check);
+    };
+    assert_eq!(argv[..2], ["sh", "-c"]);
+    let script = &argv[2];
+    let compatibility = atomos_config::schema::storage::COMPATIBILITY;
+    // On a pool of the feature set every pool is created with, whose block
+    // cloning is enabled: a pool that cannot clone would count nought
+    // whatever the switch.
+    for step in [
+        format!("zpool create -o compatibility={compatibility} -o cachefile=none "),
+        "[ \"$(zpool get -H -o value feature@block_cloning \"$pool\")\" = enabled ]".to_owned(),
+        // Synced first, so that no block of the original is dirty -- a dirty
+        // block is copied whatever the switch -- and after, so that the
+        // pool has counted what the copy cloned.
+        "zpool sync \"$pool\" && cp \"$at/original\" \"$at/copy\" && zpool sync \"$pool\""
+            .to_owned(),
+        "cmp \"$at/original\" \"$at/copy\"".to_owned(),
+        "cloned=$(zpool get -H -p -o value bcloneused \"$pool\")".to_owned(),
+        "enabled=$(cat /sys/module/zfs/parameters/zfs_bclone_enabled)".to_owned(),
+    ] {
+        assert!(script.contains(&step), "{step} in {script}");
+    }
+    assert!(
+        script.ends_with("[ \"$cloned\" = 0 ] && [ \"$enabled\" = 0 ]"),
+        "{script}"
+    );
+    // On a file of memory, and the pool destroyed whatever happened.
+    assert!(
+        script.starts_with("file=/run/atomos-block-cloning.img "),
+        "{script}"
+    );
+    assert!(script.contains("trap 'zpool destroy -f"), "{script}");
+    // Broken by cloning on, which OpenZFS reads at every copy, and mended
+    // by it off.
+    assert_eq!(
+        off.breaker,
+        Breaker::Commands {
+            breaks: "echo 1 > /sys/module/zfs/parameters/zfs_bclone_enabled".to_owned(),
+            mends: "echo 0 > /sys/module/zfs/parameters/zfs_bclone_enabled".to_owned(),
+        }
+    );
+    assert_eq!(off.origin.field, "pools.name");
+    // A machine without a pool loads no ZFS and claims none of it.
+    assert!(
+        !claims("")
+            .iter()
+            .any(|claim| claim.id == "storage:block_cloning_off")
     );
 }
 

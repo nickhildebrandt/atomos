@@ -561,8 +561,7 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
     assert_eq!(atomos_pools::arc::SHARE, atomos_modules::storage::ARC_SHARE);
     // Written on the machine at every start, once ZFS is loaded and before
     // any pool is created or imported, by root holding no capability, who
-    // may write OpenZFS's parameter and nothing else; and kmod's file is the
-    // machine's no more: the image carries none.
+    // may write OpenZFS's parameter and nothing else.
     let unit = text(
         &image,
         &format!(
@@ -595,11 +594,18 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
         "/etc/systemd/system/local-fs.target.wants/{}",
         atomos_config::schema::storage::ARC_UNIT
     )));
-    assert!(
-        !image
-            .entries()
-            .contains_key("etc/modprobe.d/atomos-zfs.conf"),
-        "the image carries kmod's file"
+    // kmod's file is the image's, a constant: block cloning off from the
+    // module's load (Q-510, as amended on 2026-12-24), and nothing of the
+    // ARC's, which only the machine can work out.
+    let options = text(&image, atomos_modules::storage::OPTIONS);
+    let given: Vec<&str> = options
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    assert_eq!(given, ["options zfs zfs_bclone_enabled=0"], "{options}");
+    assert_eq!(
+        atomos_modules::storage::BLOCK_CLONING_OFF,
+        "zfs_bclone_enabled=0"
     );
 }
 
