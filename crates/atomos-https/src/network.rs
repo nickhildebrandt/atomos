@@ -86,12 +86,18 @@ impl Trust {
 
 /// What TLS's `error` is to a request: a refusal of the server -- a root
 /// not trusted, a key not confirmed or changed -- or the connection's
-/// failure.
+/// failure: the stream that failed inside the handshake with its own kind
+/// -- a reset, a bound passed -- and the host it was asked of, its cause
+/// kept beneath it; any other in its words.
 fn refused(error: tls::Error) -> Failure {
     match error {
         tls::Error::Untrusted(_) | tls::Error::Unconfirmed { .. } | tls::Error::Changed { .. } => {
             Failure::Refused(std::io::Error::other(error))
         }
+        tls::Error::Transport { host, source } => Failure::Connection(std::io::Error::new(
+            source.kind(),
+            tls::Error::Transport { host, source },
+        )),
         other => Failure::Connection(std::io::Error::other(other.to_string())),
     }
 }
@@ -315,7 +321,10 @@ impl Connect for Network {
 
 #[cfg(test)]
 mod tests {
-    use super::agreed;
+    use atomos_cryptography::tls;
+    use atomos_http_agent::Failure;
+
+    use super::{agreed, refused};
 
     // Requirement: decision 0405 point 5 -- the protocol a TLS connection
     // agreed is read in one place, and only what this driver speaks is
@@ -332,6 +341,34 @@ mod tests {
             assert!(said.starts_with("TLS refused the server: "), "{said}");
             assert!(
                 said.contains(&format!("{:?}", String::from_utf8_lossy(other))),
+                "{said}"
+            );
+        }
+    }
+
+    // Requirement: the stream that fails inside the handshake is said as
+    // the connection's failure, with its own kind and the host it was
+    // asked of -- a reset is a reset, never a refusal of the server, and
+    // never only words (the dyndns block, D-20261224-0120-2). Technique:
+    // equivalence classes of the stream's failure (a reset, a bound
+    // passed). Oracle: the kind and the words of tls::Error::Transport.
+    #[test]
+    fn a_handshake_whose_stream_fails_is_said_as_the_stream_s_failure() {
+        for kind in [
+            std::io::ErrorKind::ConnectionReset,
+            std::io::ErrorKind::TimedOut,
+        ] {
+            let failed = refused(tls::Error::Transport {
+                host: "127.0.0.1".to_owned(),
+                source: std::io::Error::from(kind),
+            });
+            let Failure::Connection(error) = &failed else {
+                panic!("{failed:?}");
+            };
+            assert_eq!(error.kind(), kind);
+            let said = atomos_error::said(&failed);
+            assert!(
+                said.contains("TLS with 127.0.0.1: the connection failed inside the handshake"),
                 "{said}"
             );
         }
