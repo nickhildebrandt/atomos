@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 //! A PNG's chunks: the EXIF read from its `eXIf` chunk, and written into
 //! an encoder's output.
@@ -72,7 +72,7 @@ mod tests {
     use atomos_png::SIGNATURE;
 
     use super::{chunks, read, with_exif};
-    use crate::metadata::{Error, Found};
+    use crate::{Error, Found};
 
     fn chunk(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
         atomos_png::framed(kind, data).expect("a chunk")

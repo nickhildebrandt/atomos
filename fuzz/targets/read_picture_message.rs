@@ -15,8 +15,9 @@
 //! - the bytes read as a request are one written back as they were read,
 //!   its box in bounds.
 
-use atomos_image_viewer_model::picture::{LONGEST_SIDE, MOST_PIXELS};
-use atomos_picture::protocol::{self, LONGEST_MESSAGE, Message, Request, Size};
+use atomos_picture::protocol::{
+    self, LONGEST_MESSAGE, LONGEST_SIDE, MOST_PIXELS, Message, Request, Size,
+};
 
 /// One run.
 fn exercise(data: &[u8]) {

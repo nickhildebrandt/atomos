@@ -14,8 +14,7 @@
 
 use std::io::Cursor;
 
-use atomos_image_viewer_model::picture::MOST_PIXELS;
-use atomos_picture::protocol::{MemoryFormat, Refusal};
+use atomos_picture::protocol::{MOST_PIXELS, MemoryFormat, Refusal};
 
 use super::{Decoded, Description, Raster, bounded};
 
@@ -34,15 +33,15 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Decoded, Refusal> {
     let mut reader = decoder.read_info().map_err(|_| Refusal::Corrupt)?;
     let (width, height) = reader.info().size();
     bounded(width, height)?;
-    // A palette of other than whole entries, or of more than 256, is
-    // corrupt: `png` 0.18.1 reads past the first and indexes past its
-    // table with the second as it expands the pixels (found by the fuzz
-    // target `decode_picture_png`).
+    // A palette of other than whole entries is corrupt: `png` 0.18.1
+    // panics on the one to two bytes left over as it expands the first row
+    // (found by the fuzz target `decode_picture_png`). A palette of more
+    // than 256 entries `png` refuses itself, by its chunk's length.
     if reader
         .info()
         .palette
         .as_deref()
-        .is_some_and(|palette| palette.len() % 3 != 0 || palette.len() > 256 * 3)
+        .is_some_and(|palette| palette.len() % 3 != 0)
     {
         return Err(Refusal::Corrupt);
     }

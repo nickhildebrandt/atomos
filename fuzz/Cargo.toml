@@ -420,10 +420,12 @@ atomos-console-model = { path = "../crates/atomos-console-model" }
 # The options of a Console shell's `Open`, as the host's service reads
 # them (`read_console_request`).
 atomos-console-host = { path = "../crates/atomos-console-host" }
-# The Image Viewer's draft of an edit, a style it imports, and a photo's
-# metadata read through the allow-list (`read_image_viewer_draft`,
-# `read_image_viewer_style`, `read_picture_metadata`).
+# The Image Viewer's draft of an edit and a style it imports
+# (`read_image_viewer_draft`, `read_image_viewer_style`).
 atomos-image-viewer-model = { path = "../crates/atomos-image-viewer-model" }
+# A photo's metadata read through the allow-list by the one reader of it
+# (`read_picture_metadata`).
+atomos-metadata = { path = "../crates/atomos-metadata" }
 # A PNG's framing, its chunks walked and framed again by the one reader of
 # it (`read_png`).
 atomos-png = { path = "../crates/atomos-png" }
