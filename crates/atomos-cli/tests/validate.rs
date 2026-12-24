@@ -1617,6 +1617,56 @@ fn a_router_pair_is_refused_until_something_holds_its_addresses() {
     }
 }
 
+/// The count gate on the synthetic heavy user project's plan (decision
+/// 0279 section 4, STD-PERF-03; ci/budgets.tsv, its row
+/// synthetic-steps-exponent): the project written at scales 1 and 2, each
+/// validated whole and planned, and the exponent of its steps' growth held
+/// to the row's bound -- a plan that grows faster than the project is a
+/// cost every heavy user pays.
+fn the_synthetic_project_validates_and_its_plan_grows_no_faster_than_it() {
+    // Technique: metamorphic, the scale doubled. Oracle: the project
+    // validates at every scale (it raises no finding to acknowledge,
+    // M0.288), and the row's bound on the exponent of its steps.
+    let at = directory("synthetic");
+    let points: Vec<(f64, f64)> = [1_u32, 2]
+        .into_iter()
+        .map(|scale| {
+            let project = at.path().join(format!("scale-{scale}"));
+            for (path, text) in atomos_synthetic::project(usize::try_from(scale).expect("a scale"))
+            {
+                let file = project.join(path);
+                std::fs::create_dir_all(file.parent().expect("a file's directory"))
+                    .expect("its directory");
+                std::fs::write(&file, text).expect("a file of the project");
+            }
+            let out = atomos()
+                .args(["validate".as_ref(), project.as_os_str(), "--plan".as_ref()])
+                .output()
+                .expect("run");
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            assert!(
+                out.status.success(),
+                "scale {scale}: {stdout}{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let steps = atomos_synthetic::steps_planned(&stdout);
+            assert!(steps > 0, "scale {scale}: no plan said: {stdout}");
+            let steps = u32::try_from(steps).expect("steps a u32 holds");
+            (f64::from(scale), f64::from(steps))
+        })
+        .collect();
+    let bound = common::budgets::bound("synthetic-steps-exponent");
+    assert!(
+        matches!(
+            atomos_synthetic::growth(&points, bound),
+            atomos_synthetic::Growth::Within(_)
+        ),
+        "the plan's steps grew as {:?} at scales 1 and 2 ({points:?}): beyond the bound of \
+         ci/budgets.tsv, an exponent of {bound}",
+        atomos_synthetic::exponent(&points)
+    );
+}
+
 fn main() -> ExitCode {
     atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
 }
@@ -1754,5 +1804,9 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it",
         body: a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it,
+    },
+    Test {
+        name: "the_synthetic_project_validates_and_its_plan_grows_no_faster_than_it",
+        body: the_synthetic_project_validates_and_its_plan_grows_no_faster_than_it,
     },
 ];
