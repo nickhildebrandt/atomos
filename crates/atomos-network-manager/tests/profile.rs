@@ -41,6 +41,7 @@ fn wlan() -> Profile {
             ssid: "686f6d65".to_owned(),
             hidden: false,
             proven: Proven::Sae,
+            frequencies: vec![5180, 2412],
             passphrase: None,
         }),
     }
@@ -206,6 +207,41 @@ fn every_bound_is_held_and_its_breach_named() {
         read(extra.as_bytes()),
         Err(Error::Malformed { .. })
     ));
+}
+
+#[test]
+fn a_wireless_profile_s_frequencies_are_bounded_and_their_breach_named() {
+    // The frequencies a station remembers: four at most, each heard on a
+    // channel -- above nought, within 16 bits -- and each once (boundary
+    // values on each side).
+    let with_frequencies = |frequencies: Vec<u32>| {
+        altered(wlan(), |kind| {
+            if let Kind::Wlan(wlan) = kind {
+                wlan.frequencies = frequencies;
+            }
+        })
+    };
+    for held in [vec![], vec![1], vec![65_535, 2412, 5180, 5955]] {
+        let profile = with_frequencies(held.clone());
+        assert_eq!(
+            read(profile.json().expose_secret()).expect("read"),
+            profile,
+            "{held:?}"
+        );
+    }
+    for breach in [
+        vec![0],
+        vec![65_536],
+        vec![2412, 2412],
+        vec![2412, 2437, 2462, 5180, 5200],
+    ] {
+        assert_eq!(
+            refusal_of(&with_frequencies(breach.clone())),
+            "the profile's frequencies are at most 4 frequencies in MHz, each heard on a channel \
+             and each once",
+            "{breach:?}"
+        );
+    }
 }
 
 #[test]
@@ -399,6 +435,70 @@ fn what_the_plan_declares_is_left_to_nobody() {
     assert_eq!(
         admit(&declared, &plan).unwrap_err().to_string(),
         "the plan declares the wireless network office: it is joined as the plan says"
+    );
+}
+
+#[test]
+fn a_tunnel_s_address_in_a_network_the_plan_declares_is_refused() {
+    // Partition of a tunnel's address against the plan's networks: inside
+    // a network the plan is on, holding it, adjacent to it, disjoint, and
+    // inside a route's destination; the default route, which every address
+    // is in, excepted. The oracle is the brief's T0 rule: no profile
+    // changes a declared or served network.
+    let mut plan = plan();
+    plan.addresses.push(atomos_network_plan::Address {
+        link: named("eth0"),
+        local: prefix("192.168.1.1/24"),
+    });
+    for (destination, gateway) in [
+        ("10.20.0.0/16", "192.168.1.254"),
+        ("0.0.0.0/0", "192.168.1.254"),
+    ] {
+        plan.routes.push(atomos_network_plan::Route {
+            destination: prefix(destination),
+            gateway: Some(gateway.parse().expect("an address")),
+            link: named("eth0"),
+            table: 254,
+            metric: 0,
+        });
+    }
+    let addressed = |address: &str| {
+        altered(wireguard(), |kind| {
+            if let Kind::Wireguard(tunnel) = kind {
+                tunnel.addresses = vec![prefix("10.8.0.2/32"), prefix(address)];
+            }
+        })
+    };
+    for (address, declared) in [
+        ("192.168.1.2/32", "192.168.1.0/24"),
+        ("192.168.0.2/16", "192.168.1.0/24"),
+        ("10.20.3.4/32", "10.20.0.0/16"),
+    ] {
+        assert_eq!(
+            admit(&addressed(address), &plan),
+            Err(Refusal::DeclaredPrefix {
+                address: prefix(address),
+                declared: prefix(declared),
+            }),
+            "{address}"
+        );
+    }
+    for apart in [
+        "192.168.2.1/24",
+        "192.168.0.255/32",
+        "10.21.0.1/32",
+        "172.16.0.2/32",
+    ] {
+        assert_eq!(admit(&addressed(apart), &plan), Ok(()), "{apart}");
+    }
+    assert_eq!(
+        Refusal::DeclaredPrefix {
+            address: prefix("192.168.1.2/32"),
+            declared: prefix("192.168.1.0/24"),
+        }
+        .to_string(),
+        "the tunnel's address 192.168.1.2/32 overlaps 192.168.1.0/24, which the plan declares: \
+         what is in it is the plan's"
     );
 }
 

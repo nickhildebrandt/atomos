@@ -74,6 +74,10 @@ pub struct KernelLink {
     pub parent: Option<u32>,
     /// Whether it is administratively up (`IFF_UP`).
     pub up: bool,
+    /// Whether it has a carrier (`IFLA_CARRIER`): a cable plugged in and a
+    /// partner at its other end, an access point associated; none where
+    /// the kernel says nothing of it.
+    pub carrier: Option<bool>,
     /// Whether removing its primary IPv4 address of a subnet promotes the
     /// next of the subnet in its place (`promote_secondaries`), rather than
     /// taking every secondary with it; none where the link has no IPv4
@@ -87,6 +91,13 @@ pub struct KernelLink {
 pub enum KernelKind {
     /// No kind: a device a driver made, a card.
     Device,
+    /// The loopback link (`IFF_LOOPBACK`): no card, and nobody's to join.
+    Loopback,
+    /// A card a wireless driver made: the radio of a wireless network,
+    /// which cfg80211 says by the device's type (`DEVTYPE=wlan` in its
+    /// uevent) and route netlink does not -- the Network Manager's reader
+    /// of the devices says it.
+    Wireless,
     /// One end of a virtual wire pair (`veth`): the card a container or a
     /// network namespace has.
     Veth,
@@ -255,17 +266,22 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
     let mut parent = None;
     let mut kind = KernelKind::Device;
     let mut promote_secondaries = None;
+    let mut carrier = None;
     for attribute in &message.attributes {
         match attribute {
             LinkAttribute::IfName(found) => name = Some(found.clone()),
             LinkAttribute::Controller(index) => master = Some(*index),
             LinkAttribute::Link(index) => parent = Some(*index),
             LinkAttribute::LinkInfo(infos) => kind = kind_of(infos),
+            LinkAttribute::Carrier(found) => carrier = Some(*found != 0),
             LinkAttribute::AfSpecUnspec(families) => {
                 promote_secondaries = promotes(families).or(promote_secondaries);
             }
             _ => {}
         }
+    }
+    if message.header.flags.contains(LinkFlags::Loopback) {
+        kind = KernelKind::Loopback;
     }
     Some(KernelLink {
         index: message.header.index,
@@ -274,6 +290,7 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
         master: master.filter(|index| *index != 0),
         parent: parent.filter(|index| *index != 0 && *index != message.header.index),
         up: message.header.flags.contains(LinkFlags::Up),
+        carrier,
         promote_secondaries,
     })
 }
@@ -645,6 +662,27 @@ mod tests {
     }
 
     /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_link_s_carrier_reads_as_the_kernel_says_it_or_as_unsaid() {
+        // Partition: a carrier, none, and nothing said (rtnetlink(7):
+        // `IFLA_CARRIER` is a byte, nought for none).
+        let carrier = |attributes| link(&named("eth0", attributes)).expect("a link").carrier;
+        assert_eq!(carrier(vec![LinkAttribute::Carrier(1)]), Some(true));
+        assert_eq!(carrier(vec![LinkAttribute::Carrier(0)]), Some(false));
+        assert_eq!(carrier(Vec::new()), None);
+    }
+
+    #[test]
+    fn the_loopback_is_its_own_kind_whatever_else_it_says() {
+        // The kernel's flag decides (`IFF_LOOPBACK`), not a name or a kind.
+        let mut message = named("lo", vec![LinkAttribute::Carrier(1)]);
+        message.header.flags = LinkFlags::Up | LinkFlags::Loopback;
+        assert_eq!(link(&message).expect("a link").kind, KernelKind::Loopback);
+        let mut renamed = named("eth0", Vec::new());
+        renamed.header.flags = LinkFlags::Loopback;
+        assert_eq!(link(&renamed).expect("a link").kind, KernelKind::Loopback);
+    }
+
     #[test]
     fn a_link_s_ipv4_configuration_says_whether_it_promotes() {
         let promoting = |promote_secondaries| {

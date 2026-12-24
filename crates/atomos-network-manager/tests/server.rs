@@ -853,6 +853,7 @@ fn a_call_that_asks_for_a_transaction_is_handed_on_and_its_caller_waits() {
         [Asked {
             caller: 2,
             who: "tester".to_owned(),
+            uid: atomos_syscall::process::geteuid().as_raw(),
             asking: Asking::Facts(vec![Fact::ServedLease {
                 network: name("lan"),
                 address: Ipv4Addr::new(192, 168, 10, 50),
@@ -901,6 +902,7 @@ fn a_call_that_asks_for_a_transaction_is_handed_on_and_its_caller_waits() {
         [Asked {
             caller: 2,
             who: "tester".to_owned(),
+            uid: atomos_syscall::process::geteuid().as_raw(),
             asking: Asking::Elements(vec![ElementRequest {
                 set: "respond.quarantined".to_owned(),
                 element: "192.168.10.66/32".parse().expect("a prefix"),

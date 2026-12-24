@@ -24,6 +24,8 @@ use atomos_network_manager::model::{
     LeaseObject, LeaseRouteObject, Model, Object, ServedLeaseObject, is_lineage, lineage_after,
     lineage_of,
 };
+use atomos_network_manager::profile::Owner;
+use atomos_network_manager::profile::layer::{Key, Layer, Retained, RetainedJoin};
 use atomos_network_manager::snapshot::{
     Error, Kept, LONGEST, NAMES, Store, inherited, layers, read, sealed, taken_up,
 };
@@ -159,6 +161,7 @@ fn whole(generation: u64) -> Model {
 /// The layers of [`whole`].
 fn whole_layers() -> Layers {
     let mut layers = Layers {
+        profiles: Layer::default(),
         facts: Facts::default(),
         enforcement: Enforcement::default(),
     };
@@ -209,7 +212,7 @@ fn a_kept_model_is_of_this_version_and_read_back_whole() {
             cause: Cause::from(CauseKind::Fact, "atomos-kea-leases"),
             outcome: "taken".to_owned(),
         });
-    let kept = Kept::of(&kept_model);
+    let kept = Kept::of(&kept_model, &Retained::default());
     assert_eq!(kept.version, atomos_version::STATED);
     assert_eq!(kept.model, kept_model);
     let read_back = read(&kept.json()).expect("a kept model");
@@ -217,6 +220,29 @@ fn a_kept_model_is_of_this_version_and_read_back_whole() {
     assert_eq!(
         layers(&read_back.model).expect("its layers"),
         whole_layers()
+    );
+}
+
+#[test]
+fn a_kept_model_retaining_a_profile_no_directory_keeps_is_refused() {
+    // Partition of what a kept model retains of the persons' profiles: a
+    // join of a profile of no name, which no profile's file can hold; the
+    // oracle is the reader's specification (`Error::Profiles`).
+    let retained = Retained {
+        joined: vec![RetainedJoin {
+            link: name("enx0"),
+            profile: Key {
+                owner: Owner::Everyone,
+                name: String::new(),
+            },
+        }],
+        ..Retained::default()
+    };
+    let error = read(&Kept::of(&whole(3), &retained).json()).expect_err("refused");
+    assert!(matches!(error, Error::Profiles));
+    assert_eq!(
+        error.to_string(),
+        "what it retains of the persons' profiles names a profile no directory keeps"
     );
 }
 
@@ -252,7 +278,7 @@ fn refusal(kind: Kind, key: &str, object: Object) -> String {
     let error = layers(&model).expect_err("refused");
     assert!(matches!(error, Error::Object(_)));
     // read refuses the same model with the same words.
-    let kept = Kept::of(&model);
+    let kept = Kept::of(&model, &Retained::default());
     assert_eq!(
         read(&kept.json()).expect_err("refused").to_string(),
         error.to_string()
@@ -441,7 +467,7 @@ fn memfd_of(kept: &Kept) -> OwnedFd {
 fn nothing_kept_is_nothing_taken_up() {
     assert!(taken_up(Vec::new()).expect("nothing").is_none());
     // A descriptor of another name is not the model's.
-    let other = memfd_of(&Kept::of(&whole(9)));
+    let other = memfd_of(&Kept::of(&whole(9), &Retained::default()));
     assert!(
         taken_up(vec![("socket".to_owned(), other)])
             .expect("nothing")
@@ -453,8 +479,14 @@ fn nothing_kept_is_nothing_taken_up() {
 fn of_the_two_kept_the_higher_generation_is_taken_up() {
     for (a, b) in [(2, 5), (5, 2)] {
         let inherited = vec![
-            (NAMES[0].to_owned(), memfd_of(&Kept::of(&whole(a)))),
-            (NAMES[1].to_owned(), memfd_of(&Kept::of(&whole(b)))),
+            (
+                NAMES[0].to_owned(),
+                memfd_of(&Kept::of(&whole(a), &Retained::default())),
+            ),
+            (
+                NAMES[1].to_owned(),
+                memfd_of(&Kept::of(&whole(b), &Retained::default())),
+            ),
         ];
         let taken = taken_up(inherited).expect("taken up").expect("a model");
         assert_eq!(taken.model, whole(5));
@@ -465,8 +497,14 @@ fn of_the_two_kept_the_higher_generation_is_taken_up() {
     let mut first = whole(4);
     first.entries.retain(|(kind, _), _| *kind != Kind::Lease);
     let inherited = vec![
-        (NAMES[1].to_owned(), memfd_of(&Kept::of(&first))),
-        (NAMES[0].to_owned(), memfd_of(&Kept::of(&whole(4)))),
+        (
+            NAMES[1].to_owned(),
+            memfd_of(&Kept::of(&first, &Retained::default())),
+        ),
+        (
+            NAMES[0].to_owned(),
+            memfd_of(&Kept::of(&whole(4), &Retained::default())),
+        ),
     ];
     let taken = taken_up(inherited).expect("taken up").expect("a model");
     assert_eq!((taken.model, taken.name), (first, NAMES[1]));
@@ -477,6 +515,7 @@ fn a_model_of_another_version_is_refused() {
     let other = Kept {
         version: "0.0.1".to_owned(),
         model: whole(7),
+        profiles: Retained::default(),
     };
     let error = taken_up(vec![(NAMES[0].to_owned(), memfd_of(&other))]).expect_err("refused");
     assert!(matches!(&error, Error::Version(version) if version == "0.0.1"));
@@ -487,12 +526,18 @@ fn a_model_of_another_version_is_refused() {
     // Beside one of this version, that one is taken up.
     let inherited = vec![
         (NAMES[0].to_owned(), memfd_of(&other)),
-        (NAMES[1].to_owned(), memfd_of(&Kept::of(&whole(3)))),
+        (
+            NAMES[1].to_owned(),
+            memfd_of(&Kept::of(&whole(3), &Retained::default())),
+        ),
     ];
     let taken = taken_up(inherited).expect("taken up").expect("a model");
     assert_eq!(taken.model.generation, 3);
     assert!(taken.beside_refused, "the one refused may have been newer");
-    let alone = vec![(NAMES[1].to_owned(), memfd_of(&Kept::of(&whole(3))))];
+    let alone = vec![(
+        NAMES[1].to_owned(),
+        memfd_of(&Kept::of(&whole(3), &Retained::default())),
+    )];
     let taken = taken_up(alone).expect("taken up").expect("a model");
     assert!(!taken.beside_refused);
 }
@@ -707,7 +752,7 @@ fn a_lineage_is_drawn_afresh_and_a_kept_model_without_one_is_refused() {
     ] {
         let mut model = whole(3);
         model.lineage = wrong.to_owned();
-        let error = read(&Kept::of(&model).json()).expect_err("refused");
+        let error = read(&Kept::of(&model, &Retained::default()).json()).expect_err("refused");
         assert_eq!(
             error.to_string(),
             format!("its lineage {wrong:?} is no 32 lowercase hexadecimal digits")
@@ -809,8 +854,8 @@ fn a_child_handed_two_kept_models_says_what_it_took_up() {
 
 #[test]
 fn descriptors_systemd_handed_in_are_taken_by_their_names() {
-    let older = memfd_of(&Kept::of(&whole(3)));
-    let newer = memfd_of(&Kept::of(&whole(4)));
+    let older = memfd_of(&Kept::of(&whole(3), &Retained::default()));
+    let newer = memfd_of(&Kept::of(&whole(4), &Retained::default()));
     let parent = std::process::id();
     let at = |descriptor: &OwnedFd| format!("/proc/{parent}/fd/{}", descriptor.as_fd().as_raw_fd());
     // The shell puts them at 3 and 4, not closed at the program's start,
