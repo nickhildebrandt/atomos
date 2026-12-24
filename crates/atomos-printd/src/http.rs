@@ -723,6 +723,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: §7 (a reader of what a caller sends never panics, a
         /// head it reads names a path, and a body is never read past its
         /// bound). Technique: property, any bytes. Oracle: those

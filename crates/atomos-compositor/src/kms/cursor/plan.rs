@@ -889,6 +889,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_deadline_lies_after_now_and_within_a_refresh_of_its_latch(
             now in 0_i64..10_000_000_000,

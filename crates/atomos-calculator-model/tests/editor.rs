@@ -1200,7 +1200,7 @@ fn a_long_paste_and_a_digit_typed_after_it() {
 
 proptest! {
     // Each case edits a display of tens of thousands of characters.
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
     /// Requirement: the display groups the digits of every number as the
     /// locale's rule writes them, typed or pasted. Technique: property over
@@ -1271,6 +1271,9 @@ proptest! {
         prop_assert!(editor.equation().chars().count() <= BOUND);
         editor.paste(&text);
         prop_assert!(editor.equation().chars().count() <= BOUND);
+    }
+}
+
 /// The cases the first and last properties below draw since their classes
 /// reach beyond ASCII, pinned: a Greek alpha, an Arabic three, a no-break
 /// and a thin space, a vertical tab and a next line, typed, undo to the

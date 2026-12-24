@@ -127,6 +127,7 @@ fn a_value_is_bounded_as_an_expression_is() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Requirement: what the converter writes, it reads back. Technique:
     /// metamorphic round trip over integers, bases and notations, the
     /// digits grouped. Oracle: the integer written.

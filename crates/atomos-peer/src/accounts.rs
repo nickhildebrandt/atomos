@@ -127,6 +127,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: §7 (the reader of the machine's accounts never
         /// panics, and what it names is an account's name). Technique:
         /// property, any text. Oracle: the name's rule.

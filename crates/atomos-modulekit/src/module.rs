@@ -497,6 +497,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Requirement: kebab-case as the grammar says it. Technique:
         /// property over generated words. Oracle: the regular grammar,
         /// built independently from words and hyphens.

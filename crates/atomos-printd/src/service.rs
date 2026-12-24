@@ -1820,6 +1820,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: PWG 5101.1 section 5, for every size the names hold.
         /// Technique: property based. Oracle: the size written into the
         /// name, scaled.

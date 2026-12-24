@@ -296,6 +296,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(crate::properties::configuration())]
         #[test]
         fn every_double_drawn_is_within_its_bounds(
             (low, high, value, below) in (within(-1.0e300_f64..=1.0e300), within(0.0_f64..=1.0))

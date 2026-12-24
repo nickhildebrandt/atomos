@@ -228,6 +228,7 @@ proptest! {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_grid_holds_every_item_shown_once_in_order_within_its_columns(
         shown in proptest::collection::vec(
@@ -410,6 +411,7 @@ fn declared() -> impl Strategy<Value = Declared> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: R14.3, R18.2. Technique: property, any group of keys.
     /// Oracle: invariant (read within the bounds, or refused).
     #[test]
