@@ -22,7 +22,7 @@ use atomos_modulekit::rootfs::Rootfs;
 
 use common::bootable::{
     CAPABLE, VERSION, bootable, booted, entries_of, held, initrd_of, kernel, moded_entries_of, uki,
-    uki_of, with_modules,
+    uki_of, with_modules, without,
 };
 
 #[test]
@@ -1454,9 +1454,11 @@ fn the_rescue_shell_is_where_the_init_looks_for_one() {
 
 #[test]
 fn the_kernel_is_taken_out_rather_than_copied() {
-    // On a machine that boots a UKI the kernel is in its own section, and the
-    // copy under /boot is twelve megabytes of memory for the life of the
-    // machine -- the whole root filesystem is unpacked into RAM.
+    // Requirement: decision 0061 -- the kernel boots from the UKI's own
+    // section, so a copy under /boot is twelve megabytes nothing reads in
+    // every slot the system is written to. Technique: state transition (the
+    // tree before and after the kernel is taken out); oracle: the kernel's
+    // bytes in the tree before.
     let mut image = bootable(CAPABLE);
     let taken = deliver::take_the_kernel(&mut image).expect("a kernel");
 
@@ -1546,17 +1548,85 @@ fn an_image_with_two_kernels_says_so_rather_than_picking_one() {
 }
 
 #[test]
-fn a_kernel_that_cannot_read_this_image_is_refused_before_anything_is_built() {
-    // The image is zstd-compressed. A squashfs driver that cannot read zstd
-    // produces a machine that stops before it can say why.
-    let image = bootable(&CAPABLE.replace("CONFIG_SQUASHFS_ZSTD=y", ""));
-    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
-        panic!("a kernel that cannot read the image is not one to ship with it");
+fn a_kernel_without_a_setting_its_system_is_read_by_is_refused_before_anything_is_built() {
+    // Requirement: decision 0061 -- the system is a zstd squashfs, read
+    // from its slot through dm-verity with its parity (FEC). Neither
+    // squashfs's zstd nor dm-verity's FEC is a module of its own, so the
+    // kernel's configuration answers for them, and a kernel without one
+    // builds an image that stops at boot: the build is refused, naming the
+    // setting, what it is for, what the configuration says of it and the
+    // kernel. Technique: partition over each setting's value -- y, written
+    // as not set, absent, any other value -- by dm-verity's form, a module
+    // the initrd carries or built in, which FEC is a part of either way: the
+    // settings are asked before the module tree is read, so the form decides
+    // what the initrd carries where they are set, and no refusal. Oracle:
+    // Kconfig's grammar, in which y alone builds a setting in.
+    let dm_verity = "kernel/drivers/md/dm-verity.ko.xz";
+    let image_of = |settings: &str, built_in: bool| {
+        let settings = if built_in {
+            settings.replace("CONFIG_DM_VERITY=m\n", "CONFIG_DM_VERITY=y\n")
+        } else {
+            settings.to_owned()
+        };
+        let mut image = bootable(&settings);
+        if built_in {
+            with_modules(
+                &mut image,
+                &[],
+                ("", "", "kernel/drivers/md/dm-verity.ko\n"),
+            );
+            without(&mut image, dm_verity);
+        }
+        image
     };
-    let said = error.to_string();
-    assert!(said.contains("CONFIG_SQUASHFS_ZSTD"), "{said}");
-    assert!(said.contains("read this image's compression"), "{said}");
-    assert!(said.contains(VERSION), "and which kernel it is: {said}");
+    // The settings: the build's own, and what atomos-init's table needs, as
+    // it declares them beside the table -- dm-verity's FEC among them.
+    let parity = atomos_init::verity::SETTINGS
+        .iter()
+        .find(|(setting, _)| *setting == "CONFIG_DM_VERITY_FEC")
+        .expect("atomos-init declares the parity's setting");
+    assert!(parity.1.contains("parity"), "{}", parity.1);
+    for &(setting, need) in [("CONFIG_SQUASHFS_ZSTD", "read this image's compression")]
+        .iter()
+        .chain(atomos_init::verity::SETTINGS)
+    {
+        let set = format!("{setting}=y\n");
+        assert!(CAPABLE.contains(&set), "the capable kernel sets {setting}");
+        for built_in in [false, true] {
+            let form = if built_in { "built in" } else { "a module" };
+            let made = uki(&image_of(CAPABLE, built_in), b"x", false).unwrap_or_else(|error| {
+                panic!(
+                    "{setting}=y, dm-verity {form}: {}",
+                    atomos_error::said(&error)
+                )
+            });
+            let carried = entries_of(initrd_of(&made))
+                .iter()
+                .any(|(path, _)| path.ends_with("/dm-verity.ko.xz"));
+            assert_eq!(carried, !built_in, "dm-verity {form}");
+
+            for (written, found) in [
+                (format!("# {setting} is not set\n"), "not set"),
+                (String::new(), "not set"),
+                (format!("{setting}=m\n"), "m"),
+                (format!("{setting}=n\n"), "n"),
+            ] {
+                let image = image_of(&CAPABLE.replace(&set, &written), built_in);
+                let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true)
+                else {
+                    panic!("{setting} {found:?}, dm-verity {form}: a kernel that cannot boot this");
+                };
+                let said = error.to_string();
+                assert!(
+                    matches!(error, deliver::Error::Kernelless { .. }),
+                    "{setting} {found:?}: {said}"
+                );
+                for named in [setting, need, &format!(" is {found}, "), VERSION] {
+                    assert!(said.contains(named), "{named:?} in: {said}");
+                }
+            }
+        }
+    }
 }
 
 #[test]

@@ -42,7 +42,8 @@ pub struct Manifest {
     /// The version that moment is, to the minute, as the names of a slot
     /// and of a UKI carry it (Q-325): `20261209T0130Z`.
     pub version: String,
-    /// The UKI: the system itself, which every output carries.
+    /// The UKI, the file a machine starts; the system it starts is in a slot
+    /// beside it, held to its `root_hash` (decision 0061).
     pub image: Image,
     /// Every file the build wrote, one per format (Q-085).
     pub outputs: Vec<Output>,
