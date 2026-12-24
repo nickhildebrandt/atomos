@@ -26,13 +26,22 @@
 //!   colour shown (SE-21); a new lock client's lock is then accepted and may
 //!   unlock it. Starting that client again, with its backoff, is the
 //!   shell's supervisor's.
+//! - **Kept across a restart.** Each change is recorded before the lock
+//!   engages and after it is released ([`crate::lock_record`]), and a
+//!   compositor that comes back to a session not known to be unlocked --
+//!   locked, or its lock changing -- starts locked, held by no lock, before
+//!   it accepts input or draws a client ([`Desktop::keep_lock`]): the same
+//!   state a lock client's death leaves, which a new lock client's lock may
+//!   unlock.
 
+use atomos_journal::Priority;
 use atomos_wayland::session_lock::{
     LockSurface, SessionLockHandler, SessionLockState, SessionLocker,
 };
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 
 use super::{Changed, Desktop, Placed};
+use crate::lock_record::Record;
 
 /// What the compositor holds of the session lock beyond the protocol's
 /// state.
@@ -47,6 +56,8 @@ pub(super) struct Lock {
     /// Whether the screen is yet to be told to renew its buffers for the
     /// lock: from the lock's engaging until the next frame.
     renewal: bool,
+    /// Where whether the session is locked is kept across a restart.
+    record: Record,
 }
 
 impl Lock {
@@ -54,9 +65,30 @@ impl Lock {
     pub(super) const fn is_engaged(&self) -> bool {
         self.engaged
     }
+
+    /// The lines said since the last call, taken.
+    pub(super) fn take_said(&mut self) -> Vec<(Priority, String)> {
+        self.record.take_said()
+    }
 }
 
 impl Desktop {
+    /// Keeps the session's lock in `record` from here on, and starts it as
+    /// the record handed back says ([`Record::start`]): locked, held by no
+    /// lock -- nothing drawn but the solid colour, no input reaching any
+    /// client -- where the compositor before this one left the session
+    /// locked or changing its lock; else unlocked, and recorded so. Called
+    /// before the first client is served and the first frame drawn.
+    pub fn keep_lock(&mut self, record: Record) {
+        let locked = record.start().is_locked();
+        self.lock.record = record;
+        if locked {
+            self.engage();
+        } else {
+            self.lock.record.record(false);
+        }
+    }
+
     /// Whether the session is locked: nothing but the lock screen shows.
     #[must_use]
     pub const fn is_locked(&self) -> bool {
@@ -124,6 +156,8 @@ impl Desktop {
     /// nothing any more, the switcher's popup and the overview go, and
     /// only the lock screen shows and takes input from the next frame on.
     fn engage(&mut self) {
+        // Recorded first: a crash from here on comes back locked.
+        self.lock.record.record(true);
         self.show_overview(false);
         self.lock.engaged = true;
         self.lock.renewal = true;
@@ -154,6 +188,8 @@ impl SessionLockHandler for Desktop {
     fn unlocked(&mut self) {
         self.lock.engaged = false;
         self.lock.awaiting = None;
+        // Recorded once released: a crash before this comes back locked.
+        self.lock.record.record(false);
         self.changed = Changed::Places;
         self.pointer.stale = true;
         self.focus_keyboard();

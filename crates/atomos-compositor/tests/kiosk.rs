@@ -32,7 +32,8 @@ use common::clock::Stepped;
 use common::keyboard::us;
 use common::logind::{Bus, FakeLogind, Keeping, seat, system_bus};
 use common::world::{
-    FULLSCREEN, HEIGHT, WIDTH, Window, World, id, last_configure, states_of, stepped_headless,
+    FULLSCREEN, HEIGHT, WIDTH, Window, World, heard, id, keys, last_configure, pressed_together,
+    states_of, stepped_headless,
 };
 
 /// The kernel's key numbers the tests press.
@@ -199,41 +200,6 @@ fn a_dialog_shows_over_its_parent_at_its_own_size_and_stays_there() {
     asked.toplevel.set_maximized();
     world.pump();
     assert_eq!(held(&world, &asked), placed);
-}
-
-/// The keyboard's lines heard since the last call: the keys alone.
-fn keys<S: Screen>(world: &mut World<S>) -> Vec<String> {
-    world.pump();
-    world
-        .told
-        .take_heard()
-        .into_iter()
-        .filter(|line| line.starts_with("key "))
-        .collect()
-}
-
-/// `codes` pressed in order and let go in the other.
-fn pressed_together(world: &mut World, codes: &[u32]) {
-    for code in codes {
-        world.key(*code, true);
-    }
-    for code in codes.iter().rev() {
-        world.key(*code, false);
-    }
-}
-
-/// Each of `codes` pressed and let go, as the client hears them.
-fn heard(codes: &[u32]) -> Vec<String> {
-    codes
-        .iter()
-        .map(|code| format!("key {code} pressed"))
-        .chain(
-            codes
-                .iter()
-                .rev()
-                .map(|code| format!("key {code} released")),
-        )
-        .collect()
 }
 
 #[test]

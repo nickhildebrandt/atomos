@@ -665,3 +665,25 @@ fn a_runtime_directory_shared_with_its_group_is_an_account_s_alone() {
         "{refused}"
     );
 }
+
+#[test]
+fn descriptors_kept_across_a_restart_are_told_by_the_main_process() {
+    // Partition by kind: whatever the kind, the store comes with its main
+    // process alone telling systemd, written out.
+    for kind in [Kind::Simple, Kind::Exec, Kind::Notify] {
+        let rendered = directives(&unit_of(&Service {
+            kind,
+            restart: Restart::Always,
+            kept_descriptors: std::num::NonZeroU8::new(2),
+            ..plain()
+        }));
+        assert_eq!(
+            (
+                rendered.get("FileDescriptorStoreMax").map(String::as_str),
+                rendered.get("NotifyAccess").map(String::as_str),
+            ),
+            (Some("2"), Some("main")),
+            "{kind:?}: {rendered:?}"
+        );
+    }
+}

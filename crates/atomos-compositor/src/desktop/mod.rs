@@ -941,7 +941,9 @@ impl Desktop {
 
     /// The lines said since the last call, taken.
     pub fn take_said(&mut self) -> Vec<(Priority, String)> {
-        mem::take(&mut self.said)
+        let mut said = mem::take(&mut self.said);
+        said.append(&mut self.lock.take_said());
+        said
     }
 
     /// Reads every buffer committed since the last frame and uploads its

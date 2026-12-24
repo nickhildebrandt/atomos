@@ -12,9 +12,9 @@
 use std::process::ExitCode;
 
 use atomos_journal::Priority;
-use atomos_journal::notify::Systemd;
+use atomos_journal::notify::{Systemd, inherited};
 use atomos_network_manager::program::{Places, say, serve};
-use atomos_network_manager::snapshot::{Store, inherited};
+use atomos_network_manager::snapshot::Store;
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -39,8 +39,10 @@ fn main() -> ExitCode {
         std::env::var("LISTEN_PID").ok().as_deref(),
         std::env::var("LISTEN_FDS").ok().as_deref(),
         std::env::var("LISTEN_FDNAMES").ok().as_deref(),
-        std::process::id().try_into().unwrap_or(0),
-    );
+        std::process::id(),
+    )
+    // Not taken, what systemd holds is not known ([`Store::at`]).
+    .ok();
     let names: Option<Vec<String>> = handed
         .as_ref()
         .map(|handed| handed.iter().map(|(name, _)| name.clone()).collect());
