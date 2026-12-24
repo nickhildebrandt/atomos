@@ -11,16 +11,14 @@ use std::ffi::OsStr;
 use std::io::{BufRead as _, BufReader, Read, Write as _};
 use std::os::fd::AsFd;
 use std::os::unix::net::{UnixDatagram, UnixStream};
-use std::process::{ChildStderr, Stdio};
+use std::process::ChildStderr;
 use std::time::{Duration, Instant};
 
 use atomos_compositor::ending;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_journal::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
-use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, prlimit};
-use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::Bus;
@@ -31,8 +29,7 @@ use atomos_wayland::{clients, quota};
 
 use common::logind::{FakeLogind, Keeping, system_bus};
 use common::manager::{manager, stop_as_the_test};
-
-const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-compositor");
+use common::program::{PROGRAM, Started, line_waits, next_line, started_on};
 
 /// A bus nobody serves, system or session, the testkit's closed address:
 /// no test reaches the machine's own.
@@ -133,33 +130,6 @@ fn without_a_runtime_directory_no_socket_is_bound() {
     assert!(said.contains("XDG_RUNTIME_DIR"), "{said}");
 }
 
-/// The program started headless in a runtime directory of its own.
-struct Started {
-    child: Killed,
-    runtime: tempfile::TempDir,
-    /// The socket's name, as its serving line says it.
-    name: String,
-    /// Its serving line.
-    serving: String,
-    /// The lines it said before it.
-    before: String,
-    /// The lines it says after it.
-    lines: BufReader<ChildStderr>,
-}
-
-/// A child that is killed and waited for when it goes, unless it was
-/// waited for before: a test that fails leaves no program behind, holding
-/// the test's output open.
-struct Killed(std::process::Child);
-
-impl Drop for Killed {
-    fn drop(&mut self) {
-        // A child already waited for is not signalled again.
-        let _killed = self.0.kill();
-        let _waited = self.0.wait();
-    }
-}
-
 fn started() -> Started {
     started_with(&[])
 }
@@ -168,49 +138,6 @@ fn started() -> Started {
 /// [`started_on`], with no argument after `--headless`.
 fn started_with(variables: &[(&str, &OsStr)]) -> Started {
     started_on(&[], variables)
-}
-
-/// The program started headless with `arguments` after `--headless`, its
-/// environment's `variables` set: no session's bus but one they name, so
-/// that no test reaches the machine's.
-fn started_on(arguments: &[&OsStr], variables: &[(&str, &OsStr)]) -> Started {
-    // Shallow (§5d rule 31): the program binds its display's socket by its
-    // path in the runtime directory.
-    let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
-    let mut child = atomos_testkit::run::command(PROGRAM)
-        .arg("--headless")
-        .args(arguments)
-        .env("XDG_RUNTIME_DIR", runtime.path())
-        .env_remove("DBUS_SESSION_BUS_ADDRESS")
-        .envs(variables.iter().copied())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("the program started");
-    let mut lines = BufReader::new(child.stderr.take().expect("its lines"));
-    // Mesa may say lines of its own first.
-    let deadline = Instant::now() + Timeout::Start.duration();
-    let mut said = String::new();
-    let mut before = String::new();
-    let serving = loop {
-        let line = next_line(&mut lines, &mut said, deadline, "<6>serving ");
-        if line.starts_with("<6>serving ") {
-            break line;
-        }
-        before.push_str(&line);
-    };
-    let name = serving
-        .strip_prefix("<6>serving ")
-        .and_then(|rest| rest.split(' ').next())
-        .unwrap_or_default()
-        .to_owned();
-    Started {
-        child: Killed(child),
-        runtime,
-        name,
-        serving: serving.trim_end().to_owned(),
-        before,
-        lines,
-    }
 }
 
 /// Sends SIGTERM to the program and waits for its end: whether it
@@ -486,27 +413,6 @@ fn said_to_the_line_with(lines: &mut BufReader<ChildStderr>, words: &str) -> Str
     said
 }
 
-/// The program's next line, with its end: waited for until `deadline` at
-/// most, as the line that says `awaited` is, and the test failed past it,
-/// showing `said` -- what it said while it was awaited, to which the line
-/// is added. The program writes each of its lines whole, in one `write(2)`.
-fn next_line<R: Read + AsFd>(
-    lines: &mut BufReader<R>,
-    said: &mut String,
-    deadline: Instant,
-    awaited: &str,
-) -> String {
-    assert!(
-        line_waits(lines, deadline),
-        "{awaited:?} not said in time: {said}"
-    );
-    let mut line = String::new();
-    let read = lines.read_line(&mut line).expect("its lines");
-    assert!(read > 0, "it ended before it said {awaited:?}: {said}");
-    said.push_str(&line);
-    line
-}
-
 /// What is said on `lines` up to the pipe's end, which comes once every
 /// process that holds its other end let go of it -- the program, and any
 /// it started that outlived it -- by `deadline` at most, and the test
@@ -522,17 +428,6 @@ fn said_to_the_end<R: Read + AsFd>(lines: &mut BufReader<R>, deadline: Instant) 
             return said;
         }
     }
-}
-
-/// Whether a line, or the pipe's end, waits on `lines` by `deadline`: at
-/// once where a whole line is in the reader's buffer already.
-fn line_waits<R: Read + AsFd>(lines: &BufReader<R>, deadline: Instant) -> bool {
-    if lines.buffer().contains(&b'\n') {
-        return true;
-    }
-    let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
-    let mut polled = [PollFd::new(lines.get_ref(), PollFlags::IN)];
-    poll(&mut polled, Some(&left)).expect("its lines waited for") > 0
 }
 
 #[test]

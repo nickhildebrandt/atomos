@@ -4,7 +4,7 @@
 //! anything else refused with a clear message and exit code 1, as is a
 //! socket the compositor's variable does not name or that is not there.
 
-use std::ffi::{CStr, CString};
+use std::ffi::{CStr, CString, OsString};
 use std::io::Read as _;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
@@ -75,28 +75,47 @@ fn an_unknown_role_is_refused() {
 }
 
 /// The binary started as the compositor starts a component, by
-/// `pidfd_spawn` with `arguments`: standard input `/dev/null`, standard
-/// output the test's, standard error `said`, `socket` at descriptor 3
-/// where there is one and nothing else; the test's environment with
-/// `ATOMOS_SHELL_SOCKET=3`. Its pidfd.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "starts the shell as the compositor's supervisor starts a component (ci/owners.tsv); the component inherits the test's standard output, as the compositor hands on its own; nothing is written to it here (CONTRIBUTING.md \u{a7}6b)"
-)]
+/// `pidfd_spawn` with `arguments`: as [`started_by`] starts its words.
 pub(crate) fn started_as_a_component(
     arguments: &[&str],
     socket: Option<BorrowedFd<'_>>,
     said: BorrowedFd<'_>,
 ) -> OwnedFd {
-    let program = CString::new(env!("CARGO_BIN_EXE_atomos-shell")).expect("a path");
-    let arguments: Vec<CString> = arguments
+    let mut words = vec![OsString::from(env!("CARGO_BIN_EXE_atomos-shell"))];
+    words.extend(arguments.iter().map(OsString::from));
+    started_by(&words, &[], socket, said)
+}
+
+/// `words` started as the compositor starts a component -- the program
+/// first, by its path, then its arguments: the binary and its role, or a
+/// program that runs it, as memcheck does -- by `pidfd_spawn`: standard
+/// input `/dev/null`, standard output the test's, standard error `said`,
+/// `socket` at descriptor 3 where there is one and nothing else; the
+/// test's environment without the variables `removed` and with
+/// `ATOMOS_SHELL_SOCKET=3`. Its pidfd.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "starts the shell as the compositor's supervisor starts a component (ci/owners.tsv); the component inherits the test's standard output, as the compositor hands on its own; nothing is written to it here (CONTRIBUTING.md \u{a7}6b)"
+)]
+pub(crate) fn started_by(
+    words: &[OsString],
+    removed: &[&str],
+    socket: Option<BorrowedFd<'_>>,
+    said: BorrowedFd<'_>,
+) -> OwnedFd {
+    let words: Vec<CString> = words
         .iter()
-        .map(|argument| CString::new(*argument).expect("an argument"))
+        .map(|word| CString::new(word.as_bytes()).expect("a word"))
         .collect();
-    let mut argv: Vec<&CStr> = vec![&program];
-    argv.extend(arguments.iter().map(CString::as_c_str));
+    let program = words.first().expect("a program");
+    let argv: Vec<&CStr> = words.iter().map(CString::as_c_str).collect();
     let mut environment: Vec<CString> = std::env::vars_os()
-        .filter(|(name, _)| name.as_bytes() != connection::VARIABLE.as_bytes())
+        .filter(|(name, _)| {
+            name.as_bytes() != connection::VARIABLE.as_bytes()
+                && !removed
+                    .iter()
+                    .any(|removed| name.as_bytes() == removed.as_bytes())
+        })
         .map(|(name, value)| {
             CString::new([name.as_bytes(), b"=", value.as_bytes()].concat()).expect("a variable")
         })
@@ -123,7 +142,7 @@ pub(crate) fn started_as_a_component(
         },
     ];
     descriptors.extend(socket.map(|source| Descriptor { source, number: 3 }));
-    pidfd_spawn(&program, &argv, &environment, &descriptors)
+    pidfd_spawn(program, &argv, &environment, &descriptors)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 

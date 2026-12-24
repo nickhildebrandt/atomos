@@ -42,6 +42,8 @@ mod panel;
 mod protocol;
 #[path = "window/providers.rs"]
 mod providers;
+#[path = "window/retained.rs"]
+mod retained;
 #[path = "window/switcher.rs"]
 mod switcher;
 #[path = "window/translations.rs"]
@@ -58,6 +60,7 @@ fn main() -> ExitCode {
     tests.extend(conformance::conformance_tests());
     tests.extend(launching::launching_tests());
     tests.extend(providers::providers_tests());
+    tests.extend(retained::retained_tests());
     Harness::new(tests)
         .schemas(fixture("settings"))
         .data(fixture("data"))

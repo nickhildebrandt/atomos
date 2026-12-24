@@ -49,6 +49,10 @@
 //! [`kernel_module`].
 //! And each kind of call the backup's programs make of `zfs`, and what
 //! OpenZFS answered to them, which a `zfs` is held to: [`zfs_answers`].
+//! And what a program keeps of work it repeats -- its heap's places that
+//! grow with every repetition, each named by the stack that allocated it,
+//! and its descriptors and threads -- under Valgrind's memcheck:
+//! [`retained`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -80,6 +84,7 @@ pub mod processes;
 pub mod published;
 pub mod qemu;
 pub mod received;
+pub mod retained;
 pub mod run;
 pub mod screen;
 pub mod served;

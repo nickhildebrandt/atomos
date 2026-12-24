@@ -74,11 +74,11 @@ pub(crate) fn protocol_tests() -> Vec<Test> {
 }
 
 /// The compositor's side: the state, and each request handed to it.
-struct Server {
-    shell: ShellState,
-    asked: Vec<String>,
+pub(crate) struct Server {
+    pub(crate) shell: ShellState,
+    pub(crate) asked: Vec<String>,
     /// How often a component bound the global.
-    bound: usize,
+    pub(crate) bound: usize,
 }
 
 impl ShellHandler for Server {
@@ -124,13 +124,13 @@ impl ShellHandler for Server {
 atomos_wayland::delegate_shell!(Server);
 
 /// The compositor's display and state.
-struct World {
+pub(crate) struct World {
     display: Display<Server>,
-    server: Server,
+    pub(crate) server: Server,
 }
 
 impl World {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let display = Display::<Server>::new()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let shell = ShellState::new::<Server>(&display.handle());
@@ -146,19 +146,25 @@ impl World {
 
     /// A client of the display: the socket's other end.
     fn socket(&mut self) -> UnixStream {
+        self.socket_for(ShellRole::Switcher)
+    }
+
+    /// A client of the display in `role`, as the compositor's supervisor
+    /// connects a component: the socket's other end.
+    pub(crate) fn socket_for(&mut self, role: ShellRole) -> UnixStream {
         let (theirs, ours) =
             UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let _ = self
             .display
             .handle()
-            .insert_client(theirs, Arc::new(ClientAccess::shell(ShellRole::Switcher)))
+            .insert_client(theirs, Arc::new(ClientAccess::shell(role)))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         ours
     }
 
     /// The display dispatches its clients and flushes what it said; the
     /// main context runs what the client read.
-    fn pump(&mut self) {
+    pub(crate) fn pump(&mut self) {
         for _ in 0..4 {
             self.display
                 .dispatch_clients(&mut self.server)

@@ -370,10 +370,7 @@ pub(crate) fn ioctl_fbioput_con2fbmap(
 pub(crate) enum IntRequest {
     /// `BLKSSZGET`: a block device's logical block size.
     BlockSize,
-    /// `FIONREAD`: the bytes waiting to be read. The tests' request, on a
-    /// pipe any process may make, where only a block device answers the
-    /// other: the answer is read the same way for both.
-    #[cfg(test)]
+    /// `FIONREAD`: the bytes waiting to be read.
     Waiting,
 }
 
@@ -382,7 +379,6 @@ pub(crate) enum IntRequest {
 pub(crate) fn ioctl_int(file: BorrowedFd<'_>, request: IntRequest) -> Result<u32, Errno> {
     let request = match request {
         IntRequest::BlockSize => libc::BLKSSZGET,
-        #[cfg(test)]
         IntRequest::Waiting => libc::FIONREAD,
     };
     let mut answer: libc::c_int = 0;
