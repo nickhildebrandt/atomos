@@ -5,7 +5,40 @@
 R22.35, R22.58 · roadmap M12.4, M21.31, M22.2, M6.27 · desktop-quality
 SE-34 · decisions [0032](0032-networkmanager-asks-the-keyring.md),
 [0150](0150-atomos-dbus.md), [0216](0216-a-peer-s-identity-by-its-pidfd.md),
-[0228](0228-the-d-bus-broker-s-core.md)
+[0228](0228-the-d-bus-broker-s-core.md) · **Amended by:** [0316](0316-a-person-s-credentials.md)
+
+> **Amended 2026-12-24** by [decision 0316](0316-a-person-s-credentials.md)
+> (proposed; the design of the study personalsecrets, following the
+> owner's orders D-20261224-0120-3, D-20261224-0120-4 and
+> D-20261224-0138 of 01:20 and 01:38): the Secret Service becomes one
+> front end of the person's store, which keeps every secret of a person.
+> - **Point 1:** the keys and the store are held by
+>   `atomos-credentials-store@<uid>`, a system unit under an account of
+>   its own that parses nothing a foreign peer dictates; the Secret
+>   Service is a front end without keys under an account of its own, a
+>   trusted deputy that passes each caller's pidfd to the store.
+> - **Point 3:** no project grant reaches a person's secrets, in any form:
+>   0274's `secrets` resource is the person's consent alone on every
+>   machine, and the project's table holds no line naming it (C1; 0316
+>   point 2). Each hand-over of an asked item asking anew, with no "Allow
+>   always", is recommended and the owner's answer open; until he answers,
+>   nothing that builds on it offers "always".
+> - **Point 4:** the store's format is the chain of 0316 (points 3 and 6), the
+>   same for synchronised and bound items; an item carries its kind, its
+>   owner and its release class.
+> - **Point 5:** the store's key is S, random per person and machine,
+>   unwrapped by the login daemon from a blob of its own beside K and never
+>   escrowed; nothing of the store derives from K (C1: nobody but the
+>   person reads their passwords, an administrator neither). Changed
+>   where it stands.
+> - **Point 6:** an item's owner receives its own item without asking; a
+>   release to any other program goes through the protected dialog, and
+>   only where the item's release class allows it; there is nothing to
+>   unlock beyond the login.
+> - **Point 10:** a person's network secrets are items of the store owned
+>   by the Network Manager and never given to another program: a Wi-Fi
+>   passphrase or 802.1X credential a synchronised `network` item, a
+>   `WireGuard` key a bound `network key` item (roadmap M21.49).
 
 ## Context
 
@@ -142,8 +175,9 @@ Three facts shape the design:
    another key. The crate does not depend on the vault.
 
 5. **Unlocked with the session.** The store's key is to be handed over by
-   the login daemon at login: a key derived from the person's key (M6.27),
-   never the login password (the login research rejected unlocking with
+   the login daemon at login: S, a key of its own unwrapped beside the
+   person's key K and never escrowed, nothing of it derived from K
+   *(amended 2026-12-24, decision 0316, point 4)*, never the login password (the login research rejected unlocking with
    it). The login daemon exists (M22.16) but hands over no key yet; until
    it does, a stand-in sits behind the same function (`unlock::kept`): a
    random 32-byte key in the file `key` beside the store, `0600`, made at
@@ -242,7 +276,8 @@ Three facts shape the design:
   unconfined programs read their secrets on the bus, encrypted, and the
   journal says which program read which secret.
 - The stand-in key is the provider's weakest point until the login
-  daemon's hand-over (M6.27, M22.16).
+  daemon's hand-over (M6.27, M22.16; M6.36 since 2026-12-24, decision
+  0316).
 - Until access per app is built on the permission store (point 3), any
   unconfined process of the person reads every secret through the API,
   as with gnome-keyring once it is unlocked: the journal names it by its
