@@ -13,8 +13,7 @@
 mod jpeg;
 mod png;
 
-use atomos_image_viewer_model::picture::{LONGEST_SIDE, MOST_PIXELS};
-use atomos_picture::protocol::{Format, MemoryFormat, Refusal};
+use atomos_picture::protocol::{Format, LONGEST_SIDE, MOST_PIXELS, MemoryFormat, Refusal};
 
 /// A picture's pixels: rows packed, each `width` pixels of `memory`.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -54,10 +54,11 @@ mod tone;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use atomos_metadata::{Orientation, Record};
+
 use crate::auto::{self, Suggestion};
 use crate::edit::{self, Edit};
-use crate::geometry::{self, Layout, Orientation};
-use crate::metadata::Record;
+use crate::geometry::{self, Layout};
 use crate::picture::{self, CHANNELS, Picture, Rectangle};
 
 /// Why a render failed.
@@ -702,10 +703,11 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
+    use atomos_metadata::{Orientation, Record};
+
     use super::{Error, Renderer, Source, render};
     use crate::edit::{self, Edit};
-    use crate::geometry::{self, Orientation};
-    use crate::metadata::Record;
+    use crate::geometry;
     use crate::picture::{Picture, Rectangle};
 
     fn source() -> Source {
