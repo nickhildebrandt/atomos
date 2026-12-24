@@ -94,6 +94,15 @@ impl SocketType {
     pub(crate) const fn from_raw(kind: i32) -> Self {
         Self(kind)
     }
+
+    /// The same type, its socket made not to block at its creation
+    /// (`SOCK_NONBLOCK`): there is no moment in which it blocks, and no
+    /// `fcntl` makes it so after -- a call a confined program's filter may
+    /// refuse.
+    #[must_use]
+    pub const fn not_blocking(self) -> Self {
+        Self(self.0 | libc::SOCK_NONBLOCK)
+    }
 }
 
 /// A protocol of a family (`IPPROTO_*`, `ETH_P_*`, `NETLINK_*`): never
@@ -274,6 +283,17 @@ pub fn shutdown_reading(socket: impl AsFd) -> Result<(), Errno> {
 /// listen.
 pub fn accept(socket: impl AsFd) -> Result<OwnedFd, Errno> {
     raw::net::accept4(socket.as_fd(), libc::SOCK_CLOEXEC)
+}
+
+/// `accept4(2)` as [`accept`], the connection taken not blocking from its
+/// start (`SOCK_NONBLOCK`), so that no `fcntl` makes it so after.
+///
+/// # Errors
+///
+/// As [`accept`]; [`Errno::AGAIN`] where a listener that does not block
+/// has no connection waiting.
+pub fn accept_not_blocking(socket: impl AsFd) -> Result<OwnedFd, Errno> {
+    raw::net::accept4(socket.as_fd(), libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK)
 }
 
 /// `getsockname(2)`: the address the socket is bound to.
@@ -764,6 +784,65 @@ mod tests {
         assert_eq!(
             super::recv(&receiver, &mut buffer, RecvFlags::empty()),
             Ok((2, 2))
+        );
+    }
+
+    #[test]
+    fn a_socket_made_or_accepted_not_blocking_answers_at_once_with_nothing_to_read() {
+        use crate::fs::{OFlags, fcntl_getfl};
+        use crate::io::{FdFlags, fcntl_getfd};
+
+        let mut buffer = [0_u8; 1];
+        let (one, _other) =
+            super::socketpair(AddressFamily::UNIX, SocketType::STREAM.not_blocking(), None)
+                .expect("made");
+        assert!(
+            fcntl_getfl(&one)
+                .expect("its status")
+                .contains(OFlags::NONBLOCK)
+        );
+        assert_eq!(
+            super::recv(&one, &mut buffer, RecvFlags::empty()),
+            Err(Errno::AGAIN)
+        );
+        let listener = super::socket(AddressFamily::INET, SocketType::STREAM.not_blocking(), None)
+            .expect("made");
+        super::bind(&listener, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        super::listen(&listener, 4).expect("listening");
+        // Nobody has connected: the listener answers at once.
+        assert_eq!(
+            super::accept_not_blocking(&listener).map(drop),
+            Err(Errno::AGAIN)
+        );
+        let at = SocketAddrV4::try_from(super::getsockname(&listener).expect("its address"))
+            .expect("IPv4");
+        let client = super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
+        super::connect(&client, &at).expect("connected");
+        let accepted = super::accept_not_blocking(&listener).expect("accepted");
+        assert!(
+            fcntl_getfl(&accepted)
+                .expect("its status")
+                .contains(OFlags::NONBLOCK)
+        );
+        assert!(
+            fcntl_getfd(&accepted)
+                .expect("its flags")
+                .contains(FdFlags::CLOEXEC)
+        );
+        assert_eq!(
+            super::recv(&accepted, &mut buffer, RecvFlags::empty()),
+            Err(Errno::AGAIN)
+        );
+        // A connection taken as `accept` takes it blocks.
+        let second = super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
+        super::connect(&second, &at).expect("connected");
+        // A blocking connect to the loopback has finished its handshake when
+        // it returns: the connection waits, and is taken at once.
+        let blocking = super::accept(&listener).expect("accepted");
+        assert!(
+            !fcntl_getfl(&blocking)
+                .expect("its status")
+                .contains(OFlags::NONBLOCK)
         );
     }
 

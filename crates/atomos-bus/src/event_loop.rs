@@ -68,12 +68,14 @@ use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use atomos_syscall::net::sockopt::{socket_peercred, socket_peergroups, socket_peerpidfd};
-use atomos_syscall::net::{RecvFlags, SendFlags, accept, recvmsg, sendmsg, shutdown_reading};
+use atomos_syscall::net::{
+    RecvFlags, SendFlags, accept_not_blocking, recvmsg, sendmsg, shutdown_reading,
+};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
@@ -103,8 +105,7 @@ pub const AWAITING: usize = 64;
 /// Why the loop ended.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// The listening socket could not be made non-blocking, or accepting
-    /// on it said it is no listening socket.
+    /// Accepting on the listening socket said it is no listening socket.
     #[error("the bus's listening socket failed")]
     Listener(#[source] Errno),
     /// Waiting failed.
@@ -256,14 +257,13 @@ pub struct EventLoop {
 }
 
 impl EventLoop {
-    /// The loop of `broker`, accepting connections on `listener`.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Listener`] where the socket cannot be made non-blocking.
-    pub fn new(listener: OwnedFd, broker: Broker) -> Result<Self, Error> {
-        non_blocking(&listener).map_err(Error::Listener)?;
-        Ok(Self {
+    /// The loop of `broker`, accepting connections on `listener`, which
+    /// listens and does not block: made so by whoever hands it over, the
+    /// launcher or systemd, never here -- the broker's filter refuses
+    /// `fcntl` but to read a descriptor's own flags (decision 0139).
+    #[must_use]
+    pub fn new(listener: OwnedFd, broker: Broker) -> Self {
+        Self {
             listener,
             broker,
             sockets: BTreeMap::new(),
@@ -272,7 +272,7 @@ impl EventLoop {
             supervised: None,
             left: Vec::new(),
             buffer: vec![0; READ],
-        })
+        }
     }
 
     /// Its broker.
@@ -420,7 +420,7 @@ impl EventLoop {
         while self.broker.awaiting() < AWAITING {
             // A non-blocking accept is never interrupted (EINTR): it waits
             // for nothing.
-            match accept(&self.listener) {
+            match accept_not_blocking(&self.listener) {
                 Ok(socket) => self.connect(socket, supervisor),
                 Err(Errno::AGAIN) => return Ok(()),
                 Err(errno) if listener_broken(errno) => return Err(Error::Listener(errno)),
@@ -442,10 +442,7 @@ impl EventLoop {
     /// says it -- or closed, where the bus cannot tell --, handed to the
     /// supervisor to settle who it is beyond that.
     fn connect(&mut self, socket: OwnedFd, supervisor: &mut dyn Supervisor) {
-        let Some(credentials) = non_blocking(&socket)
-            .ok()
-            .and_then(|()| credentials(&socket))
-        else {
+        let Some(credentials) = credentials(&socket) else {
             return;
         };
         let peer = self.broker.connect(credentials);
@@ -589,12 +586,6 @@ fn timespec(duration: Duration) -> Timespec {
     }
 }
 
-/// `socket` made non-blocking.
-fn non_blocking(socket: &OwnedFd) -> Result<(), Errno> {
-    let flags = fcntl_getfl(socket)?;
-    fcntl_setfl(socket, flags | OFlags::NONBLOCK)
-}
-
 /// Who is at the other end of `socket`, as the kernel says: `None` where
 /// it cannot say -- the peer gone already -- or the bus has no descriptor
 /// left for the process's own, which refuses that connection alone.
@@ -604,7 +595,7 @@ fn credentials(socket: &OwnedFd) -> Option<Credentials> {
         Err(Errno::MFILE | Errno::NFILE) => return None,
         // A process gone, or a kernel without SO_PEERPIDFD: its number
         // alone is known then.
-        answered => answered.ok(),
+        answered => answered.ok().map(Rc::new),
     };
     Some(Credentials {
         uid: peer.uid.as_raw(),
@@ -644,6 +635,7 @@ mod tests {
     /// `poll(2)`: its listening socket in `directory`.
     fn driven(directory: &std::path::Path) -> EventLoop {
         let listener = UnixListener::bind(directory.join("bus")).expect("a listening socket");
+        listener.set_nonblocking(true).expect("not blocking");
         let broker = Broker::new(Options {
             guid: Guid::new([0x5a; 16]),
             machine_id: None,
@@ -656,13 +648,15 @@ mod tests {
             own_uid: atomos_syscall::process::getuid().as_raw(),
             own_pid: std::process::id(),
         });
-        EventLoop::new(OwnedFd::from(listener), broker).expect("a loop")
+        EventLoop::new(OwnedFd::from(listener), broker)
     }
 
     /// A client of `driven`, authenticated and greeted (`Hello`), its
     /// connection read and the welcome written: its end, and its peer.
     fn joined(driven: &mut EventLoop) -> (UnixStream, PeerId) {
         let (bus, mut client) = UnixStream::pair().expect("a pair");
+        // Not blocking, as the loop accepts every socket it connects.
+        bus.set_nonblocking(true).expect("not blocking");
         let (stop, _stopped) = UnixStream::pair().expect("a pair");
         let mut ended = |_: PeerId, _: &crate::broker::Ending| {};
         driven.connect(
@@ -801,8 +795,9 @@ mod tests {
 
     /// Requirement: at most [`AWAITING`] connections wait for their verdict
     /// at once; the next waits in the listening socket's queue until one
-    /// is judged (roadmap M22.37). Technique: boundary -- `AWAITING`, and
-    /// one past it. Oracle: the constant.
+    /// is judged (roadmap M22.37); each is taken not blocking. Technique:
+    /// boundary -- `AWAITING`, and one past it. Oracle: the constant, and
+    /// fcntl(2)'s status flags.
     #[test]
     fn at_most_awaiting_connections_wait_for_their_verdict() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -814,6 +809,15 @@ mod tests {
         driven.accept(&mut unjudging).expect("accepted");
         assert_eq!(driven.sockets.len(), AWAITING);
         assert_eq!(driven.broker.awaiting(), AWAITING);
+        // Each taken not blocking, by `accept4` itself: the broker's filter
+        // refuses the `fcntl` that would make it so after (decision 0139).
+        for socket in driven.sockets.values() {
+            assert!(
+                atomos_syscall::fs::fcntl_getfl(socket)
+                    .expect("its status")
+                    .contains(atomos_syscall::fs::OFlags::NONBLOCK)
+            );
+        }
         driven.accept(&mut unjudging).expect("accepted");
         assert_eq!(
             driven.sockets.len(),

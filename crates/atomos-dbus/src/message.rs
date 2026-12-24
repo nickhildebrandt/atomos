@@ -469,6 +469,19 @@ impl Message {
         self
     }
 
+    /// The message, declaring `count` descriptors it does not carry: its
+    /// sender lends them at the send that borrows them
+    /// ([`crate::peer_to_peer::PeerConnection::send_lending`]), or writes
+    /// them beside its bytes itself, as a broker that shares one descriptor
+    /// among the writes it goes to, never copying it.
+    #[must_use]
+    pub fn lending(mut self, count: usize) -> Self {
+        // A message lends at most what a send can: far below 2^32.
+        self.unix_fds = u32::try_from(count).unwrap_or(u32::MAX);
+        self.fds = Vec::new();
+        self
+    }
+
     /// The message, with `flags`.
     #[must_use]
     pub const fn with_flags(mut self, flags: Flags) -> Self {
