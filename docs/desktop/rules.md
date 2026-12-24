@@ -1330,7 +1330,10 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   the one consent for codecs, firmware and microcode in place of DQ-2's
   `codecs:` choice) no patent-pool decoder or encoder is installed, and a
   patent-pool stream is refused at open with its name, never a generic
-  "missing plugin" (ME-3, ME-4; roadmap M3.77).
+  "missing plugin" (ME-3, ME-4; roadmap M3.77). **Amended 2026-12-24**
+  ([decision 0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md)):
+  by default an app records and converts to the format its purpose
+  needs, within what the consent (decision 0118) allows.
 - **R22.21** [A] A player never requests a small PipeWire quantum;
   software decoders run with the fewest threads that keep real time;
   players report decoder, QoS drops and presented frames on their debug
@@ -1506,7 +1509,11 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   hears the call -- and the per-app access; the interface's encrypted
   session stays because the standard's clients negotiate it (SE-34).
 - **R22.59** A host-access app (Console, System Monitor, Files with
-  Disks) uses its named profile and nothing broader (SE-35).
+  Disks) uses its named profile and nothing broader (SE-35). **Amended
+  2026-12-24** ([decision 0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md)
+  point 2): Disks is an app of its own and holds no device access, so it
+  has no host-access profile: every act of it is a call to the media
+  service. "Files with Disks" reads "Files".
 
 **The scan service** (they move to its own rules page under
 `docs/modules/` once it is named)
