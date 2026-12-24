@@ -1033,18 +1033,15 @@ mod tests {
                 answer
             }
         });
-        let started = std::time::Instant::now();
-        while !scanner.served.locked().waiting {
-            assert!(
-                started.elapsed() < Timeout::Answer.duration(),
-                "the ninth never came"
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a poll of the scanner's state until the ninth request waits; the event is a condition variable the scanner signals as a request starts waiting"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        // The scanner's word that a connection waits: its condition
+        // variable, signalled as the ninth starts waiting.
+        assert!(
+            scanner
+                .served
+                .wait_until(Timeout::Answer, |held| held.waiting),
+            "the ninth never came within {:?}",
+            Timeout::Answer
+        );
         drop(kept);
         let answer = ninth.join().expect("the ninth's answer");
         assert!(

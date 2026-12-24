@@ -4,8 +4,6 @@
 //! hypervisor hands it (Q-120, Q-123), and by a passphrase asked on its
 //! console, again until it is the one.
 
-use std::time::Duration;
-
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
 use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
@@ -16,7 +14,6 @@ use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
 use crate::acceptance::building::{enrolled_firmware, its_raw_disk, started_from};
-use crate::acceptance::kept::said_times;
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, VAULTED_CLAIMS, its_provider, named,
     the_sensor_is_handed_its_file, the_vaulted_machine_as_atomos_test_tests_it, vaulted,
@@ -148,6 +145,24 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
 }
 
+/// What a password agent asks with on the serial line for the vault: the
+/// keyring's question, which it writes as its prompt.
+pub(crate) const ASKED: &str = "atomos: the passphrase of this machine's vault";
+
+/// Waits until a password agent has asked `asked` `times` times on
+/// `machine`'s serial line -- its prompt, written once it has the line open
+/// to read, and left open, as no wait for whole lines sees -- looked at as
+/// QEMU writes the serial line, within the boot's bound: then a line typed
+/// is the agent's to read.
+pub(crate) fn asked_on_the_line(machine: &Machine, asked: &str, times: usize) {
+    if let Err(unheard) = machine.try_until_said(asked, times, Timeout::Boot.duration()) {
+        panic!(
+            "no password agent asked: {}",
+            unheard.told(&format!("{asked:?} {times} time(s)"))
+        );
+    }
+}
+
 #[test]
 fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // Q-115's other way: nobody hands the machine its passphrase, so it asks
@@ -195,26 +210,18 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // Typed once the console's password agent reads: it lets go of what was
     // typed before it began, as a person would see by waiting for it.
     let asking = "Starting password query on /dev/ttyS0";
-    let said = said_times(&machine, asking, 1, Timeout::Boot.duration());
+    let said = machine.until_said(asking, 1, Timeout::Boot.duration());
     assert!(said.contains(question), "it did not ask:\n{}", tail(&said));
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the console's password agent reading, a second after its `Starting password query` line and before a line is typed; the event it should wait on instead: the agent's own prompt for the passphrase, which it writes on the serial line once it reads, the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-    )]
-    std::thread::sleep(Duration::from_secs(1));
+    asked_on_the_line(&machine, ASKED, 1);
     machine.type_line("not the passphrase");
-    let said = said_times(&machine, asking, 2, Timeout::Boot.duration());
+    let said = machine.until_said(asking, 2, Timeout::Boot.duration());
     assert!(
         said.contains("that passphrase does not open the vault; asked again")
             && said.matches(question).count() >= 2,
         "a wrong passphrase was not asked again:\n{}",
         tail(&said)
     );
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the console's password agent reading, a second after its `Starting password query` line and before a line is typed; the event it should wait on instead: the agent's own prompt for the passphrase, which it writes on the serial line once it reads, the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-    )]
-    std::thread::sleep(Duration::from_secs(1));
+    asked_on_the_line(&machine, ASKED, 2);
     machine.type_line(&own);
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],

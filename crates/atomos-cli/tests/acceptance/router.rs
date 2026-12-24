@@ -5,15 +5,15 @@
 //! the router measurement 0176 boots on QEMU's user network, too.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use atomos_qemu::machine::{self, Handed, Network};
+use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_testkit::qemu::{
     Machine, asked, booted_from, card, credential, described, failing, plain,
 };
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{every_claim_it_makes_about_itself, reported, tail};
+use super::booted::{every_claim_it_makes_about_itself, reported};
 use super::building::{built, built_answering, started_from, wire};
 use super::kept::vault_secret;
 use super::prober::{PROBER_CONFIGURATION, handed, the_world_handed};
@@ -128,20 +128,33 @@ pub(crate) fn router_client_and_world_built(
         let router = all.spawn(|| router_building(router_at, &project, &settings));
         // The root is the router build's first step after reading: within
         // the time a program takes to start, or the build ended without it.
-        let root = project.join("atomos.project.keys/ca-root.crt");
-        let began = std::time::Instant::now();
-        while !root.is_file() {
-            assert!(
-                !router.is_finished() && began.elapsed() < Timeout::Start.duration(),
-                "the router's build made no root at {}",
-                root.display()
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the router build's root certificate, made as its first step, looked for every tenth of a second; the event it should wait on instead: its name made in the project's keys directory, told by inotify's IN_MOVED_TO or IN_CLOSE_WRITE on the directory"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
+        // Its name looked for as the kernel says one is made in the keys'
+        // directory -- the directory itself first, where the build makes it.
+        // A build that ends without it is told at the bound: a thread's end
+        // is no change of a directory.
+        let keys = project.join("atomos.project.keys");
+        let root = keys.join("ca-root.crt");
+        let deadline = std::time::Instant::now() + Timeout::Start.duration();
+        let made = |path: &Path| {
+            let directory = path.parent().expect("a name in a directory");
+            atomos_testkit::watched::until(
+                directory,
+                WatchFlags::CREATE | WatchFlags::MOVED_TO | WatchFlags::CLOSE_WRITE,
+                deadline.saturating_duration_since(std::time::Instant::now()),
+                || path.exists() || router.is_finished(),
+            )
+        };
+        assert!(
+            made(&keys) && made(&root) && root.is_file(),
+            "the router's build made no root at {} within {:?}{}",
+            root.display(),
+            Timeout::Start.duration(),
+            if router.is_finished() {
+                ", and ended"
+            } else {
+                ""
+            }
+        );
         built(
             client_at,
             &project.join("client.atomos.yaml").display().to_string(),
@@ -326,30 +339,23 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
     every_claim_it_makes_about_itself(&back, &[], 30);
 
     // Reset: the machine starts again, nothing shut down, and its daemon
-    // answers on the way up as at its first boot.
+    // answers on the way up as at its first boot -- its summary's whole
+    // line, waited for as QEMU writes the serial line.
     let from = router.said().len();
     router
         .reset()
         .unwrap_or_else(|why| panic!("pressing the reset button: {why}"));
-    let started = std::time::Instant::now();
-    let again = loop {
-        let said = router.said();
-        let since = said.get(from..).unwrap_or_default();
-        if let Some(at) = since.find("TESTD summary ")
-            && since[at..].contains('\n')
-        {
-            break plain(since);
-        }
-        assert!(
-            started.elapsed() < Timeout::Scenario.duration(),
-            "it did not answer again after its reset:\n{}",
-            tail(since)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): testd's summary after the reset, the console's log read again every half second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    };
+    let said = router.waiting_for(
+        "TESTD summary after its reset",
+        Timeout::Scenario.duration(),
+        |said| {
+            said.get(said.floor_char_boundary(from)..)
+                .is_some_and(|since| since.contains("TESTD summary "))
+        },
+    );
+    let again = plain(
+        said.get(said.floor_char_boundary(from)..)
+            .unwrap_or_default(),
+    );
     every_claim_it_makes_about_itself(&again, &[], 30);
 }

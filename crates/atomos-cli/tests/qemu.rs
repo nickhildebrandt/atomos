@@ -185,9 +185,7 @@ use acceptance::building::{
     build_from, build_the_image, built, built_answering, enrolled_firmware, flagship_bound,
     flagship_staged, listed_on, output, shipped, signed_as_built, signing_keys, started_from, wire,
 };
-use acceptance::kept::{
-    host_keys_at, kept_in_its_project, said_times, vault_secret, with_ssh_forwarded,
-};
+use acceptance::kept::{host_keys_at, kept_in_its_project, vault_secret, with_ssh_forwarded};
 use acceptance::kiosk::{
     ELSEWHERE, IN_ITS_LANGUAGE, ON_ITS_KEYBOARD, PAGE, REFUSED_A_DEVICE, SECURE, Secure,
     it_goes_only_where_it_may, kiosk_configuration, nothing_of_it_is_an_x_server, on_the_screen,

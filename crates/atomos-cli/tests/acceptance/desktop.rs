@@ -29,7 +29,7 @@ use super::booted::tail;
 use super::building::{
     built_with_its_desktop, enrolled_firmware, its_raw_disk, signing_keys, started_from,
 };
-use super::kept::with_ssh_forwarded;
+use super::kept::{said_on_the_console, with_ssh_forwarded};
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in};
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
@@ -284,14 +284,12 @@ pub(crate) fn timed_by_fences(said: &str) {
 /// that hangs, at its liveness bound, `Timeout::Boot`, saying the guest's
 /// whole journal as its console carried it.
 pub(crate) fn served(machine: &Machine) -> Duration {
-    atomos_testkit::timed::reached(|| machine.said(), SERVING, Timeout::Boot).unwrap_or_else(
-        |unreached| {
-            panic!(
-                "the compositor never served on the screen: {}",
-                atomos_error::said(&*unreached)
-            )
-        },
-    )
+    atomos_testkit::timed::reached(machine, SERVING, Timeout::Boot).unwrap_or_else(|unreached| {
+        panic!(
+            "the compositor never served on the screen: {}",
+            atomos_error::said(&*unreached)
+        )
+    })
 }
 
 /// What a measurement's `times` say, each by the nearest rank: how many,
@@ -386,7 +384,7 @@ pub(crate) fn first_app_frame(
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the screen read every 250 ms until the app's first frame; the event it should wait on instead: the compositor's line of the app's first frame, watched on the serial console as said_times waits"
+            reason = "debt (ci/pauses.tsv): the screen read every 250 ms until the app's first frame; the event it should wait on instead: the compositor's line of the app's first frame, watched on the serial console as Machine::until_said waits"
         )]
         std::thread::sleep(Duration::from_millis(250));
     }
@@ -1052,51 +1050,59 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
     port: u16,
     key: &Path,
 ) {
+    // Its compositor killed, and killed again as the service manager says
+    // it started the session anew, until it says it failed to start it.
     let until = Instant::now() + Timeout::Boot.duration();
-    let said = loop {
-        let (_, said) = logged_in(
-            port,
-            key,
-            &format!(
-                "pid=$(systemctl show -p MainPID --value atomos-desktop.service); \
-                 [ \"$pid\" -gt 0 ] && kill -KILL \"$pid\"; {AFTER_THE_FAILURE}"
-            ),
-        );
-        if said.contains("ActiveState=failed") {
-            break said;
-        }
-        assert!(
-            Instant::now() < until,
-            "the session never failed for good:\n{said}\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session's state asked over ssh every 300 ms; the event it should wait on instead: the user manager's line of the failure, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(300));
-    };
-    // The consoles' unit runs once the session's has failed: read until it
-    // ran, within the bound.
+    let mut said = String::new();
+    let failed = asked_as_said(
+        machine,
+        until,
+        || {
+            said = logged_in(
+                port,
+                key,
+                &format!(
+                    "pid=$(systemctl show -p MainPID --value atomos-desktop.service); \
+                     [ \"$pid\" -gt 0 ] && kill -KILL \"$pid\"; {AFTER_THE_FAILURE}"
+                ),
+            )
+            .1;
+            said.contains("ActiveState=failed").then_some(())
+        },
+        |line| {
+            line.contains("]: Started atomos-desktop.service")
+                || line.contains("]: Failed to start atomos-desktop.service")
+        },
+    );
+    assert!(
+        failed.is_some(),
+        "the session never failed for good:\n{said}\n{}",
+        tail(&plain(&machine.said()))
+    );
+    // The consoles' unit runs once the session's has failed: read again as
+    // the service manager says something of it, until it ran, within the
+    // bound.
     let ran = |said: &str| {
         said.lines().any(|line| {
             line.strip_prefix("consoles ExecMainExitTimestampMonotonic=")
                 .is_some_and(|at| at.trim() != "0")
         })
     };
-    let mut said = said;
-    while !ran(&said) {
+    if !ran(&said) {
+        let consoles = asked_as_said(
+            machine,
+            until,
+            || {
+                said = as_ada(port, key, AFTER_THE_FAILURE, "the state after the failure");
+                ran(&said).then_some(())
+            },
+            |line| line.contains(" atomos-consoles.service"),
+        );
         assert!(
-            Instant::now() < until,
+            consoles.is_some(),
             "the consoles' unit never ran:\n{said}\n{}",
             tail(&plain(&machine.said()))
         );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session's state asked over ssh every 300 ms; the event it should wait on instead: the user manager's line of the failure, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(300));
-        said = as_ada(port, key, AFTER_THE_FAILURE, "the state after the failure");
     }
     println!("after the session failed for good:\n{said}");
     for line in [
@@ -1272,28 +1278,25 @@ impl Hostile {
     }
 
     /// Every event the compositor sent the client, once `done` judges them
-    /// whole or the connection ended; fails naming `what` where neither
-    /// comes.
+    /// whole or the connection ended: looked at again as the reader hands
+    /// over more of them; fails naming `what` where neither comes.
     fn until(&mut self, what: &str, done: impl Fn(&[wire::Event]) -> bool) -> Vec<wire::Event> {
         let deadline = Instant::now() + Timeout::Boot.duration();
         loop {
-            let ended = loop {
-                match self.heard.try_recv() {
-                    Ok(bytes) => self.sent.extend(bytes),
-                    Err(std::sync::mpsc::TryRecvError::Empty) => break false,
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => break true,
-                }
-            };
             let events = wire::events(&self.sent);
-            if ended || done(&events) {
+            if done(&events) {
                 return events;
             }
-            assert!(Instant::now() < deadline, "{what}: no answer: {events:?}");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the compositor's events for the hostile client, the reader thread's channel looked at every 100 ms; the event it should wait on instead: the channel's own recv_timeout, the reader's word as bytes arrive"
-            )]
-            std::thread::sleep(Duration::from_millis(100));
+            match self
+                .heard
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            {
+                Ok(bytes) => self.sent.extend(bytes),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return events,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    panic!("{what}: no answer: {events:?}")
+                }
+            }
         }
     }
 
@@ -1465,38 +1468,34 @@ fn a_flood_is_ended(machine: &Machine, port: u16, key: &Path, at: &Path) -> u32 
         made.extend(wire::message(5, 1, &[rectangle * 2, 0, 1, 1]));
     }
     let opaque = wire::message(4, 4, &[5]).repeat(256);
+    // The writer says on a channel how its write failed, as it fails.
+    let (failed, failure) = std::sync::mpsc::channel();
     let writer = std::thread::spawn(move || {
-        if let Err(error) = requests.write_all(&made) {
-            return error.kind();
+        let mut written = requests.write_all(&made);
+        while written.is_ok() {
+            written = requests.write_all(&opaque);
         }
-        loop {
-            if let Err(error) = requests.write_all(&opaque) {
-                return error.kind();
-            }
+        if let Err(error) = written {
+            // Unheard where the test failed first.
+            let _ = failed.send(error.kind());
         }
     });
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    while !writer.is_finished() {
-        assert!(
-            Instant::now() < deadline,
-            "the flooding client was never disconnected\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the flooding client's writer ended, its thread looked at every 100 ms; the event it should wait on instead: a channel the writer sends on as its write fails, received within the bound"
-        )]
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    assert_eq!(
-        writer.join().expect("the writer"),
-        std::io::ErrorKind::BrokenPipe
-    );
+    let error = failure
+        .recv_timeout(Timeout::Boot.duration())
+        .unwrap_or_else(|_| {
+            panic!(
+                "the flooding client was never disconnected\n{}",
+                tail(&plain(&machine.said()))
+            )
+        });
+    writer.join().expect("the writer");
+    assert_eq!(error, std::io::ErrorKind::BrokenPipe);
     let _killed = login.kill();
     let _ = login.wait();
     said_on_the_console(
         machine,
-        &format!("the client of process {pid} was disconnected: "),
+        &[&format!("the client of process {pid} was disconnected: ")],
+        Timeout::Boot.duration(),
     );
     pid
 }
@@ -1546,36 +1545,98 @@ fn a_client_past_its_objects_is_ended(machine: &Machine, port: u16, key: &Path, 
     client.hang_up();
     said_on_the_console(
         machine,
-        &format!(
+        &[&format!(
             "the client of process {pid} was disconnected: it held {} objects, past the {} a \
              client may",
             quota::OBJECTS + 1,
             quota::OBJECTS
-        ),
+        )],
+        Timeout::Boot.duration(),
     );
     pid
 }
 
-/// Waits until the console has a line with `what` in it.
-fn said_on_the_console(machine: &Machine, what: &str) {
-    let deadline = Instant::now() + Timeout::Boot.duration();
+/// What `said` -- a machine's console -- holds after its first `from`
+/// bytes, from the character that holds the byte `from` on; nothing where
+/// it holds no more.
+pub(crate) fn after(said: &str, from: usize) -> &str {
+    let at = (0..=from.min(said.len()))
+        .rev()
+        .find(|at| said.is_char_boundary(*at))
+        .unwrap_or_default();
+    said.get(at..).unwrap_or_default()
+}
+
+/// The first line of `machine`'s console after its first `from` bytes
+/// that `holds` holds of, escape sequences taken out ([`plain`]): looked
+/// for as QEMU writes to the console ([`Machine::waiting_for`]), within
+/// `patience`. Where none is said by then, or QEMU ended first, all the
+/// console said, escape sequences taken out.
+pub(crate) fn line_said_after(
+    machine: &Machine,
+    from: usize,
+    patience: Duration,
+    holds: impl Fn(&str) -> bool,
+) -> Result<String, String> {
+    let found = |said: &str| {
+        plain(after(said, from))
+            .lines()
+            .find(|line| holds(line))
+            .map(str::to_owned)
+    };
+    let said = machine
+        .try_waiting_for(patience, |said| found(said).is_some())
+        .unwrap_or_else(|unheard| unheard.said);
+    found(&said).ok_or_else(|| plain(&said))
+}
+
+/// What `ask` answers once it answers at all, asked within `deadline`:
+/// asked, and asked again each time `machine`'s console says a line after
+/// the last ask that `changes` holds of -- the guest's own word that what
+/// is asked may have changed, a unit started or a session made, as its
+/// journal says it on the console -- never after a while. None where no
+/// such line was said by `deadline` without `ask` answering, where
+/// `deadline` passed -- however often such lines were said -- or QEMU
+/// ended.
+pub(crate) fn asked_as_said<T>(
+    machine: &Machine,
+    deadline: Instant,
+    mut ask: impl FnMut() -> Option<T>,
+    changes: impl Fn(&str) -> bool,
+) -> Option<T> {
     loop {
-        let console = plain(&machine.said());
-        if let Some(line) = console.lines().find(|line| line.contains(what)) {
-            println!("{line}");
-            return;
+        // Read before it is asked: a line said while it is asked is after it.
+        let from = machine.said().len();
+        if let Some(answer) = ask() {
+            return Some(answer);
         }
-        assert!(
-            Instant::now() < deadline,
-            "the console never said {what:?}\n{}",
-            tail(&console)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): a line on the serial console, the console's log read again every half second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
+        // Lines said at every ask -- a unit started again and again -- ask
+        // no more once the deadline passed.
+        let left = deadline.checked_duration_since(Instant::now())?;
+        line_said_after(machine, from, left, &changes).ok()?;
     }
+}
+
+/// What the guest's service manager says once people may log in over SSH:
+/// its SSH server started, and `systemd-user-sessions` finished, which
+/// lifts `/run/nologin` for everyone but root (`systemd-user-sessions(8)`).
+const LOGINS_OPEN: [&str; 2] = [
+    "Started ssh.service",
+    "Finished systemd-user-sessions.service",
+];
+
+/// Waits until `machine` lets people log in over SSH, as its service
+/// manager says it on the console ([`LOGINS_OPEN`]), within a boot's
+/// patience.
+pub(crate) fn logins_open(machine: &Machine) {
+    let _ = machine.waiting_for(
+        &format!("{LOGINS_OPEN:?}: nobody may log in"),
+        Timeout::Boot.duration(),
+        |said| {
+            let said = plain(said);
+            LOGINS_OPEN.iter().all(|marker| said.contains(marker))
+        },
+    );
 }
 
 /// A value of a person's setting, as dconf keeps it.
@@ -1695,21 +1756,16 @@ fn changeset(key: &str, value: Setting) -> Vec<u8> {
     entry
 }
 
-/// Waits until `ada` can log in over SSH.
+/// Waits until `ada` can log in over SSH: until the machine lets people
+/// log in ([`logins_open`]), and then she logs in once.
 fn until_logged_in(machine: &Machine, port: u16, key: &Path) {
-    let until = Instant::now() + Timeout::Boot.duration();
-    while !logged_in(port, key, "true").0 {
-        assert!(
-            Instant::now() < until,
-            "ada could not log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    }
+    logins_open(machine);
+    let (ran, said) = logged_in(port, key, "true");
+    assert!(
+        ran,
+        "ada could not log in, logins open: {said}\n{}",
+        tail(&plain(&machine.said()))
+    );
 }
 
 /// The unit of every app of the kit, in the order of the table of programs:
@@ -1730,28 +1786,29 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
     let units = app_units();
     // The session started every one: each is running, once it has come
     // up -- a unit still starting says `activating`, and ten apps starting
-    // beside the compositor on a busy machine take their time.
-    let up_by = Instant::now() + Timeout::Start.duration();
-    loop {
-        let running = as_ada(
-            port,
-            key,
-            &format!("systemctl --user is-active {}", units.join(" ")),
-            "the session's apps are not all running",
-        );
-        if running.lines().filter(|line| *line == "active").count() == units.len() {
-            return units;
-        }
-        assert!(
-            Instant::now() < up_by,
-            "the session's apps did not all come up:\n{running}"
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): every app unit of the session active, asked of ada's service manager over ssh every second; the event it should wait on instead: each unit's start as her service manager says it, the JobRemoved signal for it on her session bus, watched by one `busctl --user monitor` over a single ssh session"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
-    }
+    // beside the compositor on a busy machine take their time. Asked again
+    // as her service manager says another app started.
+    let mut running = String::new();
+    let up = asked_as_said(
+        machine,
+        Instant::now() + Timeout::Start.duration(),
+        || {
+            running = as_ada(
+                port,
+                key,
+                &format!("systemctl --user is-active {} || true", units.join(" ")),
+                "the session's apps' states could not be read",
+            );
+            (running.lines().filter(|line| *line == "active").count() == units.len()).then_some(())
+        },
+        |line| line.contains("]: Started app-"),
+    );
+    assert!(
+        up.is_some(),
+        "the session's apps did not all come up:\n{running}\n{}",
+        tail(&plain(&machine.said()))
+    );
+    units
 }
 
 /// Every app of the kit stopped, as a claim that needs the screen to
@@ -1954,24 +2011,25 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
         "the alarm could not be set",
     );
     println!("the alarm rings at {hour}:{minute:0>2}");
+    // Asked again as her service manager says it started the Clocks.
     let deadline = Instant::now() + Timeout::Boot.duration();
-    while state("the Clocks' state") != "active" {
-        assert!(
-            Instant::now() < deadline,
-            "the Clocks were not opened for the ringing alarm:\n{}",
-            as_ada(
-                port,
-                key,
-                "journalctl --user -b -q --no-pager -u atomos-clocks-alarms.service || true",
-                "the alarm service's journal",
-            )
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the Clocks started for the ringing alarm, their unit's state asked over ssh every two seconds; the event it should wait on instead: the unit's start as ada's service manager says it, the JobRemoved signal for it on her session bus, watched by one `busctl --user monitor` over a single ssh session"
-        )]
-        std::thread::sleep(Duration::from_secs(2));
-    }
+    let started = format!("]: Started {clocks}");
+    let opened = asked_as_said(
+        machine,
+        deadline,
+        || (state("the Clocks' state") == "active").then_some(()),
+        |line| line.contains(&started),
+    );
+    assert!(
+        opened.is_some(),
+        "the Clocks were not opened for the ringing alarm:\n{}",
+        as_ada(
+            port,
+            key,
+            "journalctl --user -b -q --no-pager -u atomos-clocks-alarms.service || true",
+            "the alarm service's journal",
+        )
+    );
     let alarms = as_ada(port, key, &format!("{CALL} Get"), "the alarms read");
     assert!(
         alarms.contains("\"ringing\""),
@@ -2066,14 +2124,34 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
     machine
         .press_together(&["ctrl", "o"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    as_ada_until(
-        port,
-        key,
-        &format!("systemctl --user is-active {editor} || true"),
-        "Files started no Text Editor",
-        |state| state.trim() == "active",
+    // Asked again as her service manager says it started the Text Editor.
+    let started = format!("]: Started {editor}");
+    let mut state = String::new();
+    let opened = asked_as_said(
+        machine,
+        Instant::now() + Timeout::Answer.duration(),
+        || {
+            state = as_ada(
+                port,
+                key,
+                &format!("systemctl --user is-active {editor} || true"),
+                "the Text Editor's state",
+            );
+            (state.trim() == "active").then_some(())
+        },
+        |line| line.contains(&started),
     );
     let answered = asked.elapsed();
+    assert!(
+        opened.is_some(),
+        "Files started no Text Editor: {state}\n{}",
+        as_ada(
+            port,
+            key,
+            "journalctl --user -b -q --no-pager -n 40 || true",
+            "the journal"
+        )
+    );
     println!(
         "Files opened the note in the Text Editor in {:.1} s, the bus starting it",
         answered.as_secs_f64()
@@ -2193,7 +2271,7 @@ fn as_ada_until(
         );
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's state asked over ssh every second; the event it should wait on instead: the journal's line of the state, watched on the serial console as said_times waits"
+            reason = "debt (ci/pauses.tsv): ada's state asked over ssh every second; the event it should wait on instead: the journal's line of the state, watched on the serial console as Machine::until_said waits"
         )]
         std::thread::sleep(Duration::from_secs(1));
     }
@@ -2633,4 +2711,18 @@ fn a_change_of_a_setting_is_serialised_as_glib_serialises_it() {
         FOR_THE_PICTURES.map(|(key, value)| changeset(key, value)),
         [caret_off, alarms, disks]
     );
+}
+
+/// Verifies: STD-TEST-12. Technique: boundary. Oracle: specification.
+#[test]
+fn a_console_s_rest_after_a_byte_begins_at_a_whole_character() {
+    // A two-byte character at bytes 2 and 3: a rest from its second byte
+    // begins with it whole, and one past the end is empty.
+    let said = "ab\u{e9}c\n";
+    assert_eq!(after(said, 0), said);
+    assert_eq!(after(said, 2), "\u{e9}c\n");
+    assert_eq!(after(said, 3), "\u{e9}c\n");
+    assert_eq!(after(said, 4), "c\n");
+    assert_eq!(after(said, said.len()), "");
+    assert_eq!(after(said, said.len() + 1), "");
 }

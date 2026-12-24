@@ -370,20 +370,16 @@ impl Drop for Publishing {
     }
 }
 
-/// What `machine` said once it said `marker`, within `patience`: that it
-/// did is asserted.
-pub(crate) fn until_said(machine: &Machine, marker: &str, patience: Duration) -> String {
-    let said = plain(
+/// What `machine` said, its whole lines as words ([`plain`]), once a whole
+/// line held `marker`, within `patience`; the wait fails where it ends
+/// without it. Whole lines, unlike [`Machine::until_said`], which counts
+/// the line left open too.
+pub(crate) fn said_whole(machine: &Machine, marker: &str, patience: Duration) -> String {
+    plain(
         &machine.waiting_for(&format!("{marker:?}"), patience, |said| {
             plain(said).contains(marker)
         }),
-    );
-    assert!(
-        said.contains(marker),
-        "never said {marker:?}:\n{}",
-        tail(&said)
-    );
-    said
+    )
 }
 
 /// How many times the console says a pushed version was written.
@@ -1805,7 +1801,7 @@ pub(crate) fn with_the_tpm_s_owner_elsewhere(at: &Path) -> Updated {
 pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -> String {
     let machine = &started.machine;
     let cause = "its owner hierarchy has an authorization value";
-    until_said(machine, "TESTD summary", Timeout::Scenario.duration());
+    said_whole(machine, "TESTD summary", Timeout::Scenario.duration());
     let (published, publication) = update.publishing(started.port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
@@ -1872,7 +1868,7 @@ fn counter_ran_ahead(at: &Path, version: &str) {
 /// done.
 pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) -> String {
     let machine = &started.machine;
-    until_said(machine, "TESTD summary", Timeout::Scenario.duration());
+    said_whole(machine, "TESTD summary", Timeout::Scenario.duration());
     let publishing = update.publishing(started.port);
     let running = format!("atomos-init: the version is {}", update.after);
     let said = plain(&machine.waiting_for(
@@ -2109,7 +2105,7 @@ pub(crate) fn with_the_record_taken_away(at: &Path) -> Updated {
 pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at: &Path) -> String {
     use atomos_image::floor::{count, proven};
     let Started { mut machine, port } = started;
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     let started = format!("atomos-init: the version is {}", update.after);
     let said = plain(&machine.waiting_for(
@@ -2580,7 +2576,7 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
     let Started { machine, port } = update.started(at);
     let line = |version: &str| format!("atomos-init: the version is {version}");
     let (before, started) = (line(&update.before), line(&update.after));
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     let said = plain(&machine.waiting_for(
         &format!("{started:?}, or {before:?} again"),

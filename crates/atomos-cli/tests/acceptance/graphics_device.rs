@@ -27,6 +27,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop::{as_ada, first_screen_that, settled};
+use super::kept::{said_again, times_said};
 use super::login::logged_in_as;
 
 /// The compositor's program, whose process name (`comm`, 15 bytes) the
@@ -139,27 +140,6 @@ const LEFT: &str = "the session left the front";
 
 /// What the compositor says once the session is in front again.
 const BACK: &str = "the session is in front again";
-
-/// How many times the serial console has said `line` so far.
-fn times_said(machine: &Machine, line: &str) -> usize {
-    plain(&machine.said()).matches(line).count()
-}
-
-/// The compositor's `line`, said once more than the `before` times the
-/// console had said it, watched for on the console -- where the test
-/// image's journal is forwarded -- within the answer's bound.
-fn said_again(machine: &Machine, line: &str, before: usize) {
-    let said = plain(&machine.waiting_for(
-        &format!("{line:?} again"),
-        Timeout::Answer.duration(),
-        |said| plain(said).matches(line).count() > before,
-    ));
-    assert!(
-        said.matches(line).count() > before,
-        "the compositor never said {line:?} again:\n{}",
-        tail(&said)
-    );
-}
 
 /// Whether `shown` is `picture` but for less than one pixel in a hundred
 /// -- the panel's clock may have turned a minute between them.
@@ -367,7 +347,13 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     let in_front = settled(machine, "the session in front");
     let (left, back) = (times_said(machine, LEFT), times_said(machine, BACK));
     switch_to(port, root, 2);
-    said_again(machine, LEFT, left);
+    said_again(
+        machine,
+        LEFT,
+        left,
+        Timeout::Answer.duration(),
+        "the session switched to the second console",
+    );
     let away = device_holds(port, root);
     assert!(away.made_by(&comm).is_empty(), "{away:?}");
     assert_eq!(away.named, 0, "{away:?}");
@@ -378,7 +364,13 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     // Its first frame back is scanned out of a framebuffer of its own: the
     // device is read once the screen shows the session's picture again.
     switch_to(port, root, 1);
-    said_again(machine, BACK, back);
+    said_again(
+        machine,
+        BACK,
+        back,
+        Timeout::Answer.duration(),
+        "the session switched back to the first console",
+    );
     first_screen_that(machine, "the session's picture again", |shown| {
         nearly(shown, &in_front)
     });

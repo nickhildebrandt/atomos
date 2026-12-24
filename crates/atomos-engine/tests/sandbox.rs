@@ -1254,6 +1254,9 @@ fn carried_in(work: &Path) -> String {
 /// The name, in the programs' tree, of the pipe the program is held at.
 const HELD: &str = "/held";
 
+/// How many programs this process held so far: each hold's mark.
+static HOLDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// What was seen of the sandbox's processes while its program was held.
 struct Seen {
     /// The parts of the sandbox running then.
@@ -1265,15 +1268,15 @@ struct Seen {
 /// Every process this test started read while a program carrying `carried`
 /// runs in a sandbox in `work`.
 ///
-/// Held, not timed: the program makes a pipe in its tree and waits to read
-/// a line from it, and the line is written from out here only once every
-/// process has been read -- so each part of the sandbox, which starts before
-/// the program and ends after it, is running while it is read, however
-/// loaded the machine. It is found among the processes this test started
-/// ([`atomos_testkit::processes`]), never among the machine's, where
-/// another run of this test holds a program of its own: by the word it
-/// carries, and its pipe through its root in `/proc`, as any process of the
-/// person building's can be.
+/// Held, not timed: the program makes a pipe in its tree, holds it open,
+/// says so, and waits to read a line from it, and the line is written from
+/// out here only once every process has been read -- so each part of the
+/// sandbox, which starts before the program and ends after it, is running
+/// while it is read, however loaded the machine. It is found among the
+/// processes this test started ([`atomos_testkit::processes`]), never among
+/// the machine's, where another run of this test holds a program of its
+/// own: by the word it carries, and its pipe through its root in `/proc`,
+/// as any process of the person building's can be.
 fn seen_while_held(work: &Path, carried: &str) -> Seen {
     // Where the kernel lists no children the program could never be found,
     // and would be held for ever: a failure said, not a wait.
@@ -1284,22 +1287,38 @@ fn seen_while_held(work: &Path, carried: &str) -> Seen {
     );
     let sandbox = sandbox_in(work);
     let directory = work.display().to_string();
-    let running = std::sync::atomic::AtomicBool::new(true);
+    // This hold's own mark on the program's line: a line a hold before it
+    // in this process said, carrying the same word, is heard already, and
+    // would be taken for this program's before it runs.
+    let hold_mark = format!(
+        "hold-{}",
+        HOLDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    );
     std::thread::scope(|scope| {
-        let watching = scope.spawn(|| hold(&directory, carried, &running));
+        let watching = scope.spawn(|| hold(&directory, carried, &hold_mark));
         let ran = sandbox.ran(
             with_a_shell(),
             &[vec![
                 "/usr/bin/busybox".to_owned(),
                 "sh".to_owned(),
                 "-c".to_owned(),
-                format!("mkfifo {HELD} && read -r go < {HELD} && rm {HELD} && echo \"$1\" > /said"),
+                // Open for reading and writing, which does not wait for a
+                // writer (fifo(7)), so that a writer from out here finds a
+                // reader once the program has said it holds, by the word it
+                // carries ($0). Held a start's bound at most: the program
+                // holds the pipe's writing end too, and a watcher that failed
+                // before it wrote would leave it held for ever.
+                format!(
+                    "mkfifo {HELD} && exec 3<>{HELD} && echo \"held $0 $2\" \
+                     && read -t {} -r go <&3 && rm {HELD} && echo \"$1\" > /said",
+                    atomos_testkit::timeout::Timeout::Start.duration().as_secs()
+                ),
                 carried.to_owned(),
                 ";;".to_owned(),
+                hold_mark.clone(),
             ]],
             &path_only(),
         );
-        running.store(false, std::sync::atomic::Ordering::Release);
         let watched = watching.join();
         // How the run ended says most, then why the watcher failed, if it did.
         let tree = ran.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1313,15 +1332,18 @@ fn seen_while_held(work: &Path, carried: &str) -> Seen {
     })
 }
 
-/// Read every process this test started until the program carrying
-/// `carried` is held at its pipe, then once more, and let it go.
+/// Read every process this test started once the program carrying
+/// `carried` has said it holds its pipe -- its line, marked `hold_mark`,
+/// which the sandbox logs as its programs say it ([`atomos_testkit::heard`])
+/// -- and let it go.
 ///
-/// A program not yet there, or not yet at its pipe, is asked for again: the
-/// program cannot end before this lets it, so nothing here waits against a
-/// clock. A watcher that fails lets the program go too, as its end of the
-/// pipe closes. A run that ends without the program having been held is a
-/// failure, said by the run or by the missing pipe's having been read.
-fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool) -> Seen {
+/// The program cannot end before this lets it, so what is read is read
+/// while every part runs. The line is written before anything read is
+/// judged, so that a watcher that fails after it opened the pipe lets the
+/// program go all the same; one that fails before gives the program up to
+/// its own bound. A program that does not say it holds within a start's
+/// bound is a failure, said by the run or here.
+fn hold(directory: &str, carried: &str, hold_mark: &str) -> Seen {
     use std::io::Write as _;
 
     let mut carrying = Vec::new();
@@ -1341,39 +1363,32 @@ fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool)
         }
         (parts, program)
     };
-    while running.load(std::sync::atomic::Ordering::Acquire) {
-        if let (_, Some(program)) = read(processes()) {
-            match atomos_syscall::fs::open(
-                format!("/proc/{program}/root{HELD}"),
-                atomos_syscall::fs::OFlags::WRONLY
-                    | atomos_syscall::fs::OFlags::NONBLOCK
-                    | atomos_syscall::fs::OFlags::CLOEXEC,
-                atomos_syscall::fs::Mode::empty(),
-            ) {
-                Ok(pipe) => {
-                    let (parts, still) = read(processes());
-                    assert_eq!(still, Some(program), "the program, held, is running");
-                    std::fs::File::from(pipe)
-                        .write_all(b"go\n")
-                        .expect("the program let go");
-                    return Seen { parts, carrying };
-                }
-                // Not made yet, or nobody reading it yet.
-                Err(atomos_syscall_process::Errno::NOENT | atomos_syscall_process::Errno::NXIO) => {
-                }
-                Err(error) => panic!("the program's pipe: {}", atomos_error::said(&error)),
-            }
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the sandboxed program's held pipe, opened, looked \
-                      for among the run's processes every 10 ms; the event it should wait on \
-                      instead: the program's word that it holds, carried out of the sandbox on a \
-                      pipe the test reads"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    panic!("the run ended without its program having been held");
+    let patience = atomos_testkit::timeout::Timeout::Start.duration();
+    let holding = format!("held {carried} {hold_mark}");
+    assert!(
+        atomos_testkit::heard::awaited(
+            |line| line.trim() == holding,
+            std::time::Instant::now() + patience
+        ),
+        "the program has not said it holds its pipe within {patience:?}"
+    );
+    let (_, Some(program)) = read(processes()) else {
+        panic!("the program said it holds its pipe, and is not among this test's processes");
+    };
+    let pipe = atomos_syscall::fs::open(
+        format!("/proc/{program}/root{HELD}"),
+        atomos_syscall::fs::OFlags::WRONLY
+            | atomos_syscall::fs::OFlags::NONBLOCK
+            | atomos_syscall::fs::OFlags::CLOEXEC,
+        atomos_syscall::fs::Mode::empty(),
+    )
+    .unwrap_or_else(|error| panic!("the program's pipe: {}", atomos_error::said(&error)));
+    let (parts, still) = read(processes());
+    std::fs::File::from(pipe)
+        .write_all(b"go\n")
+        .expect("the program let go");
+    assert_eq!(still, Some(program), "the program, held, is running");
+    Seen { parts, carrying }
 }
 
 /// Every process this test started, and theirs, and its command line, a

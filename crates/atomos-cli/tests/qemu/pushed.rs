@@ -20,14 +20,15 @@ use std::net::TcpStream;
 
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{Pin, Pinned, Uninterrupted};
+use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::broke_as_it_should;
 use crate::acceptance::booted::tail;
 use crate::acceptance::slots::{
-    Started, Update, a_generation_behind, after_the_last, held_with_the_updater, starting,
-    until_said, updated_breaking, writes_said,
+    Started, Update, a_generation_behind, after_the_last, held_with_the_updater, said_whole,
+    starting, updated_breaking, writes_said,
 };
 
 /// What a machine pushed to the version asked for holds besides the
@@ -51,7 +52,7 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first() 
     let at = workspace();
     let (update, barrier) = a_generation_behind(&at);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     let ended = starting(&update.after);
     let said = plain(&machine.waiting_for(
@@ -91,22 +92,21 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     let at = workspace();
     let (update, barrier) = a_generation_behind(&at);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     let pushing = format!("Push {barrier} to flipped");
-    let until = std::time::Instant::now() + Timeout::Scenario.duration();
-    while !publishing.said().contains(&pushing) {
-        assert!(
-            std::time::Instant::now() < until,
-            "never began pushing:\n{}",
-            publishing.said()
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the publication's `Push <barrier> to flipped` line, its output read again every 50 ms; the event it should wait on instead: the line as the publication writes it, its pipe read until the line by the thread that collects it"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    // The publication writes what it says to a file beside the project's:
+    // looked at again each time the kernel says a file there was written.
+    assert!(
+        atomos_testkit::watched::until(
+            &update.second,
+            WatchFlags::MODIFY,
+            Timeout::Scenario.duration(),
+            || publishing.said().contains(&pushing),
+        ),
+        "never began pushing:\n{}",
+        publishing.said()
+    );
     let cut = publishing.cut_off();
     assert!(!cut.contains("proven and marked good\n"), "{cut}");
     let again = update.publishing(port);
@@ -149,7 +149,7 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     let at = workspace();
     let update = updated_breaking(&at, Update::AsBuilt, [true, false]);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(
+    let said = said_whole(
         &machine,
         "TESTD broken summary",
         Timeout::Scenario.duration(),
@@ -233,7 +233,7 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
     let at = workspace();
     let update = updated_breaking(&at, Update::AsBuilt, [true, false]);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(
+    let said = said_whole(
         &machine,
         "TESTD broken summary",
         Timeout::Scenario.duration(),

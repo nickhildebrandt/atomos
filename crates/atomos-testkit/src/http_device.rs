@@ -264,7 +264,10 @@ impl<S: Send + 'static> DeviceServer<S> {
                     // At most so many at once: the oldest waited for.
                     threads.retain(|thread| !thread.is_finished());
                     if threads.len() == AT_ONCE {
+                        // Told to a test that waits until a connection
+                        // waits.
                         locked(&shared).waiting = true;
+                        changed.notify_all();
                         let _ = threads.remove(0).join();
                         locked(&shared).waiting = false;
                     }

@@ -34,6 +34,11 @@ bitflags! {
         const ATTRIB = libc::IN_ATTRIB;
         /// `IN_CLOSE_WRITE`: a file open for writing closed.
         const CLOSE_WRITE = libc::IN_CLOSE_WRITE;
+        /// `IN_CLOSE_NOWRITE`: a file open not for writing closed: a read
+        /// ended.
+        const CLOSE_NOWRITE = libc::IN_CLOSE_NOWRITE;
+        /// `IN_OPEN`: a file opened.
+        const OPEN = libc::IN_OPEN;
         /// `IN_MOVED_FROM`: a name moved out.
         const MOVED_FROM = libc::IN_MOVED_FROM;
         /// `IN_MOVED_TO`: a name moved in.
@@ -120,6 +125,8 @@ mod tests {
             (WatchFlags::MODIFY.bits(), kernel::IN_MODIFY),
             (WatchFlags::ATTRIB.bits(), kernel::IN_ATTRIB),
             (WatchFlags::CLOSE_WRITE.bits(), kernel::IN_CLOSE_WRITE),
+            (WatchFlags::CLOSE_NOWRITE.bits(), kernel::IN_CLOSE_NOWRITE),
+            (WatchFlags::OPEN.bits(), kernel::IN_OPEN),
             (WatchFlags::MOVED_FROM.bits(), kernel::IN_MOVED_FROM),
             (WatchFlags::MOVED_TO.bits(), kernel::IN_MOVED_TO),
             (WatchFlags::CREATE.bits(), kernel::IN_CREATE),

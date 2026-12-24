@@ -2338,6 +2338,12 @@ mod tests {
         let listener =
             std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
                 .expect("the line");
+        // A whole line said in the same write as the cut one: the reader
+        // asks of it whether it answers, and so says that it looked at the
+        // log while the last line was cut -- the event the daemon waits for
+        // before it says the rest.
+        let beside = "[ 41.1] TESTD heard a:b";
+        let (looked, look) = std::sync::mpsc::channel();
         let daemon = {
             let serial = serial.clone();
             std::thread::spawn(move || {
@@ -2351,16 +2357,14 @@ mod tests {
                     .open(&serial)
                     .expect("the log");
                 // A line the console cut, and then the whole answer.
-                log.write_all(b"[ 41.2] TESTD broke a:b\tit could not be broken: ")
-                    .expect("written");
+                log.write_all(
+                    format!("{beside}\n[ 41.2] TESTD broke a:b\tit could not be broken: ")
+                        .as_bytes(),
+                )
+                .expect("written");
                 log.flush().expect("flushed");
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the reader's look at the log while its last \
-                              line is cut; the event would be that look, which `until` reports to \
-                              no one"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(300));
+                look.recv_timeout(Timeout::Answer.duration())
+                    .expect("the reader's look while the line is cut, within Timeout::Answer");
                 log.write_all(b"no\n").expect("written");
                 heard
             })
@@ -2383,6 +2387,11 @@ mod tests {
         };
         let answer = running
             .told("break a:b", Timeout::Answer.duration(), |line| {
+                if line == beside {
+                    // Told at each look that finds it; the daemon hears the
+                    // first.
+                    let _ = looked.send(());
+                }
                 line.contains("TESTD broke a:b")
             })
             .expect("answered");
