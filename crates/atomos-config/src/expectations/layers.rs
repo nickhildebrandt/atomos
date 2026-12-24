@@ -238,7 +238,13 @@ pub(super) fn derive() -> Vec<Expectation> {
 /// its inactive state within ten seconds and not waited for to be up:
 /// k3s's start ends once its cluster answers, past the claim's time (the
 /// cluster's QEMU run of 2026-12-23). Broken by its sentinel made part of
-/// the workload, which stops it with the workload.
+/// the workload, which stops it with the workload. It kills a person's
+/// session where one runs, and runs only where `atomos-testd` answers
+/// claims, which is in no image built to ship: a build is handed it for a
+/// test alone (atomos-cli's `testable`), refuses it as a shipped program
+/// (`program::tests::a_program_the_table_does_not_have_is_refused_naming_it`)
+/// and lists it in no image
+/// (`build::tests::every_program_an_image_takes_is_recorded_with_the_list_beside_it`).
 fn lower_layers_serve() -> Expectation {
     let script = format!(
         "state() {{ {{ command -v nft >/dev/null && nft -s -t list ruleset; ip -o rule; ip -o \
