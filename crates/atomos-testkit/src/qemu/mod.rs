@@ -276,6 +276,7 @@ pub fn serial_number(number: &str) -> SerialNumber {
 pub fn user_network() -> Network {
     Network::User {
         forwards: Vec::new(),
+        address: None,
     }
 }
 
@@ -1845,6 +1846,7 @@ mod tests {
                                 host: 40022,
                                 guest: 22,
                             }],
+                            address: None,
                         },
                     ),
                     card(

@@ -374,6 +374,7 @@ dependencies = [
  "clap_complete",
  "clap_mangen",
  "hex",
+ "memchr",
  "openssl",
  "proptest",
  "pulldown-cmark",

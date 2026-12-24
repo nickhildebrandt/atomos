@@ -63,6 +63,14 @@ pub struct SshUser {
 /// carries the same one.
 pub const GENERATE: &str = "generate";
 
+/// Debian's unit that makes a machine's host key, on a boot that finds none,
+/// and never at build time. It is `WantedBy=ssh.service`, so that is where
+/// the ssh module enables it: the key exists before anything answers with
+/// it. Where the vault keeps the key, it runs `atomos-keyring keep`: one of
+/// atomos's programs in a unit not of atomos's name, which a measured image
+/// tells where to keep its counters as it tells atomos's own units.
+pub const KEYGEN: &str = "sshd-keygen.service";
+
 impl SshUser {
     /// Whether the build makes this account a pair.
     #[must_use]

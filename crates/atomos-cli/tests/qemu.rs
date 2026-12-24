@@ -100,7 +100,7 @@ use std::time::Duration;
 
 use atomos_hardware::level::BASELINE;
 use atomos_provider_simulator::Proof;
-use atomos_qemu::machine::{self, Card, Display, Handed, Network, Processor};
+use atomos_qemu::machine::{self, Card, Display, Handed, Processor};
 use atomos_testkit::qemu::{
     self, Machine, NETWORK_CARD, booted_from, card, credential, described, enclosing, plain,
     user_network, workspace,
@@ -132,7 +132,7 @@ use acceptance::desktop::{
 use acceptance::help::the_manual_and_its_browser_answered;
 use acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
-    vault_secret, with_ssh_forwarded,
+    vault_secret, with_ssh_forwarded, with_ssh_forwarded_to,
 };
 use acceptance::kiosk::{
     ELSEWHERE, IN_ITS_LANGUAGE, ON_ITS_KEYBOARD, PAGE, REFUSED_A_DEVICE, SECURE, Secure,
@@ -163,9 +163,10 @@ use acceptance::threats::{kept_through_a_reboot, refused_and_let_through};
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, PASSPHRASE, RADIO_CONFIGURATION,
-    VAULTED_CLAIMS, admitted, atomos_typed, its_provider, named, the_sensor_is_handed_its_file,
+    VAULTED_CLAIMS, admitted, atomos_typed, every_secret_reaches_only_its_consumer,
+    its_journal_and_powered_off, its_provider, named, on_its_office, the_sensor_is_handed_its_file,
     the_vaulted_machine_as_atomos_test_tests_it, vaulted, vaulted_built, vaulted_card,
-    vaulted_office,
+    vaulted_office, vaulted_office_on, with_root_over_ssh,
 };
 use acceptance::vm::{
     alone_in_a_project, assembled, broken_again, changed_in_its_project, root_logs_in,
@@ -446,7 +447,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // Booted once more, made to break what it claims (Q-230).
     broken_again(
         &at.join("desktop.qcow2"),
-        its_hardware(&at, Network::User { forwards: vec![] }),
+        its_hardware(&at, user_network()),
         &at,
     );
 }
@@ -757,6 +758,7 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     }
 }
 
+/// Verifies: REQ-VAULT-66, REQ-VAULT-73, REQ-VAULT-132. Technique: scenario. Oracle: observation.
 #[test]
 fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // Q-115, Q-120, Q-123 on a booted machine: the image carries the vault,
@@ -767,8 +769,10 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let at = workspace();
     // With the operator's own tests, which `atomos test` asks below: one
     // project and one build for both, so that the test's build is the
-    // cache's.
-    let configuration = vaulted(&at, |fixture| fixture + OPERATORS_TESTS_OF_THE_CLOCK);
+    // cache's. And root logs in from the office, to read the journal.
+    let configuration = vaulted(&at, |fixture| {
+        with_root_over_ssh(&fixture) + OPERATORS_TESTS_OF_THE_CLOCK
+    });
     let (disk, own) = vaulted_built(&at, &configuration);
     assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
     the_sensor_is_handed_its_file(&at);
@@ -777,25 +781,27 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
 
     let provider = its_provider(&at, Proof::Pap);
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
-    let mut machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
-            cards: vec![
-                Card {
-                    network: provider.card().clone(),
-                    ..vaulted_card()
-                },
-                vaulted_office(),
-            ],
-            credentials: std::iter::once(credential("atomos.vault", &own))
-                .chain(qemu::failing(&behind_the_provider))
-                .collect(),
-            ..described(&at)
-        },
-    );
+    let (mut machine, port) = with_ssh_forwarded_to(Some(on_its_office()), |office| {
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), &at),
+            &at,
+            &machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(&at))],
+                cards: vec![
+                    Card {
+                        network: provider.card().clone(),
+                        ..vaulted_card()
+                    },
+                    vaulted_office_on(office),
+                ],
+                credentials: std::iter::once(credential("atomos.vault", &own))
+                    .chain(qemu::failing(&behind_the_provider))
+                    .collect(),
+                ..described(&at)
+            },
+        )
+    });
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
         Timeout::Boot.duration(),
@@ -819,18 +825,15 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         "something failed to start: {failures:?}"
     );
     every_claim_it_makes_about_itself(&said, BEHIND_THE_PROVIDER, 20);
-    assert!(
-        !said.contains("the ISP's password"),
-        "the secret itself reached the console"
-    );
     let seen = provider.seen();
     assert!(
         seen.iter().any(|step| step == "PAP accepted"),
         "the provider let nobody in: {seen:?}"
     );
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
+    // Read once the keyring gave NetworkManager the password the provider
+    // took.
+    let journal = its_journal_and_powered_off(&at, &mut machine, port);
+    every_secret_reaches_only_its_consumer(&at, &own, (&said, &journal));
 
     // The same disk, and a credential that is not the passphrase.
     let wrong = at.join("wrong");

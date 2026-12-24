@@ -2596,6 +2596,7 @@ fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
                                 host: port,
                                 guest: 22,
                             }],
+                            address: None,
                         },
                     )],
                     ..described(&at)
@@ -2702,6 +2703,7 @@ fn cards_in(at: &Path, bound: &BTreeSet<u8>, unbound: &[u8]) -> Vec<machine::Car
             network: match kind % 3 {
                 0 => Network::User {
                     forwards: Vec::new(),
+                    address: None,
                 },
                 1 => Network::Stream {
                     socket: at.join(format!("wire{index}.sock")),

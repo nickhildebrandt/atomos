@@ -60,7 +60,7 @@ use networks::{Network, Role};
 pub use delivery::{SETUP_TARGET, Target};
 pub use files::{FileCopy, UNIT_DIRECTORIES, parse_mode};
 pub use packages::is_package_name;
-pub use ssh::{GENERATE, Ssh, SshUser};
+pub use ssh::{GENERATE, KEYGEN, Ssh, SshUser};
 pub use system::Sleep;
 pub(crate) use users::SECURITY_KEY;
 pub use users::SHORTEST_RSA;

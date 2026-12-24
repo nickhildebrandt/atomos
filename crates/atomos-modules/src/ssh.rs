@@ -124,7 +124,7 @@ use atomos_config::expectations::{
     SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED, SSH_HOST_KEY_OPEN, SSH_HOST_KEY_SEAL,
     SSH_HOST_KEY_SEALED, SSH_KEX, SSH_KNOWN_HOSTS, SSH_MACS, SSH_REVOKED_HOSTS, authorised_keys,
 };
-use atomos_config::schema::{Config, at};
+use atomos_config::schema::{Config, KEYGEN, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -149,11 +149,6 @@ const PACKAGE: &str = "openssh-server";
 
 /// The unit that comes with the package.
 const UNIT: &str = "ssh.service";
-
-/// The package's own unit that makes this machine's host key, and never at
-/// build time. It is `WantedBy=ssh.service`, so that is where it is enabled:
-/// the key exists before anything answers with it.
-const KEYGEN: &str = "sshd-keygen.service";
 
 /// Where this project's settings go.
 const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
