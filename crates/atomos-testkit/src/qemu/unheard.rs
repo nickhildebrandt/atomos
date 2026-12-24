@@ -4,7 +4,7 @@
 //! machine halted, or the wait's patience was spent -- and what a test
 //! that waited fails saying.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::plain;
 
@@ -13,26 +13,18 @@ use super::plain;
 /// more is said.
 pub(super) const HALTED: &str = "reboot: System halted";
 
-/// How a wait for the serial line ends without what it waited for, where it
-/// ends now: QEMU `ended`, after which nothing more is said; the machine
+/// How a wait for the serial line ended without what it waited for, asked
+/// once it has: QEMU `ended`, after which nothing more is said; the machine
 /// halted -- `whole`, its whole lines, hold [`HALTED`] -- which says
 /// nothing more while QEMU goes on running it, its kernel's last line an
-/// end as QEMU's own is; or the `deadline`, `patience` after the wait
-/// began, passed. None while it goes on.
-pub(super) fn cut_short(
-    ended: bool,
-    whole: &str,
-    deadline: Instant,
-    patience: Duration,
-) -> Option<Cut> {
+/// end as QEMU's own is; and otherwise its `patience` was spent.
+pub(super) fn cut(ended: bool, whole: &str, patience: Duration) -> Cut {
     if ended {
-        Some(Cut::Ended)
+        Cut::Ended
     } else if whole.contains(HALTED) {
-        Some(Cut::Halted)
-    } else if Instant::now() > deadline {
-        Some(Cut::Patience(patience))
+        Cut::Halted
     } else {
-        None
+        Cut::Patience(patience)
     }
 }
 
