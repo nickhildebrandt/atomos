@@ -1,0 +1,24 @@
+[package]
+name = "atomos-metadata"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A picture's metadata, the one reader and writer of it: the EXIF of a JPEG, a PNG or a TIFF read bounded through its allow-list, the orientation the picture is shown in, and a fresh EXIF block written into a JPEG or a PNG"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[dependencies]
+# A PNG's chunks, walked by the one reader of its framing (decision 0251).
+atomos-png = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Records written and read back, and any bytes read without a panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -29,6 +29,10 @@ name = "confined"
 atomos-confinement = { workspace = true }
 # The protocol the helper answers in, which Files's model asks in.
 atomos-files-model = { workspace = true }
+# A photo's orientation, read by the one reader of a picture's metadata
+# (decision 0233), so that a thumbnail turns a photo as the Image Viewer
+# does.
+atomos-metadata = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }
@@ -40,6 +44,11 @@ zune-jpeg = { workspace = true }
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The decode helper and its protocol, which the Image Viewer is to show a
+# photo through (M22.27): a thumbnail is held to turn a photo as the
+# helper's record does (decision 0233).
+atomos-picture = { workspace = true }
+atomos-picture-loader = { workspace = true }
 # The test pictures' PNG chunks, framed by the one writer of them
 # (decision 0251).
 atomos-png = { workspace = true }

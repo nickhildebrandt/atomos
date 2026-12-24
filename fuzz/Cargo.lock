@@ -672,6 +672,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-confinement",
  "atomos-files-model",
+ "atomos-metadata",
  "atomos-version",
  "png",
  "zune-jpeg",
@@ -782,6 +783,7 @@ dependencies = [
  "atomos-login",
  "atomos-matching",
  "atomos-mdns",
+ "atomos-metadata",
  "atomos-modulekit",
  "atomos-mounts",
  "atomos-multiprecision",
@@ -981,7 +983,7 @@ dependencies = [
 name = "atomos-image-viewer-model"
 version = "0.1.0"
 dependencies = [
- "atomos-png",
+ "atomos-metadata",
  "thiserror",
 ]
 
@@ -1152,6 +1154,14 @@ dependencies = [
  "atomos-dns",
  "atomos-syscall",
  "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-metadata"
+version = "0.1.0"
+dependencies = [
+ "atomos-png",
  "thiserror",
 ]
 
@@ -1403,7 +1413,7 @@ name = "atomos-picture"
 version = "0.1.0"
 dependencies = [
  "atomos-confinement",
- "atomos-image-viewer-model",
+ "atomos-metadata",
  "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1415,7 +1425,7 @@ name = "atomos-picture-loader"
 version = "0.1.0"
 dependencies = [
  "atomos-confinement",
- "atomos-image-viewer-model",
+ "atomos-metadata",
  "atomos-picture",
  "atomos-syscall",
  "atomos-version",

@@ -30,9 +30,9 @@
 //!
 //! A frame's pixels are as the file stores them: never turned by the
 //! orientation the record names, which the program applies as it shows
-//! them (the model's `pipeline::Source` does). Its samples are eight bits,
-//! or sixteen bits little-endian, its alpha straight, not premultiplied --
-//! GDK's memory formats of the same names.
+//! them (the Image Viewer model's `pipeline::Source` does). Its samples are
+//! eight bits, or sixteen bits little-endian, its alpha straight, not
+//! premultiplied -- GDK's memory formats of the same names.
 //!
 //! The reader of every message, [`read`], and of the request,
 //! [`Request::read`], are total and pure: every input is a value that holds
@@ -42,8 +42,18 @@
 //! the request, its memory against its header -- is the client's
 //! ([`crate::client`]).
 
-use atomos_image_viewer_model::metadata::jpeg::LARGEST_BLOCK;
-use atomos_image_viewer_model::picture::{LONGEST_SIDE, MOST_PIXELS};
+use atomos_metadata::jpeg::LARGEST_BLOCK;
+
+/// The longest side of a picture the helper decodes, in pixels: a JPEG's
+/// limit, and the research's (`image-editor.md` §4.2); it keeps every index
+/// in a `usize`. A picture longer is refused before a pixel is allocated.
+pub const LONGEST_SIDE: u32 = 65_535;
+
+/// The most pixels of a picture the helper decodes: 2^28, a 268-megapixel
+/// panorama, a gibibyte of eight-bit pixels. The helper's address space is
+/// sized from it (decision 0247 §9), so it is the helper's bound, whichever
+/// program asks.
+pub const MOST_PIXELS: u64 = 1 << 28;
 
 /// The bytes every message begins with.
 pub const MAGIC: [u8; 4] = *b"ATPI";

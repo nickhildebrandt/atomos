@@ -49,3 +49,33 @@ atomos reads EXIF. A new container (WebP, AVIF, JPEG XL) gets its EXIF
 walk in this module and a fuzz target the day it is written (R22.6).
 Reversing it means adopting a library and moving both orientations onto
 it at once.
+
+## Amendments
+
+### 2026-12-24: the reader in a leaf of its own, `atomos-metadata`
+
+Files's thumbnailer read a photo's orientation by a reader of its own
+(decision 0235): the first orientation tag of the first directory,
+whatever its type, where this reader takes the first valid one. A photo
+with two such tags -- a LONG of 9 and then a SHORT of 6, say -- showed
+upright as a thumbnail and turned in the viewer, which is this decision's
+reason the other way round. And the decode helper linked the Image Viewer's
+model to run the reader, so that every program that shows a picture through
+it would link one app's model, which no app or helper may (CONTRIBUTING §5;
+the architecture review's Q-C1, 2026-12-22).
+
+The reader and its writer leave `atomos-image-viewer-model` for the leaf
+`atomos-metadata`, unchanged: Apache-2.0, as atomos's own code that ports
+nothing of GNOME (decision 0103), on the one reader of a PNG's framing alone
+(decision 0251). The orientation went with them, `atomos_metadata::Orientation`,
+the dihedral group of the square the Image Viewer's geometry and its edits
+compose with. The fuzz target `read_picture_metadata` is the leaf's. The
+Image Viewer's model, the decode helper (`atomos-picture`,
+`atomos-picture-loader`) and Files's thumbnailer each link the leaf, and the
+thumbnailer's own walk is gone: its thumbnail is turned by
+`Record::file_orientation` of the same bytes, as the viewer's frame is
+(tested over every combination of one or two orientation tags of either
+type, either byte order, in a JPEG and a PNG, against this decision's rule).
+
+The decode helper links the leaf, not the model's metadata modules; nothing
+but `atomos-metadata` reads EXIF.
