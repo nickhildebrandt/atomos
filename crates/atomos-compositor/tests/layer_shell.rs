@@ -18,7 +18,7 @@ use atomos_wayland_protocols::xdg_shell::client::{xdg_positioner, xdg_wm_base};
 use wayland_client::Proxy as _;
 
 use common::shell::Layer;
-use common::world::{HEIGHT, Told, WIDTH, World, background, heard_by, id, near};
+use common::world::{Told, WIDTH, World, background, heard_by, id, near, whole};
 
 const KEY_A: u32 = 30;
 const BTN_LEFT: u32 = 0x110;
@@ -41,17 +41,6 @@ fn globals(told: &Told) -> Vec<String> {
         .iter()
         .map(|(_, interface, _)| interface.clone())
         .collect()
-}
-
-/// The whole output, as a work area.
-fn whole() -> Rectangle<atomos_wayland::geometry::Logical> {
-    Rectangle::new(
-        Point::new(0, 0),
-        Size::new(
-            i32::try_from(WIDTH).expect("a width"),
-            i32::try_from(HEIGHT).expect("a height"),
-        ),
-    )
 }
 
 /// A press and release of the left button at `x`, `y`.

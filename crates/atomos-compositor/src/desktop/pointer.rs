@@ -149,6 +149,28 @@ struct Resizing {
     asked: Size<Logical>,
 }
 
+/// Where the pointer's image shows: on the screen's cursor planes, or
+/// drawn into the frames; whether it moved, or its image changed, since
+/// the session last put it there; and whether its image changed since a
+/// screen last read it. A new desktop's pointer is to be put, its image
+/// read, into the frames until a screen takes it on its planes.
+#[derive(Debug)]
+pub(super) struct Placing {
+    pub(super) on_planes: bool,
+    pub(super) changed: bool,
+    pub(super) image_changed: bool,
+}
+
+impl Default for Placing {
+    fn default() -> Self {
+        Self {
+            on_planes: false,
+            changed: true,
+            image_changed: true,
+        }
+    }
+}
+
 /// The pointer's state.
 #[derive(Debug)]
 pub(super) struct Pointer {
@@ -244,7 +266,7 @@ impl Pointer {
     }
 
     /// The pointer's texture and where it goes, `drawn` giving a client's
-    /// surface's.
+    /// surface's: none until a pointer was used.
     pub(super) fn drawn<'a>(
         &'a self,
         drawn: impl Fn(&WlSurface) -> Option<(&'a Texture, Size<Logical>)>,
@@ -252,8 +274,23 @@ impl Pointer {
         if !self.used {
             return None;
         }
-        let (texture, size, hotspot) = match &self.shown {
-            Shown::Hidden => return None,
+        let (texture, size, hotspot) = self.image(drawn)?;
+        let corner = Point::new(
+            whole(self.x).saturating_sub(hotspot.x),
+            whole(self.y).saturating_sub(hotspot.y),
+        );
+        Some((texture, Rectangle::new(corner, size)))
+    }
+
+    /// The image the pointer shows, or will once a pointer is used: its
+    /// texture, its size and its hotspot, `drawn` giving a client's
+    /// surface's; none where it is hidden or has no texture yet.
+    pub(super) fn image<'a>(
+        &'a self,
+        drawn: impl Fn(&WlSurface) -> Option<(&'a Texture, Size<Logical>)>,
+    ) -> Option<(&'a Texture, Size<Logical>, Point<Logical>)> {
+        match &self.shown {
+            Shown::Hidden => None,
             Shown::Theme => {
                 let image = self.image.as_ref()?;
                 let texture = self.texture.as_ref()?;
@@ -265,18 +302,13 @@ impl Pointer {
                     i32::try_from(image.hotspot.0).unwrap_or(0),
                     i32::try_from(image.hotspot.1).unwrap_or(0),
                 );
-                (texture, size, hotspot)
+                Some((texture, size, hotspot))
             }
             Shown::Surface { surface, hotspot } => {
                 let (texture, size) = drawn(surface)?;
-                (texture, size, *hotspot)
+                Some((texture, size, *hotspot))
             }
-        };
-        let corner = Point::new(
-            whole(self.x).saturating_sub(hotspot.x),
-            whole(self.y).saturating_sub(hotspot.y),
-        );
-        Some((texture, Rectangle::new(corner, size)))
+        }
     }
 }
 
@@ -320,7 +352,11 @@ impl Desktop {
             return;
         }
         (self.pointer.x, self.pointer.y) = (x, y);
-        if self.pointer.shown != Shown::Hidden || self.seat.is_dragging() {
+        if self.pointer.shown != Shown::Hidden {
+            self.cursor_moved();
+        }
+        // A drag's icon follows the pointer in the frames, on a plane or not.
+        if self.seat.is_dragging() {
             self.damaged = true;
         }
         // A grab ends with its window: one held names a window shown.
@@ -1023,7 +1059,7 @@ impl Desktop {
     fn use_pointer(&mut self) {
         if !self.pointer.used {
             self.pointer.used = true;
-            self.damaged = true;
+            self.cursor_moved();
         }
     }
 
@@ -1031,7 +1067,7 @@ impl Desktop {
     fn show(&mut self, shown: Shown) {
         if self.pointer.shown != shown {
             self.pointer.shown = shown;
-            self.damaged = true;
+            self.cursor_image_changed();
         }
     }
 
@@ -1058,7 +1094,7 @@ impl Desktop {
                     hotspot.y.saturating_sub(delta.y),
                 );
             }
-            self.damaged = true;
+            self.cursor_image_changed();
         }
     }
 
