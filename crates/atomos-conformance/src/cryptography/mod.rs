@@ -1339,7 +1339,6 @@ mod tests {
                 .collect(),
             links: links.map(str::to_owned),
             directory: directory.to_owned(),
-            ..Package::default()
         }
     }
 

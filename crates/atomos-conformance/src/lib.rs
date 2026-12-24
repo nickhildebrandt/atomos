@@ -740,8 +740,13 @@ mod tests {
                 "C-CRYPTO-2"
             ]
         );
-        // Every rule the registry holds is run by one stage: the sets
-        // together are the list, each rule once.
+    }
+
+    /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
+    /// Every rule the registry holds is run by one stage: the sets together
+    /// are the list, each rule once.
+    #[test]
+    fn every_rule_is_run_by_one_stage() {
         let run: usize = [Set::Lint, Set::Unsafe, Set::Docs, Set::Deps]
             .into_iter()
             .map(|set| super::of(set).len())
