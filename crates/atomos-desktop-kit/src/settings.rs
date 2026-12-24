@@ -52,6 +52,37 @@ pub fn open_from(
     source: &gio::SettingsSchemaSource,
     identifier: &str,
 ) -> Result<gio::Settings, Error> {
+    Ok(gio::Settings::new_full(
+        &schema(source, identifier)?,
+        None::<&gio::SettingsBackend>,
+        None,
+    ))
+}
+
+/// The settings of the schema `identifier`, from the schemas installed in
+/// the system, at their defaults alone: on GSettings' memory backend,
+/// which reads nothing of the person's settings and keeps what is written
+/// to it for the process's life -- for a program not to read a database
+/// it was handed that is not the person's.
+///
+/// # Errors
+///
+/// As [`open`].
+pub fn open_at_defaults(identifier: &str) -> Result<gio::Settings, Error> {
+    let source = gio::SettingsSchemaSource::default().ok_or(Error::NoSource)?;
+    Ok(gio::Settings::new_full(
+        &schema(&source, identifier)?,
+        Some(&gio::memory_settings_backend_new()),
+        None,
+    ))
+}
+
+/// The schema `identifier` from `source` and the sources it extends, one
+/// with a path.
+fn schema(
+    source: &gio::SettingsSchemaSource,
+    identifier: &str,
+) -> Result<gio::SettingsSchema, Error> {
     let schema = source
         .lookup(identifier, true)
         .ok_or_else(|| Error::Missing {
@@ -62,9 +93,5 @@ pub fn open_from(
             schema: identifier.to_owned(),
         });
     }
-    Ok(gio::Settings::new_full(
-        &schema,
-        None::<&gio::SettingsBackend>,
-        None,
-    ))
+    Ok(schema)
 }

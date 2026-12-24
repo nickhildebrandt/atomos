@@ -17,7 +17,7 @@ mod common;
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
-use atomos_compositor::desktop::{Drawn, Mode, ShellChange, ShellSurface};
+use atomos_compositor::desktop::{BAR_AWAITED_US, Drawn, Mode, ShellChange, ShellSurface};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::session::{Session, serve_clients, turn};
 use atomos_event_loop::EventLoop;
@@ -26,6 +26,7 @@ use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1;
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::Proxy as _;
+use wayland_server::Resource as _;
 
 use common::desktop::{active, held};
 use common::globals;
@@ -150,6 +151,174 @@ fn a_workspace_left_empty(world: &mut World) {
             .iter()
             .filter(|window| window.part.is_none())
             .all(|window| window.workspace == 0)
+    );
+}
+
+/// An application's window of `width` x `height` committed with its
+/// buffer -- not waited for to be drawn, as a window held for the bar is
+/// not -- once the compositor took the commit.
+fn committed(world: &mut World, width: i32, height: i32) -> Window {
+    let window = world.window();
+    let buffer = world.buffer(width, height, 0xffff_0000);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, width, height);
+    window.surface.commit();
+    let id = window.surface.id().protocol_id();
+    world.until_session(
+        |session| {
+            session.desktop().windows().iter().any(|held| {
+                held.toplevel.wl_surface().id().protocol_id() == id && held.toplevel.is_mapped()
+            })
+        },
+        "the window's buffer taken",
+    );
+    window
+}
+
+/// Requirement: an application's window shown before the top bar the
+/// session awaits is placed once the bar is shown, in the work area
+/// beneath it, where it stays: it never moves under a click aimed at it as
+/// the bar comes (the coordinator's ruling of 2026-12-24, review finding 2
+/// of block shellinimage). Technique: state transition, the window before
+/// the bar. Oracle: the work area's middle beneath a bar 32 high, as a
+/// first window is placed.
+#[test]
+fn an_application_shown_before_the_awaited_bar_is_placed_beneath_it() {
+    let mut world = World::new(60_000);
+    let now = world.now_us();
+    world.session.desktop_mut().await_the_bar(now);
+    assert_eq!(
+        world.session.desktop().bar_deadline(),
+        Some(now + BAR_AWAITED_US)
+    );
+    let application = committed(&mut world, 100, 80);
+    assert_eq!(held(&world, &application).location, None, "held unplaced");
+    // Committed again while it waits: held still, once.
+    application.surface.commit();
+    world.pump();
+    assert_eq!(held(&world, &application).location, None, "held unplaced");
+    let (_bar_guest, _bar) = component(&mut world, ShellRole::Panel, 320, 32, 0xff00_0000);
+    assert_eq!(
+        held(&world, &application).location,
+        Some(Point::new(110, 96))
+    );
+    assert_eq!(world.session.desktop().bar_deadline(), None);
+    assert_eq!(world.session.desktop().work_area(), rect(0, 32, 320, 208));
+}
+
+/// Requirement: a session whose bar does not come shows its windows all
+/// the same, at the wait's end, and says so; and a window shown after is
+/// placed at once. Technique: boundary value, the turn just before the
+/// wait's end and the one at it. Oracle: [`BAR_AWAITED_US`], and the
+/// whole output's middle.
+#[test]
+fn without_a_bar_a_held_window_is_placed_at_the_wait_s_end() {
+    let mut world = World::new(60_000);
+    let now = world.now_us();
+    world.session.desktop_mut().await_the_bar(now);
+    let application = committed(&mut world, 100, 80);
+    // A window held and closed before the wait's end is placed never.
+    let closed = committed(&mut world, 50, 50);
+    let closed_id = closed.surface.id().protocol_id();
+    closed.toplevel.destroy();
+    closed.xdg_surface.destroy();
+    closed.surface.destroy();
+    world.until_session(
+        |session| {
+            session
+                .desktop()
+                .windows()
+                .iter()
+                .all(|held| held.toplevel.wl_surface().id().protocol_id() != closed_id)
+        },
+        "the closed window gone",
+    );
+    world.session.take_said();
+    world
+        .session
+        .advance(now + BAR_AWAITED_US - 1)
+        .expect("a turn of the loop");
+    assert_eq!(held(&world, &application).location, None, "still held");
+    world
+        .session
+        .advance(now + BAR_AWAITED_US)
+        .expect("a turn of the loop");
+    assert_eq!(
+        held(&world, &application).location,
+        Some(Point::new(110, 80))
+    );
+    let said = world.session.take_said();
+    assert!(
+        said.contains(&(
+            atomos_journal::Priority::Warning,
+            "no top bar was shown within 3000 ms: the windows are placed without its room"
+                .to_owned()
+        )),
+        "{said:?}"
+    );
+    assert!(
+        !world
+            .session
+            .desktop_mut()
+            .place_held_past_deadline(now + BAR_AWAITED_US * 2),
+        "placed once"
+    );
+    let later = committed(&mut world, 60, 40);
+    assert!(held(&world, &later).location.is_some(), "placed at once");
+}
+
+/// Requirement: the top bar spans its output's whole width, also where
+/// its client first draws at its own natural width -- as GTK does, which
+/// takes no configured size with a side of 0 (block 00-shellinimage, found on
+/// the booted desktop). Technique: state transition, a bar first drawn
+/// narrower than the output. Oracle: the configure that follows, the
+/// output's width at the bar's own height.
+#[test]
+fn a_top_bar_drawn_narrower_is_configured_across_the_output() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (mut panel_guest, panel) = component(world, ShellRole::Panel, 120, 32, 0xff00_0000);
+    let (width, height, _) = world.as_guest(&mut panel_guest, |world| {
+        world.until(|told| told.toplevel.len() > 1, "the configure across");
+        world.told.toplevel.last().cloned().expect("a configure")
+    });
+    assert_eq!((width, height), (320, 32));
+    world.as_guest(&mut panel_guest, |world| {
+        let serial = world.told.configure.take().expect("a serial");
+        panel.xdg_surface.ack_configure(serial);
+        world.show(&panel.surface, 320, 32, 0xff00_0000);
+    });
+    assert_eq!(world.session.desktop().work_area(), rect(0, 32, 320, 208));
+}
+
+/// Requirement: Escape leaves the overview where its component draws it:
+/// the component, which shows its window only once it is told the
+/// overview opened, is given the keyboard as its window shows
+/// (block 00-shellinimage; the booted desktop's Escape). Technique: state
+/// transition, the overview opened before the component's window is
+/// shown. Oracle: the component hears the keyboard enter its window.
+#[test]
+fn an_overview_component_shown_after_the_overview_opened_is_given_the_keyboard() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    let mut guest = world.shell(ShellRole::Overview);
+    world.key(KEY_LEFTMETA, true);
+    world.key(KEY_LEFTMETA, false);
+    assert!(world.session.desktop().is_overview_shown());
+    let overview = world.as_guest(&mut guest, |world| {
+        let _seat = world.seat();
+        world.shown(320, 240, 0x0000_0000)
+    });
+    let overview_id = overview.surface.id().protocol_id();
+    let heard = world.as_guest(&mut guest, |world| {
+        world.pump();
+        world.told.take_heard()
+    });
+    assert!(
+        heard.contains(&format!("keyboard enter {overview_id} []")),
+        "{heard:?}"
     );
 }
 
@@ -569,8 +738,10 @@ fn full_screen_and_the_bar_gone(
     drawn(world);
     assert_eq!(world.pixel(10, 10), background());
 
-    // The bar gone, the work area is the whole output again, and the
-    // maximised application is laid out to it.
+    // The bar gone -- ended, as a part does that its unit starts again --:
+    // its room is kept, so nothing moves under the pointer while it is
+    // away, and the maximised application, full screen no longer, is laid
+    // out beneath where the bar comes back.
     application.toplevel.unset_fullscreen();
     world.as_guest(panel_guest, |world| {
         panel.toplevel.destroy();
@@ -578,18 +749,24 @@ fn full_screen_and_the_bar_gone(
         panel.surface.destroy();
         world.pump();
     });
-    world.until_session(
-        |session| session.desktop().work_area() == rect(0, 0, 320, 240),
-        "the work area grown",
-    );
     world.until(
         |told| {
             told.toplevel
                 .last()
-                .is_some_and(|(width, height, _)| (*width, *height) == (320, 240))
+                .is_some_and(|(width, height, _)| (*width, *height) == (320, 208))
         },
-        "the maximised window laid out anew",
+        "the maximised window laid out beneath the bar's room",
     );
+    assert!(
+        world
+            .session
+            .desktop()
+            .windows()
+            .iter()
+            .all(|window| window.part != Some(ShellSurface::Panel)),
+        "the bar is gone"
+    );
+    assert_eq!(world.session.desktop().work_area(), rect(0, 32, 320, 208));
 }
 
 #[test]

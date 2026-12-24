@@ -21,7 +21,7 @@ use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{SLACK, as_ada, every_app_stopped, settled};
+use super::desktop::{BAR_HEIGHT, SLACK, as_ada, every_app_stopped, settled, timeless};
 use super::login::{logged_in, logged_in_as};
 
 /// The portal's unit, as the image will have it from atomos's portal (roadmap
@@ -314,7 +314,14 @@ fn the_portal_s_picture_flashes(
             share_within(one, AREA, flashed).total_cmp(&share_within(two, AREA, flashed))
         })
         .expect("pictures of the screen");
-    let rest = (640, 0, flash.width - 640, flash.height);
+    // The rest of the screen below the top bar, whose clock and icons are
+    // drawn on it as they are.
+    let rest = (
+        640,
+        BAR_HEIGHT,
+        flash.width - 640,
+        flash.height - BAR_HEIGHT,
+    );
     println!(
         "{} pictures of the screen: the brightest, at {at:?}, has {:.3} of the area flashed and \
          {:.3} of the rest the background",
@@ -332,7 +339,7 @@ fn the_portal_s_picture_flashes(
     );
     let after = settled(machine, "the flash gone");
     assert_eq!(
-        before.differing(&after, SLACK),
+        timeless(before).differing(&timeless(&after), SLACK),
         Some(0),
         "the flash is gone, and the screen as it was"
     );

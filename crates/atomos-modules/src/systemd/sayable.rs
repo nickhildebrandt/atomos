@@ -56,6 +56,9 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     if let Some(problem) = unsayable_run(service) {
         return Some(problem);
     }
+    if let Some(problem) = unsayable_persons_own(service) {
+        return Some(problem);
+    }
     if let Some(problem) = a_nul_in_its_commands(service) {
         return Some(problem);
     }
@@ -224,7 +227,7 @@ fn unsayable_commands(service: &Service) -> Option<String> {
         && !is_span(span)
     {
         return Some(format!(
-            "{span:?} is not a span of time a unit waits: a number and s, min, h or d"
+            "{span:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
         ));
     }
     if service.pids == super::Pids::Own && !matches!(service.user, User::Fixed(_)) {
@@ -368,7 +371,7 @@ fn unsayable_effects(service: &Service) -> Option<String> {
             .find(|span| !is_span(span))
     {
         return Some(format!(
-            "{span:?} is not a span of time a unit waits: a number and s, min, h or d"
+            "{span:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
         ));
     }
     if let Some(watchdog) = &service.watchdog {
@@ -381,7 +384,7 @@ fn unsayable_effects(service: &Service) -> Option<String> {
         }
         if !is_span(watchdog) {
             return Some(format!(
-                "{watchdog:?} is not a span of time a unit waits: a number and s, min, h or d"
+                "{watchdog:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
             ));
         }
     }
@@ -399,7 +402,7 @@ fn unsayable_effects(service: &Service) -> Option<String> {
             .find(|span| !is_span(span))
         {
             return Some(format!(
-                "{span:?} is not a span of time a unit waits: a number and s, min, h or d"
+                "{span:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
             ));
         }
     }
@@ -645,7 +648,7 @@ fn makes_a_dataset(text: &str) -> Option<String> {
 /// What is wrong with a time limit a unit cannot say, if anything.
 fn unsayable_time(time: Option<&str>) -> Option<String> {
     time.filter(|time| !is_span(time)).map(|time| {
-        format!("{time:?} is not a span of time a unit says: a number and s, min, h or d")
+        format!("{time:?} is not a span of time a unit says: a number and ms, s, min, h or d")
     })
 }
 
@@ -670,7 +673,7 @@ pub(super) fn is_span(time: &str) -> bool {
     let (number, unit) = time.split_at(digits);
     !number.is_empty()
         && number.bytes().any(|digit| digit != b'0')
-        && matches!(unit, "s" | "min" | "h" | "d")
+        && matches!(unit, "ms" | "s" | "min" | "h" | "d")
 }
 
 /// Whether `name` is a unit's name without its suffix as systemd takes
@@ -717,4 +720,35 @@ pub(super) fn sayable_value(value: &str) -> bool {
         && value.trim() == value
         && !value.ends_with('\\')
         && !value.chars().any(char::is_control)
+}
+
+/// Why a program of a person's session ([`super::PersonsOwn`]) cannot be
+/// said: one that runs as another than a named account -- the person --,
+/// that has no runtime directory of its own or more than one to see the
+/// person's own below, or that sets one of the variables it is told what
+/// it sees by itself, which would say two things.
+fn unsayable_persons_own(service: &Service) -> Option<String> {
+    let own = service.persons_own.as_ref()?;
+    if !matches!(service.user, super::User::Fixed(_)) {
+        return Some(format!(
+            "{} sees a person's own, and runs as no named account: it runs as the person",
+            service.name
+        ));
+    }
+    if service.directories.runtime.len() != 1 {
+        return Some(format!(
+            "{} sees a person's own below its runtime directory, and has {} of them: it has one",
+            service.name,
+            service.directories.runtime.len()
+        ));
+    }
+    own.environment("")
+        .iter()
+        .find(|(name, _)| service.environment.contains_key(name))
+        .map(|(name, _)| {
+            format!(
+                "{} sets {name}, which it is told as it sees a person's own: said once",
+                service.name
+            )
+        })
 }

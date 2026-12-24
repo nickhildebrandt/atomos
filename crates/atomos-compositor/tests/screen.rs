@@ -465,14 +465,23 @@ fn what_the_socket_brings_is_served_or_said() {
     let (client, server) = UnixStream::pair().expect("a socket pair");
     session.accept(Accepted::Client(server));
     let said = session.take_said();
-    assert_eq!(said.len(), 3, "{said:?}");
+    // The file's peer cannot be told by the kernel: it is judged a public
+    // client, and said so, before the display refuses to watch it.
+    assert_eq!(said.len(), 4, "{said:?}");
     assert_eq!(said[0].0, Priority::Warning);
     assert!(
-        said[0].1.starts_with("a client could not be served: "),
+        said[0]
+            .1
+            .starts_with("a client is served as a public one, as its unit could not be told: "),
         "{said:?}"
     );
-    assert_eq!(said[1], (Priority::Error, String::from("refused")));
-    assert_eq!(said[2], (Priority::Info, String::from("again")));
+    assert_eq!(said[1].0, Priority::Warning);
+    assert!(
+        said[1].1.starts_with("a client could not be served: "),
+        "{said:?}"
+    );
+    assert_eq!(said[2], (Priority::Error, String::from("refused")));
+    assert_eq!(said[3], (Priority::Info, String::from("again")));
     // The pair's client is served: the display answers its sync.
     let connection = wayland_client::Connection::from_socket(client).expect("a client");
     let mut queue = connection.new_event_queue::<Synced>();

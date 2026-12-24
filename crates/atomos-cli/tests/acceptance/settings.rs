@@ -110,8 +110,9 @@ pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key
         "asked for their Power page, the Settings showed the Sound page: the second \
          launch's command line was not handed over"
     );
-    let differing = atomos_testkit::screen::held_to(&shown, &reference, SLACK)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let differing =
+        atomos_testkit::screen::held_to(&super::desktop::timeless(&shown), &reference, SLACK)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     println!("the Sound page: {differing:?} pixel(s) differ from its reference");
     assert_eq!(
         differing,

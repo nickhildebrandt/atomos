@@ -848,8 +848,8 @@ entered by the block that adds it.
 | Q-637 | amended 2026-12-20 | in force | REQ-PERM-121; owed: DESKTOP |
 | Q-638 | - | in force | none: an engineering principle and an audit task |
 | Q-639 | amended 2026-12-20 | in force | owed: IDENTITY, CONFIG |
-| Q-641 | - | in force | REQ-PERM-99; owed: DESKTOP |
-| Q-551 | - | in force | REQ-PERM-99 |
+| Q-641 | - | superseded by M22.12 | REQ-PERM-99; owed: DESKTOP |
+| Q-551 | - | superseded by M22.12 | REQ-PERM-99 |
 | Q-552 | - | in force | REQ-VAULT-137 |
 | Q-541 | - | in force | REQ-PERM-122, REQ-PERM-126 |
 | Q-542 | - | in force | owed: DESKTOP |
@@ -2127,7 +2127,7 @@ entered by the block that adds it.
 | M22.9 | - | in force | owed: DESKTOP |
 | M22.10 | amended 2026-12-22 | in force | REQ-PERM-98; owed: DESKTOP, BUS |
 | M22.11 | amended 2026-12-21 | in force | REQ-LOGIN-73, REQ-LOGIN-74, REQ-PERIPHERAL-17; owed: DESKTOP |
-| M22.12 | amended 2026-12-21 | in force | owed: DESKTOP |
+| M22.12 | amended 2026-12-24 | in force | REQ-PERM-99; owed: DESKTOP |
 | M22.13 | amended 2026-12-21 | in force | REQ-LOGIN-75; owed: DESKTOP |
 | M22.14 | amended 2026-12-22 | in force | owed: DESKTOP |
 | M22.15 | - | in force | REQ-LOGIN-133; owed: DESKTOP |

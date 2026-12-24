@@ -36,7 +36,9 @@ pub struct Session {
 /// them -- bound in read-only at a path of the unit's own, and nothing else
 /// of that directory (`BindReadOnlyPaths=`). Left out where the socket is
 /// not there as the session starts: the program then runs without the
-/// bus, and says so.
+/// bus, and says so. systemd binds it as root and follows a link of the
+/// person's in its place, so the program judges the socket bound, not the
+/// path, before it connects (`atomos_syscall::fs::handed`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PersonBus {
     /// The person's user id, whose runtime directory the socket is in.

@@ -6,7 +6,8 @@
 //! for the clock's formats, gnome-desktop's `GnomeWallClock`.
 //!
 //! gnome-shell read the desktop from Mutter's objects in its own process;
-//! the atomos Desktop's shell is three processes the compositor starts --
+//! the atomos Desktop's shell is three processes, each a unit of the
+//! person's session --
 //! the top bar, the overview and the window switcher -- each told the
 //! desktop over the compositor's private protocol, `atomos_shell_v1`. The
 //! modules:

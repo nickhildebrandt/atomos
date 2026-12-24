@@ -53,7 +53,6 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Debug;
 use std::io;
-use std::mem;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -68,7 +67,7 @@ use atomos_syscall::process::ChildStatus;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
-use atomos_wayland::access::{ClientAccess, SandboxIdentity};
+use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{self, Clients};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size, Transform};
@@ -89,7 +88,6 @@ use wayland_server::{Display, Resource as _};
 use crate::capture::{Delivery, Flash};
 use crate::compose::Check;
 use crate::cursor;
-use crate::desktop::handover::Pace;
 use crate::desktop::{Before, Desktop, FrameTime, PresentationTime};
 use crate::firmware_logo::{self, Logo};
 use crate::frame_clock::{FrameClock, Presentation, Target};
@@ -103,8 +101,8 @@ use crate::lock_record::Record;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
 use crate::paint::View;
 use crate::scene::Painted;
+use crate::shell;
 use crate::shell::greeter::{Ended, Greeter};
-use crate::shell::{self, supervisor::Started, supervisor::Supervisor};
 use crate::statistics::{Statistics, is_late};
 use crate::time::{callback_time, now_us};
 
@@ -643,11 +641,6 @@ enum DrawingSaid {
 
 /// One compositor session, drawing on a screen of type `S`.
 #[derive(Debug)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "four independent facts, no state machine: whether it stops, is in \
-              front of its seat, checks every frame, and a shell's component ended"
-)]
 pub struct Session<S> {
     display: Display<Desktop>,
     /// The clients, each dispatched on its own (`atomos_wayland::clients`).
@@ -658,9 +651,6 @@ pub struct Session<S> {
     heads: Vec<Driven>,
     screen: S,
     render_us: Option<i64>,
-    /// How fast the screen draws a whole output: whether the concealing
-    /// at a stop is seen as a fade.
-    pace: Pace,
     statistics: Statistics,
     checking: bool,
     said: Vec<(Priority, String)>,
@@ -671,13 +661,10 @@ pub struct Session<S> {
     stop_asked_us: Option<i64>,
     in_front: bool,
     leds: Leds,
-    shell: Option<Supervisor>,
-    /// The pidfds of the shell's components started since the loop last
-    /// took them ([`turn`]), each to be watched until it becomes readable.
-    started_components: Vec<Rc<OwnedFd>>,
-    /// Whether a component's pidfd became readable since the components
-    /// were last reaped: they are, in the turn's [`Session::advance`].
-    component_ended: bool,
+    /// The user the compositor runs as, the person's: a connection is a
+    /// shell's component only where its process is this user's, in the
+    /// component's unit in this user's session slice ([`shell::grant`]).
+    uid: u32,
     /// The area of the last capture, whose flash the next frame starts.
     flashing: Option<Rectangle<Logical>>,
     /// The last capture's flash, while it shows.
@@ -700,6 +687,9 @@ pub struct Session<S> {
     switching_until_us: Option<i64>,
     /// The greeter, while it runs: a greeter's session's one client.
     greeter: Option<Greeter>,
+    /// The greeter's pidfd, from its start until the loop takes it
+    /// ([`turn`]), to be watched until it becomes readable.
+    greeter_unwatched: Option<Rc<OwnedFd>>,
     /// How the greeter ended, once it has: the session stops with it.
     greeter_ended: Option<Ended>,
 }
@@ -731,7 +721,6 @@ impl<S: Screen> Session<S> {
             heads,
             screen,
             render_us: None,
-            pace: Pace::default(),
             statistics: Statistics::new(),
             checking: false,
             said: untold,
@@ -739,9 +728,7 @@ impl<S: Screen> Session<S> {
             stop_asked_us: None,
             in_front: true,
             leds: Leds::default(),
-            shell: None,
-            started_components: Vec::new(),
-            component_ended: false,
+            uid: atomos_syscall::process::getuid().as_raw(),
             flashing: None,
             flash: None,
             captured_us: None,
@@ -751,6 +738,7 @@ impl<S: Screen> Session<S> {
             kiosk_client: None,
             switching_until_us: None,
             greeter: None,
+            greeter_unwatched: None,
             greeter_ended: None,
         };
         session.take_seat(session.now_us()?)?;
@@ -883,9 +871,10 @@ impl<S: Screen> Session<S> {
     /// its logo read from `firmware`, the directory of its BGRT
     /// ([`firmware_logo::DIRECTORY`]), and drawn in the handover frame
     /// ([`Session::take_screen`]), covering the content until a client
-    /// draws where the compositor `awaits_a_client` of its own. `None` is a
-    /// screen nobody handed over -- the headless one --, left as it is.
-    /// What was read is said.
+    /// draws where the compositor `awaits_a_client` of its own -- its
+    /// shell, whose top bar an application's window then waits for
+    /// ([`Desktop::await_the_bar`]). `None` is a screen nobody handed over
+    /// -- the headless one --, left as it is. What was read is said.
     pub fn take_screen_from(
         &mut self,
         firmware: Option<&Path>,
@@ -925,6 +914,11 @@ impl<S: Screen> Session<S> {
             }
         };
         self.take_screen(logo, awaits_a_client, now_us);
+        // A desktop's own client is its shell, whose bar takes its room
+        // from the work area: an application's window waits for it.
+        if awaits_a_client {
+            self.desktop.await_the_bar(now_us);
+        }
     }
 
     /// Whether the session, asked to stop, may stop at `now_us`: once the
@@ -933,8 +927,8 @@ impl<S: Screen> Session<S> {
     /// the session is away from the front, where nothing is drawn --, or
     /// [`STOP_BOUND_US`] after it was asked, however far the concealing
     /// got, which it says. The first call after the session was asked
-    /// starts the concealing, through the passage or at once by the
-    /// screen's pace ([`Desktop::conceal`]).
+    /// starts the concealing, through the passage or at once as the
+    /// screen's pace judges it, and said ([`Desktop::conceal`]).
     pub fn may_stop(&mut self, now_us: i64) -> bool {
         if !self.stopping {
             return false;
@@ -942,12 +936,7 @@ impl<S: Screen> Session<S> {
         let asked = if let Some(asked) = self.stop_asked_us {
             asked
         } else {
-            // What the concealing is judged by, where there is anything to
-            // conceal: the screen's pace, or that it is not known.
-            if !self.desktop.is_concealed() {
-                self.said.push((Priority::Info, self.pace.said()));
-            }
-            self.desktop.conceal(&self.pace);
+            self.desktop.conceal();
             self.want_frames(now_us);
             *self.stop_asked_us.insert(now_us)
         };
@@ -1007,10 +996,33 @@ impl<S: Screen> Session<S> {
         self.in_front
     }
 
-    /// How many clients it serves.
+    /// How many clients it serves, the shell's and the greeter among them.
     #[must_use]
     pub fn client_count(&self) -> usize {
         self.clients.len()
+    }
+
+    /// How many of its clients are no part of the shell's -- of no role
+    /// of `atomos_shell_v1`'s: the apps, which a session's end waits for
+    /// ([`crate::ending`]). The shell's parts are stopped by their units
+    /// once the compositor told systemd it stops (`STOPPING=1`), with its
+    /// content concealed.
+    #[must_use]
+    pub fn app_count(&self) -> usize {
+        let handle = self.display.handle();
+        let backend = handle.backend_handle();
+        self.clients
+            .ids()
+            .filter(|id| {
+                backend.get_client_data((*id).clone()).map_or(true, |data| {
+                    !matches!(
+                        data.downcast_ref::<ClientAccess>()
+                            .map(ClientAccess::access),
+                        Some(Access::Shell(_))
+                    )
+                })
+            })
+            .count()
     }
 
     /// Whether it is its logind session's display server: it holds its
@@ -1034,9 +1046,6 @@ impl<S: Screen> Session<S> {
         let mut said = std::mem::take(&mut self.said);
         said.append(&mut self.screen.take_said());
         said.append(&mut self.desktop.take_said());
-        if let Some(shell) = &mut self.shell {
-            said.append(&mut shell.take_said());
-        }
         said
     }
 
@@ -1059,38 +1068,8 @@ impl<S: Screen> Session<S> {
         self.blanking.as_ref().is_some_and(Blanking::is_blanked)
     }
 
-    /// Starts the shell's components ([`shell::COMPONENTS`]) from
-    /// `program`, told the session's `locations`, at `now_us`, and keeps
-    /// them running from here on: the
-    /// near end of each socket a component is handed is served as a client
-    /// of its role ([`Session::insert_shell_client`]), and its pidfd is
-    /// watched from the next [`turn`].
-    pub fn start_shell(&mut self, program: &Path, locations: &SessionLocations, now_us: i64) {
-        let mut shell =
-            Supervisor::new(program, &shell::COMPONENTS, std::env::vars_os(), locations);
-        let mut started = Vec::new();
-        shell.start(now_us, &mut |component| started.push(component));
-        self.shell = Some(shell);
-        self.serve_components(started);
-    }
-
-    /// Serves the sockets of the components `started`, each as a client of
-    /// its component's role, and keeps their pidfds for the loop to watch.
-    fn serve_components(&mut self, started: Vec<Started>) {
-        for component in started {
-            self.started_components.push(component.process);
-            let role = component.role;
-            for stream in component.sockets {
-                self.accept_as(Accepted::Client(stream), || ClientAccess::shell(role));
-            }
-        }
-    }
-
-    /// Ends the shell's components, or the greeter: the session stops.
-    pub fn stop_shell(&mut self) {
-        if let Some(shell) = &mut self.shell {
-            shell.stop();
-        }
+    /// Ends the greeter, where it runs: the session stops.
+    pub fn stop_greeter(&mut self) {
         if let Some(greeter) = self.greeter.take() {
             greeter.stop();
         }
@@ -1117,7 +1096,7 @@ impl<S: Screen> Session<S> {
         });
         match started {
             Ok(greeter) => {
-                self.started_components.push(greeter.process());
+                self.greeter_unwatched = Some(greeter.process());
                 self.greeter = Some(greeter);
                 self.said.push((
                     Priority::Info,
@@ -1188,12 +1167,12 @@ impl<S: Screen> Session<S> {
         self.insert(stream, ClientAccess::public())
     }
 
-    /// Serves a program the compositor started in `role` on `stream`, one
-    /// end of a socket pair the compositor made and whose other end only
-    /// that program holds (rules R22.34): a component of the shell, or the
-    /// input method. It sees the privileged globals its role is given
-    /// (desktop-quality SE-17), and no other client ever can. A program may
-    /// hold more than one such connection.
+    /// Serves a client of `role` on `stream`, as [`Session::accept`] serves
+    /// one whose process the grant judged a component's ([`shell::grant`]):
+    /// the way a greeter's session serves the greeter it started, and a test
+    /// a component of the shell, or the input method, its connection. It sees the privileged globals its role is
+    /// given (desktop-quality SE-17), and no other client ever can. A
+    /// program may hold more than one such connection.
     ///
     /// # Errors
     ///
@@ -1221,6 +1200,12 @@ impl<S: Screen> Session<S> {
             // A kiosk serves its program alone, one connection at a time.
             Accepted::Client(stream) if self.desktop.is_kiosk() => {
                 self.connect_kiosk_client(stream);
+            }
+            Accepted::Client(stream) => {
+                let (access, said) =
+                    shell::grant::access(&stream, self.uid, Path::new(shell::grant::PROCESSES));
+                self.said.extend(said);
+                self.accept_as(Accepted::Client(stream), || ClientAccess::new(access));
             }
             accepted => self.accept_as(accepted, ClientAccess::public),
         }
@@ -1679,12 +1664,10 @@ impl<S: Screen> Session<S> {
 
     /// The time the session next has something to do without being woken
     /// by a client or the device -- a frame, the removal of a monitor's
-    /// global gone, the switcher's list shown, a window asked to close
-    /// from the overview come back, or a shell's component started again
-    /// --, in microseconds.
+    /// global gone, the switcher's list shown, or a window asked to close
+    /// from the overview come back --, in microseconds.
     #[must_use]
     pub fn deadline(&self) -> Option<i64> {
-        let restart = self.shell.as_ref().and_then(Supervisor::deadline);
         self.heads
             .iter()
             .enumerate()
@@ -1709,9 +1692,9 @@ impl<S: Screen> Session<S> {
             .chain(self.screen.cursor_deadline())
             .chain(self.desktop.retired_deadline())
             .chain(self.desktop.deadline())
-            .chain(restart)
             .chain(self.blank_deadline())
             .chain(self.desktop.handover_deadline())
+            .chain(self.desktop.bar_deadline())
             .chain(
                 self.stop_asked_us
                     .map(|asked| asked.saturating_add(STOP_BOUND_US)),
@@ -1785,9 +1768,8 @@ impl<S: Screen> Session<S> {
     /// Does what is due at `now_us`: draws again a screen let go for a
     /// switch logind accepted but did not make ([`SWITCH_WAIT_US`]), the
     /// desktop's own -- the switcher's list shown, a departed window come
-    /// back --, then presents the frames whose time has come, dispatches the
-    /// frames the clocks ask for, head by head, reaps the shell's components
-    /// that ended and starts again those whose time has come.
+    /// back --, then presents the frames whose time has come, and dispatches
+    /// the frames the clocks ask for, head by head.
     ///
     /// # Errors
     ///
@@ -1811,6 +1793,11 @@ impl<S: Screen> Session<S> {
         // there is is revealed, from the next frame where one is drawn --
         // away from the front, the deadline is past all the same.
         if self.desktop.reveal_past_deadline(now_us, self.in_front) {
+            self.want_frames(now_us);
+        }
+        // The bar awaited until its deadline: the windows held for it are
+        // placed without its room.
+        if self.desktop.place_held_past_deadline(now_us) {
             self.want_frames(now_us);
         }
         self.desktop
@@ -1854,18 +1841,6 @@ impl<S: Screen> Session<S> {
             }
         }
         self.commit_cursors(now_us);
-        let ended = mem::take(&mut self.component_ended);
-        if ended {
-            self.reap_greeter();
-        }
-        if let Some(shell) = &mut self.shell {
-            if ended {
-                shell.reap(now_us);
-            }
-            let mut started = Vec::new();
-            shell.advance(now_us, &mut |component| started.push(component));
-            self.serve_components(started);
-        }
         self.blank_when_due(now_us);
         self.follow_darkness(now_us);
         self.flush();
@@ -2164,9 +2139,14 @@ impl<S: Screen> Session<S> {
         let painted = self.screen.painted(index);
         let output = u64::from(view.size.width) * u64::from(view.size.height);
         // A frame of the handover frame alone hides what it covers and
-        // draws little: only a whole output's content tells the pace.
-        if painted.damaged >= output && !neutral {
-            self.pace.record(done_us - started_us);
+        // draws little: it tells nothing of the pace. One of a part of an
+        // output tells a screen too slow alone (`Pace::judged`).
+        if !neutral {
+            if painted.damaged >= output {
+                self.desktop.pace_mut().record(done_us - started_us);
+            } else {
+                self.desktop.pace_mut().record_part(done_us - started_us);
+            }
         }
         self.statistics
             .record_drawn(done_us - started_us, output, painted.damaged, painted.drawn);
@@ -2802,14 +2782,14 @@ pub fn turn<S: Screen + 'static>(
     session: &mut Session<S>,
     longest: Duration,
 ) -> Result<(), Error> {
-    // A component started in the last turn is watched before the loop
-    // waits: its pidfd becomes readable when it ends, once, and its
-    // source goes then.
-    for process in mem::take(&mut session.started_components) {
+    // A greeter started in the last turn is watched before the loop waits:
+    // its pidfd becomes readable when it ends, once -- it is reaped then,
+    // and the session stops -- and its source goes then.
+    if let Some(process) = session.greeter_unwatched.take() {
         event_loop
             .handle()
             .insert_source(Generic::new(process), |(), session: &mut Session<S>| {
-                session.component_ended = true;
+                session.reap_greeter();
                 Ok(PostAction::Remove)
             })
             .map_err(Error::from)?;
@@ -2828,8 +2808,8 @@ pub fn turn<S: Screen + 'static>(
 
 /// Serves Wayland on `event_loop` -- [`event_loop`]'s, whose sources
 /// include SIGTERM, SIGINT and SIGHUP from the moment it is made -- until
-/// one of them asks the session to stop, saying each line with `say`,
-/// stopping the shell's components and saying last the frame statistics;
+/// one of them asks the session to stop, saying each line with `say`, and
+/// saying last the frame statistics;
 /// and telling `systemd` that it is alive (`WATCHDOG=1`) every half of the
 /// time it watches for, where it watches: from the loop itself, so that a
 /// loop that stands still -- the process stopped by a signal, or caught in
@@ -2853,9 +2833,9 @@ pub fn serve<S: Screen + 'static>(
             .max(1_000)
     });
     let mut alive_at = now_us()?;
-    // What was said before the first turn -- the shell's components
-    // started -- is said before the loop first waits; what giving the
-    // screen up says, in the last turn, before the loop ends.
+    // What was said before the first turn is said before the loop first
+    // waits; what giving the screen up says, in the last turn, before the
+    // loop ends.
     loop {
         let stopping = session.may_stop(session.now_us()?);
         if stopping {
@@ -2879,7 +2859,7 @@ pub fn serve<S: Screen + 'static>(
         };
         turn(event_loop, session, longest)?;
     }
-    session.stop_shell();
+    session.stop_greeter();
     say(Priority::Info, &session.statistics().said());
     Ok(())
 }
@@ -2898,6 +2878,15 @@ pub const SLOW_FRAME_US: i64 = 1_500_000;
 /// stop on a machine without a GPU still ends with the handover frame alone
 /// on the screen, which it leaves there (decision 0294). On a GPU the
 /// concealing ends within the passage and a frame.
+///
+/// The bound is read at the session's turns, and a frame being drawn holds
+/// the turn: the session gives up at the first turn past the bound, and a
+/// frame begun before it is still presented after it, so the screen can
+/// show the concealing end up to a frame -- [`SLOW_FRAME_US`] at most
+/// under the software rasteriser -- later than the bound. The desktop
+/// image's logout on build13 on 2026-12-24, with the passage judged by too
+/// few whole frames, said it gave up 3.75 s after the stop, and its frame
+/// in progress showed the content concealed at about 4.0 s.
 pub const STOP_BOUND_US: i64 = crate::desktop::handover::PASSAGE_US + 2 * SLOW_FRAME_US;
 
 /// The longest a turn of the loop sleeps without a reason to wake.

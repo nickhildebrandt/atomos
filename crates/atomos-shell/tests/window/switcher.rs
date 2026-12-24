@@ -67,6 +67,7 @@ fn switcher_started_hidden() {
         Role::Switcher,
         None,
         &crate::fixture("data"),
+        atomos_shell::handed::Handed::HERS,
     );
     let shown: Vec<Switcher> = application
         .windows()

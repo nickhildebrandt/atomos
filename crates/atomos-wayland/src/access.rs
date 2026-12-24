@@ -16,13 +16,16 @@
 //! [`ClientAccess`] it is inserted with, and never changes:
 //!
 //! - **[`Access::Public`]**: a client of the public socket.
-//! - **[`Access::Shell`]**: a program the compositor started in a role --
-//!   a component of the shell, or the input method -- on one end of a
-//!   socket pair it made, the other end handed to the child as
-//!   `WAYLAND_SOCKET`. A connection nobody else
-//!   can obtain is the only unforgeable privilege: nothing here goes by a
-//!   program's path, its application id, its cgroup or its environment
-//!   (desktop-quality ST-3).
+//! - **[`Access::Shell`]**: a program in a role -- a component of the
+//!   shell, or the input method -- as the compositor judged it when it
+//!   accepted the connection: a component by the system unit its process
+//!   runs in, the component's own in the person's session slice, whose
+//!   group no process of the person's can join (the compositor's
+//!   `shell::grant`, decisions D-20261222-2030 and 0216). Nothing here
+//!   goes by a program's path, its application id, its environment or a
+//!   group its user could write (desktop-quality ST-3, as the owner's
+//!   decision of 2026-12-23 07:20, D-20261223-0720-3, placed the session
+//!   in the person's slice).
 //! - **[`Access::Sandboxed`]**: a client of a socket made through
 //!   `wp_security_context_v1` (the [`crate::security_context`] module), the
 //!   sandbox's metadata attached. It sees the public globals only, and may
@@ -113,7 +116,8 @@ pub enum Access {
     Public,
     /// A client of a socket a sandbox made for one app.
     Sandboxed(SandboxIdentity),
-    /// A component of the shell, on a socket pair the compositor made.
+    /// A program in a role of the shell's: a component, by the unit its
+    /// process runs in, or the input method.
     Shell(ShellRole),
 }
 

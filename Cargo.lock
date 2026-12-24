@@ -1727,6 +1727,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-node",
  "atomos-oci",
+ "atomos-peer",
  "atomos-pools",
  "atomos-programs",
  "atomos-realtime",

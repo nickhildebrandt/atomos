@@ -15,6 +15,7 @@ kvm:x:993:
 nogroup:x:65534:
 atomos-time:x:823:
 atomos-realtime:x:513:
+atomos-drawing:x:702:
 ada:x:36398:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -27,6 +28,7 @@ kvm:*::
 nogroup:*::
 atomos-time:!::
 atomos-realtime:!::
+atomos-drawing:!::
 ada:!::
 == /etc/pam.d/atomos-desktop  file, 0644, 0:0
 # Written by atomos: the desktop's session, opened at boot for its person (desktop.users).
@@ -41,6 +43,7 @@ _apt:x:42:65534::/nonexistent:/usr/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
+atomos-drawing:x:702:702:atomos-drawing:/nonexistent:/usr/sbin/nologin
 ada:x:36398:36398:ada:/home/ada:/bin/bash
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
@@ -49,6 +52,7 @@ _apt:*:20714:0:99999:7:::
 nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
 atomos-realtime:!:::::::
+atomos-drawing:!:::::::
 ada:!:::::::
 == /etc/systemd/system/atomos-consoles.service  file, 0644, 0:0
 # Written by atomos: the atomos-consoles service.
@@ -104,12 +108,15 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The atomos Desktop, ada's session
+Requires=atomos-drawing.service
+Upholds=atomos-shell-panel.service atomos-shell-overview.service atomos-shell-switcher.service
+After=atomos-drawing.service
 OnFailure=atomos-consoles.service
 Conflicts=getty@tty1.service
 After=getty@tty1.service systemd-user-sessions.service
 
 [Service]
-Type=simple
+Type=notify
 ExecStart=/usr/lib/atomos/atomos-compositor --bus unix:path=/run/atomos-desktop/bus --session-target atomos-desktop.target
 Restart=always
 RestartMode=direct
@@ -117,6 +124,7 @@ FileDescriptorStoreMax=1
 NotifyAccess=main
 User=ada
 Group=ada
+OOMScoreAdjust=0
 PAMName=atomos-desktop
 TTYPath=/dev/tty1
 TTYReset=yes
@@ -129,10 +137,10 @@ StandardError=journal
 UtmpIdentifier=tty1
 UtmpMode=user
 UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
-Environment=GALLIUM_DRIVER=softpipe
 Environment=XDG_SESSION_CLASS=user
 Environment=XDG_SESSION_DESKTOP=atomos
 Environment=XDG_SESSION_TYPE=wayland
+EnvironmentFile=/run/atomos-drawing/drawing.env
 RuntimeDirectory=atomos-desktop
 LimitNOFILE=66560
 
@@ -172,6 +180,56 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+== /etc/systemd/system/atomos-drawing.service  file, 0644, 0:0
+# Written by atomos: the atomos-drawing service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=What the atomos Desktop draws with: its GPU, or Mesa's software rasteriser
+StartLimitIntervalSec=0
+After=systemd-user-sessions.service
+Before=atomos-desktop.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/atomos/atomos-compositor --drawing /run/atomos-drawing/drawing.env
+Restart=no
+User=atomos-drawing
+Group=atomos-drawing
+SupplementaryGroups=render
+Environment=GALLIUM_DRIVER=softpipe
+RuntimeDirectory=atomos-drawing
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=30s
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+RestrictAddressFamilies=AF_NETLINK
+CapabilityBoundingSet=
+DeviceAllow=/dev/dri/renderD128 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
 == /etc/systemd/system/atomos-realtime.service  file, 0644, 0:0
 # Written by atomos: the atomos-realtime service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -221,6 +279,192 @@ UMask=0077
 DevicePolicy=closed
 
 # Excepted from the baseline (§12, §5a): this unit grants realtime scheduling to a thread of the compositor's or the sound server's of the person at the screen (decision 0253), and therefore has RestrictRealtime lifted, because setting another user's thread's realtime policy is what it does; and ProtectProc lifted, because it reads the caller's /proc/<pid>/limits and /proc/<pid>/task, which another user's process hides; ProcSubset=pid stays.
+== /etc/systemd/system/atomos-shell-overview.service  file, 0644, 0:0
+# Written by atomos: the atomos-shell-overview service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The atomos Desktop's shell, its overview
+StartLimitIntervalSec=0
+BindsTo=atomos-desktop.service user-runtime-dir@36398.service
+After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/atomos/atomos-shell overview
+Restart=on-failure
+RestartSec=100ms
+RestartSteps=6
+RestartMaxDelaySec=5s
+User=ada
+Group=ada
+Slice=user-36398-session.slice
+OOMScoreAdjust=0
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+EnvironmentFile=/run/atomos-drawing/drawing.env
+Environment=XDG_RUNTIME_DIR=/run/atomos-shell-overview/runtime
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-shell-overview/runtime/bus
+Environment=XDG_CONFIG_HOME=/run/atomos-shell-overview/config
+RuntimeDirectory=atomos-shell-overview
+RuntimeDirectoryMode=0700
+BindPaths=/run/user/36398:/run/atomos-shell-overview/runtime
+BindReadOnlyPaths=-/home/ada/.config/dconf:/run/atomos-shell-overview/config/dconf
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=/dev/dri/renderD128 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-shell-panel.service  file, 0644, 0:0
+# Written by atomos: the atomos-shell-panel service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The atomos Desktop's shell, its panel
+StartLimitIntervalSec=0
+BindsTo=atomos-desktop.service user-runtime-dir@36398.service
+After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/atomos/atomos-shell panel
+Restart=on-failure
+RestartSec=100ms
+RestartSteps=6
+RestartMaxDelaySec=5s
+User=ada
+Group=ada
+Slice=user-36398-session.slice
+OOMScoreAdjust=0
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+EnvironmentFile=/run/atomos-drawing/drawing.env
+Environment=XDG_RUNTIME_DIR=/run/atomos-shell-panel/runtime
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-shell-panel/runtime/bus
+Environment=XDG_CONFIG_HOME=/run/atomos-shell-panel/config
+RuntimeDirectory=atomos-shell-panel
+RuntimeDirectoryMode=0700
+BindPaths=/run/user/36398:/run/atomos-shell-panel/runtime
+BindReadOnlyPaths=-/home/ada/.config/dconf:/run/atomos-shell-panel/config/dconf
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=/dev/dri/renderD128 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-shell-switcher.service  file, 0644, 0:0
+# Written by atomos: the atomos-shell-switcher service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The atomos Desktop's shell, its switcher
+StartLimitIntervalSec=0
+BindsTo=atomos-desktop.service user-runtime-dir@36398.service
+After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/atomos/atomos-shell switcher
+Restart=on-failure
+RestartSec=100ms
+RestartSteps=6
+RestartMaxDelaySec=5s
+User=ada
+Group=ada
+Slice=user-36398-session.slice
+OOMScoreAdjust=0
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+EnvironmentFile=/run/atomos-drawing/drawing.env
+Environment=XDG_RUNTIME_DIR=/run/atomos-shell-switcher/runtime
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-shell-switcher/runtime/bus
+Environment=XDG_CONFIG_HOME=/run/atomos-shell-switcher/config
+RuntimeDirectory=atomos-shell-switcher
+RuntimeDirectoryMode=0700
+BindPaths=/run/user/36398:/run/atomos-shell-switcher/runtime
+BindReadOnlyPaths=-/home/ada/.config/dconf:/run/atomos-shell-switcher/config/dconf
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=/dev/dri/renderD128 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
 == /etc/systemd/system/atomos-wake.service  file, 0644, 0:0
 # Written by atomos: the atomos-wake service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -303,6 +547,16 @@ After=atomos-consoles.service
 Wants=atomos-consoles.service
 After=atomos-consoles.service
 == /etc/systemd/system/sockets.target.wants/atomos-wake.socket  link to ../atomos-wake.socket, 0777, 0:0
+== /etc/systemd/system/user-36398-session.slice.d/30-atomos-person.conf  file, 0644, 0:0
+# Written by atomos: what everything in user-36398-session.slice holds of the memory.
+# Changes here are replaced on the next build; change the configuration instead.
+# ada's session slice, the shell's parts': held as their account, within
+# it, rather than to an account's own share, which reaches it by the
+# prefix of its name (Q-229, measurement 0193).
+[Slice]
+MemoryMax=60%
+MemorySwapMax=15%
+MemoryLow=30%
 == /etc/systemd/system/user-36398.slice.d/30-atomos-person.conf  file, 0644, 0:0
 # Written by atomos: what everything in user-36398.slice holds of the memory.
 # Changes here are replaced on the next build; change the configuration instead.

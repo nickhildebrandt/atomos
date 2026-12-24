@@ -66,6 +66,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
+use atomos_programs::HomePlace;
 
 use crate::systemfile::{self, SystemFile};
 use clock::protect_clock_left_out;
@@ -179,6 +180,11 @@ pub struct Service {
     pub working_directory: Option<String>,
     /// Variables it is started with.
     pub environment: BTreeMap<String, String>,
+    /// A file of variables systemd reads as it starts it
+    /// (`EnvironmentFile=`), after [`Service::environment`]: one another
+    /// unit writes for it, which must be there -- without it the service
+    /// does not start, and its unit says why.
+    pub environment_file: Option<String>,
     /// What systemd reads into the unit's own credential directory as it
     /// starts it: the credential's name, and where it is read from -- a file,
     /// or a socket that answers with it, as the keyring does (decision
@@ -247,6 +253,12 @@ pub struct Service {
     pub before: Vec<String>,
     /// Units it would like, and does not need.
     pub wants: Vec<String>,
+    /// Units it would like, started again whenever found stopped while it
+    /// is up (`Upholds=`): a [`Service::wants`] that holds on -- one stopped
+    /// by hand, or whose start failed, is started anew, at most 16 times in
+    /// 10 s (systemd's own bound), where one that failed in its run comes
+    /// back after its own waits.
+    pub upholds: Vec<String>,
     /// Units it cannot run without.
     pub requires: Vec<String>,
     /// Units it runs while they run, and no longer (`BindsTo=`): stopped
@@ -368,6 +380,92 @@ pub struct Service {
     pub succeeding: Succeeding,
     /// Whether it mounts a filesystem ([`Mounting`]).
     pub mounting: Mounting,
+    /// The slice of the system's manager it runs in (`Slice=`), where it is
+    /// not systemd's own for a service, `system.slice`: a program of a
+    /// person's session in that person's session slice
+    /// (`atomos_peer::unit::session_slice`, decision D-20261223-0720-3).
+    pub slice: Option<String>,
+    /// How much the kernel weighs it, in thousandths of the bound met, when
+    /// it picks what to kill for memory (`OOMScoreAdjust=`, `oom_score_adj`
+    /// of proc(5)): `None` leaves it the system manager's own, 0; a person's
+    /// session's units say theirs, below what the person's service manager
+    /// gives the person's apps.
+    pub oom_score_adjust: Option<i16>,
+    /// What of a person's own a program of the person's session sees
+    /// ([`PersonsOwn`]): `None` for every other service.
+    pub persons_own: Option<PersonsOwn>,
+}
+
+/// What of a person's own a program of the person's session -- a system
+/// unit that runs as the person, the shell's parts among them -- sees,
+/// where the baseline hides the person's runtime directory and home from
+/// it (`ProtectHome=`): the runtime directory, bound in below the unit's
+/// own (`BindPaths=`), which holds the person's bus and the settings'
+/// notification file; and the places of the home it reads or writes
+/// ([`PersonsOwn::places`]), each bound in below the unit's own -- read-only
+/// where it only reads (`BindReadOnlyPaths=`) -- and made, the person's,
+/// before the session starts (the storage module's rule from the same
+/// list). Its processes are told each by the variables a program of a
+/// session reads them by ([`PersonsOwn::environment`]), and nothing else of
+/// the home is there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersonsOwn {
+    /// The person's user id, whose runtime directory is
+    /// `/run/user/<uid>`.
+    pub uid: u32,
+    /// The person's home.
+    pub home: String,
+    /// The places of the home it sees.
+    pub places: &'static [HomePlace],
+}
+
+impl PersonsOwn {
+    /// The variables a program of the session finds what it sees by, below
+    /// `at`, the unit's own runtime directory: its runtime directory, its
+    /// bus, and the base directory of each place's, once.
+    #[must_use]
+    pub fn environment(&self, at: &str) -> Vec<(String, String)> {
+        let mut variables = vec![
+            ("XDG_RUNTIME_DIR".to_owned(), format!("{at}/runtime")),
+            (
+                "DBUS_SESSION_BUS_ADDRESS".to_owned(),
+                format!("unix:path={at}/runtime/bus"),
+            ),
+        ];
+        for place in self.places {
+            let variable = (
+                place.base.variable().to_owned(),
+                format!("{at}/{}", place.base.word()),
+            );
+            if !variables.contains(&variable) {
+                variables.push(variable);
+            }
+        }
+        variables
+    }
+
+    /// The binds, below `at`, the unit's own runtime directory: each place
+    /// left out where it is not there (systemd's `-`). systemd binds a
+    /// place as root and follows a link of the person's on its path, so
+    /// the program judges the object bound, not the path, before it reads
+    /// it (`atomos_syscall::fs::handed`, docs/modules/desktop.md).
+    fn binds(&self, at: &str) -> Vec<String> {
+        std::iter::once(format!("BindPaths=/run/user/{}:{at}/runtime", self.uid))
+            .chain(self.places.iter().map(|place| {
+                format!(
+                    "{}=-{}:{at}/{}/{}",
+                    if place.writes {
+                        "BindPaths"
+                    } else {
+                        "BindReadOnlyPaths"
+                    },
+                    place.path(&self.home),
+                    place.base.word(),
+                    place.name
+                )
+            }))
+            .collect()
+    }
 }
 
 /// A path of the machine's `/run` a service with a `/run` of its own is
@@ -1287,6 +1385,7 @@ impl Service {
             stopped: Stopped::AsAnything,
             working_directory: None,
             environment: BTreeMap::new(),
+            environment_file: None,
             credentials: Vec::new(),
             optional_credentials: Vec::new(),
             network: Network::None,
@@ -1305,6 +1404,7 @@ impl Service {
             after: Vec::new(),
             before: Vec::new(),
             wants: Vec::new(),
+            upholds: Vec::new(),
             requires: Vec::new(),
             bound_to: Vec::new(),
             part_of: Vec::new(),
@@ -1334,6 +1434,9 @@ impl Service {
             failing: Failing::Said,
             succeeding: Succeeding::Said,
             mounting: Mounting::Never,
+            slice: None,
+            oom_score_adjust: None,
+            persons_own: None,
         }
     }
 
@@ -1557,6 +1660,7 @@ fn what_it_is(out: &mut String, service: &Service) {
         ("PartOf", &service.part_of),
         ("ReloadPropagatedFrom", &service.reloaded_with),
         ("Wants", &service.wants),
+        ("Upholds", &service.upholds),
         ("After", &service.after),
         ("Before", &before),
         ("RequiresMountsFor", &service.mounts),
@@ -1674,15 +1778,9 @@ fn commands(out: &mut String, service: &Service) {
     }
 }
 
-/// The part of `[Service]` the caller described.
-fn what_it_does(out: &mut String, service: &Service) {
-    let _ = writeln!(out, "\n[Service]");
-    let _ = writeln!(out, "Type={}", service.kind.directive());
-    streams(out, service);
-    if matches!(service.kind, Kind::Standing | Kind::Held) {
-        let _ = writeln!(out, "RemainAfterExit=yes");
-    }
-    commands(out, service);
+/// How the service is started again ([`Service::restart`]), and what a
+/// failure for good starts.
+fn restarts(out: &mut String, service: &Service) {
     let _ = writeln!(out, "Restart={}", service.restart.directive());
     // What fails for good alone starts [`Service::on_failure`]: a crash a
     // restart answers passes no failed state (`RestartMode=direct`), and
@@ -1705,6 +1803,18 @@ fn what_it_does(out: &mut String, service: &Service) {
         let _ = writeln!(out, "RestartSteps={steps}");
         let _ = writeln!(out, "RestartMaxDelaySec={last}");
     }
+}
+
+/// The part of `[Service]` the caller described.
+fn what_it_does(out: &mut String, service: &Service) {
+    let _ = writeln!(out, "\n[Service]");
+    let _ = writeln!(out, "Type={}", service.kind.directive());
+    streams(out, service);
+    if matches!(service.kind, Kind::Standing | Kind::Held) {
+        let _ = writeln!(out, "RemainAfterExit=yes");
+    }
+    commands(out, service);
+    restarts(out, service);
     if let Some(watchdog) = &service.watchdog {
         let _ = writeln!(out, "WatchdogSec={watchdog}");
     }
@@ -1735,6 +1845,12 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
 
     who(out, service);
+    if let Some(slice) = &service.slice {
+        let _ = writeln!(out, "Slice={slice}");
+    }
+    if let Some(weight) = service.oom_score_adjust {
+        let _ = writeln!(out, "OOMScoreAdjust={weight}");
+    }
     if !service.groups.is_empty() {
         let _ = writeln!(out, "SupplementaryGroups={}", service.groups.join(" "));
     }
@@ -1754,6 +1870,9 @@ fn what_it_does(out: &mut String, service: &Service) {
             quoted(&format!("{name}={value}"), false)
         );
     }
+    if let Some(file) = &service.environment_file {
+        let _ = writeln!(out, "EnvironmentFile={}", file.replace('%', "%%"));
+    }
     for (name, source) in &service.credentials {
         let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
     }
@@ -1766,6 +1885,15 @@ fn what_it_does(out: &mut String, service: &Service) {
     if let Some(name) = &service.boot_in {
         // The boot's identifier, which systemd puts in as it loads the unit.
         let _ = writeln!(out, "Environment={name}=%b");
+    }
+    if let (Some(own), Some(at)) = (&service.persons_own, own_runtime(service)) {
+        for (name, value) in own.environment(&at) {
+            let _ = writeln!(
+                out,
+                "Environment={}",
+                quoted(&format!("{name}={value}"), false)
+            );
+        }
     }
 
     directories(out, service);
@@ -1845,6 +1973,22 @@ fn what_it_sees(out: &mut String, service: &Service) {
     if service.dev == DevSeen::ReadOnly {
         let _ = writeln!(out, "BindReadOnlyPaths=/dev");
     }
+    if let (Some(own), Some(at)) = (&service.persons_own, own_runtime(service)) {
+        for bind in own.binds(&at) {
+            let _ = writeln!(out, "{bind}");
+        }
+    }
+}
+
+/// The unit's own runtime directory, `/run/<name>`, where it has one: what
+/// a program of a person's session sees the person's own below
+/// ([`PersonsOwn`]), whose unit `sayable` holds to exactly one.
+fn own_runtime(service: &Service) -> Option<String> {
+    service
+        .directories
+        .runtime
+        .first()
+        .map(|name| format!("/run/{name}"))
 }
 
 /// How much of the machine a service of `kind` may use, as its unit says it.

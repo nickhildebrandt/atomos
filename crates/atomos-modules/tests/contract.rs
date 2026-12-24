@@ -714,9 +714,11 @@ fn only_the_backup_s_endpoint_logs_in_to_a_program_of_its_own() {
 #[test]
 fn only_the_storage_module_writes_a_tmpfiles_rule() {
     // CONTRIBUTING §12b: a directory a service keeps is systemd's to make;
-    // the one `tmpfiles.d` rule is the state model's places' owners, which
-    // the storage module derives from the model (decision 0094). A second
-    // is a decision, and this test with it.
+    // the `tmpfiles.d` rules are the storage module's, each derived from
+    // data: the state model's places' owners (decision 0094), and the places
+    // of a person's home the session's programs see, from the list the
+    // units bind them from (the coordinator's ruling (b) of 2026-12-23). A third is a decision, and
+    // this test with it.
     let mut found = Vec::new();
     every_source(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
@@ -731,13 +733,17 @@ fn only_the_storage_module_writes_a_tmpfiles_rule() {
                 .map(move |line| format!("{}: {}", path.display(), line.trim()))
         })
         .collect();
-    assert_eq!(writing.len(), 1, "{writing:#?}");
-    assert!(
-        writing[0].contains("storage.rs")
-            && writing[0]
-                .contains("pub const OWNERS: &str = \"/etc/tmpfiles.d/atomos-state.conf\";"),
-        "{writing:#?}"
-    );
+    let rules = [
+        "pub const OWNERS: &str = \"/etc/tmpfiles.d/atomos-state.conf\";",
+        "pub const SESSION_PLACES: &str = \"/etc/tmpfiles.d/atomos-session.conf\";",
+    ];
+    assert_eq!(writing.len(), rules.len(), "{writing:#?}");
+    for (written, rule) in writing.iter().zip(rules) {
+        assert!(
+            written.contains("storage.rs") && written.contains(rule),
+            "{writing:#?}"
+        );
+    }
 }
 
 #[test]

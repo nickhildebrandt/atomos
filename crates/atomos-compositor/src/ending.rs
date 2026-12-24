@@ -3,12 +3,21 @@
 //! The session's end (roadmap M0.200): what the compositor does between
 //! being asked to stop -- the person logged out, or the machine shuts down,
 //! a path no test measures yet -- and giving its screen back. The shell's
-//! components, the compositor's own children, were stopped as the loop
-//! stopped serving ([`session::serve`]); GNOME ends a session in another
-//! order, its apps first and gnome-shell last, which waits as roadmap
-//! M0.209. The apps are stopped without being asked whether they hold work
-//! that writes or is unsaved: decision 0209's inhibitors wait for a session
-//! manager (roadmap M0.208).
+//! components are no clients it waits for: each a unit of its own, bound to
+//! the compositor's, they are stopped by systemd once the compositor told
+//! it that it stops (`STOPPING=1`), its content concealed -- before the
+//! apps, where nothing of either shows, and not after them, as
+//! gnome-shell ends last (roadmap M0.209): a part stopped later would read
+//! its display's end inside its own stop. That holds where the session
+//! ends by itself, as at a logout; where the compositor's unit is stopped
+//! by a job -- the machine shutting down, a `systemctl stop` -- systemd
+//! stops the parts first, as they are ordered after it, before the
+//! compositor is asked to stop at all, and the bar leaves the screen before
+//! it is concealed. systemd reads `STOPPING=1` before the compositor's end:
+//! its manager dispatches notifications before `SIGCHLD`. The apps are
+//! stopped without
+//! being asked whether they hold work that writes or is unsaved: decision
+//! 0209's inhibitors wait for a session manager (roadmap M0.208).
 //!
 //! 1. **No client more through the public socket.** It leaves the loop
 //!    and its file is removed: an app started again while the graphical
@@ -27,9 +36,10 @@
 //!    the bus answers, once the session's start is closed
 //!    ([`Interlock::close`]): a start in flight answered first, and none
 //!    asked after.
-//! 3. **The clients waited for**: the loop turns on until the last client
-//!    has left, or [`ENDING`] has passed, or the manager refused; a client
-//!    still connected then ends with the compositor.
+//! 3. **The apps waited for**: the loop turns on until the last client
+//!    that is no part of the shell's has left ([`Session::app_count`]), or
+//!    [`ENDING`] has passed, or the manager refused; a client still
+//!    connected then ends with the compositor.
 //!
 //! Steps 2 and 3 are the session's display server's alone: the compositor
 //! that holds its seat through logind
@@ -168,7 +178,7 @@ pub fn end<S: Screen + 'static>(
         return Ok(());
     }
     let told = asked(event_loop, address.to_owned(), start.clone())?;
-    let connected = session.client_count();
+    let connected = session.app_count();
     let asked_us = now_us()?;
     let mut answer = None;
     loop {
@@ -178,7 +188,7 @@ pub fn end<S: Screen + 'static>(
             answer = Some(state);
         }
         let waited_us = now_us()?.saturating_sub(asked_us);
-        match next(answer, connected, session.client_count(), waited_us) {
+        match next(answer, connected, session.app_count(), waited_us) {
             Next::Turn => {
                 let rest = ENDING
                     .saturating_sub(Duration::from_micros(u64::try_from(waited_us).unwrap_or(0)));

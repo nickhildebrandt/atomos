@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The program: `atomos-shell <role>`, one component per process, started
-//! by the compositor on a socket it connected for it (the private
-//! protocol's, named by `ATOMOS_SHELL_SOCKET`) beside GTK's own
-//! (`WAYLAND_SOCKET`).
+//! The program: `atomos-shell <role>`, one component per process, each
+//! started by a system unit of its own in the person's session slice
+//! (`atomos-shell-<role>.service`), never by the compositor (decision
+//! D-20261222-2030): it connects to the compositor's socket that
+//! `WAYLAND_DISPLAY` names twice, for the private protocol
+//! ([`connection`]) and for GTK, and the compositor grants both the role
+//! of the unit the process runs in.
 //!
 //! The application is not unique (`NON_UNIQUE`): the three components run
 //! side by side under one identifier, `de.ts13.atomos.Shell`, and none
@@ -25,6 +28,7 @@ use atomos_shell_model::text;
 
 use crate::calendar::Calendar;
 use crate::connection::{self, Shell};
+use crate::handed::Handed;
 use crate::launcher_entry;
 use crate::messages::DOMAIN;
 use crate::overview::Overview;
@@ -64,6 +68,10 @@ const WEEK_START: &str = "calendar:week_start:0";
 /// GTK's translation domain.
 const GTK_DOMAIN: &str = "gtk40";
 
+/// Set once the component failed ([`failed`]): the program then ends
+/// failed, whatever ended it.
+static FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Runs the program with the process's arguments; its exit code.
 #[must_use]
 pub fn run() -> glib::ExitCode {
@@ -71,19 +79,67 @@ pub fn run() -> glib::ExitCode {
     if let Some(status) = atomos_version::answered(&arguments, "atomos-shell") {
         return glib::ExitCode::from(status);
     }
-    // The compositor's socket is taken before GTK opens anything, so that
-    // its number is still the compositor's.
-    let socket = std::env::var(connection::VARIABLE)
-        .ok()
-        .map(|value| connection::taken(&value));
+    // The command line is read before anything starts: a component started
+    // with one that names no role ends at once and says so in one line,
+    // having opened no display, font or bus -- its unit starting it again
+    // and again costs the journal that line each time, and nothing more.
+    let role = match role_of(&arguments) {
+        Ok(role) => role,
+        Err(error) => {
+            glib::g_printerr!("atomos-shell: {}\n", atomos_error::said(&error));
+            return glib::ExitCode::FAILURE;
+        }
+    };
+    // The person's settings the unit handed it, judged before they are
+    // read.
+    let handed = Handed::judged();
     translate_from(Path::new(LOCALE_DIRECTORY));
-    match socket {
-        Some(Err(error)) => {
+    // The private protocol's connection, its own beside GTK's to the same
+    // socket: the compositor grants both the role of the unit the process
+    // runs in.
+    match connection::connected() {
+        Err(error) => {
             glib::g_printerr!("atomos-shell: {}\n", atomos_error::said(&error));
             glib::ExitCode::FAILURE
         }
-        Some(Ok(socket)) => application(Some(socket)).run(),
-        None => application(None).run(),
+        // GApplication is given the program's name alone: the role is read.
+        Ok(socket) => ended(component(role, socket, handed).run_with_args(&["atomos-shell"])),
+    }
+}
+
+/// The application of the component `role`, connected to the compositor
+/// on `socket`, on the person's settings as it was `handed` them: started
+/// as the application is activated.
+fn component(
+    role: Role,
+    socket: std::os::unix::net::UnixStream,
+    handed: Handed,
+) -> adw::Application {
+    let application = application();
+    let socket = std::cell::RefCell::new(Some(socket));
+    application.connect_activate(move |application| {
+        // The windows hold the state: the program needs no handle.
+        let _state = start(
+            application,
+            role,
+            socket.take(),
+            Path::new(declaration::INSTALLED),
+            handed,
+        );
+    });
+    application
+}
+
+/// What the process ends with once its application `ran`: a failure where
+/// the component ended failed (`failed`) -- its connection ended, or
+/// something it cannot run without refused --, which its unit starts it
+/// again after; else what the application said.
+#[must_use]
+pub fn ended(ran: glib::ExitCode) -> glib::ExitCode {
+    if FAILED.load(std::sync::atomic::Ordering::Relaxed) {
+        glib::ExitCode::FAILURE
+    } else {
+        ran
     }
 }
 
@@ -100,40 +156,15 @@ pub fn translate_from(directory: &Path) {
     }
 }
 
-/// The application, its component chosen by the command line, connected to
-/// the compositor on `socket` where it has one.
+/// The shell's application, styled at its startup; a component is
+/// [`start`]ed in it.
 #[must_use]
-pub fn application(socket: Option<std::os::unix::net::UnixStream>) -> adw::Application {
+pub fn application() -> adw::Application {
     let application = adw::Application::builder()
         .application_id(IDENTIFIER)
-        .flags(gio::ApplicationFlags::NON_UNIQUE | gio::ApplicationFlags::HANDLES_COMMAND_LINE)
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     application.connect_startup(|_| styled());
-    let socket = std::cell::RefCell::new(socket);
-    application.connect_command_line(move |application, line| {
-        let arguments: Vec<String> = line
-            .arguments()
-            .iter()
-            .skip(1)
-            .map(|argument| argument.to_string_lossy().into_owned())
-            .collect();
-        match role_of(&arguments) {
-            Ok(role) => {
-                // The windows hold the state: the program needs no handle.
-                let _state = start(
-                    application,
-                    role,
-                    socket.take(),
-                    Path::new(declaration::INSTALLED),
-                );
-                glib::ExitCode::SUCCESS
-            }
-            Err(error) => {
-                line.printerr_literal(&format!("atomos-shell: {}\n", atomos_error::said(&error)));
-                glib::ExitCode::FAILURE
-            }
-        }
-    });
     application
 }
 
@@ -184,13 +215,15 @@ pub fn styled() {
 /// Starts the component `role` of `application`: its state, its
 /// connection to the compositor where it has a socket, and its window; the
 /// providers it reaches are those whose entries lie beneath `installed`
-/// ([`declaration::INSTALLED`], or a test's directory).
+/// ([`declaration::INSTALLED`], or a test's directory); its settings the
+/// person's as it was `handed` them ([`Handed`]).
 #[must_use = "the component's state, which a test feeds; its windows hold it as well"]
 pub fn start(
     application: &adw::Application,
     role: Role,
     socket: Option<std::os::unix::net::UnixStream>,
     installed: &Path,
+    handed: Handed,
 ) -> State {
     let state = State::new();
     if let Some(socket) = socket {
@@ -198,9 +231,9 @@ pub fn start(
     }
     match role {
         Role::Panel => {
-            let interface = settings::open(INTERFACE).ok();
+            let interface = handed.settings(INTERFACE).ok();
             let clock = WallClock::system(wall_clock::format_of(interface.as_ref()));
-            panel(application, &state, interface, clock);
+            panel(application, &state, interface, clock, handed);
             reach_providers(&state, Role::Panel, installed);
             reach_quick_settings(&state);
         }
@@ -211,12 +244,12 @@ pub fn start(
             glib::idle_add_local_once(glib::clone!(
                 #[weak]
                 state,
-                move || read_apps(&state)
+                move || read_apps(&state, handed)
             ));
             gio::AppInfoMonitor::get().connect_changed(glib::clone!(
                 #[weak]
                 state,
-                move |_| read_apps(&state)
+                move |_| read_apps(&state, handed)
             ));
             listen_to_launchers(&state);
             reach_providers(&state, Role::Overview, installed);
@@ -231,13 +264,15 @@ pub fn start(
 }
 
 /// The panel of `application` on `state`, with the system's `clock`
-/// following the desktop's `interface` settings; a clock the kernel
-/// refused ends the component, said to the journal.
+/// following the desktop's `interface` settings, its calendar's as it was
+/// `handed` them; a clock the kernel refused ends the component, said to
+/// the journal.
 pub fn panel(
     application: &adw::Application,
     state: &State,
     interface: Option<gio::Settings>,
     clock: Result<WallClock, wall_clock::Error>,
+    handed: Handed,
 ) {
     match clock {
         Ok(clock) => {
@@ -252,12 +287,12 @@ pub fn panel(
                     .build();
             }
             follow_format(&clock, interface);
-            let calendar = calendar_of(&clock, settings::open(CALENDAR).ok().as_ref());
+            let calendar = calendar_of(&clock, handed.settings(CALENDAR).ok().as_ref());
             Panel::new(application, state, &clock, &calendar).present();
         }
         Err(error) => {
             journal::failed(Priority::Error, "the clock could not be started", &error);
-            application.quit();
+            failed(application);
         }
     }
 }
@@ -276,7 +311,7 @@ fn connect(application: &adw::Application, state: &State, socket: std::os::unix:
         application,
         move |error: &connection::Error| {
             journal::failed(Priority::Error, "the compositor's connection ended", error);
-            application.quit();
+            failed(&application);
         }
     ));
     match Shell::connect(socket, told, lost) {
@@ -290,9 +325,20 @@ fn connect(application: &adw::Application, state: &State, socket: std::os::unix:
                 "the compositor's connection could not be made",
                 &error,
             );
-            application.quit();
+            failed(application);
         }
     }
+}
+
+/// Ends the component failed: every end a component comes to by itself
+/// is a failure -- its connection ended, as GDK ends the process where its
+/// own connection ends first (`_exit(1)`), or something it cannot run
+/// without refused --, which its unit starts it again after its waits
+/// (`Restart=on-failure`). At a logout its unit is stopped before
+/// any connection ends (the compositor's `STOPPING=1`).
+fn failed(application: &adw::Application) {
+    FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
+    application.quit();
 }
 
 /// The clock follows the desktop's clock settings.
@@ -329,14 +375,15 @@ pub fn calendar_of(clock: &WallClock, settings: Option<&gio::Settings>) -> Calen
     calendar
 }
 
-/// The apps installed and the favourites, read into `state`.
-pub fn read_apps(state: &State) {
+/// The apps installed and the favourites, read into `state` from the
+/// settings as it was `handed` them.
+pub fn read_apps(state: &State, handed: Handed) {
     let installed: Vec<Installed> = gio::AppInfo::all()
         .iter()
         .filter(|info| info.should_show())
         .filter_map(Installed::of)
         .collect();
-    state.set_apps(installed, favourites(settings::open(IDENTIFIER)));
+    state.set_apps(installed, favourites(handed.settings(IDENTIFIER)));
 }
 
 /// The dock's favourites, as the shell's `settings` hold them; none where
@@ -482,8 +529,18 @@ pub fn listen_on(state: &State, bus: Result<gio::DBusConnection, glib::Error>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Usage, role_of};
+    use super::{Usage, ended, role_of};
     use crate::role::{Role, Unknown};
+
+    #[test]
+    fn a_component_that_did_not_fail_ends_as_its_application_said() {
+        // No component of this process failed (the window tests', which
+        // end one failed, run in a process of their own): what the
+        // application ran to -- GApplication's own refusal among it -- is
+        // the process's end.
+        assert_eq!(ended(glib::ExitCode::SUCCESS), glib::ExitCode::SUCCESS);
+        assert_eq!(ended(glib::ExitCode::FAILURE), glib::ExitCode::FAILURE);
+    }
 
     #[test]
     fn exactly_one_role_is_named() {

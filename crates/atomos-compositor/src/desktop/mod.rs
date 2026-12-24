@@ -55,6 +55,7 @@
 //! it, its icon drawn there (`transfer`).
 
 mod activation;
+mod bar;
 mod chrome;
 mod expose;
 mod focus;
@@ -132,6 +133,7 @@ use crate::scene::region::Region as Covered;
 use overview::{between, close_place, miniature, scaled};
 use pointer::Pointer;
 
+pub use bar::BAR_AWAITED_US;
 pub use occlusion::{SUSPEND_AFTER_US, ShownAgain, Suspension, drawn_anew};
 pub use outputs::RETIRED_FOR;
 pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Direction};
@@ -432,6 +434,8 @@ pub struct Desktop {
     /// The handover frame over the content (decision 0269), and what it
     /// shows of the firmware's logo.
     handover: handover::Screen,
+    /// The top bar's room in the work area, and the windows held for it.
+    bar: bar::Room,
     text_input: TextInputState,
     input_method: InputMethodState,
     /// The text input the input method is active for.
@@ -638,6 +642,7 @@ impl Desktop {
             shell: ShellState::new::<Self>(display),
             flash: None,
             handover: handover::Screen::default(),
+            bar: bar::Room::default(),
             dispatched_us: 0,
             dmabuf: None,
             imported: HashMap::new(),

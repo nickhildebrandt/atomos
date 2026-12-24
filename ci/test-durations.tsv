@@ -23,6 +23,13 @@ crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(200)	a pause
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(3)	until: 2027-01-31	row: M0.162	a window: the screen is watched for it after the compositor said it reveals the session, the reveal's half second and the pictures after it
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(600)	until: 2027-01-31	row: M0.162	the claim: the screen is black at the compositor's mode set on QEMU's standard VGA for less, from the first black picture to the next that is not
 crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	a window: the screen is never to show the colour within it
+crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_secs(10)	the measurement's interval: each process's memory is read once in it (measurement 0193)
+crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_millis(1500)	the measurement's pace: one action in it, a person's pace, the same under every renderer compared (measurement 0193)
+crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_secs(3)	the measurement's span: an app started runs for it before it is closed (measurement 0193)
+crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_secs(200)	the measurement's span: the clock is watched ticking its seconds for it (measurement 0193)
+crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_secs(60)	the measurement's span: the session is watched idle for it (measurement 0193)
+crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_secs(120)	the measurement's span: the session is watched idle for it (measurement 0193)
+crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_secs(600)	the measurement's span: the session is watched idle for it (measurement 0193)
 crates/atomos-cli/tests/acceptance/reproducible.rs	Duration::from_mins(1)	until: 2027-01-31	row: M0.162	the claim: a build whose every step is kept takes less
 crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(10)	the outage's first part: how long the receiver is away before the machine's cable is pulled
 crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(3)	the outage's second part: how long the machine's cable stays pulled, which NetworkManager writes of

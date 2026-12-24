@@ -448,6 +448,15 @@ window.overview-window {
   color: #fafafb;
 }
 
+.overview {
+  /* Below the top bar, which stays over the overview: gnome-shell lays the
+     overview's controls in the monitor's work area, which the panel's
+     strut leaves (ControlsManagerLayout.vfunc_allocate in
+     js/ui/overviewControls.js: startY = workArea.y - monitor.y). The
+     bar's height is .panel's min-height, in the same font. */
+  margin-top: 2.2em;
+}
+
 .search-entry {
   /* _search-entry.scss:2-6; %entry_common, _common.scss:175-177;
      %system_entry, _common.scss:337-339 */

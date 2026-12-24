@@ -73,6 +73,29 @@ pub const APP_SUFFIX: &str = ".service";
 /// hexadecimal digits and `.service` follow ([`is_terminal`]).
 pub const TERMINAL_PREFIX: &str = "app-atomos-console-shell-";
 
+/// The slice of the programs of user `uid`'s session -- its shell's parts
+/// among them --: `user-<uid>-session.slice`, a slice of the system's
+/// service manager inside the person's own `user-<uid>.slice` (systemd
+/// nests a slice by its name's dashes, systemd.slice(5)), root's like
+/// every group of that manager that delegates nothing (decisions
+/// D-20261223-0720-3, the person's session in the person's slice, and
+/// D-20261223-0822, the main manager starts a person's programs). The one
+/// writer of the name and its one reader ([`Placement::in_session`]).
+#[must_use]
+pub fn session_slice(uid: u32) -> String {
+    format!("user-{uid}-session.slice")
+}
+
+/// The system unit of the part `part` of the session's program
+/// `program`: `<program>-<part>.service`, as `atomos-shell-panel.service`
+/// -- one unit for each part, which the image installs and nobody but
+/// root can make or change. The one writer of the name, which the image's
+/// units are written by and a service that grants by unit reads them by.
+#[must_use]
+pub fn session_part(program: &str, part: &str) -> String {
+    format!("{program}-{part}.service")
+}
+
 /// Whether `id` names a bus, as the desktop file ID of an app's unit does
 /// (decision 0239): a D-Bus well-known name -- two elements or more,
 /// separated by `.`, each of ASCII letters, digits, `_` and `-` and none
@@ -139,6 +162,22 @@ pub struct Placement {
 }
 
 impl Placement {
+    /// The unit, where this is a placement of the system's service manager
+    /// directly in user `uid`'s session slice ([`session_slice`]) --
+    /// `user.slice`, `user-<uid>.slice`, then that slice --, and `None`
+    /// anywhere else: in another person's, in the person's own manager, in
+    /// a session's scope, or one slice deeper. Read of a [`Group::system`]
+    /// placement, which is the unit's own group and never one below it.
+    #[must_use]
+    pub fn in_session(&self, uid: u32) -> Option<&str> {
+        let expected = [
+            "user.slice".to_owned(),
+            format!("user-{uid}.slice"),
+            session_slice(uid),
+        ];
+        (self.slices == expected).then_some(self.unit.as_str())
+    }
+
     /// The app whose own unit this is -- an `app-<id>.service` directly in
     /// [`APP_SLICE`] --: its id; `None` for a terminal's shell
     /// ([`is_terminal`]) and for a unit outside the apps' slice that is
@@ -438,6 +477,80 @@ mod tests {
             slices: slices.iter().map(|slice| (*slice).to_owned()).collect(),
             unit: unit.to_owned(),
         }
+    }
+
+    /// Requirement: a part of the session is the system unit the image
+    /// installs directly in the person's session slice (D-20261223-0720-3,
+    /// D-20261222-2030). Technique: equivalence partitioning of
+    /// the places a process's group can name. Oracle: systemd's nesting of
+    /// a slice by its name (systemd.slice(5)) and the one place written.
+    #[test]
+    fn a_session_s_part_is_its_system_unit_directly_in_the_person_s_session_slice() {
+        assert_eq!(super::session_slice(1000), "user-1000-session.slice");
+        assert_eq!(
+            super::session_part("atomos-shell", "panel"),
+            "atomos-shell-panel.service"
+        );
+        let unit = "atomos-shell-panel.service";
+        let text = format!("0::/user.slice/user-1000.slice/user-1000-session.slice/{unit}\n");
+        let system = group(&text).map(|group| group.system());
+        assert_eq!(
+            system.as_ref().map(|placement| placement
+                .as_ref()
+                .and_then(|placement| placement.in_session(1000))),
+            Ok(Some(unit))
+        );
+        // The same name anywhere else is no part of this person's session.
+        for (slices, uid) in [
+            (
+                &["user.slice", "user-1000.slice", "user-1000-session.slice"][..],
+                1001,
+            ),
+            (
+                &["user.slice", "user-1001.slice", "user-1001-session.slice"][..],
+                1000,
+            ),
+            (
+                &["user.slice", "user-1000.slice", "user-1000-app.slice"][..],
+                1000,
+            ),
+            (&["user.slice", "user-1000.slice"][..], 1000),
+            (&["user.slice", "user-1000-session.slice"][..], 1000),
+            (
+                &[
+                    "user.slice",
+                    "user-1000.slice",
+                    "user-1000-session.slice",
+                    "user-1000-session-x.slice",
+                ][..],
+                1000,
+            ),
+            (&["system.slice"][..], 1000),
+            (&[][..], 1000),
+        ] {
+            assert_eq!(
+                placed(slices, unit).in_session(uid),
+                None,
+                "{slices:?} {uid}"
+            );
+        }
+        // A group below the unit's own -- one a delegating unit made -- is
+        // no system unit's own, so never a part (fail closed).
+        let below = format!("0::/user.slice/user-1000.slice/user-1000-session.slice/{unit}/x\n");
+        assert_eq!(group(&below).map(|group| group.system()), Ok(None));
+        // The person's own manager's unit of that name is no part either.
+        let managed = format!(
+            "0::/user.slice/user-1000.slice/user@1000.service/user-1000-session.slice/{unit}\n"
+        );
+        assert_eq!(group(&managed).map(|group| group.system()), Ok(None));
+        // Nor is a session's scope.
+        let scope = "0::/user.slice/user-1000.slice/session-2.scope\n";
+        assert_eq!(
+            group(scope).map(|group| group
+                .system()
+                .and_then(|placement| placement.in_session(1000).map(str::to_owned))),
+            Ok(None)
+        );
     }
 
     #[test]

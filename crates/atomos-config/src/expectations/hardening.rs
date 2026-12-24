@@ -368,6 +368,22 @@ pub const REALTIME_UNIT: &str = "atomos-realtime.service";
 /// a systemd update moving a weight needs, as the other ceilings do.
 pub const REALTIME_EXPOSURE: u32 = 15;
 
+/// The unit that finds what a desktop machine draws with before each start
+/// of its person's session (the coordinator's ruling of 2026-12-24), which
+/// the desktop module lays wherever a desktop opens a session: it runs
+/// once and exits.
+pub const DRAWING_UNIT: &str = "atomos-drawing.service";
+
+/// The ceiling for [`DRAWING_UNIT`], in tenths: a unit of atomos's own,
+/// written through the unit module and so under its baseline, scoring 1.3
+/// -- its own account in the render group, no capability, the first
+/// GPU's render node its one device, netlink its one kind of socket, for
+/// udev's word that a card came, and the host's network namespace, where
+/// udev says it (systemd 257, `systemd-analyze security --offline`,
+/// 2026-12-24). 1.6 leaves the room a systemd update moving a weight
+/// needs, as the other ceilings do.
+pub const DRAWING_EXPOSURE: u32 = 16;
+
 /// The ceiling for Bluetooth's daemon, `bluetoothd`, in tenths: Debian's
 /// unit scores 6.0 -- root, its capabilities bound to the two it keeps
 /// here, every address family, device and system call open; the drop-in
@@ -841,6 +857,14 @@ pub const UNHELD: &[Debt] = &[
         until: "2027-03-22",
     },
     Debt {
+        unit: "atomos-shell-*.service",
+        reason: "the desktop module's parts of the shell, one unit each in a person's session \
+             (D-20261222-2030): under the baseline, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-03-22",
+    },
+    Debt {
         unit: "atomos-wake.service",
         reason: "the desktop module's alarm service, which holds CAP_WAKE_ALARM (measured 1.1 by \
              the review, never written)",
@@ -1149,6 +1173,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-time-retain-journal.service"),
     unprofiled(REALTIME_UNIT),
     unprofiled(SCAND_UNIT),
+    unprofiled(DRAWING_UNIT),
     unprofiled("atomos-time-serve.service"),
     unprofiled("smartmontools.service"),
     unprofiled("NetworkManager.service"),
@@ -1554,10 +1579,11 @@ const SUPPLICANT_UNIT: &str = "wpa_supplicant.service";
 /// The units held under a ceiling that run once and end: the fetcher of the
 /// threat feeds, started by its timer, and its loaders, the resolver's and
 /// the firewall's, by the files the fetcher touches.
-const ONCE: [&str; 3] = [
+const ONCE: [&str; 4] = [
     "atomos-feeds.service",
     "atomos-feeds-load.service",
     "atomos-feeds-sets.service",
+    DRAWING_UNIT,
 ];
 
 /// Whether `unit` runs once and ends: one of [`ONCE`], or a unit of the
@@ -1665,6 +1691,7 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     // person's session, as the desktop module lays it there.
     if config.desktop.is_some() {
         daemons.push((REALTIME_UNIT.to_owned(), REALTIME_EXPOSURE));
+        daemons.push((DRAWING_UNIT.to_owned(), DRAWING_EXPOSURE));
     }
     if !config.networks.is_empty() {
         daemons.push(("NetworkManager.service".to_owned(), BACKEND_EXPOSURE));

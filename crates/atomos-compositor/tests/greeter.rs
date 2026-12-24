@@ -163,7 +163,7 @@ fn a_greeter_ended_by_the_session_s_stop_is_gone_and_the_session_succeeds() {
         .expect("the greeter's process");
     let process = format!("/proc/{}", process.trim());
     assert!(Path::new(&process).exists());
-    session.stop_shell();
+    session.stop_greeter();
     // Killed and reaped: gone, not even a zombie; and no end of its own.
     assert!(!Path::new(&process).exists());
     assert_eq!(session.greeter_ended(), None);
@@ -196,8 +196,8 @@ fn a_greeter_started_by_hand_is_handed_both_sockets_at_their_numbers() {
 
 #[test]
 fn a_greeter_is_told_the_runtime_directory_and_bus_its_compositor_was_told() {
-    // As a shell's component (`supervisor`): the locations the compositor's
-    // unit named, never the variables PAM left in its own environment.
+    // Its environment written whole (`shell::greeter`): the locations the
+    // compositor's unit named, never the variables PAM left in its own environment.
     let directory = tempfile::tempdir().expect("a directory");
     let program = greeter(directory.path(), "env | sort >&3");
     let environment: Vec<(std::ffi::OsString, std::ffi::OsString)> = vec![

@@ -226,8 +226,10 @@ pub(crate) fn first_screen_that(
 /// System Monitor's file systems show their sizes, what is free and what is
 /// used, with its bar, and these follow what the image holds -- the EFI
 /// partition's use changes with every kernel -- so its columns Total,
-/// Available and Used are left out, and the rest of the window is held.
-const MEASURED: &[(&str, [usize; 4])] = &[("atomos-system-monitor", [750, 114, 1040, 160])];
+/// Available and Used are left out, and the rest of the window is held. The
+/// window is centred in the work area beneath the top bar, so the part is
+/// where its two rows are with the bar's room taken.
+const MEASURED: &[(&str, [usize; 4])] = &[("atomos-system-monitor", [750, 130, 1040, 176])];
 
 /// What the compositor says once it serves, on the machine's screen.
 pub(crate) const SERVING: &str = "serving wayland-1 on Virtual-1, 1280x800";
@@ -1662,7 +1664,7 @@ fn said_on_the_console(machine: &Machine, what: &str) {
 
 /// A value of a person's setting, as dconf keeps it.
 #[derive(Debug, Clone, Copy)]
-enum Setting {
+pub(crate) enum Setting {
     /// A boolean, `b`.
     Boolean(bool),
     /// A string, `s` -- an enumeration's too, by its nick.
@@ -1729,25 +1731,31 @@ const FOR_THE_PICTURES: [(&str, Setting); 3] = [
 pub(crate) fn her_settings_for_the_pictures(machine: &Machine, port: u16, key: &Path) {
     until_logged_in(machine, port, key);
     for (setting, value) in FOR_THE_PICTURES {
-        let change = changeset(setting, value);
-        let bytes: Vec<String> = change.iter().map(u8::to_string).collect();
-        let tag = as_ada(
-            port,
-            key,
-            &format!(
-                "busctl --user call ca.desrt.dconf /ca/desrt/dconf/Writer/user \
-                 ca.desrt.dconf.Writer Change ay {} {}",
-                change.len(),
-                bytes.join(" ")
-            ),
-            &format!("ada's {setting} could not be set"),
-        );
-        // The writer answers the change's tag, a string, once it is written.
-        assert!(
-            tag.starts_with("s \""),
-            "dconf's writer answered {setting}'s change other than with its tag: {tag}"
-        );
+        her_setting(port, key, setting, value);
     }
+}
+
+/// Sets `ada`'s `setting`, a key by its dconf path, to `value`, as a
+/// settings app writes it: through dconf's service on her bus.
+pub(crate) fn her_setting(port: u16, key: &Path, setting: &str, value: Setting) {
+    let change = changeset(setting, value);
+    let bytes: Vec<String> = change.iter().map(u8::to_string).collect();
+    let tag = as_ada(
+        port,
+        key,
+        &format!(
+            "busctl --user call ca.desrt.dconf /ca/desrt/dconf/Writer/user \
+             ca.desrt.dconf.Writer Change ay {} {}",
+            change.len(),
+            bytes.join(" ")
+        ),
+        &format!("ada's {setting} could not be set"),
+    );
+    // The writer answers the change's tag, a string, once it is written.
+    assert!(
+        tag.starts_with("s \""),
+        "dconf's writer answered {setting}'s change other than with its tag: {tag}"
+    );
 }
 
 /// A change of one key, as dconf's writer takes it
@@ -1894,12 +1902,27 @@ pub(crate) fn every_app_stopped(machine: &Machine, port: u16, key: &Path) -> Pic
         "the apps could not be stopped",
     );
     let empty = settled(machine, "no app on the screen");
+    let below = below_the_bar(&empty);
     assert!(
-        empty.share_of(BACKGROUND, 2) > 0.99,
-        "the screen is not the compositor's background alone: mostly {:?}",
-        empty.commonest()
+        below.share_of(BACKGROUND, 2) > 0.99,
+        "the screen below the bar is not the compositor's background alone: mostly {:?}",
+        below.commonest()
     );
     empty
+}
+
+/// The rows the top bar takes, the work area's top: the bar's own height,
+/// at the Desktop's 11 pt Cantarell.
+pub(crate) const BAR_HEIGHT: usize = 32;
+
+/// `picture` without the top bar's rows: the desktop below it.
+fn below_the_bar(picture: &Picture) -> Picture {
+    let rows = BAR_HEIGHT.min(picture.height);
+    Picture {
+        width: picture.width,
+        height: picture.height - rows,
+        pixels: picture.pixels[picture.width * rows..].to_vec(),
+    }
 }
 
 /// Every app of the kit, started alone in the session by `ada`'s service
@@ -2072,7 +2095,7 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
     );
     let empty = settled(machine, "no app on the screen");
     assert!(
-        empty.share_of(BACKGROUND, 2) > 0.99,
+        below_the_bar(&empty).share_of(BACKGROUND, 2) > 0.99,
         "a window is on the screen"
     );
     let id = "a1a2a3a4a5a6a7a8a9aaabacadaeafb0";
@@ -2450,19 +2473,56 @@ fn held_to_reference(machine: &Machine, name: &str, keys: &[&str]) {
     }
 }
 
-/// `shown`, the picture `name`, with the part [`MEASURED`] names for it
-/// painted black.
+/// The top bar's clock, `[left, top, right, bottom)` on the screen: the
+/// date and the time of day, centred in the bar, which every picture shows
+/// and no reference can hold. Left out of every picture, painted black on
+/// the black bar.
+const CLOCK: [usize; 4] = [520, 0, 760, 32];
+
+/// `shown`, the picture `name`, with the bar's [`CLOCK`] and the part
+/// [`MEASURED`] names for it painted black.
 fn unmeasured(mut shown: Picture, name: &str) -> Picture {
-    if let Some((_, [left, top, right, bottom])) =
-        MEASURED.iter().find(|(measured, _)| *measured == name)
-    {
-        for row in *top..(*bottom).min(shown.height) {
-            for column in *left..(*right).min(shown.width) {
+    let measured = MEASURED
+        .iter()
+        .filter(|(measured, _)| *measured == name)
+        .map(|(_, part)| *part);
+    for [left, top, right, bottom] in std::iter::once(CLOCK).chain(measured) {
+        for row in top..bottom.min(shown.height) {
+            for column in left..right.min(shown.width) {
                 shown.pixels[row * shown.width + column] = [0, 0, 0];
             }
         }
     }
     shown
+}
+
+/// `picture` without the bar's [`CLOCK`]: what two screens taken a minute
+/// apart are compared by.
+pub(crate) fn timeless(picture: &Picture) -> Picture {
+    unmeasured(picture.clone(), "")
+}
+
+/// Where `one` and `other` differ, the clock left out: the smallest
+/// rectangle `[left, top, right, bottom]` holding every pixel that does,
+/// and how many; none where none does.
+fn differ_where(one: &Picture, other: &Picture) -> Option<([usize; 4], usize)> {
+    let (one, other) = (timeless(one), timeless(other));
+    let mut found: Option<([usize; 4], usize)> = None;
+    for (at, (mine, theirs)) in one.pixels.iter().zip(&other.pixels).enumerate() {
+        if mine
+            .iter()
+            .zip(theirs)
+            .any(|(have, want)| have.abs_diff(*want) > 2)
+        {
+            let (x, y) = (at % one.width, at / one.width);
+            let ([left, top, right, bottom], count) = found.unwrap_or(([x, y, x, y], 0));
+            found = Some((
+                [left.min(x), top.min(y), right.max(x), bottom.max(y)],
+                count + 1,
+            ));
+        }
+    }
+    found
 }
 
 /// The screen's size, as the compositor serves it ([`SERVING`]).
@@ -2558,7 +2618,7 @@ fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Picture {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let arranged = settled(machine, "the two apps");
+    let arranged = unmeasured(settled(machine, "the two apps"), "arranged");
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join(ARRANGED);
     let differing = atomos_testkit::screen::held_to(&arranged, &reference, SLACK)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -2710,10 +2770,48 @@ pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let found = settled(machine, "the pointer back");
     assert_eq!(
-        found.differing(&desktop, 2),
+        timeless(&found).differing(&timeless(&desktop), 2),
         Some(0),
-        "the overview and the switcher left the screen other than they found it"
+        "the overview and the switcher left the screen other than they found it, in {:?}",
+        differ_where(&found, &desktop)
     );
+}
+
+/// The switcher's list, `#2e2e33`, as the shell's switcher draws it
+/// (`atomos-shell`'s `data/style.css`, `$osd_bg_color`).
+pub(crate) const SWITCHER_LIST: [u8; 3] = [0x2e, 0x2e, 0x33];
+
+/// The shell's switcher list on the desktop `left`: Alt held, Tab, the
+/// list shows a moment later and stays while Alt is; letting Alt go
+/// switches to the application used before, and the list is gone. Answers
+/// the screen the switch left.
+fn the_switcher_s_list_shows_while_alt_is_held(machine: &Machine, left: &Picture) -> Picture {
+    // Alt held, Tab: the popup shows a moment later, and stays while Alt is.
+    let mut qmp = machine.monitor().expect("QMP");
+    for (key, down) in [("alt", true), ("tab", true), ("tab", false)] {
+        atomos_testkit::screen::hold(&mut qmp, key, down)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    drop(qmp);
+    let shown = Instant::now();
+    let (taken, popup) = watched(machine, left, shown, OVERVIEW_WITHIN, |now| {
+        now.share_of(SWITCHER_LIST, 2) > 0.01
+    });
+    println!(
+        "the switcher's popup, Tab pressed to shown, each picture: {}",
+        course(&taken)
+    );
+    assert!(
+        popup,
+        "the switcher's popup never showed while Alt was held"
+    );
+    let mut qmp = machine.monitor().expect("QMP");
+    atomos_testkit::screen::hold(&mut qmp, "alt", false)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    drop(qmp);
+    let after = settled(machine, "the switch made");
+    assert!(after.share_of(SWITCHER_LIST, 2) < 0.01, "the popup stayed");
+    after
 }
 
 /// The switcher on the desktop the overview left, `left`, the Calculator
@@ -2725,9 +2823,10 @@ pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &
 /// ([`SWITCHED`]). With two applications a step back lands where a step
 /// on does: which way Shift+Tab steps is proven by the compositor's own
 /// tests (`the_switcher_goes_back_with_shift_and_the_arrows_and_ends_by_escape_return_or_space`).
-/// No list shows while Alt is held until the image runs the shell's
-/// switcher component (roadmap M22.152): the list is the component's to
-/// draw, and the compositor draws none of its own.
+/// The step to the Clocks shows the shell's switcher list while Alt is held
+/// ([`the_switcher_s_list_shows_while_alt_is_held`]): the list is the
+/// switcher component's to draw (roadmap M22.152; D-20261222-2030), and
+/// the compositor draws none of its own.
 fn the_switcher(machine: &Machine, left: &Picture) {
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join(SWITCHED);
     // Two steps on from the Calculator: to the Clocks, then round the end
@@ -2736,21 +2835,24 @@ fn the_switcher(machine: &Machine, left: &Picture) {
     // the step to the Clocks below tells the two apart.
     let round = switched_by(machine, &[Step::On, Step::On], "round the applications");
     assert_eq!(
-        round.differing(left, 2),
+        timeless(&round).differing(&timeless(left), 2),
         Some(0),
         "two steps on with Alt held did not come round to the Calculator: the screen is not \
-         the one before the switch"
+         the one before the switch, in {:?}",
+        differ_where(&round, left)
     );
     // One step: the Clocks, the application used before, raised over the
     // Calculator's corner and focused, the Calculator behind it.
-    let clocks = switched_by(machine, &[Step::On], "the switch to the Clocks");
-    let changed = clocks.differing(left, 2).unwrap_or(usize::MAX);
+    let clocks = the_switcher_s_list_shows_while_alt_is_held(machine, left);
+    let changed = timeless(&clocks)
+        .differing(&timeless(left), 2)
+        .unwrap_or(usize::MAX);
     println!("the switch to the Clocks: {changed} pixels changed");
     assert!(
         changed > 1000,
         "letting Alt go raised and focused no other app: {changed} pixels changed"
     );
-    let differing = atomos_testkit::screen::held_to(&clocks, &reference, SLACK)
+    let differing = atomos_testkit::screen::held_to(&timeless(&clocks), &reference, SLACK)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     println!("the Clocks switched to: {differing:?} pixel(s) differ from the reference");
     assert_eq!(
@@ -2763,18 +2865,20 @@ fn the_switcher(machine: &Machine, left: &Picture) {
     // back the Clocks again, which stays above and focused.
     let back_again = switched_by(machine, &[Step::On, Step::Back], "a step on and one back");
     assert_eq!(
-        back_again.differing(&clocks, 2),
+        timeless(&back_again).differing(&timeless(&clocks), 2),
         Some(0),
         "a step on and one back with Alt held did not stay on the Clocks: the screen is not \
-         the one the switch to the Clocks left"
+         the one the switch to the Clocks left, in {:?}",
+        differ_where(&back_again, &clocks)
     );
     // One step: the Calculator raised and focused again, nothing else
     // moved.
     let back = switched_by(machine, &[Step::On], "the switch back");
     assert_eq!(
-        back.differing(left, 2),
+        timeless(&back).differing(&timeless(left), 2),
         Some(0),
-        "switched back, the screen is not the one before the switch"
+        "switched back, the screen is not the one before the switch, in {:?}",
+        differ_where(&back, left)
     );
 }
 

@@ -31,18 +31,21 @@
 //! its start, so a fade on a screen whose frames take longer than the
 //! whole passage draws one frame of the content unchanged and a second
 //! concealed -- a cut that costs a frame, which under a software
-//! rasteriser is a second or more. So the concealing is drawn at once, in
-//! one frame, where the screen's whole frames are slower than the passage
-//! ([`Pace`]): the median of the last [`Pace::SAMPLES`] frames that
-//! repainted a whole output, so that one slow frame -- a shader compiled,
-//! a page fault -- does not turn a fast screen's fade into a cut. Where
-//! fewer than [`Pace::SEVERAL`] were timed yet, the pace is not known and
-//! the passage fades as it would on a fast screen, so that no fast screen
-//! is cut for want of a measurement; on a slow one that costs a frame,
-//! within the stop's bound. A frame of the handover frame alone is not
-//! timed: it hides what it covers and draws little. Either way the
-//! content is never shown unconcealed once the frame that conceals it is
-//! drawn.
+//! rasteriser is a second or more. So one judgment ([`Pace::judged`]),
+//! asked as a passage starts and again at each of its frames, tells
+//! whether the passage can be seen as a fade at the screen's pace: where
+//! not, it is drawn at once, in the frame being drawn, and says by which
+//! frames it judged. The pace is the median of the last [`Pace::SAMPLES`]
+//! frames that repainted a whole output, so that one slow frame -- a
+//! shader compiled, a page fault -- does not turn a fast screen's fade into
+//! a cut; where fewer than [`Pace::SEVERAL`] of those were timed, the
+//! frames that repainted a part of one, which can only ever tell a screen
+//! too slow; and at each frame of the passage, how long after the one
+//! before it came. Where none of them tells a screen too slow, the pace is
+//! not known or fast and the passage fades, so that no fast screen is cut
+//! for want of a measurement. A frame of the handover frame alone is not
+//! timed: it hides what it covers and draws little. Either way the content
+//! is never shown unconcealed once the frame that conceals it is drawn.
 
 use atomos_graphics::{Format, Rect, Renderer, Texture};
 use atomos_journal::Priority;
@@ -91,70 +94,213 @@ pub struct Handover {
     passage_us: i64,
 }
 
-/// How fast the screen draws a frame that repaints a whole output: the
-/// drawing times of the last [`Pace::SAMPLES`] such frames, which tell
-/// whether a passage can be seen as a fade on it.
+/// The drawing times of the last [`Pace::SAMPLES`] frames of one kind, in
+/// microseconds, the oldest first.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Pace {
-    /// The drawing times, in microseconds, the oldest first.
-    times: std::collections::VecDeque<i64>,
-}
+struct Times(std::collections::VecDeque<i64>);
 
-impl Pace {
-    /// The whole frames whose median judges the screen's pace.
-    pub const SAMPLES: usize = 5;
+impl Times {
+    /// No frame timed.
+    const NONE: Self = Self(std::collections::VecDeque::new());
 
-    /// A frame that repainted a whole output was drawn in `drawing_us`.
-    pub fn record(&mut self, drawing_us: i64) {
-        if self.times.len() == Self::SAMPLES {
-            self.times.pop_front();
+    /// A frame was drawn in `drawing_us`: the oldest of [`Pace::SAMPLES`]
+    /// forgotten.
+    fn record(&mut self, drawing_us: i64) {
+        if self.0.len() == Pace::SAMPLES {
+            self.0.pop_front();
         }
-        self.times.push_back(drawing_us);
+        self.0.push_back(drawing_us);
     }
-
-    /// The fewest whole frames the pace is judged by: fewer say too little
-    /// of the screen, and its pace is not known.
-    pub const SEVERAL: usize = 3;
 
     /// The median of the times recorded, the higher of the two middle ones
     /// where there is an even number -- the slower, as a cut costs less
     /// than a fade the screen cannot show: `None` before
     /// [`Pace::SEVERAL`].
-    #[must_use]
-    pub fn median_us(&self) -> Option<i64> {
-        if self.times.len() < Self::SEVERAL {
+    fn median_us(&self) -> Option<i64> {
+        if self.0.len() < Pace::SEVERAL {
             return None;
         }
-        let mut sorted: Vec<i64> = self.times.iter().copied().collect();
+        let mut sorted: Vec<i64> = self.0.iter().copied().collect();
         sorted.sort_unstable();
         sorted.get(sorted.len() / 2).copied()
     }
+}
 
-    /// The median whole frame where it is known to take `duration_us` or
-    /// longer: a passage of that long cannot be seen as a fade on this
-    /// screen, and is drawn at once. `None` where it is faster, and where
-    /// fewer than [`Pace::SEVERAL`] were timed -- a pace not known never
-    /// cuts a passage.
-    #[must_use]
-    pub fn too_slow_for(&self, duration_us: i64) -> Option<i64> {
-        self.median_us().filter(|median| *median >= duration_us)
+/// How fast the screen draws: the drawing times of the last
+/// [`Pace::SAMPLES`] frames that repainted a whole output, and of the last
+/// as many that repainted a part of one, which tell whether a passage can
+/// be seen as a fade on it ([`Pace::judged`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Pace {
+    /// The frames that repainted a whole output.
+    whole: Times,
+    /// The frames that repainted a part of one.
+    parts: Times,
+}
+
+impl Pace {
+    /// No frame timed: a session's first.
+    pub const NONE: Self = Self {
+        whole: Times::NONE,
+        parts: Times::NONE,
+    };
+
+    /// The frames of each kind whose median judges the screen's pace.
+    pub const SAMPLES: usize = 5;
+
+    /// The fewest frames of a kind the pace is judged by: fewer say too
+    /// little of the screen.
+    pub const SEVERAL: usize = 3;
+
+    /// A frame that repainted a whole output was drawn in `drawing_us`.
+    pub fn record(&mut self, drawing_us: i64) {
+        self.whole.record(drawing_us);
     }
 
-    /// What the pace is, as the stop says it before it conceals: the
-    /// median whole frame of the last ones timed, or that too few were.
+    /// A frame that repainted a part of an output was drawn in
+    /// `drawing_us`.
+    pub fn record_part(&mut self, drawing_us: i64) {
+        self.parts.record(drawing_us);
+    }
+
+    /// The median of the whole frames timed: `None` before
+    /// [`Pace::SEVERAL`].
     #[must_use]
-    pub fn said(&self) -> String {
-        let timed = self.times.len();
-        match self.median_us() {
-            Some(median) => format!(
-                "the screen's pace: a frame of the whole screen takes {} ms to draw, the median \
-                 of the last {timed}",
-                median / 1000
+    pub fn median_us(&self) -> Option<i64> {
+        self.whole.median_us()
+    }
+
+    /// Whether a passage of `duration_us` can be seen as a fade at this
+    /// pace, asked as it starts and again at each of its frames -- where
+    /// the frame came `came_after_us` after the passage's one before.
+    ///
+    /// A frame that came the whole passage or longer after the one before
+    /// shows a screen too slow for it, whatever its pace was. Else the
+    /// whole frames judge, once [`Pace::SEVERAL`] were timed: a median of
+    /// the passage or longer cannot show it. Before that the frames that
+    /// repainted a part judge, and only one way: a part never takes longer
+    /// to draw than the whole output it is part of at the same pace, so
+    /// parts already as slow as the passage prove the whole is too -- but
+    /// fast parts say nothing of the whole, which may draw far more, and
+    /// leave the pace not known. A pace not known fades, so that no fast
+    /// screen is cut for want of a measurement; where it was slow after
+    /// all, the passage's own frames end it as they come.
+    #[must_use]
+    pub fn judged(&self, duration_us: i64, came_after_us: Option<i64>) -> Judged {
+        if let Some(gap_us) = came_after_us.filter(|gap| *gap >= duration_us) {
+            return Judged::AtOnce(Basis::Gap(gap_us));
+        }
+        if let Some(median_us) = self.whole.median_us() {
+            let basis = Basis::Whole {
+                median_us,
+                timed: self.whole.0.len(),
+            };
+            return if median_us >= duration_us {
+                Judged::AtOnce(basis)
+            } else {
+                Judged::Fades(basis)
+            };
+        }
+        if let Some(median_us) = self
+            .parts
+            .median_us()
+            .filter(|median| *median >= duration_us)
+        {
+            return Judged::AtOnce(Basis::Parts {
+                median_us,
+                timed: self.parts.0.len(),
+            });
+        }
+        Judged::Fades(Basis::Unknown {
+            whole: self.whole.0.len(),
+            parts: self.parts.0.len(),
+        })
+    }
+}
+
+/// What a passage was judged by ([`Pace::judged`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Basis {
+    /// The median of the last whole frames, `timed` of them.
+    Whole {
+        /// The median, in microseconds.
+        median_us: i64,
+        /// The frames it is the median of.
+        timed: usize,
+    },
+    /// The median of the last frames that repainted a part, `timed` of
+    /// them, the whole ones too few: as slow as the passage or slower.
+    Parts {
+        /// The median, in microseconds.
+        median_us: i64,
+        /// The frames it is the median of.
+        timed: usize,
+    },
+    /// A frame of the passage came this long after the one before, in
+    /// microseconds.
+    Gap(i64),
+    /// Too few whole frames timed to know the pace, and the frames of a
+    /// part, of which `parts` were, none too slow.
+    Unknown {
+        /// The whole frames timed.
+        whole: usize,
+        /// The frames of a part timed.
+        parts: usize,
+    },
+}
+
+impl std::fmt::Display for Basis {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Whole { median_us, timed } => write!(
+                f,
+                "a frame of the whole screen takes {} ms to draw, the median of the last {timed}",
+                median_us / 1000
             ),
-            None => format!(
-                "the screen's pace is not known: {timed} frame(s) of the whole screen timed, {} \
-                 wanted",
-                Self::SEVERAL
+            Self::Parts { median_us, timed } => write!(
+                f,
+                "a frame of a part of the screen takes {} ms to draw, the median of the last \
+                 {timed}, and the whole screen no less",
+                median_us / 1000
+            ),
+            Self::Gap(gap_us) => {
+                write!(f, "a frame came {} ms after the one before", gap_us / 1000)
+            }
+            Self::Unknown { whole, parts } => write!(
+                f,
+                "the screen's pace is not known: {whole} frame(s) of the whole screen timed, {} \
+                 wanted, and {parts} of a part, none of which tells it too slow",
+                Pace::SEVERAL
+            ),
+        }
+    }
+}
+
+/// Whether a passage can be seen as a fade ([`Pace::judged`]), and by
+/// what.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Judged {
+    /// It can: it runs through its time.
+    Fades(Basis),
+    /// It cannot: it is drawn at once, in the frame being drawn.
+    AtOnce(Basis),
+}
+
+impl Judged {
+    /// The judgment as the journal says it, of a passage of `duration_us`:
+    /// one line for each outcome, the same as it starts and at a frame.
+    #[must_use]
+    pub fn said(&self, duration_us: i64) -> String {
+        match self {
+            Self::Fades(basis) => {
+                format!(
+                    "the passage fades through its {} ms: {basis}",
+                    duration_us / 1000
+                )
+            }
+            Self::AtOnce(basis) => format!(
+                "the passage is drawn at once: {basis}, the passage's {} ms or longer",
+                duration_us / 1000
             ),
         }
     }
@@ -172,10 +318,10 @@ pub struct Passed {
     pub frames: u32,
     /// From its first frame's presentation to its last's, in microseconds.
     pub over_us: i64,
-    /// How long after the frame before its last frame came, where that
-    /// was the whole passage or longer and the passage ended there, at
-    /// its target: a screen that slow cannot show it as a fade.
-    pub cut_after_us: Option<i64>,
+    /// Why it ended at this frame before its time, where it did: the pace
+    /// judged at the frame too slow for it ([`Pace::judged`]), and it
+    /// ended there, at its target.
+    pub cut: Option<Basis>,
 }
 
 impl Default for Handover {
@@ -264,9 +410,9 @@ impl Handover {
     /// first frame's predicted presentation.
     ///
     /// The passage that ends at this frame, where one does: by its time,
-    /// or at once where this frame came the whole passage or longer after
-    /// the passage's frame before (decision 0269, amended 2026-12-24).
-    pub fn set_frame_time(&mut self, frame: FrameTime) -> Option<Passed> {
+    /// or at once where `pace`, asked at this frame, judges the screen too
+    /// slow for it ([`Pace::judged`], decision 0269, amended 2026-12-24).
+    pub fn set_frame_time(&mut self, frame: FrameTime, pace: &Pace) -> Option<Passed> {
         let at_us = frame.at_us;
         self.frame_us = at_us;
         self.cover.start(frame);
@@ -278,16 +424,18 @@ impl Handover {
         }
         self.frames = self.frames.saturating_add(1);
         let first = *self.first_us.get_or_insert(at_us);
-        // A frame that comes the whole passage or longer after the one
-        // before tells a screen too slow for this passage as it runs --
-        // whatever its pace was known to be when it began: the passage
-        // ends in this frame, at its target. A single frame a little late
-        // leaves it (its lateness is counted out of the transition).
+        // The pace judged again at each frame, with how long after the one
+        // before this one came: a screen that turned too slow for this
+        // passage as it runs -- whatever it was judged when it began --
+        // ends it in this frame, at its target. A single frame a little
+        // late leaves it (its lateness is counted out of the transition).
         let gap_us = self.last_us.map(|last| at_us.saturating_sub(last));
         self.last_us = Some(at_us);
-        let cut_after_us =
-            gap_us.filter(|gap| *gap >= self.passage_us && self.cover.is_moving(at_us));
-        if cut_after_us.is_some() {
+        let cut = match pace.judged(self.passage_us, gap_us) {
+            Judged::AtOnce(basis) if self.cover.is_moving(at_us) => Some(basis),
+            Judged::AtOnce(_) | Judged::Fades(_) => None,
+        };
+        if cut.is_some() {
             self.cover = Transition::resting(self.cover.target(), Curve::Fade);
         }
         if self.cover.is_moving(at_us) {
@@ -298,7 +446,7 @@ impl Handover {
             revealed: self.cover.target() < 0.5,
             frames: self.frames,
             over_us: at_us.saturating_sub(first),
-            cut_after_us,
+            cut,
         })
     }
 
@@ -369,6 +517,8 @@ pub(super) struct Screen {
     handed: bool,
     logo: Option<Logo>,
     texture: Option<Texture>,
+    /// How fast the screen draws: whether a passage is seen as a fade.
+    pace: Pace,
 }
 
 /// The handover frame as a frame draws it: how much of the content it
@@ -425,27 +575,29 @@ impl Desktop {
         }
     }
 
+    /// How fast the screen draws, which the frames drawn are recorded in:
+    /// whether a passage is seen as a fade ([`Pace::judged`]).
+    pub fn pace_mut(&mut self) -> &mut Pace {
+        &mut self.handover.pace
+    }
+
     /// Conceals the content behind the handover frame: the compositor is
     /// to give the screen up. A screen never handed over is given up as it
-    /// is. Through the passage, except where the screen's whole frames are
-    /// known, by `pace`, to take the passage or longer: there at once, in
-    /// the next frame -- said, with why. A pace not yet known fades.
-    pub fn conceal(&mut self, pace: &Pace) {
+    /// is. Through the passage, or at once, in the next frame, where the
+    /// screen's pace is judged too slow for it ([`Pace::judged`]) -- said,
+    /// either way, with what it was judged by, where there is a passage to
+    /// judge: content not concealed yet, and motion not reduced to none.
+    pub fn conceal(&mut self) {
         if !self.handover.handed {
             return;
         }
         let mut duration_us = self.animated(PASSAGE_US);
-        if let Some(median) = pace.too_slow_for(duration_us).filter(|_| duration_us > 0) {
-            self.said.push((
-                Priority::Info,
-                format!(
-                    "the content is concealed at once: a frame of the whole screen takes {} ms \
-                     to draw, longer than the passage's {} ms",
-                    median / 1000,
-                    duration_us / 1000
-                ),
-            ));
-            duration_us = 0;
+        if duration_us > 0 && !self.handover.handover.is_concealed() {
+            let judged = self.handover.pace.judged(duration_us, None);
+            self.said.push((Priority::Info, judged.said(duration_us)));
+            if let Judged::AtOnce(_) = judged {
+                duration_us = 0;
+            }
         }
         self.handover.handover.conceal(duration_us);
         self.changed = Changed::Places;
@@ -512,16 +664,12 @@ impl Desktop {
     /// how a passage that ends at it went: the measure of a fade on the
     /// screen it was drawn on (decision 0269).
     pub(super) fn set_handover_time(&mut self, frame: FrameTime) {
-        if let Some(passed) = self.handover.handover.set_frame_time(frame) {
-            if let Some(gap_us) = passed.cut_after_us {
+        let screen = &mut self.handover;
+        if let Some(passed) = screen.handover.set_frame_time(frame, &screen.pace) {
+            if let Some(basis) = passed.cut {
                 self.said.push((
                     Priority::Info,
-                    format!(
-                        "the passage ends at once: a frame came {} ms after the one before, \
-                         the passage's {} ms or longer",
-                        gap_us / 1000,
-                        self.handover.handover.passage_us / 1000
-                    ),
+                    Judged::AtOnce(basis).said(self.handover.handover.passage_us),
                 ));
             }
             self.said.push((
@@ -622,7 +770,7 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::{FrameTime, Handover, PASSAGE_US, Pace, Passed, REVEAL_DEADLINE_US};
+    use super::{Basis, FrameTime, Handover, Judged, PASSAGE_US, Pace, Passed, REVEAL_DEADLINE_US};
     use crate::desktop::{Before, PresentationTime};
 
     /// A frame to be presented at `at_us`, after one that changed nothing.
@@ -649,7 +797,7 @@ mod tests {
         assert!(!shown.is_moving());
         assert!(!shown.is_concealed());
         assert!(!shown.is_waiting());
-        shown.set_frame_time(frame(10));
+        shown.set_frame_time(frame(10), &Pace::NONE);
         assert!(!shown.pass_deadline(i64::MAX, true, PASSAGE_US));
         assert_eq!(shown.deadline(), None);
     }
@@ -665,9 +813,9 @@ mod tests {
             !taken.pass_deadline(i64::MAX, true, PASSAGE_US),
             "no frame drawn yet"
         );
-        taken.set_frame_time(frame(1_000));
+        taken.set_frame_time(frame(1_000), &Pace::NONE);
         assert_eq!(taken.deadline(), Some(1_000 + REVEAL_DEADLINE_US));
-        taken.set_frame_time(frame(2_000));
+        taken.set_frame_time(frame(2_000), &Pace::NONE);
         assert_eq!(
             taken.deadline(),
             Some(1_000 + REVEAL_DEADLINE_US),
@@ -679,9 +827,12 @@ mod tests {
         assert_eq!(taken.deadline(), None);
         assert!(taken.is_moving(), "the passage waits for the next frame");
         assert!(close(taken.coverage(), 1.0), "and starts there");
-        assert_eq!(taken.set_frame_time(frame(10_000)), None);
+        assert_eq!(taken.set_frame_time(frame(10_000), &Pace::NONE), None);
         assert!(close(taken.coverage(), 1.0));
-        assert_eq!(taken.set_frame_time(frame(10_000 + PASSAGE_US / 2)), None);
+        assert_eq!(
+            taken.set_frame_time(frame(10_000 + PASSAGE_US / 2), &Pace::NONE),
+            None
+        );
         // Halfway in time, the fade's curve's share of the way.
         assert!(
             close(taken.coverage(), 1.0 - halfway_along()),
@@ -690,17 +841,17 @@ mod tests {
         );
         assert!(taken.is_moving());
         assert_eq!(
-            taken.set_frame_time(frame(10_000 + PASSAGE_US)),
+            taken.set_frame_time(frame(10_000 + PASSAGE_US), &Pace::NONE),
             Some(Passed {
                 revealed: true,
                 frames: 3,
                 over_us: PASSAGE_US,
-                cut_after_us: None,
+                cut: None,
             })
         );
         assert!(close(taken.coverage(), 0.0));
         assert_eq!(
-            taken.set_frame_time(frame(20_000 + PASSAGE_US)),
+            taken.set_frame_time(frame(20_000 + PASSAGE_US), &Pace::NONE),
             None,
             "said once"
         );
@@ -711,7 +862,7 @@ mod tests {
     #[test]
     fn content_that_never_comes_is_revealed_at_the_deadline() {
         let mut taken = Handover::covering();
-        taken.set_frame_time(frame(5_000));
+        taken.set_frame_time(frame(5_000), &Pace::NONE);
         assert!(!taken.pass_deadline(5_000 + REVEAL_DEADLINE_US - 1, true, PASSAGE_US));
         assert!(taken.is_waiting());
         assert!(taken.pass_deadline(5_000 + REVEAL_DEADLINE_US, true, PASSAGE_US));
@@ -721,31 +872,34 @@ mod tests {
             !taken.pass_deadline(i64::MAX, true, PASSAGE_US),
             "revealed once"
         );
-        taken.set_frame_time(frame(5_000 + REVEAL_DEADLINE_US + 10));
+        taken.set_frame_time(frame(5_000 + REVEAL_DEADLINE_US + 10), &Pace::NONE);
         assert!(
             close(taken.coverage(), 1.0),
             "the passage starts at the next frame"
         );
-        taken.set_frame_time(frame(5_000 + REVEAL_DEADLINE_US + 10 + PASSAGE_US));
+        taken.set_frame_time(
+            frame(5_000 + REVEAL_DEADLINE_US + 10 + PASSAGE_US),
+            &Pace::NONE,
+        );
         assert!(close(taken.coverage(), 0.0));
         // Away from the front, nobody sees the passage: revealed at once.
         let mut away = Handover::covering();
-        away.set_frame_time(frame(5_000));
+        away.set_frame_time(frame(5_000), &Pace::NONE);
         assert!(away.pass_deadline(5_000 + REVEAL_DEADLINE_US, false, PASSAGE_US));
         assert!(close(away.coverage(), 0.0));
         assert!(!away.is_moving());
-        away.set_frame_time(frame(5_000 + REVEAL_DEADLINE_US + 10));
+        away.set_frame_time(frame(5_000 + REVEAL_DEADLINE_US + 10), &Pace::NONE);
         assert!(close(away.coverage(), 0.0), "the first frame back");
     }
 
     #[test]
     fn a_screen_given_up_is_concealed_from_where_it_was() {
         let mut shown = Handover::default();
-        shown.set_frame_time(frame(0));
+        shown.set_frame_time(frame(0), &Pace::NONE);
         shown.conceal(PASSAGE_US);
         assert!(!shown.is_concealed(), "the passage has to run first");
-        shown.set_frame_time(frame(100));
-        shown.set_frame_time(frame(100 + PASSAGE_US / 2));
+        shown.set_frame_time(frame(100), &Pace::NONE);
+        shown.set_frame_time(frame(100 + PASSAGE_US / 2), &Pace::NONE);
         assert!(
             close(shown.coverage(), halfway_along()),
             "{}",
@@ -757,12 +911,12 @@ mod tests {
             "asked again, it runs on"
         );
         assert_eq!(
-            shown.set_frame_time(frame(100 + PASSAGE_US)),
+            shown.set_frame_time(frame(100 + PASSAGE_US), &Pace::NONE),
             Some(Passed {
                 revealed: false,
                 frames: 3,
                 over_us: PASSAGE_US,
-                cut_after_us: None,
+                cut: None,
             }),
             "asked again, the passage counts on"
         );
@@ -770,29 +924,29 @@ mod tests {
         assert!(close(shown.coverage(), 1.0));
         // Revealed while it is concealed halfway: from there, back.
         let mut halfway = Handover::default();
-        halfway.set_frame_time(frame(0));
+        halfway.set_frame_time(frame(0), &Pace::NONE);
         halfway.conceal(PASSAGE_US);
-        halfway.set_frame_time(frame(1));
-        halfway.set_frame_time(frame(1 + PASSAGE_US / 2));
+        halfway.set_frame_time(frame(1), &Pace::NONE);
+        halfway.set_frame_time(frame(1 + PASSAGE_US / 2), &Pace::NONE);
         halfway.reveal(PASSAGE_US);
-        halfway.set_frame_time(frame(2 + PASSAGE_US / 2));
+        halfway.set_frame_time(frame(2 + PASSAGE_US / 2), &Pace::NONE);
         assert!(
             close(halfway.coverage(), halfway_along()),
             "{}",
             halfway.coverage()
         );
-        halfway.set_frame_time(frame(2 + PASSAGE_US / 2 + PASSAGE_US));
+        halfway.set_frame_time(frame(2 + PASSAGE_US / 2 + PASSAGE_US), &Pace::NONE);
         assert!(close(halfway.coverage(), 0.0));
     }
 
     #[test]
     fn a_taken_screen_given_up_before_its_content_came_stays_covered() {
         let mut taken = Handover::covering();
-        taken.set_frame_time(frame(0));
+        taken.set_frame_time(frame(0), &Pace::NONE);
         taken.conceal(PASSAGE_US);
         assert!(!taken.is_waiting());
         assert!(taken.is_concealed(), "it was covered all along");
-        taken.set_frame_time(frame(REVEAL_DEADLINE_US * 2));
+        taken.set_frame_time(frame(REVEAL_DEADLINE_US * 2), &Pace::NONE);
         assert!(!taken.pass_deadline(REVEAL_DEADLINE_US * 2, true, PASSAGE_US));
         assert!(close(taken.coverage(), 1.0));
     }
@@ -820,30 +974,186 @@ mod tests {
         assert_eq!((Pace::SAMPLES, Pace::SEVERAL), (5, 3));
     }
 
+    /// A pace of the whole frames drawn in `whole` and the frames of a part
+    /// drawn in `parts`, each in that order.
+    fn paced_with(whole: &[i64], parts: &[i64]) -> Pace {
+        let mut pace = Pace::default();
+        for time in whole {
+            pace.record(*time);
+        }
+        for time in parts {
+            pace.record_part(*time);
+        }
+        pace
+    }
+
+    /// Requirement: decision 0269's one judgment of a passage by the
+    /// screen's whole frames. Technique: equivalence classes and the
+    /// boundary at the passage. Oracle: too few whole frames timed leave
+    /// the pace not known, which fades; one slow frame among fast ones
+    /// fades; a median of the passage or longer is drawn at once, one below
+    /// it fades -- each by the median and the frames it is of.
     #[test]
-    fn a_passage_is_cut_only_where_the_whole_frames_are_known_to_be_slower_than_it() {
-        // Not timed yet, or too little: the pace is not known, and a pace
-        // not known never cuts.
-        assert_eq!(Pace::default().too_slow_for(PASSAGE_US), None);
-        assert_eq!(paced(&[900_000, 900_000]).too_slow_for(PASSAGE_US), None);
-        // A fast screen with one slow frame -- a shader compiled -- fades.
+    fn a_passage_is_drawn_at_once_where_the_whole_frames_are_known_to_be_slower_than_it() {
+        let unknown = |whole| Judged::Fades(Basis::Unknown { whole, parts: 0 });
+        assert_eq!(Pace::NONE.judged(PASSAGE_US, None), unknown(0));
         assert_eq!(
-            paced(&[16_000, 900_000, 15_000, 17_000, 16_000]).too_slow_for(PASSAGE_US),
-            None
-        );
-        // A screen whose frames take the passage or longer is cut.
-        assert_eq!(
-            paced(&[PASSAGE_US, PASSAGE_US, 1]).too_slow_for(PASSAGE_US),
-            Some(PASSAGE_US)
+            paced(&[900_000, 900_000]).judged(PASSAGE_US, None),
+            unknown(2)
         );
         assert_eq!(
-            paced(&[1_300_000, 16_000, 1_250_000, 1_400_000, 1_310_000]).too_slow_for(PASSAGE_US),
-            Some(1_300_000)
+            paced(&[16_000, 900_000, 15_000, 17_000, 16_000]).judged(PASSAGE_US, None),
+            Judged::Fades(Basis::Whole {
+                median_us: 16_000,
+                timed: 5
+            })
         );
         assert_eq!(
-            paced(&[PASSAGE_US - 1, PASSAGE_US - 1, 1]).too_slow_for(PASSAGE_US),
-            None
+            paced(&[PASSAGE_US, PASSAGE_US, 1]).judged(PASSAGE_US, None),
+            Judged::AtOnce(Basis::Whole {
+                median_us: PASSAGE_US,
+                timed: 3
+            })
         );
+        assert_eq!(
+            paced(&[1_300_000, 16_000, 1_250_000, 1_400_000, 1_310_000]).judged(PASSAGE_US, None),
+            Judged::AtOnce(Basis::Whole {
+                median_us: 1_300_000,
+                timed: 5
+            })
+        );
+        assert_eq!(
+            paced(&[PASSAGE_US - 1, PASSAGE_US - 1, 1]).judged(PASSAGE_US, None),
+            Judged::Fades(Basis::Whole {
+                median_us: PASSAGE_US - 1,
+                timed: 3
+            })
+        );
+    }
+
+    /// Requirement: the frames that repaint a part judge a passage only
+    /// where too few whole frames were timed, and only ever as too slow.
+    /// Technique: equivalence classes, with the figures of the desktop
+    /// image's logout on build13 on 2026-12-24 -- two whole frames timed,
+    /// the shell's parts drawn in about a second each. Oracle: slow parts
+    /// with two whole frames draw it at once, by the parts' median; fast
+    /// parts, or too few slow ones, leave the pace not known, which fades;
+    /// the whole frames once known judge alone, fast ones over slow parts.
+    #[test]
+    fn slow_frames_of_a_part_draw_a_passage_at_once_and_fast_ones_tell_nothing() {
+        let whole = [640_000, 1_965_000];
+        assert_eq!(
+            paced_with(&whole, &[980_000, 1_020_000, 1_050_000, 990_000]).judged(PASSAGE_US, None),
+            Judged::AtOnce(Basis::Parts {
+                median_us: 1_020_000,
+                timed: 4
+            })
+        );
+        assert_eq!(
+            paced_with(&whole, &[4_000, 3_000, 5_000]).judged(PASSAGE_US, None),
+            Judged::Fades(Basis::Unknown { whole: 2, parts: 3 })
+        );
+        assert_eq!(
+            paced_with(&whole, &[1_000_000, 1_000_000]).judged(PASSAGE_US, None),
+            Judged::Fades(Basis::Unknown { whole: 2, parts: 2 })
+        );
+        assert_eq!(
+            paced_with(&[16_000; 3], &[1_000_000; 3]).judged(PASSAGE_US, None),
+            Judged::Fades(Basis::Whole {
+                median_us: 16_000,
+                timed: 3
+            })
+        );
+    }
+
+    /// Requirement: the same judgment at each frame of a passage. Technique:
+    /// boundary at the passage. Oracle: a frame the passage or longer after
+    /// the one before draws it at once on a screen judged fast before; one
+    /// a microsecond less leaves the judgment to the pace.
+    #[test]
+    fn a_frame_the_whole_passage_after_the_one_before_draws_the_passage_at_once() {
+        let fast = paced(&[16_000; 3]);
+        assert_eq!(
+            fast.judged(PASSAGE_US, Some(PASSAGE_US)),
+            Judged::AtOnce(Basis::Gap(PASSAGE_US))
+        );
+        assert_eq!(
+            fast.judged(PASSAGE_US, Some(PASSAGE_US - 1)),
+            Judged::Fades(Basis::Whole {
+                median_us: 16_000,
+                timed: 3
+            })
+        );
+    }
+
+    /// Requirement: one line for each outcome, the same as a passage starts
+    /// and at its frames, naming what it was judged by. Technique: each
+    /// basis said. Oracle: the lines, word for word.
+    #[test]
+    fn each_judgment_says_the_frames_it_judged_by() {
+        let said = |judged: Judged| judged.said(PASSAGE_US);
+        assert_eq!(
+            said(Judged::Fades(Basis::Unknown { whole: 2, parts: 3 })),
+            "the passage fades through its 200 ms: the screen's pace is not known: 2 frame(s) \
+             of the whole screen timed, 3 wanted, and 3 of a part, none of which tells it too \
+             slow"
+        );
+        assert_eq!(
+            said(Judged::Fades(Basis::Whole {
+                median_us: 17_000,
+                timed: 5
+            })),
+            "the passage fades through its 200 ms: a frame of the whole screen takes 17 ms to \
+             draw, the median of the last 5"
+        );
+        assert_eq!(
+            said(Judged::AtOnce(Basis::Whole {
+                median_us: 1_300_000,
+                timed: 5
+            })),
+            "the passage is drawn at once: a frame of the whole screen takes 1300 ms to draw, \
+             the median of the last 5, the passage's 200 ms or longer"
+        );
+        assert_eq!(
+            said(Judged::AtOnce(Basis::Parts {
+                median_us: 1_020_000,
+                timed: 4
+            })),
+            "the passage is drawn at once: a frame of a part of the screen takes 1020 ms to \
+             draw, the median of the last 4, and the whole screen no less, the passage's 200 ms \
+             or longer"
+        );
+        assert_eq!(
+            said(Judged::AtOnce(Basis::Gap(1_965_000))),
+            "the passage is drawn at once: a frame came 1965 ms after the one before, the \
+             passage's 200 ms or longer"
+        );
+    }
+
+    /// Requirement: a passage judged too slow at one of its frames ends
+    /// there, at its target, by what it was judged by -- the screen's whole
+    /// frames as well as the frame's lateness. Technique: state transition.
+    /// Oracle: a reveal whose whole frames are known to be slow ends in its
+    /// first frame, and says so by their median.
+    #[test]
+    fn a_passage_on_a_screen_known_slow_ends_at_its_first_frame() {
+        let slow = paced(&[1_300_000; 3]);
+        let mut taken = Handover::covering();
+        taken.set_frame_time(frame(1_000), &slow);
+        taken.reveal(PASSAGE_US);
+        assert_eq!(
+            taken.set_frame_time(frame(10_000), &slow),
+            Some(Passed {
+                revealed: true,
+                frames: 1,
+                over_us: 0,
+                cut: Some(Basis::Whole {
+                    median_us: 1_300_000,
+                    timed: 3
+                }),
+            })
+        );
+        assert!(close(taken.coverage(), 0.0));
     }
 
     /// A frame to be presented at `at_us`, after one predicted for
@@ -870,22 +1180,22 @@ mod tests {
     fn a_frame_a_whole_passage_after_the_one_before_ends_the_passage_at_its_target() {
         for (reveal, at_us) in [(true, 10_000), (false, 2_000_000)] {
             let mut taken = Handover::covering();
-            taken.set_frame_time(frame(1_000));
+            taken.set_frame_time(frame(1_000), &Pace::NONE);
             if reveal {
                 taken.reveal(PASSAGE_US);
             } else {
                 taken.reveal(0);
-                taken.set_frame_time(frame(2_000));
+                taken.set_frame_time(frame(2_000), &Pace::NONE);
                 taken.conceal(PASSAGE_US);
             }
-            assert_eq!(taken.set_frame_time(frame(at_us)), None);
+            assert_eq!(taken.set_frame_time(frame(at_us), &Pace::NONE), None);
             assert_eq!(
-                taken.set_frame_time(after(at_us + 800_000, at_us, at_us + 790_000)),
+                taken.set_frame_time(after(at_us + 800_000, at_us, at_us + 790_000), &Pace::NONE),
                 Some(Passed {
                     revealed: reveal,
                     frames: 2,
                     over_us: 800_000,
-                    cut_after_us: Some(800_000),
+                    cut: Some(Basis::Gap(800_000)),
                 })
             );
             assert!(!taken.is_moving());
@@ -895,16 +1205,16 @@ mod tests {
         // A frame whose passage's time is past already ends it by its time,
         // not as a cut, however long after the one before it came.
         let mut taken = Handover::covering();
-        taken.set_frame_time(frame(1_000));
+        taken.set_frame_time(frame(1_000), &Pace::NONE);
         taken.reveal(PASSAGE_US);
-        assert_eq!(taken.set_frame_time(frame(10_000)), None);
+        assert_eq!(taken.set_frame_time(frame(10_000), &Pace::NONE), None);
         assert_eq!(
-            taken.set_frame_time(frame(10_000 + 800_000)),
+            taken.set_frame_time(frame(10_000 + 800_000), &Pace::NONE),
             Some(Passed {
                 revealed: true,
                 frames: 2,
                 over_us: 800_000,
-                cut_after_us: None,
+                cut: None,
             })
         );
     }
@@ -917,34 +1227,24 @@ mod tests {
     #[test]
     fn a_passage_with_one_late_frame_still_fades() {
         let mut taken = Handover::covering();
-        taken.set_frame_time(frame(1_000));
+        taken.set_frame_time(frame(1_000), &Pace::NONE);
         taken.reveal(PASSAGE_US);
-        assert_eq!(taken.set_frame_time(frame(10_000)), None);
-        assert_eq!(taken.set_frame_time(after(160_000, 10_000, 150_000)), None);
+        assert_eq!(taken.set_frame_time(frame(10_000), &Pace::NONE), None);
+        assert_eq!(
+            taken.set_frame_time(after(160_000, 10_000, 150_000), &Pace::NONE),
+            None
+        );
         assert!(taken.coverage() > 0.0 && taken.coverage() < 1.0);
-        assert_eq!(taken.set_frame_time(frame(250_000)), None);
+        assert_eq!(taken.set_frame_time(frame(250_000), &Pace::NONE), None);
         assert!(taken.is_moving());
         assert_eq!(
-            taken.set_frame_time(frame(350_000)),
+            taken.set_frame_time(frame(350_000), &Pace::NONE),
             Some(Passed {
                 revealed: true,
                 frames: 4,
                 over_us: 340_000,
-                cut_after_us: None,
+                cut: None,
             })
-        );
-    }
-
-    #[test]
-    fn the_pace_says_its_median_or_that_too_few_were_timed() {
-        assert_eq!(
-            paced(&[900_000, 16_000]).said(),
-            "the screen's pace is not known: 2 frame(s) of the whole screen timed, 3 wanted"
-        );
-        assert_eq!(
-            paced(&[16_000, 640_000, 17_000]).said(),
-            "the screen's pace: a frame of the whole screen takes 17 ms to draw, the median of \
-             the last 3"
         );
     }
 }

@@ -412,7 +412,8 @@ impl<S: Screen> World<S> {
     }
 
     /// A component of the shell in `role`, connected on a socket of its
-    /// own as the compositor's supervisor connects it, and introduced.
+    /// own, served in that role as the compositor serves a connection its
+    /// unit judged a component's, and introduced.
     pub(crate) fn shell(&mut self, role: ShellRole) -> Guest {
         let (connection, queue) = connect(&mut self.session, Some(role));
         self.introduced(connection, queue)

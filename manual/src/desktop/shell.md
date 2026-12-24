@@ -118,8 +118,7 @@ An app with several windows, chosen for half a second, shows its windows
 below by itself; Down then chooses among them. Let go of Alt to switch.
 An app chosen without a window of its own chosen brings the one you used
 last. A window that closes while the popup is
-shown leaves it, and the choice moves to the next. A desktop machine
-does not show the popup yet; the last part of this page says why.
+shown leaves it, and the choice moves to the next.
 
 ## What the apps add
 
@@ -182,8 +181,8 @@ Each part of the shell is a process of its own, so that one that fails
 does not take the others, or your apps, with it:
 
 ```text
-  the compositor (draws the screen, owns every window)
-     |  starts, and starts again after a crash
+  the system's service manager, with your session
+     |  starts each as you, and again whenever one ends by itself
      +--> atomos-shell panel      the top bar, the date menu and the
      |                            quick settings
      +--> atomos-shell overview   the overview's search, workspaces,
@@ -194,18 +193,51 @@ does not take the others, or your apps, with it:
      +--> atomos-notifications    the list, the unread count, Do Not Disturb
 ```
 
-The compositor connects each part itself and hands it two connections: an
-ordinary one, for drawing its window, and a private one, over which it
-learns the windows' titles and apps, the workspaces, which window has the
-focus, and where in the overview each window is shown. No app can open
-that private connection, and the windows' pictures never leave the
-compositor: the overview's scaled-down windows are drawn by the compositor
-itself, with the shell's titles and dock drawn over them.
+Each part is a service of its own, `atomos-shell-panel.service`,
+`atomos-shell-overview.service` and `atomos-shell-switcher.service`, run
+as you in your session and started once the compositor serves; the
+compositor starts none of them. Each connects to the compositor twice: an
+ordinary connection, for drawing its window, and a private one, over which
+it learns the windows' titles and apps, the workspaces, which window has
+the focus, and where in the overview each window is shown. The compositor
+grants each its part by the service the process runs in -- something only
+the system can set up, not you or an app -- so no app can open that
+private connection, and the windows' pictures never leave the compositor:
+the overview's scaled-down windows are drawn by the compositor itself,
+with the shell's titles and dock drawn over them.
 
-A part that ends is started again after a tenth of a second, then after
-twice as long each time, up to five seconds; a part that ends six times
-within a minute is not started again, and the compositor's journal says
-so.
+A part that ends by itself -- a crash, or its connection to the compositor
+lost -- is started again after a tenth of a second, then after longer
+each time within your session, up to five seconds, and is never given up
+while your session runs: the journal of its service says each restart and counts them. When
+you log out the parts are stopped with the session, and the next session
+starts them afresh.
+
+Before each start of your session, `atomos-drawing.service` finds what
+the machine draws with: its GPU, or, where there is none Mesa can draw on
+-- a virtual machine's display, or a card without a driver of its own --
+the processor. On the processor the parts draw with GTK's simplest
+renderer, which keeps each part's own memory to some ten megabytes; on a
+GPU they draw as every app does. A GPU whose driver takes a few seconds to load at boot is
+waited for, up to ten seconds while the machine boots, so that a machine
+with one never starts its session on the processor by accident. A GPU
+whose driver loads later still -- more than thirty seconds after the
+machine started, as firmware read from a slow disk can make it -- is not
+waited for: the session starts on the processor, or, where the screen has
+no card at all yet, fails to start until the system gives up and shows the
+text consoles. The desktop does not come back by itself when the card
+appears; restart the machine, and it starts on the GPU. Should the GPU's
+driver crash while it is asked, your session does not start, and the
+screen shows the text consoles, never a picture that does not answer. The
+journal of `atomos-drawing.service` says what it found, and why.
+
+The shell draws with the fonts the image brings and reads nothing of
+your home but your settings: no font cache of yours. Fonts you install in
+your home are not used by the shell; your apps use them. The image does
+not carry a valid font cache yet, so each part of the shell reads the
+image's fonts as it starts, and its journal says "No writable cache
+directories" once for each font directory; an image that carries its
+cache ends both (roadmap M22.390).
 
 The shell starts no app itself. A click in the dock or Enter in the
 search asks the app, on the session bus, to come up -- D-Bus activation,
@@ -243,13 +275,6 @@ This is the shell's first part. Still to come:
   no button looks as if it locked the screen and did not;
 - the screenshot tool, the on-screen keyboard, and the prompts for a
   password the system asks;
-- the shell on a desktop machine of its own, started with the session.
-  Until then a desktop machine shows the overview as the compositor
-  draws it itself: the windows and their highlight, but no titles,
-  search or dock. Alt+Tab, and the keys pressed while Alt is held,
-  switch as the window switcher describes, but no popup shows: the
-  popup is the shell's to draw, and the compositor draws none of its
-  own.
 
 ## Related
 

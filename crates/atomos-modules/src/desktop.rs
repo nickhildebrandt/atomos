@@ -48,6 +48,19 @@
 //!   unit for a launcher -- Files, and the dock and the shell when they come
 //!   -- that asks it to show itself or open files by D-Bus activation
 //!   (decisions 0238 and 0239).
+//! - **The shell** (`atomos-shell`): its top bar, its overview with the
+//!   dock and the window switcher's list, each a system unit of its own
+//!   (`shell_units`) run as the person in the person's session slice,
+//!   started by the system's service manager once the compositor serves --
+//!   the session's unit is up when the compositor says so (`Type=notify`)
+//!   and upholds each -- stopped with it, started again after growing waits
+//!   whenever it ends by itself, each such end a failure, never given up;
+//!   never started by the compositor, which grants each its
+//!   role by that unit (decisions D-20261222-2030, D-20261223-0720-3,
+//!   D-20261223-0822). Each sees of the person's own their runtime
+//!   directory -- the bus, the settings' notification file -- and their
+//!   settings' database, and the shell's schema and catalogues are laid
+//!   with the rest of the Desktop's.
 //! - **The browser** that a page opens in, Chromium, the default for
 //!   `text/html` the freedesktop way (M12.16): a `mimeapps.list` in
 //!   `/usr/share/applications` naming Chromium's entry.
@@ -104,10 +117,11 @@
 //!   and nothing warns of it yet: whether the risk analysis warns of an
 //!   automatic login, by the machine's physical security, is the owner's
 //!   open question (F49.1, Q-338).
-//! - **The shell** (the dock and the overview, M22's shell rows): there is
-//!   nothing yet to start an app from, so the session starts every app of
-//!   the kit and starts one again two seconds after it is closed; the
-//!   person can always reach each.
+//! - **Apps started on use** (M22.124): the dock starts an app by
+//!   D-Bus activation, and the session still starts every app of the kit
+//!   and starts one again two seconds after it is closed, until the block
+//!   that lays every program of the session in the person's slice takes
+//!   that out.
 //! - **The notifications** (M22.12, the shell's notification daemon): no
 //!   notification server runs in the session yet, so the notification an
 //!   alarm or a timer sends reaches nobody. For a ringing alarm, which asks
@@ -155,7 +169,7 @@ use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
 use crate::systemd::{
     self, Amount, Bounded, Capability, Device, Framing, Kind, Listening, Network, Output,
-    PersonBus, Protection, Restart, Root, Screen, Service, Session, User,
+    PersonBus, PersonsOwn, Protection, Restart, Root, Screen, Service, Session, Starts, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -168,6 +182,19 @@ pub const DEFAULTS: &str = "/usr/share/applications/mimeapps.list";
 /// The session's unit: the person logged in on the first console, and the
 /// compositor in the session.
 pub const SESSION: &str = "atomos-desktop";
+
+/// The unit that finds what the machine draws with -- its GPU, or Mesa's
+/// software rasteriser -- before the session's drawing units start, as
+/// the compositor finds it (its `drawing` module; the coordinator's ruling
+/// of 2026-12-24): the compositor's own program, `--drawing`, as an
+/// account of its own in the render group. The account's name too.
+pub const DRAWING: &str = "atomos-drawing";
+
+/// The file it writes, which systemd reads into the compositor's unit and
+/// each of the shell's parts' (`EnvironmentFile=`): empty for the GPU, or
+/// Mesa's softpipe and GTK's cairo renderer where the machine draws in
+/// software -- nothing else.
+pub const DRAWING_FILE: &str = "/run/atomos-drawing/drawing.env";
 
 /// The PAM service the session is opened through, and its file.
 const PAM: &str = "atomos-desktop";
@@ -359,7 +386,8 @@ const SCAN_THREADS: usize = 2 * atomos_scand::serving::MOST_THREADS;
 
 /// What marks the step of the alarms, the step of the session's unit, the
 /// step of the Secret Service, the step of the grant, the step of the scan
-/// service and the account's step, among the module's.
+/// service, the drawing unit's step and the account's step, among the
+/// module's.
 const PART: &str = "part";
 
 /// The step of the alarms.
@@ -380,6 +408,9 @@ const REALTIME_PART: &str = "realtime";
 /// The step of the scan service: one of its own, which makes its account,
 /// and so reads and writes the account database.
 const SCANS_PART: &str = "scans";
+
+/// The step of the drawing unit and its account.
+const DRAWING_PART: &str = "drawing";
 
 /// The step that holds the person's account to what every login together
 /// may hold (Q-229, measurement 0193): one of its own for the same reason,
@@ -445,6 +476,7 @@ impl Module for Desktop {
                     taken(&atomos_programs::REALTIME)
                         .then(|| realtime_step(&person.value, declared)),
                     taken(&atomos_programs::SCAND).then(|| scans_step(&person.value, declared)),
+                    Some(drawing_step(&person.value, declared)),
                     Some(opened_step(&person.value, declared)),
                 ]
                 .into_iter()
@@ -475,6 +507,7 @@ impl Module for Desktop {
             Some(SCANS_PART) => return scans_laid(build),
             Some(ACCOUNT_PART) => return held(build, person, step),
             Some(REALTIME_PART) => return realtime_laid(build),
+            Some(DRAWING_PART) => return drawing_laid(build),
             _ => {}
         }
         for file in files() {
@@ -515,6 +548,11 @@ fn session_step(person: &str, declared: Location) -> Step {
 fn opened_step(person: &str, declared: Location) -> Step {
     systemd::written_by(&unit(person, None))
         .into_iter()
+        .chain(
+            shell_units(person, None)
+                .iter()
+                .flat_map(systemd::written_by),
+        )
         .fold(
             Step::new(
                 ID,
@@ -539,12 +577,25 @@ fn opened(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
              before its session"
         ),
     })?;
-    systemd::install(build.image, &unit(person, Some(uid)))
+    systemd::install(build.image, &unit(person, Some(uid)))?;
+    for part in shell_units(person, Some(uid)) {
+        systemd::install(build.image, &part)?;
+    }
+    Ok(())
 }
 
 /// The drop-in over the slice of the account of id `uid`.
 fn held_drop_in(uid: u32) -> String {
     format!("/etc/systemd/system/user-{uid}.slice.d/30-atomos-person.conf")
+}
+
+/// The drop-in over the session slice of the account of id `uid`, where
+/// the shell's parts run.
+fn session_held_drop_in(uid: u32) -> String {
+    format!(
+        "/etc/systemd/system/{}.d/30-atomos-person.conf",
+        atomos_peer::unit::session_slice(uid)
+    )
 }
 
 /// The step that holds `person`'s account, of the id `uid` the plan gives
@@ -558,6 +609,7 @@ fn held_step(person: &str, uid: u32, shares: Shares, declared: Location) -> Step
     )
     .reads(Place::path(crate::account::PASSWD))
     .writes(Place::path(held_drop_in(uid)))
+    .writes(Place::path(session_held_drop_in(uid)))
     .declared("desktop", declared)
     .with("person", person.to_owned())
     .with(PART, ACCOUNT_PART)
@@ -612,19 +664,35 @@ fn held(build: &mut Build<'_>, person: &str, step: &Step) -> Result<(), Error> {
         "may, rather than an account's own (Q-229, measurement 0193).".to_owned(),
     ];
     let because: Vec<&str> = because.iter().map(String::as_str).collect();
-    systemd::bound(
-        build.image,
-        &Bounded {
-            unit: &format!("user-{uid}.slice"),
-            name: "30-atomos-person",
-            because: &because,
-            limit: Some(shares.logins),
-            swap_limit: Some(shares.logins_swapped),
-            protection: Some(Protection::BestEffort(Amount::Share(
-                shares.logins_protected,
-            ))),
-        },
-    )
+    let mut bound = |unit: &str, because: &[&str]| {
+        systemd::bound(
+            build.image,
+            &Bounded {
+                unit,
+                name: "30-atomos-person",
+                because,
+                limit: Some(shares.logins),
+                swap_limit: Some(shares.logins_swapped),
+                protection: Some(Protection::BestEffort(Amount::Share(
+                    shares.logins_protected,
+                ))),
+            },
+        )
+    };
+    bound(&format!("user-{uid}.slice"), &because)?;
+    // The session slice, the shell's parts', is a slice of the account by
+    // its name too, `user-<uid>-session.slice`, which an account's own
+    // bound over `user-.slice` reaches by its prefix: held as the account,
+    // within it, the parts share the person's budget with the apps rather
+    // than a quarter of their own, none of it in swap (measurement 0193,
+    // amendment of 2026-12-24).
+    let session = [
+        format!("{person}'s session slice, the shell's parts': held as their account, within"),
+        "it, rather than to an account's own share, which reaches it by the".to_owned(),
+        "prefix of its name (Q-229, measurement 0193).".to_owned(),
+    ];
+    let session: Vec<&str> = session.iter().map(String::as_str).collect();
+    bound(&atomos_peer::unit::session_slice(uid), &session)
 }
 
 /// The step that installs the Clocks' alarm service for `person` and the
@@ -779,6 +847,32 @@ pub fn scan_service() -> Service {
 fn scans_laid(build: &mut Build<'_>) -> Result<(), Error> {
     account::install(build.image, &Account::service(SCAN_SERVICE))?;
     systemd::install(build.image, &scan_service())
+}
+
+/// The step that lays the drawing unit and makes its account, declared by
+/// the block at `declared`: the four account files read to choose its ids,
+/// and written with its lines.
+fn drawing_step(person: &str, declared: Location) -> Step {
+    let step = Step::new(
+        ID,
+        "Install the unit that finds what the machine draws with",
+        crate::limits::WRITES,
+    );
+    let step = account::DATABASES.iter().fold(step, |step, file| {
+        step.reads(Place::path(file)).writes(Place::path(file))
+    });
+    systemd::written_by(&drawing_unit())
+        .into_iter()
+        .fold(step, Step::writes)
+        .declared("desktop", declared)
+        .with("person", person.to_owned())
+        .with(PART, DRAWING_PART)
+}
+
+/// The drawing unit, and the account it runs as.
+fn drawing_laid(build: &mut Build<'_>) -> Result<(), Error> {
+    account::install(build.image, &Account::service(DRAWING))?;
+    systemd::install(build.image, &drawing_unit())
 }
 
 /// What the desktop installs: the browser, the compositor's packages, and
@@ -1239,7 +1333,7 @@ fn apps() -> Vec<&'static atomos_programs::Program> {
 /// The person's units of the session: the target, which the compositor
 /// starts once it serves, which starts every app of the kit and binds the
 /// graphical session; and each app, started again two seconds after it
-/// ended -- the stand-in for the shell's dock, which is not built yet.
+/// ended -- the stand-in for apps started on use alone (M22.124).
 fn units() -> Vec<Unit> {
     let apps = apps().into_iter().map(|app| Unit::App {
         identifier: app.identifier.unwrap_or_default().to_owned(),
@@ -1253,6 +1347,105 @@ fn units() -> Vec<Unit> {
         wants: apps.clone().map(|app| app.file()).collect(),
     };
     std::iter::once(session).chain(apps).collect()
+}
+
+/// The waits before each start of a part of the shell's that failed: the
+/// first after 100 ms, so that a part's first crashes in a session are back
+/// within their wait and 0.9 s (M22.12), the waits growing to 5 s in six
+/// steps, and never given up -- the bar
+/// and Alt+Tab's list are to be on the screen whatever ended them, and one
+/// start in 5 s costs nothing (the coordinator's ruling of 2026-12-23
+/// 22:15: a start limit would leave a session begun
+/// within its window with no part at all). systemd counts the waits from
+/// each start of the unit that is not its own restart: a part is stopped
+/// with its session, as the compositor says it stops (`STOPPING=1`), and
+/// the session's next start starts it anew, so each session begins at the
+/// first wait again. Within one session the count never falls: no stable
+/// run resets it (systemd's `n_restarts`), so a part's fifth end in a
+/// session and every one after wait 1.4 s and longer, up to 5 s.
+const SHELL_RECOVERY: systemd::Recovery = systemd::Recovery {
+    first: "100ms",
+    steps: 6,
+    last: "5s",
+};
+
+/// The shell's parts for `person`, of the id `uid` where the account is
+/// made: one unit for each of the shell's components
+/// (`atomos_programs::SHELL_PARTS`), each run as the person in the person's
+/// session slice and started by the system's service manager with the
+/// session, never by the compositor (decisions D-20261222-2030,
+/// D-20261223-0720-3, D-20261223-0822). The compositor grants each its
+/// role by that unit's name in that slice (its `shell::grant`).
+fn shell_units(person: &str, uid: Option<u32>) -> Vec<Service> {
+    atomos_programs::SHELL_PARTS
+        .into_iter()
+        .map(|part| shell_unit(person, part, uid))
+        .collect()
+}
+
+/// How much the kernel weighs the session's own processes -- the
+/// compositor's and the shell's parts' -- when it picks what to kill for
+/// memory, in thousandths of the bound met (`OOMScoreAdjust=`): the system
+/// manager's own weight, below the 200 the person's service manager gives
+/// each app (its own 100, `user@.service`'s, and its default of 100 more
+/// for its units, measurement 0193), so that under the person's account's
+/// bound an app falls before the session it runs in, as the coordinator
+/// ruled on 2026-12-24. Not lower: a part that grows
+/// without end is still the one killed once it outgrows the apps.
+const SESSION_OOM_SCORE_ADJUST: i16 = 0;
+
+/// The unit of the shell's part `part` for `person`, of the id `uid`.
+fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
+    let unit = atomos_peer::unit::session_part(atomos_programs::SHELL.name, part);
+    let name = unit.strip_suffix(".service").unwrap_or(&unit).to_owned();
+    let session = format!("{SESSION}.service");
+    // Its sockets are local ones alone: the compositor's and the bus.
+    let mut service = Service::new(
+        name.clone(),
+        format!("The atomos Desktop's shell, its {part}"),
+    )
+    .reaching(Network::Unix);
+    service.start = vec![atomos_programs::SHELL.path.to_owned(), part.to_owned()];
+    service.kind = Kind::Exec;
+    service.user = User::Fixed(person.to_owned());
+    // Started again after its waits whenever it ends by itself -- killed,
+    // crashed, or its connection ended, the compositor's crash among it --,
+    // each a failure; at the session's end it is stopped first, and the next
+    // session starts it afresh.
+    service.restart = Restart::Recovering(SHELL_RECOVERY);
+    // With the compositor once it serves, and gone with it.
+    service.bound_to.push(session.clone());
+    service.after.push(session);
+    service.directories.runtime.push(name);
+    service.directories.private_runtime = true;
+    // It draws on the GPU's render node, where the machine has one.
+    service.devices.push(Device::GraphicsCompute);
+    service.environment = [
+        ("WAYLAND_DISPLAY", SOCKET),
+        ("XDG_SESSION_TYPE", "wayland"),
+        ("GSETTINGS_SCHEMA_DIR", SCHEMAS),
+    ]
+    .into_iter()
+    .map(|(variable, value)| (variable.to_owned(), value.to_owned()))
+    .collect();
+    // How it draws, as the machine draws: the file as it stands at each of
+    // its starts -- one alone after it ended by itself among them -- which
+    // the drawing unit wrote before the compositor started.
+    service.environment_file = Some(DRAWING_FILE.to_owned());
+    service.after.push(format!("{DRAWING}.service"));
+    if let Some(uid) = uid {
+        let runtime = format!("user-runtime-dir@{uid}.service");
+        service.bound_to.push(runtime.clone());
+        service.after.push(runtime);
+        service.slice = Some(atomos_peer::unit::session_slice(uid));
+        service.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
+        service.persons_own = Some(PersonsOwn {
+            uid,
+            home: atomos_config::schema::home_of(person),
+            places: &atomos_programs::SHELL_HOME_PLACES,
+        });
+    }
+    service
 }
 
 /// The session's unit: the person logged in on the first console, and the
@@ -1284,9 +1477,12 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
             format!("{UNITS}.target"),
         ]);
     }
-    service.kind = Kind::Simple;
+    // Up once it serves (`READY=1`): the shell's parts, ordered after it,
+    // find its socket there.
+    service.kind = Kind::Notify;
     service.limits.files = Some(COMPOSITOR_FILES);
     service.user = User::Fixed(person.to_owned());
+    service.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
     service.restart = Restart::Always;
     service.kept_descriptors = Some(KEPT_DESCRIPTORS);
     // A session that cannot start -- its restarts past systemd's start
@@ -1294,6 +1490,13 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     // the screen, with systemd's word of the failure on them, rather than
     // the firmware's logo left standing (decision 0269).
     service.on_failure = vec![CONSOLES_UNIT.to_owned()];
+    // The shell's parts, each a unit of its own, started with the session
+    // -- again with each start of it, and again whenever one is found
+    // ended while it serves -- and stopped with it.
+    service.upholds = shell_units(person, uid)
+        .iter()
+        .map(|part| format!("{}.service", part.name))
+        .collect();
     service.session = Some(Session {
         pam: PAM.to_owned(),
         console: CONSOLE,
@@ -1310,18 +1513,87 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         ("XDG_SESSION_CLASS", "user"),
         ("XDG_SESSION_TYPE", "wayland"),
         ("XDG_SESSION_DESKTOP", "atomos"),
-        // Where the machine's graphics has no driver of its own, Mesa draws
-        // in software: by softpipe, which interprets, never by llvmpipe,
-        // which compiles each shader into machine code while it runs and so
-        // needs memory both writable and executable -- what
-        // `MemoryDenyWriteExecute` forbids, and llvmpipe dies of (measured,
-        // the block's report). A graphics card's own driver compiles for the
-        // card, and is not touched by this.
-        ("GALLIUM_DRIVER", "softpipe"),
     ]
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))
     .collect();
+    // What it draws with, found again before each of its starts -- its own
+    // restarts among them: a start job of this unit, the one its
+    // `Restart=` queues as well, pulls in a start job of what it requires,
+    // and the drawing unit, exited, runs again. Where the machine draws in software, by softpipe, which
+    // interprets, never by llvmpipe, which compiles each shader into
+    // machine code while it runs and so needs memory both writable and
+    // executable -- what `MemoryDenyWriteExecute` forbids, and llvmpipe
+    // dies of. Without the file it does not start.
+    let drawing = format!("{DRAWING}.service");
+    service.requires.push(drawing.clone());
+    service.after.push(drawing);
+    service.environment_file = Some(DRAWING_FILE.to_owned());
+    service
+}
+
+/// The unit that finds what the machine draws with before the session's
+/// drawing units start, and writes it to [`DRAWING_FILE`]: the
+/// compositor's own program, `--drawing`, deciding as the compositor
+/// decides as it opens its screen -- the card's render node, opened as an
+/// account of its own in the render group, and a renderer made on it --
+/// and waiting, at most ten seconds and only while the machine boots, for
+/// a GPU's card where none is there yet or the firmware's framebuffer
+/// stands alone. It runs once and
+/// exits, and so runs again with each start of the session's unit, which
+/// requires it -- a restart of its own among them: the session's unit
+/// restarts directly (`RestartMode=direct`), which propagates no restart
+/// to a unit part of it, but its start job pulls in a start job of each
+/// unit it requires, and starting an exited oneshot runs it. Its file
+/// outlasts the run (`RuntimeDirectoryPreserve=`), which a user of the
+/// moment may not keep (§12b): it runs as an account of its own.
+fn drawing_unit() -> Service {
+    let session = format!("{SESSION}.service");
+    // No network: udev says over netlink that a card came, in the
+    // machine's own network namespace alone.
+    let mut service = Service::new(
+        DRAWING,
+        "What the atomos Desktop draws with: its GPU, or Mesa's software rasteriser",
+    )
+    .reaching(Network::Kernel);
+    service.start = vec![
+        atomos_programs::COMPOSITOR.path.to_owned(),
+        "--drawing".to_owned(),
+        DRAWING_FILE.to_owned(),
+    ];
+    service.kind = Kind::Oneshot;
+    // Its wait for a card, ten seconds at most, and a renderer made, bounded: a
+    // renderer that never comes fails it, and the session's start with
+    // it, rather than leave the session waiting. Never started again by
+    // itself: the session's next start runs it.
+    service.limits.time = Some("30s".to_owned());
+    service.restart = Restart::Never;
+    // Started once by each start of the session, however often that comes:
+    // the session's own start limit is the one that ends a crash loop, its
+    // unit then failed for good (decision 0269). A limit of its own would
+    // end the loop first, by dependency, and leave the session's unit
+    // waiting to restart, failed never. Its failure -- a driver that
+    // crashes or hangs as the renderer is made -- fails the session's start
+    // job by dependency, which systemd answers with the session's
+    // `OnFailure=` as it answers a failure of the session's own (src/core/job.c,
+    // `job_finish_and_invalidate`): the consoles, never the logo left
+    // standing.
+    service.starts = Starts::Unlimited;
+    service.user = User::Fixed(DRAWING.to_owned());
+    service.groups.push("render".to_owned());
+    service.devices.push(Device::GraphicsCompute);
+    service.directories.runtime.push(DRAWING.to_owned());
+    service.directories.runtime_preserved = true;
+    // The renderer it makes to ask Mesa: on a render node Mesa has no
+    // driver for, its software rasteriser answers, which here, as in the
+    // session's units, must not compile code.
+    service.environment = [("GALLIUM_DRIVER".to_owned(), "softpipe".to_owned())]
+        .into_iter()
+        .collect();
+    service
+        .after
+        .push("systemd-user-sessions.service".to_owned());
+    service.before.push(session);
     service
 }
 
@@ -1330,8 +1602,9 @@ mod tests {
     //! What the module writes, by itself; what it does to an image is
     //! `tests/desktop.rs`'s.
 
-    use super::{SOCKET, UNITS, environment, unit, units};
+    use super::{SHELL_RECOVERY, SOCKET, UNITS, environment, shell_units, unit, units};
     use crate::systemd::person::Unit;
+    use crate::systemd::{Kind, PersonsOwn, Restart, User};
 
     #[test]
     fn the_session_s_unit_starts_the_compositor_itself_told_the_person_s_bus() {
@@ -1351,6 +1624,71 @@ mod tests {
         // As the plan writes it, before the account's id is known: no bus
         // bound, and none told.
         assert_eq!(unit("ada", None).start, [atomos_programs::COMPOSITOR.path]);
+    }
+
+    /// Requirement: each of the shell's components is a system unit of its
+    /// own, run as the person in the person's session slice, started with
+    /// the session once the compositor serves and stopped with it, started
+    /// again after growing waits whenever it ends by itself (D-20261222-2030,
+    /// D-20261223-0720-3, D-20261223-0822; M22.12: back within its wait and 0.9 s;
+    /// the coordinator's ruling of 2026-12-23 22:15: never given up). Technique: property
+    /// over every component. Oracle: the decisions' form, and the one name
+    /// and slice atomos-peer writes, which the compositor grants by.
+    #[test]
+    fn each_component_of_the_shell_is_a_unit_of_the_person_s_session_bound_to_it() {
+        let session = unit("ada", Some(1000));
+        // Up once it serves, which each part is ordered after.
+        assert_eq!(session.kind, Kind::Notify);
+        let parts = shell_units("ada", Some(1000));
+        assert_eq!(parts.len(), atomos_programs::SHELL_PARTS.len());
+        for (part, word) in parts.iter().zip(atomos_programs::SHELL_PARTS) {
+            assert_eq!(
+                format!("{}.service", part.name),
+                atomos_peer::unit::session_part("atomos-shell", word)
+            );
+            assert_eq!(part.start, [atomos_programs::SHELL.path, word]);
+            assert_eq!(part.user, User::Fixed("ada".to_owned()));
+            assert_eq!(part.slice.as_deref(), Some("user-1000-session.slice"));
+            assert_eq!(
+                part.persons_own,
+                Some(PersonsOwn {
+                    uid: 1000,
+                    home: "/home/ada".to_owned(),
+                    places: &atomos_programs::SHELL_HOME_PLACES,
+                })
+            );
+            assert_eq!(part.restart, Restart::Recovering(SHELL_RECOVERY));
+            assert_eq!(
+                part.bound_to,
+                ["atomos-desktop.service", "user-runtime-dir@1000.service"]
+            );
+            // And after the drawing unit, whose file it reads as it stands.
+            assert_eq!(
+                part.after,
+                [
+                    "atomos-desktop.service",
+                    "atomos-drawing.service",
+                    "user-runtime-dir@1000.service"
+                ]
+            );
+            assert_eq!(part.environment_file.as_deref(), Some(super::DRAWING_FILE));
+            assert!(!part.environment.contains_key("GALLIUM_DRIVER"));
+            assert_eq!(part.environment["WAYLAND_DISPLAY"], SOCKET);
+            assert!(
+                session.upholds.contains(&format!("{}.service", part.name)),
+                "{:?}",
+                session.upholds
+            );
+        }
+        assert_eq!(session.upholds.len(), parts.len());
+        // As the plan writes them, before the account's id is known: the
+        // same units, by the same names.
+        let planned = shell_units("ada", None);
+        assert_eq!(
+            planned.iter().map(|part| &part.name).collect::<Vec<_>>(),
+            parts.iter().map(|part| &part.name).collect::<Vec<_>>()
+        );
+        assert!(planned.iter().all(|part| part.slice.is_none()));
     }
 
     #[test]

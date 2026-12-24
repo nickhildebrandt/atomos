@@ -274,6 +274,67 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
     );
 }
 
+/// Requirement: the places of a person's home the session sees are made
+/// the person's and `0700` where they are not there, and a place the
+/// person changed is kept as it is (the coordinator's ruling (b) of 2026-12-23). Technique: the
+/// image's rule, its home and account the test's own, applied by
+/// systemd-tmpfiles in a root of the test's own to a fresh home and a
+/// second time after a change. Oracle: tmpfiles.d(5)'s `:` prefix. That a
+/// link of the person's out of the home is not followed is the booted
+/// machine's to show, where the home is the person's and `/etc` root's
+/// (`desktop_shell`'s QEMU test): in a root of the test's every directory
+/// is the test's own, and systemd refuses a path only where it passes from
+/// one owner to another.
+#[test]
+#[ignore = "an oracle: needs systemd-tmpfiles, and the mechanism stage runs it"]
+fn systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed() {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+
+    let image = build(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: \
+         [ada]\n",
+        &Recording::default(),
+    );
+    let rules = text(&image, atomos_modules::storage::SESSION_PLACES);
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-places-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = temporary.path();
+    let uid = std::fs::metadata(root).expect("its owner").uid();
+    // The rule as the image lays it, for the test's account in its root.
+    let file = root.join("places.conf");
+    std::fs::write(&file, rules.replace(":ada", &format!(":{uid}"))).expect("written");
+    std::fs::create_dir_all(root.join("home/ada")).expect("made");
+    let applied = || {
+        atomos_testkit::run::command("systemd-tmpfiles")
+            .arg(format!("--root={}", root.display()))
+            .arg("--create")
+            .arg(&file)
+            .output()
+            .expect("systemd-tmpfiles runs")
+    };
+    let mode = |place: &str| {
+        let path = root.join("home/ada").join(place);
+        let metadata = std::fs::symlink_metadata(&path)
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
+        (metadata.mode() & 0o7777, metadata.uid())
+    };
+    let created = applied();
+    assert!(created.status.success(), "{created:?}");
+    for place in [".config", ".config/dconf"] {
+        assert_eq!(mode(place), (0o700, uid), "{place}");
+    }
+    std::fs::set_permissions(
+        root.join("home/ada/.config/dconf"),
+        std::fs::Permissions::from_mode(0o750),
+    )
+    .expect("changed");
+    let again = applied();
+    assert!(again.status.success(), "{again:?}");
+    assert_eq!(mode(".config/dconf"), (0o750, uid));
+}
+
 #[test]
 fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced() {
     let image = build(INSTALLED, &Recording::default());

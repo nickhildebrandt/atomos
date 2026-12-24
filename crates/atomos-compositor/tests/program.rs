@@ -82,7 +82,7 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
         said,
         "<3>unknown argument \"--fullscreen\"; known: --headless, --device PATH, --bus ADDRESS, \
          --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
-         --login-socket PATH, --shell PATH, --kiosk, --greeter PATH\n"
+         --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH\n"
     );
 }
 
@@ -136,6 +136,102 @@ fn a_device_that_is_no_drm_device_is_said() {
     let calls = logind.calls();
     assert!(calls.contains(&"TakeControl 0".to_owned()), "{calls:?}");
     assert!(calls.contains(&"TakeDevice 1 3".to_owned()), "{calls:?}");
+}
+
+#[test]
+fn a_compositor_drawing_as_its_units_were_started_for_says_nothing_of_it() {
+    // Technique: decision table of the compositor's answer -- software:
+    // /dev/null is no card the kernel lists --, its environment and its
+    // profile. Oracle: the ruling's one warning naming both, where they
+    // differ; and none of a kiosk's, whose units read no drawing unit's
+    // file (the coordinator's ruling of 2026-12-24, decision 3).
+    for (arguments, told, warned) in [
+        (&["--device", "/dev/null"][..], true, false),
+        (&["--device", "/dev/null"][..], false, true),
+        (&["--device", "/dev/null", "--kiosk"][..], false, false),
+    ] {
+        let bus = system_bus();
+        let _logind = FakeLogind::start(&bus, Keeping::default());
+        let run = Run::new(PROGRAM)
+            .args(arguments)
+            .env("RUNTIME_DIRECTORY", NO_RUNTIME)
+            .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
+            .env("XDG_SESSION_ID", "31");
+        let run = if told {
+            run.env("GALLIUM_DRIVER", "softpipe")
+        } else {
+            run.env_remove("GALLIUM_DRIVER")
+        };
+        let output = run
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{said}");
+        assert_eq!(
+            said.contains(
+                "<4>atomos-drawing.service found the machine drawing with the GPU, so the \
+                 shell's parts started for it, but the compositor draws in software"
+            ),
+            warned,
+            "{arguments:?} {told}: {said}"
+        );
+    }
+}
+
+#[test]
+fn asked_what_the_machine_draws_with_it_writes_one_of_the_two_environments_and_says_which() {
+    // Technique: the program as `atomos-drawing.service` starts it, on
+    // whatever machine runs the test -- a GPU's, or none, the build
+    // machines'. Oracle: the two environments the coordinator's ruling of
+    // 2026-12-24 allows, and the line that names the one written.
+    use atomos_compositor::drawing::SOFTWARE;
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("drawing.env");
+    let output = Run::new(PROGRAM)
+        .args([OsStr::new("--drawing"), path.as_os_str()])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    let written = std::fs::read_to_string(&path).expect("the environment written");
+    let line = said
+        .lines()
+        .find(|line| line.starts_with("<6>the machine draws "))
+        .unwrap_or_else(|| panic!("nothing said of the drawing: {said}"));
+    if line.starts_with("<6>the machine draws in software, as ") {
+        assert_eq!(written, SOFTWARE);
+        assert!(
+            line.ends_with(
+                ": the session's units start with GALLIUM_DRIVER=softpipe and GSK_RENDERER=cairo"
+            ),
+            "{line}"
+        );
+    } else {
+        assert_eq!(written, "");
+        assert!(
+            line.starts_with("<6>the machine draws on the GPU, with "),
+            "{line}"
+        );
+    }
+    // Written whole and renamed: nothing beside it.
+    let left: Vec<_> = std::fs::read_dir(directory.path())
+        .expect("the directory read")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    assert_eq!(left, [OsStr::new("drawing.env")]);
+}
+
+#[test]
+fn an_environment_that_cannot_be_written_is_said_and_fails_the_drawing_unit() {
+    let (code, said) = ended_with_error(
+        Run::new(PROGRAM).args(["--drawing", "/nonexistent/atomos-drawing/drawing.env"]),
+    );
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        said,
+        "<3>/nonexistent/atomos-drawing/drawing.env could not be written: No such file or \
+         directory (os error 2)\n"
+    );
 }
 
 #[test]
@@ -493,6 +589,28 @@ fn a_systemd_that_cannot_be_told_is_said_and_the_program_serves() {
         said.starts_with("<4>systemd could not be told the compositor is ready: "),
         "{said}"
     );
+    assert!(
+        said.contains("<4>systemd could not be told the compositor is stopping: "),
+        "{said}"
+    );
+}
+
+/// Requirement: asked to stop, the compositor tells systemd it stops once
+/// its content is concealed, so that the units bound to its unit -- the
+/// shell's parts -- are stopped then, and each session's parts begin
+/// afresh (the coordinator's ruling of 2026-12-23 22:15; `sd_notify(3)`'s `STOPPING=1`). Technique: the
+/// program's whole life on a notification socket of the test's own.
+/// Oracle: what systemd was told, in order.
+#[test]
+fn asked_to_stop_it_tells_systemd_it_stops_as_it_told_it_was_ready() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let notify = directory.path().join("notify");
+    let systemd = UnixDatagram::bind(&notify).expect("the notification socket");
+    let program = started_with(&[("NOTIFY_SOCKET", notify.as_os_str())]);
+    assert_eq!(systemd_was_told(&systemd), "READY=1");
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert_eq!(systemd_was_told(&systemd), "STOPPING=1");
 }
 
 #[test]
@@ -522,16 +640,6 @@ fn without_a_session_bus_the_interfaces_are_not_served_and_that_is_said() {
         before.contains("<5>no session bus (--bus): the privileged interfaces are not served\n"),
         "{before}"
     );
-}
-
-/// The program started headless with its shell's components from a
-/// program of the test's own that runs `body`.
-fn started_with_shell(body: &str) -> (Started, tempfile::TempDir) {
-    let directory = tempfile::tempdir().expect("a directory");
-    let shell = directory.path().join("shell");
-    atomos_testkit::executable::write(&shell, format!("#!/bin/sh\n{body}\n"), 0o755);
-    let program = started_on(&["--shell".as_ref(), shell.as_os_str()], &[]);
-    (program, directory)
 }
 
 /// The next line the program says that starts with `prefix`, the lines
@@ -641,55 +749,6 @@ fn pause_of(failed: u32) -> Duration {
 }
 
 #[test]
-fn the_shell_s_components_are_served_and_one_that_ends_comes_back() {
-    // Each component asks whether its two sockets are sockets, and ends
-    // with 3 where they are.
-    let (mut program, _directory) = started_with_shell(
-        "[ -S /proc/self/fd/$WAYLAND_SOCKET ] && [ -S /proc/self/fd/$ATOMOS_SHELL_SOCKET ] && exit 3\nexit 9",
-    );
-    let mut started = Vec::new();
-    for _ in 0..3 {
-        started.push(line_after(&mut program.lines, "<6>started the shell's "));
-    }
-    let components: Vec<&str> = started
-        .iter()
-        .map(|line| line.split(' ').nth(3).unwrap_or_default())
-        .collect();
-    assert_eq!(components, ["panel", "overview", "switcher"]);
-    let ended = line_after(&mut program.lines, "<4>the shell's panel ended");
-    assert_eq!(
-        ended,
-        "<4>the shell's panel ended (exit status: 3); started again in 100 ms"
-    );
-    // Its pidfd woke the loop, and the panel came back within its wait.
-    let again = line_after(&mut program.lines, "<6>started the shell's panel");
-    assert_eq!(again, "<6>started the shell's panel");
-    let (succeeded, said, _runtime) = stopped(program);
-    assert!(succeeded, "{said}");
-}
-
-#[test]
-fn the_shell_s_components_end_with_the_program() {
-    // The panel says its process on the standard error it shares with the
-    // program.
-    let (mut program, _directory) =
-        started_with_shell("[ \"$1\" = panel ] && echo \"panel's process $$\" >&2\nexec sleep 600");
-    let line = line_after(&mut program.lines, "panel's process ");
-    let process = line.rsplit(' ').next().unwrap_or_default().to_owned();
-    assert!(
-        std::path::Path::new(&format!("/proc/{process}")).exists(),
-        "{line}"
-    );
-    let (succeeded, said, _runtime) = stopped(program);
-    assert!(succeeded, "{said}");
-    // Killed and reaped: gone, not even a zombie.
-    assert!(
-        !std::path::Path::new(&format!("/proc/{process}")).exists(),
-        "{said}"
-    );
-}
-
-#[test]
 fn a_session_bus_that_cannot_be_reached_is_said_and_the_program_serves() {
     let mut program = started_on(&["--bus".as_ref(), OsStr::new(NO_BUS)], &[]);
     let line = line_after(&mut program.lines, "<4>");
@@ -698,6 +757,38 @@ fn a_session_bus_that_cannot_be_reached_is_said_and_the_program_serves() {
     assert!(
         line.starts_with("<4>the privileged interfaces are not served: the session's bus failed"),
         "{line}"
+    );
+}
+
+#[test]
+fn a_bus_handed_that_is_no_socket_of_hers_is_said_and_neither_served_nor_started_on() {
+    let directory = tempfile::tempdir().expect("a directory");
+    // A file where the bus's socket is to be: no socket at all.
+    let planted = directory.path().join("bus");
+    std::fs::write(&planted, b"").expect("the file planted");
+    let address = format!("unix:path={}", planted.display());
+    let program = started_on(
+        &[
+            "--bus".as_ref(),
+            OsStr::new(&address),
+            "--session-target".as_ref(),
+            "graphical-session.target".as_ref(),
+        ],
+        &[],
+    );
+    let before = program.before.clone();
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    let line = format!(
+        "<3>the bus handed at {} is not the person's own socket, so the compositor serves its \
+         privileged interfaces on no bus, and does not start graphical-session.target: none of \
+         the session's apps starts",
+        planted.display()
+    );
+    assert!(before.contains(&line), "{before}");
+    assert!(
+        before.contains("<5>no session bus (--bus): the privileged interfaces are not served\n"),
+        "{before}"
     );
 }
 

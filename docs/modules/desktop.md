@@ -71,6 +71,43 @@ app's Help opens, and **the browser** it opens in, offline.
   applied after PAM: measured on systemd 257, the sessionpaths block's
   report). The shell's components are handed the same two places as
   `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`.
+- **What of the person's a session's unit is handed, judged by the
+  object** (the coordinator's ruling on block shellinimage, 2026-12-25):
+  systemd binds a unit's places as root and follows every link on the path
+  it binds from (systemd 257's `namespace.c`). The bus's socket the
+  session's unit binds, and the settings' directory each part of the
+  shell's binds read-only (`~/.config/dconf`, from
+  `atomos_programs::SHELL_HOME_PLACES`), lie below directories of the
+  person's, where she may lay a link at any time -- between any check of
+  the path and the bind -- to something she could not reach herself.
+  What must hold is that nothing she could not read herself is read or
+  acted on by a program of her session. So the program judges the object
+  mounted, not the path: once the unit's namespace is made its mounts no
+  longer change, and as it starts, before it reads or connects, the
+  compositor opens its bus's place, and each part its settings' place,
+  without following a link, and holds the object itself to a socket, or a
+  directory, of its own user's (`atomos_syscall::fs::handed`). Settings
+  that are not hers are not read -- the part runs on their defaults,
+  said in one line --, and a bus that is not hers is not reached: the
+  compositor serves its privileged interfaces on no bus and starts no
+  session's target over it, so that none of the session's apps starts,
+  and says both as an error. Handing the directory over
+  by a descriptor a process of hers opened was the other way: it would
+  carry her right to write it, so that read-only would rest on the part's
+  own discipline rather than on a mount; and a place of root's to bind it
+  from would need a service of root's that mounts in the machine's own
+  namespace, a greater risk than the one it removes. What remains: the
+  foreign object stays mounted in the unit's namespace, which she cannot
+  enter, and nothing of the program reads it; and a directory or socket
+  that is hers but lies below one she cannot enter passes -- it is hers.
+  A part's bus is not judged: it is in her runtime directory, bound whole
+  from `/run/user/<uid>`, a mount point she cannot replace, and the part
+  resolves it itself, as the person, so that a link of hers there leads
+  only where she could go herself. Nor could a part keep from it: GTK and
+  GApplication connect by `DBUS_SESSION_BUS_ADDRESS`, which only setting
+  the environment would withhold, a call Rust 2024 makes `unsafe`; and
+  judged as the part starts, the socket her service manager has not made
+  yet would count as foreign.
 - **The session's end** (roadmap M0.200): the person logs out as logind
   ends every session -- logind's `TerminateSession` for her own session,
   which logind grants its own account. The machine's shutdown ends it
@@ -107,7 +144,11 @@ app's Help opens, and **the browser** it opens in, offline.
 - **The person's account's memory**: a drop-in over the account's slice,
   `user-<uid>.slice.d/30-atomos-person.conf`, holds it to what every login
   together may -- three fifths of the memory, three twentieths more in swap,
-  three tenths protected -- where every other account holds a quarter
+  three tenths protected -- and the same over its session slice,
+  `user-<uid>-session.slice`, where the shell's parts run, which an
+  account's own quarter over `user-.slice` would otherwise reach by the
+  prefix of its name: the shell shares the person's budget with the apps,
+  where every other account holds a quarter
   ([memory](memory.md), [measurement
   0193](../measurements/0193-the-memory-of-a-desktop-session.md)). A step of
   its own for the same reason as the session's unit: the slice is named by
@@ -437,9 +478,49 @@ Mesa draws in software, and its default there, llvmpipe, compiles every
 shader into machine code while it runs, which needs memory both writable
 and executable: measured, the compositor dies of a segmentation fault under
 the baseline with llvmpipe, and draws with softpipe, Mesa's interpreting
-rasteriser. So the unit names softpipe (`GALLIUM_DRIVER=softpipe`), which
-reaches only the software path; a card's own driver compiles for the card,
-not for the processor, and is untouched.
+rasteriser. So where the machine draws in software the unit is started
+with softpipe (`GALLIUM_DRIVER=softpipe`), which reaches only the software
+path; a card's own driver compiles for the card, not for the processor, and
+is untouched.
+
+**What the machine draws with is found before each start of the session,
+by `atomos-drawing.service`** (the coordinator's ruling of 2026-12-24). It
+runs the compositor's own program, `atomos-compositor --drawing`, as an
+account of its own in the render group, which decides as the compositor
+decides as it opens its screen: the card's driver and render node, read
+from `/sys/class/drm`, and a renderer made on the render node, Mesa's own
+driver for it or none. A card that is not there yet -- none, or only the
+firmware's framebuffer (`simpledrm`, `efifb`) -- is waited for, ten seconds
+at most, on udev's word that a DRM device came, so that a GPU whose driver
+binds late does not leave its machine in software; during the boot alone,
+the kernel's first thirty seconds, so that a later start and a machine
+with no card at all -- whose session fails at every start until systemd's
+start limit gives the screen to the consoles -- wait for nothing. It writes one file,
+`/run/atomos-drawing/drawing.env`, whole and renamed, which systemd reads
+into the compositor's unit and each of the shell's parts'
+(`EnvironmentFile=`): empty for the GPU, or exactly `GALLIUM_DRIVER=softpipe`
+and `GSK_RENDERER=cairo` in software. The shell's parts draw with GTK's
+cairo renderer there, as GSK's GL renderer on softpipe costs each about
+190 MiB of address space and seconds per frame (measurement 0193's
+amendment of 2026-12-24). It runs once and exits, and the session's unit
+requires it, so that each start job of the session's unit -- its own
+restart after a crash among them -- runs it again; the session's unit
+restarts directly (`RestartMode=direct`), which propagates no restart to a
+unit part of it, so a unit that stays up would not. A part that restarts
+alone reads the file as it stands. Where the compositor's own finding
+differs from the file's, it says both in one warning; the next session
+starts both as the compositor found it. Where it fails -- a GPU's driver
+that crashes or hangs as the renderer is made, past its thirty seconds --
+the session's start job fails by dependency, which systemd answers with
+the session's own `OnFailure=` as it answers a failure of the session's
+own, so the consoles take the screen rather than the firmware's logo left
+standing (decision 0269). The drawing unit has no start limit of its own
+(`StartLimitIntervalSec=0`): it runs once for each start of the session,
+and the session's start limit is the one that ends a crash loop, the
+session's unit then failed for good -- a limit of the drawing unit's would
+end the loop first and leave the session's unit waiting to restart. The
+desktop's QEMU test makes it fail and reads the consoles' unit run again,
+the compositor never started.
 
 **Where there is a GPU, an app's pixels reach the screen without a copy.**
 The compositor serves `zwp_linux_dmabuf_v1` (version 5) and names in it the

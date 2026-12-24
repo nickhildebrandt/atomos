@@ -324,7 +324,9 @@ fn numbers_between(before: &str, after: &str, group: &str, name: &str) -> (u64, 
 }
 
 /// Who the person's session is: the compositor's process, which the
-/// session's unit names, and each app's, which its own does.
+/// session's unit names, each part's of the shell and each app's, which
+/// their own units do -- each weighed for memory as its place says, the
+/// session's own below the apps.
 fn the_session_s_processes(port: u16, key: &Path, root: &Path, units: &[String]) -> Vec<String> {
     let (ran, compositor) = logged_in_as("root", port, root, COMPOSITOR_PROCESS);
     assert!(
@@ -344,6 +346,27 @@ fn the_session_s_processes(port: u16, key: &Path, root: &Path, units: &[String])
     let pids: Vec<&str> = apps.lines().filter(|line| !line.is_empty()).collect();
     assert_eq!(pids.len(), units.len(), "{units:?}: {apps}");
     let mut out = vec![format!("compositor {}", compositor.trim())];
+    // The shell's parts, each a unit of the system's of her session slice.
+    let parts: Vec<String> = atomos_programs::SHELL_PARTS
+        .iter()
+        .map(|part| atomos_peer::unit::session_part(atomos_programs::SHELL.name, part))
+        .collect();
+    let (ran, shell) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!("systemctl show --value -p MainPID {}", parts.join(" ")),
+    );
+    assert!(ran, "the shell's processes could not be read: {shell}");
+    let shell: Vec<&str> = shell.lines().filter(|line| !line.is_empty()).collect();
+    assert_eq!(shell.len(), parts.len(), "{parts:?}: {shell:?}");
+    out.extend(
+        parts
+            .iter()
+            .zip(shell)
+            .map(|(unit, pid)| format!("{unit} {pid}")),
+    );
+    let session = out.len();
     out.extend(
         units
             .iter()
@@ -355,6 +378,31 @@ fn the_session_s_processes(port: u16, key: &Path, root: &Path, units: &[String])
             !each.ends_with(" 0") && !each.ends_with(' '),
             "a process of the person's session is not running: {out:?}"
         );
+    }
+    // Under her account's bound an app falls before the session it runs in
+    // (the coordinator's ruling of 2026-12-24): the
+    // compositor and the shell's parts are weighed at 0, each app at the
+    // 200 her service manager gives it.
+    let pids: Vec<&str> = out
+        .iter()
+        .filter_map(|each| each.rsplit(' ').next())
+        .collect();
+    let (ran, weights) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "for pid in {}; do cat /proc/$pid/oom_score_adj; done",
+            pids.join(" ")
+        ),
+    );
+    assert!(ran, "the session's weights could not be read: {weights}");
+    let weights: Vec<&str> = weights.lines().collect();
+    println!("READ memory the session's processes and their weights: {out:?} {weights:?}");
+    assert_eq!(weights.len(), out.len(), "{out:?}: {weights:?}");
+    for (at, weight) in weights.iter().enumerate() {
+        let wanted = if at < session { "0" } else { "200" };
+        assert_eq!(*weight, wanted, "{}: {weights:?}", out[at]);
     }
     out
 }
@@ -572,7 +620,22 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
     (key, root): (&Path, &Path),
 ) {
     let units = the_session_s_apps_run(machine, port, key);
+    every_part_drawn(machine);
     let session = the_session_s_processes(port, key, root, &units);
+    let sizes = logged_in_as(
+        "root",
+        port,
+        root,
+        "for pid in $(systemctl show --value -p MainPID atomos-desktop.service \
+         atomos-shell-panel.service atomos-shell-overview.service atomos-shell-switcher.service) \
+         $(cat /sys/fs/cgroup/user.slice/user-*.slice/user@*.service/app.slice/*/cgroup.procs); \
+         do echo \"$pid $(cat /proc/$pid/comm) $(cat /proc/$pid/oom_score_adj) \
+         $(cat /proc/$pid/oom_score) $(grep VmRSS /proc/$pid/status)\"; done",
+    )
+    .1;
+    // Each with its size when the program begins: pid, name, weight, the
+    // kernel's score of it, its resident set.
+    println!("READ memory the session's processes as the program begins\n{sizes}");
     let uid = as_ada(port, key, "id -u", "ada's id could not be read");
     let uid = uid.trim();
     let before = readout(port, root, "before the session's program grows");
@@ -666,6 +729,41 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
         session,
         "the person's session lost a process to the session's program"
     );
+}
+
+/// Every part of the shell drawn once, so that each holds what it holds
+/// drawn -- its renderer's memory among it -- when the session's memory is
+/// filled: the overview opened and left, the switcher's list shown by Alt
+/// and Tab and let go, each step waited for on the screen.
+fn every_part_drawn(machine: &Machine) {
+    use super::desktop::{SWITCHER_LIST, first_screen_that};
+    let shown = |what: &str, colour: [u8; 3], share: f64, more: bool| {
+        first_screen_that(machine, what, |now| {
+            (now.share_of(colour, 2) > share) == more
+        });
+    };
+    machine
+        .press(&["meta_l"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    shown("the overview open", atomos_palette::BACKDROP, 0.15, true);
+    machine
+        .press(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    shown("the overview left", atomos_palette::BACKDROP, 0.01, false);
+    let mut qmp = machine.monitor().expect("QMP");
+    for (key, down) in [("alt", true), ("tab", true), ("tab", false)] {
+        atomos_testkit::screen::hold(&mut qmp, key, down)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    // The monitor takes one client at a time: the screen is looked at
+    // through a connection of its own.
+    drop(qmp);
+    shown("the switcher's list", SWITCHER_LIST, 0.01, true);
+    let mut qmp = machine.monitor().expect("QMP");
+    atomos_testkit::screen::hold(&mut qmp, "alt", false)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    drop(qmp);
+    shown("the switcher's list gone", SWITCHER_LIST, 0.01, false);
 }
 
 #[cfg(test)]

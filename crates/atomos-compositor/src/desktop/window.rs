@@ -233,18 +233,24 @@ impl Desktop {
         ))
     }
 
-    /// The work area of the primary output: the output less the top bar's
-    /// height where one is shown, from the output's top edge.
-    #[must_use]
-    pub fn work_area(&self) -> Rectangle<Logical> {
-        let output = self.output_rect();
-        let panel = self
-            .windows
+    /// The height of the top bar shown, where one is.
+    fn shown_bar(&self) -> Option<i32> {
+        self.windows
             .iter()
             .filter(|window| window.part == Some(ShellSurface::Panel) && window.location.is_some())
             .map(|window| self.geometry(window.toplevel.wl_surface()).size.height)
             .max()
-            .unwrap_or(0)
+    }
+
+    /// The work area of the primary output: the output less the top bar's
+    /// room from the output's top edge -- the height of the bar shown, or of
+    /// the bar last shown while it is away (the desktop's `bar` module).
+    #[must_use]
+    pub fn work_area(&self) -> Rectangle<Logical> {
+        let output = self.output_rect();
+        let panel = self
+            .shown_bar()
+            .unwrap_or_else(|| self.kept_bar())
             .clamp(0, output.size.height);
         Rectangle::new(
             Point::new(output.location.x, output.location.y.saturating_add(panel)),
@@ -306,10 +312,32 @@ impl Desktop {
         let _serial = toplevel.send_configure();
     }
 
+    /// The top bar at `index`, first shown at `size`, configured anew
+    /// across the output's whole width at the height it drew itself, where
+    /// it drew itself narrower: the first configure leaves the height to
+    /// the client (xdg-shell's 0), and GTK takes a configured size only
+    /// where both its sides are given, so a GTK bar first draws at its own
+    /// natural width (`gdk/wayland/gdktoplevel-wayland.c`, GTK 4.18.6: a
+    /// configure of a 0 side is no size).
+    fn panel_across(&self, index: usize, size: Size<Logical>) {
+        let width = self.output_rect().size.width;
+        if size.width == width {
+            return;
+        }
+        let toplevel = &self.windows[index].toplevel;
+        toplevel.with_pending(|pending| pending.size = Some(Size::new(width, size.height)));
+        let _serial = toplevel.send_configure();
+    }
+
     /// The window at `index`, whose surface is `id`, was first shown: it is
     /// numbered, put on the workspace shown, placed, and, an application's,
     /// focused; one that covers most of the work area is maximised.
     pub(super) fn window_mapped(&mut self, index: usize, id: &ObjectId) {
+        // An application's window waits for the bar the session awaits, so
+        // that it is placed in the work area as it stays (`bar`).
+        if self.windows[index].part.is_none() && self.held_for_the_bar(id) {
+            return;
+        }
         // Shown again, a window keeps its number: what the shell was told
         // of it closed, and is told again; its untaken changes replace each
         // other however often its client shows and hides it.
@@ -323,9 +351,16 @@ impl Desktop {
         let surface = self.windows[index].toplevel.wl_surface().clone();
         let size = self.geometry(&surface).size;
         if let Some(part) = self.windows[index].part {
+            if part == ShellSurface::Panel {
+                self.panel_across(index, size);
+            }
             self.windows[index].location = Some(self.part_place(part, size));
             self.changed = Changed::Places;
             self.follow_work_area();
+            // The overview's component shows its window once it is told
+            // the overview opened: the keyboard, which went where it could
+            // as the overview opened, goes to it now.
+            self.focus_keyboard();
             return;
         }
         let workspace = self.management.workspaces.active();
@@ -640,6 +675,9 @@ impl Desktop {
     /// The windows laid out again where the work area changed since they
     /// were last laid out: a bar shown, drawn at another height, or gone.
     pub(super) fn follow_work_area(&mut self) {
+        if let Some(height) = self.shown_bar() {
+            self.bar_shown(height);
+        }
         let work = self.work_area();
         let before = self.management.work.unwrap_or_else(|| self.output_rect());
         self.management.work = Some(work);
