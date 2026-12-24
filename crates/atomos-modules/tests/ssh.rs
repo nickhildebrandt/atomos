@@ -1739,20 +1739,28 @@ fn the_agent_as_its_unit_runs_it(
     }
 }
 
-/// The agent's process ended, and waited for until its socket is gone.
-fn stopped(pid: &str, socket: &std::path::Path) {
+/// The agent's process ended, and waited for until it has: on TERM,
+/// ssh-agent takes its socket away before it exits, so its end -- its pidfd
+/// readable (`pidfd_open(2)`) -- is the socket gone. Why it has not ended,
+/// where it has not; an agent that named no process ID was never there, and
+/// its test says so.
+fn stopped(pid: &str, socket: &std::path::Path) -> Result<(), String> {
     use atomos_testkit::timeout::Timeout;
+    let Ok(agent) = pid.parse() else {
+        return Ok(());
+    };
     let _ = atomos_testkit::run::command("kill").arg(pid).status();
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while socket.exists() && std::time::Instant::now() < deadline {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ssh-agent's socket gone after its kill, looked \
-                      for every 10 ms; the event it should wait on instead: the agent's end, a \
-                      pidfd of it ready (pidfd_open), which needs atomos-syscall among the crate's \
-                      test dependencies"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(10));
+    let ended = atomos_testkit::processes::ended_within(agent, Timeout::Answer.duration());
+    if matches!(ended, Ok(true)) {
+        Ok(())
+    } else {
+        Err(format!(
+            "ssh-agent {pid} has not ended within {:?} of its TERM ({ended:?}); its socket {} \
+             is there: {}",
+            Timeout::Answer.duration(),
+            socket.display(),
+            socket.exists()
+        ))
     }
 }
 
@@ -1791,15 +1799,19 @@ fn shown_by_sshd(
         std::process::Child::id,
     );
     let Ok((mut sshd, port)) = sshd else {
-        stopped(pid, socket);
+        let agent = stopped(pid, socket).err().unwrap_or_default();
         let error = sshd.expect_err("not listening");
-        panic!("{}", atomos_error::said(&error));
+        panic!("{}\n{agent}", atomos_error::said(&error));
     };
     let seen = scanned(port);
     // Broken twice: the agent holds no key, and then it is not there.
     let _ = asked_of_the_agent(socket, &["-D"]);
     let emptied = scanned(port);
-    stopped(pid, socket);
+    if let Err(why) = stopped(pid, socket) {
+        let _ = sshd.kill();
+        let _ = sshd.wait();
+        panic!("{why}");
+    }
     let gone = scanned(port);
     let _ = sshd.kill();
     let _ = sshd.wait();

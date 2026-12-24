@@ -22,6 +22,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::tail;
 use super::desktop::{SLACK, as_ada, every_app_stopped, kept_picture, look_at, settled};
 use super::login::logged_in;
+use super::pooled::line_followed_as;
 
 /// The Settings' unit in the person's session.
 fn settings_unit() -> String {
@@ -46,23 +47,24 @@ const REFERENCE: &str = "tests/golden/desktop/atomos-system-settings-sound.ppm.g
 /// after.
 pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key: &Path) {
     let before = every_app_stopped(machine, port, key);
-    let deadline = Instant::now() + Timeout::Start.duration();
-    let listed = loop {
-        let (_, said) = logged_in(port, key, "wpctl status");
-        if said.contains(CARD) {
-            break said;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the person's sound server lists no card of the machine's:\n{said}\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the person's sound server listing the machine's card, asked over ssh every second; the event it should wait on instead: PipeWire's own word of the change, `pw-mon` over one ssh session, each event read as it comes"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
-    };
+    // PipeWire's own word of the card: `pw-mon` says each of the graph's
+    // objects as the server announces it -- those there already as it
+    // starts, then each one added -- and the card's device carries the
+    // name WirePlumber gives it. Line by line, not as its C library
+    // buffers a pipe.
+    let monitored = line_followed_as(
+        ("ada", port, key),
+        "stdbuf -oL pw-mon -N",
+        ("the machine's card", Timeout::Start.duration()),
+        |line| line.contains(CARD),
+    );
+    println!("PipeWire's word of the card: {monitored}");
+    let (_, listed) = logged_in(port, key, "wpctl status");
+    assert!(
+        listed.contains(CARD),
+        "PipeWire announced the card, and WirePlumber lists none:\n{listed}\n{}",
+        tail(&plain(&machine.said()))
+    );
     println!("the person's sound server:\n{listed}");
     as_ada(
         port,

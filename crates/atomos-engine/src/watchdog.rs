@@ -585,15 +585,16 @@ mod tests {
         // process, running under a maintainer script's name.
         let mut helper = atomos_testkit::run::command("sh")
             .arg("-c")
-            .arg("bash -c 'exec -a /var/lib/dpkg/info/demo.postinst sleep 600'; echo ended")
-            .stdout(Stdio::null())
+            .arg("bash -c 'exec -a /var/lib/dpkg/info/demo.postinst cat'; echo ended")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             .spawn()
             .unwrap();
         let sandbox = Helper(Mutex::new(vec![helper.id()]));
-        // The script, under its name, is there before the limit passes.
-        once_settled(helper.id(), |running| {
-            matches!(running, Running::Script { .. })
-        });
+        // The script, under its name, is there before the limit passes; its
+        // input is held open, so that it runs until it is ended.
+        let (running, _input) = once_running(&mut helper);
+        assert!(matches!(running, Running::Script { .. }), "{running:?}");
         let bounds = [bound("step \"Install demo\" (module demo)", 1)];
         let started = Instant::now();
         let (status, overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
@@ -632,9 +633,10 @@ mod tests {
             progress.began(0);
             #[expect(
                 clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the stage's run past its limit and within what \
-                          it is allowed besides; the event would be the watchdog's look past the \
-                          limit, which it says to no one"
+                reason = "a window that is the case's subject: the stage runs past its limit \
+                          and within what it is allowed besides, which only the time it takes \
+                          makes so; the watchdog's look at the limit is said to no one, as \
+                          nothing past it is to be said"
             )]
             std::thread::sleep(Duration::from_millis(1500));
             progress.ended(0, Ended::Ran);
@@ -694,28 +696,31 @@ mod tests {
         assert_eq!(*heard.0.lock().unwrap(), [(0, true), (0, false)]);
     }
 
-    /// What `found` says of the programs under `helper` once `settled`
-    /// says it is what they are to be: they start in a process of their
-    /// own, and are looked at until they have.
-    fn once_settled(helper: u32, settled: impl Fn(&Running) -> bool) -> Running {
-        let started = Instant::now();
-        loop {
-            let running = found(&[helper]);
-            if settled(&running) {
-                return running;
-            }
-            assert!(
-                started.elapsed() < Timeout::Start.duration(),
-                "never settled: {running:?}"
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the helper's programs started under their own \
-                          names; the event would be their exec, which reaches the test by no \
-                          descriptor it can wait on"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        }
+    /// What `found` says of the program under `helper` once it runs under
+    /// its own name, and its input, held open for it to run on: the program
+    /// is `cat`, which answers the line it is given only once it has
+    /// started -- the shell before it reads nothing -- so the line's return
+    /// is the event. The helper's output stays its own, for what it says
+    /// after.
+    fn once_running(helper: &mut std::process::Child) -> (Running, std::process::ChildStdin) {
+        use std::io::{Read as _, Write as _};
+        let mut input = helper.stdin.take().expect("its input");
+        input.write_all(b"running\n").expect("a line given");
+        let mut output = helper.stdout.take().expect("its output");
+        let patience = Timeout::Start.duration();
+        let waited = Timespec::from(patience);
+        let ready =
+            poll(&mut [PollFd::new(&output, PollFlags::IN)], Some(&waited)).expect("polled");
+        assert!(
+            ready > 0,
+            "the program has not answered within {patience:?}: {:?}",
+            found(&[helper.id()])
+        );
+        let mut said = [0; 8];
+        let read = output.read(&mut said).expect("its answer");
+        assert_eq!(&said[..read], b"running\n", "the program's answer");
+        helper.stdout = Some(output);
+        (found(&[helper.id()]), input)
     }
 
     #[test]
@@ -723,19 +728,17 @@ mod tests {
         let name = format!("/usr/bin/{}", "x".repeat(250));
         let mut helper = atomos_testkit::run::command("sh")
             .arg("-c")
-            .arg(r#"bash -c 'exec -a "$0" sleep 600' "$1"; echo ended"#)
+            .arg(r#"bash -c 'exec -a "$0" cat' "$1"; echo ended"#)
             .arg("sh")
             .arg(&name)
-            .stdout(Stdio::null())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        let running = once_settled(
-            helper.id(),
-            |running| matches!(running, Running::Program { command, .. } if command.starts_with(&name[..20])),
-        );
+        let (running, _input) = once_running(&mut helper);
         let Running::Program { command, process } = running else {
-            unreachable!("settled on a program");
+            panic!("a program, under its own name: {running:?}");
         };
         assert_eq!(command, format!("{}...", &name[..200]));
         assert_eq!(super::parent_of(process), Some(helper.id()));
@@ -748,19 +751,18 @@ mod tests {
     fn a_program_is_named_by_its_whole_command_line_when_short() {
         let mut helper = atomos_testkit::run::command("sh")
             .arg("-c")
-            .arg("sleep 600; echo ended")
-            .stdout(Stdio::null())
+            .arg("cat -u; echo ended")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        // Forked, the shell's child is the shell until it starts `sleep`.
-        let running = once_settled(
-            helper.id(),
-            |running| matches!(running, Running::Program { command, .. } if command == "sleep 600"),
-        );
-        let Running::Program { process, .. } = running else {
-            unreachable!("settled on a program");
+        // Forked, the shell's child is the shell until it starts `cat`.
+        let (running, _input) = once_running(&mut helper);
+        let Running::Program { command, process } = running else {
+            panic!("a program: {running:?}");
         };
+        assert_eq!(command, "cat -u");
         assert_eq!(super::parent_of(process), Some(helper.id()));
         assert!(end(&[helper.id()]), "a run in progress, to end");
         let status = helper.wait().unwrap();
