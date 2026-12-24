@@ -112,7 +112,7 @@ After=getty@tty1.service systemd-user-sessions.service
 [Service]
 Type=simple
 Slice=workload.slice
-ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-desktop DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-desktop/bus /usr/lib/atomos/atomos-compositor
+ExecStart=/usr/lib/atomos/atomos-compositor --bus unix:path=/run/atomos-desktop/bus
 Restart=always
 RestartMode=direct
 User=ada
@@ -128,6 +128,7 @@ StandardOutput=journal
 StandardError=journal
 UtmpIdentifier=tty1
 UtmpMode=user
+UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
 Environment=XDG_SESSION_CLASS=user
 Environment=XDG_SESSION_DESKTOP=atomos
 Environment=XDG_SESSION_TYPE=wayland
