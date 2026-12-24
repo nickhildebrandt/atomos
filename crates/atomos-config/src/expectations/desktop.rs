@@ -161,7 +161,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     });
     // The devices of the person's own work, at the seat (Q-575): the rules
     // as written; what they do -- a virtual machine under KVM from the
-    // terminal -- is the workflow suite's (M4.79).
+    // terminal -- is left to the workflow suite (M4.79's "Left").
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
         id: "desktop:person_devices".to_owned(),

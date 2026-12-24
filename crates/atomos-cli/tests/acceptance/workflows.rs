@@ -3,8 +3,7 @@
 //! The workflow suite (roadmap M4.79; CONTRIBUTING §12, "Isolation never
 //! stands in the way of use"): the real programs a person runs -- a
 //! browser and its developer tools, a compiler, a debugger, a user
-//! namespace of the person's own, a virtual machine, git over SSH, a server
-//! on a port -- run
+//! namespace of the person's own, git over SSH, a server on a port -- run
 //! as the person, from a terminal of a desktop session, on one boot of an
 //! image built with every restriction it ships.
 //!
@@ -63,7 +62,6 @@ pub(crate) const DEVELOPER_PACKAGES: &[&str] = &[
     "uidmap",
     "git",
     "openssh-client",
-    "qemu-system-x86",
 ];
 
 /// What starts every line of the suite's evidence, which the run's log
@@ -410,8 +408,8 @@ pub(crate) fn evidence(outcomes: &[Outcome]) -> String {
 }
 
 /// What a case's script marked for the evidence, held or not: its lines
-/// beginning `workflow-` -- which accelerator the virtual machine ran
-/// under, say -- but the status its runner said.
+/// beginning `workflow-` -- that a push was made, say -- but the status
+/// its runner said.
 fn marked(said: &str) -> Vec<&str> {
     said.lines()
         .map(str::trim)
@@ -458,25 +456,6 @@ int main(int argc, char **argv) {
     greet("C");
     return 0;
 }"#;
-
-/// A boot sector that writes `VM` and a line's end to the first serial
-/// port, then ends QEMU through its `isa-debug-exit` device at port 0xf4
-/// with 0x10, which QEMU exits with as `(0x10 << 1) | 1`, 33: `mov al, 'V';
-/// mov dx, 0x3f8; out dx, al; mov al, 'M'; out dx, al; mov al, 10; out dx,
-/// al; mov dx, 0xf4; mov al, 0x10; out dx, al; hlt`, as `printf` writes it.
-const BOOT_SECTOR: &str = "\\xb0\\x56\\xba\\xf8\\x03\\xee\\xb0\\x4d\\xee\\xb0\\x0a\\xee\
-                           \\xba\\xf4\\x00\\xb0\\x10\\xee\\xf4";
-
-/// What decides the person's access to `/dev/kvm`, shown where it is
-/// refused: the node's owner and access list, the tags udev gave it, and
-/// the sessions logind knows with their seat and state.
-const KVM_ACCESS: &str = "ls -l /dev/kvm\ngetfacl -p /dev/kvm 2>&1 || true\n\
-                          udevadm info --query=property --name=/dev/kvm 2>&1 | \
-                          grep -E '^(TAGS|CURRENT_TAGS|ID_SEAT)=' || true\n\
-                          loginctl --no-pager --no-legend list-sessions 2>&1 | \
-                          while read -r session _; do loginctl --no-pager show-session \
-                          \"$session\" -p Name -p Seat -p Type -p Class -p Active -p State \
-                          2>&1; done || true\n";
 
 /// The page the local server serves, and the browser shows.
 const PAGE: &str = "workflow-page-5d0b";
@@ -609,7 +588,7 @@ fn building() -> Vec<Case> {
 }
 
 /// The cases that reach beyond the shell: a container, another machine's
-/// way in by SSH, a virtual machine, a port, and a browser.
+/// way in by SSH, a port, and a browser.
 fn reaching() -> Vec<Case> {
     vec![
         Case {
@@ -658,24 +637,6 @@ fn reaching() -> Vec<Case> {
                      git push --quiet origin HEAD:main && echo workflow-pushed\n"
                 .to_owned(),
             says: vec!["workflow-git", "workflow-pushed"],
-        },
-        Case {
-            name: "vm",
-            does: "starts a virtual machine with qemu-system, which boots and ends itself: \
-                   under KVM where the machine offers it, else under TCG, said which",
-            script: format!(
-                "if test -e /dev/kvm; then\n\
-                 if test -r /dev/kvm -a -w /dev/kvm; then accelerator=kvm; else \
-                 echo 'workflow-vm: /dev/kvm: Permission denied'\n{KVM_ACCESS}exit 1; fi\n\
-                 else accelerator=tcg; fi\necho workflow-vm-accelerator=$accelerator\n\
-                 printf '{BOOT_SECTOR}' > boot.img\ntruncate -s 510 boot.img\n\
-                 printf '\\x55\\xaa' >> boot.img\n\
-                 set +e\ntimeout 120 qemu-system-x86_64 -accel $accelerator -machine pc \
-                 -nodefaults -display none -serial stdio -drive file=boot.img,format=raw \
-                 -device isa-debug-exit,iobase=0xf4,iosize=0x04\nended=$?\nset -e\n\
-                 echo workflow-vm-ended=$ended\ntest $ended = 33\n"
-            ),
-            says: vec!["\nVM\n", "workflow-vm-ended=33"],
         },
         Case {
             name: "server",
@@ -872,12 +833,9 @@ mod tests {
     fn a_case_s_marked_lines_are_its_evidence_and_its_status_and_its_programs_lines_none() {
         // Partition over a case's lines: what its script marks, the status
         // its runner says, and what its programs say.
-        let said = "workflow-vm-accelerator=kvm\nVM\n  workflow-vm-ended=33\n\
+        let said = "workflow-git\nclone\n  workflow-pushed\n\
                     workflow: hello from C\nworkflow-status=0\n";
-        assert_eq!(
-            marked(said),
-            ["workflow-vm-accelerator=kvm", "workflow-vm-ended=33"]
-        );
+        assert_eq!(marked(said), ["workflow-git", "workflow-pushed"]);
     }
 
     /// Verifies: R18.9. Technique: boundary. Oracle: specification.

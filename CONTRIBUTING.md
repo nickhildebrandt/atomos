@@ -7504,8 +7504,8 @@ they start, and nothing traces a stranger — and `2` on every other image
 **Every restriction atomos ships is to name the workflow that proves it
 takes nothing a person uses.** What holds today is the sum: the workflow
 suite (roadmap M4.79) runs the real programs — a browser and its developer
-tools, a compiler, a debugger, a user namespace of the person's own, a
-virtual machine, git over SSH, a server on a port — as the person, from a
+tools, a compiler, a debugger, a user namespace of the person's own,
+git over SSH, a server on a port — as the person, from a
 terminal of a desktop session, on one boot of an image built with every
 restriction it ships, and counts every refusal any case meets as a **wall
 hit**: the program's own error, the kernel's seccomp and AppArmor records,
