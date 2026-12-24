@@ -242,10 +242,7 @@ fn provided(provider: &Provider) -> Service {
         provider
             .reads
             .iter()
-            .map(|path| Shown {
-                path: (*path).to_owned(),
-                needed: false,
-            })
+            .map(|path| Shown::read(path))
             .collect(),
     );
     program.limits.time = Some("1min".to_owned());

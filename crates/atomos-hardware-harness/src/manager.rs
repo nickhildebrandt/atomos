@@ -7,7 +7,8 @@
 //!
 //! **The private socket, `/run/user/<uid>/systemd/private`**, which the
 //! person's manager listens on as the system's manager does on
-//! `/run/systemd/private` (`atomos-power` speaks to that one): a connection
+//! `/run/systemd/private` (out of reach of root's services, decision
+//! 0327): a connection
 //! authenticated with `EXTERNAL` and spoken to without a bus. systemd 257
 //! takes a connection there from its own user and from root
 //! (`bus_check_peercred`), and lets root manage its units
