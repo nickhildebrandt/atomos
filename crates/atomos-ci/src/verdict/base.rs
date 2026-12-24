@@ -5,7 +5,7 @@
 //! review, 2026-12-24 01:35, 2; decision 0259 §9): a test that failed in a
 //! job, broken or flaky by its repetitions ([`super::judged`]), is run again
 //! on the base's own build, the commit the run compares with
-//! ([`crate::repository::base`]), [`super::REPETITIONS`] times, alone, under
+//! ([`crate::base::resolved`]), [`super::REPETITIONS`] times, alone, under
 //! the start cargo gave it in the stage, as the test programs' runner
 //! recorded it ([`Recorded`]), its program on the base the one of the same
 //! crate and target ([`counterpart`]). Two pieces of
