@@ -9,13 +9,13 @@
 //! `debugfs` reads it as the machine left it -- no kernel here mounts it,
 //! and there is no journal to replay -- and each record is copied into the
 //! run as `machine-<name>-<record>`, beside the host's, where
-//! [`crate::conservation`] evaluates it.
+//! [`crate::conservation`] settles it.
 //!
 //! A record is read whole: of the length the share's directory states for
 //! it, which a copy that failed or came out short is not. A record of no
 //! bytes is one too -- a process ended before its runtime's first write, or
 //! a machine powered off before its file system wrote the data out -- and
-//! is copied as it is, for the evaluation to judge as torn. Each share is
+//! is copied as it is, for the settlement to judge as torn. Each share is
 //! removed once it is read.
 
 use std::fmt::Write as _;
