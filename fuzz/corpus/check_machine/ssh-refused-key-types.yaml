@@ -1,0 +1,15 @@
+users:
+  - name: nick
+ssh:
+  reachable_from: [lan]
+  users:
+    - user: nick
+      keys:
+        - "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDF x@y"
+        - "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY= x@y"
+        - "sk-ecdsa-sha2-nistp256@openssh.com AAAA x@y"
+        - "ssh-dss AAAAB3NzaC1kc3M= x@y"
+        - "sk-ssh-ed25519@openssh.com AAAA x@y"
+networks:
+  - network: lan
+    role: provider
