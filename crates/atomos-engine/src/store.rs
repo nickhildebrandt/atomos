@@ -1025,7 +1025,7 @@ pub const SCAN: &str = "scan";
 pub const POOL: &str = "packages/pool";
 
 /// Where under a cache the images `atomos test` boots are kept, made from
-/// the images that ship ([`crate::deliver::tested`]).
+/// the images that ship (`atomos_test_image::tested`).
 pub const TESTS: &str = "tests";
 
 /// What the test images are named with at the end: each is kept sealed,
@@ -1034,18 +1034,19 @@ pub const TESTS_ENDING: &str = ".sealed";
 
 /// What the test image made from the image `shipped` for the test daemon
 /// `testd` is kept under in [`TESTS`]: the framed digest of its domain, the
-/// code that fits an image for a test ([`crate::deliver::tested`]), and
-/// the two inputs' SHA-256 and whether it stands in for atomos Setup
-/// (`setup`, decision 0258: another image) -- so that a change to that code
-/// is a test image made again, never one of the old code served. An image
-/// whose tests place files is never kept (roadmap M3.151), so no file names
-/// one.
+/// epoch of the code that fits an image for a test, `fitted` -- the test
+/// fitting's, `atomos_test_image::kept_as`, which reaches this crate's
+/// delivery too -- and the two inputs' SHA-256 and whether it stands in for
+/// atomos Setup (`setup`, decision 0258: another image) -- so that a change
+/// to that code is a test image made again, never one of the old code
+/// served. An image whose tests place files is never kept (roadmap
+/// M3.151), so no file names one.
 #[must_use]
-pub fn test_image_name(shipped: &[u8], testd: &[u8], setup: bool) -> String {
+pub fn test_image_name(fitted: u64, shipped: &[u8], testd: &[u8], setup: bool) -> String {
     let name = named(
         "atomos test image",
         &[
-            &crate::epoch::TESTED.to_le_bytes(),
+            &fitted.to_le_bytes(),
             &sha256(shipped),
             &sha256(testd),
             &[u8::from(setup)],

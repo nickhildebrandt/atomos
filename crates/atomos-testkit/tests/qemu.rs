@@ -1180,11 +1180,11 @@ fn the_image_s_line(written: &atomos_image::verity::Written) -> String {
 }
 
 /// `line`, the UKI's command line, carried again in the archive where
-/// `atomos-init` reads the image's own: its `boot::COMMAND_LINE`, as the
-/// build's `deliver` writes it (decision 0102).
+/// `atomos-init` reads the image's own, [`atomos_image_names::COMMAND_LINE`],
+/// as the build's `deliver` writes it (decision 0102).
 fn add_the_line(fs: &mut Initramfs, line: &str) {
     fs.add(
-        atomos_init::boot::COMMAND_LINE,
+        atomos_image_names::COMMAND_LINE,
         0o644,
         Entry::File(line.as_bytes().to_vec()),
     )

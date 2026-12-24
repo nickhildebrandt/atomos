@@ -81,7 +81,7 @@ No module asks the signer yet, so the QEMU test stands in for one: it runs
 `signer::install` itself on the image's own account files with its
 callers' admissions, installs `LINKS` by the configuration's `packages`,
 and lays what that writes, the signer's program and its callers' units over
-the root at boot (`atomos_engine::deliver::tested_laying`).
+the root at boot (`atomos_test_image::fitting::Laid`).
 
 ## Pitfalls
 
