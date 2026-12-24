@@ -31,6 +31,7 @@ use super::desktop_overview::{course, watched};
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in, logged_in_as};
 use super::memory_budgets;
+use super::pooled::as_root;
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
 

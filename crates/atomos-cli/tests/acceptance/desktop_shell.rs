@@ -924,13 +924,26 @@ fn said_from(line: &str, since: f64, words: &str) -> Option<f64> {
 /// journald writes it, and the follow ended by the machine's own `timeout`
 /// at `within` should the line not come.
 fn said_in_the_journal(port: u16, root: &Path, since: f64, words: &str, within: Duration) -> f64 {
+    said_in_the_journal_of(port, root, ("", since), words, within)
+}
+
+/// [`said_in_the_journal`] of the entries `selected` keeps -- journalctl's
+/// matches, `_SYSTEMD_USER_UNIT=<unit>` say; all of them where it is
+/// empty.
+pub(crate) fn said_in_the_journal_of(
+    port: u16,
+    root: &Path,
+    (selected, since): (&str, f64),
+    words: &str,
+    within: Duration,
+) -> f64 {
     let mut follow = super::login::ssh_as(
         "root",
         port,
         root,
         &format!(
             "timeout {} journalctl --no-pager --quiet -b -o short-unix --since=@{since:.6} \
-             --follow",
+             --follow {selected}",
             within.as_secs().max(1)
         ),
     )

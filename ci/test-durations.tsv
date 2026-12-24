@@ -784,3 +784,11 @@ crates/atomos-device-signer/src/serving.rs	Duration::from_millis(100)	the signer
 crates/atomos-pipewire/tests/connection.rs	Duration::from_millis(200)	the bound under test, which a daemon that never answers outlasts
 crates/atomos-hardware-harness/src/capture/gestures.rs	Duration::from_millis(50)	the time a recording is given and ends at with nothing to read, the test's subject
 crates/atomos-engine/src/watchdog.rs	Duration::from_mins(1)	an allowance handed to the code under test, which the stage keeps well within
+crates/atomos-system-clock/src/lib.rs	Duration::from_millis(10)	how soon after the time since boot read a system deadline is set to come
+crates/atomos-system-clock/src/lib.rs	Duration::from_millis(5)	how soon after a deadline came it is set to come again
+crates/atomos-system-clock/src/lib.rs	Duration::from_secs(3_600)	a deadline an hour away, which is disarmed before it comes
+crates/atomos-system-clock/src/lib.rs	Duration::from_secs(60)	the span a test asks the system's clock to pass, which it does not
+crates/atomos-system-clock/src/timer.rs	Duration::from_secs(1)	the time since boot a boot timer is set to, long past
+crates/atomos-system-clock/tests/fixed.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks by
+crates/atomos-system-clock/tests/fixed.rs	Duration::from_secs(10)	the step after which a listener arms the next instant
+crates/atomos-system-clock/src/timer.rs	Duration::from_secs(7)	the time since boot a kernel read is made to say, which the clock hands on
