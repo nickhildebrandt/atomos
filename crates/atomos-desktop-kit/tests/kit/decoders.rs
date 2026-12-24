@@ -17,9 +17,8 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::wait::until_undrained;
 use gtk::gdk_pixbuf::{Pixbuf, PixbufAnimation, PixbufLoader};
-
-use crate::waiting::awaited;
 
 /// The picture's width.
 const WIDTH: i32 = 3;
@@ -49,7 +48,7 @@ fn paintable_size(paintable: Option<gtk::gdk::Paintable>) -> Option<(i32, i32)> 
 fn called_back<T>(start: impl FnOnce(Rc<RefCell<Option<T>>>)) -> T {
     let answered = Rc::new(RefCell::new(None));
     start(Rc::clone(&answered));
-    awaited("the callback answered", || answered.borrow().is_some());
+    until_undrained("the callback answered", || answered.borrow().is_some());
     answered
         .take()
         .unwrap_or_else(|| panic!("the callback answered"))

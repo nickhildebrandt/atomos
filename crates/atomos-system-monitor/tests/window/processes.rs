@@ -15,7 +15,7 @@ use atomos_system_monitor::window::Window;
 use atomos_system_monitor_model::processes::Column;
 
 use super::source::CARGO;
-use super::{read, said, scripted, settled};
+use super::{drained, read, said, scripted};
 
 /// The tests of this module.
 pub(crate) fn processes_tests() -> Vec<Test> {
@@ -60,7 +60,7 @@ fn names(window: &Window) -> Vec<String> {
 fn show_whose(window: &Window, word: &str) {
     WidgetExt::activate_action(window, "win.show-whose-processes", Some(&word.to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
 }
 
 /// Ada's processes, the busiest first, each column written as upstream

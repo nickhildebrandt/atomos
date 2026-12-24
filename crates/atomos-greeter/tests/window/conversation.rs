@@ -17,7 +17,7 @@ use atomos_greeter_model::conversation::{ALLOWED_FAILURES, Finish, SHORTEST_READ
 use serde_json::json;
 
 use crate::fakes::{Rig, password, step};
-use crate::{for_a_while, settled, until};
+use crate::{drained, ran_for, until};
 
 pub(crate) fn conversation_tests() -> Vec<Test> {
     vec![
@@ -198,7 +198,7 @@ fn a_wrong_password_is_said_and_asked_again() {
     rig.peer.reply(&password());
     rig.until_open();
     rig.type_in("r");
-    settled();
+    drained();
     assert_eq!(rig.message(), "The account is new: ask again.");
     assert!(rig.peer.quiet(), "nothing is sent while typing");
 }
@@ -220,7 +220,7 @@ fn the_third_failure_goes_back_to_the_list() {
     until("the failure is said", || rig.warned());
     assert!(!rig.window.prompt().password_entry().is_sensitive());
     assert!(rig.peer.quiet(), "no fourth attempt is begun");
-    for_a_while(SHORTEST_READING / 2);
+    ran_for(SHORTEST_READING / 2);
     assert_eq!(rig.window.page().as_deref(), Some("prompt"));
     rig.until_page("people");
     assert!(rig.finished.borrow().is_empty(), "no session");
@@ -339,7 +339,7 @@ fn notes_without_a_prompt_are_read_before_the_session() {
     ));
     until("the note is shown", || rig.message() == "Change it now.");
     assert!(rig.peer.quiet(), "the session waits until the note is read");
-    for_a_while(SHORTEST_READING / 2);
+    ran_for(SHORTEST_READING / 2);
     assert!(rig.peer.quiet());
     rig.peer.expect("StartSession", &json!({}));
     rig.peer.reply(&json!({}));
@@ -377,7 +377,7 @@ fn a_visible_prompt_shows_what_is_typed() {
 fn not_listed_asks_for_the_account() {
     let mut rig = Rig::listed();
     rig.window.not_listed_button().emit_clicked();
-    settled();
+    drained();
     let prompt = rig.window.prompt();
     assert_eq!(rig.window.page().as_deref(), Some("prompt"));
     assert_eq!(prompt.shown_entry(), Some(prompt.visible_entry().upcast()));
@@ -404,7 +404,7 @@ fn not_listed_asks_for_the_account() {
     rig.until_page("people");
     // Escape goes back from naming too.
     rig.window.not_listed_button().emit_clicked();
-    settled();
+    drained();
     rig.type_in("dave");
     rig.escape();
     assert_eq!(rig.window.page().as_deref(), Some("people"));
@@ -443,7 +443,7 @@ fn escape_cancels_a_prompt() {
     rig.peer.reply(&password());
     rig.until_open();
     rig.window.prompt().back_button().emit_clicked();
-    settled();
+    drained();
     rig.peer.expect("Cancel", &json!({}));
     rig.peer.refuse("NotAuthenticating", &json!({}));
     rig.until_page("people");
@@ -504,7 +504,7 @@ fn an_unavailable_service_is_said() {
     });
     rig.until_page("people");
     assert!(rig.finished.borrow().is_empty(), "the greeter stays");
-    for_a_while(Duration::from_millis(50));
+    ran_for(Duration::from_millis(50));
     assert!(rig.peer.quiet());
 }
 
