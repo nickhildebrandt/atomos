@@ -272,6 +272,48 @@ fn the_pool_the_configuration_wrote_is_the_pool_that_is_handed_out() {
 }
 
 #[test]
+fn the_bound_the_state_warning_gives_a_held_address_is_the_one_kea_is_configured_to() {
+    // Requirement: decision 0094's warning `state-in-memory` says what a
+    // router without a pool risks, bounded by what its server does
+    // (archreview-r25 R25-2). Technique: partition -- a lone router, which
+    // the warning is raised for; a pair's members load the failover's
+    // hooks (decision 0128), neither of them a probe. Oracle: Kea 2.6
+    // probes an address before an offer only through its ping-check hook,
+    // and with `calculate-tee-times` a client renews at half its lease (RFC
+    // 2131, section 4.4.5), when a server that forgot it knows it again.
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
+    let kea = text(&image, "/etc/kea/kea-dhcp4-private.conf");
+    // The hook libraries a lone router's Kea loads: exactly none.
+    let libraries: Vec<&str> = kea
+        .lines()
+        .filter_map(|line| Some(line.split_once("\"library\": \"")?.1))
+        .collect();
+    assert_eq!(libraries, Vec::<&str>::new(), "{kea}");
+    assert!(kea.contains("\"calculate-tee-times\": true,"), "{kea}");
+    let lease = atomos_modules::kea::LEASE;
+    assert!(
+        kea.contains(&format!("\"valid-lifetime\": {lease},")),
+        "{kea}"
+    );
+    let hours = |seconds: u32| match seconds / 3600 {
+        6 => "six hours",
+        12 => "twelve hours",
+        other => panic!("no words written for {other} hours"),
+    };
+    let lost = atomos_config::state::LEASES.lost;
+    for said in [
+        "probes no address before it offers it".to_owned(),
+        format!(
+            "until its holder next renews -- up to {} after",
+            hours(lease / 2)
+        ),
+        format!("half the lease of {}", hours(lease)),
+    ] {
+        assert!(lost.contains(&said), "{said}: {lost}");
+    }
+}
+
+#[test]
 fn a_network_s_number_is_its_first_address() {
     // The same at every build, which a lease is kept against.
     let pooled = text(&common::build_on(PROJECT, GATEWAY, &Nothing), POOL);
