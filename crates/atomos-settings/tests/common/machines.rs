@@ -4,7 +4,8 @@
 //! declares them, and the settings that put them on its sockets -- each
 //! shape of wiring the profiles and the network plan are both made for.
 
-use atomos_settings::{Address, Authentication, Declared, Peer, Settings, Tunnel, Wlan};
+use atomos_network_plan::Authentication;
+use atomos_settings::{Address, Declared, Peer, Settings, Tunnel, Wlan};
 
 /// A gateway's three networks: one it runs on a socket of its own, a guest
 /// network tagged on the same socket, and a wireless one it joins and routes
@@ -130,7 +131,7 @@ pub(crate) fn slotted(hostname: &str) -> Settings {
 /// A gateway whose uplink is a PPPoE session: on a socket of its own, or --
 /// the commonest German uplink -- tagged with VLAN 7 on the modem's socket,
 /// which carries nothing else (Q-121).
-pub(crate) fn uplink(authentication: Option<Authentication>) -> Vec<Declared> {
+pub(crate) fn uplink(authentication: Authentication) -> Vec<Declared> {
     let mut networks = declared();
     networks[2] = Declared {
         name: "external".to_owned(),

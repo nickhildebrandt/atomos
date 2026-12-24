@@ -13,6 +13,7 @@
 //!
 //! IPv4 only. IPv6 is not partially supported; it is off.
 
+use atomos_network_plan::Authentication;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -577,56 +578,26 @@ pub struct Pppoe {
     /// The password, as a vault reference. Never the password itself.
     pub password: Spanned<VaultRef>,
 
-    /// How the two ends agree on how to prove it.
-    ///
-    /// Left out means **negotiate** among the three methods there are: try
-    /// the stronger method first and fall back the way the other end asks. A
-    /// method is written down only where a provider insists on one, and
-    /// writing one down is therefore a statement that somebody found out
-    /// rather than a default nobody chose. MS-CHAPv1 and EAP are refused
-    /// either way, and cannot be written (the cryptography standard of
-    /// 2026-12-13).
+    /// The methods the session proves who it is by
+    /// ([`atomos_network_plan::Authentication`]): left out, CHAP with MD5
+    /// alone, the standard (A-7, the owner 2026-12-18), and never written
+    /// -- atomos's standard is written only to depart from it (decision
+    /// 0100). `pap` admits PAP beside it where the provider insists on it,
+    /// a weakening held until the project acknowledges
+    /// `pppoe-password-in-the-clear` for the network (Q-547's answer).
+    /// MS-CHAPv1, EAP and MS-CHAPv2 are refused at their line (M4.29,
+    /// Q-547's answer).
     #[serde(default)]
     pub authentication: Option<Spanned<Authentication>>,
 }
 
-/// How a `PPPoE` session proves who it is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Authentication {
-    /// The password in the clear, on a link somebody else owns. Only where a
-    /// provider allows nothing else.
-    Pap,
-    /// A challenge and a hash of it.
-    Chap,
-    /// Microsoft's second version of the same idea, which is what most
-    /// providers that ask for anything ask for.
-    MsChapV2,
-}
-
-/// What a method the cryptography standard never admits is refused with,
-/// by the words a provider's documentation writes it in: refused, not
-/// translated, as no method of the three stands in for it.
-const NEVER_ADMITTED: &str = "is never offered: MS-CHAPv1's response falls to single DES \
-     keys, and EAP-MD5 authenticates nobody to the machine and hands an eavesdropper what an \
-     offline dictionary attack needs, so every session refuses both (the cryptography \
-     standard of 2026-12-13). Leave `authentication` out to negotiate among `pap`, `chap` and \
-     `ms_chap_v2`, or write the one the provider takes";
-
-impl<'de> Deserialize<'de> for Authentication {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let word = String::deserialize(deserializer)?;
-        match word.as_str() {
-            "pap" => Ok(Self::Pap),
-            "chap" => Ok(Self::Chap),
-            "ms_chap_v2" => Ok(Self::MsChapV2),
-            "ms_chap" | "ms_chap_v1" | "eap" | "eap_md5" => {
-                Err(serde::de::Error::custom(format!("{word} {NEVER_ADMITTED}")))
-            }
-            _ => Err(serde::de::Error::unknown_variant(
-                &word,
-                &["pap", "chap", "ms_chap_v2"],
-            )),
-        }
+impl Pppoe {
+    /// The methods the session admits: CHAP alone unless `pap` is written.
+    #[must_use]
+    pub fn methods(&self) -> Authentication {
+        self.authentication
+            .as_ref()
+            .map_or_else(Authentication::default, |written| written.value)
     }
 }
 
@@ -752,9 +723,38 @@ pub(super) fn validate(
         }
         if let Some(pppoe) = &network.pppoe {
             validate_pppoe_username(path, &pppoe.username)?;
+            validate_pppoe_authentication(path, pppoe)?;
         }
     }
     Ok(())
+}
+
+/// A session's `authentication: chap` refused: CHAP alone is the standard,
+/// written only to depart from it (decision 0100), and since Q-547's answer
+/// no other set is left that `chap` would choose against -- a second
+/// spelling of the field left out, refused rather than read (decision 0082).
+fn validate_pppoe_authentication(path: &str, pppoe: &Pppoe) -> Result<(), Error> {
+    let Some(written) = pppoe
+        .authentication
+        .as_ref()
+        .filter(|written| written.value == Authentication::Chap)
+    else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(written),
+        field: "networks.pppoe.authentication".to_owned(),
+        problem: "the standard written: a session proves itself by CHAP without it".to_owned(),
+        expected: "no `authentication`, or `authentication: pap` where the provider takes \
+                   nothing else"
+            .to_owned(),
+        found: "authentication: chap".to_owned(),
+        remedy: "take it out: atomos's standard is written only to depart from it (Q-547's \
+                 answer, decision 0100)"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// A name by the one grammar, at most fifteen characters: it becomes an

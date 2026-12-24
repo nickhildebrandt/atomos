@@ -154,22 +154,6 @@ fn mode(written: atomos_config::schema::bonds::Mode) -> Mode {
     }
 }
 
-/// The settings' word for a configuration's way of proving who a PPPoE
-/// session is: the same words, which
-/// `the_ways_a_configuration_proves_a_session_are_the_settings_ways` keeps one
-/// list.
-fn authentication(
-    written: atomos_config::schema::networks::Authentication,
-) -> atomos_settings::Authentication {
-    use atomos_config::schema::networks::Authentication as Written;
-    use atomos_settings::Authentication;
-    match written {
-        Written::Pap => Authentication::Pap,
-        Written::Chap => Authentication::Chap,
-        Written::MsChapV2 => Authentication::MsChapV2,
-    }
-}
-
 /// The network, bond or socket a refusal is about, by the name it gives.
 fn named(error: &atomos_settings::Error) -> Option<&str> {
     use atomos_settings::Error;
@@ -437,8 +421,7 @@ fn declared(config: &Config) -> Vec<Declared> {
                     authentication: network
                         .pppoe
                         .as_ref()
-                        .and_then(|pppoe| pppoe.authentication.as_ref())
-                        .map(|method| authentication(method.value)),
+                        .map_or_default(atomos_config::schema::networks::Pppoe::methods),
                     entry: network
                         .pppoe
                         .as_ref()
@@ -800,20 +783,383 @@ mod tests {
         assert!(said.contains("none untagged"), "{said}");
     }
 
+    /// REQ: A-7, Q-547's answer -- the methods a configuration admits are
+    /// the ones its session's profile is written with. Technique: partition
+    /// (the field left out, `pap`). Oracle: the decision's two sets.
     #[test]
-    fn the_ways_a_configuration_proves_a_session_are_the_settings_ways() {
-        for way in atomos_settings::Authentication::ALL {
-            let config = dialling(true, &format!("      authentication: {}\n", way.word()));
+    fn the_methods_a_configuration_admits_are_the_settings_methods() {
+        use atomos_network_plan::Authentication;
+        for (written, methods) in [
+            ("", Authentication::Chap),
+            ("      authentication: pap\n", Authentication::ChapAndPap),
+        ] {
+            let config = dialling(true, written);
             assert_eq!(
                 declared(&config)[0].address,
                 Address::Pppoe {
                     username: "isp".to_owned(),
-                    authentication: Some(way),
+                    authentication: methods,
                     entry: "isp".to_owned(),
                 },
-                "{}",
-                way.word()
+                "{written}"
             );
+        }
+    }
+
+    /// The digest of the facts of `pppoe-password-in-the-clear` of each
+    /// network the property dials: the framed digest (domain "atomos finding
+    /// facts") of the identifier, the network and
+    /// "networks.pppoe.authentication: pap", by an independent
+    /// implementation (Python's hashlib over the length-prefixed fields).
+    const PAP_DIGESTS: [(&str, &str); 3] = [
+        (
+            "wan",
+            "4a79911c3d00f4064eeda14f50877a2718851d3fe8a1c10126e7ec2a95fdb044",
+        ),
+        (
+            "dsl",
+            "dae102af4f5d575ac15ed1f7e2b6bdb788950bb7779d41213f024f64e4edaf81",
+        ),
+        (
+            "fibre",
+            "1064f2d310109cb70d50fd4d5c1e729bbe59464b56b2eca61a27a45b5b59a049",
+        ),
+    ];
+
+    /// The keyfile of each session of `networks` the machine's file
+    /// `source` dials, of a project whose networks block is `project`, as a
+    /// build writes them -- or why no build writes them: the configuration
+    /// refused, or held for a finding it does not acknowledge.
+    fn keyfiles_built(
+        project: &str,
+        networks: &[&str],
+        source: &str,
+    ) -> Result<Vec<String>, String> {
+        let mut config = on(project, "gw", source).map_err(|error| atomos_error::said(&error))?;
+        atomos_config::warnings::acknowledged("gw.yaml", &config)
+            .map_err(|error| atomos_error::said(&error))?;
+        let settings = settings_for("gw.yaml", &config, None)
+            .map_err(|error| atomos_error::said(&error))?
+            .ok_or("no settings of its own")?;
+        bind(&mut config, &settings, true).map_err(|error| atomos_error::said(error.as_ref()))?;
+        let profiles = &config.machine.as_ref().ok_or("no machine")?.profiles;
+        networks
+            .iter()
+            .map(|network| {
+                let path = format!("etc/NetworkManager/system-connections/{network}.nmconnection");
+                profiles
+                    .iter()
+                    .find(|profile| profile.path == path)
+                    .map(|profile| profile.contents.clone())
+                    .ok_or_else(|| format!("no profile {path}"))
+            })
+            .collect()
+    }
+
+    /// The keyfile of the one session `network` the machine's file `source`
+    /// dials, tagged with VLAN 7 -- or None where no build writes one.
+    fn keyfile_built(network: &str, source: &str) -> Option<String> {
+        keyfiles_built(
+            &format!("networks:\n  - name: {network}\n    internet: exposed\n    vlan: 7\n"),
+            &[network],
+            source,
+        )
+        .ok()?
+        .pop()
+    }
+
+    /// REQ: A-7, M4.29, Q-547's answer -- no configuration whose
+    /// acknowledgements lack `pppoe-password-in-the-clear` for its network
+    /// yields a keyfile that admits PAP, and none yields one that admits
+    /// MS-CHAPv2. Technique: combinatorial, every combination of the
+    /// network, every word the field may be written as or left out, and an
+    /// acknowledgement absent, for another network, with another digest or
+    /// for this one. Oracle: the decisions and the acknowledgement as
+    /// written (its digest by an independent implementation), never the
+    /// writer's output.
+    #[test]
+    fn no_configuration_admits_pap_unacknowledged_or_ms_chap_v2_ever() {
+        let methods = [
+            "",
+            "pap",
+            "chap",
+            "ms_chap_v2",
+            "ms_chap",
+            "ms_chap_v1",
+            "eap",
+            "eap_md5",
+        ];
+        let acknowledgements = ["none", "this network", "another network", "another digest"];
+        for dialled in [0_usize, 1] {
+            for method in methods {
+                for acknowledgement in acknowledgements {
+                    a_line_admits_what_its_acknowledgements_say(dialled, method, acknowledgement);
+                }
+            }
+        }
+    }
+
+    /// The property of
+    /// [`no_configuration_admits_pap_unacknowledged_or_ms_chap_v2_ever`] for
+    /// one combination: the network [`PAP_DIGESTS`]`[dialled]`, its session's
+    /// `method` written (or left out, empty) and its `acknowledgement`.
+    fn a_line_admits_what_its_acknowledgements_say(
+        dialled: usize,
+        method: &str,
+        acknowledgement: &str,
+    ) {
+        let (network, digest) = PAP_DIGESTS[dialled];
+        let (other, other_digest) = PAP_DIGESTS[1 - dialled];
+        let written = if method.is_empty() {
+            String::new()
+        } else {
+            format!("      authentication: {method}\n")
+        };
+        let acknowledge = |subject: &str, digest: &str| {
+            format!(
+                "acknowledge:\n  - warning: pppoe-password-in-the-clear\n    subject: \
+                 {subject}\n    digest: {digest}\n    because: the provider takes PAP alone\n"
+            )
+        };
+        let acknowledged = match acknowledgement {
+            "this network" => acknowledge(network, digest),
+            "another network" => acknowledge(other, other_digest),
+            "another digest" => acknowledge(network, other_digest),
+            _ => String::new(),
+        };
+        let source = format!(
+            "networks:\n  - network: {network}\n    pppoe:\n      username: isp\n      \
+             password: vault:isp\n{written}    socket: a4:bb:6d:00:1f:09\n    tagged: \
+             true\nvault:\n  unlock: passphrase\n{acknowledged}"
+        );
+        let word_acknowledged = acknowledgement == "this network";
+        // What builds: CHAP alone, and PAP acknowledged for the network;
+        // anything else is refused or held, and writes no keyfile.
+        let builds = (method.is_empty() && acknowledgement == "none")
+            || (method == "pap" && word_acknowledged);
+        let Some(keyfile) = keyfile_built(network, &source) else {
+            assert!(!builds, "no keyfile:\n{source}");
+            return;
+        };
+        assert!(builds, "a keyfile:\n{source}");
+        // MS-CHAPv2 never, nor MS-CHAPv1 or EAP; CHAP always.
+        for refused in [
+            "refuse-eap=true\n",
+            "refuse-mschap=true\n",
+            "refuse-mschapv2=true\n",
+        ] {
+            assert!(keyfile.contains(refused), "{refused}: {keyfile}");
+        }
+        assert!(!keyfile.contains("refuse-chap"), "{keyfile}");
+        // PAP only with the word acknowledged for this network.
+        assert_eq!(
+            !keyfile.contains("refuse-pap=true\n"),
+            word_acknowledged,
+            "{source}\n{keyfile}"
+        );
+    }
+
+    /// How a generated session reaches its socket: untagged or tagged on a
+    /// socket of its own, tagged on a bond of its own, or tagged on the one
+    /// bond every such session shares.
+    #[derive(Debug, Clone, Copy)]
+    enum Binding {
+        Untagged,
+        Tagged,
+        Bonded,
+        Shared,
+    }
+
+    /// What a generated session's network is acknowledged with: nothing,
+    /// `pppoe-password-in-the-clear` for its own facts, or for another
+    /// network's facts.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Acknowledged {
+        No,
+        ForIt,
+        WithAnotherDigest,
+    }
+
+    /// A generated session: the network [`PAP_DIGESTS`]`[network]`, whether
+    /// it writes `pap`, its acknowledgement and its binding.
+    #[derive(Debug, Clone, Copy)]
+    struct Session {
+        network: usize,
+        pap: bool,
+        acknowledged: Acknowledged,
+        binding: Binding,
+    }
+
+    /// One to three sessions of distinct networks. Mostly each is
+    /// acknowledged as it writes, so that machines of several sessions
+    /// build; else by each way of getting it wrong.
+    fn sessions() -> impl proptest::strategy::Strategy<Value = Vec<Session>> {
+        use proptest::prelude::{Strategy as _, any};
+        proptest::sample::subsequence(vec![0_usize, 1, 2], 1..=3).prop_flat_map(|networks| {
+            networks
+                .into_iter()
+                .map(|network| {
+                    (any::<bool>(), 0_usize..9, 0_usize..4).prop_map(
+                        move |(pap, acknowledged, binding)| Session {
+                            network,
+                            pap,
+                            acknowledged: match acknowledged {
+                                0 => Acknowledged::No,
+                                1 => Acknowledged::ForIt,
+                                2 => Acknowledged::WithAnotherDigest,
+                                _ if pap => Acknowledged::ForIt,
+                                _ => Acknowledged::No,
+                            },
+                            binding: [
+                                Binding::Untagged,
+                                Binding::Tagged,
+                                Binding::Bonded,
+                                Binding::Shared,
+                            ][binding],
+                        },
+                    )
+                })
+                .collect::<Vec<_>>()
+        })
+    }
+
+    /// The project's networks block and the machine's file of `sessions`:
+    /// each network a way out in a VLAN of its own, of a place of its own
+    /// where there are several, every session's binding as generated, and
+    /// the acknowledgements as generated.
+    fn machine_of(sessions: &[Session]) -> (String, String) {
+        use std::fmt::Write as _;
+        let mut project = String::from("networks:\n");
+        let mut source = String::from("networks:\n");
+        let mut bonds = String::new();
+        let mut acknowledge = String::new();
+        let mut shared = false;
+        for (place, session) in sessions.iter().enumerate() {
+            let index = session.network;
+            let (network, digest) = PAP_DIGESTS[index];
+            let _ = write!(
+                project,
+                "  - name: {network}\n    internet: exposed\n    vlan: {}\n",
+                7 + index
+            );
+            // Several ways out each take a place (Q-272); one takes none.
+            let priority = if sessions.len() > 1 {
+                format!("    priority: {}\n", place + 1)
+            } else {
+                String::new()
+            };
+            let written = if session.pap {
+                "      authentication: pap\n"
+            } else {
+                ""
+            };
+            let (socket, tagged) = match session.binding {
+                Binding::Untagged => (format!("a4:bb:6d:00:1f:1{index}"), false),
+                Binding::Tagged => (format!("a4:bb:6d:00:1f:2{index}"), true),
+                Binding::Bonded => {
+                    let _ = write!(
+                        bonds,
+                        "  - name: uplink{index}\n    mode: lacp\n    sockets: \
+                         [a4:bb:6d:00:2{index}:01, a4:bb:6d:00:2{index}:02]\n"
+                    );
+                    (format!("uplink{index}"), true)
+                }
+                Binding::Shared => {
+                    shared = true;
+                    ("trunk".to_owned(), true)
+                }
+            };
+            let _ = write!(
+                source,
+                "  - network: {network}\n    pppoe:\n      username: isp\n      password: \
+                 vault:isp\n{written}    socket: {socket}\n    tagged: {tagged}\n{priority}"
+            );
+            let digest = match session.acknowledged {
+                Acknowledged::No => continue,
+                Acknowledged::ForIt => digest,
+                Acknowledged::WithAnotherDigest => PAP_DIGESTS[(index + 1) % 3].1,
+            };
+            let _ = write!(
+                acknowledge,
+                "  - warning: pppoe-password-in-the-clear\n    subject: {network}\n    digest: \
+                 {digest}\n    because: the provider takes PAP alone\n"
+            );
+        }
+        source.push_str("vault:\n  unlock: passphrase\n");
+        if shared {
+            bonds.push_str(
+                "  - name: trunk\n    mode: lacp\n    sockets: [a4:bb:6d:00:3f:01, \
+                 a4:bb:6d:00:3f:02]\n",
+            );
+        }
+        if !bonds.is_empty() {
+            let _ = write!(source, "bonds:\n{bonds}");
+        }
+        if !acknowledge.is_empty() {
+            let _ = write!(source, "acknowledge:\n{acknowledge}");
+        }
+        (project, source)
+    }
+
+    proptest::proptest! {
+        // Each case assembles, checks and binds a whole machine of up to
+        // three sessions; 64 of them reach every binding and every
+        // acknowledgement of each network within a test's time.
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+
+        /// REQ: A-7, M4.29, Q-547's answer -- on a machine of one to three
+        /// PPPoE sessions, each bound untagged, tagged, on a bond of its own
+        /// or on one bond they share, every session's keyfile admits PAP
+        /// exactly where its own network writes `pap` with
+        /// `pppoe-password-in-the-clear` acknowledged for its own facts, and
+        /// none admits EAP, MS-CHAPv1 or MS-CHAPv2. Technique: property test
+        /// over generated machines. Oracle: the decisions and the
+        /// acknowledgements as generated (their digests by an independent
+        /// implementation), per network, never the writer's output.
+        #[test]
+        fn every_session_of_a_machine_admits_pap_only_where_its_own_network_acknowledges_it(
+            sessions in sessions()
+        ) {
+            let (project, source) = machine_of(&sessions);
+            let networks: Vec<&str> = sessions
+                .iter()
+                .map(|session| PAP_DIGESTS[session.network].0)
+                .collect();
+            // What builds: every session acknowledged as it writes; a word
+            // unacknowledged, or an acknowledgement of nothing, holds it.
+            let builds = sessions.iter().all(|session| {
+                session.acknowledged
+                    == if session.pap {
+                        Acknowledged::ForIt
+                    } else {
+                        Acknowledged::No
+                    }
+            });
+            match keyfiles_built(&project, &networks, &source) {
+                Err(why) => proptest::prop_assert!(!builds, "{why}\n{project}{source}"),
+                Ok(keyfiles) => {
+                    proptest::prop_assert!(builds, "a keyfile:\n{project}{source}");
+                    for (session, keyfile) in sessions.iter().zip(&keyfiles) {
+                        for refused in [
+                            "refuse-eap=true\n",
+                            "refuse-mschap=true\n",
+                            "refuse-mschapv2=true\n",
+                        ] {
+                            proptest::prop_assert!(keyfile.contains(refused), "{refused}: {keyfile}");
+                        }
+                        proptest::prop_assert!(!keyfile.contains("refuse-chap"), "{keyfile}");
+                        proptest::prop_assert_eq!(
+                            !keyfile.contains("refuse-pap=true\n"),
+                            session.pap,
+                            "{}\n{}{}\n{}",
+                            PAP_DIGESTS[session.network].0,
+                            project,
+                            source,
+                            keyfile
+                        );
+                    }
+                }
+            }
         }
     }
 
@@ -1249,7 +1595,7 @@ mod tests {
             declared[1].address,
             Address::Pppoe {
                 username: "isp".to_owned(),
-                authentication: None,
+                authentication: atomos_network_plan::Authentication::Chap,
                 entry: "isp".to_owned(),
             }
         );

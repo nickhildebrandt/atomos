@@ -198,7 +198,7 @@ fn gateway() -> Plan {
             network: name("dsl"),
             over: name("dsl_vlan"),
             username: "dsl-customer-0001".to_owned(),
-            authentication: Some(Authentication::Chap),
+            authentication: Authentication::Chap,
             password: entry("dsl_password"),
         }],
         wlans: vec![Wlan {
@@ -227,9 +227,9 @@ fn a_gateway_s_plan_is_read_as_it_was_written() {
     assert_eq!(back, plan);
     // Every way a session proves itself, every bond and macvlan mode and an
     // empty plan, read back too.
-    for authentication in [Authentication::Pap, Authentication::MsChapV2] {
+    for authentication in [Authentication::Chap, Authentication::ChapAndPap] {
         let mut other = gateway();
-        other.sessions[0].authentication = Some(authentication);
+        other.sessions[0].authentication = authentication;
         assert_eq!(read(other.json().as_bytes()).expect("a plan"), other);
     }
     for mode in [
@@ -255,6 +255,84 @@ fn a_gateway_s_plan_is_read_as_it_was_written() {
         read(Plan::default().json().as_bytes()).expect("a plan"),
         Plan::default()
     );
+}
+
+/// REQ: A-7, M4.29 and Q-547's answer -- the two sets of methods there
+/// are, and every other word refused naming the decision that refuses it.
+/// Technique: partition over the words (the standard, the acknowledged
+/// weakening, the method Q-547 removed, the methods M4.29 never admits, a
+/// word of nothing). Oracle: the decisions' texts, never the current output.
+#[test]
+fn a_session_s_methods_are_chap_or_chap_and_pap_and_every_other_word_is_refused() {
+    use atomos_network_plan::{PAP_ACKNOWLEDGEMENT, Refused};
+    // The two sets, by the words they are written as, and read back.
+    for (word, set, pap) in [
+        ("chap", Authentication::Chap, false),
+        ("pap", Authentication::ChapAndPap, true),
+    ] {
+        assert_eq!(Authentication::from_word(word), Ok(set));
+        assert_eq!(set.word(), word);
+        assert_eq!(set.to_string(), word);
+        assert_eq!(set.admits_pap(), pap, "{word}");
+        let json = serde_json::to_string(&set).expect("a word");
+        assert_eq!(json, format!("\"{word}\""));
+        assert_eq!(
+            serde_json::from_str::<Authentication>(&json).expect("a set"),
+            set
+        );
+    }
+    // The standard is CHAP alone (A-7).
+    assert_eq!(Authentication::default(), Authentication::Chap);
+    assert_eq!(PAP_ACKNOWLEDGEMENT, "pppoe-password-in-the-clear");
+    // MS-CHAPv2 by Q-547's answer; MS-CHAPv1 and EAP by M4.29; and what
+    // names no method -- each saying what to write instead.
+    for (word, refusal, decision) in [
+        (
+            "ms_chap_v2",
+            Refused::NotAdmitted("ms_chap_v2".to_owned()),
+            "Q-547's answer",
+        ),
+        (
+            "ms_chap",
+            Refused::NeverAdmitted("ms_chap".to_owned()),
+            "M4.29",
+        ),
+        (
+            "ms_chap_v1",
+            Refused::NeverAdmitted("ms_chap_v1".to_owned()),
+            "M4.29",
+        ),
+        ("eap", Refused::NeverAdmitted("eap".to_owned()), "M4.29"),
+        (
+            "eap_md5",
+            Refused::NeverAdmitted("eap_md5".to_owned()),
+            "M4.29",
+        ),
+    ] {
+        assert_eq!(Authentication::from_word(word), Err(refusal.clone()));
+        let said = refusal.to_string();
+        assert!(said.starts_with(&format!("`{word}` ")), "{said}");
+        assert!(said.contains(decision), "{said}");
+        assert!(said.contains(PAP_ACKNOWLEDGEMENT), "{said}");
+        let read = atomos_error::said(
+            &serde_json::from_str::<Authentication>(&format!("\"{word}\"")).expect_err("refused"),
+        );
+        assert!(read.contains(&said), "{read}");
+    }
+    // A word that names no method is not repeated, as it may be anything
+    // typed (decision 0126), and is told what to write as every other
+    // refusal is: never `chap`, the standard a configuration does not
+    // write (decision 0082).
+    assert_eq!(Authentication::from_word("chap_md5"), Err(Refused::Unknown));
+    let said = Refused::Unknown.to_string();
+    assert!(said.contains("names no method"), "{said}");
+    assert!(said.contains(PAP_ACKNOWLEDGEMENT), "{said}");
+    let read = atomos_error::said(
+        &serde_json::from_str::<Authentication>("\"chap_md5\"").expect_err("refused"),
+    );
+    assert!(read.contains(&said), "{read}");
+    assert!(!read.contains("chap_md5"), "{read}");
+    assert!(!read.contains("`chap`"), "{read}");
 }
 
 #[test]

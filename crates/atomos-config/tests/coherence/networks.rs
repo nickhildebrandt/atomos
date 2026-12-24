@@ -786,7 +786,6 @@ fn a_pppoe_connection_with_its_credentials_is_accepted() {
                 pppoe:
                   username: ISP-user-12345
                   password: vault:pppoe-isp
-                  authentication: ms_chap_v2
             vault:
               unlock: passphrase
         "},
