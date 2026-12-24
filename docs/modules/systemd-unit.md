@@ -554,7 +554,8 @@ written there without either breaks it.
 | `a_target_requires_conflicts_and_is_isolated_to_after_both`, `what_a_target_cannot_say_is_refused_naming_it`, `a_tree_that_refuses_the_target_is_said_naming_it` | L1 | A target's requirements, conflicts and ordering, isolatable, placed by the builder; a name, a unit or a line it cannot say refused with nothing written; a tree that refuses it said naming it |
 | `Built::units_are_the_builders` (in every golden case, `tests/golden.rs`) | L1 | The unit files a build leaves in the image are, unit by unit, the ones a module's step wrote through this module, each with its header |
 
-They are in `crates/atomos-modules/tests/systemd.rs`, those of the
+They are in `crates/atomos-modules/tests/systemd.rs`, those of a timer
+and a path unit in `crates/atomos-modules/tests/timers.rs`, those of the
 accepting socket, the commands, the deadlines, the targets and the drop-ins
 in the unit module's own sources (`src/systemd/accepting.rs`, `commands.rs`,
 `timers.rs`, `targets.rs`, `drop_ins.rs`, `mod.rs`), those of the memory's bounds in
