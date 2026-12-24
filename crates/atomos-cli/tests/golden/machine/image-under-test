@@ -67,3 +67,7 @@ virtio-serial-pci,addr=0x1e
 socket,id=port0,path=image.asked.sock,server=on,wait=off
 -device
 virtserialport,chardev=port0,name=de.ts13.atomos.testd
+-chardev
+file,id=port1,path=<run>/image.journal.export,append=on
+-device
+virtserialport,chardev=port1,name=de.ts13.atomos.journal
