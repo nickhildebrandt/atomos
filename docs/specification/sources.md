@@ -185,7 +185,7 @@ entered by the block that adds it.
 | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | amended 2026-12-22 | in force | REQ-PERM-167; owed: DESKTOP |
 | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) | amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | in force | owed: DESKTOP, CRYPTO, NET |
 | [0225](../decisions/0225-the-fluidity-harness.md) | amended 2026-12-22 | in force | owed: TEST, DESKTOP |
-| [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md) | amended 2026-12-23 | in force | REQ-PERM-78, REQ-PERM-84, REQ-PERM-85, REQ-PERM-86, REQ-PERM-87, REQ-PERM-92, REQ-PERM-98, REQ-PERM-173, REQ-PERM-174, REQ-PERM-175, REQ-PERM-176, REQ-PERM-177, REQ-PERM-178, REQ-PERM-179, REQ-PERM-180; owed: DESKTOP |
+| [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md) | amended 2026-12-23 | in force | REQ-ENV-24, REQ-ENV-35, REQ-PERM-78, REQ-PERM-84, REQ-PERM-85, REQ-PERM-86, REQ-PERM-87, REQ-PERM-92, REQ-PERM-98, REQ-PERM-173, REQ-PERM-174, REQ-PERM-175, REQ-PERM-176, REQ-PERM-177, REQ-PERM-178, REQ-PERM-179, REQ-PERM-180; owed: DESKTOP |
 | [0228](../decisions/0228-the-d-bus-broker-s-core.md) | amended by [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | in force | REQ-PERM-112, REQ-PERM-113, REQ-PERM-114; owed: BUS |
 | [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md) | - | in force | REQ-LOGIN-92, REQ-LOGIN-126, REQ-LOGIN-127, REQ-PERM-28, REQ-PERM-29, REQ-PERM-30, REQ-PERM-127, REQ-PERM-129, REQ-PERM-130, REQ-PERM-131, REQ-PERM-132, REQ-PERM-133, REQ-PERM-134, REQ-PERM-137, REQ-PERM-138, REQ-PERM-139, REQ-PERM-140, REQ-PERM-141, REQ-VAULT-169, REQ-VAULT-175, REQ-VAULT-178, REQ-VAULT-186, REQ-VAULT-197, REQ-VAULT-198, REQ-VAULT-205, REQ-VAULT-212 |
 | [0230](../decisions/0230-the-database-standards.md) | amended 2026-12-21 | in force | owed: DATABASE |
@@ -195,7 +195,7 @@ entered by the block that adds it.
 | [0234](../decisions/0234-one-crc-32.md) | - | in force | owed: FORMAT |
 | [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md) | - | in force | owed: DESKTOP, SEC |
 | [0237](../decisions/0237-the-website-precompressed-with-brotli.md) | - | in force | owed: DOCS |
-| [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md) | amended 2026-12-21 | in force | REQ-PERM-93; owed: DESKTOP |
+| [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md) | amended 2026-12-21 | in force | REQ-PERM-93, REQ-ENV-25; owed: DESKTOP |
 | [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | - | in force | REQ-PERM-110, REQ-PERM-111, REQ-PERM-112, REQ-PERM-113, REQ-PERM-114; owed: BUS |
 | [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | amended 2026-12-22 | in force | owed: DESKTOP, FORMAT |
 | [0242](../decisions/0242-atomos-s-own-secret-service.md) | - | in force | REQ-SECRETS-1; owed: SECRETS |
@@ -805,7 +805,7 @@ entered by the block that adds it.
 | Q-592 | - | in force | REQ-PERM-84, REQ-PERM-88, REQ-PERM-89, REQ-PERM-90, REQ-PERM-91, REQ-PERM-176; owed: DESKTOP |
 | Q-593 | - | in force | REQ-PERM-96; owed: DESKTOP, PERIPHERAL |
 | Q-594 | amended 2026-12-20 | in force | REQ-PERIPHERAL-2; owed: PERIPHERAL, DESKTOP |
-| Q-595 | - | in force | REQ-PERM-95; owed: DESKTOP |
+| Q-595 | - | in force | REQ-PERM-95, REQ-ENV-17; owed: DESKTOP |
 | Q-596 | - | in force | none: carried by 0149 |
 | Q-597 | - | in force | none: how the repository sorts product and test code |
 | Q-598 | - | in force | owed: IMAGE |
