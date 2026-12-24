@@ -20,9 +20,9 @@
 //!   file.
 //!
 //! What a run measured is read from lcov exports ([`lcov`]): the first, the
-//! host's, says which lines are measured; each other -- the machines', and
-//! each run's processes that ended inside a call, set apart
-//! (`crate::conservation`) -- only marks those of them it reached. Each
+//! host's, says which lines are measured; each other -- the machines' --
+//! only marks those of them it reached, each run settled first, a function a
+//! process never left set aside in it (`crate::conservation`). Each
 //! crate's own source file is measured -- in the `src/` of its directory,
 //! `crates/<crate>/` or its domain's folder (roadmap M3.82), as
 //! `atomos_conformance::domains::in_crate` finds it -- but for the
@@ -208,8 +208,8 @@ pub fn measured(
     for export in exports {
         said.extend(export.below_zero.iter().map(|(path, line)| {
             Said::Fail(format!(
-                "{path}:{line} reads below zero in {}: a process that ended inside a call was \
-                 summed, not set apart (cargo xtask conservation)",
+                "{path}:{line} reads below zero in {}: a function a process never left was \
+                 summed, not set aside (cargo xtask conservation)",
                 export.name
             ))
         }));
