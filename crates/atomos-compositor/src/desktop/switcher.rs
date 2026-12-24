@@ -30,7 +30,7 @@ use wayland_server::backend::ObjectId;
 use super::shell::ShellSurface;
 use super::transition::{FrameTime, Transition};
 use super::{Changed, Desktop};
-use crate::input::switcher::Switcher;
+use crate::input::switcher::{Click, Switcher};
 
 /// How long after a switch starts its list shows, in microseconds
 /// (`POPUP_DELAY_TIMEOUT`, 150 ms).
@@ -55,10 +55,13 @@ pub struct SwitcherView {
     pub applications: Vec<Vec<ObjectId>>,
     /// The index of the application chosen.
     pub application: usize,
-    /// The index of the window chosen of it, where one is.
+    /// The index of the window chosen of it, where one is: the arrows go
+    /// among its windows.
     pub window: Option<usize>,
-    /// Whether its windows show below, a window chosen or not.
-    pub windows_shown: bool,
+    /// Where its windows show below, the index of the one the list marks:
+    /// the window chosen, else its most recently used, the one letting go
+    /// of the modifier raises (the owner, 2026-12-23 07:42).
+    pub marked: Option<usize>,
 }
 
 /// The switch: the switcher's choice, when its list shows, and how far the
@@ -90,7 +93,7 @@ impl Popup {
             applications: applications.to_vec(),
             application,
             window,
-            windows_shown: window.is_some() || self.thumbnails,
+            marked: (window.is_some() || self.thumbnails).then(|| self.switcher.marked()),
         }
     }
 
@@ -211,6 +214,64 @@ impl Desktop {
         Some(chosen)
     }
 
+    /// The choice made: the switch ends, its window is activated and the
+    /// overview left, and the keyboard goes back to the client it was held
+    /// from; a switch that ended on its own, with the last of its windows
+    /// gone, has nothing to activate.
+    pub fn commit_switcher(&mut self) {
+        if let Some(window) = self.end_switcher() {
+            self.activate(&window);
+            self.set_overview(false);
+        }
+        self.hold_keyboard(false);
+    }
+
+    /// A click on the switcher's list, on the entry of the application
+    /// holding `window`: of one window, it is raised and the switch ends;
+    /// of several, its windows show at once with its most recently used
+    /// marked, and nothing is raised (the owner, 2026-12-23 07:42). Only
+    /// while the list shows: a click that travelled while the switch ended,
+    /// or names a window gone, does nothing.
+    pub fn click_switcher_application(&mut self, window: &ObjectId) {
+        if !self.is_switcher_choosing() {
+            return;
+        }
+        let mut clicked = None;
+        let _changed = self.change_switcher(self.dispatched_us, |switcher| {
+            clicked = switcher.click_application(window);
+        });
+        if matches!(clicked, Some(Click::Raise(_))) {
+            self.commit_switcher();
+        }
+    }
+
+    /// A click on `window` in the list of the chosen application's windows:
+    /// it is raised and the switch ends. Only while that list shows: a
+    /// window of another application, or one gone, does nothing.
+    pub fn click_switcher_window(&mut self, window: &ObjectId) {
+        let listed = self.is_switcher_choosing()
+            && self.switcher().is_some_and(|view| view.marked.is_some());
+        if !listed {
+            return;
+        }
+        let mut raised = None;
+        let _changed = self.change_switcher(self.dispatched_us, |switcher| {
+            raised = switcher.click_window(window);
+        });
+        if raised.is_some() {
+            self.commit_switcher();
+        }
+    }
+
+    /// Whether the switcher chooses with its list shown: what a click on
+    /// the list is for.
+    fn is_switcher_choosing(&self) -> bool {
+        self.management
+            .switcher
+            .as_ref()
+            .is_some_and(|popup| popup.revealed && !popup.ended)
+    }
+
     /// Whether a window of the shell's `part` is shown.
     fn is_part_shown(&self, part: ShellSurface) -> bool {
         self.windows
@@ -268,10 +329,9 @@ impl Desktop {
             .is_some_and(|popup| popup.revealed)
     }
 
-    /// When the desktop next has something to do of its own, in
-    /// microseconds: the switcher's popup to show, or its windows.
-    #[must_use]
-    pub fn deadline(&self) -> Option<i64> {
+    /// When the switcher next has something to do, in microseconds: its
+    /// popup to show, or its windows.
+    pub(super) fn switcher_deadline(&self) -> Option<i64> {
         let popup = self
             .management
             .switcher
@@ -281,9 +341,9 @@ impl Desktop {
         reveal.into_iter().chain(popup.thumbnails_us).min()
     }
 
-    /// Does what is due at `now_us`: the switcher's list shows, and the
-    /// shell is told of it; the chosen application's windows show.
-    pub fn advance(&mut self, now_us: i64) {
+    /// Does what is due at `now_us` of the switcher's: its list shows, and
+    /// the shell is told of it; the chosen application's windows show.
+    pub(super) fn advance_switcher(&mut self, now_us: i64) {
         if self
             .management
             .switcher
