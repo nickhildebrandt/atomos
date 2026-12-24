@@ -134,6 +134,8 @@ pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Direction};
 pub use popup::Popup;
 pub use shell::{OutOfRange, ShellChange, ShellSurface, WindowNumber};
 pub use switcher::{POPUP_DELAY_US, POPUP_FADE_US, SwitcherView};
+pub(crate) use transition::Transition;
+pub use transition::{Before, FrameTime, PresentationTime};
 pub use window::{Mode, Side, Snap, Window};
 pub use workspace::{MINIMUM as MINIMUM_WORKSPACES, Workspaces};
 
@@ -751,13 +753,15 @@ impl Desktop {
         areas
     }
 
-    /// Sets the time of the frame being drawn of the head showing `area`:
-    /// its predicted presentation, in microseconds of `CLOCK_MONOTONIC`.
-    /// What was asked to move since the last frame starts at it where the
-    /// head shows the primary output, which it moves on (the module
-    /// `transition`); once the overview's passage comes to rest, what is
-    /// under the pointer is looked for again, to be highlighted.
-    pub fn set_frame_time(&mut self, at_us: i64, area: Rectangle<Logical>) {
+    /// Sets the frame being drawn of the head showing `area`: its predicted
+    /// presentation, in microseconds of the screen's clock, and what became
+    /// of the frame drawn before it on that head. What was asked to
+    /// move since the last frame starts at it where the head shows the
+    /// primary output, which it moves on (the module `transition`); once
+    /// the overview's passage comes to rest, what is under the pointer is
+    /// looked for again, to be highlighted.
+    pub fn set_frame_time(&mut self, frame: FrameTime, area: Rectangle<Logical>) {
+        let at_us = frame.at_us;
         let passage_was_moving = self
             .management
             .overview
@@ -765,10 +769,10 @@ impl Desktop {
             .is_moving(self.management.frame_us);
         self.management.frame_us = at_us;
         if area.intersection(self.output_rect()).is_some() {
-            self.management.overview.passage.start(at_us);
-            self.start_lifts(at_us);
-            self.start_switcher_fade(at_us);
-            self.set_handover_time(at_us);
+            self.management.overview.passage.start(frame);
+            self.start_lifts(frame);
+            self.start_switcher_fade(frame);
+            self.set_handover_time(frame);
         }
         if passage_was_moving && !self.management.overview.passage.is_moving(at_us) {
             self.pointer.stale = true;
@@ -794,7 +798,7 @@ impl Desktop {
     }
 
     /// The time of the frame being drawn, its predicted presentation in
-    /// microseconds of `CLOCK_MONOTONIC`, as [`Desktop::set_frame_time`]
+    /// microseconds of the screen's clock, as [`Desktop::set_frame_time`]
     /// set it: what each animation's value is taken at.
     #[must_use]
     pub const fn frame_time_us(&self) -> i64 {

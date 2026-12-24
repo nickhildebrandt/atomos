@@ -3,11 +3,21 @@
 //! The desktop's view of a test's windows: which has the focus, and the
 //! window management's record of one.
 
+use atomos_compositor::desktop::{Before, FrameTime};
 use wayland_client::Proxy as _;
 use wayland_server::Resource as _;
 use wayland_server::backend::ObjectId;
 
 use super::world::{Window, World};
+
+/// A frame to be presented at `at_us`, after one that changed nothing on
+/// the screen.
+pub(crate) const fn frame(at_us: i64) -> FrameTime {
+    FrameTime {
+        at_us,
+        before: Before::Unchanged,
+    }
+}
 
 /// The protocol id of the surface of the window with the focus.
 pub(crate) fn active(world: &World) -> Option<u32> {

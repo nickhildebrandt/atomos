@@ -10,39 +10,36 @@
 
 mod common;
 
-use std::cell::Cell;
-use std::rc::Rc;
-use std::time::Duration;
-
 use atomos_compositor::desktop::Desktop;
 use atomos_compositor::frame_clock::{MARGIN_CONSTANT_US, extrapolate_next_interval_boundary};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::session::{
     Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen, Session,
 };
-use atomos_compositor::time::now_us;
 use atomos_journal::Priority;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
 use atomos_wayland::geometry::{Logical, Rectangle};
 
+use common::clock::{START_US, Stepped};
 use common::keyboard::us;
-use common::screen::headless;
+use common::screen::headless_on;
 
-/// A screen whose frames a slow GPU draws: each frame drawn is committed at
-/// once, at the test's time, and its drawing finishes `gpu_us` later; the
-/// test latches it at the first vertical blank after that and flips it,
-/// as KMS does with a buffer's implicit fences. Every frame leaves the
-/// desktop to be drawn again, as an animation does.
+/// A screen whose frames a slow GPU draws: each frame drawn is committed
+/// `commit_us` after its dispatch on the test's stepped clock, and its
+/// drawing finishes `gpu_us` after that; the test latches it at the first
+/// vertical blank after that and flips it, as KMS does with a buffer's
+/// implicit fences. Every frame leaves the desktop to be drawn again, as an
+/// animation does.
 #[derive(Debug)]
 struct SlowGpu {
     inner: Headless,
-    /// The test's time, in microseconds: what the session is told.
-    now: Rc<Cell<i64>>,
+    /// The test's clock, which the screen presents on.
+    clock: Stepped,
     gpu_us: i64,
-    /// How long drawing a frame and committing it takes the processor, in
-    /// the monotonic clock's time: a mode set before a head's first frame.
-    commit: Duration,
+    /// How long drawing a frame and committing it takes the processor: a
+    /// mode set before a head's first frame.
+    commit_us: i64,
     /// When the frame in flight finishes drawing, where one is.
     drawing: Option<i64>,
     flips: Vec<Flip>,
@@ -69,13 +66,9 @@ impl Screen for SlowGpu {
         interval_us: i64,
     ) -> Result<Rendered, Error> {
         self.inner.render(head, desktop, area, interval_us)?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the render's commit made to take its time: a late commit is the test's subject"
-        )]
-        std::thread::sleep(self.commit);
+        self.clock.advance(self.commit_us);
         desktop.redraw();
-        self.drawing = Some(self.now.get() + self.gpu_us);
+        self.drawing = Some(self.clock.now() + self.gpu_us);
         Ok(Rendered::Flipping)
     }
 
@@ -99,30 +92,34 @@ impl Screen for SlowGpu {
     }
 }
 
-/// Runs an animation of `frames` presentations on a [`SlowGpu`] whose
-/// drawing takes `gpu_us`, and returns the times they were shown.
-///
-/// The test's time runs an hour ahead of the monotonic clock the session
-/// reads for its commits, so that the commit's own time -- read from that
-/// clock, before every dispatch of the test's -- counts for nothing, and
-/// the GPU's drawing, as the flips say it, alone decides.
-fn animate(gpu_us: i64, frames: usize) -> Vec<i64> {
-    let now = Rc::new(Cell::new(0));
-    let screen = SlowGpu {
-        inner: headless(),
-        now: Rc::clone(&now),
+/// A [`SlowGpu`] whose drawing takes `gpu_us` and committing `commit_us`,
+/// on a stepped clock moved on to `start`.
+fn slow_gpu(start: i64, gpu_us: i64, commit_us: i64) -> SlowGpu {
+    let clock = Stepped::new();
+    clock.reach(start);
+    SlowGpu {
+        inner: headless_on(clock.clone()),
+        clock,
         gpu_us,
-        commit: Duration::ZERO,
+        commit_us,
         drawing: None,
         flips: Vec::new(),
-    };
+    }
+}
+
+/// Runs an animation of `frames` presentations on a [`SlowGpu`] whose
+/// drawing takes `gpu_us` and whose commit takes nothing, and returns the
+/// times they were shown: the GPU's drawing, as the flips say it, alone
+/// decides.
+fn animate(gpu_us: i64, frames: usize) -> Vec<i64> {
+    let grid = START_US;
+    let screen = slow_gpu(grid, gpu_us, 0);
+    let clock = screen.clock.clone();
     let mut session = Session::new(screen, us(), None).expect("a session");
     let interval = session.clock().refresh_interval_us();
-    let grid = now_us().expect("the clock") + 3_600_000_000;
     let mut t = grid;
     let mut shown = Vec::new();
     let mut sequence = 0;
-    now.set(t);
     session.dispatch_clients(t).expect("no clients to read");
     session.advance(t).expect("the first frame");
     while shown.len() < frames {
@@ -139,7 +136,7 @@ fn animate(gpu_us: i64, frames: usize) -> Vec<i64> {
         match (flip, due) {
             (Some((at, done)), due) if due.is_none_or(|due| at <= due) => {
                 t = at;
-                now.set(t);
+                clock.reach(t);
                 sequence += 1;
                 let screen = session.screen();
                 screen.drawing = None;
@@ -153,7 +150,7 @@ fn animate(gpu_us: i64, frames: usize) -> Vec<i64> {
             }
             (_, Some(due)) => {
                 t = t.max(due);
-                now.set(t);
+                clock.reach(t);
                 session.advance(t).expect("a frame");
             }
             (None, None) => panic!("an animation always has a frame to come"),
@@ -204,27 +201,20 @@ fn a_sync_file_s_state_is_the_frame_s_drawing() {
 
 /// A [`SlowGpu`] session after its first frame: drawn and waiting for its
 /// flip, dispatched at the test's time `start`, its drawing and commit
-/// taking `commit`.
-fn first_frame(start: i64, commit: Duration) -> (Session<SlowGpu>, Rc<Cell<i64>>) {
-    let now = Rc::new(Cell::new(start));
-    let screen = SlowGpu {
-        inner: headless(),
-        now: Rc::clone(&now),
-        gpu_us: 2_000,
-        commit,
-        drawing: None,
-        flips: Vec::new(),
-    };
+/// taking `commit_us`; and the test's clock.
+fn first_frame(start: i64, commit_us: i64) -> (Session<SlowGpu>, Stepped) {
+    let screen = slow_gpu(start, 2_000, commit_us);
+    let clock = screen.clock.clone();
     let mut session = Session::new(screen, us(), None).expect("a session");
     session.dispatch_clients(start).expect("no clients to read");
     session.advance(start).expect("the first frame");
     session.take_said();
-    (session, now)
+    (session, clock)
 }
 
 /// Flips the frame in flight at `at` with `drawing`, and draws the next.
-fn flip_with(session: &mut Session<SlowGpu>, now: &Cell<i64>, at: i64, drawing: Drawing) {
-    now.set(at);
+fn flip_with(session: &mut Session<SlowGpu>, now: &Stepped, at: i64, drawing: Drawing) {
+    now.reach(at);
     let screen = session.screen();
     screen.drawing = None;
     screen.flips.push(Flip {
@@ -236,7 +226,7 @@ fn flip_with(session: &mut Session<SlowGpu>, now: &Cell<i64>, at: i64, drawing: 
     // The animation's next frame, drawn at the flip or at its own time.
     if !session.screen().is_busy(0) {
         let due = session.deadline().expect("the next frame");
-        now.set(due);
+        now.reach(due);
         session.advance(due).expect("the next frame");
     }
     assert!(session.screen().is_busy(0), "the next frame drawn");
@@ -253,8 +243,8 @@ fn warnings(session: &mut Session<SlowGpu>) -> Vec<String> {
 
 #[test]
 fn a_frame_the_gpu_failed_or_left_unfinished_is_said_once_until_one_is_drawn_whole() {
-    let start = now_us().expect("the clock") + 3_600_000_000;
-    let (mut session, now) = first_frame(start, Duration::ZERO);
+    let start = START_US;
+    let (mut session, now) = first_frame(start, 0);
     flip_with(
         &mut session,
         &now,
@@ -317,21 +307,17 @@ fn a_frame_the_gpu_failed_or_left_unfinished_is_said_once_until_one_is_drawn_who
 
 #[test]
 fn a_frame_whose_drawing_never_ends_is_said_once_after_its_bound_and_nothing_more_is_drawn() {
-    let start = now_us().expect("the clock") + 3_600_000_000;
-    let (mut session, now) = first_frame(start, Duration::ZERO);
+    let start = START_US;
+    let (mut session, now) = first_frame(start, 0);
     // The frame waits for its flip: the session's next deadline is the
     // bound past which it says so, counted from its commit -- the time
     // drawing it on the processor took after its dispatch.
     let bound = session.deadline().expect("the bound");
-    assert!(
-        (start + FLIP_OVERDUE_US..start + FLIP_OVERDUE_US + 500_000).contains(&bound),
-        "the bound {} us after the dispatch",
-        bound - start
-    );
-    now.set(bound - 1);
+    assert_eq!(bound, start + FLIP_OVERDUE_US);
+    now.reach(bound - 1);
     session.advance(bound - 1).expect("nothing due");
     assert_eq!(warnings(&mut session), Vec::<String>::new());
-    now.set(bound);
+    now.reach(bound);
     session.advance(bound).expect("the bound");
     assert_eq!(
         warnings(&mut session),
@@ -343,6 +329,7 @@ fn a_frame_whose_drawing_never_ends_is_said_once_after_its_bound_and_nothing_mor
     );
     // Said once: nothing more is due, and nothing more was drawn.
     assert_eq!(session.deadline(), None);
+    now.reach(start + 10 * FLIP_OVERDUE_US);
     session
         .advance(start + 10 * FLIP_OVERDUE_US)
         .expect("nothing");
@@ -363,23 +350,16 @@ fn a_frame_whose_drawing_never_ends_is_said_once_after_its_bound_and_nothing_mor
 fn a_frame_s_wait_for_its_flip_is_counted_from_its_commit() {
     // A head's first frame sets its mode first, which takes a monitor's
     // link the better part of a second: the frame is not overdue for it.
-    let commit = Duration::from_micros(
-        u64::try_from(FLIP_OVERDUE_US + FLIP_OVERDUE_US / 10).expect("a positive bound"),
-    );
-    let start = now_us().expect("the clock") + 3_600_000_000;
-    let (mut session, now) = first_frame(start, commit);
+    let commit_us = FLIP_OVERDUE_US + FLIP_OVERDUE_US / 10;
+    let start = START_US;
+    let (mut session, now) = first_frame(start, commit_us);
     let deadline = session.deadline().expect("the bound");
-    let took = deadline - start - FLIP_OVERDUE_US;
-    assert!(
-        (FLIP_OVERDUE_US + FLIP_OVERDUE_US / 10..2 * FLIP_OVERDUE_US).contains(&took),
-        "the commit took {took} us"
-    );
-    now.set(start + FLIP_OVERDUE_US);
+    assert_eq!(deadline, start + commit_us + FLIP_OVERDUE_US);
     session
         .advance(start + FLIP_OVERDUE_US)
         .expect("not yet due");
     assert_eq!(warnings(&mut session), Vec::<String>::new());
-    now.set(deadline);
+    now.reach(deadline);
     session.advance(deadline).expect("the bound");
     assert_eq!(warnings(&mut session).len(), 1);
 }
@@ -397,8 +377,8 @@ fn said_at(session: &mut Session<SlowGpu>, priority: Priority) -> Vec<String> {
 #[test]
 fn a_head_s_first_frame_says_once_what_its_frames_are_timed_by() {
     // Fences that say when the drawing ended: said as a notice.
-    let start = now_us().expect("the clock") + 3_600_000_000;
-    let (mut session, now) = first_frame(start, Duration::ZERO);
+    let start = START_US;
+    let (mut session, now) = first_frame(start, 0);
     flip_with(
         &mut session,
         &now,
@@ -422,7 +402,7 @@ fn a_head_s_first_frame_says_once_what_its_frames_are_timed_by() {
         Vec::<String>::new()
     );
     // Fences that cannot be read: the fallback to the commits is a warning.
-    let (mut session, now) = first_frame(start, Duration::ZERO);
+    let (mut session, now) = first_frame(start, 0);
     flip_with(&mut session, &now, start + 16_667, Drawing::Unknown);
     assert_eq!(
         warnings(&mut session),
@@ -437,15 +417,13 @@ fn a_head_s_first_frame_says_once_what_its_frames_are_timed_by() {
 
 #[test]
 fn the_later_of_a_frame_s_commit_and_its_drawing_s_end_times_it_and_is_counted() {
-    // On the monotonic clock itself: a frame whose commit takes the
-    // processor some milliseconds, and whose fences signalled at its
-    // dispatch, before the commit -- as a buffer the processor drew, with
-    // the kernel's stub fence, does.
+    // A frame whose commit takes the processor some milliseconds, and
+    // whose fences signalled at its dispatch, before the commit -- as a
+    // buffer the processor drew, with the kernel's stub fence, does.
     let commit_us = FLIP_OVERDUE_US / 250;
-    let commit = Duration::from_micros(u64::try_from(commit_us).expect("a positive time"));
-    let start = now_us().expect("the clock");
-    let (mut session, now) = first_frame(start, commit);
-    let shown = now_us().expect("the clock");
+    let start = START_US;
+    let (mut session, now) = first_frame(start, commit_us);
+    let shown = now.now();
     flip_with(&mut session, &now, shown, Drawing::Finished(start));
     // The commit, not the drawing's end, timed it: the estimate holds the
     // commit's time and the constant margin.
@@ -465,7 +443,7 @@ fn the_later_of_a_frame_s_commit_and_its_drawing_s_end_times_it_and_is_counted()
     );
     // A frame whose drawing ended after its commit is counted, not as
     // drawn by its commit.
-    let later = now_us().expect("the clock") + 100_000;
+    let later = now.now() + 100_000;
     flip_with(&mut session, &now, later, Drawing::Finished(later));
     assert_eq!(session.statistics().fenced(), 2);
     assert_eq!(session.statistics().fenced_by_commit(), 1);

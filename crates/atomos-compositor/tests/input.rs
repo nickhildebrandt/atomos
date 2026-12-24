@@ -15,7 +15,6 @@ use std::time::Duration;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::{Seat, Session, watch_seat};
-use atomos_compositor::time::{Monotonic, now_us};
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
@@ -35,7 +34,7 @@ use common::keyboard::de;
 use common::logind::{
     FakeLogind, Keeping, Say, libinput_seat, said_by_logind, seat, seat_with, system_bus,
 };
-use common::world::{Window, World, drawn, id, location};
+use common::world::{Window, World, drawn, id, location, stepped_headless};
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -156,22 +155,14 @@ fn first_symbol<'a>(keymap: &'a str, name: &str) -> Option<&'a str> {
 
 #[test]
 fn a_session_with_the_german_layout_tells_its_keymap() {
-    let screen = Headless::new(
-        atomos_graphics::Size {
-            width: 320,
-            height: 240,
-        },
-        60_000,
-        Monotonic,
-    )
-    .expect("a headless screen");
+    let (screen, clock) = stepped_headless(320, 240, 60_000);
     let session = Session::new(screen, de(), None).expect("a session");
     // The desktop's compose key joins the machine's options.
     assert_eq!(
         session.input_state().keyboard().layout().to_string(),
         "de on pc105, options compose:menu"
     );
-    let (mut world, _seated) = seated_with(World::serving(session));
+    let (mut world, _seated) = seated_with(World::serving_stepped(session, clock));
     let keymap = world.told.keymap.take().expect("the keymap");
     // Y's key, the sixth of the top row, gives z.
     assert_eq!(first_symbol(&keymap, "AD06"), Some("z"));
@@ -347,7 +338,7 @@ fn a_pressed_button_keeps_the_pointer_on_its_surface_until_let_go() {
     );
     // A relative motion moves on from where it is.
     world.input(Event::Motion {
-        time_us: now_us().expect("the clock"),
+        time_us: world.now_us(),
         dx: 2.5,
         dy: -1.0,
     });
@@ -361,7 +352,7 @@ fn a_frame_of_scrolling_reaches_the_surface_under_the_pointer() {
     world.point(160.0, 120.0);
     world.told.take_heard();
     world.input(Event::Scroll {
-        time_us: now_us().expect("the clock"),
+        time_us: world.now_us(),
         axes: AxisFrame {
             source: Some(AxisSource::Wheel),
             vertical: AxisValue {
@@ -385,7 +376,7 @@ fn a_frame_of_scrolling_reaches_the_surface_under_the_pointer() {
     );
     // Fingers on a touchpad with natural scrolling, then lifted.
     world.input(Event::Scroll {
-        time_us: now_us().expect("the clock"),
+        time_us: world.now_us(),
         axes: AxisFrame {
             source: Some(AxisSource::Finger),
             vertical: AxisValue::default(),
@@ -407,7 +398,7 @@ fn a_frame_of_scrolling_reaches_the_surface_under_the_pointer() {
         ]
     );
     world.input(Event::Scroll {
-        time_us: now_us().expect("the clock"),
+        time_us: world.now_us(),
         axes: AxisFrame {
             source: Some(AxisSource::Finger),
             vertical: AxisValue {
@@ -871,7 +862,7 @@ fn a_window_follows_the_pointer_for_its_client_s_press_and_with_super() {
     assert_eq!(location(&world, &window), Some((70, 45)));
     // Nothing reaches the client while it moves; the pointer left it.
     world.input(Event::Scroll {
-        time_us: now_us().expect("the clock"),
+        time_us: world.now_us(),
         axes: AxisFrame {
             source: Some(AxisSource::Wheel),
             vertical: AxisValue {
@@ -1344,18 +1335,19 @@ fn leaving_the_front_hands_on_the_releases_then_the_clients_hear_they_left_and_b
     world.told.take_heard();
     // What libinput queues when it lets the devices go, and when it takes
     // them again: the releases of what was held; the devices found again.
+    let time_us = world.now_us();
     played.borrow_mut().released = [(KEY_LEFTCTRL, true), (KEY_LEFTALT, true), (BTN_LEFT, false)]
         .into_iter()
         .map(|(code, key)| {
             Queued::Event(if key {
                 Event::Key {
-                    time_us: now_us().expect("the clock"),
+                    time_us,
                     code,
                     pressed: false,
                 }
             } else {
                 Event::Button {
-                    time_us: now_us().expect("the clock"),
+                    time_us,
                     button: code,
                     pressed: false,
                 }
@@ -1520,7 +1512,7 @@ fn devices_that_cannot_be_read_or_taken_again_are_the_session_s_errors() {
     played.borrow_mut().fails_read = true;
     let error = world
         .session
-        .read_devices(now_us().expect("the clock"))
+        .read_devices(world.now_us())
         .expect_err("the devices failed");
     assert_eq!(error.to_string(), "libinput's events could not be read");
     played.borrow_mut().fails_read = false;
@@ -1529,7 +1521,7 @@ fn devices_that_cannot_be_read_or_taken_again_are_the_session_s_errors() {
     fake.say(Say::Active(true, true));
     let started = std::time::Instant::now();
     let error = loop {
-        if let Err(error) = world.session.read_logind(now_us().expect("the clock")) {
+        if let Err(error) = world.session.read_logind(world.now_us()) {
             break error;
         }
         assert!(
@@ -1555,7 +1547,7 @@ fn logind_leaving_the_bus_ends_the_session_and_a_forged_word_of_it_does_not() {
     fake.say(Say::Leave);
     let started = std::time::Instant::now();
     let error = loop {
-        if let Err(error) = world.session.read_logind(now_us().expect("the clock")) {
+        if let Err(error) = world.session.read_logind(world.now_us()) {
             break error;
         }
         assert!(
@@ -1576,7 +1568,7 @@ fn a_seat_read_through_libinput_goes_on_without_the_devices_logind_refuses() {
     let (mut world, _seated) = seated_on(libinput_seat(&bus));
     world
         .session
-        .read_devices(now_us().expect("the clock"))
+        .read_devices(world.now_us())
         .expect("the devices read");
     for (active, said) in [
         (false, "the session left the front"),
@@ -1592,7 +1584,7 @@ fn a_seat_read_through_libinput_goes_on_without_the_devices_logind_refuses() {
         {
             world
                 .session
-                .read_logind(now_us().expect("the clock"))
+                .read_logind(world.now_us())
                 .expect("logind read");
             assert!(started.elapsed() < Timeout::Answer.duration(), "{said}");
         }
@@ -1628,7 +1620,7 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
     {
         world
             .session
-            .read_logind(now_us().expect("the clock"))
+            .read_logind(world.now_us())
             .expect("logind read");
         assert!(
             started.elapsed() < Timeout::Answer.duration(),
@@ -1737,11 +1729,11 @@ fn a_session_without_a_seat_has_no_seat_to_watch_or_read() {
     watch_seat(&event_loop.handle(), &world.session).expect("nothing to watch");
     world
         .session
-        .read_logind(now_us().expect("the clock"))
+        .read_logind(world.now_us())
         .expect("nothing to read");
     world
         .session
-        .read_devices(now_us().expect("the clock"))
+        .read_devices(world.now_us())
         .expect("no devices to read");
     assert!(world.session.is_in_front());
     assert_eq!(world.session.take_said(), []);
