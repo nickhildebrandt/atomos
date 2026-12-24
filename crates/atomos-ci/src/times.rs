@@ -237,7 +237,8 @@ pub fn timed(plan: &Plan, done: &[Done], history: &[Row]) -> Vec<Timed> {
         } else {
             match processor {
                 Some(spent) => {
-                    let runs = judge::runs_of(history, tier, job.stage.word(), Time::Processor);
+                    let runs =
+                        judge::runs_of(history, tier, &plan.timed_as(job.stage), Time::Processor);
                     let floor = floors[usize::from(job.stage.compiles())];
                     let verdict = judge::judged(&runs, spent.as_secs_f64(), floor);
                     (verdict.kept.to_owned(), Some(verdict))
@@ -319,7 +320,7 @@ pub fn kept(
                 commit: commit.to_owned(),
                 seconds: stage.wall.as_secs_f64(),
                 result: stage.kept.clone(),
-                name: stage.stage.word().to_owned(),
+                name: plan.timed_as(stage.stage),
                 processor: stage.processor.map(|spent| spent.as_secs_f64()),
             },
         )?;
@@ -809,6 +810,60 @@ mod tests {
         assert_eq!(on_its_alike[0].kept, "slow");
         assert_eq!(on_its_alike[0].verdict, beside_the_swings[0].verdict);
         assert!(beside_the_swings[0].fails());
+    }
+
+    // Requirement: M0.306, a part's time is the part's, never the whole
+    // stage's: kept and judged under a name of its own, so that the whole
+    // stage's deadline and level are drawn from whole runs alone.
+    // Technique: state, a part judged beside whole runs and its own.
+    // Oracle: the row's name, and the judge's level from the part's rows.
+    #[test]
+    fn a_part_s_time_is_kept_and_judged_under_its_own_name() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let part = planned(&Asked {
+            stages: vec![Stage::Effect],
+            part: Some(crate::partition::Part::new(1, 2).expect("a part")),
+            ..Asked::default()
+        });
+        assert_eq!(part.timed_as(Stage::Effect), "effect 1/2");
+        assert_eq!(planned(&Asked::default()).timed_as(Stage::Effect), "effect");
+        let ended = passed(&part, 1000.0, 1000.0);
+        // Whole runs of a thousand seconds of the processor, and the
+        // part's own of a hundred: a part of a thousand is level with the
+        // whole runs and far above its own, by which it is judged.
+        let rows: Vec<Row> = (0..10)
+            .map(|when| {
+                let (name, spent) = if when % 2 == 0 {
+                    ("effect", 1000.0)
+                } else {
+                    ("effect 1/2", 100.0)
+                };
+                Row {
+                    tier: "release".to_owned(),
+                    ..before(when, name, spent)
+                }
+            })
+            .collect();
+        let stages = timed(&part, &ended, &rows);
+        assert_eq!(stages[0].kept, "slow", "{:?}", stages[0].verdict);
+        kept(
+            &part,
+            &ended,
+            &stages,
+            directory.path(),
+            "abc1234",
+            (Duration::from_secs(180), &super::Said::default()),
+        )
+        .expect("kept");
+        let kept_rows =
+            std::fs::read_to_string(directory.path().join(super::STAGES)).expect("kept");
+        assert_eq!(
+            kept_rows
+                .lines()
+                .map(|line| line.split('\t').nth(5).unwrap_or_default())
+                .collect::<Vec<_>>(),
+            ["effect 1/2"]
+        );
     }
 
     #[test]

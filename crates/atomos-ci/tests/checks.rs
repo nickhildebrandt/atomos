@@ -636,6 +636,54 @@ fn every_stage_lists_a_test_program_through_the_driver_s_gating() {
     }
 }
 
+/// M0.306 (review effectparts, 3): a part of the effect stage runs the
+/// share the driver answers and says what it ran, so that the verdict over
+/// the parts holds the one to the other. A block that lost the answer ran
+/// no test and passed: pinned here, the verdict catches it at run time.
+#[test]
+fn a_part_of_the_effect_stage_runs_the_driver_s_share_and_says_what_it_ran() {
+    let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
+    let bodies = bodies(&script);
+    let body = &bodies["acceptance_tests"];
+    // Each line in turn, after the one before.
+    let after = |from: usize, needle: &str| {
+        from + body[from..]
+            .iter()
+            .position(|line| line.contains(needle))
+            .unwrap_or_else(|| panic!("acceptance_tests holds no {needle:?} after line {from}"))
+    };
+    let selected = after(
+        0,
+        "listing=\"$(printf '%s\\n' \"${tests[@]}\" | \"$ATOMOS_CI_DRIVER\" parts select",
+    );
+    assert!(
+        body[selected + 1]
+            .contains("\"$ATOMOS_CI_PART\" \"$crate/$name\" \"$REPO_ROOT/ci/effect-times.tsv\""),
+        "the share is no longer asked of the part, the target and the tree's times: {}",
+        body[selected + 1]
+    );
+    let emptied = after(selected, "tests=()");
+    let taken = after(
+        emptied,
+        "[ -n \"$listing\" ] && mapfile -t tests <<<\"$listing\"",
+    );
+    let none = after(taken, "none of its tests is part $ATOMOS_CI_PART's");
+    assert!(
+        body[none + 1].contains("\"$ATOMOS_CI_DRIVER\" parts ran \"$crate/$name\" </dev/null"),
+        "a part with no share says not that it ran none: {}",
+        body[none + 1]
+    );
+    let run = after(none, "run_acceptance ");
+    let finished = after(
+        run,
+        "[ -f \"$results/$test.done\" ] && finished+=(\"$test\")",
+    );
+    after(
+        finished,
+        "printf '%s\\n' \"${finished[@]}\" | \"$ATOMOS_CI_DRIVER\" parts ran \"$crate/$name\"",
+    );
+}
+
 #[test]
 fn a_listing_is_told_from_a_message_that_names_one() {
     assert!(lists_a_test_program(
