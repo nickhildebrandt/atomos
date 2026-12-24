@@ -427,10 +427,28 @@ impl Publishing {
         Self::of_asking(machine, image, (port, &[]))
     }
 
+    /// [`Publishing::of`], with the machine's keys in `keys` rather than
+    /// beside its file: a machine of a project whose builds each keep their
+    /// own keys directory.
+    pub(crate) fn of_keyed(machine: &Path, keys: &Path, image: &Path, port: u16) -> Self {
+        Self::of_keys_asking((machine, keys), image, (port, &[]))
+    }
+
     /// [`Publishing::of`], `atomos publish` asked `asked` beside.
     fn of_asking(machine: &Path, image: &Path, (port, asked): (u16, &[&str])) -> Self {
-        use std::io::Write as _;
         let beside = machine.parent().expect("the project's directory");
+        Self::of_keys_asking((machine, &beside.join("keys")), image, (port, asked))
+    }
+
+    /// [`Publishing::of_keyed`], `atomos publish` asked `asked` beside: what
+    /// it says written beside the keys.
+    fn of_keys_asking(
+        (machine, keys): (&Path, &Path),
+        image: &Path,
+        (port, asked): (u16, &[&str]),
+    ) -> Self {
+        use std::io::Write as _;
+        let beside = keys.parent().expect("the keys' directory");
         let said = beside.join(format!(
             "publish-{}.said",
             std::time::SystemTime::now()
@@ -449,7 +467,7 @@ impl Publishing {
             .arg(image)
             .args(["--at", "127.0.0.1", "--port", &port.to_string()])
             .arg("--keys")
-            .arg(beside.join("keys"))
+            .arg(keys)
             .args(asked)
             .stdin(std::process::Stdio::piped())
             .stdout(out.try_clone().expect("the file again"))
@@ -867,7 +885,7 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
 /// the build's db key -- and its record holding it, and naming its Debian
 /// release `release` where one is given: the finished build `atomos
 /// publish` is handed.
-fn publishable(at: &Path, tested: &[u8], release: Option<&str>) -> PathBuf {
+pub(crate) fn publishable(at: &Path, tested: &[u8], release: Option<&str>) -> PathBuf {
     let copy = at.join("published");
     std::fs::create_dir_all(&copy).expect("a directory for the copy");
     for ending in ["root.raw", "root-verity.raw", "loader.efi", "manifest.json"] {
