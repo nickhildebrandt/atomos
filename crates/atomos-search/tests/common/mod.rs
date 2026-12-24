@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the search's integration tests share: a file of the test's own,
+//! What the search's integration tests share: the shell's terms as the
+//! bus carries them, a file of the test's own,
 //! opened as the descriptor the index and the feed are handed, and a feed
 //! relayed as the feed's service relays one -- from a group that marks the
 //! test's directories one by one, which any user may make, where the
@@ -15,10 +16,23 @@ use std::path::Path;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
+use atomos_dbus::signature::Type;
+use atomos_dbus::value::{Array, Value};
 use atomos_search_feed::client::Feed;
 use atomos_search_feed::{EVENTS, Error, REPORTS};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall::fs::fanotify::{self, InitFlags, MarkFlags};
+
+/// An `as` of `texts`, as the shell passes its terms.
+pub(crate) fn strings(texts: &[&str]) -> Value {
+    Value::Array(
+        Array::new(
+            Type::String,
+            texts.iter().map(|&text| text.into()).collect(),
+        )
+        .expect("an as"),
+    )
+}
 
 /// The file or directory at `path`, opened for reading.
 pub(crate) fn opened(path: &Path) -> OwnedFd {
