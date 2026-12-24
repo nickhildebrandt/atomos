@@ -164,6 +164,16 @@ impl Machine {
                 .expect("the name");
             assert_eq!(owned, 1, "the name taken first");
         }
+        // logind's record of the person, naming their display session as
+        // the played logind says.
+        let users = directory.path().join("users");
+        std::fs::create_dir_all(&users).expect("logind's directory of the people");
+        let display = said.display.map_or_default(|id| format!("DISPLAY={id}\n"));
+        std::fs::write(
+            users.join(UID.to_string()),
+            format!("NAME=ada\nSTATE=active\n{display}"),
+        )
+        .expect("logind's record of the person");
         let places = Places {
             system_bus: system.address().to_owned(),
             session_bus: if setup.session_reachable {
@@ -175,6 +185,7 @@ impl Machine {
             backlights,
             compositor: Some(stream),
             uid: UID,
+            users,
         };
         let journal = Journal::default();
         let told = Arc::new(Mutex::new(Vec::new()));

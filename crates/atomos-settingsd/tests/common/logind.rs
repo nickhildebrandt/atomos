@@ -12,15 +12,11 @@ use std::sync::{Arc, Mutex};
 
 use atomos_dbus::connection::QUEUED_BYTES;
 use atomos_dbus::message::Message;
-use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 
 use super::bus::Bus;
 use super::peer::{Peer, Reply};
-
-/// The person's user, as logind names it.
-pub(crate) const USER: &str = "/org/freedesktop/login1/user/_1000";
 
 /// The person's graphical session, as logind names it.
 pub(crate) const SESSION: &str = "/org/freedesktop/login1/session/c1";
@@ -34,8 +30,9 @@ pub(crate) const DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
 /// What the played logind and systemd say.
 #[derive(Clone)]
 pub(crate) struct Said {
-    /// The user's `Display`: the session's path, or `/` for none.
-    pub(crate) display: &'static str,
+    /// The person's display session's ID, as logind's record of them names
+    /// it (`DISPLAY=`, which the machine writes): none for none.
+    pub(crate) display: Option<&'static str>,
     /// systemd's `Virtualization`; `None` refuses it.
     pub(crate) virtualisation: Option<&'static str>,
     /// The manager's block inhibitors, as `ListInhibitors` lists them:
@@ -81,7 +78,7 @@ impl Said {
     /// machine is laid out.
     pub(crate) fn laptop() -> Self {
         Self {
-            display: SESSION,
+            display: Some("c1"),
             virtualisation: Some(""),
             inhibitors: Arc::new(Mutex::new(vec![(
                 "handle-power-key:handle-lid-switch".to_owned(),
@@ -98,11 +95,6 @@ impl Said {
             unreadable: Arc::new(AtomicBool::new(false)),
         }
     }
-}
-
-/// A path as a value.
-pub(crate) fn path(text: &str) -> Value {
-    Value::ObjectPath(ObjectPath::read(text).expect("a path"))
 }
 
 /// logind and systemd, played on `bus`, saying `said`.
@@ -131,9 +123,7 @@ fn answer(said: &Said, call: &Message) -> Reply {
     }
     let variant = |value: Value| Reply::Values(vec![Value::Variant(Box::new(value))]);
     match member.as_str() {
-        "GetUser" => Reply::Values(vec![path(USER)]),
         "Get" => match body.get(1).and_then(Value::string).unwrap_or_default() {
-            "Display" => variant(Value::Struct(vec!["c1".into(), path(said.display)])),
             "Docked" => variant(said.docked.load(Ordering::Relaxed).into()),
             "LidClosed" if said.lid_garbled => variant("closed".into()),
             "LidClosed" => variant(said.lid_closed.load(Ordering::Relaxed).into()),

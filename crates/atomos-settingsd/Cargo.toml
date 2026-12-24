@@ -8,6 +8,13 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon"
 
+# The program in a user and mount namespace of the test's own, logind's
+# record of the person laid there: it unshares before any thread is made,
+# so it runs as its own `main`.
+[[test]]
+harness = false
+name = "program"
+
 [dependencies]
 # D-Bus without GLib: logind and systemd on the system bus, its object and
 # the notifications on the session bus (decision 0150).
@@ -16,6 +23,9 @@ atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # The journal's priorities, and systemd told the daemon is ready.
 atomos-journal = { workspace = true }
+# The person's graphical session, from logind's record of them: the one
+# reader of logind's state (decision 0216; archreview-r17 R17-21).
+atomos-peer = { workspace = true }
 # The kernel's wait, timer and the person the daemon runs as (decision
 # 0125).
 atomos-syscall = { workspace = true }
@@ -44,6 +54,9 @@ atomos-testkit = { workspace = true }
 # The compositor a test plays, serving ext-idle-notify-v1's generated
 # server side.
 atomos-wayland-protocols = { features = ["server"], workspace = true }
+# The program's tests, listed and run with libtest's arguments and output
+# by a main of their own (decision 0104).
+libtest-mimic = { workspace = true }
 # The policy's delays, the backlight's steps and the power's levels held
 # to any input (§7).
 proptest = { workspace = true }
