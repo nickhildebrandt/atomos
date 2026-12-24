@@ -13,8 +13,8 @@ A program of the workspace -- `atomos`, which derives keys, builds and
 signs, and every other binary a crate builds -- does work, and a test
 that waits for it waits on that work: `Command::output`, `status` and
 `wait_with_output` wait without an end. `Run` waits within a `Timeout`
-category counted on the program's own time -- the clock less what its
-main thread waited for a processor -- ends the program's whole process
+category counted on the program's own time -- the clock less what each
+of its threads waited for a processor -- ends the program's whole process
 group at its end, and says how the time went. So the reading finds:
 
 - *STARTED*: a command made for a program of the workspace --

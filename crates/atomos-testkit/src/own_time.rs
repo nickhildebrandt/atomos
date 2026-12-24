@@ -114,7 +114,7 @@ fn reached(bound: Duration, took: Duration, own: Duration) -> bool {
 }
 
 /// What the calling thread has waited for a processor since it began.
-fn queued() -> Duration {
+pub(crate) fn queued() -> Duration {
     counted(
         std::fs::read_to_string("/proc/thread-self/schedstat")
             .ok()
