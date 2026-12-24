@@ -2,7 +2,8 @@
 
 //! Cargo's files as the workspace reads them, and the hash read with them:
 //! a manifest ([`manifest`]), the lock ([`lock`]), both on a small reading
-//! of TOML that refuses what it cannot place; the features cargo resolves
+//! of TOML that refuses what it cannot place with one error ([`Error`], by
+//! this path alone: §5d rule 11); the features cargo resolves
 //! in each build root, as the CI's driver writes them down and the cache
 //! epochs read them ([`resolved`]); and FNV-1a ([`fnv`]).
 //!
@@ -23,6 +24,8 @@ pub mod resolved;
 mod toml;
 
 use std::path::PathBuf;
+
+pub use toml::Error;
 
 /// A file or a directory that cannot be read: the one error of reading
 /// one, for the inputs of the resolved features here and for every file
