@@ -195,7 +195,11 @@ pub fn apply(image: &mut Rootfs, units: &BTreeSet<String>) -> Result<Vec<String>
     let presets = Presets::of_image(image).map_err(unsupported)?;
     // The image's preset decides first: a file that sorts before it, or of
     // its name in a directory systemd reads before it, or a mask of it,
-    // would decide in its place.
+    // would decide in its place. A generator is no unit and no preset: the
+    // generators the hardening step masks (`MASKED_GENERATORS`, decision
+    // 0337) are outside this rule, as is a unit masked because something
+    // the preset does not decide would start it (`MASKED_UNITS`: udev's
+    // `SYSTEMD_WANTS` for the debug shell).
     if let Some(first) = presets
         .files()
         .first()
