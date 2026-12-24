@@ -24,6 +24,7 @@ use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::keep::{self, Keeper};
 use atomos_keyring::runtime::{self, Kept, Place};
+use atomos_keyring::serving::Serving;
 use atomos_secret::SecretBox;
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
@@ -51,6 +52,20 @@ fn socket_in(directory: &std::fs::File, name: &str) -> std::path::PathBuf {
         "/proc/self/fd/{}/{name}",
         std::os::fd::AsRawFd::as_raw_fd(directory)
     ))
+}
+
+/// A keyring held at a named pipe the test opens: let go as any other where
+/// the test passes, and left running where it fails before it released the
+/// pipe -- the keyring's blocking read of the pipe would hold the join for
+/// ever, and the failure would be a hang.
+struct HeldAtAPipe(Option<Serving>);
+
+impl Drop for HeldAtAPipe {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            std::mem::forget(self.0.take());
+        }
+    }
 }
 
 /// A directory of the test's own.
@@ -287,8 +302,10 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
             kept: Arc::clone(&kept),
             processes: processes(&at.join(format!("{name}-processes")), unit),
         };
-        std::thread::spawn(move || keep::serve(&listener, &keeper));
-        socket
+        let served = Serving::on(listener, move |listener, stop| {
+            keep::serve(listener, &keeper, stop);
+        });
+        (socket, served)
     };
     // What the keyring answers a request as written, not as `hand_over`
     // writes one.
@@ -306,7 +323,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     };
 
     // No line with a name, or one that is no text: refused.
-    let keeping = serving("keep", Some(KEEPER));
+    let (keeping, _keeping) = serving("keep", Some(KEEPER));
     let answer = answered(&keeping, b"ssh_host_ed25519_key");
     assert!(
         answer.starts_with("refused: ") && answer.contains("handed over no name"),
@@ -318,7 +335,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     // read -- so asked with nothing, which leaves nothing unread to reset
     // the connection before the answer.
     // The process is said by the number it had while it was judged.
-    let nowhere = serving("nowhere", None);
+    let (nowhere, _nowhere) = serving("nowhere", None);
     let answer = answered(&nowhere, b"");
     assert_eq!(
         answer,
@@ -417,12 +434,14 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
             user,
             processes: processes.clone(),
         };
-        std::thread::spawn(move || give::serve(&listener, &giver));
-        processes
+        let served = Serving::on(listener, move |listener, stop| {
+            give::serve(listener, &giver, stop);
+        });
+        (processes, served)
     };
 
     // Asked from within ssh.service, as systemd asks for it.
-    giving(me, Some("ssh.service"));
+    let _given = giving(me, Some("ssh.service"));
     // From the runtime half, and from the vault the image carries.
     assert_eq!(
         asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
@@ -444,7 +463,7 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     // A unit the table gives nothing, asking from within itself: nothing --
     // and naming its end for ssh.service, nothing either: the name is the
     // asker's to choose, the unit it is in is not.
-    giving(me, Some("evil.service"));
+    let _given = giving(me, Some("evil.service"));
     assert_eq!(
         asked_as_systemd(&socket, "evil.service", "ssh_host_ed25519_key"),
         b""
@@ -456,12 +475,12 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
 
     // From a process in no unit, or as another user than systemd sets a
     // unit's credentials up as, the same name gets nothing.
-    giving(me, None);
+    let _given = giving(me, None);
     assert_eq!(
         asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
         b""
     );
-    giving(me.wrapping_add(1), Some("ssh.service"));
+    let _given = giving(me.wrapping_add(1), Some("ssh.service"));
     assert_eq!(
         asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
         b""
@@ -471,7 +490,8 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     // theirs: the next is given its own. The keyring is held at who asks
     // -- its read of the asker's group waits on a named pipe -- until the
     // asker has closed its end, so that the write is refused every time.
-    let processes = giving(me, Some("ssh.service"));
+    let (processes, given) = giving(me, Some("ssh.service"));
+    let _given = HeldAtAPipe(Some(given));
     let group = held_at_the_group(&processes);
     drop(connected_as_systemd(&socket, "ssh.service", "token"));
     released(&group, "/system.slice/ssh.service");
@@ -601,7 +621,9 @@ fn no_credential_goes_to_a_connection_whose_process_ended_though_its_number_is_t
         user: atomos_syscall::process::getuid().as_raw(),
         processes,
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    let _given = Serving::on(listener, move |listener, stop| {
+        give::serve(listener, &giver, stop);
+    });
     let mut handed = Vec::new();
     std::io::Read::read_to_end(&mut connection, &mut handed).expect("read");
     assert_eq!(handed, b"");
@@ -644,7 +666,9 @@ fn nothing_is_kept_from_a_connection_whose_process_ended_though_its_number_is_th
         kept: Arc::clone(&kept),
         processes,
     };
-    std::thread::spawn(move || keep::serve(&listener, &keeper));
+    let _kept = Serving::on(listener, move |listener, stop| {
+        keep::serve(listener, &keeper, stop);
+    });
     // Refused before anything it hands over is read: asked with nothing,
     // which leaves nothing unread to reset the connection before the
     // answer.
@@ -702,7 +726,9 @@ fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
         user: atomos_syscall::process::getuid().as_raw(),
         processes: processes(temporary.path(), Some("atomos-pool-key-data.service")),
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    let _given = Serving::on(listener, move |listener, stop| {
+        give::serve(listener, &giver, stop);
+    });
 
     let derived = vault.pool_key("data").expect("a key");
     for _ in 0..2 {
@@ -745,7 +771,9 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
         kept: Arc::clone(&kept),
         processes: processes(at, Some(KEEPER)),
     };
-    std::thread::spawn(move || keep::serve(&listener, &keeper));
+    let _kept = Serving::on(listener, move |listener, stop| {
+        keep::serve(listener, &keeper, stop);
+    });
 
     let handed = |entry: &str, secret: &[u8]| {
         keep::hand_over(&socket, entry, secret).expect("the keyring answered")
@@ -847,7 +875,9 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
         user: atomos_syscall::process::getuid().as_raw(),
         processes: processes(temporary.path(), Some("signer.service")),
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    let _given = Serving::on(listener, move |listener, stop| {
+        give::serve(listener, &giver, stop);
+    });
     let signer_has = |credential: &str| {
         String::from_utf8(asked_as_systemd(&socket, "signer.service", credential)).expect("text")
     };
@@ -914,7 +944,9 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
         user: atomos_syscall::process::getuid().as_raw(),
         processes: processes(temporary.path(), Some("atomos-time-serve.service")),
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    let _given = Serving::on(listener, move |listener, stop| {
+        give::serve(listener, &giver, stop);
+    });
     let server_has = |credential: &str| {
         String::from_utf8(asked_as_systemd(
             &socket,
@@ -1001,7 +1033,9 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
         user: atomos_syscall::process::getuid().as_raw(),
         processes: processes(temporary.path(), Some("atomos-kea@lan.service")),
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    let _given = Serving::on(listener, move |listener, stop| {
+        give::serve(listener, &giver, stop);
+    });
     let kea_has = |credential: &str| {
         String::from_utf8(asked_as_systemd(&socket, unit, credential)).expect("text")
     };

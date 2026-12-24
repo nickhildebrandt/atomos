@@ -54,7 +54,7 @@ pub(crate) fn beside(configuration: &Path) -> PathBuf {
 /// not an error.
 pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given, Error> {
     let mut found = Given::new();
-    let owner = atomos_syscall::process::geteuid();
+    let owner = atomos_syscall::process::geteuid().as_raw();
     // Followed: `--keys` may name a link to the directory the operator keeps.
     // Writable by its group only where that group is the builder's own, which
     // is how a umask of 002 with a group per user leaves every directory --
@@ -66,7 +66,7 @@ pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given, Error> {
     }
     for want in wanted {
         let path = directory.join(&want.name);
-        let Some(mut file) = unlinked(&path)? else {
+        let Some(key) = private(&path, owner)? else {
             let public = directory.join(format!("{}.pub", want.name));
             if std::fs::symlink_metadata(&public).is_ok() {
                 bail!(
@@ -79,17 +79,7 @@ pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given, Error> {
             }
             continue;
         };
-        let metadata = file
-            .metadata()
-            .with_context(|| format!("reading the key at {}", path.display()))?;
-        if !metadata.is_file() {
-            bail!(
-                "{} is not a file: a private key is kept as a file of its own",
-                path.display()
-            );
-        }
-        trusted(&path, &metadata, owner, 0o077, "read")?;
-        found.insert(want.name.clone(), read_whole(&mut file, &metadata, &path)?);
+        found.insert(want.name.clone(), key);
     }
     Ok(found)
 }
@@ -143,7 +133,7 @@ pub(crate) fn secure_boot(directory: &Path) -> Result<(SecretString, String), Er
         directory.join(SECURE_BOOT_KEY),
         directory.join(SECURE_BOOT_CERTIFICATE),
     );
-    let Some(contents) = private(&key)? else {
+    let Some(contents) = private(&key, atomos_syscall::process::geteuid().as_raw())? else {
         bail!(
             "no Secure Boot db key in {}: every machine starts under Secure Boot, and nothing \
              is built unsigned (Q-405, decision 0063). `atomos init` makes `{SECURE_BOOT_KEY}` \
@@ -229,7 +219,7 @@ pub(crate) fn pcr_policy_key(
 ) -> Result<atomos_engine::pcr_policy::PolicyKey, Error> {
     given(directory, &[])?;
     let path = directory.join(PCR_POLICY_KEY);
-    let Some(contents) = private(&path)? else {
+    let Some(contents) = private(&path, atomos_syscall::process::geteuid().as_raw())? else {
         bail!(
             "no PCR policy key in {}: every image of the machine signs its PCR policy with \
              `{PCR_POLICY_KEY}`, and an installed machine opens what it sealed only under the key \
@@ -286,26 +276,26 @@ pub(crate) fn new_pcr_policy_key(directory: &Path) -> Result<(), Error> {
 }
 
 /// The private key at `path`, read as every one here is: a file of its own,
-/// not a link, the builder's and readable by nobody else -- or `None` where
-/// nothing is there.
+/// not a link, belonging to `owner`, the one building, and readable by
+/// nobody else -- or `None` where nothing is there.
 ///
 /// # Errors
 ///
 /// If it is there and cannot be trusted or read.
-fn private(path: &Path) -> Result<Option<SecretString>, Error> {
+fn private(path: &Path, owner: u32) -> Result<Option<SecretString>, Error> {
     let Some(mut file) = unlinked(path)? else {
         return Ok(None);
     };
     let metadata = file
         .metadata()
         .with_context(|| format!("reading the key at {}", path.display()))?;
-    trusted(
-        path,
-        &metadata,
-        atomos_syscall::process::geteuid(),
-        0o077,
-        "read",
-    )?;
+    if !metadata.is_file() {
+        bail!(
+            "{} is not a file: a private key is kept as a file of its own",
+            path.display()
+        );
+    }
+    trusted(path, &metadata, owner, 0o077, "read")?;
     Ok(Some(read_whole(&mut file, &metadata, path)?))
 }
 
@@ -355,25 +345,25 @@ fn unlinked(path: &Path) -> Result<Option<std::fs::File>, Error> {
     }
 }
 
-/// Refuse a key or its directory that somebody other than the builder owns,
-/// or that the mode in `forbidden` lets others `may` -- read a key, write to
-/// the directory.
+/// Refuse a key or its directory that somebody other than `owner`, the
+/// builder's user ID, owns, or that the mode in `forbidden` lets others
+/// `may` -- read a key, write to the directory.
 fn trusted(
     path: &Path,
     metadata: &std::fs::Metadata,
-    owner: atomos_syscall::process::Uid,
+    owner: u32,
     forbidden: u32,
     may: &str,
 ) -> Result<(), Error> {
     use std::os::unix::fs::MetadataExt as _;
 
-    if metadata.uid() != owner.as_raw() {
+    if metadata.uid() != owner {
         bail!(
             "{} belongs to user {}, not to the one building ({}): a key somebody else could \
              have put there is a key the image would let in",
             path.display(),
             metadata.uid(),
-            owner.as_raw()
+            owner
         );
     }
     let mode = metadata.mode() & 0o777;
@@ -642,8 +632,8 @@ mod tests {
     use atomos_engine::material::{Material, Want};
 
     use super::{
-        SECURE_BOOT_KEY, beside, forbidden_writers, given, keep, ready, secure_boot,
-        secure_boot_made,
+        SECURE_BOOT_KEY, beside, forbidden_writers, given, keep, private, ready, secure_boot,
+        secure_boot_made, trusted,
     };
 
     /// A directory of its own per test, not made yet: `keys` in a temporary
@@ -1024,6 +1014,50 @@ mod tests {
             forbidden_writers(27, 1000) & !forbidden_writers(1000, 1000),
             0o020
         );
+    }
+
+    /// A key or a directory of keys somebody other than the
+    /// builder owns is not trusted (the module's words, as `ssh` holds its
+    /// own keys). Technique: partition by owner -- the builder, and any other
+    /// user -- decided apart from the file's real owner, as
+    /// `forbidden_writers` is, since a machine that tests cannot give a file
+    /// to another user. Oracle: the refusal names the file, its owner and
+    /// the builder.
+    #[test]
+    fn a_key_another_user_owns_is_not_trusted_and_says_whose_it_is() {
+        use std::os::unix::fs::MetadataExt as _;
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = Directory::new("owner");
+        private_dir(&directory);
+        let key = directory.path.join("ssh-nick");
+        std::fs::write(&key, "a key").expect("written");
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        let metadata = std::fs::metadata(&key).expect("there");
+        let builder = metadata.uid();
+        let another = builder.wrapping_add(1);
+        trusted(&key, &metadata, builder, 0o077, "read").expect("the builder's own");
+        let said = trusted(&key, &metadata, another, 0o077, "read")
+            .expect_err("another's")
+            .to_string();
+        assert_eq!(
+            said,
+            format!(
+                "{} belongs to user {builder}, not to the one building ({another}): a key \
+                 somebody else could have put there is a key the image would let in",
+                key.display()
+            )
+        );
+        // Read as every key is: the builder's is read, another's refused.
+        assert_eq!(
+            private(&key, builder)
+                .expect("read")
+                .expect("there")
+                .expose_secret(),
+            "a key"
+        );
+        let said = format!("{:#}", private(&key, another).expect_err("another's"));
+        assert!(said.contains(" belongs to user "), "{said}");
     }
 
     #[test]

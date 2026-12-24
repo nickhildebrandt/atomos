@@ -38,6 +38,7 @@ pub mod periods;
 pub mod runtime;
 pub mod sealed;
 pub mod secrets;
+pub mod serving;
 pub mod watch;
 
 /// Says `text` to the journal at `priority`, through the process's

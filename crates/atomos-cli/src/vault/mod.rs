@@ -86,7 +86,12 @@ impl Asking {
     /// had. Under `--yes` nobody is asked, so they come from standard input --
     /// which, when it is the terminal, is a person after all.
     pub(crate) fn ready(&self, answers: &[&str]) -> Result<(), Error> {
-        if self.yes && std::io::stdin().is_terminal() {
+        self.ready_on(std::io::stdin().is_terminal(), answers)
+    }
+
+    /// [`Self::ready`], standard input a terminal or not as `terminal` says.
+    fn ready_on(&self, terminal: bool, answers: &[&str]) -> Result<(), Error> {
+        if self.yes && terminal {
             anyhow::bail!(
                 "--yes says nobody is there to ask, so {} come(s) from standard input, a line \
                  each, in that order -- and standard input is this terminal. Pipe them in",
@@ -161,7 +166,8 @@ fn key_file_from(
         return Ok(PathBuf::from(named));
     }
     let home = given(home).context(
-        "neither ATOMOS_ADMIN_KEY nor HOME says where the administrator's key is: set          ATOMOS_ADMIN_KEY to its file",
+        "neither ATOMOS_ADMIN_KEY nor HOME says where the administrator's key is: set \
+         ATOMOS_ADMIN_KEY to its file",
     )?;
     Ok(Path::new(&home).join(".ssh/id_atomos"))
 }
@@ -252,8 +258,8 @@ pub(crate) struct Guard {
     /// What taking the lock made where it was not there -- the keys
     /// directory, the lock's file -- which a take-back takes away again.
     made: Made,
-    /// The lock, let go when the guard is dropped.
-    _lock: atomos_syscall_process::locked::Locked,
+    /// The lock, let go when the guard is dropped, and its record.
+    lock: Held,
 }
 
 /// What taking a vault's lock made where it was not there.
@@ -266,7 +272,8 @@ struct Made {
 
 impl Guard {
     /// The lock of the vault beside `project` taken -- waited for up to
-    /// [`LOCK_WAIT`] -- and the vault read.
+    /// [`LOCK_WAIT`] -- and the vault read. Its record says another command
+    /// of atomos holds it, this one, until [`Guard::held_for`] says more.
     ///
     /// # Errors
     ///
@@ -292,13 +299,19 @@ impl Guard {
             project: project.to_owned(),
             read,
             made,
-            _lock: lock,
+            lock,
         })
     }
 
     /// The vault's file.
     pub(crate) fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// The lock's record said to be `holder`'s from now: what a command
+    /// refused the lock meanwhile names as what it waited for.
+    pub(crate) fn held_for(&self, holder: Holder) {
+        self.lock.record(holder);
     }
 
     /// The project's file the vault is beside.
@@ -433,7 +446,7 @@ impl Guard {
             path,
             read,
             made,
-            _lock: lock,
+            lock,
             ..
         } = self;
         let taking = Replacement {
@@ -1404,8 +1417,17 @@ pub(crate) fn rename(
     let mut summary = Summary::new("Entry renamed");
     summary.row(["Vault", &path.display().to_string()]);
     summary.row(["Entry", &format!("{from} is {to} now")]);
-    // Where it is still referred to: the project's file and every one of its
-    // machines', each of which may name the entry.
+    for change in to_change(config, (from, to)) {
+        summary.row(["To change", &change]);
+    }
+    output.summary(&summary);
+    Ok(())
+}
+
+/// Where `vault:<from>` is still referred to once the entry is called `to`:
+/// in the project's file `config` and in every one of its machines', each
+/// file said once, with the lines it names the entry on.
+fn to_change(config: &Path, (from, to): (&str, &str)) -> Vec<String> {
     let mut files = vec![config.to_owned()];
     for place in crate::reading::places(Some(config)).unwrap_or_default() {
         if let crate::reading::Place::Machine { file, .. } = place
@@ -1414,6 +1436,7 @@ pub(crate) fn rename(
             files.push(file);
         }
     }
+    let mut said = Vec::new();
     for file in files {
         let referenced = std::fs::read_to_string(&file)
             .unwrap_or_default()
@@ -1428,18 +1451,14 @@ pub(crate) fn rename(
             .map(|(index, _)| (index + 1).to_string())
             .collect::<Vec<_>>();
         if !referenced.is_empty() {
-            summary.row([
-                "To change",
-                &format!(
-                    "vault:{from} on line(s) {} of {}, which has to say vault:{to}",
-                    referenced.join(", "),
-                    file.display()
-                ),
-            ]);
+            said.push(format!(
+                "vault:{from} on line(s) {} of {}, which has to say vault:{to}",
+                referenced.join(", "),
+                file.display()
+            ));
         }
     }
-    output.summary(&summary);
-    Ok(())
+    said
 }
 
 /// Refused where the vault of `config`, which `holds` an entry by its name,
@@ -2025,7 +2044,9 @@ fn guarded(config: &Path, asking: &Asking) -> Result<(Guard, project::Vault), Er
 /// How long a build waits for another to be done writing the project's
 /// vault: what it writes -- a root, a key, a machine's passphrase -- takes
 /// the vault's key derivation and a few files, seconds; a lock held past
-/// this is a build stuck, which is said rather than waited on for ever.
+/// this is a build stuck, or a recovery ceremony whose person is still
+/// writing its words down, which is said, naming its holder
+/// ([`Holder`]), rather than waited on for ever.
 const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
 
 /// The vault's lock's file, in the project's keys directory.
@@ -2038,23 +2059,234 @@ const LOCK: &str = "vault.lock";
 /// two builds at once -- two machines of one project -- never write over
 /// what the other kept, and a second root is never made beside a first one
 /// every machine already trusts ([`crate::material::locked`]). Let go the
-/// moment it is dropped. Waited for, polled, for `wait` at most.
+/// moment it is dropped. Waited for, polled, for `wait` at most. Held, it
+/// says in its file what holds it and since when -- another command of
+/// atomos, until its holder says it is more ([`Held::record`]).
 ///
 /// # Errors
 ///
 /// The lock file cannot be opened or locked, or another holds it past
-/// `wait`, naming it.
-fn locked(
-    path: &Path,
-    wait: std::time::Duration,
-) -> Result<atomos_syscall_process::locked::Locked, Error> {
+/// `wait`, naming it -- and what holds it and since when, where its
+/// record says so and the process it names is still there.
+fn locked(path: &Path, wait: std::time::Duration) -> Result<Held, Error> {
     let keys = crate::material::beside(path);
     crate::material::make(&keys)?;
-    crate::material::locked(
-        &keys.join(LOCK),
+    let lock = keys.join(LOCK);
+    match crate::material::locked(
+        &lock,
         &format!("writing {} of this project", path.display()),
         wait,
+    ) {
+        Ok(lock) => {
+            let held = Held { lock };
+            held.record(Holder::Command);
+            Ok(held)
+        }
+        // Held past the wait is the one refusal with no error of the
+        // system's under it: an opening or a lock the kernel refused carries
+        // one, and says it alone.
+        Err(refused) if refused.downcast_ref::<std::io::Error>().is_none() => {
+            match std::fs::read_to_string(&lock)
+                .ok()
+                .as_deref()
+                .and_then(Record::read)
+                .filter(Record::is_live)
+            {
+                Some(record) => Err(refused.context(record.said())),
+                None => Err(refused),
+            }
+        }
+        Err(refused) => Err(refused),
+    }
+}
+
+/// What holds a project's vault's lock, as its record says it to a command
+/// the lock is refused to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Holder {
+    /// The recovery key's ceremony, made or replaced: its words shown,
+    /// written down and typed back, the lock held throughout, so that what
+    /// the vault holds when the key is written in is what was checked
+    /// before its words were shown.
+    RecoveryCeremony,
+    /// Any other command of atomos that writes the vault: seconds.
+    Command,
+}
+
+impl Holder {
+    /// Its word in the record.
+    fn word(self) -> &'static str {
+        match self {
+            Self::RecoveryCeremony => "recovery-ceremony",
+            Self::Command => "command",
+        }
+    }
+
+    /// The holder whose word is `word`.
+    fn of(word: &str) -> Option<Self> {
+        [Self::RecoveryCeremony, Self::Command]
+            .into_iter()
+            .find(|holder| holder.word() == word)
+    }
+}
+
+/// The first line of a lock's record: what tells it from anything else a
+/// lock's file might hold.
+const RECORD: &str = "atomos vault lock";
+
+/// A project's vault's lock, held, its record of what holds it and since
+/// when written in its file: read by a command the lock is refused to, so
+/// that it says what it waits for. The record is advice beside the lock,
+/// never the lock: `flock(2)` on the open file decides alone, whatever the
+/// file holds, and a record missing, cut short or left by a process that is
+/// gone is said as no record at all. Taken out of the file, through the
+/// descriptor that holds the lock, the moment before the lock is let go.
+#[derive(Debug)]
+struct Held {
+    /// The lock.
+    lock: atomos_syscall_process::locked::Locked,
+}
+
+impl Held {
+    /// `holder`, from now, by this process, written as the lock's record in
+    /// the place of what it held: by the descriptor that holds the lock, at
+    /// its start, so that no other process writes it meanwhile. A record
+    /// that cannot be written is left out -- the lock holds all the same,
+    /// and a command refused it says no holder.
+    fn record(&self, holder: Holder) {
+        use std::os::unix::fs::FileExt as _;
+
+        let since = std::time::SystemTime::now()
+            .duration_since(std::time::SystemTime::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
+        let text = format!(
+            "{RECORD}\nholder: {}\nsince: {since}\ncommand: {}\nprocess: {}\n",
+            holder.word(),
+            command_line(),
+            std::process::id()
+        );
+        let file = self.lock.file();
+        let _ = file
+            .set_len(0)
+            .and_then(|()| file.write_all_at(text.as_bytes(), 0));
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        // The record taken out while the lock is still held -- the lock is
+        // let go after, as its field is dropped -- so that nothing of it is
+        // left once it is.
+        let _ = self.lock.file().set_len(0);
+    }
+}
+
+/// A lock's record, read.
+#[derive(Debug, PartialEq, Eq)]
+struct Record {
+    /// What holds the lock.
+    holder: Holder,
+    /// Since when, in seconds since the epoch.
+    since: u64,
+    /// The command that holds it: the program and its subcommands.
+    command: String,
+    /// The process that holds it.
+    process: u32,
+}
+
+impl Record {
+    /// The record `text` holds: none where it is not one whole.
+    fn read(text: &str) -> Option<Self> {
+        let mut lines = text.lines();
+        if lines.next()? != RECORD {
+            return None;
+        }
+        let mut field = |name: &str| {
+            lines
+                .next()?
+                .strip_prefix(name)?
+                .strip_prefix(": ")
+                .map(str::to_owned)
+        };
+        let holder = Holder::of(&field("holder")?)?;
+        let since = field("since")?.parse().ok()?;
+        let command = field("command")?;
+        let process = field("process")?.parse().ok()?;
+        (lines.next().is_none() && !command.is_empty()).then_some(Self {
+            holder,
+            since,
+            command,
+            process,
+        })
+    }
+
+    /// Whether the process it names is there still: one that is gone left
+    /// it as it ended, and holds nothing.
+    fn is_live(&self) -> bool {
+        self.process != 0 && Path::new("/proc").join(self.process.to_string()).exists()
+    }
+
+    /// What holds the lock and since when, as a refused command says it.
+    fn said(&self) -> String {
+        let since = since_said(self.since);
+        let by = format!("{}, process {}", self.command, self.process);
+        match self.holder {
+            Holder::RecoveryCeremony => format!(
+                "the recovery ceremony is open since {since} ({by}): its person is writing the \
+                 recovery key's words down and typing them back, and the vault's lock is held \
+                 until the key is written in -- let it finish, or end it, and run this again"
+            ),
+            Holder::Command => {
+                format!("another atomos command holds the vault's lock since {since} ({by})")
+            }
+        }
+    }
+}
+
+/// `seconds` since the epoch as a person reads the moment: its day and its
+/// time of day, at UTC, as every machine of the project tells it alike.
+fn since_said(seconds: u64) -> String {
+    let day = std::time::SystemTime::UNIX_EPOCH
+        .checked_add(std::time::Duration::from_secs(seconds))
+        .map_or_else(String::new, |at| {
+            atomos_vault::administrator::Day::of(at).to_string()
+        });
+    let of_the_day = seconds % 86_400;
+    format!(
+        "{day} {:02}:{:02}:{:02} UTC",
+        of_the_day / 3_600,
+        of_the_day % 3_600 / 60,
+        of_the_day % 60
     )
+}
+
+/// The command this process runs, as a lock's record names it: its
+/// program's name and up to two subcommands -- `atomos admin recovery-key`
+/// -- and no argument after them, which may name a file or an entry.
+fn command_line() -> String {
+    let mut arguments = std::env::args_os();
+    let program = arguments
+        .next()
+        .and_then(|program| {
+            Path::new(&program)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "atomos".to_owned());
+    let subcommands = arguments
+        .map_while(|argument| argument.into_string().ok())
+        .take_while(|argument| {
+            argument.starts_with(|first: char| first.is_ascii_lowercase())
+                && argument
+                    .chars()
+                    .all(|each| each.is_ascii_lowercase() || each == '-')
+        })
+        .take(2);
+    std::iter::once(program)
+        .chain(subcommands)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]

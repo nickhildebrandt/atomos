@@ -1168,6 +1168,24 @@ mod tests {
         assert!(said(&object).is_err_and(|why| why.contains("object file")));
     }
 
+    /// The ELF specification's dynamic section (gABI, "Dynamic Section") as
+    /// the oracle, partitioned by which of `DT_STRTAB` and `DT_STRSZ` a
+    /// program that needs a library leaves out: a `DT_NEEDED` value is an
+    /// offset into that table, so without either one no library can be
+    /// named, and the program is refused rather than read as needing none.
+    #[test]
+    fn libraries_needed_without_a_table_of_their_names_are_refused() {
+        for entries in [
+            [(1, 1), (10, 16), (0, 0)],
+            [(1, 1), (5, 0x10240), (0, 0)],
+            [(1, 1), (0, 0), (0, 0)],
+        ] {
+            let section = dynamic(&entries);
+            let binary = elf(&[(2, 0x200, 0x10200, section.len() as u64)], &section);
+            assert_eq!(read(&binary), Err(Error::NamesMissing), "{entries:?}");
+        }
+    }
+
     #[test]
     fn nothing_outside_the_file_is_read() {
         // An interpreter, a dynamic section and a table of names each pointing

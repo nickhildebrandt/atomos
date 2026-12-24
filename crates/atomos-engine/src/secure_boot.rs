@@ -266,12 +266,7 @@ impl Signer {
 
     /// The `SignedData` that vouches for an image of this hash.
     fn signed_data(&self, hash: &[u8; 32]) -> Result<Vec<u8>, Error> {
-        let signature = self
-            .signature(&attributes(hash))
-            .map_err(|error| Error::Unusable {
-                what: "the db key",
-                why: format!("it could not sign: {}", said(&error)),
-            })?;
+        let signature = self.signature(&attributes(hash))?;
         Ok(signed_data(
             (&self.certificate, &self.issuer, &self.serial),
             hash,
@@ -321,10 +316,7 @@ impl Signer {
                 why: "it is signed already".to_owned(),
             });
         }
-        let signature = self.signature(module).map_err(|error| Error::Unusable {
-            what: "the db key",
-            why: format!("it could not sign: {}", said(&error)),
-        })?;
+        let signature = self.signature(module)?;
         // SHA-256 with its parameters absent, as OpenSSL writes a SHA-2
         // digest algorithm; the signature algorithm's are NULL.
         let digest = sequence(&[&oid(&SHA256)]);
@@ -358,9 +350,13 @@ impl Signer {
     }
 
     /// RSA with SHA-256, PKCS #1 v1.5, over `attributes`: the scheme of an
-    /// RSA key's kind.
-    fn signature(&self, attributes: &[u8]) -> Result<Vec<u8>, Refused> {
-        self.key.sign(attributes)
+    /// RSA key's kind. The one place the db key signs, for an image and for
+    /// a module alike.
+    fn signature(&self, attributes: &[u8]) -> Result<Vec<u8>, Error> {
+        self.key.sign(attributes).map_err(|error| Error::Unusable {
+            what: "the db key",
+            why: format!("it could not sign: {}", said(&error)),
+        })
     }
 }
 

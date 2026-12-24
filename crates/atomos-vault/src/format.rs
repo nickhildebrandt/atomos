@@ -597,6 +597,11 @@ mod tests {
             ("$argon2id$v=19$m=65536,t=3,p=4$not base64!", "base64"),
             ("$argon2id$v=19$m=65536,t=3,p=4$AAAA", "shorter than a salt"),
             ("$argon2id$v=19$m=65536,t=3,p=4", "no salt"),
+            ("$argon2id$v=19", "no parameters"),
+            (
+                "$argon2id$v=19$m=65536,t=3$AAAAAAAAAAAAAAAAAAAAAA",
+                "leaves out one of m, t and p",
+            ),
             ("", "argon2id"),
         ] {
             let Err(Error::Damaged { what }) = parameters(broken) else {
@@ -634,6 +639,21 @@ mod tests {
         assert_eq!(back.wrapped, vec![9u8; WRAPPED]);
         assert_eq!(back.seal.sealed, vec![3u8; 40]);
         assert_eq!(back.seal.over, super::covered(&lines));
+
+        // An empty line -- the one an editor leaves at the end -- is read
+        // past, and the file is the same (metamorphic: the file with one
+        // more line's end after its seal reads as it did; the oracle is the
+        // file read without it).
+        let ended = read(&format!("{written}\n"), Half::Build).expect("read past its empty line");
+        assert_eq!(
+            (
+                ended.entries,
+                ended.wrapped,
+                ended.seal.sealed,
+                ended.seal.over
+            ),
+            (back.entries, back.wrapped, back.seal.sealed, back.seal.over)
+        );
 
         // Without its seal it is no vault: nothing is read that a seal does
         // not cover.

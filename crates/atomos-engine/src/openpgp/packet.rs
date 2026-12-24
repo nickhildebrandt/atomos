@@ -44,7 +44,7 @@ fn framed<'a>(reader: &mut Reader<'a>) -> Result<Packet<'a>, Error> {
         let length = match first & 0x03 {
             0 => usize::from(reader.u8()?),
             1 => usize::from(reader.u16()?),
-            2 => to_usize(reader.u32()?)?,
+            2 => to_usize(reader.u32()?),
             _ => {
                 return Err(Error::packet("a packet of indeterminate length".to_owned()));
             }
@@ -83,7 +83,7 @@ pub(super) fn subpacket_length(reader: &mut Reader<'_>) -> Result<usize, Error> 
 fn length_from(first: u8, reader: &mut Reader<'_>) -> Result<usize, Error> {
     match first {
         0..=191 => Ok(usize::from(first)),
-        255 => to_usize(reader.u32()?),
+        255 => Ok(to_usize(reader.u32()?)),
         _ => {
             let second = reader.u8()?;
             Ok(((usize::from(first) - 192) << 8) + usize::from(second) + 192)
@@ -91,8 +91,13 @@ fn length_from(first: u8, reader: &mut Reader<'_>) -> Result<usize, Error> {
     }
 }
 
-fn to_usize(value: u32) -> Result<usize, Error> {
-    usize::try_from(value).map_err(|_| Error::packet("a length past the address space".to_owned()))
+/// Every target atomos builds for addresses at least 32 bits, which the
+/// build holds it to: a four-octet length is an index as it stands.
+const _: () = assert!(usize::BITS >= u32::BITS);
+
+/// A four-octet length as the index it is: a widening.
+const fn to_usize(value: u32) -> usize {
+    value as usize
 }
 
 /// Reading a packet's body from the front, every read checked against what
