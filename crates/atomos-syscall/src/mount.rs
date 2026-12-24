@@ -5,10 +5,17 @@
 
 //! Mounting a file system, binding a tree elsewhere, moving a mount,
 //! changing how mounts propagate, and unmounting: mount(2), umount2(2).
+//! And the kernel's newer way: a file system made from a context of its
+//! own, mounted detached -- in no namespace's tree, held by a descriptor
+//! that can be handed to another process -- and attached where it is
+//! wanted: fsopen(2), fsconfig(2), fsmount(2), `move_mount(2)`.
+
+use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
+use crate::fs::Directory;
 use crate::path::Argument;
 use crate::raw;
 
@@ -51,6 +58,32 @@ bitflags! {
         /// `UMOUNT_NOFOLLOW`: a symbolic link as the target is not followed.
         const NOFOLLOW = libc::UMOUNT_NOFOLLOW as u32;
     }
+}
+
+bitflags! {
+    /// `MOUNT_ATTR_*`: how fsmount(2) mounts a file system.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct MountAttributes: u32 {
+        /// `MOUNT_ATTR_RDONLY`: read-only.
+        const RDONLY = attribute(libc::MOUNT_ATTR_RDONLY);
+        /// `MOUNT_ATTR_NOSUID`: set-user-ID and set-group-ID bits and file
+        /// capabilities not honoured.
+        const NOSUID = attribute(libc::MOUNT_ATTR_NOSUID);
+        /// `MOUNT_ATTR_NODEV`: device files not opened.
+        const NODEV = attribute(libc::MOUNT_ATTR_NODEV);
+        /// `MOUNT_ATTR_NOEXEC`: nothing executed.
+        const NOEXEC = attribute(libc::MOUNT_ATTR_NOEXEC);
+    }
+}
+
+/// A `MOUNT_ATTR_*` as fsmount(2) takes it, an `unsigned int`: the C
+/// library declares them `u64`, for `mount_setattr(2)`'s structure.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "every MOUNT_ATTR_* named here is below 2^32, as the kernel's header defines it"
+)]
+const fn attribute(bits: u64) -> u32 {
+    bits as u32
 }
 
 /// `mount(2)`: `source` mounted as a `file_system` at `target`, with the
@@ -162,13 +195,172 @@ pub fn unmount(target: impl Argument, flags: UnmountFlags) -> Result<(), Errno> 
     target.with_c_str(|target| raw::mount::umount2(target, flags.bits().cast_signed()))
 }
 
+/// `fsopen(2)` with `FSOPEN_CLOEXEC`: a context for a mount of
+/// `file_system` (`tmpfs`), whose options [`fsconfig_set_string`] and
+/// [`fsconfig_set_flag`] set and [`fsconfig_create`] makes the file system
+/// of.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NODEV`] for a file system the
+/// kernel does not know, [`Errno::PERM`] without `CAP_SYS_ADMIN` in the
+/// user namespace that owns the caller's mount namespace.
+pub fn fsopen(file_system: impl Argument) -> Result<OwnedFd, Errno> {
+    file_system
+        .with_c_str(|file_system| raw::mount::fsopen(file_system, raw::mount::FSOPEN_CLOEXEC))
+}
+
+/// `fsconfig(2)` with `FSCONFIG_SET_STRING`: the file system's option
+/// `key` set to `value` in `context`, as `size=1m` would set it in
+/// mount(2)'s data.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for an option the file
+/// system does not know, or a value it refuses.
+pub fn fsconfig_set_string(
+    context: impl AsFd,
+    key: impl Argument,
+    value: impl Argument,
+) -> Result<(), Errno> {
+    key.with_c_str(|key| {
+        value.with_c_str(|value| {
+            raw::mount::fsconfig(
+                context.as_fd(),
+                raw::mount::FSCONFIG_SET_STRING,
+                Some(key),
+                Some(value),
+            )
+        })
+    })
+}
+
+/// `fsconfig(2)` with `FSCONFIG_SET_FLAG`: the file system's option `key`,
+/// one that takes no value (FUSE's `default_permissions`), set in
+/// `context`.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for an option the file
+/// system does not know, or one that takes a value.
+pub fn fsconfig_set_flag(context: impl AsFd, key: impl Argument) -> Result<(), Errno> {
+    key.with_c_str(|key| {
+        raw::mount::fsconfig(
+            context.as_fd(),
+            raw::mount::FSCONFIG_SET_FLAG,
+            Some(key),
+            None,
+        )
+    })
+}
+
+/// `fsconfig(2)` with `FSCONFIG_CMD_CREATE`: the file system made as
+/// `context`'s options say, ready for [`fsmount`].
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn fsconfig_create(context: impl AsFd) -> Result<(), Errno> {
+    raw::mount::fsconfig(context.as_fd(), raw::mount::FSCONFIG_CMD_CREATE, None, None)
+}
+
+/// `fsmount(2)` with `FSMOUNT_CLOEXEC`: the file system [`fsconfig_create`]
+/// made, mounted with `attributes` and detached: in no namespace's tree
+/// until [`move_mount_attach`] attaches it, and reached meanwhile through
+/// the descriptor returned, as a directory of the `*at` calls.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for attributes this crate does not name, retained by
+/// `from_bits_retain`, before the kernel is asked; what the kernel
+/// answered.
+pub fn fsmount(context: impl AsFd, attributes: MountAttributes) -> Result<OwnedFd, Errno> {
+    if !attributes.difference(MountAttributes::all()).is_empty() {
+        return Err(Errno::INVAL);
+    }
+    raw::mount::fsmount(
+        context.as_fd(),
+        raw::mount::FSMOUNT_CLOEXEC,
+        attributes.bits(),
+    )
+}
+
+/// `move_mount(2)` with `MOVE_MOUNT_F_EMPTY_PATH`: the detached mount
+/// `mount` -- [`fsmount`]'s -- attached at `target`, a name relative to
+/// `directory`: a descriptor, or [`CWD`](crate::fs::CWD) for the working
+/// directory. An absolute `target` is looked up from the root and
+/// `directory` is not consulted, as the call does with every `*at` name.
+/// A `directory` opened in another mount namespace's tree than the
+/// caller's is refused, as the call refuses a target there.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] without `CAP_SYS_ADMIN` in
+/// the user namespace that owns the caller's mount namespace,
+/// [`Errno::INVAL`] for a target in another mount namespace's tree.
+pub fn move_mount_attach(
+    mount: impl AsFd,
+    directory: impl Directory,
+    target: impl Argument,
+) -> Result<(), Errno> {
+    target.with_c_str(|target| {
+        raw::mount::move_mount(
+            mount.as_fd(),
+            c"",
+            directory.raw_directory(),
+            target,
+            libc::MOVE_MOUNT_F_EMPTY_PATH,
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::os::fd::{AsFd as _, OwnedFd};
+    use std::os::unix::net::UnixStream;
+
     use atomos_syscall_process::Errno;
 
-    use super::{MountFlags, MountPropagationFlags, UnmountFlags};
+    use super::{MountAttributes, MountFlags, MountPropagationFlags, UnmountFlags};
+    use crate::fs::{CWD, Mode, OFlags};
+    use crate::net::{RecvFlags, SendFlags};
     use crate::raw::process::forked;
     use crate::thread::in_namespaces;
+
+    /// A tmpfs of a mebibyte made by its context and mounted detached with
+    /// `attributes`.
+    fn tmpfs(attributes: MountAttributes) -> Result<OwnedFd, Errno> {
+        let context = super::fsopen("tmpfs")?;
+        super::fsconfig_set_string(&context, "size", "1m")?;
+        super::fsconfig_create(&context)?;
+        super::fsmount(&context, attributes)
+    }
+
+    /// Whether `contents` was written to a new file `name` in `directory`.
+    fn written(directory: &OwnedFd, name: &str, contents: &[u8]) -> bool {
+        crate::fs::openat(
+            directory,
+            name,
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC,
+            Mode::from_raw_mode(0o600),
+        )
+        .is_ok_and(|file| std::fs::File::from(file).write_all(contents).is_ok())
+    }
+
+    /// What the file `name` in `directory` holds, read through it.
+    fn read(directory: &OwnedFd, name: &str) -> Option<Vec<u8>> {
+        let file = crate::fs::openat(
+            directory,
+            name,
+            OFlags::RDONLY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .ok()?;
+        let mut contents = Vec::new();
+        std::fs::File::from(file).read_to_end(&mut contents).ok()?;
+        Some(contents)
+    }
 
     #[test]
     fn a_file_system_is_mounted_bound_moved_and_unmounted_in_a_namespace() {
@@ -301,6 +493,8 @@ mod tests {
     #[test]
     fn the_flags_are_the_kernel_s() {
         use linux_raw_sys::general as kernel;
+
+        use crate::raw::mount as raw;
         for (ours, theirs) in [
             (MountFlags::RDONLY.bits(), kernel::MS_RDONLY),
             (MountFlags::NOSUID.bits(), kernel::MS_NOSUID),
@@ -316,5 +510,167 @@ mod tests {
         }
         assert_eq!(UnmountFlags::DETACH.bits(), kernel::MNT_DETACH);
         assert_eq!(UnmountFlags::NOFOLLOW.bits(), kernel::UMOUNT_NOFOLLOW);
+        for (ours, theirs) in [
+            (MountAttributes::RDONLY.bits(), kernel::MOUNT_ATTR_RDONLY),
+            (MountAttributes::NOSUID.bits(), kernel::MOUNT_ATTR_NOSUID),
+            (MountAttributes::NODEV.bits(), kernel::MOUNT_ATTR_NODEV),
+            (MountAttributes::NOEXEC.bits(), kernel::MOUNT_ATTR_NOEXEC),
+            (raw::FSOPEN_CLOEXEC, kernel::FSOPEN_CLOEXEC),
+            (raw::FSMOUNT_CLOEXEC, kernel::FSMOUNT_CLOEXEC),
+            (
+                libc::MOVE_MOUNT_F_EMPTY_PATH,
+                kernel::MOVE_MOUNT_F_EMPTY_PATH,
+            ),
+            (
+                raw::FSCONFIG_SET_FLAG,
+                kernel::fsconfig_command::FSCONFIG_SET_FLAG as u32,
+            ),
+            (
+                raw::FSCONFIG_SET_STRING,
+                kernel::fsconfig_command::FSCONFIG_SET_STRING as u32,
+            ),
+            (
+                raw::FSCONFIG_CMD_CREATE,
+                kernel::fsconfig_command::FSCONFIG_CMD_CREATE as u32,
+            ),
+        ] {
+            assert_eq!(ours, theirs);
+        }
+        // The conversion the attributes are declared by, run here as well
+        // as in their constants.
+        assert_eq!(
+            super::attribute(libc::MOUNT_ATTR_NOEXEC),
+            kernel::MOUNT_ATTR_NOEXEC
+        );
+    }
+
+    #[test]
+    fn a_file_system_made_from_its_context_is_detached_until_attached() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (attached, working, read_only) = (
+            directory.path().join("attached"),
+            directory.path().join("working"),
+            directory.path().join("read-only"),
+        );
+        for path in [&attached, &working, &read_only] {
+            std::fs::create_dir(path).expect("made");
+        }
+        // Opened here, in the test's mount namespace: a place in another
+        // namespace's tree than the caller's, which move_mount(2) refuses.
+        let outside = std::fs::File::open(directory.path()).expect("opened");
+        let status = forked(|| {
+            in_namespaces()
+                && std::fs::File::open(directory.path()).is_ok_and(|place| {
+                    tmpfs(MountAttributes::NOSUID | MountAttributes::NODEV | MountAttributes::NOEXEC)
+                        .is_ok_and(|mount| {
+                            // Reached through its descriptor alone, in no tree.
+                            written(&mount, "inside", b"made")
+                                && read(&mount, "inside").as_deref() == Some(b"made".as_slice())
+                                && !attached.join("inside").exists()
+                                && super::move_mount_attach(&mount, &outside, "attached")
+                                    == Err(Errno::INVAL)
+                                && super::move_mount_attach(&mount, &place, "attached").is_ok()
+                                && std::fs::read(attached.join("inside")).ok().as_deref()
+                                    == Some(b"made".as_slice())
+                        })
+                })
+                // The working directory, carried into the namespace by
+                // unshare(2) with the rest of the tree.
+                && std::env::set_current_dir(directory.path()).is_ok()
+                && tmpfs(MountAttributes::empty()).is_ok_and(|mount| {
+                    written(&mount, "here", b"working")
+                        && super::move_mount_attach(&mount, CWD, "working").is_ok()
+                        && std::fs::read(working.join("here")).ok().as_deref()
+                            == Some(b"working".as_slice())
+                })
+                // An absolute target: the directory, of the other
+                // namespace's tree, is not consulted.
+                && tmpfs(MountAttributes::RDONLY).is_ok_and(|mount| {
+                    super::move_mount_attach(&mount, &outside, &read_only).is_ok()
+                        && std::fs::write(read_only.join("file"), b"x")
+                            .is_err_and(|error| error.raw_os_error() == Some(libc::EROFS))
+                })
+        });
+        assert_eq!(status, 0);
+        // The mounts were the child's namespace's alone.
+        assert!(!attached.join("inside").exists());
+    }
+
+    #[test]
+    fn what_the_file_system_does_not_know_is_refused() {
+        let status = forked(|| {
+            in_namespaces()
+                && super::fsopen("no-such-fs").map(drop) == Err(Errno::NODEV)
+                && super::fsopen("tmpfs").is_ok_and(|context| {
+                    super::fsconfig_set_string(&context, "no-such-option", "1")
+                        == Err(Errno::INVAL)
+                        // A flag tmpfs takes, unprivileged as here.
+                        && super::fsconfig_set_flag(&context, "inode64").is_ok()
+                        // An option that takes a string is no flag.
+                        && super::fsconfig_set_flag(&context, "size") == Err(Errno::INVAL)
+                        && super::fsconfig_set_flag(&context, "no-such-flag")
+                            == Err(Errno::INVAL)
+                })
+        });
+        assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn mounting_by_a_context_without_the_right_to_is_refused() {
+        // Attributes this crate does not name -- an ID-mapped mount, which
+        // asks for a user namespace's descriptor this call does not take --
+        // are refused before the kernel is asked: it would refuse the
+        // process without a capability for want of the right to.
+        let idmapped = MountAttributes::from_bits_retain(0x0010_0000);
+        let place = tempfile::tempdir().expect("a directory");
+        let file = std::fs::File::open(place.path()).expect("opened");
+        let status = forked(|| {
+            crate::thread::without_capabilities()
+                && super::fsopen("tmpfs").map(drop) == Err(Errno::PERM)
+                && super::fsmount(&file, MountAttributes::RDONLY).map(drop) == Err(Errno::PERM)
+                && super::fsmount(&file, idmapped).map(drop) == Err(Errno::INVAL)
+                && super::move_mount_attach(&file, &file, "x") == Err(Errno::PERM)
+        });
+        assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn a_mount_made_in_one_user_namespace_is_attached_in_another() {
+        // The store makes the file system in a namespace of its own and
+        // hands the detached mount over a Unix socket; a sandbox, a sibling
+        // in namespaces of its own, attaches it in its tree.
+        let directory = tempfile::tempdir().expect("a directory");
+        let attached = directory.path().join("attached");
+        std::fs::create_dir(&attached).expect("made");
+        let (store, sandbox) = UnixStream::pair().expect("a pair");
+        let made = forked(|| {
+            in_namespaces()
+                && tmpfs(MountAttributes::NOSUID | MountAttributes::NODEV).is_ok_and(|mount| {
+                    written(&mount, "inside", b"handed")
+                        && crate::net::sendmsg(&store, b"m", &[mount.as_fd()], SendFlags::empty())
+                            == Ok(1)
+                })
+        });
+        assert_eq!(made, 0);
+        let attaching = forked(|| {
+            let mut byte = [0_u8; 1];
+            in_namespaces()
+                // Opened in the sandbox's own tree, where it attaches.
+                && std::fs::File::open(directory.path()).is_ok_and(|place| {
+                    crate::net::recvmsg(&sandbox, &mut byte, RecvFlags::empty()).is_ok_and(
+                        |received| {
+                            received.length == 1
+                                && received.descriptors.len() == 1
+                                && received.descriptors.first().is_some_and(|mount| {
+                                    super::move_mount_attach(mount, &place, "attached").is_ok()
+                                })
+                        },
+                    )
+                })
+                && std::fs::read(attached.join("inside")).ok().as_deref()
+                    == Some(b"handed".as_slice())
+        });
+        assert_eq!(attaching, 0);
+        assert!(!attached.join("inside").exists());
     }
 }

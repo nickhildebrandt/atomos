@@ -655,7 +655,7 @@ pub fn refusal(user: Result<u32, &atomos_peer::Refusal>, own: u32, open: usize) 
 /// # Errors
 ///
 /// [`Unidentified::Stranger`] for a process of another user, and
-/// [`Unidentified::Unplaced`] where it runs could not be read.
+/// [`Unidentified::Unplaced`] where it runs could not be read, or it ended.
 pub fn identified(
     credentials: &Credentials,
     uid: u32,

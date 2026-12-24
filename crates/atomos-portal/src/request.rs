@@ -189,17 +189,18 @@ mod tests {
 
     use atomos_dbus::message::{Kind, Message};
     use atomos_dbus::value::{Array, Value};
+    use atomos_peer::unit::Principal;
 
     use super::{INTERFACE, INTROSPECTION, ROOT, Requests, Response, TOKEN};
     use crate::call::{self, Call, INVALID_ARGS, RequestMethod, UNKNOWN_OBJECT};
-    use crate::caller::{App, Caller};
+    use crate::caller::Caller;
     use crate::handle::Error;
 
     /// The host's caller on the connection `name`.
     fn host(name: &str) -> Caller {
         Caller {
             name: name.to_owned(),
-            app: App::Host,
+            app: Principal::Host,
         }
     }
 

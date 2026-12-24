@@ -573,6 +573,54 @@ fn answers_of_the_wrong_shape_are_refused_by_each_method() {
 }
 
 #[test]
+fn credentials_without_a_user_or_a_pidfd_tell_nothing() {
+    /// A `GetConnectionCredentials` answer of `entries`.
+    fn credentials(entries: Vec<(&str, Value)>) -> Vec<Value> {
+        let entries = entries
+            .into_iter()
+            .map(|(key, value)| (Value::from(key), Value::Variant(Box::new(value))))
+            .collect();
+        vec![Value::Array(
+            atomos_dbus::value::Array::dictionary(
+                atomos_dbus::signature::Type::String,
+                atomos_dbus::signature::Type::Variant,
+                entries,
+            )
+            .expect("a dictionary"),
+        )]
+    }
+    let fake = Scripted::serve(|peer| {
+        peer.authenticate(true);
+        peer.welcome();
+        let answers = [
+            // Nothing at all.
+            Vec::new(),
+            // A user and no process: a bus older than dbus-daemon 1.16.
+            credentials(vec![("UnixUserID", Value::Uint32(1000))]),
+        ];
+        for body in answers {
+            let asked = peer.message();
+            assert_eq!(asked.body().expect("its body"), [Value::from(":1.7")]);
+            peer.send(
+                &Message::method_return(&asked)
+                    .and_then(|answer| answer.with_body(body))
+                    .expect("an answer"),
+            );
+        }
+    });
+    let mut connection = opened(&fake);
+    for _ in 0..2 {
+        assert!(matches!(
+            connection.credentials(":1.7", PATIENCE),
+            Err(Error::Unexpected {
+                method: "GetConnectionCredentials"
+            })
+        ));
+    }
+    fake.ended();
+}
+
+#[test]
 fn a_socket_the_bus_does_not_read_fills_and_the_send_waits_its_time() {
     let (done, waiting) = mpsc::channel::<()>();
     let fake = Scripted::serve(move |peer| {
