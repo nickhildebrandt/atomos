@@ -43,7 +43,6 @@ pub mod listening;
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd, RawFd};
-use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -54,6 +53,8 @@ use atomos_dbus::connection::Error as ConnectionError;
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_journal::Priority;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
+use atomos_syscall::net::{AddressFamily, SocketType, socketpair};
 use atomos_syscall::signal::{self, Masking, SignalSet, SignalfdFlags};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
@@ -109,6 +110,9 @@ pub enum Error {
     /// The socket systemd handed could not be taken.
     #[error("the socket systemd handed could not be taken")]
     Taken(#[source] Errno),
+    /// The socket systemd handed could not be made not to block.
+    #[error("the socket systemd handed could not be made not to block")]
+    Blocking(#[source] Errno),
     /// Its signals could not be blocked and read.
     #[error("its signals could not be read")]
     Signals(#[source] Errno),
@@ -117,7 +121,7 @@ pub enum Error {
     Guid(#[source] Errno),
     /// The controller's socket pair could not be made.
     #[error("its controller could not be made")]
-    Pair(#[source] std::io::Error),
+    Pair(#[source] Errno),
     /// The broker's program could not be started.
     #[error("its broker could not be started")]
     Broker(#[source] atomos_confinement::launch::Error),
@@ -301,6 +305,11 @@ type Prepared = (OwnedFd, Instance, Options, Helper, PeerConnection);
 /// The bus `launch` names on `listener` prepared, its broker the program
 /// at `broker`.
 fn prepared(launch: Launch, listener: OwnedFd, broker: &Path) -> Result<Prepared, Error> {
+    // The broker accepts on it without blocking, and its filter refuses
+    // the `fcntl` that would make it so (decision 0139): the launcher makes
+    // it so before it hands it over.
+    let status = fcntl_getfl(&listener).map_err(Error::Blocking)?;
+    fcntl_setfl(&listener, status | OFlags::NONBLOCK).map_err(Error::Blocking)?;
     // Blocked before any thread is made, so that every thread of the
     // launcher has them blocked and the signalfd alone reads them.
     let signals = blocked().map_err(Error::Signals)?;
@@ -346,7 +355,10 @@ fn blocked() -> Result<OwnedFd, Errno> {
     reason = "the broker's standard error is the launcher's own, handed on as the journal's stream the unit reads (CONTRIBUTING.md §6b, §5d rule 27)"
 )]
 fn started(broker: &Path, guid: Guid) -> Result<(Helper, PeerConnection), Error> {
-    let (ours, theirs) = UnixStream::pair().map_err(Error::Pair)?;
+    // Not blocking from its creation: the broker's filter refuses the
+    // `fcntl` that would make its end so after (decision 0139).
+    let (ours, theirs) = socketpair(AddressFamily::UNIX, SocketType::STREAM.not_blocking(), None)
+        .map_err(Error::Pair)?;
     let standard_error = std::io::stderr();
     let environment = atomos_confinement::launch::environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
@@ -362,8 +374,7 @@ fn started(broker: &Path, guid: Guid) -> Result<(Helper, PeerConnection), Error>
     drop(theirs);
     // A broker that does not authenticate is ended as its helper is
     // dropped.
-    let connection =
-        PeerConnection::accept(OwnedFd::from(ours), guid, PATIENCE).map_err(Error::Controller)?;
+    let connection = PeerConnection::accept(ours, guid, PATIENCE).map_err(Error::Controller)?;
     Ok((helper, connection))
 }
 
@@ -536,6 +547,7 @@ mod tests {
     use std::io::Write as _;
     use std::os::fd::{AsFd as _, OwnedFd};
     use std::os::unix::net::UnixStream;
+    use std::rc::Rc;
 
     use atomos_dbus::authentication::Guid;
     use atomos_dbus::peer_to_peer::PeerConnection;
@@ -549,6 +561,8 @@ mod tests {
     /// the launcher, and the broker's end, which the test plays.
     fn supervised(journal: &mut Vec<u8>) -> (Supervised<'_>, PeerConnection) {
         let (ours, theirs) = UnixStream::pair().expect("a pair");
+        // Not blocking, as the launcher makes the broker's end.
+        theirs.set_nonblocking(true).expect("not blocking");
         let broker = std::thread::spawn(move || {
             PeerConnection::client(OwnedFd::from(theirs), PATIENCE).expect("authenticated")
         });
@@ -606,14 +620,18 @@ mod tests {
             Report::Connected {
                 peer: PeerId::new(1),
                 uid: 1000,
-                pidfd: OwnedFd::from(UnixStream::pair().expect("a pair").0),
+                pidfd: Rc::new(OwnedFd::from(UnixStream::pair().expect("a pair").0)),
             },
             Report::ReloadAsked,
         ] {
             let mut journal = Vec::new();
             let (mut launcher, mut broker) = supervised(&mut journal);
             broker
-                .send(&report.message().expect("a report"), PATIENCE)
+                .send_lending(
+                    &report.message().expect("a report"),
+                    &report.fds(),
+                    PATIENCE,
+                )
                 .expect("sent");
             drop(broker);
             let goes_on = launcher.reports();

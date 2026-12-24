@@ -84,8 +84,18 @@ fn report(message: Message) {
         return;
     };
     let connected = matches!(report, Report::Connected { .. });
-    let again = Report::read(carried(report.message().expect("a report read writes")))
-        .expect("a report written reads");
+    // Its descriptors lent to the write, which hands the reader the
+    // kernel's copies: here, copies made for the reader.
+    let lent: Vec<OwnedFd> = report
+        .fds()
+        .into_iter()
+        .map(|fd| fd.try_clone_to_owned().expect("a copy"))
+        .collect();
+    let written = report
+        .message()
+        .expect("a report read writes")
+        .with_fds(lent);
+    let again = Report::read(carried(written)).expect("a report written reads");
     assert_eq!(
         matches!(again, Report::Connected { .. }),
         connected,

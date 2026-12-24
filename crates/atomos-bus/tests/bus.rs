@@ -300,8 +300,7 @@ fn a_listener_that_fails_ends_the_loop_with_its_reason() {
     let mut event_loop = EventLoop::new(
         OwnedFd::from(listener),
         Broker::new(options(Monitoring::Refused)),
-    )
-    .expect("a loop");
+    );
     assert_eq!(event_loop.broker().peers().count(), 0);
     let mut said = |_: atomos_bus::broker::PeerId, _: &atomos_bus::broker::Ending| {};
     let ended = event_loop.run(&mut event_loop::Local::new(stopped.as_fd(), &mut said));
@@ -387,6 +386,8 @@ fn a_connection_s_end_comes_before_what_another_sent_after_it_in_the_same_round(
     // name: the loop, going on, finds both in one round, and the close is
     // to come first, as it did in time.
     let (directory, listener) = listening("bus");
+    // Not blocking, as the broker's loop takes it from its launcher.
+    listener.set_nonblocking(true).expect("not blocking");
     let address = format!("unix:path={}", directory.path().join("bus").display());
     let (mut pause, pausing) = UnixStream::pair().expect("a pair");
     let (paused, is_paused) = std::sync::mpsc::channel();
@@ -398,8 +399,7 @@ fn a_connection_s_end_comes_before_what_another_sent_after_it_in_the_same_round(
         let mut event_loop = EventLoop::new(
             OwnedFd::from(listener),
             Broker::new(options(Monitoring::Refused)),
-        )
-        .expect("a loop");
+        );
         loop {
             let mut said = |_: atomos_bus::broker::PeerId, _: &atomos_bus::broker::Ending| {};
             event_loop

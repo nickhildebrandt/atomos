@@ -11,11 +11,12 @@
 
 mod common;
 
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsRawFd as _, OwnedFd};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_bus::broker::{
-    Ending, FRAME_COST, LONGEST_MATCH_RULE, Limits, Ownership, PeerId, Unlisted, Usage,
+    Credentials, Ending, FRAME_COST, LONGEST_MATCH_RULE, Limits, Ownership, PeerId, Unlisted, Usage,
 };
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
@@ -93,6 +94,47 @@ fn brim(bus: &mut Driven, peer: PeerId, limits: &Limits) -> usize {
         bus.send(peer, bus_call("GetId", Vec::new())).expect("sent");
     }
     cost
+}
+
+/// Requirement: a connection's pidfd that `GetConnectionCredentials`
+/// hands out is shared with the answer, never copied -- the broker's
+/// filter refuses the `fcntl` a copy takes (decision 0139) --, counted in
+/// the asker's outbox as any descriptor is, and open until the write hands
+/// it over, after the connection it names is gone. Technique: state
+/// transition -- asked, the connection gone, then read. Oracle: the usage
+/// the bus says, and proc(5)'s `/proc/self/fdinfo`, whose `Pid` names the
+/// process a pidfd refers to.
+#[test]
+fn a_shared_process_descriptor_counts_as_one_and_outlives_its_connection() {
+    let mut bus = bus(SMALL);
+    let own = atomos_syscall::process::pidfd_open(
+        atomos_syscall::process::getpid().expect("ours"),
+        atomos_syscall::process::PidfdFlags::empty(),
+    )
+    .expect("a pidfd");
+    let named = bus.open_as(Credentials {
+        uid: 1000,
+        gids: vec![1000],
+        pid: None,
+        pidfd: Some(Rc::new(own)),
+    });
+    let named = bus.hello(named);
+    let asker = bus.join(1001);
+    bus.send(
+        asker,
+        bus_call("GetConnectionCredentials", vec![named.unique_name().into()]),
+    )
+    .expect("asked");
+    assert_eq!(bus.usage(asker).outbox_fds, 1);
+    bus.broker.hang_up(named);
+    let answers = bus.take(asker);
+    let answer = answers.last().expect("answered");
+    assert_eq!(answer.fds().len(), 1, "{answers:?}");
+    let info =
+        std::fs::read_to_string(format!("/proc/self/fdinfo/{}", answer.fds()[0].as_raw_fd()))
+            .expect("its information");
+    let pid = format!("Pid:\t{}", std::process::id());
+    assert!(info.lines().any(|line| line == pid), "{info}");
 }
 
 #[test]

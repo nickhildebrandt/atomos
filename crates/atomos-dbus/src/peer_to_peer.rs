@@ -84,17 +84,19 @@ impl PeerConnection {
         Self::authenticated(connected(address, deadline)?, deadline)
     }
 
-    /// The client's side of `socket`, connected already -- the end of a
-    /// socket pair a program was started with, as a bus's broker is by its
-    /// launcher (`atomos-bus`'s controller) --, authenticated within
-    /// `within`.
+    /// The client's side of `socket`, connected already and not blocking
+    /// -- the end of a socket pair a program was started with, made not to
+    /// block at its creation, as a bus's broker is by its launcher
+    /// (`atomos-bus`'s controller) --, authenticated within `within`. The
+    /// socket is made so by whoever makes it, never here: a confined
+    /// program's filter refuses `fcntl` but to read a descriptor's own
+    /// flags (decision 0139), and a socket made not to block at its
+    /// creation never blocks a moment.
     ///
     /// # Errors
     ///
-    /// [`Error::Socket`] where the socket cannot be made not to block, and
-    /// otherwise as [`PeerConnection::open`].
+    /// As [`PeerConnection::open`].
     pub fn client(socket: OwnedFd, within: Duration) -> Result<Self, Error> {
-        atomos_syscall::fs::fcntl_setfl(&socket, OFlags::NONBLOCK).map_err(Error::Socket)?;
         Self::authenticated(socket, Deadline::after(within))
     }
 
@@ -133,6 +135,31 @@ impl PeerConnection {
     /// As [`crate::connection::Connection::send`].
     pub fn send(&mut self, message: &Message, within: Duration) -> Result<NonZeroU32, Error> {
         self.wire.send(message, Deadline::after(within))
+    }
+
+    /// `message` sent, within `within`, with `fds` lent: the descriptors
+    /// its `h` values index, borrowed for the send and still the sender's
+    /// after -- the message declaring them and carrying none
+    /// ([`Message::lending`]), as a sender that keeps a descriptor shares
+    /// it rather than copying it. Its serial.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Message`] where the message carries descriptors of its own
+    /// or declares another number, and otherwise as [`PeerConnection::send`].
+    pub fn send_lending(
+        &mut self,
+        message: &Message,
+        fds: &[BorrowedFd<'_>],
+        within: Duration,
+    ) -> Result<NonZeroU32, Error> {
+        if !message.fds().is_empty() {
+            return Err(Error::Message(crate::message::Error::Descriptors {
+                declared: message.unix_fds(),
+                attached: message.fds().len() + fds.len(),
+            }));
+        }
+        self.wire.send_with(message, fds, Deadline::after(within))
     }
 
     /// `call` sent, and its answer, within `within`.
@@ -181,11 +208,66 @@ mod tests {
     /// authenticated on a thread of its own.
     fn pair() -> (PeerConnection, PeerConnection) {
         let (server, client) = UnixStream::pair().expect("a pair");
+        // Made not to block by its maker, as `client` takes it.
+        client.set_nonblocking(true).expect("not blocking");
         let client = std::thread::spawn(move || {
             PeerConnection::client(OwnedFd::from(client), WITHIN).expect("authenticated")
         });
         let server = PeerConnection::accept(OwnedFd::from(server), GUID, WITHIN).expect("accepted");
         (server, client.join().expect("the client"))
+    }
+
+    /// Requirement: a descriptor lent to a send reaches the other end and
+    /// stays the sender's, and a message that carries descriptors of its
+    /// own lends none beside them. Technique: partition -- lent, and
+    /// carried and lent. Oracle: the pipe's bytes, read through what came
+    /// and written through what was kept.
+    #[test]
+    fn a_lent_descriptor_reaches_the_peer_and_stays_the_sender_s() {
+        use std::io::{Read as _, Write as _};
+        use std::os::fd::AsFd as _;
+
+        let (mut server, mut client) = pair();
+        let (reading, writing) = std::io::pipe().expect("a pipe");
+        let signal = Message::signal("/a", "org.example.Peer", "Lent")
+            .and_then(|signal| signal.with_body(vec![crate::value::Value::UnixFd(0)]))
+            .expect("a signal")
+            .lending(1);
+        server
+            .send_lending(&signal, &[writing.as_fd()], WITHIN)
+            .expect("sent");
+        let mut came = client
+            .receive(WITHIN)
+            .expect("received")
+            .expect("the signal");
+        let fds = came.take_fds();
+        assert_eq!(fds.len(), 1);
+        std::fs::File::from(fds.into_iter().next().expect("one"))
+            .write_all(b"came")
+            .expect("written through what came");
+        let mut kept = std::fs::File::from(OwnedFd::from(writing));
+        kept.write_all(b" kept")
+            .expect("written through what was kept");
+        drop(kept);
+        let mut read = String::new();
+        std::fs::File::from(OwnedFd::from(reading))
+            .read_to_string(&mut read)
+            .expect("read");
+        assert_eq!(read, "came kept");
+        let (spare, _other) = std::io::pipe().expect("a pipe");
+        let carrying = Message::signal("/a", "org.example.Peer", "Both")
+            .expect("a signal")
+            .with_fds(vec![OwnedFd::from(spare)]);
+        let (lent, _end) = std::io::pipe().expect("a pipe");
+        assert!(matches!(
+            server.send_lending(&carrying, &[lent.as_fd()], WITHIN),
+            Err(Error::Message(_))
+        ));
+        // A count other than the message declares.
+        assert!(matches!(
+            server.send_lending(&signal, &[], WITHIN),
+            Err(Error::Message(_))
+        ));
     }
 
     #[test]

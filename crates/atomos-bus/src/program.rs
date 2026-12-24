@@ -188,9 +188,6 @@ pub enum Error {
     /// A report could not be written.
     #[error("a report could not be written")]
     Report(#[source] crate::controller::Error),
-    /// The bus's loop could not be made on the socket it was handed.
-    #[error("the bus's loop could not be made")]
-    Loop(#[source] crate::event_loop::Error),
 }
 
 /// The launcher at the other end of `controller` authenticated, and the
@@ -217,7 +214,7 @@ fn started(controller: OwnedFd) -> Result<(PeerConnection, EventLoop), Error> {
         own_uid: atomos_syscall::process::getuid().as_raw(),
         own_pid: std::process::id(),
     });
-    let event_loop = EventLoop::new(listener, Broker::new(options)).map_err(Error::Loop)?;
+    let event_loop = EventLoop::new(listener, Broker::new(options));
     Ok((connection, event_loop))
 }
 
@@ -266,7 +263,7 @@ impl<'a> Controlled<'a> {
 
     /// `report` sent to the launcher; a controller that does not take it
     /// stops the bus.
-    fn report(&mut self, report: Report) {
+    fn report(&mut self, report: &Report) {
         if let Err(why) = self.sent(report) {
             say(
                 self.journal,
@@ -281,10 +278,10 @@ impl<'a> Controlled<'a> {
     }
 
     /// `report` written and sent to the launcher.
-    fn sent(&mut self, report: Report) -> Result<(), Error> {
+    fn sent(&mut self, report: &Report) -> Result<(), Error> {
         let message = report.message().map_err(Error::Report)?;
         self.connection
-            .send(&message, PATIENCE)
+            .send_lending(&message, &report.fds(), PATIENCE)
             .map_err(Error::Controller)?;
         Ok(())
     }
@@ -394,11 +391,9 @@ impl Supervisor for Controlled<'_> {
         let (uid, pidfd) = broker
             .credentials_of(peer)
             .map_or((0, None), |credentials| {
-                let pidfd = credentials.pidfd.as_ref();
-                (
-                    credentials.uid,
-                    pidfd.and_then(|pidfd| pidfd.try_clone().ok()),
-                )
+                // Shared with the report, never copied: the broker's
+                // filter refuses the `fcntl` a copy takes (decision 0139).
+                (credentials.uid, credentials.pidfd.clone())
             });
         self.known.insert(
             peer,
@@ -409,7 +404,7 @@ impl Supervisor for Controlled<'_> {
             },
         );
         match pidfd {
-            Some(pidfd) => self.report(Report::Connected { peer, uid, pidfd }),
+            Some(pidfd) => self.report(&Report::Connected { peer, uid, pidfd }),
             None => broker.identify(peer, Err(Unidentified::Unnamed)),
         }
     }
@@ -443,7 +438,7 @@ impl Supervisor for Controlled<'_> {
     fn handled(&mut self, broker: &mut Broker, now: Instant) -> ControlFlow<(), Option<Duration>> {
         if broker.reload_asked() && !self.reloading {
             self.reloading = true;
-            self.report(Report::ReloadAsked);
+            self.report(&Report::ReloadAsked);
         }
         let late: Vec<PeerId> = self
             .known

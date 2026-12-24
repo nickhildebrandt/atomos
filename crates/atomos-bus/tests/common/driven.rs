@@ -53,12 +53,17 @@ impl Driven {
     /// A connection of `uid`, authenticated with descriptors agreed, that
     /// has not said `Hello`; the bus's answers read.
     pub(crate) fn open(&mut self, uid: u32) -> PeerId {
-        let peer = self.broker.connect(Credentials {
+        self.open_as(Credentials {
             uid,
             gids: vec![uid],
             pid: Some(4000 + uid),
             pidfd: None,
-        });
+        })
+    }
+
+    /// A connection of `credentials`, as [`Driven::open`] opens one.
+    pub(crate) fn open_as(&mut self, credentials: Credentials) -> PeerId {
+        let peer = self.broker.connect(credentials);
         self.broker
             .identify(peer, Ok(atomos_bus::identity::Identity::default()));
         self.clients.insert(peer, Client::default());
@@ -72,6 +77,11 @@ impl Driven {
     /// A connection of `uid` that said `Hello`, its welcome read.
     pub(crate) fn join(&mut self, uid: u32) -> PeerId {
         let peer = self.open(uid);
+        self.hello(peer)
+    }
+
+    /// `peer`, opened, said `Hello` and its welcome taken.
+    pub(crate) fn hello(&mut self, peer: PeerId) -> PeerId {
         self.send(peer, bus_call("Hello", Vec::new()))
             .expect("Hello");
         assert_eq!(self.take(peer).len(), 2, "a name and NameAcquired");

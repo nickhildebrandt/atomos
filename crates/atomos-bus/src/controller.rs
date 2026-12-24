@@ -38,7 +38,8 @@
 //! many milliseconds it may stall.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
+use std::rc::Rc;
 use std::time::Duration;
 
 use atomos_dbus::authentication::Guid;
@@ -146,8 +147,11 @@ pub enum Report {
         peer: PeerId,
         /// Its user, as its socket said.
         uid: u32,
-        /// Its process's pidfd.
-        pidfd: OwnedFd,
+        /// Its process's pidfd, shared with the broker's own credentials
+        /// of the connection: lent to the send that reports it, never
+        /// copied (the broker's filter refuses the `fcntl` a copy takes,
+        /// decision 0139).
+        pidfd: Rc<OwnedFd>,
     },
     /// A `ReloadConfig` asked for the policy to be compiled again.
     ReloadAsked,
@@ -267,19 +271,32 @@ impl Command {
 }
 
 impl Report {
-    /// The message that says it.
+    /// The message that says it, declaring the descriptors it lends
+    /// ([`Report::fds`]) and carrying none.
     ///
     /// # Errors
     ///
     /// [`Error::Message`] where it cannot be made.
-    pub fn message(self) -> Result<Message, Error> {
+    pub fn message(&self) -> Result<Message, Error> {
         match self {
-            Self::Connected { peer, uid, pidfd } => signal(
+            Self::Connected { peer, uid, .. } => signal(
                 "Connected",
-                vec![peer.get().into(), uid.into(), Value::UnixFd(0)],
-                vec![pidfd],
-            ),
+                vec![peer.get().into(), (*uid).into(), Value::UnixFd(0)],
+                Vec::new(),
+            )
+            .map(|signal| signal.lending(1)),
             Self::ReloadAsked => signal("ReloadAsked", Vec::new(), Vec::new()),
+        }
+    }
+
+    /// The descriptors its message lends, in the order its `h` values
+    /// index them: what the send borrows
+    /// (`PeerConnection::send_lending`).
+    #[must_use]
+    pub fn fds(&self) -> Vec<BorrowedFd<'_>> {
+        match self {
+            Self::Connected { pidfd, .. } => vec![pidfd.as_fd()],
+            Self::ReloadAsked => Vec::new(),
         }
     }
 
@@ -299,7 +316,7 @@ impl Report {
                 Ok(Self::Connected {
                     peer: PeerId::new(*peer),
                     uid: *uid,
-                    pidfd: fds.remove(0),
+                    pidfd: Rc::new(fds.remove(0)),
                 })
             }
             ("ReloadAsked", []) if fds.is_empty() => Ok(Self::ReloadAsked),
@@ -515,6 +532,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::num::NonZeroU32;
     use std::os::fd::OwnedFd;
+    use std::rc::Rc;
     use std::time::Duration;
 
     use atomos_dbus::authentication::Guid;
@@ -653,15 +671,20 @@ mod tests {
     /// Oracle: the writer's own message.
     #[test]
     fn every_report_is_read_as_it_was_written() {
-        let read = Report::read(carried(
-            Report::Connected {
-                peer: PeerId::new(3),
-                uid: 1000,
-                pidfd: descriptor(),
-            }
-            .message()
-            .expect("Connected"),
-        ));
+        let report = Report::Connected {
+            peer: PeerId::new(3),
+            uid: 1000,
+            pidfd: Rc::new(descriptor()),
+        };
+        let message = report.message().expect("Connected");
+        assert_eq!((message.unix_fds(), message.fds().len()), (1, 0), "lent");
+        // What the write hands over: the kernel's copy of the lent one.
+        let lent: Vec<OwnedFd> = report
+            .fds()
+            .into_iter()
+            .map(|fd| fd.try_clone_to_owned().expect("a copy"))
+            .collect();
+        let read = Report::read(carried(message.with_fds(lent)));
         assert!(
             matches!(read, Ok(Report::Connected { peer, uid: 1000, .. }) if peer == PeerId::new(3))
         );
