@@ -1,0 +1,49 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The person's search service on the session bus (decision 0205, roadmap
+     M22.48): the interface org.gnome.Shell.SearchProvider2, the service's
+     own de.ts13.atomos.Search.Index1, and the two interfaces every object
+     answers. Written from the interface's specification -- its methods,
+     their arguments' types, directions and names, which a provider must
+     answer to as GNOME's documentation of search providers states them --
+     from the service's own, and from the D-Bus specification's for the
+     last two; no text of GNOME Shell's own description of the interface
+     (its comments and documentation) is reproduced. CatchUp answers once
+     the index has taken in every change of the home made before the
+     call. -->
+<node>
+  <interface name="org.gnome.Shell.SearchProvider2">
+    <method name="GetInitialResultSet">
+      <arg type="as" name="terms" direction="in"/>
+      <arg type="as" name="results" direction="out"/>
+    </method>
+    <method name="GetSubsearchResultSet">
+      <arg type="as" name="previous_results" direction="in"/>
+      <arg type="as" name="terms" direction="in"/>
+      <arg type="as" name="results" direction="out"/>
+    </method>
+    <method name="GetResultMetas">
+      <arg type="as" name="identifiers" direction="in"/>
+      <arg type="aa{sv}" name="metas" direction="out"/>
+    </method>
+    <method name="ActivateResult">
+      <arg type="s" name="identifier" direction="in"/>
+      <arg type="as" name="terms" direction="in"/>
+      <arg type="u" name="timestamp" direction="in"/>
+    </method>
+    <method name="LaunchSearch">
+      <arg type="as" name="terms" direction="in"/>
+      <arg type="u" name="timestamp" direction="in"/>
+    </method>
+  </interface>
+  <interface name="de.ts13.atomos.Search.Index1">
+    <method name="CatchUp"/>
+  </interface>
+  <interface name="org.freedesktop.DBus.Introspectable">
+    <method name="Introspect">
+      <arg type="s" name="xml_data" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Peer">
+    <method name="Ping"/>
+  </interface>
+</node>
