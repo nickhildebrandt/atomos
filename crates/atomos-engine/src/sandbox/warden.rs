@@ -47,6 +47,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_syscall::fs::{AtFlags, DirEntry, FileType, Mode, OFlags, ResolveFlags};
+use atomos_syscall::malformed::Unreadable;
 
 use super::{Error, OrUnavailable as _};
 
@@ -147,7 +148,7 @@ fn removed_once(path: &Path) -> Result<(), std::io::Error> {
         path.parent()
             .filter(|parent| !parent.as_os_str().is_empty())
             .unwrap_or(Path::new(".")),
-        OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        OFlags::PATH | OFlags::DIRECTORY,
         Mode::empty(),
     )?;
     let itself = atomos_syscall::fs::statat(&above, name, AtFlags::SYMLINK_NOFOLLOW)?;
@@ -200,7 +201,7 @@ fn removed_once(path: &Path) -> Result<(), std::io::Error> {
 /// How each directory of a tree is opened: to be read, never into a program.
 const OPENED: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
-    .union(OFlags::CLOEXEC);
+    .union(OFlags::empty());
 
 /// How each directory beneath a tree's root is reached: through no link and
 /// no `..` out of it, and across no mount -- a file system mounted in the
@@ -265,10 +266,10 @@ fn emptied_but_directories(
 /// removed: none where another process took the directory away meanwhile,
 /// which leaves nothing to do here.
 fn read_whole(opened: &OwnedFd) -> Result<Vec<DirEntry>, std::io::Error> {
-    Ok(unless_changed(
-        atomos_syscall::fs::Dir::read_from(opened).and_then(Iterator::collect::<Result<Vec<_>, _>>),
-    )?
-    .unwrap_or_default())
+    let read = atomos_syscall::fs::Dir::read_from(opened)
+        .map_err(Unreadable::Kernel)
+        .and_then(Iterator::collect::<Result<Vec<_>, _>>);
+    Ok(unless_changed(read)?.unwrap_or_default())
 }
 
 /// Everything `entries` names in the directory `opened` is open on taken
@@ -324,17 +325,18 @@ fn directories_removed(
 /// What a call on a name answered, with a name another process took away or
 /// changed meanwhile -- gone, or no directory, or a link, any longer -- as
 /// none: left as it is now for the pass that finds it so, as the directory
-/// that holds it is then not empty.
+/// that holds it is then not empty. A directory's listing that is no
+/// records the kernel writes is an error as any other (`InvalidData`).
 fn unless_changed<T>(
-    answered: Result<T, atomos_syscall_process::Errno>,
+    answered: Result<T, impl Into<Unreadable>>,
 ) -> Result<Option<T>, std::io::Error> {
-    match answered {
+    match answered.map_err(Into::into) {
         Ok(answer) => Ok(Some(answer)),
-        Err(
+        Err(Unreadable::Kernel(
             atomos_syscall_process::Errno::NOENT
             | atomos_syscall_process::Errno::NOTDIR
             | atomos_syscall_process::Errno::LOOP,
-        ) => Ok(None),
+        )) => Ok(None),
         Err(error) => Err(error.into()),
     }
 }
@@ -424,8 +426,8 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{
-        again, beneath, directories_removed, emptied, emptied_but_directories, read_whole, removed,
-        take_away, unless_changed, walked,
+        Unreadable, again, beneath, directories_removed, emptied, emptied_but_directories,
+        read_whole, removed, take_away, unless_changed, walked,
     };
 
     /// A directory of the test's own, and a descriptor of it, as
@@ -437,7 +439,7 @@ mod tests {
             .expect("a directory of the test's own");
         let root = atomos_syscall::fs::open(
             temporary.path(),
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::DIRECTORY,
             Mode::empty(),
         )
         .expect("opened");
@@ -511,18 +513,30 @@ mod tests {
     fn a_name_changed_meanwhile_is_left_to_the_next_pass_and_anything_else_said() {
         for changed in [Errno::NOENT, Errno::NOTDIR, Errno::LOOP] {
             assert!(
-                unless_changed::<()>(Err(changed))
+                unless_changed(Err::<(), _>(changed))
                     .expect("left as it is")
                     .is_none(),
                 "{changed}"
             );
         }
-        assert_eq!(unless_changed(Ok(7)).expect("answered"), Some(7));
         assert_eq!(
-            unless_changed::<()>(Err(Errno::ACCESS))
+            unless_changed(Ok::<_, Errno>(7)).expect("answered"),
+            Some(7)
+        );
+        assert_eq!(
+            unless_changed(Err::<(), _>(Errno::ACCESS))
                 .expect_err("refused")
                 .kind(),
             std::io::ErrorKind::PermissionDenied
+        );
+        // A listing that is no records the kernel writes is said, never
+        // taken for a name changed meanwhile.
+        let malformed = atomos_syscall::malformed::Malformed::Record { at: 0, length: 4 };
+        assert_eq!(
+            unless_changed(Err::<(), _>(Unreadable::Malformed(malformed)))
+                .expect_err("said")
+                .kind(),
+            std::io::ErrorKind::InvalidData
         );
     }
 
@@ -531,12 +545,9 @@ mod tests {
         let (temporary, _) = opened("atomos-removed-");
         let gone = temporary.path().join("gone");
         std::fs::create_dir(&gone).expect("a directory");
-        let held = atomos_syscall::fs::open(
-            &gone,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .expect("opened");
+        let held =
+            atomos_syscall::fs::open(&gone, OFlags::RDONLY | OFlags::DIRECTORY, Mode::empty())
+                .expect("opened");
         std::fs::remove_dir(&gone).expect("taken away by the other");
         let left = read_whole(&held).expect("nothing to do, and no failure");
         assert!(left.is_empty(), "{left:?}");
@@ -565,12 +576,9 @@ mod tests {
         // Thirty names of two hundred bytes: 6000 bytes of path beneath the
         // tree, past the 4096 a path may have -- made a name at a time.
         let name = "n".repeat(200);
-        let mut here = atomos_syscall::fs::open(
-            &deep,
-            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .expect("opened");
+        let mut here =
+            atomos_syscall::fs::open(&deep, OFlags::PATH | OFlags::DIRECTORY, Mode::empty())
+                .expect("opened");
         for _ in 0..30 {
             atomos_syscall::fs::mkdirat(
                 &here,
@@ -581,7 +589,7 @@ mod tests {
             here = atomos_syscall::fs::openat(
                 &here,
                 name.as_str(),
-                OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+                OFlags::PATH | OFlags::DIRECTORY,
                 Mode::empty(),
             )
             .expect("entered");
@@ -590,7 +598,7 @@ mod tests {
             atomos_syscall::fs::openat(
                 &here,
                 c"file",
-                OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC,
+                OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL,
                 Mode::RUSR | Mode::WUSR,
             )
             .expect("a file at the bottom"),
@@ -613,12 +621,8 @@ mod tests {
         // `/proc` is a file system of its own beneath `/` on every machine
         // this runs on: crossing into it is refused before anything in it is
         // read, let alone removed.
-        let root = atomos_syscall::fs::open(
-            "/",
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .expect("opened");
+        let root = atomos_syscall::fs::open("/", OFlags::RDONLY | OFlags::DIRECTORY, Mode::empty())
+            .expect("opened");
         let refused = beneath(&root, Path::new("proc")).expect_err("a mount");
         assert_eq!(
             Errno::from_io_error(&refused),

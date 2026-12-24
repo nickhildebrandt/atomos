@@ -582,12 +582,8 @@ fn string_property(proxy: &gio::DBusProxy, name: &str) -> Option<String> {
 /// [`Error::File`] where it cannot be read, [`Error::TooLong`] where it
 /// holds more.
 pub async fn bounded(path: &Path, limit: usize) -> Result<Vec<u8>, Error> {
-    let file = fs::open(
-        path,
-        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-    .map_err(Error::Opened)?;
+    let file =
+        fs::open(path, OFlags::RDONLY | OFlags::NONBLOCK, Mode::empty()).map_err(Error::Opened)?;
     let status = fs::fstat(&file).map_err(Error::Opened)?;
     if FileType::from_raw_mode(status.st_mode) != FileType::RegularFile {
         return Err(Error::Irregular);

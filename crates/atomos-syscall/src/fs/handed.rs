@@ -65,12 +65,8 @@ pub enum Unfit {
 /// [`Unfit`]: where it could not be opened or its status read, or is
 /// another kind or somebody else's.
 pub fn handed(place: &Path, kind: FileType, user: Uid) -> Result<(), Unfit> {
-    let opened = open(
-        place,
-        OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-    .map_err(Unfit::Unopened);
+    let opened =
+        open(place, OFlags::PATH | OFlags::NOFOLLOW, Mode::empty()).map_err(Unfit::Unopened);
     let opened = match opened {
         Err(Unfit::Unopened(Errno::NOENT | Errno::NOTDIR)) => return Ok(()),
         opened => opened?,

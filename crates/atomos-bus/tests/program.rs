@@ -264,7 +264,11 @@ fn played(role: &OsStr) -> ExitCode {
     match role.to_str() {
         Some("launcher") => launcher(),
         Some("traced") => {
-            let Ok(mut handed) = atomos_syscall::io::take_inherited(1) else {
+            let Some(controller) =
+                atomos_syscall::io::take_inherited(&[program::CONTROLLER_VARIABLE])
+                    .ok()
+                    .and_then(|mut handed| handed.named(program::CONTROLLER_VARIABLE))
+            else {
                 return ExitCode::from(90);
             };
             let limits = program::limits();
@@ -273,7 +277,7 @@ fn played(role: &OsStr) -> ExitCode {
                 system_calls: &AllowList::traced_run(),
             });
             ExitCode::from(program::serve(
-                handed.remove(0),
+                controller,
                 limits.descriptors,
                 &mut std::io::stderr(),
             ))
@@ -379,12 +383,15 @@ fn limited() -> ExitCode {
     if setrlimit(Resource::Nofile, limited).is_err() {
         return ExitCode::from(99);
     }
-    let Ok(mut handed) = atomos_syscall::io::take_inherited(1) else {
+    let Some(controller) = atomos_syscall::io::take_inherited(&[program::CONTROLLER_VARIABLE])
+        .ok()
+        .and_then(|mut handed| handed.named(program::CONTROLLER_VARIABLE))
+    else {
         return ExitCode::from(90);
     };
     let descriptors = program::confine();
     ExitCode::from(program::serve(
-        handed.remove(0),
+        controller,
         descriptors,
         &mut std::io::stderr(),
     ))
@@ -467,7 +474,7 @@ fn greeting_and_hello() -> Vec<u8> {
 /// measurement of coverage counts them.
 fn environment(role: &str) -> Vec<OsString> {
     let mut environment = vec![OsString::from(format!("{ROLE}={role}"))];
-    environment.extend(atomos_confinement::launch::environment());
+    environment.extend(program::environment());
     environment
 }
 
@@ -947,7 +954,7 @@ impl Played {
         let standard_error = std::io::stderr();
         let error: BorrowedFd<'_> = journal.map_or(standard_error.as_fd(), |file| file.as_fd());
         let environment: Vec<OsString> = match run {
-            Run::Program => atomos_confinement::launch::environment(),
+            Run::Program => program::environment(),
             Run::Traced => environment("traced"),
             Run::Limited => environment("limited"),
         };
@@ -1696,7 +1703,7 @@ fn a_broker_not_told_its_bus_ends_and_says_why() -> Result<(), Failed> {
         (theirs.as_fd(), program::CONTROLLER),
         (journal.file.as_fd(), 2),
     ];
-    let environment = atomos_confinement::launch::environment();
+    let environment = program::environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     let mut helper = Helper::start(&Program {
         path: Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
@@ -1798,7 +1805,7 @@ fn untold(journal: &std::fs::File) -> (Helper, PeerConnection) {
     theirs.set_nonblocking(true).expect("not blocking");
     let descriptors: [(BorrowedFd<'_>, RawFd); 2] =
         [(theirs.as_fd(), program::CONTROLLER), (journal.as_fd(), 2)];
-    let environment = atomos_confinement::launch::environment();
+    let environment = program::environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     let helper = Helper::start(&Program {
         path: Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
@@ -2000,7 +2007,7 @@ fn the_broker_drops_every_capability_it_was_started_with() -> Result<(), Failed>
         (theirs.as_fd(), program::CONTROLLER),
         (journal.file.as_fd(), 2),
     ];
-    let environment = atomos_confinement::launch::environment();
+    let environment = program::environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     let helper = Helper::start(&Program {
         path: Path::new("/usr/bin/unshare"),

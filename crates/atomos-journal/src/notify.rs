@@ -13,14 +13,16 @@
 //! namespace: the one thing this crate writes itself ([`notify_with`]),
 //! with the descriptors that go beside it where systemd is to keep them
 //! across a restart (`FDSTORE=1`). What it kept is handed back at the
-//! next start, read by [`inherited`]: the one reader of
-//! `sd_listen_fds_with_names(3)`'s variables.
+//! next start: taken by `atomos-syscall`'s `take_inherited`, the one
+//! reader of `sd_listen_fds_with_names(3)`'s variables, and handed on by
+//! [`inherited`] with the names it was kept under.
 
 use std::io;
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixDatagram;
 use std::time::Duration;
 
+use atomos_syscall::io::Inheritance;
 use atomos_syscall::net::SocketAddrUnix;
 
 /// Sends `state` -- lines such as `READY=1` or `STATUS=...` -- to `socket`,
@@ -66,57 +68,40 @@ pub fn notify_with(
 }
 
 /// Why the descriptors systemd handed in could not be taken: the names
-/// they were handed under, and what the kernel answered.
+/// they were handed under, and why `take_inherited` took nothing.
 #[derive(Debug, thiserror::Error)]
 #[error("the descriptors systemd handed in could not be taken")]
 pub struct NotTaken {
     /// The names `LISTEN_FDNAMES` gave them, one a descriptor.
     pub names: Vec<String>,
-    /// What the kernel answered.
+    /// Why nothing was taken.
     #[source]
-    pub error: io::Error,
+    pub error: Inheritance,
 }
 
 /// The descriptors systemd handed in at the start, each with its name, as
-/// `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES` say them
-/// (`sd_listen_fds_with_names(3)`): none where they name another process
-/// than `ours`, or no count. Taken by `atomos-syscall`'s `take_inherited`,
-/// which a program calls once, before it opens any descriptor of its own;
-/// a name not given is empty.
+/// `atomos-syscall`'s `take_inherited` took them (`taken`: its
+/// `listening`), which a program calls once, first, on its one thread;
+/// `names` is `LISTEN_FDNAMES` as the environment still says it where
+/// nothing was taken.
 ///
 /// # Errors
 ///
-/// [`NotTaken`], with the names, where they cannot be taken: what systemd
+/// [`NotTaken`], with the names, where they could not be taken: what systemd
 /// holds is then not known, and the caller decides what that means.
 pub fn inherited(
-    pid: Option<&str>,
-    count: Option<&str>,
+    taken: Result<Vec<(String, OwnedFd)>, Inheritance>,
     names: Option<&str>,
-    ours: u32,
 ) -> Result<Vec<(String, OwnedFd)>, NotTaken> {
-    if pid != Some(ours.to_string().as_str()) {
-        return Ok(Vec::new());
-    }
-    let Some(count) = count.and_then(|count| count.parse::<usize>().ok()) else {
-        return Ok(Vec::new());
-    };
-    let names: Vec<String> = names
-        .unwrap_or_default()
-        .split(':')
-        .take(count)
-        .map(str::to_owned)
-        .collect();
-    match atomos_syscall::io::take_inherited(count) {
-        Ok(descriptors) => Ok(descriptors
-            .into_iter()
-            .enumerate()
-            .map(|(index, descriptor)| (names.get(index).cloned().unwrap_or_default(), descriptor))
-            .collect()),
-        Err(errno) => Err(NotTaken {
-            names,
-            error: io::Error::from(errno),
-        }),
-    }
+    taken.map_err(|error| NotTaken {
+        names: names
+            .unwrap_or_default()
+            .split(':')
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        error,
+    })
 }
 
 /// What systemd is told of a service, and how often it is to hear that
@@ -180,7 +165,7 @@ mod tests {
     use std::os::unix::net::{SocketAddr, UnixDatagram};
     use std::time::Duration;
 
-    use super::{Supervisor, Systemd, inherited, notify, notify_with};
+    use super::{Inheritance, OwnedFd, Supervisor, Systemd, inherited, notify, notify_with};
 
     #[test]
     fn nobody_to_tell_is_nothing_sent() {
@@ -288,39 +273,38 @@ mod tests {
     }
 
     #[test]
-    fn descriptors_handed_to_another_process_or_uncounted_are_none() {
-        // Partition of what the variables may say before anything is
-        // taken: another process's, none, no count, a count that is none.
-        let ours = std::process::id();
-        let theirs = (ours + 1).to_string();
-        let pid = ours.to_string();
-        for (listening, count) in [
-            (None, Some("1")),
-            (Some(theirs.as_str()), Some("1")),
-            (Some(pid.as_str()), None),
-            (Some(pid.as_str()), Some("one")),
-        ] {
-            let handed = inherited(listening, count, Some("kept"), ours).expect("none to take");
-            assert!(handed.is_empty(), "{listening:?} {count:?}");
-        }
+    fn descriptors_taken_are_handed_on_by_their_names() {
+        // What `take_inherited` took is what systemd handed: handed on
+        // whole, each with its name, none taken where none was handed.
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        let handed = inherited(
+            Ok(vec![("kept".to_owned(), OwnedFd::from(reader))]),
+            Some("kept"),
+        )
+        .expect("taken");
+        assert_eq!(
+            handed
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect::<Vec<_>>(),
+            ["kept"]
+        );
+        assert!(inherited(Ok(Vec::new()), None).expect("none").is_empty());
     }
 
     #[test]
     fn descriptors_that_cannot_be_taken_are_said_with_their_names() {
-        // This process was handed no thousand descriptors: none is taken,
-        // and the names say what systemd held.
-        let ours = std::process::id();
-        let refused = inherited(Some(&ours.to_string()), Some("1000"), Some("a:b"), ours)
+        // Nothing taken: the names say what systemd held, and the cause is
+        // `take_inherited`'s; with no names, none.
+        let refused = inherited(Err(Inheritance::Closed { number: 1002 }), Some("a:b"))
             .expect_err("not taken");
         assert_eq!(refused.names, ["a", "b"]);
         assert_eq!(
-            refused.to_string(),
-            "the descriptors systemd handed in could not be taken"
+            atomos_error::said(&refused),
+            "the descriptors systemd handed in could not be taken: descriptor 1002 is not open"
         );
-        assert!(
-            refused.error.raw_os_error().is_some(),
-            "{:?}",
-            refused.error
-        );
+        let refused = inherited(Err(Inheritance::Taken), None).expect_err("not taken");
+        assert_eq!(refused.names, Vec::<String>::new());
+        assert!(matches!(refused.error, Inheritance::Taken));
     }
 }

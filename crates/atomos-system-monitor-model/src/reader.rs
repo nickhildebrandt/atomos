@@ -58,6 +58,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use atomos_syscall::fs::{AtFlags, Dir, Mode, OFlags};
+use atomos_syscall::malformed::{Malformed, Unreadable};
 use atomos_syscall_process::Errno;
 
 use crate::accounts::{self, Accounts};
@@ -114,6 +115,15 @@ pub enum Error {
         /// What is wrong with it.
         source: proc::Error,
     },
+    /// A directory's entries are not what the kernel writes: records of
+    /// getdents64(2).
+    #[error("the entries of {} are not as the kernel writes them", path.display())]
+    Entries {
+        /// The directory.
+        path: PathBuf,
+        /// What is wrong with them.
+        source: Malformed,
+    },
     /// One of the machine's files is longer than [`SYSTEM_FILE`].
     #[error("{} is longer than {limit} bytes", path.display())]
     TooLarge {
@@ -166,10 +176,10 @@ pub struct ProcessDirectories {
 /// How a directory is opened.
 const DIRECTORY: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
-    .union(OFlags::CLOEXEC);
+    .union(OFlags::empty());
 
 /// How a file is opened.
-const FILE: OFlags = OFlags::RDONLY.union(OFlags::CLOEXEC);
+const FILE: OFlags = OFlags::RDONLY.union(OFlags::empty());
 
 impl Reader {
     /// The kernel under `root`: `/` on a machine.
@@ -262,11 +272,13 @@ impl Reader {
     /// The processes, in the order of their IDs, and how many were left
     /// out beyond [`PROCESSES`].
     fn processes(&self, extras: Extras) -> Result<(Vec<ProcessSample>, usize), Error> {
-        let (pids, omitted) =
-            numbered(self.proc.as_fd(), PROCESSES).map_err(|source| Error::Unreadable {
-                path: self.root.join("proc"),
+        let listing = self.root.join("proc");
+        let (pids, omitted) = numbered(self.proc.as_fd(), PROCESSES).map_err(|error| {
+            entry_error(error, listing.clone(), |source| Error::Unreadable {
+                path: listing.clone(),
                 source,
-            })?;
+            })
+        })?;
         let mut processes = Vec::with_capacity(pids.len());
         for pid in pids {
             if let Some(process) = self.process(pid, extras)? {
@@ -408,7 +420,7 @@ fn found(directory: BorrowedFd<'_>, extras: Extras) -> Found {
 /// The entries of `directory` named by a number -- the processes of
 /// `/proc`, the descriptors of a process's `fd` -- the lowest first and at
 /// most `bound` of them, and how many more there were.
-fn numbered(directory: BorrowedFd<'_>, bound: usize) -> Result<(Vec<u32>, usize), Errno> {
+fn numbered(directory: BorrowedFd<'_>, bound: usize) -> Result<(Vec<u32>, usize), Unreadable> {
     let mut numbers = Vec::new();
     for entry in Dir::read_from(directory)? {
         if let Some(number) = proc::number::<u32>(entry?.file_name().to_bytes()) {
@@ -548,7 +560,9 @@ impl ProcessFiles for ProcessDirectories {
         let refused = |errno| self.refusal(pid, "fd", errno);
         let descriptors = atomos_syscall::fs::openat(&directory, "fd", DIRECTORY, Mode::empty())
             .map_err(refused)?;
-        let (numbers, _) = numbered(descriptors.as_fd(), DESCRIPTORS).map_err(refused)?;
+        let listing = self.root.join(format!("proc/{pid}/fd"));
+        let (numbers, _) = numbered(descriptors.as_fd(), DESCRIPTORS)
+            .map_err(|error| entry_error(error, listing, refused))?;
         let links = descriptor_links(descriptors.as_fd(), &numbers).map_err(refused)?;
         let sockets = links.iter().any(|(_, link)| link.starts_with(b"socket:["));
         let (inet, local) = if sockets {
@@ -637,14 +651,57 @@ impl FileSystems for Mounted {
     }
 }
 
+/// A directory's entry that could not be read: the kernel's refusal as
+/// `refused` makes it, and bytes that are no records of getdents64(2) as
+/// [`Error::Entries`] of the directory `path`.
+fn entry_error(error: Unreadable, path: PathBuf, refused: impl FnOnce(Errno) -> Error) -> Error {
+    match error {
+        Unreadable::Kernel(errno) => refused(errno),
+        Unreadable::Malformed(source) => Error::Entries { path, source },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::fd::AsFd as _;
     use std::os::unix::fs::symlink;
+    use std::path::PathBuf;
 
+    use atomos_syscall::malformed::{Malformed, Unreadable};
     use atomos_syscall_process::Errno;
 
-    use super::{descriptor_links, passed_over};
+    use super::{Error, descriptor_links, entry_error, passed_over};
+
+    /// Technique: partition (a refusal of the kernel's; bytes that are no
+    /// record, which no kernel writes and the reader cannot be handed);
+    /// oracle: [`Error`]'s contract -- the refusal is the caller's, the
+    /// bytes are the listing's, named by its path.
+    #[test]
+    fn an_entry_not_read_is_the_kernel_s_refusal_or_the_listing_s_bytes() {
+        let refused = |errno| Error::Gone {
+            pid: u32::from(errno == Errno::SRCH),
+        };
+        assert!(matches!(
+            entry_error(
+                Unreadable::Kernel(Errno::SRCH),
+                PathBuf::from("/proc"),
+                refused
+            ),
+            Error::Gone { pid: 1 }
+        ));
+        let malformed = Malformed::Record { at: 24, length: 4 };
+        match entry_error(
+            Unreadable::Malformed(malformed.clone()),
+            PathBuf::from("/proc/7/fd"),
+            refused,
+        ) {
+            Error::Entries { path, source } => {
+                assert_eq!(path, PathBuf::from("/proc/7/fd"));
+                assert_eq!(source, malformed);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
 
     /// Verifies: REQ-MONITOR-1. Technique: decision-table. Oracle: specification.
     ///

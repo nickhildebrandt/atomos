@@ -63,22 +63,7 @@ pub struct Setup {
 /// What the kernel answered: `EACCES` where the node is not the caller's
 /// to open, `ENOENT` where the device has gone.
 pub fn open(node: &Path) -> Result<OwnedFd, Errno> {
-    fs::open(
-        node,
-        OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY,
-        Mode::empty(),
-    )
-}
-
-/// `USBDEVFS_CLAIMINTERFACE`: `interface` claimed for this descriptor.
-///
-/// # Errors
-///
-/// `EBUSY` where another driver or descriptor holds it, `ENOENT` where the
-/// active configuration has no such interface, `ENODEV` where the device
-/// has gone, `ENOTTY` for a descriptor that is no usbfs node.
-pub fn claim_interface(device: impl AsFd, interface: u8) -> Result<(), Errno> {
-    raw::usb::numbered(device.as_fd(), raw::usb::CLAIM_INTERFACE, interface.into())
+    fs::open(node, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())
 }
 
 /// `USBDEVFS_RELEASEINTERFACE`: `interface` let go.
@@ -86,7 +71,7 @@ pub fn claim_interface(device: impl AsFd, interface: u8) -> Result<(), Errno> {
 /// # Errors
 ///
 /// `EINVAL` where this descriptor does not hold it, and as
-/// [`claim_interface`].
+/// [`disconnect_claim`].
 pub fn release_interface(device: impl AsFd, interface: u8) -> Result<(), Errno> {
     raw::usb::numbered(
         device.as_fd(),
@@ -101,8 +86,10 @@ pub fn release_interface(device: impl AsFd, interface: u8) -> Result<(), Errno> 
 ///
 /// # Errors
 ///
-/// `EBUSY` where another driver holds it, `EINVAL` for a driver's name
-/// longer than usbfs takes, and as [`claim_interface`].
+/// `EBUSY` where another driver or descriptor holds it, `EINVAL` for a
+/// driver's name longer than usbfs takes, `ENOENT` where the active
+/// configuration has no such interface, `ENODEV` where the device has gone,
+/// `ENOTTY` for a descriptor that is no usbfs node.
 pub fn disconnect_claim(device: impl AsFd, interface: u8, driver: &CStr) -> Result<(), Errno> {
     raw::usb::disconnect_claim(device.as_fd(), interface.into(), driver)
 }
@@ -113,7 +100,7 @@ pub fn disconnect_claim(device: impl AsFd, interface: u8, driver: &CStr) -> Resu
 /// # Errors
 ///
 /// `EINVAL` where the interface has no such setting, and as
-/// [`claim_interface`].
+/// [`disconnect_claim`].
 pub fn set_interface(device: impl AsFd, interface: u8, alternate: u8) -> Result<(), Errno> {
     raw::usb::set_interface(
         device.as_fd(),
@@ -227,13 +214,12 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        MOST_MILLISECONDS, REQUEST_CLASS_OTHER, Setup, bulk_in, bulk_out, claim_interface,
-        control_out, disconnect_claim, milliseconds, open, release_interface, reset, set_interface,
+        MOST_MILLISECONDS, REQUEST_CLASS_OTHER, Setup, bulk_in, bulk_out, control_out,
+        disconnect_claim, milliseconds, open, release_interface, reset, set_interface,
     };
     use crate::raw::usb::{
-        BULK, BulkTransfer, CLAIM_INTERFACE, CONTROL, ControlTransfer, DISCONNECT_CLAIM,
-        DisconnectClaim, RELEASE_INTERFACE, RESET, SET_INTERFACE, SetInterface, inward, outward,
-        request,
+        BULK, BulkTransfer, CONTROL, ControlTransfer, DISCONNECT_CLAIM, DisconnectClaim,
+        RELEASE_INTERFACE, RESET, SET_INTERFACE, SetInterface, inward, outward, request,
     };
 
     /// `_IOC_SIZE`: the size of the argument a request number carries.
@@ -257,10 +243,6 @@ mod tests {
         assert_eq!(
             SET_INTERFACE,
             libc::Ioctl::from(kernel::USBDEVFS_SETINTERFACE)
-        );
-        assert_eq!(
-            CLAIM_INTERFACE,
-            libc::Ioctl::from(kernel::USBDEVFS_CLAIMINTERFACE)
         );
         assert_eq!(
             RELEASE_INTERFACE,
@@ -402,7 +384,6 @@ mod tests {
     #[test]
     fn each_call_to_a_descriptor_that_is_no_device_is_refused_by_the_kernel() {
         let null = null();
-        assert_eq!(claim_interface(&null, 1), Err(Errno::NOTTY));
         assert_eq!(release_interface(&null, 1), Err(Errno::NOTTY));
         assert_eq!(set_interface(&null, 1, 1), Err(Errno::NOTTY));
         assert_eq!(disconnect_claim(&null, 1, c"usblp"), Err(Errno::NOTTY));

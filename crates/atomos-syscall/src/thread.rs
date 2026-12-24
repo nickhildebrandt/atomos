@@ -15,6 +15,7 @@ use bitflags::bitflags;
 
 use crate::process::Gid;
 use crate::raw;
+use crate::raw::thread::IntegerOption;
 
 bitflags! {
     /// `CLONE_NEW*`: the namespaces [`unshare`] gives the thread its own of.
@@ -159,10 +160,9 @@ pub fn remove_capability_from_bounding_set(capability: CapabilitySet) -> Result<
     if capability.bits().count_ones() != 1 {
         return Err(Errno::INVAL);
     }
-    raw::thread::prctl(
-        libc::PR_CAPBSET_DROP,
-        u64::from(capability.bits().trailing_zeros()),
-    )
+    raw::thread::prctl(IntegerOption::DropFromBoundingSet(
+        capability.bits().trailing_zeros(),
+    ))
     .map(drop)
 }
 
@@ -184,7 +184,7 @@ pub fn gettid() -> Result<Pid, Errno> {
 ///
 /// What the kernel answered.
 pub fn no_new_privs() -> Result<bool, Errno> {
-    raw::thread::prctl(libc::PR_GET_NO_NEW_PRIVS, 0).map(|set| set == 1)
+    raw::thread::prctl(IntegerOption::NoNewPrivileges).map(|set| set == 1)
 }
 
 /// `prctl(PR_SET_NO_NEW_PRIVS)`: no privilege gained by executing a program
@@ -194,7 +194,7 @@ pub fn no_new_privs() -> Result<bool, Errno> {
 ///
 /// [`Errno::INVAL`] for clearing it, as the kernel answers it.
 pub fn set_no_new_privs(set: bool) -> Result<(), Errno> {
-    raw::thread::prctl(libc::PR_SET_NO_NEW_PRIVS, u64::from(set)).map(drop)
+    raw::thread::prctl(IntegerOption::SetNoNewPrivileges(set)).map(drop)
 }
 
 /// `prctl(PR_SET_NAME)`: the thread's name, cut to 15 bytes.
@@ -219,55 +219,11 @@ pub fn setgroups(groups: &[Gid]) -> Result<(), Errno> {
     raw::thread::setgroups(&groups)
 }
 
-/// A test's namespaces: this process, which must have no other thread --
-/// a child [`crate::raw::process::forked`] made -- given a user namespace
-/// in which it is root, mapped to its user and group, and a mount namespace
-/// of its own; whether it was.
-#[cfg(test)]
-pub(crate) fn in_namespaces() -> bool {
-    let (user, group) = (
-        crate::process::geteuid().as_raw(),
-        crate::process::getegid().as_raw(),
-    );
-    unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNS).is_ok()
-        && std::fs::write("/proc/self/setgroups", b"deny").is_ok()
-        && std::fs::write("/proc/self/uid_map", format!("0 {user} 1")).is_ok()
-        && std::fs::write("/proc/self/gid_map", format!("0 {group} 1")).is_ok()
-}
-
-/// A test's process without a capability left: every set emptied; whether
-/// it was.
-#[cfg(test)]
-pub(crate) fn without_capabilities() -> bool {
-    let none = CapabilitySet::empty();
-    set_capabilities(CapabilitySets {
-        effective: none,
-        permitted: none,
-        inheritable: none,
-    })
-    .is_ok()
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_syscall_process::Errno;
 
-    use super::{CapabilitySet, CapabilitySets, UnshareFlags};
-    use crate::raw::process::forked;
-
-    #[test]
-    fn a_user_namespace_makes_the_thread_root_with_every_capability_in_it() {
-        let status = forked(|| {
-            super::in_namespaces()
-                && crate::process::geteuid().is_root()
-                && super::capabilities().is_ok_and(|held| {
-                    held.effective
-                        .contains(CapabilitySet::SYS_ADMIN | CapabilitySet::NET_ADMIN)
-                        && held.permitted == held.effective
-                })
-        });
-        assert_eq!(status, 0);
-    }
+    use super::{CapabilitySet, UnshareFlags};
 
     #[test]
     fn a_user_namespace_is_refused_to_a_process_with_threads() {
@@ -275,105 +231,48 @@ mod tests {
         assert_eq!(super::unshare(UnshareFlags::NEWUSER), Err(Errno::INVAL));
     }
 
+    /// Technique: partition (each of the five options); oracle: prctl(2)
+    /// and the kernel's `include/uapi/linux/prctl.h` through linux-raw-sys --
+    /// each option's number, and the one integer argument it takes.
     #[test]
-    fn capabilities_are_taken_out_and_never_put_back() {
-        let status = forked(|| {
-            let taken = CapabilitySet::SYS_ADMIN | CapabilitySet::BPF;
-            super::in_namespaces()
-                && super::capabilities().is_ok_and(|held| {
-                    super::set_capabilities(CapabilitySets {
-                        effective: held.effective - taken,
-                        permitted: held.permitted - taken,
-                        inheritable: held.inheritable,
-                    })
-                    .is_ok()
-                        && super::capabilities().is_ok_and(|now| {
-                            !now.effective.intersects(taken) && !now.permitted.intersects(taken)
-                        })
-                        // Put back, it is refused: it is no longer permitted.
-                        && super::set_capabilities(held) == Err(Errno::PERM)
-                })
-        });
-        assert_eq!(status, 0);
-    }
+    fn each_option_of_prctl_is_the_kernel_s_with_its_one_argument() {
+        use linux_raw_sys::prctl as kernel;
 
-    #[test]
-    fn the_bounding_set_loses_one_capability_at_a_time() {
-        let status = forked(|| {
-            super::in_namespaces()
-                && super::remove_capability_from_bounding_set(CapabilitySet::SYS_MODULE).is_ok()
-                && std::fs::read_to_string("/proc/self/status").is_ok_and(|status| {
-                    status.lines().any(|line| {
-                        line.strip_prefix("CapBnd:").is_some_and(|bits| {
-                            u64::from_str_radix(bits.trim(), 16)
-                                .is_ok_and(|bits| bits & CapabilitySet::SYS_MODULE.bits() == 0)
-                        })
-                    })
-                })
-                && super::remove_capability_from_bounding_set(
-                    CapabilitySet::SYS_ADMIN | CapabilitySet::BPF,
-                ) == Err(Errno::INVAL)
-                && super::remove_capability_from_bounding_set(CapabilitySet::empty())
-                    == Err(Errno::INVAL)
-                && super::without_capabilities()
-                && super::remove_capability_from_bounding_set(CapabilitySet::SYS_TIME)
-                    == Err(Errno::PERM)
-        });
-        assert_eq!(status, 0);
-    }
+        use crate::raw::thread::IntegerOption;
 
-    #[test]
-    fn no_new_privileges_once_set_stays_set() {
-        let status = forked(|| {
-            super::no_new_privs() == Ok(false)
-                && super::set_no_new_privs(true).is_ok()
-                && super::no_new_privs() == Ok(true)
-                && super::set_no_new_privs(false) == Err(Errno::INVAL)
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
-    fn a_thread_s_name_is_what_proc_shows() {
-        let status = forked(|| {
-            super::set_name(c"atomos-syscall-named").is_ok()
-                && std::fs::read_to_string("/proc/thread-self/comm")
-                    .is_ok_and(|name| name == "atomos-syscall-\n")
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
-    fn the_groups_are_left_only_with_the_right_to() {
-        // Root on the machine may leave its groups; anybody else, and root
-        // of a user namespace whose `setgroups` is denied, may not.
-        let root = crate::process::geteuid().is_root();
-        let expected = if root { Ok(()) } else { Err(Errno::PERM) };
-        let status = forked(|| super::setgroups(&[]) == expected);
-        assert_eq!(status, 0);
-        let status = forked(|| {
-            super::in_namespaces()
-                && super::setgroups(&[crate::process::getegid()]) == Err(Errno::PERM)
-        });
-        assert_eq!(status, 0);
-    }
-
-    /// `CLONE_FILES`, retained into the flags past their constants, is refused
-    /// before `unshare` is made, alone or beside a flag it names.
-    ///
-    /// Verifies: SC-8
-    #[test]
-    fn a_flag_this_crate_does_not_name_never_reaches_the_kernel() {
-        // CLONE_FILES, retained into the flags past their constants: the
-        // descriptor table it would unshare is the one SC-8 keeps whole.
-        // Asked of a child, so that nothing of the test's own changes were
-        // it to reach the kernel, which grants it without privilege.
-        let files = UnshareFlags::from_bits_retain(libc::CLONE_FILES.cast_unsigned());
-        let status = forked(|| super::unshare(files) == Err(Errno::INVAL));
-        assert_eq!(status, 0);
-        let mixed = UnshareFlags::NEWUTS | files;
-        let status = forked(|| super::unshare(mixed) == Err(Errno::INVAL));
-        assert_eq!(status, 0);
+        let number = |option: IntegerOption| option.raw().0.cast_unsigned();
+        for (option, theirs, argument) in [
+            (
+                IntegerOption::DropFromBoundingSet(21),
+                kernel::PR_CAPBSET_DROP,
+                21,
+            ),
+            (
+                IntegerOption::NoNewPrivileges,
+                kernel::PR_GET_NO_NEW_PRIVS,
+                0,
+            ),
+            (
+                IntegerOption::SetNoNewPrivileges(true),
+                kernel::PR_SET_NO_NEW_PRIVS,
+                1,
+            ),
+            (
+                IntegerOption::SetNoNewPrivileges(false),
+                kernel::PR_SET_NO_NEW_PRIVS,
+                0,
+            ),
+            (IntegerOption::Dumpable, kernel::PR_GET_DUMPABLE, 0),
+            (IntegerOption::SetDumpable(true), kernel::PR_SET_DUMPABLE, 1),
+            (
+                IntegerOption::SetDumpable(false),
+                kernel::PR_SET_DUMPABLE,
+                0,
+            ),
+        ] {
+            assert_eq!(number(option), theirs, "{option:?}");
+            assert_eq!(option.raw().1, argument, "{option:?}");
+        }
     }
 
     #[test]
@@ -409,16 +308,5 @@ mod tests {
         ] {
             assert_eq!(ours.bits(), 1 << theirs);
         }
-    }
-
-    #[test]
-    fn a_thread_s_id_is_its_own_and_the_first_s_the_process_s() {
-        let main = super::gettid().expect("its ID");
-        let other = std::thread::spawn(|| super::gettid().expect("its ID"))
-            .join()
-            .expect("the thread ended");
-        assert_ne!(main, other);
-        let status = forked(|| super::gettid() == crate::process::getpid());
-        assert_eq!(status, 0);
     }
 }

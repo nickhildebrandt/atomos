@@ -230,7 +230,7 @@ PAM):
   object destroyed on every path (SC-13, [decision
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)),
   each `SAFETY:` comment
-  naming the preconditions (SC-1 to SC-18) it relies on. The crate is
+  naming the preconditions (SC-1 to SC-21) it relies on. The crate is
   rustix adopted: taken in, restructured, trimmed to what atomos calls, on
   its libc backend alone, and watched upstream (the owner's decision A-2 of
   2026-12-18; [decision 0125](docs/decisions/0125-atomos-syscall.md)). Every

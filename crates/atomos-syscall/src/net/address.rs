@@ -21,6 +21,7 @@ use std::path::Path;
 use atomos_syscall_process::Errno;
 
 use super::{AddressFamily, Protocol};
+use crate::malformed::Malformed;
 
 /// The longest address of any family: `struct sockaddr_storage`.
 pub(crate) const LONGEST: usize = 128;
@@ -95,12 +96,15 @@ impl SocketAddrAny {
     ///
     /// # Errors
     ///
-    /// [`Errno::INVAL`] for more bytes than any address has (128,
+    /// [`Malformed::TooLong`] for more bytes than any address has (128,
     /// `struct sockaddr_storage`).
-    pub fn read(bytes: &[u8]) -> Result<Self, Errno> {
+    pub fn read(bytes: &[u8]) -> Result<Self, Malformed> {
         let mut held = [0_u8; LONGEST];
         held.get_mut(..bytes.len())
-            .ok_or(Errno::INVAL)?
+            .ok_or(Malformed::TooLong {
+                length: bytes.len(),
+                longest: LONGEST,
+            })?
             .copy_from_slice(bytes);
         Ok(Self::written(held, bytes.len()))
     }
@@ -229,7 +233,14 @@ pub struct SocketAddrUnix {
 }
 
 impl SocketAddrUnix {
-    /// The address of a path: at most 107 bytes, without a NUL.
+    /// The address of a path: at most 107 bytes, without a NUL. `sun_path`
+    /// holds 108 bytes (unix(7)), and the address always ends the path with
+    /// a NUL of its own, the 108th at the most.
+    ///
+    /// That is a decision: Linux also takes a path of 108 bytes without its
+    /// NUL, read by the address's length, and rustix 1.1.7 makes one --
+    /// but a program that reads `sun_path` as a C string reads past it, so
+    /// no address of this crate's is ever without its NUL.
     ///
     /// # Errors
     ///
@@ -287,7 +298,7 @@ impl SocketAddress for SocketAddrUnix {
 /// An address of the kernel's crypto API, `struct sockaddr_alg`: the kind
 /// of algorithm and its name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct SocketAddrAlg {
+pub(crate) struct SocketAddrAlg {
     kind: [u8; 14],
     name: [u8; 64],
 }
@@ -299,7 +310,7 @@ impl SocketAddrAlg {
     ///
     /// [`Errno::NAMETOOLONG`] for a kind of 14 bytes or more or a name of 64
     /// or more: each ends with a NUL inside its field.
-    pub fn new(kind: &str, name: &str) -> Result<Self, Errno> {
+    pub(crate) fn new(kind: &str, name: &str) -> Result<Self, Errno> {
         let (kind, name) = (kind.as_bytes(), name.as_bytes());
         let mut address = Self {
             kind: [0; 14],
@@ -448,6 +459,7 @@ mod tests {
         LONGEST, SocketAddrAlg, SocketAddrAny, SocketAddrLink, SocketAddrPppoe, SocketAddrUnix,
         SocketAddress,
     };
+    use crate::malformed::Malformed;
     use crate::net::AddressFamily;
     use crate::net::netlink::SocketAddrNetlink;
 
@@ -560,7 +572,13 @@ mod tests {
             SocketAddrAny::read(&[0; LONGEST]).map(|any| any.length),
             Ok(LONGEST)
         );
-        assert_eq!(SocketAddrAny::read(&[0; LONGEST + 1]), Err(Errno::INVAL));
+        assert_eq!(
+            SocketAddrAny::read(&[0; LONGEST + 1]),
+            Err(Malformed::TooLong {
+                length: LONGEST + 1,
+                longest: LONGEST
+            })
+        );
         assert_eq!(SocketAddrAny::read(&[]).map(|any| any.family()), Ok(None));
     }
 
@@ -618,6 +636,39 @@ mod tests {
         );
         assert_eq!(
             SocketAddrAlg::new("hash", &"n".repeat(64)),
+            Err(Errno::NAMETOOLONG)
+        );
+    }
+
+    /// Technique: boundary value -- a path of 107 bytes, the most, and of
+    /// 108. Oracle: unix(7) -- `sun_path` is 108 bytes, and a path ended by
+    /// its NUL holds 107 at the most; the kernel binds the longest so made,
+    /// and says it back whole (getsockname(2)).
+    #[test]
+    fn a_path_of_107_bytes_is_bound_with_its_nul_and_one_of_108_is_refused() {
+        use std::os::fd::AsRawFd as _;
+        let directory = tempfile::tempdir().expect("a directory");
+        let opened = std::fs::File::open(directory.path()).expect("the directory");
+        // Reached through the directory's descriptor (CONTRIBUTING 5d rule
+        // 31), its name filled up to 107 bytes in all.
+        let through = format!("/proc/self/fd/{}/", opened.as_raw_fd());
+        let longest = format!("{through}{}", "s".repeat(107 - through.len()));
+        let address = SocketAddrUnix::new(&longest).expect("107 bytes");
+        assert_eq!(
+            address.encoded().bytes().len(),
+            size_of::<libc::sockaddr_un>()
+        );
+        assert_eq!(address.encoded().bytes()[2..109], *longest.as_bytes());
+        assert_eq!(address.encoded().bytes()[109], 0);
+        let socket = crate::net::socket(AddressFamily::UNIX, crate::net::SocketType::DGRAM, None)
+            .expect("a socket");
+        crate::net::bind(&socket, &address).expect("bound");
+        assert_eq!(
+            crate::net::getsockname(&socket).map(|bound| bound.bytes()[2..109].to_vec()),
+            Ok(longest.into_bytes())
+        );
+        assert_eq!(
+            SocketAddrUnix::new(format!("{through}{}", "s".repeat(108 - through.len()))),
             Err(Errno::NAMETOOLONG)
         );
     }

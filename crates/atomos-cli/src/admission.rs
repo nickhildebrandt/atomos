@@ -206,7 +206,7 @@ impl Found {
     ///
     /// A name that cannot be looked at.
     pub(crate) fn opened(at: &Path, flags: OFlags) -> Result<Option<Self>, Error> {
-        match atomos_syscall::fs::open(at, OFlags::PATH | OFlags::CLOEXEC | flags, Mode::empty())
+        match atomos_syscall::fs::open(at, OFlags::PATH | flags, Mode::empty())
             .and_then(|opened| atomos_syscall::fs::fstat(&opened).map(|stat| (opened, stat)))
         {
             Ok((opened, stat)) => Ok(Some(Self {
@@ -405,7 +405,7 @@ pub(crate) fn reopened(
 ) -> Result<std::fs::File, atomos_syscall_process::Errno> {
     atomos_syscall::fs::open(
         format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(found)),
-        flags | OFlags::CLOEXEC,
+        flags,
         Mode::empty(),
     )
     .map(std::fs::File::from)

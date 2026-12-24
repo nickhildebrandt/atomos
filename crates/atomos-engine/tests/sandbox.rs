@@ -1539,9 +1539,7 @@ fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool)
         if let (_, Some(program)) = read(processes()) {
             match atomos_syscall::fs::open(
                 format!("/proc/{program}/root{HELD}"),
-                atomos_syscall::fs::OFlags::WRONLY
-                    | atomos_syscall::fs::OFlags::NONBLOCK
-                    | atomos_syscall::fs::OFlags::CLOEXEC,
+                atomos_syscall::fs::OFlags::WRONLY | atomos_syscall::fs::OFlags::NONBLOCK,
                 atomos_syscall::fs::Mode::empty(),
             ) {
                 Ok(pipe) => {

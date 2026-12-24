@@ -862,7 +862,7 @@ pub(crate) fn settled(control: &Control, error: Error) -> Error {
 /// The file at `path`, opened for reading -- no terminal taken, and
 /// without waiting where it is a pipe -- and what it is.
 pub(crate) fn opened(path: &Path) -> Result<(File, Metadata), Error> {
-    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK;
+    let flags = OFlags::RDONLY | OFlags::NOCTTY | OFlags::NONBLOCK;
     atomos_syscall::fs::open(path, flags, Mode::empty())
         .map(File::from)
         .map_err(io::Error::from)

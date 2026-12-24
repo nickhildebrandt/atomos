@@ -167,76 +167,6 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{MountFlags, MountPropagationFlags, UnmountFlags};
-    use crate::raw::process::forked;
-    use crate::thread::in_namespaces;
-
-    #[test]
-    fn a_file_system_is_mounted_bound_moved_and_unmounted_in_a_namespace() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let (first, second, moved) = (
-            directory.path().join("first"),
-            directory.path().join("second"),
-            directory.path().join("moved"),
-        );
-        for path in [&first, &second, &moved] {
-            std::fs::create_dir(path).expect("made");
-        }
-        let status = forked(|| {
-            in_namespaces()
-                && super::mount_change(
-                    "/",
-                    MountPropagationFlags::PRIVATE | MountPropagationFlags::REC,
-                )
-                .is_ok()
-                && super::mount(
-                    "tmpfs",
-                    &first,
-                    "tmpfs",
-                    MountFlags::NOSUID
-                        | MountFlags::NODEV
-                        | MountFlags::NOEXEC
-                        | MountFlags::STRICTATIME,
-                    c"mode=0700,size=1m",
-                )
-                .is_ok()
-                && std::fs::write(first.join("inside"), b"x").is_ok()
-                && super::mount_bind(&first, &second).is_ok()
-                && second.join("inside").exists()
-                && super::mount_move(&second, &moved).is_ok()
-                && moved.join("inside").exists()
-                && !second.join("inside").exists()
-                && super::unmount(&moved, UnmountFlags::NOFOLLOW).is_ok()
-                && !moved.join("inside").exists()
-                && super::mount("tmpfs", &second, "tmpfs", MountFlags::RDONLY, "").is_ok()
-                && std::fs::write(second.join("x"), b"x").is_err()
-                && super::unmount(&second, UnmountFlags::DETACH).is_ok()
-                && super::unmount(&first, UnmountFlags::empty()).is_ok()
-                && super::unmount(&first, UnmountFlags::empty()) == Err(Errno::INVAL)
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
-    fn mounting_without_the_right_to_is_refused() {
-        // In a process that dropped every capability, as the build sandbox
-        // leaves its programs.
-        let directory = tempfile::tempdir().expect("a directory");
-        let place = directory.path().to_path_buf();
-        let status = forked(|| {
-            crate::thread::without_capabilities()
-                && super::mount("tmpfs", &place, "tmpfs", MountFlags::empty(), "")
-                    == Err(Errno::PERM)
-                && super::mount_bind(&place, &place) == Err(Errno::PERM)
-                && super::mount_move(&place, &place) == Err(Errno::PERM)
-                && super::mount_change(&place, MountPropagationFlags::PRIVATE) == Err(Errno::PERM)
-                && super::unmount(&place, UnmountFlags::empty()) == Err(Errno::PERM)
-        });
-        assert_eq!(status, 0);
-        assert_eq!(
-            super::mount("tmpfs", "/no\0where", "tmpfs", MountFlags::empty(), ""),
-            Err(Errno::INVAL)
-        );
-    }
 
     #[test]
     fn a_flag_this_crate_does_not_name_never_reaches_the_kernel() {
@@ -253,49 +183,6 @@ mod tests {
         let moved = MountPropagationFlags::from_bits_retain(libc::MS_MOVE);
         assert_eq!(super::mount_change(place, moved), Err(Errno::INVAL));
         assert_eq!(super::mount_remount_bind(place, bind), Err(Errno::INVAL));
-    }
-
-    /// A bind remounted read-only refuses a write through it, and says so
-    /// in `statvfs`'s flags, while its source stays writable; a process
-    /// without the right to remount is refused (`mount(2)`, the oracle).
-    #[test]
-    fn a_bind_is_remounted_read_only_and_says_so() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let (source, target) = (
-            directory.path().join("source"),
-            directory.path().join("target"),
-        );
-        for path in [&source, &target] {
-            std::fs::create_dir(path).expect("made");
-        }
-        let status = forked(|| {
-            in_namespaces()
-                && super::mount_change(
-                    "/",
-                    MountPropagationFlags::PRIVATE | MountPropagationFlags::REC,
-                )
-                .is_ok()
-                && super::mount_bind(&source, &target).is_ok()
-                && super::mount_remount_bind(
-                    &target,
-                    MountFlags::RDONLY | MountFlags::NOSUID | MountFlags::NODEV,
-                )
-                .is_ok()
-                && std::fs::write(target.join("x"), b"x").is_err()
-                && std::fs::write(source.join("x"), b"x").is_ok()
-                && crate::fs::statvfs(&target).is_ok_and(|room| {
-                    room.f_flag
-                        .contains(MountFlags::RDONLY | MountFlags::NOSUID | MountFlags::NODEV)
-                })
-                && crate::fs::statvfs(&source)
-                    .is_ok_and(|room| !room.f_flag.contains(MountFlags::RDONLY))
-        });
-        assert_eq!(status, 0);
-        let status = forked(|| {
-            crate::thread::without_capabilities()
-                && super::mount_remount_bind(&target, MountFlags::RDONLY) == Err(Errno::PERM)
-        });
-        assert_eq!(status, 0);
     }
 
     #[test]

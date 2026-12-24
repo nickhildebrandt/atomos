@@ -149,11 +149,7 @@ fn opened(device: &str, waiting: Waiting) -> Result<OwnedFd, Errno> {
         Waiting::Blocks => OFlags::empty(),
         Waiting::Returns => OFlags::NONBLOCK,
     };
-    crate::fs::open(
-        device,
-        OFlags::RDWR | OFlags::CLOEXEC | waits,
-        Mode::from_raw_mode(0),
-    )
+    crate::fs::open(device, OFlags::RDWR | waits, Mode::from_raw_mode(0))
 }
 
 /// A count the kernel keeps as a non-negative `int`, handed to it.

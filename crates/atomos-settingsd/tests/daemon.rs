@@ -17,7 +17,7 @@ use atomos_dbus::message::Kind;
 use atomos_dbus::value::Value;
 use atomos_settingsd::interface::{INTERFACE, PATH};
 use atomos_settingsd::program::{Error, Places};
-use atomos_syscall_process::Errno;
+use atomos_syscall::io::Inheritance;
 use atomos_testkit::timeout::Timeout;
 
 use common::awaited;
@@ -688,8 +688,8 @@ fn a_call_from_the_power_service_is_passed_over_and_a_message_cut_short_ends_it(
 
 #[test]
 fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
-    let named = |name: &str| (name != "WAYLAND_SOCKET").then(|| format!("unix:path=/test/{name}"));
-    let places = Places::of(1000, named).expect("named");
+    let named = |name: &str| Some(format!("unix:path=/test/{name}"));
+    let places = Places::of(1000, named, None).expect("named");
     assert_eq!(places.system_bus, "unix:path=/test/DBUS_SYSTEM_BUS_ADDRESS");
     assert_eq!(
         places.session_bus,
@@ -701,7 +701,7 @@ fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
     let runtime = |directory: &'static str| {
         move |name: &str| (name == "XDG_RUNTIME_DIR").then(|| directory.to_owned())
     };
-    let places = Places::of(1000, runtime("/run/user/1000")).expect("named");
+    let places = Places::of(1000, runtime("/run/user/1000"), None).expect("named");
     assert_eq!(places.system_bus, "unix:path=/run/dbus/system_bus_socket");
     assert_eq!(places.session_bus, "unix:path=/run/user/1000/bus");
     assert_eq!(
@@ -725,50 +725,41 @@ fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
             processes: std::path::PathBuf::from("/proc"),
         })
     );
-    assert_eq!(Places::of(1000, named).expect("named").bluetooth, None);
-    let escaped = Places::of(1000, runtime("/run/a user,1")).expect("named");
+    assert_eq!(
+        Places::of(1000, named, None).expect("named").bluetooth,
+        None
+    );
+    let escaped = Places::of(1000, runtime("/run/a user,1"), None).expect("named");
     assert_eq!(escaped.session_bus, "unix:path=/run/a%20user%2c1/bus");
     // Neither names it, or a directory that is no absolute path: no guess.
     for unnamed in [
-        Places::of(1000, |_| None),
-        Places::of(1000, runtime("run/user")),
+        Places::of(1000, |_| None, None),
+        Places::of(1000, runtime("run/user"), None),
     ] {
         assert!(matches!(unnamed, Err(Error::NoSessionBus)), "{unnamed:?}");
     }
 }
 
+/// Technique: partition (a connection handed; one that could not be
+/// taken); oracle: R22.34 -- the daemon speaks to the compositor on the
+/// connection it was handed -- and CONTRIBUTING §6a: one that could not be
+/// taken is said with why. The taking itself is atomos-syscall's.
 #[test]
-fn a_compositor_s_socket_named_but_not_handed_ends_the_start() {
-    // A descriptor the test's process made, close-on-exec: no compositor
-    // handed it, and it is never taken.
-    let own = tempfile::tempfile().expect("a file");
-    let number = std::os::fd::AsRawFd::as_raw_fd(&own).to_string();
-    for (value, why) in [
-        ("wayland-0", Errno::INVAL),
-        ("2", Errno::INVAL),
-        ("1048575", Errno::BADF),
-        (number.as_str(), Errno::BUSY),
-    ] {
-        let places = Places::of(1000, |name| match name {
-            "WAYLAND_SOCKET" => Some(value.to_owned()),
-            "XDG_RUNTIME_DIR" => Some("/run/user/1000".to_owned()),
-            _ => None,
-        });
-        let Err(Error::Handed {
-            value: said,
-            source,
-        }) = places
-        else {
-            panic!("{value} refused, not {places:?}");
-        };
-        assert_eq!((said.as_str(), source), (value, why));
-    }
+fn a_compositor_s_connection_is_the_daemon_s_and_one_not_taken_is_said() {
+    let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a connection");
+    let runtime = |name: &str| (name == "XDG_RUNTIME_DIR").then(|| "/run/user/1000".to_owned());
+    let places = Places::of(1000, runtime, Some(theirs.into())).expect("named");
+    let mut compositor = places.compositor.expect("the compositor's");
+    std::io::Write::write_all(&mut compositor, b"c").expect("written");
+    let mut heard = [0_u8; 1];
+    std::io::Read::read_exact(&mut &ours, &mut heard).expect("heard");
+    assert_eq!(&heard, b"c");
     assert_eq!(
-        atomos_error::said(&Error::Handed {
+        atomos_error::said(&Error::Handed(Inheritance::Number {
+            variable: "WAYLAND_SOCKET",
             value: "wayland-0".to_owned(),
-            source: Errno::INVAL
-        }),
-        "WAYLAND_SOCKET=wayland-0 names no socket the compositor handed the daemon: Invalid argument (os error 22)"
+        })),
+        "the compositor's connection (WAYLAND_SOCKET) could not be taken: WAYLAND_SOCKET=\"wayland-0\" names no descriptor a process is handed"
     );
 }
 

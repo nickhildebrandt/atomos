@@ -89,12 +89,7 @@ impl OwnGroup {
     ///
     /// What the kernel answered.
     pub fn new() -> Result<Self, Errno> {
-        let group = fanotify::init(
-            fanotify::InitFlags::CLOEXEC
-                | fanotify::InitFlags::NONBLOCK
-                | atomos_search_feed::REPORTS,
-            atomos_syscall::fs::OFlags::RDONLY | atomos_syscall::fs::OFlags::CLOEXEC,
-        )?;
+        let group = fanotify::init(fanotify::InitFlags::NONBLOCK | atomos_search_feed::REPORTS)?;
         Ok(Self {
             group: Arc::new(group),
         })
@@ -152,7 +147,7 @@ pub enum Error {
     Feed(#[source] atomos_search_feed::Error),
     /// What was read is no events as the kernel writes them.
     #[error("the change feed passed on what is no events")]
-    Malformed(#[source] fanotify::Malformed),
+    Malformed(#[source] atomos_syscall::malformed::Malformed),
 }
 
 /// A person's names index, and the home it is of.

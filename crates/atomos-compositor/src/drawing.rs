@@ -513,7 +513,7 @@ pub fn on_render_node(
 ///
 /// Where the kernel refuses the watch.
 pub fn watched(nodes: &Path) -> Result<OwnedFd, Errno> {
-    let watch = inotify::init(CreateFlags::CLOEXEC)?;
+    let watch = inotify::init(CreateFlags::empty())?;
     inotify::add_watch(
         &watch,
         nodes,
@@ -1084,7 +1084,7 @@ mod tests {
         File::create(nodes.path().join("renderD128")).expect("a node");
         // Opened before the watch, and closed once it is set: no open told.
         let before = File::open(&card).expect("opened before");
-        let watch = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).expect("made");
+        let watch = inotify::init(CreateFlags::NONBLOCK).expect("made");
         inotify::add_watch(
             &watch,
             nodes.path(),

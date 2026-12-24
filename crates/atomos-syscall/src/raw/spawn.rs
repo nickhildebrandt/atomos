@@ -11,7 +11,7 @@ use std::os::fd::{FromRawFd as _, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
-use super::{Zeroable, zeroed};
+use super::{Zeroable, returned, zeroed};
 
 // SAFETY: SC-4 -- integers, padding and a pointer, null when zero, which
 // `posix_spawn_file_actions_init` sets before it is used (SC-13). Here, in
@@ -54,15 +54,6 @@ pub(crate) enum FileAction {
     CloseFrom(libc::c_int),
 }
 
-/// A C library's answer of an error number: nought for success (SC-13).
-fn answered(number: libc::c_int) -> Result<(), Errno> {
-    if number == 0 {
-        Ok(())
-    } else {
-        Err(Errno::from_raw_os_error(number))
-    }
-}
-
 /// `posix_spawn_file_actions_t`, initialised, and destroyed when dropped
 /// (SC-13).
 struct FileActions(libc::posix_spawn_file_actions_t);
@@ -74,14 +65,14 @@ impl FileActions {
         // SAFETY: SC-13 -- a value the call initialises, borrowed for it;
         // an all-zero one is a valid value of the type (SC-4), and it is
         // destroyed by `Drop` alone, once it is initialised.
-        answered(unsafe { libc::posix_spawn_file_actions_init(&raw mut raw) })?;
+        returned(unsafe { libc::posix_spawn_file_actions_init(&raw mut raw) })?;
         let mut owned = Self(raw);
         for action in actions {
             let pointer = &raw mut owned.0;
             // SAFETY: SC-13 -- an initialised object, owned here and borrowed
             // for the call; each call records the action with integers, and
             // the C library checks each number before it records it.
-            answered(unsafe {
+            returned(unsafe {
                 match *action {
                     FileAction::Duplicate { from, to } => {
                         libc::posix_spawn_file_actions_adddup2(pointer, from, to)
@@ -116,7 +107,7 @@ impl Attributes {
     fn clean() -> Result<Self, Errno> {
         let mut raw: libc::posix_spawnattr_t = zeroed();
         // SAFETY: SC-13 -- as `FileActions::of`.
-        answered(unsafe { libc::posix_spawnattr_init(&raw mut raw) })?;
+        returned(unsafe { libc::posix_spawnattr_init(&raw mut raw) })?;
         let mut owned = Self(raw);
         let mut none: libc::sigset_t = zeroed();
         let mut every: libc::sigset_t = zeroed();
@@ -131,15 +122,15 @@ impl Attributes {
         // SAFETY: SC-13 -- the initialised object, owned here; the sets are
         // read, borrowed for the calls.
         unsafe {
-            answered(libc::posix_spawnattr_setsigmask(
+            returned(libc::posix_spawnattr_setsigmask(
                 &raw mut owned.0,
                 &raw const none,
             ))?;
-            answered(libc::posix_spawnattr_setsigdefault(
+            returned(libc::posix_spawnattr_setsigdefault(
                 &raw mut owned.0,
                 &raw const every,
             ))?;
-            answered(libc::posix_spawnattr_setflags(&raw mut owned.0, flags))?;
+            returned(libc::posix_spawnattr_setflags(&raw mut owned.0, flags))?;
         }
         Ok(owned)
     }
@@ -186,7 +177,7 @@ pub(crate) fn spawn(
     // borrows for this call, and the actions act on the child's table
     // alone, never on this process's; SC-5 for the pidfd, which the C
     // library writes on success alone.
-    answered(unsafe {
+    returned(unsafe {
         pidfd_spawn(
             &raw mut pidfd,
             path.as_ptr(),
@@ -214,7 +205,7 @@ fn spawned(pidfd: libc::c_int) -> Result<OwnedFd, Errno> {
 mod tests {
     use atomos_syscall_process::Errno;
 
-    use super::{FileAction, answered, spawn, spawned};
+    use super::{FileAction, spawn, spawned};
 
     /// A pidfd number below nought is refused as an error, never owned by an
     /// `OwnedFd`.
@@ -228,15 +219,6 @@ mod tests {
     /// The error of a spawn's function is the number it returns, never `errno`.
     ///
     /// Verifies: SC-13
-    #[test]
-    fn a_number_the_c_library_answers_is_its_error() {
-        assert_eq!(answered(0), Ok(()));
-        assert_eq!(
-            answered(libc::ENOMEM),
-            Err(Errno::from_raw_os_error(libc::ENOMEM))
-        );
-    }
-
     #[test]
     fn an_action_on_a_negative_number_is_refused_before_any_child() {
         for action in [

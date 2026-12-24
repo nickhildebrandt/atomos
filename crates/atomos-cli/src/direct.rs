@@ -612,12 +612,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("device");
         std::fs::write(&path, [0u8; 512]).expect("written");
-        let only = atomos_syscall::fs::open(
-            &path,
-            OFlags::PATH | OFlags::CLOEXEC,
-            atomos_syscall::fs::Mode::empty(),
-        )
-        .expect("a path");
+        let only = atomos_syscall::fs::open(&path, OFlags::PATH, atomos_syscall::fs::Mode::empty())
+            .expect("a path");
         let refused = device_past_the_cache(&File::from(only), true, Path::new("/dev/sdx"))
             .expect_err("EBADF");
         let said = atomos_error::said(refused.as_ref());

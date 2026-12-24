@@ -123,7 +123,7 @@ impl Card {
     ///
     /// Where the node cannot be opened.
     pub fn opened(node: &Path) -> Result<Self, Errno> {
-        atomos_syscall::fs::open(node, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty()).map(Self)
+        atomos_syscall::fs::open(node, OFlags::RDONLY, Mode::empty()).map(Self)
     }
 }
 

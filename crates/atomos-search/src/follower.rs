@@ -81,8 +81,7 @@ impl CatchingUp {
     /// What the kernel answered.
     pub fn new() -> Result<Self, Errno> {
         let woken = || -> Result<File, Errno> {
-            atomos_syscall::event::eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)
-                .map(File::from)
+            atomos_syscall::event::eventfd(0, EventfdFlags::NONBLOCK).map(File::from)
         };
         Ok(Self {
             asked: woken()?,

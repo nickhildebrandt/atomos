@@ -24,7 +24,7 @@ pub(crate) enum Fired {
 
 /// A timer on `clock`, which does not block and is not inherited.
 pub(crate) fn made(clock: TimerfdClockId) -> Result<OwnedFd, Error> {
-    atomos_syscall::time::timerfd_create(clock, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC)
+    atomos_syscall::time::timerfd_create(clock, TimerfdFlags::NONBLOCK)
         .map_err(|errno| Error::Timer(errno.into()))
 }
 

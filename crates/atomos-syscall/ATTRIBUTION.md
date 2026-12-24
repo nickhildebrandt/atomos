@@ -87,7 +87,7 @@ files `ci/adopted/rustix.sha256` hashes.
 Where rustix's code reached the kernel through its own raw system calls,
 this crate calls the C library instead, and every `unsafe` block of the
 crate is in `raw`, each under a SAFETY comment that names its preconditions
-(`SC-1` to `SC-18` in `raw/mod.rs`). The calls of atomos-init's former
+(`SC-1` to `SC-21` in `raw/mod.rs`). The calls of atomos-init's former
 system-call module -- `finit_module`, the device-mapper, `execv`, `dup2`,
 `sync` and `reboot` -- came into `raw` beside rustix's, and are atomos's own.
 
@@ -211,6 +211,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/fs/handle.rs` -- rustix has no `name_to_handle_at(2)`
 - own -> `src/landlock.rs` -- rustix has no Landlock (decision 0139)
 - own -> `src/lib.rs`
+- own -> `src/malformed.rs` -- the one refusal of bytes the kernel writes that are not what it writes, for every reader of this crate that takes records apart by safe code
 - own -> `src/net/alg.rs` -- the kernel's crypto API, `AF_ALG`
 - own -> `src/net/datagrams.rs` -- rustix has no `recvmmsg` or `sendmmsg` with control data (decision 0125)
 - own -> `src/net/filter.rs` -- rustix has no socket filter (roadmap M21.7); written from socket(7) and the kernel's `filter.h`
@@ -228,6 +229,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/raw/seccomp.rs` -- rustix has no seccomp (decision 0139)
 - own -> `src/raw/signal.rs` -- as `src/signal.rs`
 - own -> `src/raw/spawn.rs` -- rustix starts no program (decision 0139)
+- own -> `src/raw/start.rs` -- what the process was handed at its start, recorded by an executable's `.preinit_array` before `main` (SC-21); rustix has no such record
 - own -> `src/raw/sync_file.rs` -- written from the kernel's UAPI header `linux/sync_file.h`
 - own -> `src/raw/uinput.rs` -- as `src/uinput.rs`
 - own -> `src/raw/usb.rs` -- as `src/usb.rs`

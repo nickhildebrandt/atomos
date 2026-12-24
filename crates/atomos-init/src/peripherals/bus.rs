@@ -276,7 +276,7 @@ impl Device {
                 let directory = openat(
                     &self.directory,
                     name.as_str(),
-                    OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+                    OFlags::PATH | OFlags::DIRECTORY,
                     Mode::empty(),
                 )
                 .ok()?;
@@ -367,23 +367,13 @@ fn root_hub(name: &str) -> bool {
 
 /// The directory at `path`, opened as a handle to act through.
 fn opened(path: &Path) -> Result<OwnedFd, io::Error> {
-    atomos_syscall::fs::open(
-        path,
-        OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-    .map_err(io::Error::from)
+    atomos_syscall::fs::open(path, OFlags::PATH | OFlags::DIRECTORY, Mode::empty())
+        .map_err(io::Error::from)
 }
 
 /// The attribute `name` of the opened directory, whole.
 fn read(directory: &OwnedFd, name: &str) -> Result<Vec<u8>, io::Error> {
-    let file = openat(
-        directory,
-        name,
-        OFlags::RDONLY | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-    .map_err(io::Error::from)?;
+    let file = openat(directory, name, OFlags::RDONLY, Mode::empty()).map_err(io::Error::from)?;
     let mut value = Vec::new();
     File::from(file).read_to_end(&mut value)?;
     Ok(value)
@@ -391,13 +381,7 @@ fn read(directory: &OwnedFd, name: &str) -> Result<Vec<u8>, io::Error> {
 
 /// `value` written to the attribute `name` of the opened directory, at once.
 fn write(directory: &OwnedFd, name: &str, value: &[u8]) -> Result<(), io::Error> {
-    let file = openat(
-        directory,
-        name,
-        OFlags::WRONLY | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-    .map_err(io::Error::from)?;
+    let file = openat(directory, name, OFlags::WRONLY, Mode::empty()).map_err(io::Error::from)?;
     File::from(file).write_all(value)
 }
 

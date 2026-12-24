@@ -556,8 +556,7 @@ impl Trash {
             let mut info_name = trash_name.clone();
             info_name.push(INFO_SUFFIX);
             let info_path = self.info().join(&info_name);
-            let flags =
-                OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+            let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW;
             let made = match atomos_syscall::fs::openat(
                 &folders.info,
                 &info_name,
@@ -823,7 +822,7 @@ fn made_in(
 /// [`Info::LONGEST`] bytes and never through a link; nothing where it is
 /// not there or does not read.
 fn info_of(folder: &OwnedFd, name: &OsStr) -> Option<Info> {
-    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK;
     let file = File::from(atomos_syscall::fs::openat(folder, name, flags, Mode::empty()).ok()?);
     let mut bytes = Vec::new();
     let limit = u64::try_from(Info::LONGEST + 1).unwrap_or(u64::MAX);

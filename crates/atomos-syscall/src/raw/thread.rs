@@ -55,13 +55,43 @@ pub(crate) fn gettid() -> i32 {
     unsafe { libc::gettid() }
 }
 
-/// `prctl(2)` with integer arguments alone: the bounding set, the
-/// `no_new_privs` bit, whether the process may be dumped.
-pub(crate) fn prctl(option: libc::c_int, argument: libc::c_ulong) -> Result<libc::c_int, Errno> {
-    // SAFETY: SC-16 -- the options this crate passes (`PR_CAPBSET_DROP`,
-    // `PR_GET_NO_NEW_PRIVS`, `PR_SET_NO_NEW_PRIVS`, `PR_GET_DUMPABLE`,
-    // `PR_SET_DUMPABLE`) take integers, and the unused arguments are nought
-    // as each requires; none reads or writes memory of ours.
+/// A `prctl(2)` option whose argument is an integer, and only such: the
+/// five this crate asks, each with its argument.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IntegerOption {
+    /// `PR_CAPBSET_DROP`: the capability of this number taken out of the
+    /// bounding set.
+    DropFromBoundingSet(u32),
+    /// `PR_GET_NO_NEW_PRIVS`.
+    NoNewPrivileges,
+    /// `PR_SET_NO_NEW_PRIVS`, to this value: the kernel takes 1 alone.
+    SetNoNewPrivileges(bool),
+    /// `PR_GET_DUMPABLE`.
+    Dumpable,
+    /// `PR_SET_DUMPABLE`, to this value.
+    SetDumpable(bool),
+}
+
+impl IntegerOption {
+    /// The option's number and its one argument.
+    pub(crate) const fn raw(self) -> (libc::c_int, libc::c_ulong) {
+        match self {
+            Self::DropFromBoundingSet(capability) => {
+                (libc::PR_CAPBSET_DROP, capability as libc::c_ulong)
+            }
+            Self::NoNewPrivileges => (libc::PR_GET_NO_NEW_PRIVS, 0),
+            Self::SetNoNewPrivileges(set) => (libc::PR_SET_NO_NEW_PRIVS, set as libc::c_ulong),
+            Self::Dumpable => (libc::PR_GET_DUMPABLE, 0),
+            Self::SetDumpable(dumpable) => (libc::PR_SET_DUMPABLE, dumpable as libc::c_ulong),
+        }
+    }
+}
+
+/// `prctl(2)` of an option whose argument is an integer: what it returns.
+pub(crate) fn prctl(option: IntegerOption) -> Result<libc::c_int, Errno> {
+    let (option, argument) = option.raw();
+    // SAFETY: SC-16 -- each `IntegerOption` takes an integer, and the
+    // unused arguments are nought as each requires.
     checked(unsafe { libc::prctl(option, argument, 0_u64, 0_u64, 0_u64) })
 }
 

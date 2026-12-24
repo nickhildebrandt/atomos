@@ -64,12 +64,8 @@ impl Laid {
         for (file, name) in names {
             std::fs::hard_link(&file, &name).expect("another name");
         }
-        let descriptor = fs::open(
-            &root,
-            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .expect("the root opened");
+        let descriptor = fs::open(&root, OFlags::PATH | OFlags::DIRECTORY, Mode::empty())
+            .expect("the root opened");
         Self {
             _directory: directory,
             root,
@@ -94,14 +90,7 @@ impl Laid {
             LastComponent::Follow => OFlags::empty(),
             LastComponent::Keep => OFlags::NOFOLLOW,
         };
-        let open = |resolve| {
-            self.open(
-                path,
-                OFlags::PATH | OFlags::CLOEXEC | kept,
-                Mode::empty(),
-                resolve,
-            )
-        };
+        let open = |resolve| self.open(path, OFlags::PATH | kept, Mode::empty(), resolve);
         match open(ResolveFlags::IN_ROOT) {
             Ok(found) => Walked::At {
                 key: self.key_of(&found),
@@ -117,7 +106,7 @@ impl Laid {
                 };
                 match self.open(
                     path,
-                    OFlags::CREATE | OFlags::WRONLY | OFlags::CLOEXEC | exclusive,
+                    OFlags::CREATE | OFlags::WRONLY | exclusive,
                     Mode::RUSR | Mode::WUSR,
                     ResolveFlags::IN_ROOT,
                 ) {

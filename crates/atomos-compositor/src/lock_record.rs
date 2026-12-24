@@ -58,11 +58,12 @@
 
 use std::fs::File;
 use std::io;
-use std::os::fd::AsFd as _;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::fs::FileExt as _;
 
 use atomos_journal::Priority;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
+use atomos_syscall::io::Inheritance;
 
 /// The name the record is stored under.
 pub const NAME: &str = "session-lock";
@@ -169,9 +170,10 @@ impl Handed {
     }
 }
 
-/// The record handed back at the start, as the environment names it:
-/// `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES`, read where `LISTEN_PID`
-/// is this process, `ours`, by the one reader of them
+/// The record handed back at the start: what systemd handed, `taken` by
+/// `atomos_syscall::io::take_inherited`, the one reader of
+/// `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES`, with `names`, the last
+/// as the environment still says it where nothing was taken
 /// (`atomos_journal::notify::inherited`). The descriptor named [`NAME`] is
 /// read and kept ([`Handed::read`]); any other is closed. Where they cannot
 /// be taken and none was the record, that is said, and the start is a
@@ -182,12 +184,10 @@ impl Handed {
 /// [`Unkept::Taken`] where they cannot be taken and the record was among
 /// them: the compositor does not run.
 pub fn handed(
-    pid: Option<&str>,
-    count: Option<&str>,
+    taken: Result<Vec<(String, OwnedFd)>, Inheritance>,
     names: Option<&str>,
-    ours: u32,
 ) -> Result<Handed, Unkept> {
-    match atomos_journal::notify::inherited(pid, count, names, ours) {
+    match atomos_journal::notify::inherited(taken, names) {
         Ok(inherited) => Ok(inherited
             .into_iter()
             .find(|(name, _)| name == NAME)
@@ -326,7 +326,7 @@ impl Record {
 fn stored(socket: &str) -> Result<File, io::Error> {
     let file = File::from(atomos_syscall::fs::memfd_create(
         c"atomos-compositor-lock",
-        MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+        MemfdFlags::ALLOW_SEALING,
     )?);
     file.write_all_at(&[UNLOCKED], 0)?;
     atomos_syscall::fs::fcntl_add_seals(
@@ -347,7 +347,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Handed, LOCKED, NAME, Start, UNLOCKED, Unkept};
+    use super::{Handed, Inheritance, LOCKED, NAME, OwnedFd, Start, UNLOCKED, Unkept};
 
     #[test]
     fn only_the_unlocked_byte_alone_starts_unlocked() {
@@ -387,57 +387,47 @@ mod tests {
     }
 
     #[test]
-    fn a_record_handed_to_another_process_or_none_handed_is_a_first_start() {
-        // `LISTEN_PID` names another process, or none: what the
-        // environment says is not this one's to take. No descriptor: none.
-        let ours = std::process::id();
-        let pid = ours.to_string();
-        for (pid, count) in [
-            (Some("1"), Some("1")),
-            (None, Some("1")),
-            (Some(pid.as_str()), Some("0")),
-            (Some(pid.as_str()), None),
+    fn a_record_not_among_what_was_handed_is_a_first_start() {
+        // Nothing handed, or only another's descriptor, which is closed: no
+        // record, and nothing to say.
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        for taken in [
+            Vec::new(),
+            vec![("other".to_owned(), OwnedFd::from(reader))],
         ] {
-            let handed = super::handed(pid, count, Some(NAME), ours).expect("a first start");
-            assert_eq!(handed.start(), Start::First, "{pid:?} {count:?}");
+            let handed = super::handed(Ok(taken), Some("other")).expect("a first start");
+            assert_eq!(handed.start(), Start::First);
             assert!(handed.file.is_none() && handed.said.is_none());
         }
     }
 
     #[test]
     fn a_record_named_but_not_taken_ends_the_compositor() {
-        // The breaker of a record kept on: this process was handed no
-        // thousand descriptors, so they cannot be taken. The record among
-        // them is no session served -- were it, no change of its lock could
-        // be written to the record systemd still holds. Without the record
-        // among them, a first start, and that said.
-        let ours = std::process::id();
-        let pid = ours.to_string();
+        // The breaker of a record kept on: what systemd handed could not be
+        // taken. The record among it is no session served -- were it, no
+        // change of its lock could be written to the record systemd still
+        // holds. Without the record among it, a first start, and that said.
         let unkept = super::handed(
-            Some(&pid),
-            Some("1000"),
+            Err(Inheritance::Closed { number: 1002 }),
             Some(&format!("other:{NAME}")),
-            ours,
         )
         .expect_err("no session served");
         assert!(matches!(unkept, Unkept::Taken(_)), "{unkept:?}");
-        assert!(
-            atomos_error::said(&unkept).starts_with(
-                "the lock's record systemd handed back could not be taken; the session is not \
-                 served without it: the descriptors systemd handed in could not be taken: "
-            ),
-            "{}",
-            atomos_error::said(&unkept)
+        assert_eq!(
+            atomos_error::said(&unkept),
+            "the lock's record systemd handed back could not be taken; the session is not \
+             served without it: the descriptors systemd handed in could not be taken: \
+             descriptor 1002 is not open"
         );
-        let handed =
-            super::handed(Some(&pid), Some("1000"), Some("other"), ours).expect("a first start");
+        let handed = super::handed(Err(Inheritance::Closed { number: 1002 }), Some("other"))
+            .expect("a first start");
         assert_eq!(handed.start(), Start::First);
         assert!(handed.file.is_none());
         let (priority, line) = handed.said().expect("said");
         assert_eq!(priority, atomos_journal::Priority::Warning);
-        assert!(
-            line.starts_with("the descriptors systemd handed in could not be taken: "),
-            "{line}"
+        assert_eq!(
+            line,
+            "the descriptors systemd handed in could not be taken: descriptor 1002 is not open"
         );
     }
 

@@ -50,6 +50,7 @@ use std::os::fd::{AsFd, AsRawFd as _, RawFd};
 
 use atomos_syscall_process::Errno;
 
+use crate::malformed::{Malformed, Unreadable};
 use crate::raw;
 
 pub use atomic::{
@@ -108,8 +109,19 @@ const FLIP_COMPLETE: u32 = 0x02;
 /// `struct drm_event`'s size: every event's header, its type and length.
 const EVENT_HEADER: usize = 8;
 
+/// Where `struct drm_event`'s `type` and `length` are.
+const EVENT_TYPE_AT: usize = 0;
+const EVENT_LENGTH_AT: usize = 4;
+
 /// `struct drm_event_vblank`'s size: a flip's event.
 const VBLANK_EVENT: usize = 32;
+
+/// Where `struct drm_event_vblank`'s `user_data`, `tv_sec`, `tv_usec` and
+/// `sequence` are.
+const USER_DATA_AT: usize = 8;
+const SECONDS_AT: usize = 16;
+const MICROSECONDS_AT: usize = 20;
+const SEQUENCE_AT: usize = 24;
 
 /// The bytes of events the kernel queues for one open of a device at most
 /// (`drm_file.event_space`): one read of this many takes them all.
@@ -441,36 +453,58 @@ impl Flip {
     ///
     /// # Errors
     ///
-    /// [`Errno::INVAL`] where an event is cut short, says a length shorter
-    /// than its header or longer than what is left, or a flip's is shorter
-    /// than its `struct drm_event_vblank`.
-    pub fn read(bytes: &[u8]) -> Result<Vec<Self>, Errno> {
+    /// [`Malformed`] where the bytes end inside an event's header
+    /// ([`Malformed::Header`]), an event says a length longer than what is
+    /// left ([`Malformed::Cut`]), or a length shorter than its header or,
+    /// for a flip, than its `struct drm_event_vblank`
+    /// ([`Malformed::Record`]).
+    pub fn read(bytes: &[u8]) -> Result<Vec<Self>, Malformed> {
         let mut flips = Vec::new();
-        let mut rest = bytes;
-        while let Some(header) = rest.first_chunk::<EVENT_HEADER>() {
-            let length = widened(word(header, 4));
-            if length < EVENT_HEADER || length > rest.len() {
-                return Err(Errno::INVAL);
+        let mut at = 0;
+        while at < bytes.len() {
+            let rest = &bytes[at..];
+            let left = rest.len();
+            let Some(header) = rest.first_chunk::<EVENT_HEADER>() else {
+                return Err(Malformed::Header {
+                    at,
+                    header: EVENT_HEADER,
+                    left,
+                });
+            };
+            let length = widened(word(header, EVENT_LENGTH_AT));
+            if length > left {
+                return Err(Malformed::Cut {
+                    at,
+                    said: length,
+                    left,
+                });
             }
-            let (event, after) = rest.split_at(length);
-            if word(header, 0) == FLIP_COMPLETE {
-                let flip: &[u8; VBLANK_EVENT] = event.first_chunk().ok_or(Errno::INVAL)?;
+            if length < EVENT_HEADER {
+                return Err(Malformed::Record { at, length });
+            }
+            if word(header, EVENT_TYPE_AT) == FLIP_COMPLETE {
+                let flip: &[u8; VBLANK_EVENT] = rest[..length]
+                    .first_chunk()
+                    .ok_or(Malformed::Record { at, length })?;
                 flips.push(Self {
-                    time_us: i64::from(word(flip, 16)) * 1_000_000 + i64::from(word(flip, 20)),
-                    sequence: word(flip, 24),
+                    time_us: i64::from(word(flip, SECONDS_AT)) * 1_000_000
+                        + i64::from(word(flip, MICROSECONDS_AT)),
+                    sequence: word(flip, SEQUENCE_AT),
                     number: u64::from_ne_bytes([
-                        flip[8], flip[9], flip[10], flip[11], flip[12], flip[13], flip[14],
-                        flip[15],
+                        flip[USER_DATA_AT],
+                        flip[USER_DATA_AT + 1],
+                        flip[USER_DATA_AT + 2],
+                        flip[USER_DATA_AT + 3],
+                        flip[USER_DATA_AT + 4],
+                        flip[USER_DATA_AT + 5],
+                        flip[USER_DATA_AT + 6],
+                        flip[USER_DATA_AT + 7],
                     ]),
                 });
             }
-            rest = after;
+            at += length;
         }
-        if rest.is_empty() {
-            Ok(flips)
-        } else {
-            Err(Errno::INVAL)
-        }
+        Ok(flips)
     }
 
     /// The page flips `card` completed since it was last read: one read of
@@ -479,13 +513,14 @@ impl Flip {
     ///
     /// # Errors
     ///
-    /// What the kernel answered, and [`Flip::read`]'s.
-    pub fn read_from(card: impl AsFd) -> Result<Vec<Self>, Errno> {
+    /// What the kernel answered ([`Unreadable::Kernel`]), and
+    /// [`Flip::read`]'s ([`Unreadable::Malformed`]).
+    pub fn read_from(card: impl AsFd) -> Result<Vec<Self>, Unreadable> {
         let mut bytes = [0_u8; EVENT_SPACE];
         match raw::io::read(card.as_fd(), &mut bytes) {
-            Ok(length) => Self::read(&bytes[..length]),
+            Ok(length) => Ok(Self::read(&bytes[..length])?),
             Err(Errno::AGAIN) => Ok(Vec::new()),
-            Err(error) => Err(error),
+            Err(error) => Err(Unreadable::Kernel(error)),
         }
     }
 }

@@ -12,14 +12,17 @@
 //! padded to eight bytes. The type is the file system's word, `DT_*`, which
 //! a file system that keeps none says as `DT_UNKNOWN`. They are read from the bytes by safe code
 //! ([`DirEntry::read`]), which takes no record further than the bytes the
-//! kernel said it wrote, rather than through a C structure.
+//! kernel said it wrote, rather than through a C structure, and refuses
+//! bytes that are no record ([`Malformed`]) rather than end early.
 
 use std::ffi::{CStr, CString};
+use std::iter::FusedIterator;
 use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
 use super::{FileType, Mode, OFlags};
+use crate::malformed::{Malformed, Unreadable};
 use crate::raw;
 
 /// Where a record's length is, where its type is, and how long the fixed
@@ -29,15 +32,35 @@ const LENGTH_AT: usize = 16;
 const TYPE_AT: usize = 18;
 const NAME_AT: usize = 19;
 
+/// The shortest record: the fixed part and a name of its NUL alone.
+const SHORTEST: usize = NAME_AT + 1;
+
 /// The buffer the kernel writes a batch of records into.
 const BATCH: usize = 32 * 1024;
 
 /// A directory being read, entry by entry.
+///
+/// The reading ends for good -- [`None`] from then on -- at the first of
+/// three: the kernel says there are no more entries; it refuses a read,
+/// which is handed on once as [`Unreadable::Kernel`]; or it wrote bytes
+/// that are no record, handed on once as [`Unreadable::Malformed`] after
+/// the entries before them.
+///
+/// A directory removed before or while it is read answers `ENOENT` at the
+/// next read -- getdents64(2) of a directory that is gone -- and the
+/// reading hands it on and ends. rustix's `Dir`, which this one follows,
+/// takes that answer for the end and says nothing; this one says it, as
+/// CONTRIBUTING §6a asks of an input nobody expected: a listing that ends
+/// because its directory went is not a listing of an empty directory.
 #[derive(Debug)]
 pub struct Dir {
-    directory: OwnedFd,
-    batch: Vec<DirEntry>,
-    finished: bool,
+    /// The descriptor the entries are read through, until the reading
+    /// ended.
+    directory: Option<OwnedFd>,
+    /// The bytes the kernel wrote at its last read.
+    batch: Vec<u8>,
+    /// Where the next record in `batch` starts.
+    at: usize,
 }
 
 /// One entry of a directory: its name, and its type where the file
@@ -74,31 +97,57 @@ impl DirEntry {
         }
     }
 
-    /// The entries of the records in `bytes`, as getdents64(2) writes them,
-    /// in their order; reading stops at the first record that is cut short
-    /// or says a length that is no record's.
-    #[must_use]
-    pub fn read(bytes: &[u8]) -> Vec<Self> {
-        let mut read = Vec::new();
-        let mut rest = bytes;
-        while let Some(length) = rest
-            .get(LENGTH_AT..LENGTH_AT + 2)
-            .map(|length| usize::from(u16::from_ne_bytes([length[0], length[1]])))
-        {
-            let Some(record) = rest.get(..length).filter(|_| length > NAME_AT) else {
-                break;
-            };
-            let Ok(name) = CStr::from_bytes_until_nul(&record[NAME_AT..]) else {
-                break;
-            };
-            read.push(Self {
-                name: name.to_owned(),
-                kind: record[TYPE_AT],
-            });
-            rest = &rest[length..];
+    /// The entries of the records in `bytes`, one batch as getdents64(2)
+    /// writes it, in their order.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed`] at the first record that is no record: cut off in its
+    /// fixed part ([`Malformed::Header`]), saying a length past the bytes
+    /// ([`Malformed::Cut`]), or a length shorter than the fixed part and a
+    /// NUL, or a name without its NUL ([`Malformed::Record`]).
+    pub fn read(bytes: &[u8]) -> Result<Vec<Self>, Malformed> {
+        let mut entries = Vec::new();
+        let mut at = 0;
+        while at < bytes.len() {
+            let (entry, next) = record(bytes, at)?;
+            entries.push(entry);
+            at = next;
         }
-        read
+        Ok(entries)
     }
+}
+
+/// The entry of the record at `at` of `batch`, and where the record after
+/// it starts.
+fn record(batch: &[u8], at: usize) -> Result<(DirEntry, usize), Malformed> {
+    let rest = batch.get(at..).unwrap_or_default();
+    let left = rest.len();
+    let Some(fixed) = rest.first_chunk::<NAME_AT>() else {
+        return Err(Malformed::Header {
+            at,
+            header: NAME_AT,
+            left,
+        });
+    };
+    let length = usize::from(u16::from_ne_bytes([fixed[LENGTH_AT], fixed[LENGTH_AT + 1]]));
+    if length > left {
+        return Err(Malformed::Cut {
+            at,
+            said: length,
+            left,
+        });
+    }
+    if length < SHORTEST {
+        return Err(Malformed::Record { at, length });
+    }
+    let name = CStr::from_bytes_until_nul(&rest[NAME_AT..length])
+        .map_err(|_| Malformed::Record { at, length })?;
+    let entry = DirEntry {
+        name: name.to_owned(),
+        kind: fixed[TYPE_AT],
+    };
+    Ok((entry, at + length))
 }
 
 impl Dir {
@@ -114,56 +163,73 @@ impl Dir {
         let directory = super::openat(
             &directory,
             c".",
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::DIRECTORY,
             Mode::empty(),
         )?;
         Ok(Self {
-            directory,
+            directory: Some(directory),
             batch: Vec::new(),
-            finished: false,
+            at: 0,
         })
     }
 }
 
 impl Iterator for Dir {
-    type Item = Result<DirEntry, Errno>;
+    type Item = Result<DirEntry, Unreadable>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.batch.is_empty() && !self.finished {
-            let mut buffer = vec![0_u8; BATCH];
-            match raw::fs::getdents64(self.directory.as_fd(), &mut buffer) {
-                Ok(0) => self.finished = true,
-                Ok(written) => {
-                    self.batch = DirEntry::read(&buffer[..written]);
-                    self.batch.reverse();
-                }
+        if self.at == self.batch.len() {
+            let directory = self.directory.as_ref()?;
+            self.batch.resize(BATCH, 0);
+            self.at = 0;
+            match raw::fs::getdents64(directory.as_fd(), &mut self.batch) {
+                Ok(written) => self.batch.truncate(written),
                 Err(error) => {
-                    self.finished = true;
-                    return Some(Err(error));
+                    self.batch.clear();
+                    self.directory = None;
+                    return Some(Err(Unreadable::Kernel(error)));
                 }
             }
+            if self.batch.is_empty() {
+                self.directory = None;
+                return None;
+            }
         }
-        self.batch.pop().map(Ok)
+        match record(&self.batch, self.at) {
+            Ok((entry, next)) => {
+                self.at = next;
+                Some(Ok(entry))
+            }
+            Err(malformed) => {
+                self.at = self.batch.len();
+                self.directory = None;
+                Some(Err(Unreadable::Malformed(malformed)))
+            }
+        }
     }
 }
+
+impl FusedIterator for Dir {}
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
     use std::ffi::CString;
+    use std::mem::offset_of;
 
     use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop, proptest};
 
-    use super::{BATCH, Dir, DirEntry, LENGTH_AT, NAME_AT, TYPE_AT};
+    use super::{BATCH, Dir, DirEntry, LENGTH_AT, NAME_AT, SHORTEST, TYPE_AT};
     use crate::fs::{FileType, Mode, OFlags};
+    use crate::malformed::{Malformed, Unreadable};
 
     /// The names of the entries read from `bytes`.
-    fn entries(bytes: &[u8]) -> Vec<CString> {
-        DirEntry::read(bytes)
+    fn entries(bytes: &[u8]) -> Result<Vec<CString>, Malformed> {
+        Ok(DirEntry::read(bytes)?
             .into_iter()
             .map(|entry| entry.file_name().to_owned())
-            .collect()
+            .collect())
     }
 
     /// A record as the kernel writes one: padded to eight bytes.
@@ -176,6 +242,24 @@ mod tests {
         record
     }
 
+    /// The reading of `batch` as the kernel's last: a directory read whose
+    /// descriptor is already given up, the batch left to take apart.
+    fn last(batch: Vec<u8>) -> Dir {
+        Dir {
+            directory: None,
+            batch,
+            at: 0,
+        }
+    }
+
+    /// The directory at `path`, opened as a reading takes it.
+    fn opened(path: &std::path::Path) -> std::os::fd::OwnedFd {
+        crate::fs::open(path, OFlags::RDONLY | OFlags::DIRECTORY, Mode::empty()).expect("opened")
+    }
+
+    /// Technique: boundary (more names than one batch). Oracle:
+    /// observation -- the names made in the directory, and getdents64(2)'s
+    /// `.` and `..`.
     #[test]
     fn a_directory_s_entries_are_its_names_with_the_dots() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -186,12 +270,7 @@ mod tests {
         for name in &made {
             std::fs::write(directory.path().join(name), b"").expect("made");
         }
-        let opened = crate::fs::open(
-            directory.path(),
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .expect("opened");
+        let opened = opened(directory.path());
         let read: BTreeSet<String> = Dir::read_from(&opened)
             .expect("read")
             .map(|entry| {
@@ -216,47 +295,98 @@ mod tests {
         assert_eq!(Dir::read_from(&opened).expect("read").count(), 2002);
     }
 
+    /// Technique: state-transition (a name made between two readings of
+    /// one descriptor), ported from rustix 1.1.7's `tests/fs/readdir.rs`
+    /// `dir_entries`. Oracle: specification -- [`Dir::read_from`] reads
+    /// from the directory's start through a descriptor of its own, so each
+    /// reading lists what the directory holds when it is read.
+    #[test]
+    fn a_name_made_after_a_reading_is_in_the_next_reading_of_the_same_descriptor() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let opened = opened(directory.path());
+        let listed = || -> Vec<(CString, Option<FileType>)> {
+            let mut listed: Vec<_> = Dir::read_from(&opened)
+                .expect("read")
+                .map(|entry| entry.expect("an entry"))
+                .filter(|entry| entry.file_name() != c"." && entry.file_name() != c"..")
+                .map(|entry| (entry.file_name().to_owned(), entry.file_type()))
+                .collect();
+            listed.sort_by(|one, other| one.0.cmp(&other.0));
+            listed
+        };
+        assert_eq!(listed(), []);
+        std::fs::write(directory.path().join("first"), b"").expect("made");
+        assert_eq!(
+            listed(),
+            [(c"first".to_owned(), Some(FileType::RegularFile))]
+        );
+        std::fs::create_dir(directory.path().join("second")).expect("made");
+        assert_eq!(
+            listed(),
+            [
+                (c"first".to_owned(), Some(FileType::RegularFile)),
+                (c"second".to_owned(), Some(FileType::Directory)),
+            ]
+        );
+    }
+
+    /// Technique: partition (a file that is no directory). Oracle:
+    /// specification -- open(2) with `O_DIRECTORY` answers `ENOTDIR`.
     #[test]
     fn a_file_is_no_directory_to_read() {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("file");
         std::fs::write(&path, b"").expect("made");
-        let file = crate::fs::open(&path, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty())
-            .expect("opened");
+        let file = crate::fs::open(&path, OFlags::RDONLY, Mode::empty()).expect("opened");
         assert_eq!(Dir::read_from(&file).map(drop), Err(Errno::NOTDIR));
     }
 
+    /// Technique: differential, against rustix 1.1.7's
+    /// `tests/fs/dir.rs` `dir_iterator_handles_dir_removal` (the
+    /// directory removed before the reading starts), and state-transition.
+    /// Oracle: specification -- getdents64(2) of a directory that is gone
+    /// answers `ENOENT` (the kernel's `iterate_dir`, `IS_DEADDIR`).
+    /// Upstream takes that answer for the end and yields nothing; this
+    /// reader hands it on once, then ends: the difference is decided
+    /// (CONTRIBUTING §6a, [`Dir`]'s documentation).
     #[test]
-    fn a_directory_removed_while_it_is_read_ends_the_reading() {
-        // The kernel answers ENOENT for a directory that is gone; the
-        // reader hands it on once and ends.
+    fn a_directory_removed_before_its_reading_answers_that_it_is_gone_once_then_ends() {
         let directory = tempfile::tempdir().expect("a directory");
-        let inner = directory.path().join("inner");
-        std::fs::create_dir(&inner).expect("made");
-        let opened = crate::fs::open(
-            &inner,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .expect("opened");
-        let mut reading = Dir::read_from(&opened).expect("read");
-        std::fs::remove_dir(&inner).expect("removed");
-        assert_eq!(reading.next(), Some(Err(Errno::NOENT)));
+        let opened = opened(directory.path());
+        drop(directory);
+        let mut reading = Dir::read_from(&opened).expect("its own descriptor, opened at `.`");
+        assert_eq!(reading.next(), Some(Err(Unreadable::Kernel(Errno::NOENT))));
+        assert_eq!(reading.next(), None);
         assert_eq!(reading.next(), None);
     }
 
+    /// Technique: differential, against rustix 1.1.7's
+    /// `tests/fs/dir.rs` `dir_iterator_handles_dir_removal_after_open`
+    /// (the directory removed after the reading was made, before its first
+    /// entry), and state-transition. Oracle: specification -- as above,
+    /// getdents64(2) answers `ENOENT`; upstream yields nothing, this
+    /// reader hands it on once, then ends, as decided.
+    #[test]
+    fn a_directory_removed_after_its_reading_is_made_answers_that_it_is_gone_once_then_ends() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let opened = opened(directory.path());
+        let mut reading = Dir::read_from(&opened).expect("read");
+        drop(directory);
+        assert_eq!(reading.next(), Some(Err(Unreadable::Kernel(Errno::NOENT))));
+        assert_eq!(reading.next(), None);
+        assert_eq!(reading.next(), None);
+    }
+
+    /// Technique: partition (each `DT_*` word, and one no file has).
+    /// Oracle: specification -- getdents64(2)'s `d_type` and the C
+    /// library's `DT_*` names, and the types the file system wrote.
     #[test]
     fn an_entry_s_type_is_the_one_the_file_system_wrote_beside_its_name() {
         let directory = tempfile::tempdir().expect("a directory");
         std::fs::write(directory.path().join("file"), b"").expect("made");
         std::fs::create_dir(directory.path().join("inner")).expect("made");
         std::os::unix::fs::symlink("file", directory.path().join("link")).expect("made");
-        let opened = crate::fs::open(
-            directory.path(),
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .expect("opened");
+        let opened = opened(directory.path());
         let mut kinds: Vec<(String, Option<FileType>)> = Dir::read_from(&opened)
             .expect("read")
             .map(|entry| {
@@ -292,48 +422,185 @@ mod tests {
         ] {
             let mut bytes = record(b"entry");
             bytes[TYPE_AT] = word;
-            let read = DirEntry::read(&bytes);
+            let read = DirEntry::read(&bytes).expect("a record");
             assert_eq!(read.len(), 1);
             assert_eq!(read[0].file_type(), kind, "{word}");
         }
     }
 
+    /// Technique: partition (every way bytes stop being a record) and
+    /// boundary (the shortest record, and one byte under it). Oracle:
+    /// specification -- getdents64(2), `struct linux_dirent64`: `d_reclen`
+    /// is the length of the whole record, its fixed part and a name ending
+    /// with a NUL at the least, and the kernel writes whole records.
     #[test]
-    fn records_are_read_up_to_the_first_that_is_not_one() {
-        let mut bytes = record(b"first");
+    fn bytes_that_are_no_record_are_refused_where_they_stop_being_one() {
+        let first = record(b"first");
+        let mut bytes = first.clone();
         bytes.extend(record(b"second"));
-        assert_eq!(entries(&bytes), [c"first".to_owned(), c"second".to_owned()]);
-        // Cut inside the second record: the first alone.
-        assert_eq!(entries(&bytes[..bytes.len() - 1]), [c"first".to_owned()]);
-        // A length no record has, and a name with no NUL in its record.
-        let mut short = record(b"x");
-        short[LENGTH_AT] = 4;
-        short[LENGTH_AT + 1] = 0;
-        assert_eq!(entries(&short), Vec::<CString>::new());
+        assert_eq!(
+            entries(&bytes),
+            Ok(vec![c"first".to_owned(), c"second".to_owned()])
+        );
+        assert_eq!(entries(&[]), Ok(Vec::new()));
+        // Cut inside the second record's name, and inside its fixed part.
+        let whole = bytes.len();
+        assert_eq!(
+            entries(&bytes[..whole - 1]),
+            Err(Malformed::Cut {
+                at: first.len(),
+                said: whole - first.len(),
+                left: whole - first.len() - 1,
+            })
+        );
+        assert_eq!(
+            entries(&bytes[..first.len() + NAME_AT - 1]),
+            Err(Malformed::Header {
+                at: first.len(),
+                header: NAME_AT,
+                left: NAME_AT - 1,
+            })
+        );
+        // The shortest record, a name of its NUL alone, and one byte
+        // shorter than it.
+        let mut shortest = vec![0_u8; SHORTEST];
+        shortest[LENGTH_AT..LENGTH_AT + 2]
+            .copy_from_slice(&u16::try_from(SHORTEST).expect("short").to_ne_bytes());
+        assert_eq!(entries(&shortest), Ok(vec![CString::default()]));
+        let mut shorter = shortest.clone();
+        shorter[LENGTH_AT..LENGTH_AT + 2]
+            .copy_from_slice(&u16::try_from(SHORTEST - 1).expect("short").to_ne_bytes());
+        assert_eq!(
+            entries(&shorter),
+            Err(Malformed::Record {
+                at: 0,
+                length: SHORTEST - 1
+            })
+        );
+        // A length of zero, which would never move on.
+        let mut nought = record(b"x");
+        nought[LENGTH_AT..LENGTH_AT + 2].fill(0);
+        assert_eq!(
+            entries(&nought),
+            Err(Malformed::Record { at: 0, length: 0 })
+        );
+        // A name with no NUL in its record.
         let mut unended = record(b"abcde");
         let end = unended.len();
         unended[NAME_AT..end].fill(b'a');
-        assert_eq!(entries(&unended), Vec::<CString>::new());
-        assert_eq!(entries(&[]), Vec::<CString>::new());
+        assert_eq!(
+            entries(&unended),
+            Err(Malformed::Record { at: 0, length: end })
+        );
+    }
+
+    /// Technique: state-transition (an entry, a malformed record, the
+    /// end). Oracle: specification -- getdents64(2), `struct
+    /// linux_dirent64`: `d_reclen` is the length of the whole record, its
+    /// fixed part and a NUL at the least, so a record that says 4 is none;
+    /// the reading hands the entry before it on, then the malformed record
+    /// once, then ends.
+    #[test]
+    fn a_record_of_length_four_after_an_entry_is_refused_once_and_ends_the_reading() {
+        let first = record(b"first");
+        let mut short = record(b"second");
+        short[LENGTH_AT..LENGTH_AT + 2].copy_from_slice(&4_u16.to_ne_bytes());
+        let mut reading = last([first.clone(), short, record(b"third")].concat());
+        assert_eq!(
+            reading
+                .next()
+                .map(|item| item.map(|entry| entry.file_name().to_owned())),
+            Some(Ok(c"first".to_owned()))
+        );
+        assert_eq!(
+            reading.next(),
+            Some(Err(Unreadable::Malformed(Malformed::Record {
+                at: first.len(),
+                length: 4
+            })))
+        );
+        assert_eq!(reading.next(), None);
+        assert_eq!(reading.next(), None);
+    }
+
+    /// Technique: partition (each field the reader reads). Oracle:
+    /// reference -- the kernel's `struct linux_dirent64` as linux-raw-sys
+    /// generates it from the UAPI headers, and the C library's `struct
+    /// dirent64`.
+    #[test]
+    fn the_offsets_read_are_the_kernel_s_linux_dirent64() {
+        use linux_raw_sys::general::linux_dirent64 as kernel;
+
+        assert_eq!(offset_of!(kernel, d_ino), 0);
+        assert_eq!(offset_of!(kernel, d_off), 8);
+        assert_eq!(offset_of!(kernel, d_reclen), LENGTH_AT);
+        assert_eq!(offset_of!(kernel, d_type), TYPE_AT);
+        assert_eq!(offset_of!(kernel, d_name), NAME_AT);
+        assert_eq!(offset_of!(libc::dirent64, d_ino), 0);
+        assert_eq!(offset_of!(libc::dirent64, d_off), 8);
+        assert_eq!(offset_of!(libc::dirent64, d_reclen), LENGTH_AT);
+        assert_eq!(offset_of!(libc::dirent64, d_type), TYPE_AT);
+        assert_eq!(offset_of!(libc::dirent64, d_name), NAME_AT);
     }
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Technique: property (records as the kernel writes them, then
+        /// any bytes). Oracle: invariant -- no panic; the records read
+        /// first; then either the end, or exactly one malformed record,
+        /// the one [`DirEntry::read`] refuses, and the end for good; no
+        /// name longer than the bytes.
         #[test]
-        fn any_bytes_are_read_without_a_panic_and_never_past_their_end(
-            bytes in prop::collection::vec(any::<u8>(), 0..512)
+        fn any_bytes_are_entries_then_at_most_one_malformed_record_then_the_end(
+            names in prop::collection::vec(prop::collection::vec(1_u8..=255, 1..32), 0..4),
+            tail in prop::collection::vec(any::<u8>(), 0..256)
         ) {
-            for name in entries(&bytes) {
-                assert!(name.as_bytes().len() < bytes.len());
+            let mut bytes: Vec<u8> = names.iter().flat_map(|name| record(name)).collect();
+            bytes.extend(&tail);
+            let mut reading = last(bytes.clone());
+            // Each item takes one record of SHORTEST bytes at the least.
+            let mut items: Vec<_> = reading.by_ref().take(bytes.len() / SHORTEST + 2).collect();
+            assert_eq!(reading.next(), None);
+            let refused = items.pop_if(|item| item.is_err());
+            let read: Vec<Vec<u8>> = items
+                .into_iter()
+                .map(|item| {
+                    let entry = item.expect("a refusal is the last item");
+                    entry.file_name().to_bytes().to_vec()
+                })
+                .collect();
+            assert!(read.starts_with(&names));
+            for name in &read {
+                assert!(name.len() < bytes.len());
+            }
+            match DirEntry::read(&bytes) {
+                Ok(entries) => {
+                    assert_eq!(refused, None);
+                    let entries: Vec<Vec<u8>> = entries
+                        .iter()
+                        .map(|entry| entry.file_name().to_bytes().to_vec())
+                        .collect();
+                    assert_eq!(entries, read);
+                }
+                Err(malformed) => {
+                    assert_eq!(refused, Some(Err(Unreadable::Malformed(malformed))));
+                }
             }
         }
 
+        /// Technique: property (any names). Oracle: relation -- records
+        /// written as the kernel writes them are read back as the names
+        /// written.
         #[test]
         fn records_as_the_kernel_writes_them_are_read_back(
             names in prop::collection::vec(prop::collection::vec(1_u8..=255, 1..64), 0..16)
         ) {
             let bytes: Vec<u8> = names.iter().flat_map(|name| record(name)).collect();
-            let read: Vec<Vec<u8>> = entries(&bytes).into_iter().map(CString::into_bytes).collect();
+            let read: Vec<Vec<u8>> = entries(&bytes)
+                .expect("records")
+                .into_iter()
+                .map(CString::into_bytes)
+                .collect();
             assert_eq!(read, names);
         }
     }

@@ -202,13 +202,14 @@ pub fn syncfs(file: impl AsFd) -> Result<(), Errno> {
     atomos_syscall_process::file::syncfs(file.as_fd())
 }
 
-/// `memfd_create(2)`: a file in memory, named for what `/proc` shows.
+/// `memfd_create(2)`: a file in memory, named for what `/proc` shows,
+/// closed when the process executes a program, whatever `flags` say (`MFD_CLOEXEC`).
 ///
 /// # Errors
 ///
 /// What the kernel answered.
 pub fn memfd_create(name: impl Argument, flags: MemfdFlags) -> Result<OwnedFd, Errno> {
-    name.with_c_str(|name| raw::fs::memfd_create(name, flags.bits()))
+    name.with_c_str(|name| raw::fs::memfd_create(name, flags.bits() | libc::MFD_CLOEXEC))
 }
 
 #[cfg(test)]
@@ -227,7 +228,7 @@ mod tests {
             super::super::openat(
                 CWD,
                 directory.path().join("file"),
-                OFlags::RDWR | OFlags::CREATE | OFlags::CLOEXEC,
+                OFlags::RDWR | OFlags::CREATE,
                 Mode::RUSR | Mode::WUSR,
             )
             .expect("made"),
@@ -294,11 +295,7 @@ mod tests {
 
     #[test]
     fn a_memory_file_is_sealed_and_says_its_seals() {
-        let file = super::memfd_create(
-            "atomos-syscall",
-            MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
-        )
-        .expect("made");
+        let file = super::memfd_create("atomos-syscall", MemfdFlags::ALLOW_SEALING).expect("made");
         assert_eq!(super::fcntl_get_seals(&file), Ok(SealFlags::empty()));
         super::fcntl_add_seals(&file, SealFlags::SHRINK | SealFlags::GROW).expect("sealed");
         assert_eq!(
@@ -311,23 +308,51 @@ mod tests {
             Err(Errno::PERM)
         );
         // One made without sealing allowed is born sealed against it.
-        let unsealable = super::memfd_create(c"atomos-syscall", MemfdFlags::CLOEXEC).expect("made");
+        let unsealable = super::memfd_create(c"atomos-syscall", MemfdFlags::empty()).expect("made");
         assert_eq!(super::fcntl_get_seals(&unsealable), Ok(SealFlags::SEAL));
         assert_eq!(
-            super::memfd_create("a\0b", MemfdFlags::CLOEXEC).map(drop),
+            super::memfd_create("a\0b", MemfdFlags::empty()).map(drop),
             Err(Errno::INVAL)
         );
+    }
+
+    /// Technique: partition (each size seal alone), ported from rustix
+    /// 1.1.7's `tests/fs/seals.rs` `test_seals`. Oracle: specification --
+    /// `memfd_create(2)`: `F_SEAL_GROW` refuses a change that grows the file
+    /// and lets it shrink, `F_SEAL_SHRINK` refuses one that shrinks it, each
+    /// with `EPERM`, and neither keeps the bytes there from being written.
+    #[test]
+    fn each_size_seal_refuses_its_own_change_alone() {
+        use std::os::unix::fs::FileExt as _;
+
+        let refused = |result: std::io::Result<()>| result.map_err(|error| error.raw_os_error());
+        let file = super::memfd_create(c"atomos-syscall", MemfdFlags::ALLOW_SEALING).expect("made");
+        let mut written = std::fs::File::from(file);
+        written.write_all(b"Hello!\n").expect("written");
+        super::fcntl_add_seals(&written, SealFlags::GROW).expect("sealed");
+        assert_eq!(super::fcntl_get_seals(&written), Ok(SealFlags::GROW));
+        assert_eq!(
+            refused(written.write_all(b"World?\n")),
+            Err(Some(libc::EPERM))
+        );
+        written.set_len(1).expect("shrunk");
+        super::fcntl_add_seals(&written, SealFlags::SHRINK).expect("sealed");
+        assert_eq!(
+            super::fcntl_get_seals(&written),
+            Ok(SealFlags::GROW | SealFlags::SHRINK)
+        );
+        assert_eq!(refused(written.set_len(0)), Err(Some(libc::EPERM)));
+        written.write_all_at(b"h", 0).expect("written over");
+        let mut kept = [0_u8; 2];
+        assert_eq!(written.read_at(&mut kept, 0).expect("read"), 1);
+        assert_eq!(kept[0], b'h');
     }
 
     #[test]
     fn a_memory_file_sealed_against_writing_keeps_what_it_holds() {
         // What a service hands systemd to keep: written, then sealed
         // whole, so that no holder of a copy can change it.
-        let file = super::memfd_create(
-            c"atomos-syscall",
-            MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
-        )
-        .expect("made");
+        let file = super::memfd_create(c"atomos-syscall", MemfdFlags::ALLOW_SEALING).expect("made");
         let mut written = std::fs::File::from(file);
         written.write_all(b"kept").expect("written");
         let whole = SealFlags::WRITE | SealFlags::SHRINK | SealFlags::GROW | SealFlags::SEAL;
@@ -379,7 +404,7 @@ mod tests {
     /// A file in memory, on the kernel's tmpfs whatever the test's
     /// directory is on: what it can and cannot do is the same everywhere.
     fn in_memory(name: &str) -> std::fs::File {
-        std::fs::File::from(super::memfd_create(name, MemfdFlags::CLOEXEC).expect("made"))
+        std::fs::File::from(super::memfd_create(name, MemfdFlags::empty()).expect("made"))
     }
 
     #[test]
@@ -419,7 +444,7 @@ mod tests {
         let (reader, _writer) = std::io::pipe().expect("a pipe");
         assert_eq!(
             super::fadvise(&reader, 0, None, Advice::DontNeed),
-            Err(Errno::from_raw_os_error(libc::ESPIPE))
+            Err(Errno::SPIPE)
         );
     }
 

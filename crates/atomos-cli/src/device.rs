@@ -228,7 +228,7 @@ impl Onto {
                 .unwrap_or(Path::new("."));
             let directory = atomos_syscall::fs::open(
                 directory,
-                OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+                OFlags::PATH | OFlags::DIRECTORY,
                 Mode::empty(),
             )
             .and_then(|directory| {
@@ -407,7 +407,7 @@ fn made_in(directory: &OwnedFd, name: &std::ffi::OsStr, at: &Path) -> Result<std
     atomos_syscall::fs::openat(
         directory,
         name,
-        OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW,
         Mode::from_raw_mode(0o644),
     )
     .map(std::fs::File::from)
@@ -2103,7 +2103,7 @@ pub(crate) mod tests {
         // name taken away meanwhile does not change.
         let found = atomos_syscall::fs::open(
             &path,
-            atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::CLOEXEC,
+            atomos_syscall::fs::OFlags::PATH,
             atomos_syscall::fs::Mode::empty(),
         )
         .expect("found");
