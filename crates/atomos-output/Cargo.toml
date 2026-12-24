@@ -25,6 +25,10 @@ atomos-error = { workspace = true }
 # build (decision 0200). The lines drawn on it, their colours and their
 # widths are written here (Q-205).
 atomos-syscall-process = { workspace = true }
+# Every text the display is handed escaped where it enters, before it is
+# laid out and coloured, and every text measured by the one width table
+# (archreview R26-9).
+atomos-terminal-text = { workspace = true }
 # The one envelope of every `--json` answer (roadmap M3.19): its findings
 # and its result written as JSON, a failure to write it returned.
 serde = { features = ["derive"], workspace = true }
