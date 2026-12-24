@@ -355,6 +355,18 @@ impl Stages {
     pub(crate) fn at(&self) -> &At {
         &self.at
     }
+
+    /// These stages up to the plan's last step, and none after it: what a
+    /// run of the steps alone goes through, which assembles nothing
+    /// ([`crate::build::recipes`]).
+    #[must_use]
+    pub fn through_the_steps(mut self) -> Self {
+        let kept = self.at.kernel;
+        self.names.truncate(kept);
+        self.bounds.truncate(kept);
+        self.kinds.truncate(kept);
+        self
+    }
 }
 
 /// The stages, as [`Stages::of`] lists them.

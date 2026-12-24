@@ -115,8 +115,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
 /// Each opening's limit per source (§12, Q-036), as the running machine's
 /// ruleset holds it: the opening's rule counts its sources in a set of its
-/// own, at the ceiling the opening carries, matched as `nft list ruleset`
-/// prints it back. Broken by the opening's rules taken out.
+/// own, at the ceiling the opening carries, matched as the terse listing
+/// ([`RULESET`]) prints it back. Broken by the opening's rules taken out.
 ///
 /// Verifies: STD-SEC-53
 /// Class: P.
@@ -156,7 +156,8 @@ fn opening_limits(config: &Config) -> Vec<Expectation> {
                         "sh".to_owned(),
                         "-c".to_owned(),
                         format!(
-                            "nft list ruleset | grep -F -- {} | grep -qF -- {}",
+                            "{} | grep -F -- {} | grep -qF -- {}",
+                            RULESET.join(" "),
                             quoted(&rule),
                             quoted(&limit)
                         ),
@@ -346,9 +347,10 @@ fn reputation(config: &Config) -> Vec<Expectation> {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
-                    "said=$(nft list ruleset) && ! printf '%s\\n' \"$said\" | grep -qF \
-                     '@blocked.'"
-                        .to_owned(),
+                    format!(
+                        "said=$({}) && ! printf '%s\\n' \"$said\" | grep -qF '@blocked.'",
+                        RULESET.join(" ")
+                    ),
                 ],
             },
         });
@@ -1610,6 +1612,17 @@ fn flushed() -> Breaker {
     }
 }
 
+/// The loaded ruleset as a claim about its rules reads it: `nft -t list
+/// ruleset`, every table, chain, rule and set declaration as `nft list
+/// ruleset` prints them, without the elements of the named sets, which no
+/// rule's text holds. A machine whose sets hold a feed or the countries'
+/// floor -- 177,000 prefixes -- has nft fetch and print every element for
+/// the whole listing, some five seconds on a test machine for each claim
+/// asked; the terse listing reads the rules alone, in milliseconds
+/// (classtestcost, 2026-12-24: the same text, the elements' lines aside,
+/// on the office gateway's ruleset with 20,000 prefixes beside it).
+const RULESET: [&str; 4] = ["nft", "-t", "list", "ruleset"];
+
 fn nft_ruleset() -> Vec<String> {
-    vec!["nft".to_owned(), "list".to_owned(), "ruleset".to_owned()]
+    RULESET.map(str::to_owned).to_vec()
 }
