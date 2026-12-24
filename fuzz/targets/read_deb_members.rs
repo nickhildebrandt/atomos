@@ -15,8 +15,10 @@ use atomos_debian::deb;
 fn exercise(data: &[u8]) {
     let parts: Vec<&[u8]> = data.split(|&byte| byte == b'\n').collect();
     let members: Vec<(&[u8], &[u8])> = parts
-        .chunks_exact(2)
-        .map(|pair| (pair[0], pair[1]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[name, body]| (name, body))
         .collect();
     let Ok(package) = deb::read(&members) else {
         return;

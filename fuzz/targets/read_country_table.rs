@@ -39,8 +39,8 @@ fn exercise(data: &[u8]) {
     // to it -- wider than the bound; `ZZ`, where DB-IP knows none, may be.
     assert!(table.iter().all(|located| {
         located.country.code() == "ZZ"
-            || u64::from(u32::from(located.last)) - u64::from(u32::from(located.first)) + 1
-                <= countries::WIDEST
+            || u64::from(u32::from(located.last)) - u64::from(u32::from(located.first))
+                < countries::WIDEST
     }));
     assert_eq!(
         countries::read(&countries::written(&[], &table))

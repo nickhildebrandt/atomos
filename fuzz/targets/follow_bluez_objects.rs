@@ -32,7 +32,10 @@ fn messages(mut data: &[u8]) -> Vec<Message> {
 fn hold(objects: &Objects) {
     for (path, adapter) in &objects.adapters {
         assert_eq!(&adapter.path, path);
-        assert!(!adapter.address.is_empty(), "an adapter without its address");
+        assert!(
+            !adapter.address.is_empty(),
+            "an adapter without its address"
+        );
     }
     for (path, device) in &objects.devices {
         assert_eq!(&device.path, path);
@@ -53,9 +56,8 @@ fn exercise(data: &[u8]) {
     hold(&objects);
     for message in messages {
         let before = objects.clone();
-        match objects.changed(&message) {
-            Ok(false) => assert_eq!(objects, before, "nothing changed, and the model did"),
-            Ok(true) | Err(_) => {}
+        if let Ok(false) = objects.changed(&message) {
+            assert_eq!(objects, before, "nothing changed, and the model did");
         }
         hold(&objects);
     }

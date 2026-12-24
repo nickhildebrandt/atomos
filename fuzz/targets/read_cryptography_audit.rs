@@ -32,7 +32,6 @@ fn package(name: &str, directory: &str, categories: &[&str]) -> Package {
             .collect(),
         links: None,
         directory: directory.to_owned(),
-        ..Package::default()
     }
 }
 

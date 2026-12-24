@@ -22,7 +22,11 @@ fn exercise(data: &[u8]) {
             if let Ok(read) = mutants::read(&text) {
                 for mutant in &read {
                     let again = mutants::read(&mutant.name()).expect("a name reads");
-                    assert_eq!(again, [mutant.clone()], "{mutant:?} names itself");
+                    assert_eq!(
+                        again,
+                        std::slice::from_ref(mutant),
+                        "{mutant:?} names itself"
+                    );
                 }
             }
         }
@@ -40,7 +44,7 @@ fn exercise(data: &[u8]) {
                 for campaign in &read {
                     assert_eq!(
                         campaigns::read(&campaign.line()).expect("a line reads"),
-                        [campaign.clone()]
+                        std::slice::from_ref(campaign)
                     );
                 }
             }

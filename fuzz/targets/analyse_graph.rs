@@ -36,7 +36,9 @@ fn graph(data: &[u8]) -> Option<Graph<u8>> {
     let count = 1 + head % 12;
     let grouped = |node: u8| head & (1 << (node % 8)) != 0;
     let mut edges: Vec<(u8, Relation, u8)> = rest
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|edge| {
             let (from, to) = (edge[0] % count, edge[2] % count);
             let relation = RELATIONS[usize::from(edge[1]) % RELATIONS.len()];

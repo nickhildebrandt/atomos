@@ -101,7 +101,7 @@ fn apply(rules: &gitignore::Rules, input: &[u8]) {
             && (2 * rules.len() > MAXIMUM_PATTERNS || 2 * rules.length() > MAXIMUM_FILE_LENGTH),
         "the rules in force refused exactly beyond their bounds"
     );
-    if let Some(last) = lines().last() {
+    if let Some(last) = lines().next_back() {
         let mut directory = root.descend("deep", Some(rules.clone()));
         let mut length = "deep".len();
         for part in last

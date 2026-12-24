@@ -30,8 +30,9 @@ fn exercise(data: &[u8]) {
     }
     // Four bytes a change: three of where, one of what it is turned by.
     let mut changed = built;
-    for change in data.chunks_exact(4) {
-        let at = usize::from(change[0]) << 16 | usize::from(change[1]) << 8 | usize::from(change[2]);
+    for change in data.as_chunks::<4>().0 {
+        let at =
+            usize::from(change[0]) << 16 | usize::from(change[1]) << 8 | usize::from(change[2]);
         let place = at % changed.len();
         changed[place] ^= change[3];
     }
