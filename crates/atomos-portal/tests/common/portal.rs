@@ -101,10 +101,10 @@ pub(crate) fn serving_after(
     between: impl FnOnce(),
 ) -> JoinHandle<String> {
     let mut journal = Vec::new();
-    let mut portal = Portal::new(places, &mut journal);
+    let portal = Portal::new(places, &mut journal);
     between();
     let mut connection = bus.connect();
-    portal
+    let mut portal = portal
         .follow(&mut connection, &mut journal)
         .unwrap_or_else(|error| panic!("following dconf: {}", atomos_error::said(&error)));
     assert_eq!(
