@@ -482,13 +482,14 @@ first ([measurement 0072](../measurements/0072-a-cache-of-fifty-gibibytes.md)).
 
 **An entry weighs the blocks it takes**, not its length: a step's result of
 a few bytes takes a whole block, a sparse or compressed one fewer. A file
-linked under two names is weighed once, and taking one of its names frees
-nothing until the last is taken. A collection reads what each file weighs
-once, when it lists it, and judges its caps by that reading alone: what it
-says it kept and what it says it freed add up to what it found, even where
-the file system says another number a moment later. XFS counts a fresh
-file's delayed allocation and its blocks both for an instant while it
-allocates them
+linked under two names is weighed once, under the name that stays
+longest, and taking one of its names frees nothing until the last is
+taken; the name left weighs the file from then on, so that a cap takes it
+there too. A collection reads what each file weighs once, when it lists
+it, and judges its caps by that reading alone: what it says it kept and
+what it says it freed add up to what it found, even where the file system
+says another number a moment later. XFS counts a fresh file's delayed
+allocation and its blocks both for an instant while it allocates them
 ([measurement 0334](../measurements/0334-xfs-counts-a-file-s-blocks-twice-while-it-allocates-them.md)).
 A file that a name outside the cache's entries holds as well is the
 exception: taking its entries frees nothing of it.
