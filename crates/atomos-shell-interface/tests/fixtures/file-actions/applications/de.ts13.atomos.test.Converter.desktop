@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Type=Application
+Name=Converter
+DBusActivatable=true
+NoDisplay=true
+Implements=org.gnome.Shell.SearchProvider2;de.ts13.atomos.FileAction1;
+
+[de.ts13.atomos.FileAction1]
+Name=Convert...
+Icon=media-convert
+Action=convert
+MimeType=image/*;audio/*;
+Count=1-

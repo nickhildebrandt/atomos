@@ -63,6 +63,9 @@ impl Window {
             .build();
         let _ = window.imp().windows.set(windows.clone());
         window.bind_session(&session);
+        // The actions apps offer on files are read from the first window
+        // on, so that its first menu finds them.
+        drop(windows.file_actions());
         window
     }
 
@@ -194,6 +197,11 @@ impl Window {
 
         let zoom = self.zoom_box();
         imp.primary_popover.add_child(&zoom, "zoom");
+        imp.primary_popover.connect_show(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| crate::file_actions::offer(&window)
+        ));
 
         imp.pages_box.append(imp.statusbar());
 
@@ -816,6 +824,23 @@ impl Window {
     /// Shows the open popover with its search focused.
     pub fn focus_search(&self) {
         self.imp().open_button.popup();
+    }
+
+    /// The primary menu's model.
+    #[must_use]
+    pub fn primary_menu_model(&self) -> gio::MenuModel {
+        self.imp().primary_menu_model.get()
+    }
+
+    /// The primary menu's section of the actions apps offer on the file
+    /// shown.
+    pub(crate) fn file_actions_section(&self) -> gio::Menu {
+        self.imp().file_actions_section.get()
+    }
+
+    /// Shows `text` in a toast over the window.
+    pub(crate) fn toast(&self, text: &str) {
+        self.imp().toasts.add_toast(adw::Toast::new(text));
     }
 
     /// Shows the primary menu, closing the tabs' overview, which covers

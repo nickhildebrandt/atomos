@@ -534,6 +534,7 @@ fn a_started_component_speaks() {
         &application,
         atomos_shell::role::Role::Switcher,
         Some(socket),
+        &crate::fixture("data"),
     );
     world.pump();
     assert!(
@@ -609,6 +610,7 @@ fn a_closed_socket_ends_the_component() {
         &application,
         atomos_shell::role::Role::Switcher,
         Some(ours),
+        &crate::fixture("data"),
     );
     state.switch_workspace(1);
     for window in application.windows() {

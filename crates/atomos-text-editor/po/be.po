@@ -442,6 +442,10 @@ msgstr "Гадзіну таму"
 msgid "Clear File History?"
 msgstr "Ачысціць гісторыю файлаў?"
 
+#. translators: %s is what an app offers to do with a file, such as Open in Console
+msgid "Could not run “%s”"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "_Скасаваць змены ў «%s»?"
@@ -475,6 +479,9 @@ msgstr "Рад %u, Слуп %u"
 
 msgid "Mac OS Classic (CR)"
 msgstr "Mac OS Classic (CR)"
+
+msgid "More Actio_ns"
+msgstr ""
 
 msgid "New Document"
 msgstr "Новы дакумент"

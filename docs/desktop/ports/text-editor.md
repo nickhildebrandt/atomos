@@ -237,6 +237,14 @@ noted:
   the Vim status bar, shown only while Vim's keys are on, and an
   `AdwStatusPage` when no tab is open. Fullscreen hides the bars through
   `AdwToolbarView`'s reveal properties instead of `EditorFullscreenBox`.
+  The main menu's last section holds the actions apps offer on the file
+  the page shows (decision 0329, R23.17), filled as the menu opens from
+  the windows' catalogue of the installed apps' declarations
+  (`src/file_actions.rs`, `Windows::file_actions`): those that take the
+  file's type, guessed from its name as Files types its items, three
+  shown and the rest under "More Actions", none for a draft; one chosen
+  hands the app that file alone, checked as the action declares, and a
+  failure is a toast. Upstream offered no app's action on its file.
 - **Page** (`page.ui`): the source view in a scrolled window with the map,
   the go-to-line bar (its entry named by its label, item 78), the search
   bar in a revealer, the progress bar, the position label, and the info
@@ -365,7 +373,10 @@ port's:
   twice, saved with their encoding and line ends, saved as, changed on
   disk, gone through by line, closed and reopened, set by a modeline and an
   `.editorconfig` file, read from standard input, and unreadable; a draft
-  kept and restored, and the recent documents; and the session's
+  kept and restored, and the recent documents; the actions apps offer on
+  the file shown, offered by its type and handed it alone
+  (`tests/window/file_actions.rs`, with apps of the tests' own under
+  `tests/fixtures/file-actions/`); and the session's
   ViewModel without a window, in its unit tests (`session::tests`: the
   session file deciding the windows restored and the drafts kept, a refused
   file set aside, a session not kept, the last window closing, a window's

@@ -436,6 +436,10 @@ msgstr "taladna;nced;cmd;izirig n tladan;selkem;shell;terminal;kgx;ticreḍt n y
 msgid "New Window"
 msgstr "Asfaylu amaynut"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "Ldi deg tdiwent"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Emulator n Terminal afessas i tnarit GNOME."
 

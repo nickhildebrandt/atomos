@@ -115,6 +115,8 @@ pub struct Window {
     pub(super) connected: RefCell<Vec<(glib::Object, glib::SignalHandlerId)>>,
     /// The mount table the drives come from.
     pub(super) mount_table: RefCell<PathBuf>,
+    /// Where the apps that offer actions on files are installed.
+    pub(super) installed: RefCell<PathBuf>,
     /// The sidebar's section of drives, and how many places come before
     /// them.
     pub(super) drives: RefCell<Option<(atomos_desktop_kit::sidebar::SidebarSection, usize)>>,

@@ -37,6 +37,8 @@ mod application;
 mod browsing;
 #[path = "window/drawn.rs"]
 mod drawn;
+#[path = "window/file_actions.rs"]
+mod file_actions;
 #[path = "window/operations.rs"]
 mod operations;
 #[path = "window/provider.rs"]
@@ -57,12 +59,15 @@ fn main() -> ExitCode {
     tests.extend(browsing::browsing_tests());
     tests.extend(operations::operation_tests());
     tests.extend(application::application_tests());
+    tests.extend(file_actions::file_action_tests());
     // After the command line's one run, whose settings a window the
     // provider opens is made with.
     tests.extend(provider::provider_tests());
     Harness::new(tests)
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
+        // The apps whose file actions the menus offer (decision 0329).
+        .data(fixture("file-actions"))
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
@@ -97,13 +102,15 @@ fn thumbnailer_path() -> PathBuf {
 }
 
 /// The machine the tests' windows read: the thumbnailer linked from this
-/// program, and a mount table of the tests' own, in which one drive is
+/// program, a mount table of the tests' own, in which one drive is
 /// mounted, `/media/stick`, the same on every machine, beside one put
-/// where a dot hides it, `/media/.hidden`, which the sidebar leaves out.
+/// where a dot hides it, `/media/.hidden`, which the sidebar leaves out;
+/// and the apps of the tests' own installed, which offer actions on files.
 fn machine() -> Machine {
     Machine {
         thumbnailer: thumbnailer_path(),
         mount_table: fixture("mounts").join("mountinfo"),
+        installed: fixture("file-actions"),
     }
 }
 
@@ -216,7 +223,8 @@ fn until(what: &str, done: impl Fn() -> bool) {
 /// Runs the main context until the window's place is read.
 #[track_caller]
 fn loaded(window: &Window) {
-    until("the place is read", || {
+    let place = window.browser().place();
+    until(&format!("{place:?} read"), || {
         window.browser().state() != atomos_files::browser::State::Loading
     });
 }
@@ -231,6 +239,29 @@ fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
         found.push(widget);
     }
     found
+}
+
+/// The popover menu a view shows now, once it shows one.
+fn popover(view: &gtk::Widget) -> gtk::PopoverMenu {
+    until("a context menu", || {
+        descendants(view)
+            .into_iter()
+            .any(|widget| widget.is::<gtk::PopoverMenu>())
+    });
+    descendants(view)
+        .into_iter()
+        .find_map(|widget| widget.downcast::<gtk::PopoverMenu>().ok())
+        .unwrap_or_else(|| panic!("no context menu"))
+}
+
+/// Closes `menu` and waits until it is gone from `view`.
+fn menu_closed(menu: &gtk::PopoverMenu, view: &gtk::Widget) {
+    menu.popdown();
+    until("the context menu goes", || {
+        !descendants(view)
+            .into_iter()
+            .any(|widget| widget.is::<gtk::PopoverMenu>())
+    });
 }
 
 /// A part of a widget's template, by its identifier.

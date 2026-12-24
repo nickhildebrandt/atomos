@@ -278,8 +278,10 @@ Everywhere (Shift+Ctrl+F), bookmarks (Ctrl+D), Preferences (Ctrl+comma),
 properties (Ctrl+I, Alt+Return), links (Ctrl+M, Shift+Ctrl+M), delete
 permanently (Shift+Delete), select by pattern (Ctrl+S), invert selection
 (Shift+Ctrl+I), open in a new tab or window (Ctrl+Return, Shift+Return),
-open the item's location (Ctrl+Alt+O), Open in Console (Ctrl+period),
-quick preview (space), and the mouse's back and forward buttons.
+open the item's location (Ctrl+Alt+O), quick preview (space), and the
+mouse's back and forward buttons. Upstream's Open in Console (Ctrl+period)
+is the Console's action on files now (section 3.9, decision 0329), and an
+app's action has no key of Files's: Files binds only its own.
 
 ### 3.3 Dialogs
 
@@ -413,6 +415,26 @@ padding, thumbnail frame and checkerboard, and the hidden items' opacity
 of 0.55 are not ported; the views are libadwaita's own, the path bar, the
 View Options, the sidebar and the indicator the kit's.
 
+### 3.9 Actions apps offer on files
+
+Upstream's menus ran `NautilusMenuProvider` extensions in its own
+process, asked on every menu. The port offers instead what apps declare
+in their desktop entries ([decision 0329](../../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md),
+`src/file_actions.rs`): the catalogue of the image's entries is read for
+the process as its first window is made, each entry's file off the main
+thread, and again when the installed apps change. The selection's menu offers the actions that take every file
+chosen, the background's those that take the folder shown, in a section
+after the menu's first (Open's, New Folder's); none in the trash, nor on
+the background of Recent, Starred or a search. Three stand in the section
+and the rest under "More Actions"; the order is the fixed rule of
+rulebook R23.17. An action named as one of the menu's own items is
+withheld, and so is every action of a name two actions share. The item runs `win.file-action` with the app's desktop file ID;
+the action is looked up again for the selection at that moment, each file
+checked as the action declares (R18.9), and the app asked by
+`ActivateAction` with the files' URIs and the activation token. A failure
+is a toast, "Could not run "%s"", and a journal line. The first provider
+is the Console's "Open in Console".
+
 ## 4. Settings
 
 Schema `de.ts13.atomos.Files` at `/de/ts13/atomos/Files/`, `gettext-domain`
@@ -495,7 +517,10 @@ The port adds:
 - program: the window tests (`tests/window.rs`, `harness = false`, on a
   headless display) -- the places walked, the views, the search, every
   operation run and undone, the trash, the starred files, files opened
-  in an app of the test's own on its private bus by `Open`, the
+  in an app of the test's own on its private bus by `Open`, the actions
+  apps offer on files (`tests/window/file_actions.rs`: offered for each
+  menu's selection, an impostor withheld, handed with exactly the files
+  chosen, a file the action may not change never handed), the
   thumbnails, the settings, the translations and the
   command line; reference pictures and accessibility trees under
   `tests/golden/<topic>/` -- and the translations test.
@@ -539,7 +564,6 @@ Deferred to later parts of roadmap row M22.23, or to the rows named:
 | The thumbnail disk cache (`$XDG_CACHE_HOME/thumbnails/`) | M22.23, later slices (D11) |
 | glycin's loaders for formats beyond PNG and JPEG | with M22.27 (D11) |
 | Quick preview on the space bar, in its own sandboxed process | M22.23, later slices |
-| Open in Console | M22.23, later slices |
 | Relative date words ("Today", "Yesterday", "3 days ago") through ICU | M22.23, later slices (D9) |
 
 Dropped:
@@ -549,7 +573,8 @@ Dropped:
 | gvfs and its back ends (SMB, SFTP, MTP, Google Drive) | the row: no gvfs network back ends |
 | The indexer (TinySPARQL, localsearch): full-text search, Search Everywhere, the search filter popover, Recent by the indexer | the row: no indexer; search is the folder's own crawler |
 | Tags beyond the star | the row: no tags |
-| Extensions (`libnautilus-extension`, Python, scripts) | the row: no extensions; an app runs no plug-in (§3) |
+| Extensions (`libnautilus-extension`, Python, scripts) | the row: no extensions; an app runs no plug-in (§3); in their place the actions apps declare in their desktop entries (section 3.9, decision 0329), with no code of theirs in Files |
+| Open in Console's key, Ctrl+period (`view.current-directory-console`) | Open in Console is the Console's action on files (section 3.9, decision 0329), offered by the menus; a key of Files's would bind Files to one app's action, which an image may leave out with its app, and Files binds only its own (the coordinator's ruling, 2026-12-24) |
 | `org.freedesktop.FileManager1`, `org.gnome.Nautilus.FileOperations2` | R14.2's GDBus amendment is pending; no client of them on the atomos Desktop yet |
 | The file chooser portal's back end | the desktop's portal is another row's |
 

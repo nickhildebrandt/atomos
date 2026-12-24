@@ -74,6 +74,16 @@ pub(super) fn install(class: &mut <super::imp::Window as ObjectSubclass>::Class)
     class.install_action("win.show-primary-menu", None, |window, _, _| {
         window.show_primary_menu();
     });
+    class.install_action(
+        crate::file_actions::ACTION,
+        Some(glib::VariantTy::STRING),
+        |window, _, target| {
+            crate::file_actions::run(
+                window,
+                target.and_then(glib::Variant::str).unwrap_or_default(),
+            );
+        },
+    );
     class.install_action("page.move-to-new-window", None, |window, _, _| {
         let (Some(windows), Some(page)) = (window.windows(), window.visible_page()) else {
             return;

@@ -160,7 +160,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-frametrace | yes | yes | yes | yes |
 | atomos-hardware-harness | yes | yes | yes | yes |
 | atomos-shell-model | yes | yes | yes | yes |
-| atomos-shell-interface | yes | yes | yes | no -- the bytes of a call are GLib's to read into a value of its type, and the items it holds the model's, fuzzed in the model's target (`read_provided_items`) |
+| atomos-shell-interface | yes | yes | yes | no -- the bytes of a call are GLib's to read into a value of its type, and the items it holds the model's, fuzzed in the model's target (`read_provided_items`); a desktop entry is GLib's key-file reader's, and the file action's keys the model's, fuzzed in `read_file_action` |
 | atomos-shell | yes | yes | no -- what the compositor tells and what apps send its dock are the model's to read, held by the model's property tests and fuzz targets | yes |
 | atomos-notifications | yes | yes | yes | yes |
 | atomos-qr | yes | yes | yes | yes |

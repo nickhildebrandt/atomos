@@ -72,6 +72,16 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
     class.install_action("win.select-all", None, |window, _, _| {
         window.imp().selection.0.select_all();
     });
+    class.install_action(
+        crate::file_actions::ACTION,
+        Some(glib::VariantTy::STRING),
+        |window, _, target| {
+            crate::file_actions::run(
+                window,
+                target.and_then(glib::Variant::str).unwrap_or_default(),
+            );
+        },
+    );
     class.install_action("win.context-menu", None, |window, _, _| {
         let view = window.view_widget();
         window.context_menu(&view, None);

@@ -13,6 +13,13 @@ use adw::prelude::*;
 use crate::program::Program;
 use crate::{translation, widgets};
 
+/// The window's action that runs an action an app offers on the file a
+/// window shows (decision 0329): a menu's item names it with the app's
+/// desktop file ID as its target. Its items are the apps' words, without
+/// access keys, and stand in a group of their own, the rest under one
+/// submenu (the rulebook, R23.2 and R23.17).
+pub const FILE_ACTION: &str = "win.file-action";
+
 /// The action of the standard group's last item, which no other group
 /// has: a menu that ends with it is complete.
 const ABOUT: &str = "app.about";

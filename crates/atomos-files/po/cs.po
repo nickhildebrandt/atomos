@@ -475,6 +475,13 @@ msgstr[0] "Maže se %'d soubor"
 msgstr[1] "Mažou se %'d soubory"
 msgstr[2] "Maže se %'d souborů"
 
+msgid "More Actio_ns"
+msgstr ""
+
+#. Translators: %s is what an app offers to do with files, such as Open in Console.
+msgid "Could not run “%s”"
+msgstr ""
+
 msgctxt "shortcuts dialog"
 msgid "App"
 msgstr "Aplikace"

@@ -34,6 +34,8 @@
 	_Cancel Operation	new in the atomos Desktop's kit: the question's answer that cancels the work (the rulebook, R23.5)
 	_Back	new in the atomos Desktop's kit: the question's answer that leaves the window open (the rulebook, R23.5)
 	View Options	new in the atomos Desktop's kit: the View Options button's name (the rulebook, R23.4)
+	Could not run “%s”	new in the port: the toast of an action an app offers on the file shown that did not run (decision 0329); upstream offered no app's action
+	More Actio_ns	new in the port: the main menu's submenu of the actions apps offer on the file shown past its first three (decision 0329); upstream offered no app's action
 	Print settings not kept	new in the port: the heading of the alert of print settings the program could not keep, which upstream did not keep apart from the print
 	The document could not be printed	new in the port: the alert of a failed print, which upstream left to a TODO and only logged
 	The document was printed, but its print settings could not be kept: %s	new in the port: the body of the alert of print settings the program could not keep, which upstream did not keep apart from the print

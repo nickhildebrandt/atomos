@@ -57,6 +57,9 @@ pub struct Machine {
     pub thumbnailer: PathBuf,
     /// The kernel's mount table.
     pub mount_table: PathBuf,
+    /// Where the apps whose entries declare actions on files are installed:
+    /// the image's read-only `/usr` (decision 0329).
+    pub installed: PathBuf,
 }
 
 impl Machine {
@@ -67,6 +70,7 @@ impl Machine {
         Self {
             thumbnailer: PathBuf::from(THUMBNAILER),
             mount_table: PathBuf::from(atomos_files_model::drives::MOUNT_TABLE),
+            installed: PathBuf::from(atomos_shell_interface::declaration::INSTALLED),
         }
     }
 }

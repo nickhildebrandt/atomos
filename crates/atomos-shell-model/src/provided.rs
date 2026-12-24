@@ -32,6 +32,12 @@ pub const DATE_MENU: &str = "de.ts13.atomos.Shell.DateMenu1";
 /// The media players' interface, MPRIS 2.2's.
 pub const MEDIA: &str = "org.mpris.MediaPlayer2";
 
+/// The file actions' interface (decision 0329): a convention, not a D-Bus
+/// interface of its own -- a group of keys of its name in the desktop
+/// entry ([`crate::file_action`]), and the app's action it names run by
+/// `org.freedesktop.Application.ActivateAction` with the files chosen.
+pub const FILE_ACTION: &str = "de.ts13.atomos.FileAction1";
+
 /// The most items a provider's list holds: more than a top bar or a date
 /// menu has room for.
 pub const ITEMS: usize = 16;
@@ -71,13 +77,24 @@ pub enum Kind {
     DateMenu,
     /// A media player ([`MEDIA`]).
     Media,
+    /// An action on files ([`FILE_ACTION`]), which Files and the viewers
+    /// offer, not the shell.
+    FileAction,
 }
 
 impl Kind {
     /// Every kind.
-    pub const ALL: [Self; 4] = [Self::Search, Self::LiveItems, Self::DateMenu, Self::Media];
+    pub const ALL: [Self; 5] = [
+        Self::Search,
+        Self::LiveItems,
+        Self::DateMenu,
+        Self::Media,
+        Self::FileAction,
+    ];
 
-    /// The interface the kind is served by.
+    /// The interface the kind is declared by, and served by on the app's
+    /// path where it is a D-Bus interface: every kind's but
+    /// [`Kind::FileAction`]'s, whose action is the app's own.
     #[must_use]
     pub const fn interface(self) -> &'static str {
         match self {
@@ -85,6 +102,7 @@ impl Kind {
             Self::LiveItems => LIVE_ITEMS,
             Self::DateMenu => DATE_MENU,
             Self::Media => MEDIA,
+            Self::FileAction => FILE_ACTION,
         }
     }
 
@@ -220,11 +238,7 @@ impl Action {
             Some((name, target)) => (name, Some(target.to_owned())),
             None => (local, None),
         };
-        let valid = !name.is_empty()
-            && name
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.');
-        if !valid {
+        if !is_action_name(name) {
             return Err(refused());
         }
         Ok(Self {
@@ -241,6 +255,16 @@ impl Action {
             None => format!("app.{}", self.name),
         }
     }
+}
+
+/// Whether `name` is the name of an action, without its group: not empty,
+/// and ASCII letters, digits, `-` and `.` alone (GIO's
+/// `g_action_name_is_valid`).
+pub(crate) fn is_action_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.')
 }
 
 /// A button of an item.
@@ -570,7 +594,7 @@ fn read_buttons(pairs: &[(String, String)]) -> Result<Vec<Button>, Malformed> {
 }
 
 /// `text` cut to at most `bytes`, at a character's boundary.
-fn cut(text: &str, bytes: usize) -> String {
+pub(crate) fn cut(text: &str, bytes: usize) -> String {
     let mut end = text.len().min(bytes);
     while !text.is_char_boundary(end) {
         end -= 1;
@@ -581,8 +605,11 @@ fn cut(text: &str, bytes: usize) -> String {
 #[cfg(test)]
 mod tests {
     mod declaration {
-        use crate::provided::{DATE_MENU, Kind, LIVE_ITEMS, MEDIA, SEARCH};
+        use crate::provided::{DATE_MENU, FILE_ACTION, Kind, LIVE_ITEMS, MEDIA, SEARCH};
 
+        /// Verifies: R14.3. Technique: partition, known, unknown and
+        /// repeated interfaces. Oracle: specification (decision 0262's
+        /// `Implements=`, amended by 0329).
         #[test]
         fn the_kinds_declared_are_those_of_the_known_interfaces_each_once() {
             let declared = Kind::declared(&[
@@ -591,11 +618,18 @@ mod tests {
                 SEARCH,
                 DATE_MENU,
                 LIVE_ITEMS,
+                FILE_ACTION,
                 MEDIA,
             ]);
             assert_eq!(
                 declared.into_iter().collect::<Vec<_>>(),
-                [Kind::Search, Kind::LiveItems, Kind::DateMenu, Kind::Media]
+                [
+                    Kind::Search,
+                    Kind::LiveItems,
+                    Kind::DateMenu,
+                    Kind::Media,
+                    Kind::FileAction
+                ]
             );
             assert_eq!(
                 Kind::declared::<&str>(&[]),
@@ -603,10 +637,15 @@ mod tests {
             );
         }
 
+        /// Verifies: R14.3. Technique: scenario, every kind. Oracle:
+        /// specification (decisions 0262 and 0329).
         #[test]
-        fn each_kind_is_served_by_its_interface() {
+        fn each_kind_is_declared_by_its_interface() {
             let interfaces: Vec<&str> = Kind::ALL.iter().map(|kind| kind.interface()).collect();
-            assert_eq!(interfaces, [SEARCH, LIVE_ITEMS, DATE_MENU, MEDIA]);
+            assert_eq!(
+                interfaces,
+                [SEARCH, LIVE_ITEMS, DATE_MENU, MEDIA, FILE_ACTION]
+            );
         }
     }
 

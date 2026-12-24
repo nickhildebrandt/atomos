@@ -19,11 +19,15 @@
 //! It is plain Rust (R6.1), held by the application's handlers and by each
 //! of its windows.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::journal;
+use atomos_journal::Priority;
+use atomos_shell_interface::file_actions::Catalogue;
 use atomos_text_editor_model::session::{self as model, Size};
 
 use crate::document::Document;
@@ -51,17 +55,41 @@ struct Inner {
     windows: RefCell<Vec<(glib::WeakRef<Window>, WindowState)>>,
     /// Whether a launch restores the session's windows now.
     starting: Cell<bool>,
+    /// Where the apps that offer actions on files are installed: the
+    /// image's read-only `/usr`, or a test's directory.
+    installed: PathBuf,
+    /// The actions the installed apps offer on files (decision 0329), read
+    /// from the first window's making on.
+    file_actions: OnceCell<Catalogue>,
 }
 
 impl Windows {
-    /// The windows of `session`, none open yet.
+    /// The windows of `session`, none open yet, which offer the actions of
+    /// the apps installed beneath `installed`.
     #[must_use]
-    pub fn new(session: &Session) -> Self {
+    pub fn new(session: &Session, installed: &Path) -> Self {
         Self(Rc::new(Inner {
             session: session.clone(),
             windows: RefCell::default(),
             starting: Cell::new(false),
+            installed: installed.to_path_buf(),
+            file_actions: OnceCell::new(),
         }))
+    }
+
+    /// The actions the installed apps offer on files, each refusal said to
+    /// the journal: read from the first call on, which a window's making
+    /// is, so that its first menu finds them read.
+    #[must_use]
+    pub fn file_actions(&self) -> Catalogue {
+        self.0
+            .file_actions
+            .get_or_init(|| {
+                Catalogue::follow(self.0.installed.clone(), |refusal| {
+                    journal::failed(Priority::Warning, "a file action was refused", refusal);
+                })
+            })
+            .clone()
     }
 
     /// The session of the windows' documents.

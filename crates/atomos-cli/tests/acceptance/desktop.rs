@@ -1077,6 +1077,84 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
     let _ = settled(machine, "the apps gone");
 }
 
+/// An action an app offers on files, chosen in Files's context menu
+/// (decision 0329): with Files and the Console closed, Files is asked by
+/// its own name to show a folder that holds a folder alone, and started by
+/// the bus; in its window the folder is selected, `Ctrl+A`, and its context
+/// menu opened, `Shift+F10`, which offers the Console's "Open in Console"
+/// from the Console's installed desktop entry -- the menu held to its
+/// reference picture -- and the action chosen with the keys, `Down` and
+/// `Return`, as a person chooses it. Files hands the folder to the
+/// Console's own action; the bus starts the Console by its own unit, which
+/// owns its name -- without the loader's variable set in `ada`'s service
+/// manager's environment -- within the 25 s a launcher waits. The
+/// Console's window is held to no picture: its shell does not start in
+/// the image before M22.24, and a picture would hold that state.
+pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port: u16, key: &Path) {
+    const CONSOLE: &str = "de.ts13.atomos.Console";
+    const FILES: &str = "de.ts13.atomos.Files";
+    let console = format!("app-{CONSOLE}.service");
+    let files = format!("app-{FILES}.service");
+    every_app_stopped(machine, port, key);
+    as_ada(
+        port,
+        key,
+        "mkdir -p ~/Acted/inside && \
+         systemctl --user set-environment LD_PRELOAD=/nonexistent/preloaded.so",
+        "the folder could not be made",
+    );
+    as_ada(
+        port,
+        key,
+        &format!(
+            "busctl --user --timeout={} call {FILES} {} org.freedesktop.Application Open \
+             'asa{{sv}}' 1 file:///home/ada/Acted 0",
+            Timeout::Start.duration().as_secs(),
+            atomos_activation::object_path(FILES)
+        ),
+        "Files was not asked to show the folder",
+    );
+    held_to_reference(machine, "files-acted-folder", &[]);
+    held_to_reference(machine, "files-acted-selected", &["ctrl", "a"]);
+    machine
+        .press_together(&["shift", "f10"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    held_to_reference(machine, "files-actions-menu", &[]);
+    let asked = Instant::now();
+    for step in [["down"], ["ret"]] {
+        machine
+            .press_together(&step)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    as_ada_until(
+        port,
+        key,
+        &format!("systemctl --user is-active {console} || true"),
+        "Files started no Console",
+        |state| state.trim() == "active",
+    );
+    let answered = asked.elapsed();
+    println!(
+        "Files opened the folder in the Console in {:.1} s, the bus starting it",
+        answered.as_secs_f64()
+    );
+    assert!(
+        answered < Duration::from_secs(25),
+        "Files would have given up on the Console"
+    );
+    ran_in_its_unit(port, key, CONSOLE, &console);
+    as_ada(
+        port,
+        key,
+        &format!(
+            "systemctl --user unset-environment LD_PRELOAD && \
+             systemctl --user stop {console} {files}"
+        ),
+        "the apps could not be stopped",
+    );
+    let _ = settled(machine, "the apps gone");
+}
+
 /// That the name `name` is owned from the app's own unit `unit`, as its
 /// file of the session bus has the bus start it, and that the loader's
 /// variable the step set in the service manager's environment is not in

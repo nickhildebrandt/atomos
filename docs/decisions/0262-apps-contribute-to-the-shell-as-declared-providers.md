@@ -12,7 +12,13 @@ R22.5, R22.36 · roadmap M22.12, M22.50, M22.52, M22.60, M22.154 ·
 `org.gnome.Shell.SearchProvider2` providers, the shell's side improved),
 [0206](0206-the-weather-app-and-its-forecast-service.md) point 8,
 [0238](0238-apps-are-launched-by-d-bus-activation.md) (an app reached by
-its well-known name)
+its well-known name) · **Amended 2026-12-23** by
+[0329](0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md):
+a kind more, actions on files, offered by Files and the viewers; what an
+installed entry declares read once for the shell and Files
+(`atomos-shell-interface::declaration`) · **Amended 2026-12-24** by 0329
+point 2 (the coordinator's ruling): an entry declares only where its file
+lies beneath the image's read-only `/usr`
 
 ## Context
 
@@ -66,8 +72,10 @@ the two standard interfaces (M22.12); the dock reads
    A helper that is no app (the Clocks' alarm service) declares itself by
    its own hidden desktop entry (`NoDisplay=true`), as it does already.
 2. **The shell trusts only what is declared, where the image put it**: an
-   entry is read from the system's data directories (`XDG_DATA_DIRS`),
-   never from the person's (`XDG_DATA_HOME`), and a signal is taken only
+   entry declares only where its file lies beneath the image's read-only
+   `/usr`, named without a `..` (amended 2026-12-24 by 0329 point 2) --
+   never the person's (`XDG_DATA_HOME`), nor a directory a process of the
+   person's adds to `XDG_DATA_DIRS` -- and a signal is taken only
    from the connection that owns the declared name. Who may own a name is
    the bus broker's policy (decision 0240, M22.37); until a confined app
    is refused the `de.ts13.atomos` names, any process of the person's could
@@ -83,6 +91,7 @@ the two standard interfaces (M22.12); the dock reads
    | Media controls | `org.mpris.MediaPlayer2` (MPRIS 2.2) | `Implements=` and the player's `DesktopEntry` property |
    | Quick actions | the Desktop Entry Specification's `Actions=`, run by `org.freedesktop.Application.ActivateAction` | the entry itself |
    | Notifications | `org.freedesktop.Notifications` 1.2 and `org.gtk.Notifications` (decision 0205's rows, M22.12) | GNOME's `X-GNOME-UsesNotifications=true`, which Settings lists |
+   | Actions on files, which Files and the viewers offer (added 2026-12-23, [decision 0329](0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)) | the app's own action, run by `org.freedesktop.Application.ActivateAction` with the files' URIs | `Implements=de.ts13.atomos.FileAction1` and the entry's group of that name |
 
    atomos's own two interfaces are named under the shell's name, as GNOME
    names the interface its shell asks of apps, and carry their major

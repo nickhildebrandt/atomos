@@ -380,7 +380,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // compositor (M22.8): one that floods it and one past its objects, each
     // ended alone, the compositor built to unwind serving on with the apps
     // on the screen -- every app then still running and drawing its picture.
-    // And through all of it no process killed for its memory, the memory's
+    // And an action the Console offers on folders, chosen in Files's
+    // context menu, opens the folder in the Console (decision 0329). And
+    // through all of it no process killed for its memory, the memory's
     // pressure read out (Q-229, measurement 0193).
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
@@ -428,6 +430,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     an_alarm_opens_the_clocks(&machine, port, &key);
     acceptance::desktop::the_overview_and_the_switcher(&machine, port, &key);
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
+    acceptance::desktop::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
     only_the_portal_takes_a_picture(&machine, port, (&key, &at.join("keys/ssh-root")), &pictures);
     the_settings_show_the_sound_card(&machine, port, &key);

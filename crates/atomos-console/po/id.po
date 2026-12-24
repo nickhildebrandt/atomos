@@ -433,6 +433,10 @@ msgstr "perintah;prompt;cmd;baris perintah;jalankan;shell;terminal;kgx;kings cro
 msgid "New Window"
 msgstr "Jendela Baru"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "Buka di Konsol"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Emulator terminal sederhana yang mudah digunakan untuk destop GNOME."
 

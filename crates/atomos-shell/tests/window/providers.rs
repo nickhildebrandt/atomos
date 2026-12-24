@@ -9,7 +9,7 @@
 //! played answers nothing, as a hung or missing one does.
 
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -93,14 +93,20 @@ fn boot() -> i64 {
     1_000 * SECOND
 }
 
-/// A directory that holds none of the fixture's entries: the person's own.
+/// A directory that holds none of the fixture's entries, as the image's
+/// `/usr` holds none.
 fn elsewhere() -> &'static Path {
-    Path::new("/nonexistent/atomos-person")
+    Path::new("/nonexistent/atomos-usr")
+}
+
+/// Where the fixture's entries lie, as the image's lie beneath its `/usr`.
+fn installed() -> PathBuf {
+    crate::fixture("data")
 }
 
 /// The providers the fixture declares.
 fn declared() -> Vec<Declared> {
-    providers::declared(elsewhere())
+    providers::declared(&installed())
 }
 
 /// The fake app named `name`, serving on the test's bus.
@@ -218,13 +224,26 @@ fn the_providers_are_the_image_s_entries_that_declare_a_kind() {
     let clocks = declared().remove(0);
     assert!(clocks.provides(Kind::DateMenu) && !clocks.provides(Kind::Media));
     assert_eq!(clocks.name, "Clocks");
-    // An entry in the person's own directory declares nothing: every
-    // fixture lies beneath the fixture's data.
-    assert_eq!(providers::declared(&crate::fixture("data")).len(), 0);
+    // An entry outside the installed directory declares nothing -- every
+    // fixture lies beneath the fixture's data, as one in the person's own
+    // directory or in one a process added to the data directories lies
+    // outside the image's `/usr` -- and nor does one named through `..`,
+    // which could lead out of it.
+    assert_eq!(providers::declared(elsewhere()).len(), 0);
+    let around = gio_unix::DesktopAppInfo::from_filename(
+        installed().join("../data/applications/test.atomos.Clocks.desktop"),
+    )
+    .unwrap_or_else(|| panic!("no Clocks"));
+    assert!(Declared::of(around.upcast_ref(), &installed()).is_none());
+    let clocks_entry = gio_unix::DesktopAppInfo::from_filename(
+        installed().join("applications/test.atomos.Clocks.desktop"),
+    )
+    .unwrap_or_else(|| panic!("no Clocks"));
+    assert!(Declared::of(clocks_entry.upcast_ref(), &installed()).is_some());
     // An entry that declares no kind of the shell's is no provider.
     let music = gio_unix::DesktopAppInfo::new("test.atomos.Music.desktop")
         .unwrap_or_else(|| panic!("no Music"));
-    assert!(Declared::of(music.upcast_ref(), elsewhere()).is_none());
+    assert!(Declared::of(music.upcast_ref(), &installed()).is_none());
 }
 
 fn a_running_provider_s_live_items_show_in_the_top_bar() {
@@ -834,7 +853,7 @@ fn without_a_bus_or_a_provider_nothing_is_asked() {
     date_menu::open_entry(&provided, 1);
     date_menu::open_entry(&provided, 0);
     let section = SearchSection::of(
-        &providers::declared(elsewhere()).remove(1),
+        &providers::declared(&installed()).remove(1),
         &["no".to_owned()],
         &[Meta {
             id: "file:///home/ada/notes.txt".to_owned(),
@@ -877,17 +896,18 @@ fn without_a_bus_or_a_provider_nothing_is_asked() {
 
 fn each_component_reaches_the_providers_its_own_way() {
     let (state, _) = state();
-    application::providers_on(&state, Role::Switcher, Ok(bus()));
+    application::providers_on(&state, Role::Switcher, &installed(), Ok(bus()));
     assert_eq!(state.provided().providers().len(), 2);
-    application::providers_on(&state, Role::Panel, Ok(bus()));
+    application::providers_on(&state, Role::Panel, &installed(), Ok(bus()));
     assert_eq!(state.provided().providers().len(), 2);
     application::providers_on(
         &State::new(),
         Role::Overview,
+        &installed(),
         Err(glib::Error::new(gio::IOErrorEnum::NotConnected, "no bus")),
     );
     // The program's own components reach the bus by themselves.
-    let started = application::start(&registered(), Role::Overview, None);
+    let started = application::start(&registered(), Role::Overview, None, &installed());
     until("the overview's providers", || {
         started.provided().providers().len() == 2
     });

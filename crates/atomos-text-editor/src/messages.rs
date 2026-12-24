@@ -146,6 +146,12 @@ pub const PRINT_FAILED: Message = Message::new("The document could not be printe
 /// A file that could not be opened (new in the port: upstream kept it to its
 /// log), `%s` its name.
 pub const OPEN_FAILED: Message = Message::new("Could Not Open File");
+/// The submenu of the actions apps offer on the file shown past the main
+/// menu's first few (new in the port, decision 0329).
+pub const MORE_ACTIONS: Message = Message::new("More Actio_ns");
+/// An action an app offers on the file shown that did not run (new in the
+/// port, decision 0329), `%s` what the menu said.
+pub const COULD_NOT_RUN: Message = Message::new("Could not run \u{201c}%s\u{201d}");
 
 /// The headings and titles of the shortcuts dialog, in upstream's context
 /// `shortcut window`, and those the port adds there.
@@ -439,6 +445,8 @@ pub fn all() -> Vec<Message> {
         DRAFTS_FULL,
         PRINT_FAILED,
         OPEN_FAILED,
+        MORE_ACTIONS,
+        COULD_NOT_RUN,
     ];
     all.extend(shortcuts::all());
     all.extend(crate::language_dialog::messages());
@@ -499,6 +507,9 @@ pub fn note(message: Message) -> Option<&'static str> {
         FILE_TITLED => Some("translators: %s is replaced with the name of the file"),
         NEW_FILE => Some("translators: %s is replaced with the name the document will be saved as"),
         POSITION => Some("translators: the first %u is the line, the second %u the column"),
+        COULD_NOT_RUN => {
+            Some("translators: %s is what an app offers to do with a file, such as Open in Console")
+        }
         YEARS_AGO => Some("translators: %u is the number of years"),
         DRAFT_UNKEPT => Some(
             "translators: the first %s is replaced with the document title, the second %s with why its changes could not be written",

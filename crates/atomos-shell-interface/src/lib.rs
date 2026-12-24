@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What the atomos Desktop's shell and its providers share (decision
-//! 0262), written once for both (CONTRIBUTING §5d rule 28), as neither
-//! program's library may be the other's dependency:
+//! What the atomos Desktop's shell, its providers and the apps that offer
+//! or show actions on files share (decisions 0262 and 0329), written once
+//! for all of them (CONTRIBUTING §5d rule 28), as no program's library may
+//! be another's dependency:
 //!
+//! - [`declaration`]: what an installed desktop entry declares by
+//!   `Implements=`, read once for the shell and Files;
+//! - [`file_actions`]: the actions apps offer on files, read, offered in a
+//!   menu and run, for Files and the viewers (decision 0329);
 //! - [`interface`]: the two interfaces of atomos's own -- live items and
 //!   date-menu entries, one shape -- their names, their introspection and
 //!   their one call;
@@ -18,6 +23,8 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod declaration;
+pub mod file_actions;
 pub mod interface;
 pub mod items;
 pub mod serving;

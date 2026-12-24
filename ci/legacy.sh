@@ -1972,7 +1972,7 @@ check_dependency_direction() {
         # its client side is generated and checked in with every protocol's
         # (roadmap M22.74).
         "atomos-shell-model: atomos-gettext"
-        "atomos-shell-interface: atomos-shell-model"
+        "atomos-shell-interface: atomos-activation atomos-error atomos-shell-model"
         "atomos-shell: atomos-activation atomos-shell-model atomos-shell-interface atomos-desktop-kit atomos-gettext atomos-error atomos-journal atomos-syscall atomos-syscall-process atomos-version atomos-wayland-protocols"
         "atomos-notifications: atomos-dbus atomos-event-loop atomos-error atomos-journal atomos-syscall-process atomos-version"
         # A bill of materials held to CycloneDX's own JSON Schema (decision
@@ -1984,7 +1984,7 @@ check_dependency_direction() {
         # GPL as it ports GNOME Text Editor, on the desktop kit, and on the
         # kernel's interface, which opens an .editorconfig file without waiting.
         "atomos-text-editor-model: atomos-matching"
-        "atomos-text-editor: atomos-text-editor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-matching atomos-syscall atomos-version atomos-error atomos-syscall-process"
+        "atomos-text-editor: atomos-text-editor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-matching atomos-syscall atomos-version atomos-error atomos-syscall-process atomos-shell-interface"
         # How every list, filter and search of the desktop matches what a
         # person types (decision 0205): a leaf, which decides and does
         # nothing, Apache-2.0, so that the shell, Files, the search service
@@ -2038,7 +2038,7 @@ check_dependency_direction() {
         # GPL as it ports GNOME Files, on the desktop kit.
         "atomos-files-model: atomos-confinement atomos-gettext atomos-matching atomos-mounts atomos-syscall atomos-syscall-process"
         "atomos-files-thumbnailer: atomos-confinement atomos-files-model"
-        "atomos-files: atomos-activation atomos-error atomos-files-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
+        "atomos-files: atomos-activation atomos-error atomos-files-model atomos-desktop-kit atomos-gettext atomos-journal atomos-shell-interface atomos-shell-model atomos-version"
         # The Console (roadmap M22.24): the model on nothing of this
         # project; the host's service, which starts the person's shell
         # outside the app's sandbox, on the model, the D-Bus client of the

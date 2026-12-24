@@ -39,6 +39,8 @@ mod announcement;
 mod dialogs;
 #[path = "window/documents.rs"]
 mod documents;
+#[path = "window/file_actions.rs"]
+mod file_actions;
 #[path = "window/interaction.rs"]
 mod interaction;
 #[path = "window/session.rs"]
@@ -85,6 +87,7 @@ fn main() -> ExitCode {
         ),
     ];
     tests.extend(documents::document_tests());
+    tests.extend(file_actions::file_action_tests());
     tests.extend(interaction::interaction_tests());
     tests.extend(kept::kept_session_tests());
     tests.extend(dialogs::dialog_tests());
@@ -96,6 +99,7 @@ fn main() -> ExitCode {
     Harness::new(tests)
         .schemas(fixture("settings"))
         .data(Path::new(env!("CARGO_MANIFEST_DIR")).join("data"))
+        .data(fixture("file-actions"))
         .run()
         .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
@@ -144,7 +148,8 @@ fn start() -> Running {
     glib::set_prgname(Some(env!("CARGO_PKG_NAME")));
     let directory = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", said(&error)));
     let settings = fresh_settings();
-    let (application, windows) = application::prepared(&settings, directory.path(), true);
+    let (application, windows) =
+        application::prepared(&settings, directory.path(), true, &fixture("file-actions"));
     application
         .register(gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));

@@ -63,6 +63,7 @@ pub(crate) fn browsing_tests() -> Vec<Test> {
             view_given_the_keyboard,
         ),
         Test::new("browsing_reads_recent_starred_and_the_trash", views_of_many),
+        Test::new("a_window_made_at_recent_lists_its_files", made_at_recent),
         Test::new("browsing_says_why_a_place_shows_nothing", emptiness),
         Test::new("browsing_reads_a_folder_again_once_it_changed", watched),
         Test::new(
@@ -552,6 +553,40 @@ impl Drop for PipedStars {
             written.unwrap_or_else(|error| panic!("{}", said(&error)));
         }
     }
+}
+
+/// Verifies: R23.6. Technique: state transition, a browser's first place
+/// the one it starts at. Oracle: specification (a window shows the place
+/// it is made at; a browser made at Recent read nothing before, and a
+/// window made there stayed loading).
+fn made_at_recent() {
+    let project = AtHome::project();
+    let notes = project.path().join("notes.txt");
+    let recent = gtk::RecentManager::default();
+    let uri = gio::File::for_path(&notes).uri();
+    let data = gtk::RecentData::new(
+        None,
+        None,
+        "text/plain",
+        "atomos-files",
+        "atomos-files %u",
+        &[],
+        false,
+    );
+    assert!(recent.add_full(&uri, &data));
+    until("the file is recent", || {
+        recent.items().iter().any(|info| info.uri() == uri)
+    });
+    let window = window_at(Location::Recent, |_| ());
+    assert_eq!(window.browser().place(), Location::Recent);
+    assert_eq!(window.browser().state(), State::Items);
+    assert!(names(&window).contains(&"notes.txt".to_owned()));
+    // Asked again for the place it shows, the browser reads nothing anew.
+    window.browser().go(Location::Recent);
+    assert_eq!(window.browser().state(), State::Items);
+    assert!(!window.browser().can_go_back());
+    let _ = recent.remove_item(&uri);
+    window.destroy();
 }
 
 /// Recent, Starred and the trash list files of many folders, each with the
@@ -1122,6 +1157,7 @@ fn unread_table() {
     let machine = Machine {
         thumbnailer: super::thumbnailer_path(),
         mount_table: gone.path().join("mountinfo"),
+        installed: super::fixture("file-actions"),
     };
     let window = Window::new(
         &super::registered(),
@@ -1162,29 +1198,6 @@ fn sidebar_shown() {
     window.destroy();
 }
 
-/// The popover menu a view shows now, once it shows one.
-fn popover(view: &gtk::Widget) -> gtk::PopoverMenu {
-    until("a context menu", || {
-        super::descendants(view)
-            .into_iter()
-            .any(|widget| widget.is::<gtk::PopoverMenu>())
-    });
-    super::descendants(view)
-        .into_iter()
-        .find_map(|widget| widget.downcast::<gtk::PopoverMenu>().ok())
-        .unwrap_or_else(|| panic!("no context menu"))
-}
-
-/// Closes `menu` and waits until it is gone from `view`.
-fn menu_closed(menu: &gtk::PopoverMenu, view: &gtk::Widget) {
-    menu.popdown();
-    until("the context menu goes", || {
-        !super::descendants(view)
-            .into_iter()
-            .any(|widget| widget.is::<gtk::PopoverMenu>())
-    });
-}
-
 /// The context menu of the selection on an item, the place's on the
 /// background, by the action and by a secondary click; Select All selects
 /// every item.
@@ -1194,16 +1207,16 @@ fn context_menus() {
     let grid: gtk::GridView = part(&window, "grid");
     let view: gtk::Widget = grid.clone().upcast();
     act(&window, "win.context-menu", None);
-    let menu = popover(&view);
+    let menu = super::popover(&view);
     let background = menu.menu_model().unwrap_or_else(|| panic!("no model"));
     assert!(enabled(&window, "win.select-all"));
-    menu_closed(&menu, &view);
+    super::menu_closed(&menu, &view);
     act(&window, "win.select-all", None);
     assert_eq!(window.selected().len(), names(&window).len());
     act(&window, "win.context-menu", None);
-    let menu = popover(&view);
+    let menu = super::popover(&view);
     assert_ne!(menu.menu_model().as_ref(), Some(&background));
-    menu_closed(&menu, &view);
+    super::menu_closed(&menu, &view);
     let click = grid
         .observe_controllers()
         .iter::<glib::Object>()
@@ -1212,14 +1225,14 @@ fn context_menus() {
         .filter(|click| click.button() == gtk::gdk::BUTTON_SECONDARY)
         .unwrap_or_else(|| panic!("no secondary click on the grid"));
     click.emit_by_name::<()>("pressed", &[&1_i32, &10.0_f64, &10.0_f64]);
-    let menu = popover(&view);
-    menu_closed(&menu, &view);
+    let menu = super::popover(&view);
+    super::menu_closed(&menu, &view);
     // In the list, from its own click.
     act(&window, "win.view", Some(&"list-view".to_variant()));
     let list: gtk::Widget = part::<gtk::ColumnView>(&window, "list").upcast();
     act(&window, "win.context-menu", None);
-    let menu = popover(&list);
-    menu_closed(&menu, &list);
+    let menu = super::popover(&list);
+    super::menu_closed(&menu, &list);
     window.destroy();
 }
 

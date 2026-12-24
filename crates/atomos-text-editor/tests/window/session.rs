@@ -91,7 +91,7 @@ fn draft_restored() {
     restoring.set_application(&registered());
     restoring.set_kept(true);
     restoring.set_restore_pages(true);
-    let restored = Windows::new(&restoring);
+    let restored = Windows::new(&restoring, &crate::fixture("file-actions"));
     restored.activate();
     until("the session restored", || {
         restored

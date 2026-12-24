@@ -436,6 +436,10 @@ msgstr "arghadow;lostleverel;cmd;linenarghadow;eksekutya;shell;termynal;kgx;king
 msgid "New Window"
 msgstr "Fenester Nowydh"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr ""
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Omhevelell dermynal sempel devnydhyer-kowethek rag GNOME."
 

@@ -62,7 +62,12 @@ fn three_apps_the_second_chosen() {
 
 fn switcher_started_hidden() {
     let application = registered();
-    let _state = atomos_shell::application::start(&application, Role::Switcher, None);
+    let _state = atomos_shell::application::start(
+        &application,
+        Role::Switcher,
+        None,
+        &crate::fixture("data"),
+    );
     let shown: Vec<Switcher> = application
         .windows()
         .into_iter()

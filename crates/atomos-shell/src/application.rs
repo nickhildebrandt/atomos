@@ -19,6 +19,7 @@ use adw::prelude::*;
 use atomos_desktop_kit::program::LOCALE_DIRECTORY;
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
+use atomos_shell_interface::declaration;
 use atomos_shell_model::calendar;
 use atomos_shell_model::text;
 
@@ -115,7 +116,12 @@ pub fn application(socket: Option<std::os::unix::net::UnixStream>) -> adw::Appli
         match role_of(&arguments) {
             Ok(role) => {
                 // The windows hold the state: the program needs no handle.
-                let _state = start(application, role, socket.take());
+                let _state = start(
+                    application,
+                    role,
+                    socket.take(),
+                    Path::new(declaration::INSTALLED),
+                );
                 glib::ExitCode::SUCCESS
             }
             Err(error) => {
@@ -167,12 +173,15 @@ pub fn styled() {
 }
 
 /// Starts the component `role` of `application`: its state, its
-/// connection to the compositor where it has a socket, and its window.
+/// connection to the compositor where it has a socket, and its window; the
+/// providers it reaches are those whose entries lie beneath `installed`
+/// ([`declaration::INSTALLED`], or a test's directory).
 #[must_use = "the component's state, which a test feeds; its windows hold it as well"]
 pub fn start(
     application: &adw::Application,
     role: Role,
     socket: Option<std::os::unix::net::UnixStream>,
+    installed: &Path,
 ) -> State {
     let state = State::new();
     if let Some(socket) = socket {
@@ -183,7 +192,7 @@ pub fn start(
             let interface = settings::open(INTERFACE).ok();
             let clock = WallClock::system(wall_clock::format_of(interface.as_ref()));
             panel(application, &state, interface, clock);
-            reach_providers(&state, Role::Panel);
+            reach_providers(&state, Role::Panel, installed);
         }
         Role::Overview => {
             let overview = Overview::new(application, &state);
@@ -200,7 +209,7 @@ pub fn start(
                 move |_| read_apps(&state)
             ));
             listen_to_launchers(&state);
-            reach_providers(&state, Role::Overview);
+            reach_providers(&state, Role::Overview, installed);
             overview.set_visible(false);
         }
         Role::Switcher => {
@@ -331,10 +340,12 @@ pub fn favourites(settings: Result<gio::Settings, settings::Error>) -> Vec<Strin
     }
 }
 
-/// The providers the image declares (decision 0262), reached on the
-/// session bus once it is: followed by the top bar, asked by the overview's
-/// search; a bus that cannot be reached is said to the journal.
-fn reach_providers(state: &State, role: Role) {
+/// The providers the image declares beneath `installed` (decision 0262),
+/// reached on the session bus once it is: followed by the top bar, asked by
+/// the overview's search; a bus that cannot be reached is said to the
+/// journal.
+fn reach_providers(state: &State, role: Role, installed: &Path) {
+    let installed = installed.to_path_buf();
     glib::spawn_future_local(glib::clone!(
         #[weak]
         state,
@@ -342,19 +353,26 @@ fn reach_providers(state: &State, role: Role) {
             providers_on(
                 &state,
                 role,
+                &installed,
                 gio::bus_get_future(gio::BusType::Session).await,
-            )
+            );
         }
     ));
 }
 
-/// The providers declared, reached on `bus` by the component `role`: the
-/// top bar follows them, the overview asks them; a bus that could not be
-/// reached is said to the journal, and nothing is provided.
-pub fn providers_on(state: &State, role: Role, bus: Result<gio::DBusConnection, glib::Error>) {
+/// The providers declared beneath `installed`, reached on `bus` by the
+/// component `role`: the top bar follows them, the overview asks them; a
+/// bus that could not be reached is said to the journal, and nothing is
+/// provided.
+pub fn providers_on(
+    state: &State,
+    role: Role,
+    installed: &Path,
+    bus: Result<gio::DBusConnection, glib::Error>,
+) {
     match bus {
         Ok(bus) => {
-            let declared = providers::declared(&glib::user_data_dir());
+            let declared = providers::declared(installed);
             match role {
                 Role::Panel => state.provided().follow(&bus, declared),
                 Role::Overview | Role::Switcher => state.provided().reach_on(&bus, declared),
