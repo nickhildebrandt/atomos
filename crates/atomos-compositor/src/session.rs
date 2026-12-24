@@ -44,6 +44,7 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::convert::Infallible;
 use std::fmt::Debug;
 use std::io;
 use std::mem;
@@ -2264,10 +2265,9 @@ pub fn event_loop<S: Screen + 'static>(
     let event_loop = EventLoop::<Session<S>>::new()?;
     let handle = event_loop.handle();
     let clients = session.display.backend().poll_fd().try_clone_to_owned()?;
-    handle.insert_source(Generic::new(clients), |(), session: &mut Session<S>| {
-        session
-            .dispatch_clients(now_us()?)
-            .map_err(io::Error::other)?;
+    let clients = Generic::<_, Error>::new(clients);
+    handle.insert_source(clients, |(), session: &mut Session<S>| {
+        session.dispatch_clients(now_us()?)?;
         Ok(PostAction::Continue)
     })?;
     let listening = handle.insert_source(socket, |accepted, session: &mut Session<S>| {
@@ -2301,13 +2301,15 @@ pub fn watch_seat<S: Screen + 'static>(
         return Ok(());
     };
     let devices = seat.devices.descriptor()?;
-    handle.insert_source(Generic::new(devices), |(), session: &mut Session<S>| {
-        session.read_devices(now_us()?).map_err(io::Error::other)?;
+    let devices = Generic::<_, Error>::new(devices);
+    handle.insert_source(devices, |(), session: &mut Session<S>| {
+        session.read_devices(now_us()?)?;
         Ok(PostAction::Continue)
     })?;
     let bus = seat.logind.borrow().watch()?;
-    handle.insert_source(Generic::new(bus), |(), session: &mut Session<S>| {
-        session.read_logind(now_us()?).map_err(io::Error::other)?;
+    let bus = Generic::<_, Error>::new(bus);
+    handle.insert_source(bus, |(), session: &mut Session<S>| {
+        session.read_logind(now_us()?)?;
         Ok(PostAction::Continue)
     })?;
     Ok(())
@@ -2350,10 +2352,13 @@ pub fn turn<S: Screen + 'static>(
     for process in mem::take(&mut session.started_components) {
         event_loop
             .handle()
-            .insert_source(Generic::new(process), |(), session: &mut Session<S>| {
-                session.component_ended = true;
-                Ok(PostAction::Remove)
-            })
+            .insert_source(
+                Generic::<_, Infallible>::new(process),
+                |(), session: &mut Session<S>| {
+                    session.component_ended = true;
+                    Ok(PostAction::Remove)
+                },
+            )
             .map_err(Error::from)?;
     }
     let now = now_us()?;

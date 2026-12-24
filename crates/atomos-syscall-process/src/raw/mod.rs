@@ -328,6 +328,10 @@ mod tests {
             // §5d rule 45).
             "wait4",
             "Zeroable for rusage",
+            // `sigismember(3)`, a set's signal read, which the mask the
+            // event loop's signals change is said by (decision 0149's
+            // amendment of 2026-12-23).
+            "sigismember",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

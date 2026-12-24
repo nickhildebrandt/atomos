@@ -561,6 +561,7 @@ dependencies = [
  "hex",
  "input",
  "libadwaita",
+ "libtest-mimic",
  "proptest",
  "tempfile",
  "thiserror",

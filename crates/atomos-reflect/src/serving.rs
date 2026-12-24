@@ -21,6 +21,7 @@
 //! systemd with every card as it then is.
 
 use std::collections::HashMap;
+use std::convert::Infallible;
 use std::io::Write;
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::os::fd::AsFd as _;
@@ -201,6 +202,18 @@ impl Counts {
     fn any(self) -> bool {
         self != Self::default()
     }
+}
+
+/// Why the reflector's loop failed.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The loop could not be made, a source not inserted, or a dispatch
+    /// failed.
+    #[error(transparent)]
+    Loop(#[from] atomos_event_loop::Error),
+    /// A network's socket could not be duplicated for the loop.
+    #[error("a network's socket could not be handed to the loop")]
+    Socket(#[source] std::io::Error),
 }
 
 /// The engine of the protocol served.
@@ -413,7 +426,7 @@ impl Reflecting {
         end: E,
         supervisor: &mut dyn Supervisor,
         journal: &mut dyn Write,
-    ) -> Result<(), atomos_event_loop::Error>
+    ) -> Result<(), Error>
     where
         E: EventSource<Ret = ()> + 'static,
     {
@@ -432,16 +445,11 @@ impl Reflecting {
                 card.own.as_ref().map(|own| (Heard::Own, own)),
             ];
             for (heard, socket) in sockets.into_iter().flatten() {
-                let readable = Generic::new(
-                    socket
-                        .as_fd()
-                        .try_clone_to_owned()
-                        .map_err(atomos_event_loop::Error::Source)?,
+                let readable = Generic::<_, Infallible>::new(
+                    socket.as_fd().try_clone_to_owned().map_err(Error::Socket)?,
                 );
                 // Each callback reads its own socket, of its own network.
-                let socket = socket
-                    .try_clone()
-                    .map_err(atomos_event_loop::Error::Source)?;
+                let socket = socket.try_clone().map_err(Error::Socket)?;
                 let network = card.network.clone();
                 handle.insert_source(readable, move |(), state: &mut State| {
                     state.drain(&network, heard, &socket);

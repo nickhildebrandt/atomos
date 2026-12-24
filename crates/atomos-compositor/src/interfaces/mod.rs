@@ -716,7 +716,7 @@ pub fn register<S: Screen + 'static>(
         let _turned = now_us().map(|now_us| by_ping.borrow_mut().served(session, now_us));
     })?;
     let by_socket = Rc::clone(&turn);
-    let readable = Generic::new(socket);
+    let readable = Generic::<_, session::Error>::new(socket);
     handle.insert_source(readable, move |(), session: &mut Session<S>| {
         Ok(by_socket.borrow_mut().served(session, now_us()?))
     })?;

@@ -7,7 +7,6 @@
 //! What a source is, and what the loop does with one after its events.
 
 use std::cell::RefCell;
-use std::io;
 
 use crate::token::{Token, TokenFactory};
 use crate::{Error, Poll};
@@ -35,6 +34,11 @@ pub trait EventSource {
     type Event;
     /// What the callback returns to the source.
     type Ret;
+    /// What processing its events fails with: the source's own type, which
+    /// the loop's [`Error::Source`] carries as its cause --
+    /// [`Infallible`](std::convert::Infallible) for a source that cannot
+    /// fail.
+    type Error: std::error::Error + Send + Sync + 'static;
 
     /// The events of `token`, where it is one of this source's, made and
     /// handed to `callback`.
@@ -42,8 +46,8 @@ pub trait EventSource {
     /// # Errors
     ///
     /// What reading the source failed with, or its callback; the loop's
-    /// dispatch returns it.
-    fn process_events<F>(&mut self, token: Token, callback: F) -> Result<PostAction, io::Error>
+    /// dispatch returns it as [`Error::Source`], and ends.
+    fn process_events<F>(&mut self, token: Token, callback: F) -> Result<PostAction, Self::Error>
     where
         F: FnMut(Self::Event) -> Self::Ret;
 
@@ -78,13 +82,11 @@ pub(crate) struct Inserted<S, F> {
     pub(crate) callback: F,
 }
 
-/// A source in the loop, whatever its type: what the loop keeps.
+/// A source in the loop, whatever its type: what the loop keeps. It is
+/// registered before it is kept ([`EventSource::register`]).
 pub(crate) trait Dispatch<Data> {
     /// The source's events of `token` handed to its callback.
     fn process_events(&self, token: Token, data: &mut Data) -> Result<PostAction, Error>;
-
-    /// [`EventSource::register`].
-    fn register(&self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error>;
 
     /// [`EventSource::reregister`].
     fn reregister(&self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error>;
@@ -103,12 +105,7 @@ where
         let Inserted { source, callback } = &mut *inserted;
         source
             .process_events(token, |event| callback(event, data))
-            .map_err(Error::Source)
-    }
-
-    fn register(&self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
-        let mut inserted = self.try_borrow_mut().map_err(|_| Error::Busy)?;
-        inserted.source.register(poll, tokens)
+            .map_err(Error::source)
     }
 
     fn reregister(&self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
