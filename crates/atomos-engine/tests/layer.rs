@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_engine::layer;
-use atomos_modulekit::packages::Built;
+use atomos_modulekit::packages::{Built, Implied};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
 /// An image with something already in it, as a laid root would be.
@@ -55,6 +55,18 @@ fn noted_package() -> Built {
         architecture: "amd64".to_owned(),
         sha256: "ab".repeat(32),
         source: "https://example.org/zfs-2.4.5.tar.gz".to_owned(),
+    }
+}
+
+/// A directory laying a package made below a link that names nothing, as
+/// the laying notes one.
+fn noted_directory() -> Implied {
+    Implied {
+        package: "dash".to_owned(),
+        member: "bin/sh".to_owned(),
+        link: "bin".to_owned(),
+        target: "usr/bin".to_owned(),
+        directory: "usr/bin".to_owned(),
     }
 }
 
@@ -135,6 +147,33 @@ fn the_packages_a_step_noted_are_noted_again_when_its_layer_is_applied() {
             .entries()
             .keys()
             .any(|path| path.contains("atomos")),
+        "nothing of them is in the tree"
+    );
+}
+
+/// Verifies: REQ-ENGINE-7. Technique: round trip. Oracle: the noted
+/// directories before encoding.
+#[test]
+fn the_directories_a_step_made_below_a_link_are_noted_again_when_its_layer_is_applied() {
+    // Beside the tree, as the built packages are: a root step from the cache
+    // says each directory it made for a link that names nothing as the step
+    // that ran did, in the same order.
+    let other = Implied {
+        member: "bin/dash".to_owned(),
+        ..noted_directory()
+    };
+    let (worked, mut restored) = round_trip(|image| {
+        image.note_implied(noted_directory());
+        image.note_implied(other.clone());
+    });
+    assert_eq!(restored.implied(), [noted_directory(), other.clone()]);
+    assert_eq!(restored.take_implied(), worked.implied());
+    assert_eq!(restored.implied(), [], "taken, and then forgotten");
+    assert!(
+        !restored
+            .entries()
+            .keys()
+            .any(|path| path.starts_with("usr")),
         "nothing of them is in the tree"
     );
 }
@@ -311,12 +350,14 @@ fn a_layer_that_stops_in_the_middle_is_refused() {
         )
         .expect("written");
     image.note_built(noted_package());
+    image.note_implied(noted_directory());
     let changed = image.take_changes();
     let whole = layer::encode(&image, &changed, &changed);
     // A layer whose paths are cut off whole, after its notes, is a layer of
     // a step that changed nothing: the one prefix that reads.
     let mut only_noted = Rootfs::new();
     only_noted.note_built(noted_package());
+    only_noted.note_implied(noted_directory());
     let notes = layer::encode(&only_noted, &BTreeSet::new(), &BTreeSet::new()).len();
 
     for length in (9..whole.len()).filter(|length| *length != notes) {
@@ -333,6 +374,7 @@ fn a_layer_that_stops_in_the_middle_is_refused() {
 fn forged(path: &[u8], kind: u8, tail: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(b"atomos-layer\n");
+    out.extend_from_slice(&0u64.to_le_bytes());
     out.extend_from_slice(&0u64.to_le_bytes());
     out.extend_from_slice(&(path.len() as u64).to_le_bytes());
     out.extend_from_slice(path);
@@ -389,6 +431,7 @@ fn a_layer_naming_a_path_an_image_cannot_hold_is_refused() {
     // cache directory by hand would.
     let mut forged = Vec::new();
     forged.extend_from_slice(b"atomos-layer\n");
+    forged.extend_from_slice(&0u64.to_le_bytes());
     forged.extend_from_slice(&0u64.to_le_bytes());
     let path = b"../outside";
     forged.extend_from_slice(&(path.len() as u64).to_le_bytes());
@@ -539,6 +582,7 @@ fn a_layer_is_exactly_as_long_as_was_worked_out_before_it_was_written() {
         .expect("restored");
     image.remove("/etc/motd").expect("removed");
     image.note_built(noted_package());
+    image.note_implied(noted_directory());
     let changed = image.take_changes();
 
     let written = layer::encode(&image, &changed, &changed);
