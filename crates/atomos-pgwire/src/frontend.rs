@@ -338,11 +338,13 @@ mod tests {
         write_execute, write_flush, write_parse, write_query, write_sync, write_terminate,
     };
     use crate::body::{Error, Tag};
-    use crate::frame::{LONGEST, next};
+    use crate::frame::{LONGEST, Next, next};
 
     /// The message `written` read back through its frame.
     fn back(written: &[u8]) -> Result<Message<'_>, Error> {
-        let frame = next(written, LONGEST).unwrap().unwrap();
+        let Next::Whole(frame) = next(written, LONGEST).unwrap() else {
+            panic!("a whole message");
+        };
         read(frame.tag, frame.body)
     }
 

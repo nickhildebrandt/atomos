@@ -16,7 +16,7 @@ const LIMIT: usize = 1 << 16;
 /// One run: every frame cut and read both ways.
 fn exercise(data: &[u8]) {
     let mut rest = data;
-    while let Ok(Some(cut)) = frame::next(rest, LIMIT) {
+    while let Ok(frame::Next::Whole(cut)) = frame::next(rest, LIMIT) {
         let size = cut.size();
         assert!(size <= rest.len() && cut.body.len() <= LIMIT);
         if let Ok(Message::Query { sql }) = frontend::read(cut.tag, cut.body) {

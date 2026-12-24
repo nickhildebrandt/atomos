@@ -50,7 +50,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use atomos_pgwire::backend::{self, Severity, Status};
 use atomos_pgwire::classifier::{self, Pin};
-use atomos_pgwire::frame;
+use atomos_pgwire::frame::{self, Next};
 use atomos_pgwire::frontend::{self, Target};
 use atomos_pgwire::startup::{CancelKey, Startup, Version};
 
@@ -103,7 +103,10 @@ impl PoolKey {
 pub struct Limits {
     /// The most connections one pool opens.
     pub connections: usize,
-    /// The longest message body taken from a client or a server.
+    /// The longest message body taken from a client, which the engine
+    /// holds whole while it arrives (a server's messages are held to
+    /// PostgreSQL's own bound, [`frame::LONGEST`]: they answer what a
+    /// client asked).
     pub message: usize,
     /// The most statements prepared through the protocol that one
     /// connection keeps between lendings.
@@ -115,16 +118,28 @@ pub struct Limits {
 }
 
 impl Limits {
-    /// The engine's bounds by default: 20 connections a pool, a message as
-    /// long as PostgreSQL's own longest, 1,024 statements a connection,
-    /// 64 MiB held for a session while it waits.
+    /// The engine's bounds by default: 20 connections a pool, a client's
+    /// message of [`HELD`], 1,024 statements a connection, [`HELD`] held
+    /// for a session while it waits.
     pub const DEFAULT: Limits = Limits {
         connections: 20,
-        message: frame::LONGEST,
+        message: HELD,
         statements: 1024,
-        pending: 64 << 20,
+        pending: HELD,
     };
 }
+
+/// What one session may have the engine hold by default: 64 MiB, for one
+/// client's message while it arrives and for the messages held while the
+/// session waits alike -- one bound, so that no message is taken that is
+/// longer than all a waiting session may have held. PostgreSQL takes a
+/// message of up to a gibibyte, which every session of a pool could send
+/// at once. A message is held while it arrives, in room that grows with
+/// the bytes that came and never with what its header claims, and again
+/// as it is forwarded: at its peak COPY data costs the pooler twice its
+/// size and a query three times, and nothing is kept after it
+/// (measurement 0332).
+pub const HELD: usize = 64 << 20;
 
 /// What the engine asks its caller to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -390,8 +405,12 @@ impl Engine {
                 frontend::longest(tag, self.limits.message)
             });
             let size = match frame::next(&session.inbound, limit) {
-                Ok(Some(frame)) => frame.size(),
-                Ok(None) => return,
+                Ok(Next::Whole(frame)) => frame.size(),
+                Ok(Next::Arriving { size }) => {
+                    make_room(&mut session.inbound, size);
+                    return;
+                }
+                Ok(Next::Headerless) => return,
                 Err(error) => {
                     let message = format!(
                         "the client's message does not read: {}",
@@ -401,7 +420,7 @@ impl Engine {
                     return;
                 }
             };
-            let message: Vec<u8> = session.inbound.drain(..size).collect();
+            let message = cut(&mut session.inbound, size);
             self.client_message(id, message);
         }
     }
@@ -486,9 +505,13 @@ impl Engine {
             let Some(server) = self.servers.get_mut(&id) else {
                 return;
             };
-            let size = match frame::next(&server.inbound, self.limits.message) {
-                Ok(Some(frame)) => frame.size(),
-                Ok(None) => return,
+            let size = match frame::next(&server.inbound, frame::LONGEST) {
+                Ok(Next::Whole(frame)) => frame.size(),
+                Ok(Next::Arriving { size }) => {
+                    make_room(&mut server.inbound, size);
+                    return;
+                }
+                Ok(Next::Headerless) => return,
                 Err(error) => {
                     let why = format!(
                         "the server's message does not read: {}",
@@ -498,7 +521,7 @@ impl Engine {
                     return;
                 }
             };
-            let message: Vec<u8> = server.inbound.drain(..size).collect();
+            let message = cut(&mut server.inbound, size);
             self.server_message(id, &message);
         }
     }
@@ -985,4 +1008,143 @@ fn options(text: &str) -> Result<BTreeMap<String, Vec<u8>>, Error> {
         );
     }
     Ok(settings)
+}
+
+/// The least a message's buffer grows by while the message arrives: a
+/// read's worth, so that a short message takes one step.
+const STEP: usize = 64 << 10;
+
+/// Room made in `inbound` for more of its first message, which takes
+/// `size` bytes: as much again as has arrived, at least [`STEP`], never
+/// past the message. The room follows the bytes that came, never the
+/// size a header claims -- a header alone is given [`STEP`] -- and a long
+/// message is held in a buffer of its own size at the end, never one
+/// doubled past it.
+fn make_room(inbound: &mut Vec<u8>, size: usize) {
+    let arrived = inbound.len();
+    inbound.reserve_exact((size - arrived).min(arrived.max(STEP)));
+}
+
+/// The first message of `inbound`, `size` bytes long and all there, taken
+/// off it: in the very buffer it arrived in where it is all there is, or
+/// where it is longer than what follows it, which alone is copied out --
+/// so that no session keeps a buffer as large as the longest message it
+/// ever sent.
+fn cut(inbound: &mut Vec<u8>, size: usize) -> Vec<u8> {
+    let rest = inbound.len() - size;
+    if rest == 0 {
+        std::mem::take(inbound)
+    } else if size >= rest {
+        let rest = inbound.split_off(size);
+        std::mem::replace(inbound, rest)
+    } else {
+        inbound.drain(..size).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_pgwire::frame::HEADER;
+    use proptest::prelude::{any, proptest};
+
+    use super::{HELD, STEP, cut, make_room};
+
+    /// Boundary: a header alone that claims a body of [`HELD`] bytes is
+    /// given room for a step, never for its claim (oracle: the room
+    /// follows the bytes that came).
+    #[test]
+    fn a_header_alone_is_given_a_step_not_its_claim() {
+        let mut inbound = vec![b'Q', 4, 0, 0, 4];
+        make_room(&mut inbound, HEADER + HELD);
+        assert!(inbound.capacity() <= STEP + HEADER);
+        assert!(inbound.capacity() > HEADER);
+    }
+
+    /// Room grows by as much as has arrived, and at the message's end it is
+    /// the message's own size, never past it (boundary values: halfway and
+    /// a little short of the end).
+    #[test]
+    fn room_grows_by_what_has_arrived_and_ends_at_the_message() {
+        let mut inbound = vec![0; 100_000];
+        make_room(&mut inbound, 10 << 20);
+        assert!((100_000..=200_000).contains(&inbound.capacity()));
+        let mut inbound = vec![0; 900_000];
+        make_room(&mut inbound, 1_000_000);
+        assert_eq!(inbound.capacity(), 1_000_000);
+    }
+
+    /// A message that is all there is leaves in the buffer it came in,
+    /// which the session no longer keeps (partition of [`cut`]'s cases, its
+    /// oracle the stream itself).
+    #[test]
+    fn a_message_alone_takes_its_buffer_with_it() {
+        let mut inbound = Vec::with_capacity(4096);
+        inbound.extend_from_slice(&[7; 4096]);
+        let message = cut(&mut inbound, 4096);
+        assert_eq!(message, [7; 4096]);
+        assert_eq!(message.capacity(), 4096);
+        assert_eq!(inbound.capacity(), 0);
+    }
+
+    /// A long message before a shorter remainder takes the buffer, and only
+    /// the remainder is copied out and kept.
+    #[test]
+    fn a_long_message_leaves_only_the_shorter_rest_behind() {
+        let mut inbound = vec![1; 4096];
+        inbound.extend_from_slice(b"next");
+        let message = cut(&mut inbound, 4096);
+        assert_eq!(message, [1; 4096]);
+        assert_eq!(inbound, b"next");
+        assert!(inbound.capacity() < 4096);
+    }
+
+    /// A short message before a longer remainder is copied out of it.
+    #[test]
+    fn a_short_message_is_copied_out_of_a_longer_rest() {
+        let mut inbound = b"one".to_vec();
+        inbound.extend_from_slice(&[2; 100]);
+        assert_eq!(cut(&mut inbound, 3), b"one");
+        assert_eq!(inbound, [2; 100]);
+    }
+
+    proptest! {
+        /// Property: whatever the stream and wherever its first message
+        /// ends, the message and what is left are the stream, in order.
+        #[test]
+        fn what_is_cut_and_what_is_left_are_the_stream(
+            stream in proptest::collection::vec(any::<u8>(), 0..256),
+            size in 0_usize..256,
+        ) {
+            let size = size.min(stream.len());
+            let mut inbound = stream.clone();
+            let mut message = cut(&mut inbound, size);
+            proptest::prop_assert_eq!(message.len(), size);
+            message.extend_from_slice(&inbound);
+            proptest::prop_assert_eq!(message, stream);
+        }
+
+        /// Property: a message arriving in reads of at most a step, room
+        /// made after each as the engine makes it, is never held in more
+        /// than twice what has arrived and a step, nor past its own size
+        /// once its first read is in.
+        #[test]
+        fn room_follows_what_has_arrived(
+            size in HEADER..300_000_usize,
+            reads in proptest::collection::vec(1..=STEP, 1..64),
+        ) {
+            let mut inbound: Vec<u8> = Vec::new();
+            let mut first = None;
+            for read in reads.iter().cycle() {
+                let read = (*read).min(size - inbound.len());
+                inbound.extend(std::iter::repeat_n(0, read));
+                let first = *first.get_or_insert(inbound.capacity());
+                proptest::prop_assert!(inbound.capacity() <= 2 * inbound.len() + STEP);
+                proptest::prop_assert!(inbound.capacity() <= size.max(first));
+                if inbound.len() == size {
+                    break;
+                }
+                make_room(&mut inbound, size);
+            }
+        }
+    }
 }

@@ -15,6 +15,7 @@ pub mod fetch;
 pub mod layer;
 pub mod manifest;
 pub mod reference;
+pub mod token;
 
 /// Text a registry wrote, as a terminal may be shown it: every control
 /// character escaped, everything else as it came.

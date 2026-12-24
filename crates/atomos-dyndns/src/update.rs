@@ -12,19 +12,23 @@
 //! updates on without truncating, so there is no second attempt to make. The
 //! zone is found as `nsupdate` finds it when it is not told: by asking the
 //! server, over the same TLS, for the domain's SOA and taking the zone the
-//! answer names.
+//! answer names -- the question signed with the update's key and the
+//! answer believed only where the key signed it (RFC 8945 signs any
+//! message), so that nobody between can name the zone an update goes to.
+//! Each message goes after its length, by `atomos_dns::tcp`.
 
-use std::io::{Read as _, Write as _};
 use std::net::{Ipv4Addr, TcpStream, ToSocketAddrs as _};
 use std::str::FromStr;
 use std::time::Duration;
 
 use atomos_cryptography::tls::{self, Client, Uninterrupted};
 use atomos_dns::message::{
-    self, CLASS_ANY, CLASS_IN, Data, Flags, Message, OPCODE_UPDATE, Question, RCODE_NOERROR,
-    RCODE_NOTAUTH, RCODE_NOTZONE, RCODE_REFUSED, RCODE_SERVFAIL, Record, TYPE_A, TYPE_SOA,
+    self, CLASS_ANY, CLASS_IN, Data, Flags, Message, OPCODE_UPDATE, Question, RCODE_FORMERR,
+    RCODE_NOERROR, RCODE_NOTAUTH, RCODE_NOTIMP, RCODE_NOTZONE, RCODE_REFUSED, RCODE_SERVFAIL,
+    Record, TYPE_A, TYPE_SOA,
 };
 use atomos_dns::name::Name;
+use atomos_dns::tcp;
 
 use crate::tsig::{self, Key, Unbelieved, Unsigned};
 
@@ -83,9 +87,6 @@ pub enum Error {
     /// What came back answers another question.
     #[error("an answer to another question")]
     Stranger,
-    /// A message longer than TCP's length prefix says, which no update is.
-    #[error("a message longer than TCP's length prefix")]
-    TooLong,
     /// The update could not be signed.
     #[error("the update could not be signed")]
     Unsigned(#[from] Unsigned),
@@ -96,6 +97,18 @@ pub enum Error {
     /// the zone or the server.
     #[error("the server refused: {0}")]
     Refused(&'static str),
+    /// The server says the domain is not in the zone the update named
+    /// (NOTZONE): a zone learned before and changed since, or a domain
+    /// that is in none of the server's.
+    #[error("the server refused: {NOT_ZONE}")]
+    NotZone,
+    /// An error code this client has no answer for: one RFC 2136 section
+    /// 2.2 gives a prerequisite, which this client never sends (NXDOMAIN,
+    /// YXDOMAIN, YXRRSET, NXRRSET), or one it does not give an update at
+    /// all. What it means for the update is not known here, so it is no
+    /// reason to stop.
+    #[error("the server answered with an error this client does not know (RCODE {0})")]
+    Unknown(u8),
     /// The server failed in itself (SERVFAIL), which it may not the next
     /// time.
     #[error("the server failed to make the update (SERVFAIL)")]
@@ -104,6 +117,9 @@ pub enum Error {
     #[error("the server names no zone that {0} is in")]
     NoZone(String),
 }
+
+/// What the server's NOTZONE says.
+pub const NOT_ZONE: &str = "NOTZONE: the domain is not in the zone";
 
 /// Where updates go: the zone's primary server, and its port.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,14 +183,17 @@ impl Server {
                 server: server.clone(),
                 source,
             })?;
-        let length = u16::try_from(message.len()).map_err(|_| Error::TooLong)?;
-        stream
-            .write_all(&[&length.to_be_bytes(), message].concat())
-            .map_err(unreachable)?;
-        let mut prefix = [0u8; 2];
-        stream.read_exact(&mut prefix).map_err(unreachable)?;
-        let mut answer = vec![0u8; usize::from(u16::from_be_bytes(prefix))];
-        stream.read_exact(&mut answer).map_err(unreachable)?;
+        // A message this crate makes is never longer than its length can
+        // say: `Message::bytes` and TSIG's signing refuse one first.
+        tcp::write(&mut stream, message).map_err(unreachable)?;
+        let answer = tcp::read(&mut stream)
+            .map_err(unreachable)?
+            .ok_or_else(|| {
+                unreachable(std::io::Error::new(
+                    std::io::ErrorKind::UnexpectedEof,
+                    "the server ended the connection without an answer",
+                ))
+            })?;
         stream.close();
         if answer.get(0..2) != message.get(0..2) {
             return Err(Error::Stranger);
@@ -194,14 +213,22 @@ fn named(text: &str) -> Result<Name, Error> {
     Ok(name.lowercased())
 }
 
-/// The zone `domain` is in, as `server` says over TLS by `client`: the
+/// The zone `domain` is in, as `server` says over TLS by `client` in an
+/// answer signed with `key` at `now` to the question signed with it: the
 /// owner of the SOA it answers with -- in the answer where the domain is the
 /// zone's apex, in the authority section where it is a name within it.
 ///
 /// # Errors
 ///
-/// [`Error`] where the server cannot be asked or names no zone.
-pub fn zone_of(server: &Server, client: &Client, domain: &str, id: u16) -> Result<String, Error> {
+/// [`Error`] where the server cannot be asked, its answer is unsigned or
+/// forged, or it names no zone.
+pub fn zone_of(
+    server: &Server,
+    client: &Client,
+    key: &Key,
+    domain: &str,
+    (id, now): (u16, u64),
+) -> Result<String, Error> {
     let query = Message {
         id,
         questions: vec![Question {
@@ -212,7 +239,12 @@ pub fn zone_of(server: &Server, client: &Client, domain: &str, id: u16) -> Resul
         ..Message::default()
     }
     .bytes()?;
-    zone_in(&server.exchange(client, &query)?, domain)
+    let (signed, mac) = tsig::sign(&query, key, now)?;
+    let answer = server.exchange(client, &signed)?;
+    // Believed first, as an update's answer is: an unsigned SOA could name
+    // any zone.
+    tsig::verify(&answer, key, &mac, now)?;
+    zone_in(&answer, domain)
 }
 
 /// The zone a server's answer to the question for `domain`'s SOA names: one
@@ -302,9 +334,13 @@ pub fn send(
         RCODE_NOTAUTH => Err(Error::Refused(
             "NOTAUTH: the server is not the zone's primary",
         )),
-        RCODE_NOTZONE => Err(Error::Refused("NOTZONE: the domain is not in the zone")),
+        RCODE_FORMERR => Err(Error::Refused(
+            "FORMERR: the server could not read the update",
+        )),
+        RCODE_NOTIMP => Err(Error::Refused("NOTIMP: the server takes no updates")),
+        RCODE_NOTZONE => Err(Error::NotZone),
         RCODE_SERVFAIL => Err(Error::Failed),
-        _ => Err(Error::Refused("an error this client does not know")),
+        unknown => Err(Error::Unknown(unknown)),
     }
 }
 

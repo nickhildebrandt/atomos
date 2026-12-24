@@ -21,7 +21,7 @@ use std::process::{Child, Stdio};
 use atomos_config::expectations::wire::Keeper;
 use atomos_config::schema::dyndns::Protocol;
 use atomos_dyndns::dyndns2::{self, Outcome};
-use atomos_dyndns::{address, tsig, update};
+use atomos_dyndns::{service, tsig, update};
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::timeout::Timeout;
 
@@ -244,7 +244,9 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
         .duration_since(std::time::UNIX_EPOCH)
         .expect("after 1970")
         .as_secs();
-    let zone = update::zone_of(&server, &client, DOMAIN, 0x0102).expect("a zone");
+    // The zone's question signed with the key, and its answer believed
+    // only signed: the provider signs what a signed question asks.
+    let zone = update::zone_of(&server, &client, &key, DOMAIN, (0x0102, now)).expect("a zone");
     assert_eq!(zone, "example.com");
     update::send(
         &server,
@@ -354,7 +356,7 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
     assert_eq!(record(at), "203.0.113.7\n");
     // And where the machine asks for its address: the one it asked from.
     assert_eq!(
-        address::asked(&agent, &format!("https://127.0.0.1:{port}/"))
+        service::asked(&agent, &format!("https://127.0.0.1:{port}/"))
             .map_err(|error| error.to_string()),
         Ok(Ipv4Addr::LOCALHOST)
     );

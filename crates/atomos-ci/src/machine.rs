@@ -174,15 +174,9 @@ pub fn group_limit(root: &Path, cgroup: &str) -> Option<u64> {
 #[must_use]
 pub fn key(name: &str) -> Option<String> {
     let name = name.trim_end_matches('\n');
-    let label = |label: &str| {
-        (1..=63).contains(&label.len())
-            && !label.starts_with('-')
-            && !label.ends_with('-')
-            && label
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-    };
-    (name.len() <= 253 && name.split('.').all(label)).then(|| name.to_ascii_lowercase())
+    atomos_dns::name::host(name)
+        .is_ok()
+        .then(|| name.to_ascii_lowercase())
 }
 
 /// Where the kernel says what a machine has: its files.

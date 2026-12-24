@@ -1164,9 +1164,9 @@ mod failures {
     use atomos_pgwire::backend;
     use atomos_pgwire::frame;
     use atomos_pgwire::frontend::{self, Target};
-    use atomos_pooler::engine::{Limits, SessionId};
+    use atomos_pooler::engine::{HELD, Limits, SessionId};
 
-    use super::{Status, World, codes, common, cycle, query, tags};
+    use super::{Status, World, codes, common, cycle, query, tags, values};
 
     #[test]
     fn an_error_in_a_cycle_skips_to_its_sync_and_keeps_nothing_of_it() {
@@ -1409,6 +1409,121 @@ mod failures {
             ["08P01"]
         );
         assert!(world.closed.contains(&SessionId(1)));
+    }
+
+    /// A simple query whose body is `length` bytes: `SELECT '...'` and its
+    /// NUL.
+    fn of_length(length: usize) -> Vec<u8> {
+        let sql = format!("SELECT '{}'", "x".repeat(length - "SELECT ''".len() - 1));
+        let bytes = query(&sql);
+        assert_eq!(bytes.len(), frame::HEADER + length);
+        bytes
+    }
+
+    /// Boundary values of a client's bound (brief codecresidue item 4;
+    /// oracle: decision 0158, every client message held to the engine's
+    /// bound, a message that does not read ending its session with
+    /// `08P01`, `protocol_violation`): a query whose body is the bound is
+    /// served, one a byte longer ends its session -- and the pooler goes
+    /// on serving the session beside it, before and after, on the one
+    /// connection they share.
+    #[test]
+    fn a_message_a_byte_past_the_bound_ends_its_session_alone() {
+        const BOUND: usize = 256;
+        let mut world = World::new(Limits {
+            connections: 1,
+            message: BOUND,
+            ..Limits::DEFAULT
+        });
+        world.start(1, &[]);
+        world.start(2, &[]);
+        assert_eq!(tags(&world.ask(1, &of_length(BOUND))), "C Z");
+        assert_eq!(tags(&world.ask(2, &of_length(BOUND))), "C Z");
+        assert_eq!(codes(&world.ask(1, &of_length(BOUND + 1))), ["08P01"]);
+        assert!(world.closed.contains(&SessionId(1)));
+        assert!(!world.closed.contains(&SessionId(2)));
+        assert_eq!(tags(&world.ask(2, &of_length(BOUND))), "C Z");
+        assert_eq!(world.opened, 1, "the connection outlived the session");
+    }
+
+    /// The default bound, boundary values (oracle: measurement 0332's
+    /// default, 64 MiB): a header that says a body of [`HELD`] bytes is
+    /// waited on, one that says a byte more ends the session at once --
+    /// before any of its body is sent, so before any of it is held.
+    #[test]
+    fn by_default_a_client_s_message_is_held_to_64_mib() {
+        assert_eq!(HELD, 64 * 1024 * 1024);
+        let header = |body: usize| {
+            let mut header = vec![b'Q'];
+            header.extend(u32::try_from(body + 4).unwrap().to_be_bytes());
+            header
+        };
+        let mut world = World::single();
+        world.start(1, &[]);
+        assert_eq!(
+            tags(&world.ask(1, &header(HELD))),
+            "",
+            "nothing told: waited on"
+        );
+        assert!(!world.closed.contains(&SessionId(1)));
+        let mut world = World::single();
+        world.start(1, &[]);
+        assert_eq!(codes(&world.ask(1, &header(HELD + 1))), ["08P01"]);
+        assert!(world.closed.contains(&SessionId(1)));
+    }
+
+    /// A server's answer that arrives in pieces, one cut inside a
+    /// message's body (state transition: the message waited for, then
+    /// whole), is read as the same answer (oracle: a stream keeps its
+    /// bytes' order, never its messages' boundaries).
+    #[test]
+    fn a_server_s_answer_in_pieces_is_read_whole() {
+        let mut world = World::single();
+        world.start(1, &[]);
+        world.holding = true;
+        world.send(1, &query("SHOW a"));
+        let (server, answer) = world.held.pop_front().unwrap();
+        world
+            .engine
+            .server_bytes(server, &answer[..frame::HEADER + 2]);
+        world.run();
+        assert_eq!(tags(&world.read(1)), "", "nothing of a message cut short");
+        world.holding = false;
+        world
+            .engine
+            .server_bytes(server, &answer[frame::HEADER + 2..]);
+        world.run();
+        world.answer_on(server);
+        let said = world.read(1);
+        assert_eq!(tags(&said), "T D C Z");
+        assert_eq!(values(&said), ["default"]);
+    }
+
+    /// A server's message is held to PostgreSQL's own bound, never to a
+    /// client's (oracle: the protocol's "Message Formats", a backend
+    /// message as long as `MaxAllocSize` allows): the answer to what a
+    /// client asked may be longer than anything the client may send --
+    /// here the row that holds the whole text of a statement prepared at
+    /// the client's bound, five bytes of its framing longer.
+    #[test]
+    fn a_server_s_row_longer_than_a_client_s_bound_reaches_the_client() {
+        const BOUND: usize = 256;
+        let mut world = World::new(Limits {
+            connections: 1,
+            message: BOUND,
+            ..Limits::DEFAULT
+        });
+        world.start(1, &[]);
+        let text = format!(
+            "PREPARE s AS SELECT '{}'",
+            "x".repeat(BOUND - "PREPARE s AS SELECT ''".len() - 1)
+        );
+        assert_eq!(query(&text).len(), frame::HEADER + BOUND);
+        assert_eq!(tags(&world.ask(1, &query(&text))), "C Z");
+        let said = world.ask(1, &query("EXECUTE s"));
+        assert_eq!(tags(&said), "T D C Z");
+        assert_eq!(values(&said), [text]);
+        assert!(world.dropped.is_empty(), "the connection kept");
     }
 
     #[test]

@@ -3,8 +3,9 @@
 //! A domain's name as a network may hand one to a machine: labels of
 //! letters, digits and hyphens (RFC 1123, section 2.1; RFC 952), each one to
 //! 63 bytes, none beginning or ending with a hyphen, 253 bytes at most
-//! written as text -- and held in lower case, as DNS compares names (RFC
-//! 4343).
+//! written as text -- each label held to `atomos_dns::name::is_host_label`,
+//! the one rule of a host name's label -- and held in lower case, as DNS
+//! compares names (RFC 4343).
 //!
 //! Narrower than what DNS carries, on purpose: a name the machine is handed
 //! goes into its resolver's configuration and into what it shows, and a
@@ -14,9 +15,6 @@
 
 use std::fmt;
 use std::str::FromStr;
-
-/// The longest a label is (RFC 1035, section 2.3.4).
-const LABEL: usize = 63;
 
 /// A domain's name, lower case, of one label or more: a DNS name
 /// (atomos-dns, decision 0271) held to the narrower form a machine takes.
@@ -43,7 +41,10 @@ impl DomainName {
         if labels.is_empty() {
             return Err(Error::Empty);
         }
-        if !labels.iter().all(|label| is_label(label.as_ref())) {
+        if !labels
+            .iter()
+            .all(|label| atomos_dns::name::is_host_label(label.as_ref()))
+        {
             return Err(Error::Label);
         }
         // Each label is one already: only the name's length is left.
@@ -97,17 +98,6 @@ impl FromStr for DomainName {
         }
         Self::of_labels(text.split('.'))
     }
-}
-
-/// Whether `label` is one label of letters, digits and hyphens, neither
-/// beginning nor ending with a hyphen, one to 63 bytes long.
-fn is_label(label: &[u8]) -> bool {
-    (1..=LABEL).contains(&label.len())
-        && label
-            .iter()
-            .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-')
-        && label.first() != Some(&b'-')
-        && label.last() != Some(&b'-')
 }
 
 /// Why text or labels are no domain's name.

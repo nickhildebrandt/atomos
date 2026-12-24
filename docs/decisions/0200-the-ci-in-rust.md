@@ -18,8 +18,10 @@ manual's program is `atomos-manual-build`, started by `cargo xtask`) ·
 **Paragraphs:** §2, §5, §10, §15.15 · roadmap M0.79 to M0.89 ·
 [the CI](../ci.md) · [the host's tools](../host-tools.md) · **Amended
 by:** [0273](0273-debian-s-formats-read-once.md), proposed (what the CI's
-driver links); [0307](0307-atomos-ledger-the-one-log-engine.md),
-2026-12-23 (the driver's allotment, not its ledger)
+driver links); [0271](0271-dns-s-wire-format-read-once.md), 2026-12-24
+(`atomos-dns` among the driver's leaves);
+[0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-23 (the
+driver's allotment, not its ledger)
 
 > **Amended 2026-12-23** ([decision 0307](0307-atomos-ledger-the-one-log-engine.md)):
 > "ledger" names the one log engine's logs alone, so the driver's record of
@@ -57,7 +59,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-cargo-configuration`, `atomos-conformance`, `atomos-debian`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-cargo-configuration`, `atomos-conformance`, `atomos-debian`, `atomos-dns`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
 | `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features -- the resolved features written, and FNV-1a | `thiserror` |
 | `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23) | `libc`, `bitflags`, `thiserror` |
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller | nothing |
@@ -65,6 +67,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | nothing of the product |
 | `atomos-epoch` | a cache epoch worked out from source: the files under a place, the crates a manifest links and the versions the lock pins them at, the reader of a lock a fold's merge of one reads each side with ([decision 0252](0252-folding-a-batch-three-way.md)) | `thiserror` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
+| `atomos-dns` | DNS's wire format and a host name's text, read once: the machine's host name, which a machine's key is made of ([decision 0271](0271-dns-s-wire-format-read-once.md)) | `thiserror` |
 | `atomos-manual-build` | the manual, the desktop's tree, the website and the oracles' packages, which link the product: today's `manual`, `desktop`, `site` and `oracles` | as `atomos-xtask` did |
 
 *Amended 2026-12-22 ([decision 0273](0273-debian-s-formats-read-once.md)):*
@@ -73,6 +76,13 @@ the driver links three leaves beyond the table's first list --
 a fold's merge of one reads each side with (decision 0252), and
 `atomos-debian` (decision 0273) -- each depending on nothing of the
 product's programs, so that what follows still holds.
+*Amended 2026-12-24 ([decision 0271](0271-dns-s-wire-format-read-once.md);
+block codecresidue, roadmap M3.240):* a fourth, `atomos-dns`, whose reader
+of a host name's text the machine's key is read with (`machine::key`). It
+depends on nothing of this project but `thiserror`. Unlike the other
+three, a dozen product crates depend on it, so a work-in-progress edit of
+it can keep the driver from building; it is a leaf all the same, and the
+driver builds whenever `atomos-dns` itself does.
 
 **The driver links nothing of the product**, so that a change of the
 product leaves it compiled: after any edit of the engine, stage 1 starts

@@ -229,6 +229,25 @@ messages held while they wait are bounded -- 64 MiB by default, one message
 always held however long -- and a session that sends more is ended with
 `53400`. A `Terminate` ends the session once everything it sent before is
 answered, as PostgreSQL runs every message it read before one.
+*Amended 2026-12-24* (codecresidue, roadmap M3.240, [measurement
+0332](../measurements/0332-the-pooler-s-memory-per-client-message.md)):
+the engine's bound for a client's message is 64 MiB by default, the bound
+of what a session holds while it waits, in place of PostgreSQL's
+gibibyte, which every session of a pool could send at once; a message one
+byte longer ends its session with `08P01` as soon as its header is read,
+and the other sessions are served on. A server's message is held to
+PostgreSQL's own gibibyte: it answers what a client asked. A message is
+held while it arrives, in room that grows with the bytes that came --
+never with the size its header claims, so a header alone is given 64 KiB
+-- and again as it is forwarded, and no session keeps a buffer after it.
+The bound has no setting yet, and that is owed: a key `message` per
+database and per route comes with the pooler program's row, and the
+engine already takes its value (`Limits::message`). Until then an
+application that binds a value longer than 64 MiB -- a large `bytea` or
+`text` -- finds its session ended with `08P01` where PostgreSQL behind the
+pooler would take it, and no setting changes that; so the bound does not
+reach a release without the key (roadmap M3.240 is not done before it,
+the coordinator's ruling of 2026-12-24).
 
 **One namespace of statements.** PostgreSQL keeps statements prepared by
 SQL and through the protocol under one set of names, and drivers use both:

@@ -1044,18 +1044,7 @@ fn worded(path: &str, kind: Kind<'_>) -> Result<(), Error> {
 /// Whether `value` is a name DNS has: labels of letters, digits and hyphens,
 /// apart by dots, a dot at its end or none.
 fn named(value: &str) -> bool {
-    let value = value.strip_suffix('.').unwrap_or(value);
-    !value.is_empty()
-        && value.len() <= 253
-        && value.split('.').all(|label| {
-            !label.is_empty()
-                && label.len() <= 63
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
+    super::dns_name(value.strip_suffix('.').unwrap_or(value))
 }
 
 /// A site whose certificate a test asks for: a name, and a port after a

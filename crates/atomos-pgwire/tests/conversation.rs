@@ -17,7 +17,7 @@ use atomos_pgwire::startup::{self, CancelKey, Packet, Startup, Version};
 fn cut(stream: &[u8]) -> Vec<(u8, Vec<u8>)> {
     let mut rest = stream;
     let mut said = Vec::new();
-    while let Some(next) = frame::next(rest, frame::LONGEST).unwrap() {
+    while let frame::Next::Whole(next) = frame::next(rest, frame::LONGEST).unwrap() {
         said.push((next.tag, next.body.to_vec()));
         rest = &rest[next.size()..];
     }

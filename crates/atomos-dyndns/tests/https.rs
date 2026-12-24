@@ -13,8 +13,8 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_dyndns::address;
 use atomos_dyndns::dyndns2::{self, LATER, Outcome};
+use atomos_dyndns::{address, service};
 use atomos_testkit::timeout::Timeout;
 
 const DOMAIN: &str = "office.example.com";
@@ -139,7 +139,7 @@ fn a_provider_that_fails_is_asked_again_rather_than_obeyed() {
 fn the_address_is_the_body_alone_and_nothing_else() {
     let (base, served) = serve_http("200 OK", "203.0.113.7\n");
     assert_eq!(
-        address::asked(&agent(), &base).map_err(|error| error.to_string()),
+        service::asked(&agent(), &base).map_err(|error| error.to_string()),
         Ok(ADDRESS)
     );
     let head = served.join().expect("served");
@@ -147,7 +147,7 @@ fn the_address_is_the_body_alone_and_nothing_else() {
 
     for body in ["<html>203.0.113.7</html>", "2001:db8::1", ""] {
         let (base, served) = serve_http("200 OK", body);
-        let why = address::asked(&agent(), &base)
+        let why = service::asked(&agent(), &base)
             .expect_err("no address")
             .to_string();
         served.join().expect("served");
@@ -170,7 +170,7 @@ fn an_answer_longer_than_any_is_refused_and_where_it_came_from_said() {
         "{why}"
     );
     let (base, served) = serve_http("200 OK", long);
-    let why = address::asked(&agent(), &base)
+    let why = service::asked(&agent(), &base)
         .expect_err("too long")
         .to_string();
     served.join().expect("served");
@@ -190,7 +190,7 @@ fn a_server_that_is_not_there_is_said_by_its_address() {
     let held = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
         .expect("a connection");
     let base = format!("http://{}", held.local_addr().expect("its end"));
-    let why = address::asked(&agent(), &base)
+    let why = service::asked(&agent(), &base)
         .expect_err("nobody there")
         .to_string();
     assert!(why.starts_with(&format!("asking {base}: ")), "{why}");

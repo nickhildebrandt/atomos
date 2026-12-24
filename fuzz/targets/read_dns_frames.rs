@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the world's resolvers and the provider's zone server the test
-//! daemon stands for read off a TCP or TLS stream (§7: every parser
-//! boundary): DNS messages, each after its two octets of length (RFC 1035,
-//! 4.2.2; RFC 7766; RFC 7858). Any client of the world may send it.
+//! What DNS over TCP and TLS read off a stream (§7: every parser
+//! boundary), by `atomos_dns::tcp`'s one reader: the dynamic DNS client its
+//! zone's primary's answers, the world's resolvers and the provider's zone
+//! server the test daemon stands for their clients' questions -- DNS
+//! messages, each after its two octets of length (RFC 1035 section 4.2.2;
+//! RFC 7766; RFC 7858). Anybody at the other end may send it.
 //!
 //! The reading ends in a message, the stream's end or an error, never a
 //! panic; and what was read is what the stream began with, framed again --
@@ -12,17 +14,17 @@
 
 use std::io::Cursor;
 
-use atomos_testd::framed;
+use atomos_dns::tcp;
 
 /// One run: the bytes as what a client sent before it stopped.
 fn exercise(data: &[u8]) {
     let mut stream = Cursor::new(data);
     let mut again = Vec::new();
     let ended = loop {
-        match framed::read(&mut stream) {
+        match tcp::read(&mut stream) {
             Ok(Some(message)) => {
-                assert!(message.len() <= framed::LONGEST);
-                framed::write(&mut again, &message).expect("a message read is one written");
+                assert!(message.len() <= tcp::LONGEST);
+                tcp::write(&mut again, &message).expect("a message read is one written");
             }
             Ok(None) => break true,
             Err(_) => break false,

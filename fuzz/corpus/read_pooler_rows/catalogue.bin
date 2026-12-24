@@ -1,0 +1,8 @@
+routine	16384	tenant_agg	sql	false	SELECT set_config($1, $2, false)
+routine	16386	compiled	c	false	\N
+routine	16387	wrapper	sql	false	SELECT 1
+edge	16387	16386	\N	\N	\N
+edge	16384	16385	\N	\N	\N
+depended	16385	\N	\N	\N	\N
+implicit	\N	\N	\N	\N	nextval(1)
+edge	+5	05	\N	\N	\N
