@@ -1,13 +1,16 @@
 # 0162 -- One software-advisory step on the finished image
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-15 by the owner's voice
+**Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-15 by the owner's voice
 (proposed about 22:20, refined about 22:25, approved about 22:28), recorded
 2026-12-20 by the reconciliation of that day (R-08); not built (roadmap
 M4.82) · **Absorbs:** [decision 0075](0075-the-vulnerability-scan.md) (the
 scan becomes part of this step) · **Amends:** [decision
 0042](0042-the-warnings-catalogue.md) through Q-479's three levels ·
 **Q-row:** Q-567; [0075](0075-the-vulnerability-scan.md) · **Paragraphs:**
-§6a, §12c, §13
+§6a, §12c, §13 · **Amended by:**
+[0276](0276-conflicts-one-judgement-over-claimed-objects.md) (2026-12-22,
+CD-F7): its hand list "provided by atomos" replaced by the derivation of
+claims
 
 ## Context
 
