@@ -2135,9 +2135,9 @@ mod tests {
         // Decision 0277 §9: a coverage run measures a machine the test
         // builds from its configuration, whose services and files it knows.
         // Technique: equivalence partition, an image named with
-        // `--coverage`. Oracle: the refusal's documented sentence
-        // (docs/cli.md, `atomos test --coverage`), said before QEMU is
-        // looked for.
+        // `--coverage`. Oracle: the refusal's documented sentence (the
+        // manual's "How a machine is tested", "A coverage run"), said
+        // before QEMU is looked for.
         let asking = crate::vault::Asking::new(true);
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let image = directory.path().join("gw.efi");
@@ -2445,7 +2445,7 @@ mod tests {
     }
 
     /// Requirement M3.150 (`atomos build --test` tests as `atomos test`
-    /// does, docs/cli.md): the content of a request is read beside the
+    /// does; the manual's "What a build delivers"): the content of a request is read beside the
     /// configuration the build was given, before anything is started -- so
     /// that its file not being there is said, naming the test, wherever the
     /// build runs, never a test that leaves the request unasked.

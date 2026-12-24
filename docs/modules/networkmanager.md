@@ -74,7 +74,7 @@ later still.
 - **Needed by** [`networks`](networks.md) on its machine (Q-464): wherever a
   network is, this module is on the machine too, pulled in by that need and
   never written in a file; `atomos validate` lists it under **Pulled in**
-  ([`atomos module show`](../cli.md#atomos-module-verb) names who needs it).
+  ([`atomos module show`](../../manual/src/concepts/how-a-configuration-is-checked.md#modules-pulled-in) names who needs it).
   The install itself is still the step `networks` plans, below.
 
 - **Runs after** [`system-file`](system-file.md),
@@ -240,7 +240,7 @@ there.** `ip address` still shows it, on a link that is down: what is routed
 through it goes nowhere until the cable is back, as on any router, and every
 server bound to it keeps its socket. That the machine comes back whole when the
 cable is plugged in again is what `atomos test` asks after it pulls every cable
-([the disturbed world](../cli.md#disturbing-it)).
+([the disturbed world](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine)).
 
 **A network nothing bound comes up nowhere.** The keyfiles are written for a
 machine whose wiring is known when it is built — `--settings`, or `socket:` in the

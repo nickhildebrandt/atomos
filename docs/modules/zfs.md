@@ -32,11 +32,11 @@ with it, the ARC's share of the memory (`arc`, [`storage`](storage.md#the-arc)).
 ## Prerequisites
 
 [`kernel`](kernel.md), which it needs on its machine, first
-([`atomos module show zfs`](../cli.md#atomos-module-verb)): the step builds for the release it installed,
+([`atomos module show zfs`](../../manual/src/concepts/how-a-configuration-is-checked.md#modules-pulled-in)): the step builds for the release it installed,
 the one directory under `/usr/lib/modules`. [`apt`](apt.md) installs the
 libraries the package depends on and then the package itself, by dpkg, under
 the same rules as every package. The **db key**
-(`secure-boot-db.key` and `.crt`, [the CLI](../cli.md#signed-for-secure-boot))
+(`secure-boot-db.key` and `.crt`, [the CLI](../../manual/src/concepts/the-keys-of-a-build.md#signed-for-secure-boot))
 signs the modules, as it signs the UKI: every build has it, and none is
 unsigned (Q-405).
 

@@ -8,8 +8,12 @@ area: building
 A build keeps what it has done, so that the next build does not have to do
 it again: each step's result, the Debian packages it installed, what a
 recipe compiled, the compressed blocks of the image, the images a test
-boots. All of it is kept in one cache on the build machine,
-`~/.cache/atomos` unless a build is told otherwise. A cache that only grows
+boots. All of it is kept in one cache on the build machine:
+`$XDG_CACHE_HOME/atomos`, else `~/.cache/atomos`, unless `--cache` names
+another directory. An empty or relative `XDG_CACHE_HOME` or `HOME` counts as
+not set, and where neither is set, the build asks for `--cache` rather than
+use a directory in the temporary directory, which another user could make
+first. A cache that only grows
 fills its disk, and a build service runs for months, so atomos keeps its
 cache in bounds by itself, at every build, and nobody has to clean it up.
 
@@ -66,8 +70,15 @@ build whose step runs again, for a security update, finds it there.
 
 At the end of every build, when the build has registered its root, atomos
 collects the cache: what no root reaches, and what was not used within the
-last hour, goes. Where a cap is set, the cache is also collected as a build
-begins, to make room before it writes. Nothing runs on a timer: a cache
+last hour, goes. It collects whatever became of the build, and a summary
+says what the collection freed and what it kept. Where a cap is set, the
+cache is also collected as a build begins, to make room before it writes.
+A command that builds several machines, such as `atomos build` of a
+project, collects once, when it ends, and under a cap makes room once more
+as its first build begins: never between two of its machines, and what the
+command's earlier builds reached is held until it ends. A collection that
+finds another collection running in the same cache leaves the work to it,
+and says so. Nothing runs on a timer: a cache
 nobody builds with is left as it is, and a build service is collected as
 often as it builds. `atomos cache collect` collects it now, and `atomos
 cache show` says what each place holds and what the next collection takes.
@@ -121,6 +132,8 @@ beside it, each bounding something different:
   stays for it. A project that sets a small cap pays for it with its own
   entries, never with another's in the same cache.
 
+A cap that is not a size is refused, naming where it came from.
+
 ```yaml
 {{#include ../../listings/building/a-bounded-cache/atomos.project.yaml}}
 ```
@@ -143,18 +156,22 @@ whole or not at all. A collection killed at any moment leaves every entry
 either whole or gone, and a build that had an entry open reads it to its
 end. Every entry is checked against its hash when it is read, so a build
 that finds an entry gone or damaged does the work instead: a cache never
-fails a build.
+fails a build. Nor does it change what a build makes: a build from a full
+cache and a build from an empty one make the same image.
 
 A download is held to more than a hash of atomos's own: a Debian package,
 a package index, a pinned file, a recipe's source is each kept under the
 SHA-256 its signed list or the project's lock list names, and is checked
 against it every time it is read -- by `atomos build --fresh` too, which
 runs every step again but takes its downloads from the cache. A download
-found damaged is thrown away and fetched again, never served. A file the
-project's lock list pins -- DB-IP's month of countries, k3s's release,
-pinned by `atomos lock update` -- is taken from this store, so a build
-needs no publisher's server for it; only a store that no longer holds it
-asks the pinned address again.
+found damaged is thrown away and fetched again, never served. Apart from
+the downloads, `--fresh` takes nothing from the cache, no step's result,
+no recipe's result and no table read from an index, and it keeps what its
+steps make, so that the next build finds them. A file the project's lock
+list pins -- DB-IP's month of countries, k3s's release, pinned by `atomos
+lock update` -- is taken from this store, so a build needs no publisher's
+server for it; only a store that no longer holds it asks the pinned
+address again.
 
 A collection takes only entries: in a store, a file named in hexadecimal in
 a folder of two hexadecimal characters that begins with the store's own
@@ -200,3 +217,5 @@ or two weeks have gone, taken away at the end of a build or a test.
 
 - [Manage the build cache](../guides/building/manage-the-build-cache.md)
 - [Build reproducibly](../guides/building/build-reproducibly.md)
+- [Building from a record](building-from-a-record.md)
+- [The vulnerability scan](the-vulnerability-scan.md)

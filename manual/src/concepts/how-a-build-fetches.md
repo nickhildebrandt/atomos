@@ -264,5 +264,6 @@ in how long and over how many connections at most.
 
 - [The build cache](the-build-cache.md)
 - [Debian underneath](debian-underneath.md)
+- [Building from a record](building-from-a-record.md)
 - [Build reproducibly](../guides/building/build-reproducibly.md)
 - [Troubleshoot a build](../guides/building/troubleshoot-a-build.md)

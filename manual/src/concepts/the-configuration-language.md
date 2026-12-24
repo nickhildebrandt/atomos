@@ -10,7 +10,8 @@ exactly what they say. This page explains the rules those files follow:
 fields that name what is meant rather than how a program does it, one
 spelling for each thing, a kind for every field that decides what leaving
 it out means, what atomos knows of a machine and what it never asks, the
-part of YAML atomos reads and what it makes of each value
+variables a file is filled in with before it is read, the part of YAML
+atomos reads and what it makes of each value
 -- and why a file that breaks one of these rules is refused at its line
 rather than read as atomos guesses it was meant. The rules themselves, each
 with its identifier, its reason and the check that holds it, are written
@@ -163,6 +164,46 @@ whose configuration has a desktop session and serves a network gets the
 rules of both, never a choice between them: its apps are confined as on
 any machine with a desktop session, and, as every machine that serves a
 network, it never sleeps.
+
+## Variables, filled before the file is read
+
+A configuration can name values that are looked up on the build machine,
+in its `variables` list: a release number written once, the commit the
+project is at, the contents of a file beside it. Each variable is an entry
+with its `name` and exactly one source -- a literal `value`, a `file` or a
+`command`, a program by its absolute path with its arguments, never run
+through a shell. A variable cannot refer to another. A variable of the
+project's file is known in every machine file of the project; a machine
+file's variable in that file alone.
+
+Every variable is filled once, before anything else. atomos reads the file
+as YAML first, fills each variable, and then puts each value into the file
+as read wherever a value is `${name}` or holds one; a name that no variable
+sets is refused. Nothing is rendered: a value goes into the parsed file as
+one value, never as text, so nothing a value holds can make a key, a line
+or a second entry. A value that is exactly `${name}` takes the variable's
+value with its type -- text, a number, `true` or `false`, a list or a
+table; inside a longer text, the value is spliced in as text, and a list or
+a table, which has no one spelling as text, is refused there. There are no
+loops, conditions or filters in a configuration. What comes out is a
+configuration with nothing left to look up, and everything after it reads
+that same configuration: the checks, the plan, the keys of the build cache
+and the build record. Nothing is filled on the machine itself: no command
+runs at boot to find something out.
+
+This is a phase of its own, not a convenience, because a value looked up
+late can be looked up differently twice in one build. Two modules that read
+the same variable would then write two different files, and nothing would
+say which one the machine got. Two things follow from it:
+
+- **`atomos validate` runs the same commands a build would**, so a
+  configuration whose variables cannot be filled fails at the check rather
+  than halfway through a build. Its summary lists the project's and the
+  machine's variables, as [How a configuration is
+  checked](how-a-configuration-is-checked.md#variables) explains, and the
+  build record keeps them.
+- **A changed variable changes every step it feeds**, not only the lines
+  that mention it, as it is part of what the configuration is.
 
 ## The YAML atomos reads
 

@@ -175,7 +175,7 @@ const KIOSK: Measured = Measured::Build {
 
 /// The lobby's kiosk tested, its breaking and its disturbances left out:
 /// the prober built and booted, the image booted beside it and every claim
-/// asked once (docs/cli.md `atomos test`).
+/// asked once (the manual's "How a machine is tested").
 const KIOSK_TESTED: Measured = Measured::Test {
     image: "kiosk01.efi",
     keys: "atomos.project.keys/kiosk01",
@@ -652,7 +652,7 @@ mod tests {
 
     #[test]
     fn a_scenario_s_command_is_the_build_or_test_it_measures() {
-        // Technique: example. Oracle: docs/cli.md's grammar of `atomos
+        // Technique: example. Oracle: the grammar of `atomos
         // build` and `atomos test`, and `--locked` ("Taken from the lock
         // list"), which a build alone takes.
         let said = |name: &str| {

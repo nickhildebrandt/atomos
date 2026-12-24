@@ -219,7 +219,7 @@ from the `linux-kbuild` package in the pool instead.
 [`secure_boot.rs`](../../crates/atomos-engine/src/secure_boot.rs)) signs
 with the db key the build already reads for the UKI --
 `atomos.project.keys/<machine>/secure-boot-db.key` (PKCS #8, RSA) and
-`secure-boot-db.crt` beside it ([the CLI](../cli.md#signed-for-secure-boot));
+`secure-boot-db.crt` beside it ([the CLI](../../manual/src/concepts/the-keys-of-a-build.md#signed-for-secure-boot));
 today that directory is the project's keys, not the vault, and moving it
 into the vault is decision 0057's. The format is the kernel's
 (`include/linux/module_signature.h`): the module, a detached PKCS #7

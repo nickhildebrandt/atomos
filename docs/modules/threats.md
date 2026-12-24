@@ -112,7 +112,7 @@ What the build writes for it:
 The program is one atomos ships, put into the image by the build -- beside
 the `atomos` binary in a release, or named with
 `--program atomos-feeds=<path>`
-([the CLI](../cli.md)).
+([the CLI](../../manual/src/reference/commands.md)).
 
 The same program keeps the firewall's lists
 ([decision 0092](../decisions/0092-ip-reputation-and-country-narrowing.md)),

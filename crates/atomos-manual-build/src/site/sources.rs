@@ -38,8 +38,8 @@ pub(super) struct Site {
     /// none with: a page of `pages`, its links written from the site's root
     /// on the server, as it is sent at any address.
     pub(super) missing: String,
-    /// The terminals the start page plays, each a transcript of the
-    /// documentation's.
+    /// The terminals the start page plays, each a transcript of the page
+    /// its terminal names.
     pub(super) terminals: Vec<Terminal>,
     /// The pictures the start page shows, each from the workspace.
     pub(super) pictures: Vec<Picture>,
@@ -387,9 +387,9 @@ mod tests {
                  \x20 - {{template: missing.html, address: 404.html, title: t, description: d, \
                  indexed: false}}\n\
                  missing: 404.html\n\
-                 terminals:\n  - {{id: t, source: docs/cli.md, command: $ atomos, until: x, \
+                 terminals:\n  - {{id: t, source: site/terminals.md, command: $ atomos, until: x, \
                  title: atomos, about: a}}\n\
-                 \x20 - {{id: u, source: docs/cli.md, command: $ atomos u, title: u, about: u}}\n\
+                 \x20 - {{id: u, source: site/terminals.md, command: $ atomos u, title: u, about: u}}\n\
                  pictures:\n  - {{id: p, source: x.png, alt: a window, widths: [320, 640]}}\n\
                  \x20 - {{id: q, pending: the lane that captures it, alt: a desktop}}\n\
                  figures:{figures}\n\

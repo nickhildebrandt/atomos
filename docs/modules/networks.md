@@ -134,7 +134,7 @@ and everything [`unbound`](unbound.md#parameters) and
   is the backend of every network, so it comes with the first one, runs
   first, and `atomos validate` lists it under **Pulled in**, `networks needs
   networkmanager on its machine` ([`atomos module show
-  networks`](../cli.md#atomos-module-verb)).
+  networks`](../../manual/src/concepts/how-a-configuration-is-checked.md#modules-pulled-in)).
 - **Runs after** [`unbound`](unbound.md), [`kea`](kea.md),
   [`apt`](apt.md) and [`packages`](packages.md) — after the packages the
   configuration asked for, because serving a network means installing the thing
@@ -260,7 +260,7 @@ level is the one the code assigns:
 | `networks:root_only` | L3 | Asked as `nobody` (`setpriv`), `nmcli -t general permissions` prints its permissions, every one a plain `no`: `auth-polkit=root-only` in force, which no polkit rule can turn into an `auth` or a `yes` |
 | `networks:configured/<network>` | L2 | `nmcli` knows a connection by exactly that name |
 | `networks:address/<network>` | L2 | `nmcli` shows the method `manual` and the address, each a whole line so that `10.0.0.1/2` cannot pass on `10.0.0.1/24` — or `auto` for `dhcp`, or the type `pppoe`: what the profile holds, not yet what the interface answers on |
-| `networks:asks_again/<network>` | L2 | A wired network with `address: dhcp`: `nmcli -g connection.autoconnect-retries` prints `0`, compared whole — its address asked for again however long its DHCP server is gone. NetworkManager gives up after four tries of 45 seconds otherwise, and waits five minutes: a router whose provider's server was gone for five and a half minutes took nearly three more to be back on the internet ([measurement 0059](../measurements/0059-dhcp-gone.md)). That the machine then takes an address again is what `atomos test` asks after [taking DHCP away](../cli.md#disturbing-it). Not for a WLAN, whose tries are its radio's |
+| `networks:asks_again/<network>` | L2 | A wired network with `address: dhcp`: `nmcli -g connection.autoconnect-retries` prints `0`, compared whole — its address asked for again however long its DHCP server is gone. NetworkManager gives up after four tries of 45 seconds otherwise, and waits five minutes: a router whose provider's server was gone for five and a half minutes took nearly three more to be back on the internet ([measurement 0059](../measurements/0059-dhcp-gone.md)). That the machine then takes an address again is what `atomos test` asks after [taking DHCP away](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine). Not for a WLAN, whose tries are its radio's |
 | `networks:up/<network>` | L3 | `ip -o link show dev <network>` says `LOWER_UP`, a carrier, and `ip -4 -o address show dev <network>` shows `inet <address> ` as the kernel writes it — or for `dhcp` an address of global scope, which only a server's answer gives it: not a link-local one, and not by the `dynamic` flag, which an infinite lease lacks. What the profile came to. Not for `pppoe`, whose session has claims of its own |
 | `networks:on_port/<network>` | L3 | A network whose socket the configuration names, untagged — a WLAN's radio among them, which says nothing of tags: `/sys/class/net/<network>/address` is that hardware address, or `readlink -f /sys/class/net/<network>/device` ends in that PCI slot — the device of the network's name is the socket the file says (Q-119) |
 | `networks:tagged/<network>` | L3 | The same, tagged: `/proc/net/vlan/config` lists a VLAN device of the network's name with its id — the kernel's own table, the name padded as it pads it so that 2 cannot pass on 20 |
@@ -341,7 +341,7 @@ fibre's cable and asks the router, once a second, which way a question to
 the world's resolver leaves by, until it is LTE's and answered; plugs it back,
 and asks until it is the fibre's again; and asks every claim once more
 (`a_router_goes_out_by_its_next_way_when_the_first_fails_and_by_the_first_again`,
-[disturbing it](../cli.md#disturbing-it)). Over LTE within 30 seconds, back
+[disturbing it](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine)). Over LTE within 30 seconds, back
 over the fibre within a minute, or the test fails.
 
 `tests/networks.rs` binds the gateway's `private` network to a socket and reads
