@@ -43,7 +43,7 @@ const RELEASES: &str = "services:\n  - name: releases\n    package: nginx\n    c
                         reachable_from: [home]\n    reads: [/srv/work/releases]\n";
 
 /// The pool whose dataset holds what the release page reads.
-const POOL: &str = "pools:\n  - name: tank\n    disks: 1\n    mirrored: false\n    datasets:\n      \
+const POOL: &str = "pools:\n  - name: tank\n    disks: 1\n    datasets:\n      \
                     - name: work\n        path: /srv/work\n";
 
 /// The machine on both networks with `rest` after them, accepted.
@@ -157,7 +157,7 @@ fn a_dataset_is_on_the_surface_where_it_holds_a_read_path_deepest_or_lies_below_
     // that, one below it, and one beside it. The oracle is how the kernel
     // resolves a path to a mount: the deepest mount at or above it -- and
     // for the proposal, the entry `tests.file` reads.
-    let pool = "pools:\n  - name: tank\n    disks: 1\n    mirrored: false\n    datasets:\n      \
+    let pool = "pools:\n  - name: tank\n    disks: 1\n    datasets:\n      \
                 - name: all\n        path: /srv\n      - name: work\n        path: /srv/work\n      \
                 - name: archive\n        path: /srv/work/releases/archive\n      - name: other\n        \
                 path: /srv/other\n";

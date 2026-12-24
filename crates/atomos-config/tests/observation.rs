@@ -74,10 +74,9 @@ fn metrics_refusal(fields: &str) -> (String, String) {
 }
 
 /// What `config` raises of its services' observation, by identifier.
-fn raised(config: &Config) -> Vec<&'static str> {
-    atomos_config::warnings::of_the_configuration(config)
-        .iter()
-        .map(Warning::id)
+fn raised_of_observation(config: &Config) -> Vec<&'static str> {
+    common::raised(config)
+        .into_iter()
         .filter(|id| id.starts_with("metrics-") || *id == "unbuilt-observation")
         .collect()
 }
@@ -201,7 +200,7 @@ fn each_held_finding_is_raised_iff_its_condition_holds() {
     ];
     for (fields, expected) in cases {
         let config = machine_accepted(&service_one(fields));
-        let mut found = raised(&config);
+        let mut found = raised_of_observation(&config);
         found.sort_unstable();
         assert_eq!(found, expected, "{fields}");
     }

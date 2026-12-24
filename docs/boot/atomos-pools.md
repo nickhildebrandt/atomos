@@ -3,10 +3,10 @@
 The check the unit that creates a pool at the machine's first start asks
 before it creates anything (Q-370,
 [`storage`](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded)):
-`atomos-pools <pool> <disks> mirrored|single internal|external`; and the
+`atomos-pools <pool> <disks> <survives> internal|external`; and the
 keeper of the GUID each pool was created with, which binds the pool to the
 machine — given after the creation as `atomos-pools <pool> <disks>
-mirrored|single internal|external <guid>`, asked by the import as
+<survives> internal|external <guid>`, asked by the import as
 `atomos-pools <pool> internal|external`. The last word is the pool's
 configuration's, `external: true` or not, which the unit carries in the
 signed image: whether the pool's members may be on disks anybody can take
@@ -129,8 +129,10 @@ from one to `<disks>`, looking once a second, a minute at most, and then says
 on its standard output `made <guid>` — a member holds the pool, of its name
 and last had by this machine's host ID, every such member one GUID, which it
 keeps now — or `create <vdevs>`: every member there, once, empty or cut
-short, of one size within 16 MiB and at least 64 MiB, laid out as `zpool
-create` takes it (`mirror a b` pairs, an odd disk a `spare`, or a stripe).
+short, of one size within 16 MiB where it survives any, and at least 64 MiB, laid out as `zpool
+create` takes it: one `mirror` of every member, one `raidz1` to `raidz3`
+of every member, or a stripe, as the number it survives lays it out
+(`atomos_hardware::redundancy::Layout`).
 Before it says `create`, it clears what a creation cut short left — noughts
 at the four places, as `zpool labelclear` writes — and nothing else ever.
 Everything else it refuses, at the journal's error level on its standard

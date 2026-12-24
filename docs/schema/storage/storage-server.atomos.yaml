@@ -1,0 +1,15 @@
+# The storage design's §5.2, twenty-four rotational disks and a special vdev
+# on flash: refused until the installation's plan lays RAIDZ2 vdevs of a
+# width and the special vdev out (M19.18).
+pools:
+  - name: tank
+    disks: 24
+    accelerate:
+      metadata: true
+    datasets:
+      - name: srv
+        path: /srv
+acknowledge:
+  - warning: data-without-backup
+    digest: b1c16c84bc736b17a1403b36ecc94874916e345189c3b8663eb0cee1071a02af
+    because: a test of the storage design's examples, whose data nobody restores
