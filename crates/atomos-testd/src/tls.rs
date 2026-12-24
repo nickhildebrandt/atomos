@@ -47,6 +47,7 @@ use atomos_cryptography::tls::audit::{
     KeyKind, Met, Offer, Shown, SignedDigest, Version, handshake,
 };
 use atomos_error::said;
+use atomos_http::{Head as _, Limits, Response};
 
 /// How long one connection, and each read or write on it, may take.
 const WITHIN: Duration = Duration::from_secs(10);
@@ -418,23 +419,21 @@ fn subject(certificate: &Shown) -> String {
 }
 
 /// The head of the answer `met`'s server gives a page's `/` asked for
-/// `name`, its lines ending in a newline alone, the status line first --
-/// or why there is none, said.
-fn headers(met: &mut Met, name: &str) -> Result<String, String> {
+/// `name`, read by the one reader of heads (decision 0336): the server is
+/// the one under test, and may send anything -- or why there is none, said.
+fn headers(met: &mut Met, name: &str) -> Result<Response, String> {
     let read = met.headers(name).map_err(|error| said(&error))?;
-    atomos_testd::head::read(&read).map_err(|_| "no answer to / that is HTTP".to_owned())
+    match Response::read(&read, &Limits::STANDARD) {
+        Ok(Some(whole)) => Ok(whole.head),
+        Ok(None) => Err("the answer to / ended before its head".to_owned()),
+        Err(_) => Err("no answer to / that is HTTP".to_owned()),
+    }
 }
 
 /// Why a page's headers `head` do not say Strict-Transport-Security for a
 /// year at least, where they do not.
-fn strict(head: &str) -> Option<String> {
-    let said = head.lines().skip(1).find_map(|line| {
-        let (header, value) = line.split_once(':')?;
-        header
-            .trim()
-            .eq_ignore_ascii_case("strict-transport-security")
-            .then(|| value.trim().to_owned())
-    });
+fn strict(head: &Response) -> Option<String> {
+    let said = head.fields().text("strict-transport-security");
     let Some(said) = said else {
         return Some("the page says no Strict-Transport-Security".to_owned());
     };
@@ -458,6 +457,7 @@ mod tests {
     use std::path::Path;
     use std::process::{Child, Stdio};
 
+    use atomos_http::{Head as _, Limits, Response};
     use atomos_testkit::listening;
     use atomos_testkit::timeout::Timeout;
 
@@ -977,7 +977,15 @@ mod tests {
 
     #[test]
     fn strict_transport_security_holds_for_a_year_at_least() {
-        let head = |header: &str| format!("HTTP/1.1 200 OK\n{header}\nServer: x");
+        let head = |header: &str| {
+            Response::read(
+                format!("HTTP/1.1 200 OK\r\n{header}\r\nServer: x\r\n\r\n").as_bytes(),
+                &Limits::STANDARD,
+            )
+            .expect("a head")
+            .expect("whole")
+            .head
+        };
         assert_eq!(
             strict(&head("Strict-Transport-Security: max-age=31536000")),
             None
@@ -1165,7 +1173,7 @@ mod tests {
     }
 
     #[test]
-    fn a_page_answered_with_what_is_no_http_is_said_so() {
+    fn a_page_answered_with_no_head_of_http_or_one_cut_short_is_said_so() {
         use std::io::{Read as _, Write as _};
 
         use atomos_cryptography::tls::Server;
@@ -1173,31 +1181,47 @@ mod tests {
 
         use super::{connected, headers};
 
-        // A server of the policy's own, which answers the request with a
-        // banner of SSH's and closes.
-        let server = Server::self_certified("site.test").expect("a server");
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
-        let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
-        let serving = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("a client");
-            let mut tls = server.accept(stream).expect("a handshake");
-            let mut request = [0_u8; 16];
-            tls.read_exact(&mut request).expect("the request begins");
-            tls.write_all(b"SSH-2.0-OpenSSH_9.9\r\n\r\n")
-                .expect("written");
-            tls.close();
-        });
-        let mut met = handshake(
-            connected(at).expect("a connection"),
-            "site.test",
-            &Offer::tls13(),
-        )
-        .expect("a handshake");
-        assert_eq!(
-            headers(&mut met, "site.test"),
-            Err("no answer to / that is HTTP".to_owned())
-        );
-        serving.join().expect("the server ends");
+        // A server of the policy's own, which answers the request with
+        // `answer` and closes: a banner of SSH's, a head with a line feed
+        // alone, and a head cut short.
+        for (answer, said) in [
+            (
+                &b"SSH-2.0-OpenSSH_9.9\r\n\r\n"[..],
+                "no answer to / that is HTTP",
+            ),
+            (
+                b"HTTP/1.1 200 OK\nServer: x\n\n",
+                "no answer to / that is HTTP",
+            ),
+            (
+                b"HTTP/1.1 200 OK\r\n",
+                "the answer to / ended before its head",
+            ),
+        ] {
+            let server = Server::self_certified("site.test").expect("a server");
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+            let port = listener.local_addr().expect("its address").port();
+            let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
+            let serving = std::thread::spawn(move || {
+                let (stream, _) = listener.accept().expect("a client");
+                let mut tls = server.accept(stream).expect("a handshake");
+                let mut request = [0_u8; 16];
+                tls.read_exact(&mut request).expect("the request begins");
+                tls.write_all(answer).expect("written");
+                tls.close();
+            });
+            let mut met = handshake(
+                connected(at).expect("a connection"),
+                "site.test",
+                &Offer::tls13(),
+            )
+            .expect("a handshake");
+            assert_eq!(
+                headers(&mut met, "site.test").map(|head| head.status()),
+                Err(said.to_owned()),
+                "{answer:?}"
+            );
+            serving.join().expect("the server ends");
+        }
     }
 }

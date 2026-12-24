@@ -517,7 +517,7 @@ impl Written {
 
 /// What `request` is answered with by the printer `hosted` holds, which it
 /// changes as a printer's state changes.
-fn answered(hosted: &mut DeviceState<Shared>, request: &Request, _connection: u64) -> Answer {
+fn answered(hosted: &mut DeviceState<Shared>, request: &Request) -> Answer {
     let held = &mut hosted.state;
     if let Some(status) = held.faults.status {
         return Answer::bare(status);

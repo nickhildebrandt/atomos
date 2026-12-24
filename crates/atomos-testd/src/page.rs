@@ -14,8 +14,13 @@
 
 use std::io::{Read, Write};
 
-/// The most of a request's head that is read.
-const HEAD: usize = 8192;
+use atomos_http::{Limits, Request, Unreceived};
+
+/// What of a request's head is read: 8 KiB of it at the most.
+const HEAD: Limits = Limits {
+    head: 8192,
+    ..Limits::STANDARD
+};
 
 /// A page's URL, read for where it is asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,28 +139,18 @@ pub(crate) fn answer(
     mut input: impl Read,
     mut output: impl Write,
 ) -> Result<(), std::io::Error> {
-    let mut head = Vec::new();
-    let mut byte = [0u8; 1];
-    while !head.ends_with(b"\r\n\r\n") && head.len() < HEAD {
-        if input.read(&mut byte)? == 0 {
-            break;
-        }
-        head.push(byte[0]);
-    }
-    let head = String::from_utf8_lossy(&head);
-    let mut lines = head.split("\r\n");
-    let asked = lines
-        .next()
-        .and_then(|line| line.strip_prefix("GET "))
-        .and_then(|rest| rest.split(' ').next())
-        .unwrap_or_default();
-    let host = lines
-        .find_map(|line| {
-            let (name, value) = line.split_once(':')?;
-            name.trim()
-                .eq_ignore_ascii_case("host")
-                .then(|| value.trim())
-        })
+    // A head that does not read, or ends cut off, asks for no page.
+    let request = match atomos_http::receive::<Request>(&mut input, &HEAD) {
+        Err(Unreceived::Unread(error)) => return Err(error),
+        read => read.ok().flatten(),
+    };
+    let asked = request
+        .as_ref()
+        .filter(|request| request.method() == "GET")
+        .map_or_default(Request::target);
+    let host = request
+        .as_ref()
+        .and_then(|request| request.fields().text("host"))
         .map_or_default(|host| host.rsplit_once(':').map_or(host, |(name, _)| name));
     let found = pages
         .iter()
@@ -199,6 +194,8 @@ pub(crate) fn serve_request(
 
 #[cfg(test)]
 mod tests {
+    use std::io::Read;
+
     use super::{Page, Stood, answer, serve_request, stood};
 
     /// A page the world serves on 8443, its body with a tab and a backslash
@@ -295,6 +292,23 @@ mod tests {
                 "{elsewhere}"
             );
         }
+    }
+
+    /// A request that cannot be read: its connection broken.
+    struct Broken;
+
+    impl Read for Broken {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::ConnectionReset.into())
+        }
+    }
+
+    #[test]
+    fn a_request_that_cannot_be_read_is_said_and_never_answered() {
+        let mut output = Vec::new();
+        let refused = answer(&[status()], Broken, &mut output).expect_err("unread");
+        assert_eq!(refused.kind(), std::io::ErrorKind::ConnectionReset);
+        assert_eq!(output, b"");
     }
 
     #[test]

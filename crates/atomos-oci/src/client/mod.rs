@@ -813,14 +813,11 @@ mod tests {
         //! answers is the network tests'; what each answer does to the client is
         //! here, where it runs on every build.
 
-        use std::io::{BufRead as _, BufReader, Write as _};
-        use std::net::{TcpListener, TcpStream};
-        use std::sync::atomic::{AtomicBool, Ordering};
-        use std::sync::{Arc, Mutex};
-        use std::thread::JoinHandle;
+        use std::sync::{Arc, OnceLock};
 
-        use atomos_cryptography::tls::{Server, Uninterrupted};
-        use atomos_testkit::timeout::Timeout;
+        use atomos_cryptography::tls;
+        use atomos_http::Request;
+        use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
 
         use crate::client::{Client, Error, render};
         use crate::digest::Digest;
@@ -835,80 +832,86 @@ mod tests {
             authorization: Option<String>,
         }
 
+        impl Heard {
+            /// The method, the target and the authorization of `request`, its
+            /// head read by the one reader of HTTP/1.1's heads.
+            fn of(request: &Request) -> Self {
+                Self {
+                    method: request.method().to_owned(),
+                    path: request.target().to_owned(),
+                    authorization: request.fields().text("Authorization").map(str::to_owned),
+                }
+            }
+        }
+
         /// What the registry answers: its status, its headers and its body.
         type Answered = (u16, Vec<(&'static str, String)>, Vec<u8>);
 
         /// How the registry answers a request, knowing its own port.
         type Answering = dyn Fn(&Heard, u16) -> Answered + Send + Sync;
 
+        /// What the harness's loopback server is made a registry by: TLS as
+        /// `tls` speaks it, and each request answered as `answering` says,
+        /// knowing the port the server was given.
+        struct Registrar {
+            tls: Arc<tls::Server>,
+            answering: Box<Answering>,
+            port: OnceLock<u16>,
+        }
+
+        impl Origin for Registrar {
+            fn greeting(&self) -> Greeting {
+                Greeting::Tls(Arc::clone(&self.tls))
+            }
+
+            fn answer(&self, asked: &Asked<'_>) -> Answer {
+                let port = *self.port.get().expect("the port, known before a request");
+                let (status, headers, body) = (self.answering)(&Heard::of(asked.request()), port);
+                headers
+                    .iter()
+                    .fold(Answer::new(status), |answer, (name, value)| {
+                        answer.with(name, value)
+                    })
+                    .with_body(body)
+            }
+        }
+
         /// A registry on the loopback, until this is dropped.
         struct Registry {
-            port: u16,
+            server: http::Server<Registrar>,
             pem: String,
-            heard: Arc<Mutex<Vec<Heard>>>,
-            stop: Arc<AtomicBool>,
-            serving: Option<JoinHandle<()>>,
         }
 
         impl Registry {
-            /// Answering every request as `answer` says, one connection at a time.
+            /// Answering every request as `answer` says.
             fn start(answer: Box<Answering>) -> Self {
-                // A server as the policy says one speaks, under a
-                // certificate of its own for `localhost`: the one root the
-                // client trusts.
-                let server = Server::self_certified("localhost").expect("a server");
-                let pem = server.certificate().to_owned();
-                let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-                let port = listener.local_addr().expect("its address").port();
-                let heard = Arc::new(Mutex::new(Vec::new()));
-                let stop = Arc::new(AtomicBool::new(false));
-                let serving = std::thread::spawn({
-                    let (heard, stop) = (Arc::clone(&heard), Arc::clone(&stop));
-                    move || {
-                        // A connection that could not be accepted is waited
-                        // out as every server of atomos's waits it out, never
-                        // asked again at once.
-                        #[expect(
-                            clippy::disallowed_methods,
-                            reason = "a refused accept's backoff, as every server of atomos's waits one out (atomos_journal::accepting): while no descriptor or memory is free the listener stays readable, and nothing says when one is"
-                        )]
-                        atomos_journal::accepting::serve(
-                            listener
-                                .incoming()
-                                .take_while(|_| !stop.load(Ordering::SeqCst)),
-                            "the registry",
-                            |stream| {
-                                let Ok(mut tls) = server
-                                    .accept(Uninterrupted::new(stream, Timeout::Answer.duration()))
-                                else {
-                                    return;
-                                };
-                                let Some(request) = heard_from(&mut tls) else {
-                                    return;
-                                };
-                                heard.lock().expect("the log").push(request.clone());
-                                let (status, headers, body) = answer(&request, port);
-                                let _ = tls.write_all(&response(&request, status, &headers, &body));
-                                tls.close();
-                            },
-                            std::thread::sleep,
-                            |_, line| eprintln!("{line}"),
-                        );
-                    }
-                });
-                Self {
-                    port,
-                    pem,
-                    heard,
-                    stop,
-                    serving: Some(serving),
-                }
+                let tls = Arc::new(tls::Server::self_certified("localhost").expect("a key"));
+                let pem = tls.certificate().to_owned();
+                let server = http::Server::start(
+                    Registrar {
+                        tls,
+                        answering: answer,
+                        port: OnceLock::new(),
+                    },
+                    Settings::closing("the registry"),
+                );
+                server
+                    .origin()
+                    .port
+                    .set(server.address().port())
+                    .expect("its port, set once");
+                Self { server, pem }
+            }
+
+            /// The port it is on.
+            fn port(&self) -> u16 {
+                self.server.address().port()
             }
 
             /// A client of `library/x` on this registry, trusting its key alone.
             fn client(&self) -> Client {
                 let reference =
-                    Reference::read(&format!("localhost:{}/library/x:latest", self.port))
+                    Reference::read(&format!("localhost:{}/library/x:latest", self.port()))
                         .expect("named");
                 let mut client = Client::new(&reference);
                 client.agent =
@@ -919,79 +922,25 @@ mod tests {
 
             /// The requests heard so far, by method and path.
             fn heard(&self) -> Vec<String> {
-                self.heard
-                    .lock()
-                    .expect("the log")
-                    .iter()
-                    .map(|heard| format!("{} {}", heard.method, heard.path))
-                    .collect()
+                self.server.record(|record| {
+                    record
+                        .exchanges
+                        .iter()
+                        .map(|exchange| {
+                            format!(
+                                "{} {}",
+                                exchange.request.method(),
+                                exchange.request.target()
+                            )
+                        })
+                        .collect()
+                })
             }
 
             /// Where its tokens come from.
             fn realm(&self) -> String {
-                format!("https://localhost:{}/token", self.port)
+                format!("https://localhost:{}/token", self.port())
             }
-        }
-
-        impl Drop for Registry {
-            fn drop(&mut self) {
-                self.stop.store(true, Ordering::SeqCst);
-                let _ = TcpStream::connect(("127.0.0.1", self.port));
-                if let Some(serving) = self.serving.take() {
-                    let _ = serving.join();
-                }
-            }
-        }
-
-        /// The request line and the authorization of one request, the rest of its
-        /// head read past.
-        fn heard_from(stream: &mut impl std::io::Read) -> Option<Heard> {
-            let mut reader = BufReader::new(stream);
-            let mut line = String::new();
-            reader.read_line(&mut line).ok()?;
-            let mut words = line.split_whitespace();
-            let (method, path) = (words.next()?.to_owned(), words.next()?.to_owned());
-            let mut authorization = None;
-            loop {
-                let mut header = String::new();
-                if reader.read_line(&mut header).ok()? == 0 || header.trim().is_empty() {
-                    break;
-                }
-                if let Some((name, value)) = header.split_once(':')
-                    && name.eq_ignore_ascii_case("authorization")
-                {
-                    authorization = Some(value.trim().to_owned());
-                }
-            }
-            Some(Heard {
-                method,
-                path,
-                authorization,
-            })
-        }
-
-        /// An answer as it goes on the wire, the connection closed after it: a
-        /// `HEAD` with the length of what a `GET` would have, and no body.
-        fn response(
-            heard: &Heard,
-            status: u16,
-            headers: &[(&str, String)],
-            body: &[u8],
-        ) -> Vec<u8> {
-            use std::fmt::Write as _;
-            let mut out = format!("HTTP/1.1 {status} Said\r\nConnection: close\r\n");
-            for (name, value) in headers {
-                let _ = write!(out, "{name}: {value}\r\n");
-            }
-            if !headers.iter().any(|(name, _)| *name == "Content-Length") {
-                let _ = write!(out, "Content-Length: {}\r\n", body.len());
-            }
-            out.push_str("\r\n");
-            let mut out = out.into_bytes();
-            if heard.method != "HEAD" {
-                out.extend_from_slice(body);
-            }
-            out
         }
 
         const MANIFEST_TYPE: &str = "application/vnd.oci.image.manifest.v1+json";
@@ -1128,7 +1077,7 @@ mod tests {
             // An address that gives no token any more: asked, and the registry's
             // refusal says where to ask instead.
             let registry = Registry::start(Box::new(guarded));
-            let moved = format!("https://localhost:{}/moved", registry.port);
+            let moved = format!("https://localhost:{}/moved", registry.port());
             let mut client = registry.client().tokens_from(moved);
             client
                 .document(&Version::Tag("latest".to_owned()))
@@ -1222,18 +1171,11 @@ mod tests {
         fn a_host_is_looked_up_once_for_as_long_as_the_client_lasts() {
             // The archive's agent, over plain HTTP: asked twice, the second time from
             // what the first found.
-            let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-            let port = listener.local_addr().expect("its address").port();
-            let serving = std::thread::spawn(move || {
-                for stream in listener.incoming().take(2) {
-                    let stream = stream.expect("a connection");
-                    let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
-                    let _ = heard_from(&mut stream);
-                    let _ = stream.write_all(
-                        b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                    );
-                }
-            });
+            let archive = http::Server::start(
+                |_: &Asked<'_>| Answer::new(200),
+                Settings::closing("the archive"),
+            );
+            let port = archive.address().port();
             let agent = crate::client::configured(false);
             for _ in 0..2 {
                 let answer = agent
@@ -1242,7 +1184,7 @@ mod tests {
                     .expect("an answer");
                 assert_eq!(answer.status().as_u16(), 200);
             }
-            serving.join().expect("served");
+            assert_eq!(archive.record(|record| record.exchanges.len()), 2);
         }
 
         /// A registry that asks for no token and answers every manifest with `size`
