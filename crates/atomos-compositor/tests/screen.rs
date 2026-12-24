@@ -41,7 +41,7 @@ use common::clock::{START_US, Stepped};
 use common::devices::{FakeDevices, Played, Queued};
 use common::keyboard::us;
 use common::logind::{
-    Calls, LogindStandIn, Keeping, Say, said_by_logind, seat, seat_with, system_bus,
+    Calls, Keeping, LogindStandIn, Say, said_by_logind, seat, seat_with, system_bus,
 };
 use common::screen::headless;
 use common::world::{Feedback, Window, World, background, covers, cursor_drawn, near};
@@ -1378,7 +1378,10 @@ fn a_session_with_no_terminal_of_its_own_keeps_its_picture_and_logind_is_not_ask
     world.key(KEY_LEFTALT, false);
     world.key(KEY_LEFTCTRL, false);
     assert!(
-        !stand_in.calls().iter().any(|call| call.starts_with("SwitchTo")),
+        !stand_in
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("SwitchTo")),
         "{:?}",
         stand_in.calls()
     );

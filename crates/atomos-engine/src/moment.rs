@@ -16,6 +16,11 @@
 //! Anything else is no moment, never a panic: the texts are typed by a
 //! person (`atomos restore --at`, a version asked of `atomos build`) or
 //! fetched.
+//!
+//! A snapshot's stamp, `YYYYMMDDTHHMMSSZ`, has one reader of its spelling,
+//! [`atomos_config::schema::backup::Moment`], which decides whether a text
+//! is one; [`of_stamp`] asks it first and then reads the moment from the
+//! fields by the rule above, and no third reader of the spelling is written.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -511,7 +516,7 @@ mod tests {
         // A text at the calendar's edges is where six fields meet, about one
         // draw in a hundred: 4,096 draws reach each edge, and the same for
         // the round trip's ends; each property takes milliseconds.
-        #![proptest_config(ProptestConfig::with_cases(4096))]
+        #![proptest_config(atomos_testkit::properties::with_cases(4096))]
 
         /// Verifies: REQ-ENGINE-1, REQ-ENGINE-3. Technique: property, boundary. Oracle:
         /// invariant (no panic; a moment read is written back as the very

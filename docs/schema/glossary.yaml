@@ -1147,6 +1147,14 @@ keys:
     reference: iputils ping
     not: [echo, icmp]
 
+  - word: plane
+    sense: The single machine the project's atomos Management Plane runs on, whole, by its name, written in a managed project and in no other.
+    form: singular
+    shape: reference
+    source: standard
+    reference: RFC 7426
+    not: [management, controller, server]
+
   - word: pool
     sense: A ZFS pool of the machine, by its name, whose disks an entry of the settings file binds.
     form: singular

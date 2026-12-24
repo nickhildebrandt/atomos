@@ -288,7 +288,7 @@ vault entry, a test, a variable — is one grammar:
 
 ## Values
 
-**S-VALUE-1. A value is written in the one form of its type:**
+- **S-VALUE-1. A value is written in the one form of its type:**
 
 | A value that is | Is written | Refused |
 | --- | --- | --- |
@@ -318,11 +318,11 @@ vault entry, a test, a variable — is one grammar:
 | **A secret** | a reference, `vault:<entry>` | the secret itself |
 | **A time of day** | `HH:MM`, 24 hours, in the machine's timezone: `03:30` | `3:30am` |
 
-**S-VALUE-2. Every one of these is a type of its own in the schema, with
-one reader**, so that a size is a size wherever it is written and one parser
-says what is wrong with one. A port whose protocol the field says is the one
-form with two types for one word; S-WORD-4 ends it (roadmap M3.177: `port:
-udp/51820`).
+- **S-VALUE-2. Every one of these is a type of its own in the schema, with
+  one reader**, so that a size is a size wherever it is written and one parser
+  says what is wrong with one. A port whose protocol the field says is the one
+  form with two types for one word; S-WORD-4 ends it (roadmap M3.177: `port:
+  udp/51820`).
 
 ## Shapes
 
@@ -421,8 +421,8 @@ nothing is written -- does not exist: what was one is now the
 *recommendation*, which `atomos init` and the assistant write and
 `validate`'s refusal proposes, and which nothing fills in.
 
-**S-CLASS-9. Every field is of exactly one class**, and its class decides
-what writing it and leaving it out mean:
+- **S-CLASS-9. Every field is of exactly one class**, and its class decides
+  what writing it and leaving it out mean:
 
 | Class | The test | Absent | Written |
 | --- | --- | --- | --- |
@@ -432,17 +432,17 @@ what writing it and leaving it out mean:
 | **Consequence** | Follows from what the files say; another value would contradict them | Derived, and printed among the decisions with the line it follows from ([Derived, and said](#derived-and-said)) | Refused: it follows from a line that is there |
 | **Nothing** | The thing does not happen: a feature not turned on, a list with no entries, an opening not made, a narrowing not applied, nothing replaced, nothing shaped | Nothing happens, and the file says so by being silent | Turns the thing on. A protection whose absence would be weaker is never of this class; it is the standard |
 
-**S-CLASS-10. Outside the classes is the tool's own behaviour**: how long a
-test or a variable's command may take, the status a test expects, where a
-command runs. It shapes no machine, only atomos's verdict, so it is no
-machine's choice: absent, it is atomos's own limit, said wherever it acts
-("timed out after 10 s, the test's limit").
+- **S-CLASS-10. Outside the classes is the tool's own behaviour**: how long a
+  test or a variable's command may take, the status a test expects, where a
+  command runs. It shapes no machine, only atomos's verdict, so it is no
+  machine's choice: absent, it is atomos's own limit, said wherever it acts
+  ("timed out after 10 s, the test's limit").
 
 ### The kinds
 
-**S-CLASS-11.** [Every field](fields.md) is a row of one table, with its
-kind, and the contract stage holds the table to the schema. The kinds are
-the classes named for what a field does:
+- **S-CLASS-11.** [Every field](fields.md) is a row of one table, with its
+  kind, and the contract stage holds the table to the schema. The kinds are
+  the classes named for what a field does:
 
 | Kind | Class | Examples |
 | --- | --- | --- |
@@ -455,45 +455,45 @@ the classes named for what a field does:
 | **narrowing** | Nothing | a route's `ports`, an allowance's `networks` (D3) |
 | **tool** | the tool's own | a test's `timeout`, `status`, `method` and `network`, a variable's `timeout` and `working_directory` |
 
-**S-CLASS-12.** A field that holds others is a *list* of one noun, absent
-none; a *feature* block that turns something on, absent off; or a *part*, a
-block for what every machine has whether it is written or not -- the
-`firewall`, the project's `time`, `backup` and `retention` -- which holds
-that part's own fields and is written where one of them is. What atomos's
-own commands write and sign -- the administrators, the recovery key -- is a
-*record*, never written by hand. A key the language once had and whose
-function left it altogether -- `postgres`, when PostgreSQL went to
-CloudNativePG in k3s (Q-362); `client_groups`, when atomos came to manage
-networks alone (the owner, 2026-12-16); `use`, `feeds_key` and the two
-`threat_protection` switches, when every free feed became recommended and
-the project's `threats` the one list (Q-496, Q-518); `dyndns.every`, when it
-became a bound of the standard (Q-518); a machine's `journal`, when its days
-became the security evidence's in the project's `retention` and its size a
-bound of the standard (decision 0160) -- is *removed*: never written, so its
-absence is nothing,
-and written it is refused at its line, naming the decision that took it
-and what follows it. A key whose meaning went to another key is no such
-row: it is a key nobody knows, refused with the keys its block takes, its
-successor among them (Q-331). A key whose successor says something of
-another kind, which no renaming carries over, is a removal again: a
-service's `ports`, numbers, where `speaks` names the protocol (Q-336).
+- **S-CLASS-12.** A field that holds others is a *list* of one noun, absent
+  none; a *feature* block that turns something on, absent off; or a *part*, a
+  block for what every machine has whether it is written or not -- the
+  `firewall`, the project's `time`, `backup` and `retention` -- which holds
+  that part's own fields and is written where one of them is. What atomos's
+  own commands write and sign -- the administrators, the recovery key -- is a
+  *record*, never written by hand. A key the language once had and whose
+  function left it altogether -- `postgres`, when PostgreSQL went to
+  CloudNativePG in k3s (Q-362); `client_groups`, when atomos came to manage
+  networks alone (the owner, 2026-12-16); `use`, `feeds_key` and the two
+  `threat_protection` switches, when every free feed became recommended and
+  the project's `threats` the one list (Q-496, Q-518); `dyndns.every`, when it
+  became a bound of the standard (Q-518); a machine's `journal`, when its days
+  became the security evidence's in the project's `retention` and its size a
+  bound of the standard (decision 0160) -- is *removed*: never written, so its
+  absence is nothing,
+  and written it is refused at its line, naming the decision that took it
+  and what follows it. A key whose meaning went to another key is no such
+  row: it is a key nobody knows, refused with the keys its block takes, its
+  successor among them (Q-331). A key whose successor says something of
+  another kind, which no renaming carries over, is a removal again: a
+  service's `ports`, numbers, where `speaks` names the protocol (Q-336).
 
-**S-CLASS-13. One word, one kind**: a leaf name is of one kind wherever a
-file writes it -- `reachable_from` an opening on SSH as on a service,
-`address` a fact. A word that holds others in one place does so
-everywhere: `users` is a list wherever it is written. An opening and its
-narrowing count as one, the two sides of who reaches what. A field that is
-a choice or a fact where it applies and a consequence elsewhere is of the
-first kind, and where it
-applies is part of its row: `sleep`, free on a machine that provides
-nothing and following from `role: provider` on one that does, is a choice.
-Apart are a record and a removed key, which no person writes, and the
-words of two of [S-WORD-4](#words)'s stated variations, a test's kind and
-a reference named for its list. An identity is always required; a choice
-exactly where it applies; a fact where atomos can neither derive nor
-conservatively assume it (a machine's `site`, refused where the project
-has several); an opening never, but as its block's one field; a standard,
-a consequence, a narrowing and the tool's own never.
+- **S-CLASS-13. One word, one kind**: a leaf name is of one kind wherever a
+  file writes it -- `reachable_from` an opening on SSH as on a service,
+  `address` a fact. A word that holds others in one place does so
+  everywhere: `users` is a list wherever it is written. An opening and its
+  narrowing count as one, the two sides of who reaches what. A field that is
+  a choice or a fact where it applies and a consequence elsewhere is of the
+  first kind, and where it
+  applies is part of its row: `sleep`, free on a machine that provides
+  nothing and following from `role: provider` on one that does, is a choice.
+  Apart are a record and a removed key, which no person writes, and the
+  words of two of [S-WORD-4](#words)'s stated variations, a test's kind and
+  a reference named for its list. An identity is always required; a choice
+  exactly where it applies; a fact where atomos can neither derive nor
+  conservatively assume it (a machine's `site`, refused where the project
+  has several); an opening never, but as its block's one field; a standard,
+  a consequence, a narrowing and the tool's own never.
 
 ### The rules
 
@@ -1060,6 +1060,7 @@ today, with what ends it.
 | `people` | How many people work from a site, its headcount, which the continuity analysis weighs an outage by. | plural; value | English | `headcount`, `staff`, `users` |
 | `personal_detail` | In the project's `retention`, how long what names a person or a client -- flow records, DNS queries, an application's own logs -- is kept, a duration in whole days, `7d`. | mass; value | English | `personal_data`, `pii` |
 | `ping` | In a test, a network on which a host answers an ICMP echo request sent from `from` through the machine. | singular; reference | tool: iputils ping | `echo`, `icmp` |
+| `plane` | The single machine the project's atomos Management Plane runs on, whole, by its name, written in a managed project and in no other. | singular; reference | standard: RFC 7426 | `management`, `controller`, `server` |
 | `pool` | A ZFS pool of the machine, by its name, whose disks an entry of the settings file binds. | singular; reference | tool: ZFS | `zpool` |
 | `pools` | The machine's ZFS pools, each declared with its name in the machine's file and bound to its disks in the settings file, an ordered list because pools are partitioned in the order written. | plural; entries; one noun at both levels | tool: ZFS | `zpools`, `volumes` |
 | `port` | A TCP or UDP port, `tcp/22`, that a test asks to answer or a forwarding is asked on, or the UDP port a WireGuard network's provider or a link's ends answer on. *Departs:* A WireGuard network's and a link's `port` is a bare number, `51820`, where every other port is written with its protocol, `tcp/22`; M3.177 makes it `udp/51820`. | singular; value; a test's kind | standard: RFC 9293 and RFC 768 | `socket`, `adapter` |

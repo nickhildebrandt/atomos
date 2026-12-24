@@ -334,6 +334,7 @@ fn the_tracker_takes_up_no_connection_in_its_middle_only_where_the_syn_proxy_ans
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Requirement: measurement 0097 -- the thresholds the build writes for
     /// the least table, and the claim `firewall:handshake_thresholds` asks,
     /// are the ones `atomos-connection-table` writes for the table it sizes:

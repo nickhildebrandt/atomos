@@ -548,6 +548,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-TPM-7. Technique: property. Oracle: relation.
         /// Every request reads back as itself, and as nothing else.
         #[test]

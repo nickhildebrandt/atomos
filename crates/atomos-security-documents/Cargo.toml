@@ -27,6 +27,9 @@ thiserror = { workspace = true }
 # Every CycloneDX document of the reader's tests held to CycloneDX's own
 # schema, and CycloneDX's published examples read (decision 0119).
 atomos-cyclonedx = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Property tests of the readers (§7: every parser boundary).
 proptest = { workspace = true }
 
