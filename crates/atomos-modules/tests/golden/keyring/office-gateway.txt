@@ -6,8 +6,8 @@ Description=Open this machine's vault and hold it
 DefaultDependencies=no
 Conflicts=shutdown.target
 Wants=var-lib-atomos\x2dkeyring-vault.mount
-After=atomos-vault-open.service dbus.service var-lib-atomos\x2dkeyring-vault.mount
-Before=network-pre.target
+After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service var-lib-atomos\x2dkeyring-vault.mount
+Before=sysinit.target shutdown.target
 
 [Service]
 Type=notify

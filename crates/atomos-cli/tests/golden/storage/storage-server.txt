@@ -5,7 +5,7 @@ exit: 0
 │ Name          box                                                                                │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  186                                                                                │
+│ Expectations  190                                                                                │
 │ Build steps   20                                                                                 │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ host name    box                             because its name in the project, line 12            │
@@ -31,8 +31,10 @@ exit: 0
 │                                              2 on solid-state disks (RAIDZ2 vdevs of eight)      │
 │ journal      kept on the pool tank, a tenth  because it is the pool that holds the machine's     │
 │              of it at most, 90 days          state, and the journal has a dataset of its own     │
-│                                              there, which atomos's standard bounds;              │
-│                                              `journal.keep` says 90 days, line 24                │
+│                                              there, which atomos's standard bounds; the journal  │
+│                                              is security evidence, and the project's             │
+│                                              `retention.security_evidence` says 90 days, line 16 │
+│                                              of its file                                         │
 │ proprietary  both vendors' processor         because the project's `proprietary: true`, line 14  │
 │              microcode, loaded early; the    of its file                                         │
 │              general firmware                                                                    │

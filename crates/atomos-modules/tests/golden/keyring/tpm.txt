@@ -4,9 +4,9 @@
 [Unit]
 Description=Open this machine's vault and hold it
 DefaultDependencies=no
-FailureAction=halt
-After=atomos-vault-open.service dbus.service
-Before=network-pre.target
+Conflicts=shutdown.target
+After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service
+Before=sysinit.target shutdown.target
 
 [Service]
 Type=notify
