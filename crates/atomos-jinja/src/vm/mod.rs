@@ -10,19 +10,19 @@
 
 use std::borrow::Cow;
 
-use crate::bounds::{MAX_ITEMS, MAX_TEXT, too_long, untrusted_size_hint};
+use crate::bounds::{MAX_ITEMS, MAX_TEXT, too_long, too_many, untrusted_size_hint};
 use crate::compiler::instructions::{
     CompareOp, Instruction, Instructions, LOOP_FLAG_ADJACENT, LOOP_FLAG_RECURSIVE,
     LOOP_FLAG_WITH_LOOP_VAR, MAX_LOCALS,
 };
 use crate::environment::Environment;
 use crate::error::{Error, ErrorKind};
-use crate::escaping::AutoEscape;
+use crate::escaping::{AutoEscape, markup_joined};
 use crate::macros::{ok, some};
 use crate::output::Output;
 use crate::undefined::{assert_defined, is_true, undefined_lookup};
 use crate::value::namespace_object::Namespace;
-use crate::value::{Kwargs, ObjectRepr, Value, ValueMap, ops, python_order};
+use crate::value::{Kwargs, ObjectRepr, Value, ValueMap, equal, ops, python_order};
 use crate::vm::context::{Frame, Stack};
 use crate::vm::loop_object::{Loop, LoopState};
 
@@ -72,17 +72,24 @@ fn pay_for(state: &State, made: &Value) -> Result<(), Error> {
     }
 }
 
-/// `left ~ right`: both as text, bounded, and paid for.
+/// `left ~ right`: both as text, bounded, and paid for. Where the template
+/// is escaped and either is safe, joined as Jinja2's `markup_join` joins
+/// them: the other escaped, the whole safe; otherwise as plain text, as its
+/// `str_join` does.
 fn concat(state: &State, left: &Value, right: &Value) -> Result<Value, Error> {
     ok!(assert_defined(left));
     ok!(assert_defined(right));
+    let (safe_left, safe_right) = (left.is_safe(), right.is_safe());
     let (left, right) = (ok!(state.text_of(left)), ok!(state.text_of(right)));
-    if left.len() + right.len() > MAX_TEXT {
+    let made = if state.auto_escape() == AutoEscape::Html && (safe_left || safe_right) {
+        ok!(markup_joined([(&left, safe_left), (&right, safe_right)]))
+    } else if left.len() + right.len() > MAX_TEXT {
         return Err(too_long());
-    }
-    let text = [left, right].concat();
-    ok!(state.spend_text(text.len()));
-    Ok(Value::from(text))
+    } else {
+        Value::from([left, right].concat())
+    };
+    ok!(state.spend_text(made.text_bytes().map_or(0, <[u8]>::len)));
+    Ok(made)
 }
 
 fn normalise_filter_test_name(name: &str) -> Cow<'_, str> {
@@ -178,13 +185,13 @@ impl<'env> Vm<'env> {
                 }};
             }
 
-            macro_rules! op_binop {
-                ($op:tt) => {{
+            // `==` and `!=`, which refuse an undefined value anywhere they
+            // compare one, inside a list or a table too ([`equal`]).
+            macro_rules! equality {
+                ($equal:literal) => {{
                     b = stack.pop();
                     a = stack.pop();
-                    ctx_ok!(assert_defined(&a));
-                    ctx_ok!(assert_defined(&b));
-                    stack.push(Value::from(a $op b));
+                    stack.push(Value::from(ctx_ok!(equal(&a, &b)) == $equal));
                 }};
             }
 
@@ -301,7 +308,12 @@ impl<'env> Vm<'env> {
                 Instruction::LoadConst(value) => {
                     stack.push(value.clone());
                 }
+                // A literal is held to the bound on a list's items as any
+                // list the engine makes.
                 Instruction::BuildMap(pair_count) => {
+                    if *pair_count > MAX_ITEMS {
+                        bail!(too_many());
+                    }
                     let mut map = ValueMap::new();
                     stack.reverse_top(*pair_count * 2);
                     for _ in 0..*pair_count {
@@ -335,6 +347,9 @@ impl<'env> Vm<'env> {
                             unreachable!("what unpacks lists pushes how many it unpacked")
                         })
                     });
+                    if count > MAX_ITEMS {
+                        bail!(too_many());
+                    }
                     let mut v = Vec::with_capacity(untrusted_size_hint(count));
                     for _ in 0..count {
                         v.push(stack.pop());
@@ -376,8 +391,8 @@ impl<'env> Vm<'env> {
                 Instruction::IntDiv => func_binop!(int_div),
                 Instruction::Rem => func_binop!(rem),
                 Instruction::Pow => func_binop!(pow),
-                Instruction::Eq => op_binop!(==),
-                Instruction::Ne => op_binop!(!=),
+                Instruction::Eq => equality!(true),
+                Instruction::Ne => equality!(false),
                 Instruction::Gt => order_binop!(">"),
                 Instruction::Gte => order_binop!(">="),
                 Instruction::Lt => order_binop!("<"),
@@ -394,8 +409,10 @@ impl<'env> Vm<'env> {
                 Instruction::In => {
                     a = stack.pop();
                     b = stack.pop();
-                    // the in-operator can fail if either side is undefined and
-                    // we are in strict mode.
+                    // Either side undefined is refused, whether or not an
+                    // item is compared -- stricter than Jinja2, whose
+                    // `x in []` is false (`refused-strictly`): a name
+                    // mistyped is said whatever the list holds.
                     ctx_ok!(crate::undefined::assert_defined(&a));
                     ctx_ok!(crate::undefined::assert_defined(&b));
                     stack.push(ctx_ok!(ops::contains(&a, &b)));
@@ -404,16 +421,8 @@ impl<'env> Vm<'env> {
                     b = stack.pop();
                     a = stack.pop();
                     let result = match op {
-                        CompareOp::Eq => {
-                            ctx_ok!(assert_defined(&a));
-                            ctx_ok!(assert_defined(&b));
-                            a == b
-                        }
-                        CompareOp::Ne => {
-                            ctx_ok!(assert_defined(&a));
-                            ctx_ok!(assert_defined(&b));
-                            a != b
-                        }
+                        CompareOp::Eq => ctx_ok!(equal(&a, &b)),
+                        CompareOp::Ne => !ctx_ok!(equal(&a, &b)),
                         CompareOp::Lt => {
                             ctx_ok!(assert_defined(&a));
                             ctx_ok!(assert_defined(&b));
@@ -458,7 +467,7 @@ impl<'env> Vm<'env> {
                     ctx_ok!(assert_defined(&a));
                     stack.push(ctx_ok!(ops::pos(&a)));
                 }
-                Instruction::PushWith => {
+                Instruction::PushScope => {
                     ctx_ok!(state.ctx.push_frame(Frame::default()));
                 }
                 Instruction::PopFrame => {

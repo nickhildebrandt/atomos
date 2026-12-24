@@ -391,7 +391,7 @@
 {"t": "{% autoescape true %}{% autoescape false %}{{ '<' }}{% endautoescape %}{{ '<' }}{% endautoescape %}", "out": "<&lt;"}
 {"t": "{% autoescape true %}{{ '<'|safe }}{{ '<'|e }}{{ '<'|e|e }}{% endautoescape %}", "out": "<&lt;&lt;"}
 {"t": "{% autoescape true %}{% set x %}<{% endset %}{{ x }}{% endautoescape %}", "out": "<"}
-{"t": "{% autoescape true %}{{ '%s'|format('<') }}{{ '<'|safe ~ '<' }}{% endautoescape %}", "out": "&lt;&lt;&lt;"}
+{"t": "{% autoescape true %}{{ '%s'|format('<') }}{{ '<'|safe ~ '<' }}{% endautoescape %}", "out": "&lt;<&lt;", "j2": "&lt;&lt;&lt;", "why": "jinja2-mistake"}
 {"t": "{% autoescape true %}{% macro m() %}<{% endmacro %}{{ m() }}{% endautoescape %}", "err": "syntax error: unknown statement macro (in case:1)", "j2": "<", "why": "one-template"}
 {"t": "{% autoescape true %}{{ ['<']|join }}{{ ['<']|join('&') }}{{ ['<'|safe]|join }}{% endautoescape %}", "out": "&lt;&lt;<"}
 {"t": "{% autoescape true %}{{ '<'|replace('<', '>') }}{{ '<'|safe|replace('<', '&') }}{% endautoescape %}", "out": "&gt;<"}

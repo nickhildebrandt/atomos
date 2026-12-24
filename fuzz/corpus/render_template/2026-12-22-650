@@ -1,1 +1,1 @@
-{% set ns = namespace(v=P) %}{% set ns.v = [ns] %}{{ ns }}
+P{% set ns = namespace(v=P) %}{% set ns.v = [ns] %}{{ ns }}
