@@ -7,10 +7,13 @@
 //! the socket -- so that no caller waits and asks again -- on a desktop
 //! session's machine and on a kiosk alike. A virtual machine has no
 //! battery, and nobody chose a profile on it: its service says the
-//! machine's own settings stand.
+//! machine's own settings stand. And the empty battery's power-off (roadmap
+//! M22.73), asked of systemd's own manager over the system bus from the
+//! service's confinement (decision 0327).
 
 use atomos_test_world::answer::{Answer, Verdict};
 use atomos_testkit::qemu::{plain, workspace};
+use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::realtime::a_seated_desktop;
 use crate::acceptance::session_scope::a_kiosk_to_log_in_to;
@@ -328,4 +331,89 @@ fn the_clean_exit_is_judged_where_systemd_supervised_the_program() {
         257
     );
     assert_eq!(systemd_major("systemd 258 (258.3)"), 258);
+}
+
+/// A supply tree laid over the machine's `/sys/class/power_supply` -- the
+/// adapter unplugged, a battery discharging at 1 % of 50 Wh -- and the
+/// service started again on it, as Debian's kernel builds no `test_power`
+/// (decision 0202): its new mount namespace is made from the machine's
+/// with the tree in it, and its start reads the supplies.
+const AN_EMPTY_BATTERY: &str = "mount -t tmpfs -o mode=0755 supplies /sys/class/power_supply && \
+     mkdir /sys/class/power_supply/AC /sys/class/power_supply/BAT0 && \
+     printf 'POWER_SUPPLY_NAME=AC\\nPOWER_SUPPLY_TYPE=Mains\\nPOWER_SUPPLY_ONLINE=0\\n' \
+     > /sys/class/power_supply/AC/uevent && \
+     printf 'DEVTYPE=power_supply\\nPOWER_SUPPLY_NAME=BAT0\\nPOWER_SUPPLY_TYPE=Battery\\n\
+     POWER_SUPPLY_STATUS=Discharging\\nPOWER_SUPPLY_PRESENT=1\\n\
+     POWER_SUPPLY_ENERGY_FULL=50000000\\nPOWER_SUPPLY_ENERGY_NOW=500000\\n' \
+     > /sys/class/power_supply/BAT0/uevent && \
+     systemctl restart atomos-power.service";
+
+#[test]
+fn an_empty_battery_powers_the_machine_off_over_the_system_bus_under_its_hardening() {
+    // Decision 0327 as the coordinator ruled the power service's way to the
+    // manager (2026-12-27, condition 3), roadmap M22.73: booted with every
+    // claim held -- `hardening:manager_out_of_reach` among them, which asks
+    // the service's unit from inside its confinement --, the service runs
+    // as root in a user namespace of its own, and of /run it sees one of
+    // its own: the notify socket, the bus's directory and logind's records,
+    // never the manager's private socket. Then a battery at 1 % on
+    // battery: the service holds it, its state says so, and after the
+    // hold systemd's own manager, asked over the system bus, powers the
+    // machine off.
+    let at = workspace();
+    let mut seated = a_seated_desktop(&at);
+    let confined = seated.as_root(
+        "pid=$(systemctl show atomos-power.service -p MainPID --value); \
+         awk '/^Uid/' /proc/$pid/status; \
+         readlink /proc/$pid/ns/user /proc/1/ns/user; echo ---; \
+         nsenter -t $pid -m ls -A /run/systemd; echo ---; \
+         nsenter -t $pid -m ls -A /run/dbus; echo ---; \
+         nsenter -t $pid -m test -e /run/systemd/private; echo \"private $?\"",
+    );
+    println!("READ power: its confinement\n{confined}");
+    let parts: Vec<Vec<&str>> = confined
+        .split("---\n")
+        .map(|part| part.lines().collect())
+        .collect();
+    let [account, systemd, bus, private] = parts.as_slice() else {
+        panic!("four parts: {confined}")
+    };
+    // Root, in a user namespace of its own.
+    assert_eq!(account.first(), Some(&"Uid:\t0\t0\t0\t0"), "{confined}");
+    assert_eq!(account.len(), 3, "{confined}");
+    assert_ne!(account.get(1), account.get(2), "{confined}");
+    // Of systemd's directory the notify socket and logind's records, and
+    // the directory systemd binds into every unit's namespace to hand it
+    // a mount later (`/run/systemd/incoming`): no socket of the manager's.
+    for shown in ["notify", "sessions", "users"] {
+        assert!(systemd.contains(&shown), "{shown}: {confined}");
+    }
+    assert!(
+        systemd
+            .iter()
+            .all(|name| ["notify", "sessions", "users", "incoming"].contains(name)),
+        "{confined}"
+    );
+    assert!(bus.contains(&"system_bus_socket"), "{confined}");
+    assert_eq!(private.as_slice(), ["private 1"], "{confined}");
+
+    seated.as_root(AN_EMPTY_BATTERY);
+    // Started again, ready once it read the supplies and held the battery.
+    let held = seated.as_ada(&get_state());
+    println!("READ power: the state on an empty battery\n{held}");
+    // systemd's JSON, whatever its spacing.
+    assert!(
+        held.split_whitespace()
+            .collect::<String>()
+            .contains("\"poweringOff\":true"),
+        "{held}"
+    );
+    // The hold of 20 s, then the power-off: systemd's ordinary shutdown,
+    // ended by the kernel's own line.
+    let said = plain(&seated.machine.finished(Timeout::Boot.duration()));
+    assert!(
+        said.contains("reboot: Power down"),
+        "the machine did not power off:\n{}",
+        said.lines().rev().take(40).collect::<Vec<_>>().join("\n")
+    );
 }

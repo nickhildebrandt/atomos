@@ -1,32 +1,68 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The power-off's call (roadmap M22.73) to a systemd manager the test
-//! plays: the manager reached and its answer read within one wait, so
-//! that a manager slow to take the connection leaves its call only what
-//! is left of the wait, and the service is held no longer than
-//! [`ANSWER`](atomos_power::poweroff::ANSWER) by one attempt.
+//! The power-off's call (roadmap M22.73, decision 0327) over a system bus
+//! the test holds: the bus reached and the manager's answer read within
+//! one wait, so that the greeting leaves the call only what is left of the
+//! wait, and the service is held no longer than its bound
+//! ([`ANSWER`](atomos_power::poweroff::ANSWER)) by one attempt; a bus
+//! silent for the whole of it is said as such.
 
 mod common;
 
 use std::time::Duration;
 
-use atomos_dbus::connection;
 use atomos_power::poweroff::{Error, power_off};
+use atomos_testkit::bus::Scripted;
 
-use common::manager::{Answer, JOB, Manager};
+use common::manager::{Answer, JOB, Manager, Silent};
 
 #[test]
 fn the_connection_and_the_call_share_one_wait() {
-    // Taken up after 2 s and answered 2 s later: within 3 s each, and not
-    // within 3 s both.
+    // Greeted at once, the call read and never answered: the call is left
+    // what the greeting did not take of the one wait, not a wait of its
+    // own.
     let within = Duration::from_secs(3);
-    let manager = Manager::start(&[Answer::Late(Duration::from_secs(2))]);
-    match power_off(&manager.address(), within) {
-        Err(Error::Refused(atomos_systemd_client::Error::Bus(connection::Error::TimedOut(
+    let bus = Scripted::serve(|client| {
+        client.authenticate(true);
+        client.welcome();
+        let call = client.message();
+        assert_eq!(call.member().map(AsRef::as_ref), Some("StartUnit"));
+        // The client gives up and closes: nothing more comes.
+        assert_eq!(client.read_some(), Vec::<u8>::new());
+    });
+    match power_off(bus.address(), within) {
+        Err(Error::Unanswered {
+            within: bound,
             left,
-        )))) => {
+            ..
+        }) => {
+            assert_eq!(bound, within);
             assert!(left < within, "the call waited {left:?}");
         }
+        other => panic!("{other:?}"),
+    }
+    bus.ended();
+}
+
+#[test]
+fn a_bus_that_greets_nobody_is_said_unanswered_within_the_bound() {
+    // Equivalence class of a bus that hangs: a connection taken and never
+    // authenticated, so that the greeting holds the whole wait.
+    let mut silent = Silent::start();
+    let address = silent.address();
+    let asking = std::thread::spawn(move || power_off(&address, Duration::from_secs(3)));
+    assert_eq!(silent.hold(), 1);
+    let answered = asking
+        .join()
+        .unwrap_or_else(|_| panic!("the call's thread panicked"));
+    match answered {
+        Err(error @ Error::Unanswered { .. }) => assert_eq!(
+            atomos_error::said(&error),
+            format!(
+                "systemd's manager did not answer on the bus at {} within 3 s",
+                silent.address()
+            )
+        ),
         other => panic!("{other:?}"),
     }
 }

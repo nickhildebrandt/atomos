@@ -2,7 +2,22 @@
 
 **Date:** 2026-12-21 ·
 **Status:** amended; accepted · **Amended by:**
-[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md);
+[0327](0327-who-acts-on-the-service-manager.md) (2026-12-27: the
+power-off over the system bus)
+
+**Amended 2026-12-27** by [decision
+0327](0327-who-acts-on-the-service-manager.md) (the coordinator's ruling
+on the power service's way to the manager, folds2): the service sees a
+`/run` of its own, in which the manager's private socket is not, and asks
+systemd's manager to start `poweroff.target` over the system bus, its unit
+saying why (`X-AtomosManagerByBus=`); logind's records, by which it judges
+who is in front of the machine, are shown to it read-only. The call has a
+bound of its own (5 s); a bus that does not answer within it is said at
+once at `emerg`, and the call is made again after the 5 s pause until the
+battery is gone. Its cost: no orderly power-off while the bus hangs -- the
+battery then ends the machine as a power cut does; the pool stays whole,
+and unsaved work is lost.
 
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
@@ -153,8 +168,9 @@ only warns; the action has to happen without a session too.
   `poweringOff` from the hold's first moment, so that the session warns
   (the settings daemon's "Battery is Empty -- This device is about to
   shutdown", GNOME's words, shown exactly while it is true).
-- **Done by systemd's manager.** The service asks systemd, on its private
-  socket `/run/systemd/private`, to start `poweroff.target` with the job
+- **Done by systemd's manager.** The service asks systemd, over the system
+  bus (decision 0327 as of 2026-12-27; its private socket
+  `/run/systemd/private` before), to start `poweroff.target` with the job
   mode `replace-irreversibly`: the call logind makes at the end of its
   own `PowerOff` (systemd 257, `execute_shutdown_or_sleep`). Not logind's
   `PowerOff` itself: in systemd 257 a block inhibitor of `shutdown`
@@ -162,9 +178,10 @@ only warns; the action has to happen without a session too.
   polkit lets its caller pass over it, and no atomos image runs polkit.
   The rulebook has a critical battery power off through a held block
   inhibitor (R21.4): the battery ends every program anyway, and an
-  orderly end is the better one. The private socket is the one
-  `systemctl` speaks to as root; it needs no bus broker. The service
-  stays root without a capability, which is all the manager asks.
+  orderly end is the better one. On the bus the manager takes the call
+  from root at once, without asking polkit; the service stays root
+  without a capability, which is all the manager asks. A bus that hangs
+  holds the call: see the amendment of 2026-12-27.
   The tests play the manager on a socket of their own; that systemd's
   own manager takes the call is a claim of the running machine, in
   QEMU, with the unit's claims (no test asks the build machine's
