@@ -139,6 +139,21 @@ pub enum Error {
         day: Day,
     },
 
+    /// Expiring on or before the day it was made: a key that signs on no
+    /// day.
+    #[error(
+        "{name}'s key is said to expire on {expires}, not after the day it was made, {created}: \
+         a key that signs on no day"
+    )]
+    Backwards {
+        /// The administrator.
+        name: String,
+        /// The day the key was made.
+        created: Day,
+        /// The day it is said to expire.
+        expires: Day,
+    },
+
     /// Good for longer than a key is.
     #[error(
         "{name}'s key is said to be good from {created} to the day before {expires}: longer \
@@ -286,14 +301,23 @@ impl Administrator {
         statement
     }
 
-    /// Whether the entry's days are a key's: good for [`YEARS`] at most from
-    /// the day it was made. A longer one would let a renewal backdated into
-    /// the grace of a key long expired reach today in one step.
+    /// Whether the entry's days are a key's: expiring after the day it was
+    /// made, and good for [`YEARS`] at most from it. A longer one would let
+    /// a renewal backdated into the grace of a key long expired reach today
+    /// in one step; one expiring no later than it was made signs on no day.
     ///
     /// # Errors
     ///
-    /// [`Error::Unbounded`] where it is good for longer.
+    /// [`Error::Backwards`] where it expires on or before the day it was
+    /// made, [`Error::Unbounded`] where it is good for longer.
     pub fn bounded(&self) -> Result<(), Error> {
+        if self.expires <= self.created {
+            return Err(Error::Backwards {
+                name: self.name.clone(),
+                created: self.created,
+                expires: self.expires,
+            });
+        }
         if self.expires <= self.created.years_later(YEARS) {
             return Ok(());
         }
@@ -455,6 +479,34 @@ impl Administrator {
     }
 }
 
+/// An administrator as a line of a list of them writes them -- the one way
+/// of writing the line, where the build lists the project's owners in the
+/// image (`atomos_update::administrators::FILE`) and where an update's
+/// manifest declares those of its version after `administrator `
+/// (decision 0097). Its grammar, a single space between each field and
+/// nothing else on the line:
+///
+/// ```text
+/// line    = name SP created SP expires SP key
+/// name    = a name of the project's (docs/schema/rules.md, "Names")
+/// created = the day the key was made, as Day writes it: YYYY-MM-DD
+/// expires = the day it expires, written alike; days a key has
+///           (Administrator::bounded)
+/// key     = the key as OpenSSH writes it, `ssh-ed25519 <base64>`, alone
+/// ```
+///
+/// In a list, no name and no key stands twice. The reader of the list,
+/// `atomos_update::administrators::listed`, takes only lines this writes.
+impl std::fmt::Display for Administrator {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "{} {} {} {}",
+            self.name, self.created, self.expires, self.key
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::rights::{Grant, Grants, Right, Scope};
@@ -486,6 +538,17 @@ mod tests {
         assert!(
             matches!(&said, Error::Unusable { what } if what.starts_with("the key could not be made: ")),
             "{said}"
+        );
+    }
+
+    #[test]
+    fn an_entry_is_written_as_its_line_each_field_after_a_single_space() {
+        // Partition: the one form the grammar on `Display` documents.
+        let key = PrivateKey::generate().expect("a key");
+        let nick = entry("nick", &key, "2026-12-12", "2027-12-12");
+        assert_eq!(
+            nick.to_string(),
+            format!("nick 2026-12-12 2027-12-12 {}", nick.key)
         );
     }
 
@@ -763,5 +826,23 @@ mod tests {
         leap.bounded().expect("a leap day's year");
         let day_more = entry("nick", &key, "2026-12-12", "2027-12-13");
         assert!(matches!(day_more.bounded(), Err(Error::Unbounded { .. })));
+        // Boundary values below: the day after it was made is a key's
+        // shortest life; the day itself and the day before sign on no day.
+        entry("nick", &key, "2026-12-12", "2026-12-13")
+            .bounded()
+            .expect("a day");
+        for expires in ["2026-12-12", "2026-12-11"] {
+            let said = entry("nick", &key, "2026-12-12", expires)
+                .bounded()
+                .expect_err("signs on no day");
+            assert!(matches!(said, Error::Backwards { .. }), "{said:?}");
+            assert_eq!(
+                said.to_string(),
+                format!(
+                    "nick's key is said to expire on {expires}, not after the day it was made, \
+                     2026-12-12: a key that signs on no day"
+                )
+            );
+        }
     }
 }

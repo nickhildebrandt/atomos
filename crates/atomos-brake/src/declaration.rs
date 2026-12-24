@@ -46,11 +46,9 @@ impl Declaration<'_> {
     pub fn lines(&self) -> String {
         let mut text = String::new();
         for administrator in self.administrators {
-            let _ = writeln!(
-                text,
-                "administrator {} {} {} {}",
-                administrator.name, administrator.created, administrator.expires, administrator.key
-            );
+            // The one way of writing an administrator's line (its `Display`),
+            // which the one reader of the lists takes.
+            let _ = writeln!(text, "administrator {administrator}");
         }
         if let Some(recovery) = self.recovery {
             let _ = writeln!(text, "recovery {recovery}");

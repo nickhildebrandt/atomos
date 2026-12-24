@@ -77,13 +77,16 @@ fn with_second(at: &Path) {
     .expect("written");
 }
 
-/// `name`, an administrator of `key`.
+/// `name`, an administrator of `key`: the key made today and good for a
+/// year, the most a key is (Q-389), so that it signs on the day the test
+/// runs and reads in the lists of the image and of a manifest.
 fn administrator(name: &str, key: PublicKey) -> Administrator {
+    let created = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
     Administrator {
         name: name.to_owned(),
         key,
-        created: "2026-12-01".parse().expect("a day"),
-        expires: "2099-12-01".parse().expect("a day"),
+        created,
+        expires: created.years_later(1),
     }
 }
 

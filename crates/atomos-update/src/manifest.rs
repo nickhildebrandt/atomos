@@ -56,10 +56,11 @@
 //! versions that is frozen, or that offers an old version to some
 //! machines, show as such (see [`crate::judged`]); and what the version carries that decides
 //! whom its machine trusts and how it brakes ([`Declared`]): the
-//! administrators, a line each as the image lists them
-//! ([`crate::administrators::line`]), whose signature the machine takes once
-//! it runs the version; the recovery key's public half, where the project
-//! has one, which may give any approval alone; and the velocity brake's
+//! administrators, a line each as the image lists them -- [`Administrator`]'s
+//! `Display` writes it, and its documentation is the line's grammar; one
+//! list read by [`crate::administrators::listed`] -- whose signature the
+//! machine takes once it runs the version; the recovery key's public half,
+//! where the project has one, which may give any approval alone; and the velocity brake's
 //! limits, a line for each class ([`atomos_brake::limits::Limits::line`]).
 //! The brake counts a publish by what it declares against what the running
 //! image carries, before anything is written, and judges it by the lower of
@@ -346,6 +347,10 @@ pub enum Error {
         #[source]
         source: atomos_hardware::requirements::Error,
     },
+    /// The administrators it declares, which do not read as a list: a line
+    /// refused, named by its number in the manifest.
+    #[error("the administrators the version carries, as the manifest declares them")]
+    Administrators(#[source] Box<administrators::Error>),
     /// A signature of a scheme no atomos signs with.
     #[error("line {line} of the manifest names a scheme of signing atomos does not know")]
     Scheme {
@@ -405,15 +410,19 @@ fn keyed<'a>(
         line: number,
         expected: expected.to_owned(),
     };
-    let whole = lines
-        .get(number - 1)
-        .and_then(|line| line.strip_suffix('\n'))
-        .ok_or_else(refused)?;
-    whole
-        .strip_prefix(key)
-        .and_then(|rest| rest.strip_prefix(' '))
+    valued(lines, number, key)
         .ok_or_else(refused)
         .map(|value| (value, refused()))
+}
+
+/// What follows `key` and a space on line `number` of `lines`, from one,
+/// where it is whole and so keyed.
+fn valued<'a>(lines: &[&'a str], number: usize, key: &str) -> Option<&'a str> {
+    lines
+        .get(number - 1)?
+        .strip_suffix('\n')?
+        .strip_prefix(key)?
+        .strip_prefix(' ')
 }
 
 /// What `lines` declare from line `first` on -- the administrators, one at
@@ -476,35 +485,26 @@ pub fn declaration(text: &str) -> Result<Declared, Error> {
     Ok(declared)
 }
 
-/// The administrators `lines` declare from line `first` on, one at least, none
-/// named twice, and the number of the first line after them.
+/// The administrators `lines` declare from line `first` on -- every line
+/// keyed `administrator`, one at least, read as one list by the one reader
+/// of the administrators' lists, [`administrators::listed`] -- and the
+/// number of the first line after them.
 fn listed(lines: &[&str], first: usize) -> Result<(Vec<Administrator>, usize), Error> {
-    let mut listed: Vec<Administrator> = Vec::new();
-    let mut number = first;
-    let expected = "an administrator, `administrator <name> <made> <expires> <key>`, none named \
-                    twice";
-    while let Ok((written, refused)) = keyed(lines, number, "administrator", expected) {
-        let Ok(administrator) = administrators::entry(number, written) else {
-            return Err(refused);
-        };
-        let named_twice = listed
-            .iter()
-            .any(|before| before.name == administrator.name);
-        if named_twice || well_named(&administrator.name).is_none() {
-            return Err(refused);
-        }
-        listed.push(administrator);
-        number += 1;
-    }
-    if listed.is_empty() {
+    let declared: Vec<(usize, &str)> = (first..)
+        .map_while(|number| valued(lines, number, "administrator").map(|value| (number, value)))
+        .collect();
+    if declared.is_empty() {
         return Err(Error::Line {
             line: first,
-            expected: "the administrators the version carries, `administrator <name> <made> \
+            expected: "the administrators the version carries, `administrator <name> <created> \
                        <expires> <key>` a line each"
                 .to_owned(),
         });
     }
-    Ok((listed, number))
+    let after = first + declared.len();
+    let administrators =
+        administrators::listed(declared).map_err(|error| Error::Administrators(Box::new(error)))?;
+    Ok((administrators, after))
 }
 
 /// The manifest `bytes` hold, and its signatures.
@@ -671,6 +671,7 @@ mod tests {
     use atomos_vault::administrator::{Administrator, PrivateKey, PublicKey, Schemed};
 
     use super::{Declared, Error, Held, LARGEST_UKI, Manifest, NAMESPACE, Part, read};
+    use crate::administrators::{self, Field};
 
     /// A public key of the test's, as OpenSSH writes one.
     const KEY: &str =
@@ -686,6 +687,15 @@ mod tests {
             key: PublicKey::read(key).expect("a key"),
             created: "2026-12-01".parse().expect("a day"),
             expires: "2027-12-01".parse().expect("a day"),
+        }
+    }
+
+    /// Why the administrators `text`, a manifest, declares do not read as a
+    /// list.
+    fn list_refused(text: &str) -> administrators::Error {
+        match read(text.as_bytes()) {
+            Err(Error::Administrators(error)) => *error,
+            other => panic!("{other:?}"),
         }
     }
 
@@ -929,16 +939,6 @@ mod tests {
         assert_eq!(refused("expires 2027-01-12", "expires 2027-02-30"), 12);
         assert_eq!(refused("expires 2027-01-12", "expires tomorrow"), 12);
         assert_eq!(refused("expires 2027-01-12", "expiry 2027-01-12"), 12);
-        // An administrator in another form than the image's, of no name
-        // of the project's, or named twice.
-        assert_eq!(refused("administrator nick", "administrator  nick"), 13);
-        assert_eq!(refused("administrator nick", "administrator Nick"), 13);
-        assert_eq!(refused("administrator nick", "administrator nick-"), 13);
-        assert_eq!(refused(" ssh-ed25519 AAAA", " ssh-rsa AAAA"), 13);
-        assert_eq!(
-            refused("administrator nick 2026-12-01", "administrator nick"),
-            13
-        );
         // A line more, or one cut short, before the signature.
         assert_eq!(refused("signature ed25519", "extra\nsignature ed25519"), 28);
         assert_eq!(refused("signature ed25519", "signatures ed25519"), 28);
@@ -953,6 +953,62 @@ mod tests {
         assert!(said.contains("the machine's name"), "{said}");
         assert!(matches!(read(&[0xff, 0xfe]), Err(Error::Text)));
         assert!(matches!(read(b""), Err(Error::Line { line: 1, .. })));
+    }
+
+    #[test]
+    fn an_administrator_line_is_refused_by_the_one_reader_at_its_field() {
+        let key = PrivateKey::generate().expect("a key");
+        let written = manifest().signed(&key).expect("signed");
+        // An administrator in another form than the image's, or of no name
+        // of the project's: refused by the one reader of the lists, at the
+        // manifest's line and the field.
+        let administrator = |from: &str, to: &str| {
+            let changed = written.replacen(from, to, 1);
+            assert_ne!(changed, written, "{from:?} is in the manifest");
+            match list_refused(&changed) {
+                administrators::Error::Line { line, field, .. } => (line, field),
+                other => panic!("{from:?} to {to:?}: {other:?}"),
+            }
+        };
+        assert_eq!(
+            administrator("administrator nick", "administrator  nick"),
+            (13, Field::Name)
+        );
+        assert_eq!(
+            administrator("administrator nick", "administrator Nick"),
+            (13, Field::Name)
+        );
+        assert_eq!(
+            administrator("administrator nick", "administrator nick-"),
+            (13, Field::Name)
+        );
+        assert_eq!(
+            administrator(" ssh-ed25519 AAAA", " ssh-rsa AAAA"),
+            (13, Field::Key)
+        );
+        assert_eq!(
+            administrator("2027-12-01 ssh-ed25519 AAAA", "2026-12-01 ssh-ed25519 AAAA"),
+            (13, Field::Expires)
+        );
+        assert_eq!(
+            administrator("administrator nick 2026-12-01", "administrator nick"),
+            (13, Field::Expires)
+        );
+        // Said under the manifest's own words for the list, by its number
+        // in the manifest and its field.
+        let backwards = written.replacen(
+            "administrator nick 2026-12-01 2027-12-01",
+            "administrator nick 2026-12-01 2026-12-01",
+            1,
+        );
+        let said = atomos_error::said(&read(backwards.as_bytes()).expect_err("refused"));
+        assert!(
+            said.starts_with(
+                "the administrators the version carries, as the manifest declares them: line 13 \
+                 is refused at its `expires`: nick's key"
+            ),
+            "{said}"
+        );
     }
 
     #[test]
@@ -1059,11 +1115,29 @@ mod tests {
         let signed = read(written.as_bytes()).expect("read");
         assert_eq!(signed.manifest, two);
         assert_eq!(signed.text(), written);
-        // A name twice is refused at its second line.
+        // A name twice, or a key, is refused at its second line, naming
+        // the first by its number in the manifest.
         let twice = written.replacen("administrator anna", "administrator nick", 1);
         assert!(matches!(
-            read(twice.as_bytes()),
-            Err(Error::Line { line: 14, .. })
+            list_refused(&twice),
+            administrators::Error::Line {
+                line: 14,
+                field: Field::Name,
+                refused: administrators::Refused::NamedTwice { first: 13, .. },
+            }
+        ));
+        let shared = written.replacen(
+            &format!("anna 2026-12-01 2027-12-01 {OTHER_KEY}"),
+            &format!("anna 2026-12-01 2027-12-01 {KEY}"),
+            1,
+        );
+        assert!(matches!(
+            list_refused(&shared),
+            administrators::Error::Line {
+                line: 14,
+                field: Field::Key,
+                refused: administrators::Refused::KeyTwice { first: 13 },
+            }
         ));
         // A recovery key or a limit in another form, or a class left out,
         // is refused at its line.
