@@ -15,7 +15,11 @@
 //!   processor answers ([`cpuid`]);
 //! - [`transport`]: what carries a disk, fixed in the machine or not -- the
 //!   one definition the pools, the installer and the inventory share;
-//! - [`judged`]: the one comparison of the two.
+//! - [`judged`]: the one comparison of the two;
+//! - [`redundancy`]: how many of its disks a pool survives by the standard,
+//!   for its members' medium and count, and the layout that keeps a number
+//!   -- the one table `validate`, the installation's plan and the pools'
+//!   creation read.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -34,6 +38,7 @@ pub mod cpulist;
 pub mod inventory;
 pub mod judged;
 pub mod level;
+pub mod redundancy;
 pub mod requirements;
 pub mod sysfs;
 pub mod transport;
