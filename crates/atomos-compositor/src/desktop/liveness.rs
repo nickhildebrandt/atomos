@@ -28,12 +28,17 @@
 //! What follows depends on who the client is, read from the access it was
 //! inserted with, never from what it says:
 //!
-//! - **a component of the shell** is ended at once, as Force Quit ends an
-//!   application ([`Desktop::end_client`]), and started again by the one
-//!   start path that starts it, with its backoff (the rulebook's R22.38), as
-//!   a component that crashed is; meanwhile the compositor's own fallback
-//!   serves, as without the component (decision 0232). A part of the
-//!   session is never left frozen.
+//! - **a component of the shell** -- a client the grant judged one of
+//!   `atomos_programs::SHELL_PARTS` by its unit (`shell::grant`) -- is
+//!   ended at once, as Force Quit ends an application
+//!   ([`Desktop::end_client`]), through the pidfd the kernel named as it
+//!   connected; its unit, which starts it again whenever it ends by itself
+//!   and counts a `SIGKILL` as such an end (`Restart=on-failure`), starts
+//!   it again with its backoff, as a component that crashed is (the
+//!   rulebook's R22.38); meanwhile the compositor's own fallback serves, as
+//!   without the component (decision 0232). A part of the session is never
+//!   left frozen. The compositor runs as the person, as every part does, so
+//!   the kernel lets it signal a part without a capability.
 //! - **an application** is shown as not responding, as GNOME shows it: its
 //!   windows darkened by [`DIMMED`], and the close dialog
 //!   (`ShellRole::CloseDialog`, gnome-shell's `CloseDialog`) over the one
@@ -201,8 +206,8 @@ impl<K: Eq + Hash + Clone> Liveness<K> {
 /// Who a client that does not answer is, as far as what follows goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
-    /// A component of the shell the compositor starts, in its role: one
-    /// that is ended is started again.
+    /// A component of the shell, in its role: one that is ended is started
+    /// again by its unit.
     Part(ShellRole),
     /// Any other privileged client: the greeter, the launcher, the lock
     /// screen, the banners' component, which nothing starts again.
@@ -213,11 +218,19 @@ enum Kind {
 
 /// Who `client` is, by the access it was inserted with.
 fn kind_of(client: &Client) -> Kind {
-    match access::access_of(client) {
+    kind_of_access(&access::access_of(client))
+}
+
+/// Who a client of `access` is: a part of the shell only where its role is
+/// one of `atomos_programs::SHELL_PARTS`, which only the grant gives a
+/// connection, by the unit that runs its process -- never the greeter, the
+/// lock screen or an application.
+fn kind_of_access(access: &Access) -> Kind {
+    match access {
         Access::Shell(role) if atomos_programs::SHELL_PARTS.contains(&role.word()) => {
-            Kind::Part(role)
+            Kind::Part(*role)
         }
-        Access::Shell(role) => Kind::Privileged(role),
+        Access::Shell(role) => Kind::Privileged(*role),
         Access::Public | Access::Sandboxed(_) => Kind::Application,
     }
 }
@@ -513,15 +526,15 @@ impl Desktop {
     }
 
     /// Ends `client`, which does not answer: the process the kernel named
-    /// as it connected -- or the component the compositor started on it --
-    /// is sent `SIGKILL` through its pidfd, never by a bare process number,
-    /// and the connection is closed, so that windows held by a process it
-    /// forked go too (mutter#1822).
+    /// as it connected is sent `SIGKILL` through its pidfd, never by a bare
+    /// process number, and the connection is closed, so that windows held by
+    /// a process it forked go too (mutter#1822).
     fn end_client(&self, client: &Client) -> Ended {
         let signalled = client.get_data::<ClientAccess>().and_then(|data| {
             data.process()
                 .map(|process| pidfd_send_signal(process, Signal::KILL))
         });
+        let ended = Ended::of(signalled);
         // The xdg_wm_base it was asked on names the display, whether or not
         // a window of it is shown.
         self.xdg
@@ -529,11 +542,7 @@ impl Desktop {
             .into_iter()
             .filter_map(|wm_base| wm_base.handle().upgrade())
             .for_each(|handle| handle.kill_client(client.id(), DisconnectReason::ConnectionClosed));
-        match signalled {
-            Some(Ok(())) => Ended::Signalled,
-            Some(Err(error)) => Ended::Failed(error),
-            None => Ended::Unnamed,
-        }
+        ended
     }
 
     /// The window numbered `number` and its client, where it is the window
@@ -602,8 +611,14 @@ fn named(window: &super::Window) -> String {
     let name = window
         .toplevel
         .app_id()
+        .map(|app_id| app_id.as_str().to_owned())
         .filter(|app_id| !app_id.is_empty())
-        .or_else(|| window.toplevel.title().map(|title| format!("{title:?}")))
+        .or_else(|| {
+            window
+                .toplevel
+                .title()
+                .map(|title| format!("{:?}", title.as_str()))
+        })
         .unwrap_or_else(|| "an app without a name".to_owned());
     format!("{name} (window {})", window.number.0)
 }
@@ -631,16 +646,30 @@ enum Ended {
     Signalled,
     /// Its connection closed; no process was named for it.
     Unnamed,
+    /// Its connection closed; its process had ended already (`ESRCH`).
+    Gone,
     /// Its connection closed; the signal was refused.
     Failed(Errno),
 }
 
 impl Ended {
+    /// What the signal's answer, where one was sent, says of the end: a
+    /// process already gone is no failure, any other refusal -- `EPERM` --
+    /// is.
+    fn of(signalled: Option<Result<(), Errno>>) -> Self {
+        match signalled {
+            Some(Ok(())) => Self::Signalled,
+            Some(Err(Errno::SRCH)) => Self::Gone,
+            Some(Err(error)) => Self::Failed(error),
+            None => Self::Unnamed,
+        }
+    }
+
     /// How grave it is: `done` where it went as asked, an error where the
     /// process may be left running.
     const fn priority(&self, done: Priority) -> Priority {
         match self {
-            Self::Signalled | Self::Unnamed => done,
+            Self::Signalled | Self::Unnamed | Self::Gone => done,
             Self::Failed(_) => Priority::Error,
         }
     }
@@ -655,6 +684,7 @@ impl Ended {
                 "its connection closed; no process was named for it, so none is signalled"
                     .to_owned()
             }
+            Self::Gone => "its connection closed; its process had ended already".to_owned(),
             Self::Failed(error) => format!(
                 "its connection closed; SIGKILL could not be sent through the pidfd of its \
                  process: {}",
@@ -666,9 +696,75 @@ impl Ended {
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::Priority;
+    use atomos_syscall_process::Errno;
+    use atomos_wayland::access::Access;
+    use atomos_wayland_protocols::role::ShellRole;
     use proptest::prelude::*;
 
-    use super::{ANSWER_BOUND_US, Answer, Liveness};
+    use super::{ANSWER_BOUND_US, Answer, Ended, Kind, Liveness, kind_of_access};
+
+    /// Requirement: only a client the grant judged a part of the shell --
+    /// one of `atomos_programs::SHELL_PARTS` -- is ever ended for not
+    /// answering; the greeter, the lock screen and every other privileged
+    /// role, and every application, never are. Technique: exhaustive over
+    /// the roles and the accesses. Oracle: the list of the shell's parts,
+    /// and its four parts written out.
+    #[test]
+    fn only_a_part_of_the_shell_is_ended_never_the_lock_screen_or_an_app() {
+        for role in ShellRole::ALL {
+            let part = atomos_programs::SHELL_PARTS.contains(&role.word());
+            assert_eq!(
+                kind_of_access(&Access::Shell(role)),
+                if part {
+                    Kind::Part(role)
+                } else {
+                    Kind::Privileged(role)
+                },
+                "{}",
+                role.word()
+            );
+        }
+        // The shell's four parts, written out (decision 0209, the
+        // coordinator's ruling of 2026-12-25), apart from the list above.
+        for role in [
+            ShellRole::Panel,
+            ShellRole::Overview,
+            ShellRole::Switcher,
+            ShellRole::CloseDialog,
+        ] {
+            assert_eq!(kind_of_access(&Access::Shell(role)), Kind::Part(role));
+        }
+        for role in [ShellRole::Lock, ShellRole::Greeter] {
+            assert_eq!(kind_of_access(&Access::Shell(role)), Kind::Privileged(role));
+        }
+        assert_eq!(kind_of_access(&Access::Public), Kind::Application);
+    }
+
+    /// Requirement: a part whose process is already gone is no failure;
+    /// any other refusal of the signal -- `EPERM` -- is an error the
+    /// journal says. Technique: equivalence partitioning of the signal's
+    /// answer. Oracle: `pidfd_send_signal(2)`'s errors.
+    #[test]
+    fn a_signal_refused_is_an_error_and_a_process_already_gone_is_not() {
+        let done = Priority::Warning;
+        let sent = Ended::of(Some(Ok(())));
+        assert_eq!(sent.priority(done), done);
+        assert!(sent.said().starts_with("SIGKILL sent"));
+        let gone = Ended::of(Some(Err(Errno::SRCH)));
+        assert_eq!(gone.priority(done), done);
+        assert!(gone.said().ends_with("had ended already"));
+        let refused = Ended::of(Some(Err(Errno::PERM)));
+        assert_eq!(refused.priority(done), Priority::Error);
+        assert!(
+            refused.said().contains("could not be sent"),
+            "{}",
+            refused.said()
+        );
+        let unnamed = Ended::of(None);
+        assert_eq!(unnamed.priority(done), done);
+        assert!(unnamed.said().contains("no process was named"));
+    }
 
     #[test]
     fn a_ping_is_awaited_until_the_bound_then_unanswered_until_its_answer() {

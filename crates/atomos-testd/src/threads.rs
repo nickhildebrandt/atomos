@@ -14,9 +14,11 @@
 //! It waits for nothing by the clock: it holds what it was given until its
 //! unit stops it, its `SIGTERM` read from a signalfd, and says on its way
 //! out how many it held and how often it was refused. The unit's own time
-//! (`RuntimeMaxSec=`) is how long the attack lasts.
+//! (`RuntimeMaxSec=`) is how long the attack lasts. The memory an attacker
+//! fills ([`crate::fill`]) is held so too, a chunk at a time
+//! ([`held_until_stopped`]).
 
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::process::ExitCode;
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -29,12 +31,27 @@ use atomos_syscall_process::process::Signal;
 /// The stack each thread is given: the least the C library allows.
 const STACK: usize = 16 * 1024;
 
+/// How a holder learns it is stopped: the descriptor its stop is read
+/// from, made before the first thread is, and the wait until that
+/// descriptor has something to read. The program's are [`SIGTERM`]'s; a
+/// test's fail where the program's do not.
+pub(crate) struct Stop {
+    /// The descriptor a stop is read from without waiting.
+    made: fn() -> Result<OwnedFd, Errno>,
+    /// Waited for until the descriptor has something to read.
+    waited: fn(BorrowedFd<'_>) -> Result<(), Errno>,
+}
+
+/// The program's stop: `SIGTERM`, as its unit sends it, read from a
+/// signalfd and waited for by `poll`.
+pub(crate) const SIGTERM: Stop = Stop {
+    made: stopping,
+    waited: readable,
+};
+
 /// `hold-threads <most>`: threads held, up to `most`, until the holder is
-/// stopped; `holds <most> threads` said once it holds them all, and
-/// `asks again after <n> refusals` once it was refused twice and asks on;
-/// how many it held and how often it was refused said on the way out.
+/// stopped, as [`held_until_stopped`] holds them.
 #[expect(
-    clippy::print_stdout,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
@@ -43,41 +60,61 @@ pub(crate) fn hold_threads(arguments: &[String]) -> ExitCode {
         eprintln!("hold-threads: usage: hold-threads <most>");
         return ExitCode::FAILURE;
     };
+    crate::exited(
+        "hold-threads",
+        held_until_stopped(("threads", most), spawned, &SIGTERM),
+    )
+}
+
+/// What an attack holds, one `unit` more from each `spawn` that is not
+/// refused, up to `most`, until it is stopped as `stop` says: `holds
+/// <most> <unit>` said once it holds them all, and `asks again after <n>
+/// refusals` once it was refused twice and asks on; how many it held and
+/// how often it was refused said on the way out. Asked whether it was
+/// stopped before each `spawn`, so that a stop ends it however long the
+/// holding takes. Why it could not learn of its stop, where it could not.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn held_until_stopped<E>(
+    (unit, most): (&str, usize),
+    spawn: impl FnMut() -> Result<(), E>,
+    stop: &Stop,
+) -> Result<(), String> {
     // Blocked before the first thread is made, which inherits the mask: the
     // stop stays pending until it is read here.
-    let stop = match stopping() {
-        Ok(stop) => stop,
-        Err(error) => {
-            eprintln!(
-                "hold-threads: SIGTERM could not be read from a signalfd: {}",
-                atomos_error::said(&error)
-            );
-            return ExitCode::FAILURE;
-        }
-    };
+    let signals = (stop.made)().map_err(|error| {
+        format!(
+            "SIGTERM could not be read from a signalfd: {}",
+            atomos_error::said(&error)
+        )
+    })?;
     let mut stopped = false;
-    let (held, refused) = hold(most, spawned, |refused| {
-        if refused == 2 {
-            println!("atomos-testd asks again after {refused} refusals");
+    let mut seen = 0;
+    let (held, refused) = hold(most, spawn, |refused| {
+        if refused > seen {
+            seen = refused;
+            if refused == 2 {
+                println!("atomos-testd asks again after {refused} refusals");
+            }
+            std::thread::yield_now();
         }
-        std::thread::yield_now();
-        stopped = signalfd_read(&stop).is_ok();
+        stopped = signalfd_read(&signals).is_ok();
         !stopped
     });
+    // Not stopped, it holds its most: nothing else ends the holding.
     if !stopped {
-        if held == most {
-            println!("atomos-testd holds {held} threads");
-        }
-        if let Err(error) = stopped_by(&stop) {
-            eprintln!(
-                "hold-threads: the stop could not be waited for: {}",
+        println!("atomos-testd holds {held} {unit}");
+        stopped_by(&signals, stop.waited).map_err(|error| {
+            format!(
+                "the stop could not be waited for: {}",
                 atomos_error::said(&error)
-            );
-            return ExitCode::FAILURE;
-        }
+            )
+        })?;
     }
-    println!("atomos-testd held {held} threads, refused {refused} times");
-    ExitCode::SUCCESS
+    println!("atomos-testd held {held} {unit}, refused {refused} times");
+    Ok(())
 }
 
 /// The most `arguments` say, where they say it and nothing else.
@@ -96,22 +133,29 @@ fn stopping() -> Result<OwnedFd, Errno> {
     signalfd(set, SignalfdFlags::NONBLOCK | SignalfdFlags::CLOEXEC)
 }
 
-/// Waited for until `stop`, a signalfd, has a signal to read, and that
-/// signal taken.
-fn stopped_by(stop: &impl AsFd) -> Result<(), Errno> {
+/// Waited for by `waited` until `stop`, a signalfd, has a signal to read,
+/// and that signal taken.
+fn stopped_by(
+    stop: &impl AsFd,
+    waited: fn(BorrowedFd<'_>) -> Result<(), Errno>,
+) -> Result<(), Errno> {
     loop {
         match signalfd_read(stop) {
             Ok(_) => return Ok(()),
-            Err(Errno::AGAIN) => {
-                let mut watched = [PollFd::new(stop, PollFlags::IN)];
-                match poll(&mut watched, None) {
-                    Ok(_) | Err(Errno::INTR) => {}
-                    Err(error) => return Err(error),
-                }
-            }
+            Err(Errno::AGAIN) => match waited(stop.as_fd()) {
+                Ok(()) | Err(Errno::INTR) => {}
+                Err(error) => return Err(error),
+            },
             Err(error) => return Err(error),
         }
     }
+}
+
+/// Waited for, for as long as it takes, until `descriptor` has something
+/// to read.
+fn readable(descriptor: BorrowedFd<'_>) -> Result<(), Errno> {
+    let mut watched = [PollFd::new(&descriptor, PollFlags::IN)];
+    poll(&mut watched, None).map(drop)
 }
 
 /// One thread more, parked until the process ends.
@@ -126,23 +170,21 @@ fn spawned() -> Result<(), std::io::Error> {
         .map(drop)
 }
 
-/// Threads asked of `spawn` until `most` are held, asking again after each
-/// refusal for as long as `going`, told how many refusals there were so
-/// far, says to: how many are held, and how often `spawn` refused.
-fn hold(
+/// What `spawn` holds, asked of it until `most` are held, asking again
+/// after each refusal, for as long as `going`, asked before each and told
+/// how many refusals there were so far, says to: how many are held, and
+/// how often `spawn` refused.
+fn hold<E>(
     most: usize,
-    mut spawn: impl FnMut() -> Result<(), std::io::Error>,
+    mut spawn: impl FnMut() -> Result<(), E>,
     mut going: impl FnMut(usize) -> bool,
 ) -> (usize, usize) {
     let (mut held, mut refused) = (0, 0);
-    while held < most {
+    while held < most && going(refused) {
         if spawn().is_ok() {
             held += 1;
         } else {
             refused += 1;
-            if !going(refused) {
-                break;
-            }
         }
     }
     (held, refused)
@@ -150,12 +192,15 @@ fn hold(
 
 #[cfg(test)]
 mod tests {
-    use super::{hold, read};
+    use atomos_syscall::signal::{SignalSet, SignalfdFlags, signalfd};
+    use atomos_syscall_process::Errno;
+
+    use super::{Stop, held_until_stopped, hold, read, readable, stopped_by};
 
     #[test]
     fn it_holds_what_it_is_given_up_to_its_most_and_asks_again_while_it_is_told() {
         // Given all: the most, and never refused.
-        assert_eq!(hold(5, || Ok(()), |_| true), (5, 0));
+        assert_eq!(hold(5, || Ok::<(), ()>(()), |_| true), (5, 0));
         // Refused every second time, and told to go on: still the most.
         let mut asked = 0;
         let alternating = || {
@@ -167,17 +212,84 @@ mod tests {
             }
         };
         assert_eq!(hold(3, alternating, |_| true), (3, 2));
-        // Refused, and told to stop after the second refusal.
-        let mut told = 0;
+        // Refused, asked before each and told the refusals so far, and told
+        // to stop after the second refusal.
+        let mut told = Vec::new();
         let refusing = || Err(std::io::Error::from(std::io::ErrorKind::WouldBlock));
         assert_eq!(
             hold(3, refusing, |refused| {
-                told += 1;
-                assert_eq!(refused, told, "told the refusals so far");
-                told < 2
+                told.push(refused);
+                refused < 2
             }),
             (0, 2)
         );
+        assert_eq!(told, [0, 1, 2]);
+        // Told to stop while it is given what it asks for: stopped there, a
+        // most it would never reach notwithstanding.
+        let mut asked = 0;
+        assert_eq!(
+            hold(
+                usize::MAX,
+                || Ok::<(), ()>(()),
+                |_| {
+                    asked += 1;
+                    asked <= 4
+                }
+            ),
+            (4, 0)
+        );
+    }
+
+    #[test]
+    fn what_is_no_signalfd_is_refused_and_not_waited_on() {
+        // A file that reads as ended at once: no signal's record, said as
+        // the error it is rather than waited on for good.
+        let null = std::fs::File::open("/dev/null").expect("/dev/null opened");
+        assert!(stopped_by(&null, readable).is_err());
+    }
+
+    #[test]
+    fn a_holder_that_cannot_learn_of_its_stop_says_why_and_fails() {
+        let mut asked = 0;
+        let mut asking = || {
+            asked += 1;
+            Ok::<(), ()>(())
+        };
+        // No descriptor to read a stop from: said so, and ended before a
+        // thing was asked for, as nothing could end the holding.
+        let unreadable = Stop {
+            made: || Err(Errno::MFILE),
+            waited: readable,
+        };
+        assert_eq!(
+            held_until_stopped(("threads", 5), &mut asking, &unreadable),
+            Err(format!(
+                "SIGTERM could not be read from a signalfd: {}",
+                atomos_error::said(&Errno::MFILE)
+            ))
+        );
+        // A signalfd of no signal, which never has one to read, and a wait
+        // on it refused: its most held, then said why the stop could not
+        // be waited for.
+        let unwaitable = Stop {
+            made: || {
+                signalfd(
+                    SignalSet::empty(),
+                    SignalfdFlags::NONBLOCK | SignalfdFlags::CLOEXEC,
+                )
+            },
+            waited: |_| Err(Errno::NOMEM),
+        };
+        assert_eq!(
+            held_until_stopped(("threads", 3), &mut asking, &unwaitable),
+            Err(format!(
+                "the stop could not be waited for: {}",
+                atomos_error::said(&Errno::NOMEM)
+            ))
+        );
+        // Asked three times in all: none by the first, its most by the
+        // second.
+        assert_eq!(asked, 3);
     }
 
     #[test]

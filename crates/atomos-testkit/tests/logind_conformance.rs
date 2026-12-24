@@ -1011,8 +1011,16 @@ fn an_inhibitor_is_held_by_its_descriptor_and_listed_while_it_is() {
         next_signal(&mut client),
         ("PrepareForSleep".to_owned(), vec![false.into()])
     );
+    // The record, taken before the call and read apart from the stand-in,
+    // holds it as the stand-in does: every call, each time it is read.
+    let record = logind.record();
     ask(&mut client, PATH, MANAGER, "Suspend", vec![false.into()]).expect("answered");
     assert_eq!(logind.bodies("Suspend"), [vec![Value::from(false)]]);
+    assert_eq!(record.calls(), logind.calls());
+    assert_eq!(
+        record.calls().last().map(|call| call.member.as_str()),
+        Some("Suspend")
+    );
 }
 
 /// Verifies: the inhibitors others hold, replaced, announce each mode

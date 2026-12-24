@@ -602,6 +602,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Requirement: the unit's reach (`IPAddressAllow=`) holds every
         /// address a scanner is reached at and no other but IPv6's
         /// link-local network: the networks the service's unit and the

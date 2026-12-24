@@ -312,10 +312,6 @@ pub struct Service {
     /// The person's own bus, for a unit of the person's session that serves
     /// on it or calls over it: `None` for one that speaks to none.
     pub person_bus: Option<PersonBus>,
-    /// The slice it runs in (`Slice=`), for a unit of a person's session
-    /// below their account's slice; `None` leaves it its layer's
-    /// ([`Service::layer`]).
-    pub slice: Option<String>,
     /// The socket systemd listens on for it, for a service its first
     /// connection starts: a `.socket` unit of the service's name written
     /// beside it and enabled for `sockets.target`, the socket handed to the
@@ -400,9 +396,10 @@ pub struct Service {
     /// Whether it mounts a filesystem ([`Mounting`]).
     pub mounting: Mounting,
     /// The slice of the system's manager it runs in (`Slice=`), where it is
-    /// not systemd's own for a service, `system.slice`: a program of a
-    /// person's session in that person's session slice
-    /// (`atomos_peer::unit::session_slice`, decision D-20261223-0720-3).
+    /// not its layer's ([`Service::layer`]): a unit of a person's session
+    /// below their account's slice, and a program of a person's session in
+    /// that person's session slice (`atomos_peer::unit::session_slice`,
+    /// decision D-20261223-0720-3).
     pub slice: Option<String>,
     /// How much the kernel weighs it, in thousandths of the bound met, when
     /// it picks what to kill for memory (`OOMScoreAdjust=`, `oom_score_adj`
@@ -1522,7 +1519,6 @@ impl Service {
             exception: None,
             session: None,
             person_bus: None,
-            slice: None,
             listening: None,
             accepting: None,
             serving: None,
@@ -1968,9 +1964,6 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
 
     who(out, service);
-    if let Some(slice) = &service.slice {
-        let _ = writeln!(out, "Slice={slice}");
-    }
     if let Some(weight) = service.oom_score_adjust {
         let _ = writeln!(out, "OOMScoreAdjust={weight}");
     }

@@ -244,7 +244,7 @@ impl Transition {
 mod tests {
     use atomos_motion::{Curve, MICROSECONDS};
     use proptest::collection::vec;
-    use proptest::prelude::{ProptestConfig, any, prop_assert, proptest};
+    use proptest::prelude::{any, prop_assert, proptest};
     use proptest::sample::select;
 
     use super::{Before, FrameTime, PresentationTime, Transition};
@@ -464,7 +464,7 @@ mod tests {
 
     proptest! {
         // Up to forty frames a case, each a few comparisons.
-        #![proptest_config(ProptestConfig::with_cases(512))]
+        #![proptest_config(atomos_testkit::properties::with_cases(512))]
 
         /// Over any frames -- late, dropped, aimed before the frame before --
         /// and a turn back mid-way, the value goes only one way between

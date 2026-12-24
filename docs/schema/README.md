@@ -208,6 +208,11 @@ proprietary: true
 variables:
   - name: release
     value: 2.4.1
+  - name: keep
+    value: 90d
+
+retention:
+  security_evidence: ${keep}
 
 machines:
   - name: gw01
@@ -219,21 +224,18 @@ machines:
 variables:
   - name: tools
     value: [tcpdump, ethtool]
-  - name: keep
-    value: 90d
 
 description: "gateway ${release}, tag v${release}"
 packages: ${tools}
-journal:
-  keep: ${keep}
 ```
 
 `packages: ${tools}` is a list of two packages, as if the list were written
 there: a value that is **exactly** `${name}`, written plain or in quotes,
 takes the variable's value with its type -- text, a whole number, a decimal,
-`true` or `false`, a list or a table. `keep: ${keep}` is the duration `90d`,
-read by the field as if it were written there. `release` is the project's,
-so `gw01` may use it, and every other machine file of the project too.
+`true` or `false`, a list or a table. `security_evidence: ${keep}` is the
+duration `90d`, read by the field as if it were written there. `release` and
+`keep` are the project's, so its own file and `gw01` may use them, and every
+other machine file of the project too.
 Inside `[ ]` or `{ }` a reference is written in quotes -- `["${tools}"]`:
 there `{` and `}` end a plain value, as YAML says, so `[${tools}]` does not
 read; in quotes it is the same whole value, with its type.

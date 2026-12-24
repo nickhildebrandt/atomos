@@ -587,13 +587,10 @@ fn serving(arguments: &[String]) -> ExitCode {
         );
         return ExitCode::FAILURE;
     };
-    match dhcp::serve(device, offer, std::path::Path::new(taken)) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            eprintln!("serve-dhcp: {why}");
-            ExitCode::FAILURE
-        }
-    }
+    exited(
+        "serve-dhcp",
+        dhcp::serve(device, offer, std::path::Path::new(taken)),
+    )
 }
 
 /// `listen <address> <tcp/port or udp/port>...`.
@@ -609,13 +606,7 @@ fn listening(arguments: &[String]) -> ExitCode {
         eprintln!("listen <address> <tcp/port or udp/port>...");
         return ExitCode::FAILURE;
     };
-    match probe::crossing::listen(address, ports) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            eprintln!("listen: {why}");
-            ExitCode::FAILURE
-        }
-    }
+    exited("listen", probe::crossing::listen(address, ports))
 }
 
 /// `ask-time <address>`: whether the clock there answers a time request,
@@ -654,13 +645,10 @@ fn updating(arguments: &[String]) -> ExitCode {
         eprintln!("serve-update <address:port> <the provider's directory>");
         return ExitCode::FAILURE;
     };
-    match provider::serve(at, std::path::Path::new(directory)) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            eprintln!("serve-update: {why}");
-            ExitCode::FAILURE
-        }
-    }
+    exited(
+        "serve-update",
+        provider::serve(at, std::path::Path::new(directory)),
+    )
 }
 
 /// `serve-dns <address> <zone> [<certificate> <key>]`: over TLS too where
@@ -674,13 +662,7 @@ fn answering(arguments: &[String]) -> ExitCode {
         eprintln!("serve-dns <address> <the world's zone> [<the world's certificate> <its key>]");
         return ExitCode::FAILURE;
     };
-    match dns::serve(address, &zone, certified) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            eprintln!("serve-dns: {why}");
-            ExitCode::FAILURE
-        }
-    }
+    exited("serve-dns", dns::serve(address, &zone, certified))
 }
 
 /// The world's certificate's file and its key's, where a resolver is told
@@ -854,16 +836,22 @@ mod tests {
             words.iter().map(|word| (*word).to_owned()).collect()
         };
         // Each called without what it needs: said how it is called, and
-        // ended as a failure -- but the servers of one request, which read
-        // it from their standard input.
+        // ended as a failure -- the servers of one request too, which say
+        // so before they read their standard input.
         for command in [
             "serve-dhcp",
             "listen",
             "serve-dns",
             "serve-update",
+            "serve-provider",
+            "serve-page",
+            "serve-time",
             "ask-time",
             "ask-nts",
             "confinement",
+            "audit-tls",
+            "air",
+            "time-connections",
             "send-syn",
             "watch-segments",
             "flood-syns",
@@ -895,6 +883,28 @@ mod tests {
             ]))
             .map(exit),
             Some(exit(std::process::ExitCode::FAILURE))
+        );
+        // Told what it needs, but unable to do it: said why, and ended as a
+        // failure -- a port that is none, a time asked where no request
+        // may be sent (the broadcast address, refused a socket that did not
+        // ask for it), a provider whose terms are not there.
+        for words in [
+            &["listen", "127.0.0.1", "tcp/none"][..],
+            &["ask-time", "255.255.255.255"],
+            &["serve-update", "127.0.0.1:0", "/nonexistent/provider"],
+        ] {
+            let mut called = vec!["atomos-testd"];
+            called.extend(words);
+            assert_eq!(
+                super::subcommand(&arguments(&called)).map(exit),
+                Some(exit(std::process::ExitCode::FAILURE)),
+                "{words:?}"
+            );
+        }
+        // A listener told no ports listens on nothing, and is done.
+        assert_eq!(
+            super::subcommand(&arguments(&["atomos-testd", "listen", "127.0.0.1"])).map(exit),
+            Some(exit(std::process::ExitCode::SUCCESS))
         );
         // A claims file, or none, is the daemon's own run.
         assert!(super::subcommand(&arguments(&["atomos-testd", "/claims"])).is_none());
@@ -975,6 +985,8 @@ mod tests {
             super::said("mended", "dns:x", Err("no such claim".to_owned())),
             "TESTD mended dns:x\tno such claim"
         );
+        // And answered so on the daemon's line, its standard output.
+        super::reply("broke", "dns:x", Ok(()));
     }
 
     #[test]

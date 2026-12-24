@@ -162,16 +162,12 @@ fn a_compositor_s_confinement_says_how_mesa_draws_in_it() {
         said,
         [
             "Environment=XDG_SESSION_TYPE=wayland",
-            "Environment=GALLIUM_DRIVER=softpipe",
             "Environment=MESA_SHADER_CACHE_DISABLE=true",
         ],
         "{drawing}"
     );
     assert!(
-        drawing.contains(
-            "-/dev/dri/renderD191\nEnvironment=GALLIUM_DRIVER=softpipe\n\
-             Environment=MESA_SHADER_CACHE_DISABLE=true\n"
-        ),
+        drawing.contains("-/dev/dri/renderD191\nEnvironment=MESA_SHADER_CACHE_DISABLE=true\n"),
         "{drawing}"
     );
     let (text, said) = environment_of(Screen::Text);
@@ -575,7 +571,8 @@ fn a_program_of_a_person_s_session_is_refused_where_it_could_be_said_two_ways() 
             "thing sets XDG_CONFIG_HOME, which it is told as it sees a person's own: said once",
         ),
     ] {
-        let error = systemd::install(&mut Rootfs::new(), &service).expect_err(said);
+        let error = systemd::install(&mut Rootfs::new(), atomos_modules::systemd::ID, &service)
+            .expect_err(said);
         assert!(
             atomos_error::said(&error).contains(said),
             "{}",

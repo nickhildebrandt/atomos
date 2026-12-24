@@ -24,7 +24,7 @@ use super::desktop::{SLACK, as_ada, every_app_stopped, kept_picture, look_at, se
 use super::login::logged_in;
 
 /// The Settings' unit in the person's session.
-fn unit() -> String {
+fn settings_unit() -> String {
     atomos_peer::unit::app_unit("de.ts13.atomos.SystemSettings")
 }
 
@@ -67,7 +67,7 @@ pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key
     as_ada(
         port,
         key,
-        &format!("systemctl --user start '{}'", unit()),
+        &format!("systemctl --user start '{}'", settings_unit()),
         "the Settings could not be started",
     );
     let deadline = Instant::now() + Timeout::Boot.duration();
@@ -126,7 +126,7 @@ pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key
     as_ada(
         port,
         key,
-        &format!("systemctl --user stop '{}'", unit()),
+        &format!("systemctl --user stop '{}'", settings_unit()),
         "the Settings could not be stopped",
     );
 }
