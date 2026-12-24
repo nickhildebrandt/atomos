@@ -24,7 +24,7 @@ use atomos_dbus::message::Message;
 use atomos_testkit::timeout::Timeout;
 
 use common::logind::{
-    Bus, Flooder, Keeping, LogindStandIn, MANAGER, Misanswer, NULL, SESSION, Say,
+    Bus, Flooder, Keeping, LogindStandIn, MANAGER, Misanswer, NULL, SESSION, Say, Switch,
     flooded_system_bus, system_bus,
 };
 
@@ -432,6 +432,83 @@ fn the_terminal_is_switched_through_the_seat_where_the_session_has_one() {
             .calls()
             .iter()
             .any(|call| call.starts_with("SwitchTo"))
+    );
+}
+
+#[test]
+fn whether_the_session_is_in_front_is_asked_of_logind_and_a_difference_is_a_change() {
+    // A switch logind made without a word yet: its last signal said the
+    // session was in front, and only logind's answer, asked, says it is
+    // away -- once, however often it is asked, and with the word that was
+    // on its way read after it and changing nothing.
+    let bus = system_bus();
+    let stand_in = LogindStandIn::start(
+        &bus,
+        Keeping {
+            switches: Switch::MadeUnsaid,
+            ..Keeping::default()
+        },
+    );
+    let mut logind = session(&bus);
+    logind.switch_to(3).expect("switched");
+    assert!(logind.is_active(), "no word of it yet");
+    assert!(logind.changes().expect("read").is_empty());
+    assert!(logind.ask_active().expect("asked"), "a change");
+    assert!(!logind.is_active());
+    assert_eq!(
+        stand_in.calls().last().map(String::as_str),
+        Some("Get org.freedesktop.login1.Session Active")
+    );
+    let read = logind.changes().expect("read");
+    assert!(matches!(read[..], [Change::Active(false)]), "{read:?}");
+    assert!(!logind.ask_active().expect("asked again"), "no change");
+    assert!(logind.changes().expect("read").is_empty());
+    // The word that was on its way, then the session in front again:
+    // only the second is a change.
+    stand_in.say(Say::Active(false, true));
+    stand_in.say(Say::Active(true, true));
+    let read = changes(&mut logind, 1);
+    assert!(matches!(read[..], [Change::Active(true)]), "{read:?}");
+    assert!(logind.is_active());
+}
+
+#[test]
+fn logind_s_word_said_while_the_ask_waited_is_taken_before_its_answer_and_once() {
+    // The session's leaving, said while the ask waited for its answer: the
+    // older word is taken first, the answer after it agrees, and the
+    // change is one.
+    let bus = system_bus();
+    let stand_in = LogindStandIn::start(
+        &bus,
+        Keeping {
+            switches: Switch::MadeSaidWithTheAnswer,
+            ..Keeping::default()
+        },
+    );
+    let mut logind = session(&bus);
+    logind.switch_to(3).expect("switched");
+    assert!(logind.is_active(), "no word of it yet");
+    assert!(logind.ask_active().expect("asked"), "a change");
+    assert!(!logind.is_active());
+    let read = logind.changes().expect("read");
+    assert!(matches!(read[..], [Change::Active(false)]), "{read:?}");
+    assert_eq!(
+        stand_in.calls().last().map(String::as_str),
+        Some("Get org.freedesktop.login1.Session Active")
+    );
+}
+
+#[test]
+fn an_ask_logind_does_not_answer_says_what_was_asked() {
+    let bus = system_bus();
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
+    let mut logind = session(&bus);
+    drop(stand_in);
+    let refused = logind.ask_active().expect_err("no logind to answer");
+    assert!(!refused.unanswered(), "gone, not hung: {refused:?}");
+    assert!(
+        matches!(refused, Error::Refused { asked, .. } if asked == "say whether the session is in front"),
+        "{refused:?}"
     );
 }
 
