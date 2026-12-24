@@ -27,8 +27,8 @@ use crate::syntax;
 use crate::test_code::CRATES;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}7 core";
+/// The rule's id (decision 0279).
+const ID: &str = "C-INVENTORY-2";
 
 /// The list.
 const LIST: &str = "ci/core-paths.tsv";
@@ -38,7 +38,8 @@ const PLACES: &[&str] = &[LIST, CRATES];
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}7 core",
     holds: "every row of ci/core-paths.tsv names a Rust file of the crates, once, with a why \
             of its own",
     // Positive (decision 0279): the list equals files the tree holds, each
@@ -129,7 +130,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         path: LIST.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     let Some(bytes) = tree.file(LIST) else {
@@ -236,35 +237,35 @@ mod tests {
                 vec![
                     "ci/core-paths.tsv:2:0: names crates/a/src/gone.rs, which does not exist \
                      (\u{a7}7): name the file the code moved to, or take the row out with the \
-                     reason in the commit (\u{a7}7 core)"
+                     reason in the commit (C-INVENTORY-2, \u{a7}7 core)"
                 ],
                 vec![
                     "ci/core-paths.tsv:3:0: names crates/a/src/plan.rs again, first on line 1: a \
                      file named twice counts twice in the core's figure; take this row out \
-                     (\u{a7}7 core)"
+                     (C-INVENTORY-2, \u{a7}7 core)"
                 ],
                 vec![
                     "ci/core-paths.tsv:1:0: names crates/a/src/plan.rs without why it is of the \
-                     core: write <path>\\t<why> (\u{a7}7 core)"
+                     core: write <path>\\t<why> (C-INVENTORY-2, \u{a7}7 core)"
                 ],
                 vec![
                     "ci/core-paths.tsv:1:0: names crates/a/Cargo.toml, which is no Rust file of \
                      the crates: the core is the crates' code that coverage measures and \
-                     mutants change (\u{a7}7 core)"
+                     mutants change (C-INVENTORY-2, \u{a7}7 core)"
                 ],
                 vec![
                     "ci/core-paths.tsv:1:0: names crates/a/src/plan.rs without why it is of the \
-                     core: write <path>\\t<why> (\u{a7}7 core)",
+                     core: write <path>\\t<why> (C-INVENTORY-2, \u{a7}7 core)",
                     "ci/core-paths.tsv:3:0: gives crates/a/src/run.rs the reason line 2 gives: \
-                     say what makes this file of the core, as no other row says it (\u{a7}7 core)"
+                     say what makes this file of the core, as no other row says it (C-INVENTORY-2, \u{a7}7 core)"
                 ],
                 vec![
                     "ci/core-paths.tsv:0:0: is no file of the tree, and the core (\u{a7}7) is \
-                     what it names: restore the list (\u{a7}7 core)"
+                     what it names: restore the list (C-INVENTORY-2, \u{a7}7 core)"
                 ],
                 vec![
                     "ci/core-paths.tsv:0:0: names no file: a core of nothing holds nothing \
-                     (\u{a7}10); list the core's files (\u{a7}7 core)"
+                     (\u{a7}10); list the core's files (C-INVENTORY-2, \u{a7}7 core)"
                 ],
             ]
         );
@@ -282,7 +283,7 @@ mod tests {
             said,
             [
                 "ci/core-paths.tsv:0:0: is no text the rule can read (invalid utf-8 sequence of 1 \
-              bytes from index 0) (\u{a7}7 core)"
+              bytes from index 0) (C-INVENTORY-2, \u{a7}7 core)"
             ]
         );
         tree.insert(

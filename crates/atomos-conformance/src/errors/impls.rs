@@ -36,8 +36,8 @@ use crate::syntax::place;
 use crate::test_code::TestCode;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 22 impls";
+/// The rule's id (decision 0279).
+const ID: &str = "C-ERROR-4";
 
 /// The files that implement `Error` by hand, each with its reason.
 const LIST: &str = "ci/hand-written-errors.tsv";
@@ -58,7 +58,8 @@ const SERDE: [&str; 2] = ["de", "ser"];
 
 /// §5d rule 22, an error made by its derive.
 pub(crate) const IMPLS: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 22 impls",
     holds: "outside the tests, no crate's src/ implements Error by hand but the files \
             ci/hand-written-errors.tsv lists, each with its reason, and the list names no other",
     // Positive (decision 0279): the impls written by hand, read from the
@@ -162,39 +163,33 @@ pub(crate) const IMPLS: Rule = Rule {
 /// every row without its reason.
 fn check(tree: &Tree) -> Vec<Finding> {
     let code = TestCode::of(tree);
-    let (listed, mut findings) = Listed::read(tree, LIST, 1, PARAGRAPH, FORM);
+    let (listed, mut findings) = Listed::read(tree, LIST, 1, ID, FORM);
     let mut excepted: Vec<Vec<String>> = Vec::new();
-    let (judged, unread) = judged(
-        tree,
-        PLACES,
-        sources(tree, &code),
-        PARAGRAPH,
-        |path, file| {
-            let written: Vec<Place> = Declared::of(file)
-                .impls
-                .into_iter()
-                .filter(|item| implements_error(item))
-                .map(|item| {
-                    let (line, column) = place(item.impl_token.span);
-                    (
-                        line,
-                        column,
-                        "implements Error by hand: derive thiserror::Error, the message in \
+    let (judged, unread) = judged(tree, PLACES, sources(tree, &code), ID, |path, file| {
+        let written: Vec<Place> = Declared::of(file)
+            .impls
+            .into_iter()
+            .filter(|item| implements_error(item))
+            .map(|item| {
+                let (line, column) = place(item.impl_token.span);
+                (
+                    line,
+                    column,
+                    "implements Error by hand: derive thiserror::Error, the message in \
                          #[error(...)], the cause a #[source] field"
-                            .to_owned(),
-                    )
-                })
-                .collect();
-            if !written.is_empty() && listed.admits(&[path]) {
-                excepted.push(vec![path.to_owned()]);
-                return Vec::new();
-            }
-            written
-        },
-    );
+                        .to_owned(),
+                )
+            })
+            .collect();
+        if !written.is_empty() && listed.admits(&[path]) {
+            excepted.push(vec![path.to_owned()]);
+            return Vec::new();
+        }
+        written
+    });
     findings.extend(judged);
     excepted.extend(unread.iter().flat_map(|path| listed.keys_of(path)));
-    findings.extend(listed.unused(&excepted, PARAGRAPH, |key| {
+    findings.extend(listed.unused(&excepted, ID, |key| {
         format!(
             "lists {}, which implements no Error by hand",
             key.join("\t")
@@ -275,7 +270,7 @@ mod tests {
             [
                 "crates/atomos-image/src/disk.rs:2:1: implements Error by hand: derive \
                  thiserror::Error, the message in #[error(...)], the cause a #[source] field \
-                 (\u{a7}5d rule 22 impls)"
+                 (C-ERROR-4, \u{a7}5d rule 22 impls)"
             ]
         );
         assert!(said(1)[0].starts_with("crates/atomos-engine/src/watchdog.rs:2:10: "));
@@ -284,7 +279,7 @@ mod tests {
             [
                 "ci/hand-written-errors.tsv:2:0: lists crates/atomos-jinja/src/error.rs, which \
                  implements no Error by hand: take the row out, the list only shrinks \
-                 (\u{a7}5d rule 22 impls)"
+                 (C-ERROR-4, \u{a7}5d rule 22 impls)"
             ]
         );
         assert_eq!(
@@ -292,7 +287,7 @@ mod tests {
             [
                 "ci/hand-written-errors.tsv:1:0: lists crates/atomos-jinja/src/error.rs without \
                  all of its columns: write <path>, a tab, why the derive cannot be used there \
-                 and what would end the exception (\u{a7}5d rule 22 impls)"
+                 and what would end the exception (C-ERROR-4, \u{a7}5d rule 22 impls)"
             ]
         );
     }

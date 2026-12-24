@@ -16,8 +16,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::manifests::toml_of;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "§11";
+/// The rule's id (decision 0279).
+const ID: &str = "C-LICENCE-1";
 
 /// cargo-deny's configuration.
 const DENY: &str = "deny.toml";
@@ -96,10 +96,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
         path: DENY.to_owned(),
         line: 0,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
-    match toml_of(tree, DENY, PARAGRAPH) {
+    match toml_of(tree, DENY, ID) {
         Ok(config) => faults(&config)
             .into_iter()
             .map(|fault| {
@@ -114,7 +114,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "§11",
     holds: "every crate excepted from the licence policy is fenced in to atomos-manual-build",
     class: Class::Positive,
     set: Set::Deps,

@@ -47,8 +47,8 @@ use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{attribute, unread};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraphs.
-const PARAGRAPH: &str = "\u{a7}5d rules 14 and 15";
+/// The rule's id (decision 0279).
+const ID: &str = "C-NAMES-1";
 
 /// The names another API or a program fixes, each with who fixes it.
 const LIST: Exceptions = Exceptions {
@@ -131,7 +131,8 @@ const RESULT: (&str, &str) = ("crates/atomos-a/src/result.rs", "fn f() { Err(())
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rules 14 and 15",
     holds: "every identifier is made of words written out, in British English, but the names \
             ci/foreign-words.tsv says another API or a program fixes",
     // A rule (measurement 0182), with no construction: the positive form
@@ -482,11 +483,11 @@ fn judged<'a>(
 
 /// Every place in `tree` that breaks the rule.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let (listed, mut findings) = match LIST.rows(tree, PARAGRAPH) {
+    let (listed, mut findings) = match LIST.rows(tree, ID) {
         Ok(listed) => listed,
         Err(absent) => return vec![absent],
     };
-    findings.extend(unread(tree, PARAGRAPH));
+    findings.extend(unread(tree, ID));
     let rows = Rows::new(listed.iter().map(|row| row.entry.as_str()));
     let mut used = BTreeSet::new();
     for (path, bytes) in tree.under(SOURCES) {
@@ -497,7 +498,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             used.insert(path);
             continue;
         }
-        let tokens = match lexed(path, bytes, PARAGRAPH) {
+        let tokens = match lexed(path, bytes, ID) {
             Ok((_, tokens)) => tokens,
             Err(unread) => {
                 findings.push(unread);
@@ -511,7 +512,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     path: path.to_owned(),
                     line,
                     column,
-                    rule: PARAGRAPH,
+                    rule: ID,
                     message: format!(
                         "{said}: write the word out, in British English; a name another API \
                          or a program fixes goes on {} with who fixes it",
@@ -525,7 +526,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         listed
             .iter()
             .filter(|row| !used.contains(row.entry.as_str()))
-            .map(|row| LIST.unused(row, PARAGRAPH)),
+            .map(|row| LIST.unused(row, ID)),
     );
     findings
 }

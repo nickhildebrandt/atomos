@@ -17,8 +17,8 @@ use super::{missing, module, read};
 use crate::syntax;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}8 module pages";
+/// The rule's id (decision 0279).
+const ID: &str = "C-DOCS-3";
 
 /// The modules' sources.
 const SOURCES: &str = "crates/atomos-modules/src/";
@@ -49,7 +49,8 @@ const PAGE: &str = "# ssh\n\n## Summary\n\n## Parameters\n\n## Prerequisites\n\n
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}8 module pages",
     holds: "every module has its page, with the nine sections, and the index links to it",
     // The modules matched to their pages.
     class: Class::Positive,
@@ -144,7 +145,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         path: path.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     let sources: Vec<(&str, &[u8])> = tree
@@ -156,14 +157,14 @@ fn check(tree: &Tree) -> Vec<Finding> {
         .map(|bytes| read(&String::from_utf8_lossy(bytes)));
     let mut findings = Vec::new();
     if sources.is_empty() {
-        findings.push(missing(SOURCES, "the module pages' check", PARAGRAPH));
+        findings.push(missing(SOURCES, "the module pages' check", ID));
     }
     let Some(index) = index else {
-        findings.push(missing(INDEX, "the module pages' check", PARAGRAPH));
+        findings.push(missing(INDEX, "the module pages' check", ID));
         return findings;
     };
     for (path, bytes) in sources {
-        let id = match module(path, bytes, PARAGRAPH) {
+        let id = match module(path, bytes, ID) {
             Ok(module) => module.id,
             Err(refused) => {
                 findings.push(refused);

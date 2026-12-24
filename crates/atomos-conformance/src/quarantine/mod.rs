@@ -763,7 +763,8 @@ fn is_lane(name: &str) -> bool {
 
 /// The rule over the quarantine's proof.
 pub(crate) const PROOF: ChangeRule = ChangeRule {
-    paragraph: PROOF_ID,
+    id: PROOF_ID,
+    paragraph: "\u{a7}10",
     holds: "every row of ci/quarantine.tsv reads and holds decision 0259 §9's conditions: it failed \
             and it passed, two captures prove it, a lane owns it, its debt ends at most seven days \
             after it entered, not later than today, its signature is in its normal form and the \
@@ -817,7 +818,8 @@ const SECURITY_PLACES: &[&str] = &[
 
 /// The rule over the tests of security.
 pub(crate) const SECURITY: ChangeRule = ChangeRule {
-    paragraph: SECURITY_ID,
+    id: SECURITY_ID,
+    paragraph: "\u{a7}10",
     holds: "no row of ci/quarantine.tsv names a test of security -- the vault and its keys, \
             signatures, updates, boot, login, permissions, the firewall -- but one whose Verifies: \
             trace names requirements of the specification all outside the security characteristic",

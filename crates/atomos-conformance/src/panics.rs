@@ -29,8 +29,8 @@ use crate::test_code::{CRATES, TestCode};
 use crate::unsafety::{attribute, links};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}6";
+/// The rule's id (decision 0279).
+const ID: &str = "C-PANIC-1";
 
 /// The lints the clippy stage's pass denies, by their paths.
 const LINTS: [&str; 2] = ["clippy::expect_used", "clippy::unwrap_used"];
@@ -50,7 +50,8 @@ const GROUP: &str = "clippy::restriction";
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}6",
     holds: "nothing of the product lifts clippy's unwrap_used or expect_used, which the clippy \
             stage's pass over the product's code denies: the compiler holds the calls outside \
             the tests",
@@ -238,12 +239,12 @@ fn lifted(body: &[TokenTree]) -> Vec<String> {
 fn check(tree: &Tree) -> Vec<Finding> {
     let code = TestCode::of(tree);
     // A file that is a link is read by nothing: the index holds the link.
-    let mut findings = links(tree, &[CRATES], PARAGRAPH);
+    let mut findings = links(tree, &[CRATES], ID);
     for (path, bytes) in tree.under(&[CRATES]) {
         if !code.is_product(path) {
             continue;
         }
-        match lexed(path, bytes, PARAGRAPH) {
+        match lexed(path, bytes, ID) {
             Ok((_, tokens)) => findings.extend(lifts(path, tokens)),
             Err(finding) => findings.push(finding),
         }
@@ -285,7 +286,7 @@ fn lifts(path: &str, tokens: TokenStream) -> Vec<Finding> {
                         path: path.to_owned(),
                         line: place.line,
                         column: place.column + 1,
-                        rule: PARAGRAPH,
+                        rule: ID,
                         message: format!(
                             "lifts {lint}, which \u{a7}6 never lifts outside the tests: return \
                              the error with the file, the line and the remedy instead"

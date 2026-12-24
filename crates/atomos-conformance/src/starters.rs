@@ -53,8 +53,8 @@ use syn::visit::Visit;
 use crate::syntax::{self, is_production, is_rust, is_test};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}3 starters";
+/// The rule's id (decision 0279).
+const ID: &str = "C-PROCESS-2";
 
 /// The one file §3's clause grants the transient unit.
 const THE_FILE: &str = "crates/atomos-console-host/src/shell.rs";
@@ -420,7 +420,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         if path == THIS_FILE || !is_rust(path) {
             continue;
         }
-        let file = match syntax::read(path, bytes, PARAGRAPH) {
+        let file = match syntax::read(path, bytes, ID) {
             Ok(file) => file,
             Err(unread) => {
                 findings.push(unread);
@@ -444,7 +444,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     path: path.to_owned(),
                     line,
                     column,
-                    rule: PARAGRAPH,
+                    rule: ID,
                     message: said(&way),
                 }),
         );
@@ -473,7 +473,8 @@ fn said(way: &Way) -> String {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}3 starters",
     holds: "no code starts a program a way ci/owners.tsv cannot refuse: a transient unit asked \
             for outside atomos-console-host's shell.rs, a starter's system-call number, or a \
             starter of the C library's declared again",

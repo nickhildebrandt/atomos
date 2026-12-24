@@ -3,12 +3,15 @@
 //! The repository's rules, as pure functions over the tree a commit holds
 //! (decision 0200).
 //!
-//! A rule is a value ([`Rule`]): its paragraph of CONTRIBUTING.md, its
-//! class (decision 0279), its stage's set, the places it reads, the function
-//! that reads them, and its cases -- breakers it must find, passers it must
-//! pass. [`RULES`] is every rule; a test of this crate fails a rule without
-//! a breaker, a breaker it does not find and a passer it does, so that no
-//! rule can stand that could not fail.
+//! A rule is a value ([`Rule`]): its id (decision 0279), which its book
+//! writes beside the rule and every finding of it names, the paragraph that
+//! states it, its class and its stage's set, the places it reads, the
+//! function that reads them, and its cases -- the
+//! breakers, trees that break the rule and that the rule must find, and the
+//! passers, trees that keep it and that it must pass. [`RULES`] is every
+//! rule; a test of this crate fails a rule without a breaker, a breaker it
+//! does not find and a passer it does, so that no rule can stand that could
+//! not fail.
 //!
 //! The tree ([`Tree`]) is what the CI's driver reads from the index or the
 //! commit being gated, never the working directory, and a Rust file in it
@@ -16,8 +19,10 @@
 //! reads Rust. Nothing here starts a program, reads a file or looks at the
 //! clock: the driver hands the tree in, and says what comes back.
 //!
-//! A check is found by what its finding names: the paragraph of CONTRIBUTING.md
-//! or the stable id it holds ([`Rule::paragraph`]). [`RULES`] is every rule over
+//! A check is found by what its finding names: its id, `C-<TOPIC>-<n>`, given
+//! once and never reused ([`Rule::id`]), beside the paragraph of
+//! CONTRIBUTING.md that states it, which moves as the text does
+//! ([`Rule::paragraph`]). [`RULES`] is every rule over
 //! one tree, each of one stage's set ([`Set`]); [`CHANGE_RULES`] every rule over a
 //! change, which reads the tree against its base and the day of the run. Each
 //! rule lives in a module, whose documentation says what it holds and why,
@@ -75,6 +80,8 @@ mod preconditions;
 mod processor;
 pub mod quarantine;
 mod records;
+mod registry;
+mod rule_ids;
 mod rustdoc;
 mod search;
 mod secrets;
@@ -192,18 +199,33 @@ pub struct Finding {
     pub line: usize,
     /// Its column, from one; nought for the line as a whole.
     pub column: usize,
-    /// The rule it breaks: its paragraph's number.
+    /// The rule it breaks, by its id ([`Rule::id`], [`ChangeRule::id`]).
     pub rule: &'static str,
     /// What is wrong there, and what to do about it.
     pub message: String,
 }
 
+/// The finding as its reader is told it: the place, what is wrong there,
+/// and the rule as [`Rule::cited`] cites a rule of either list --
+/// `crates/a/src/lib.rs:3:1: ... (C-UNSAFE-1, §3)` -- or by its id alone,
+/// for a rule of no list.
 impl fmt::Display for Finding {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let cited = RULES
+            .iter()
+            .find(|rule| rule.id == self.rule)
+            .map(Rule::cited)
+            .or_else(|| {
+                CHANGE_RULES
+                    .iter()
+                    .find(|rule| rule.id == self.rule)
+                    .map(ChangeRule::cited)
+            })
+            .unwrap_or_else(|| self.rule.to_owned());
         write!(
             formatter,
-            "{}:{}:{}: {} ({})",
-            self.path, self.line, self.column, self.message, self.rule
+            "{}:{}:{}: {} ({cited})",
+            self.path, self.line, self.column, self.message
         )
     }
 }
@@ -271,10 +293,17 @@ impl Class {
 /// A rule of the repository.
 #[derive(Debug, Clone, Copy)]
 pub struct Rule {
-    /// The paragraph of CONTRIBUTING.md it holds, or the rulebook's rule,
-    /// which names it: `§3 starters`, `R6.5`; or, for a rule that has one,
-    /// its stable id of decision 0279, which CONTRIBUTING writes beside the
-    /// rule's paragraph: `C-FORM-1`.
+    /// Its id (decision 0279, section 1), the key a finding and a trace
+    /// name it by: bare, unique across the registry and never reused --
+    /// its book's own where the book numbers its rules (the desktop's
+    /// rulebook's `R6.5`), else `<BOOK>-<TOPIC>-<n>` (CONTRIBUTING's
+    /// `C-UNSAFE-1`), written beside the rule in its book. The ids of both
+    /// lists, [`RULES`] and [`CHANGE_RULES`], are held to that grammar, and
+    /// none twice, when the crate compiles.
+    pub id: &'static str,
+    /// The paragraph that states it, for the reader: `§15.15`, the
+    /// rulebook's `R6.5`. No key: paragraphs are renumbered, and two have
+    /// had one number.
     pub paragraph: &'static str,
     /// What it holds, as a sentence.
     pub holds: &'static str,
@@ -417,7 +446,50 @@ pub const RULES: &[Rule] = &[
     generated::RULE,
     cryptography::fences::OPENSSL,
     cryptography::fences::AUDIT,
+    rule_ids::RULE,
 ];
+
+impl Rule {
+    /// The rule as its reader is told it, the one form a finding and the
+    /// driver's lines cite it in: its id and the paragraph that states it,
+    /// `C-UNSAFE-1, §3`, or its id alone where the id is the paragraph's
+    /// own number, a rulebook's `R6.5`.
+    #[must_use]
+    pub fn cited(&self) -> String {
+        cited(self.id, self.paragraph)
+    }
+}
+
+impl ChangeRule {
+    /// The rule as its reader is told it, as [`Rule::cited`]:
+    /// `C-LISTS-1, §10`.
+    #[must_use]
+    pub fn cited(&self) -> String {
+        cited(self.id, self.paragraph)
+    }
+}
+
+/// A rule of `id`, stated in `paragraph`, as its reader is told it.
+fn cited(id: &str, paragraph: &str) -> String {
+    if paragraph == id {
+        id.to_owned()
+    } else {
+        format!("{id}, {paragraph}")
+    }
+}
+
+// Every rule's id, of both lists, in decision 0279's grammar, and none an
+// earlier rule's: a list that breaks either does not compile: the
+// compiler's error names the id, and the line it points at which of the
+// two it breaks.
+const _: () = {
+    if let Some(out_of_the_grammar) = registry::malformed(&registry::IDS) {
+        panic!("{}", out_of_the_grammar);
+    }
+    if let Some(the_id_of_two_rules) = registry::doubled(&registry::IDS) {
+        panic!("{}", the_id_of_two_rules);
+    }
+};
 
 /// The rules of `set`, in the order of [`RULES`].
 #[must_use]
@@ -496,15 +568,13 @@ pub fn places(rules: &[Rule]) -> Vec<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use proptest::prelude::*;
 
-    use super::{Case, Class, Finding, RULES, Rule, Set, Tree, owners};
+    use super::{CHANGE_RULES, Case, Class, Finding, RULES, Rule, Set, Tree, owners};
 
-    /// The paragraphs of the rules `set` holds, in their order.
-    fn paragraphs(set: Set) -> Vec<&'static str> {
-        super::of(set).iter().map(|rule| rule.paragraph).collect()
+    /// The ids of the rules `set` holds, in their order.
+    fn ids(set: Set) -> Vec<&'static str> {
+        super::of(set).iter().map(|rule| rule.id).collect()
     }
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
@@ -512,107 +582,108 @@ mod tests {
     /// the stages names them: the `deps` stage's among them.
     #[test]
     fn each_stage_s_set_is_the_rules_that_name_it() {
-        // The oracle: the paragraphs each stage holds, as CONTRIBUTING's
-        // table of the stages names them.
+        // The oracle: the rules each stage holds, by their ids, as
+        // CONTRIBUTING's table of the stages names them.
         assert_eq!(
-            paragraphs(Set::Lint),
+            ids(Set::Lint),
             [
-                "\u{a7}5d rule 24",
-                "\u{a7}5d rule 25",
-                "\u{a7}7a rule 17",
-                "\u{a7}3 starters",
-                "\u{a7}5d.32",
-                "\u{a7}5d.48",
-                "\u{a7}5d.49",
-                "\u{a7}7a.1",
-                "\u{a7}7a.2",
-                "\u{a7}7a.10",
-                "\u{a7}5d rule 34",
-                "\u{a7}5d rule 44 deadlines",
-                "\u{a7}9",
-                "\u{a7}8 records",
-                "\u{a7}6 places",
-                "\u{a7}7 accuracy statement",
-                "\u{a7}13",
-                "\u{a7}10",
-                "\u{a7}5d rule 11",
-                "\u{a7}5d rule 10",
-                "\u{a7}10 own binaries",
-                "\u{a7}5d rule 46 macros",
-                "M22.74",
-                "\u{a7}5d rule 23",
-                "\u{a7}5d rule 26",
-                "\u{a7}5d rule 5",
-                "\u{a7}5d rule 13",
-                "\u{a7}5d rules 14 and 15",
-                "\u{a7}5d rule 17",
-                "\u{a7}5d rule 18",
-                "\u{a7}5d rule 19",
-                "\u{a7}5d rule 8",
-                "\u{a7}5d rule 27",
-                "\u{a7}5d rule 28",
-                "\u{a7}5d rule 32 build record",
-                "\u{a7}7 unit verifier",
-                "\u{a7}13 digests",
-                "\u{a7}12 baseline",
-                "\u{a7}12 one unit writer",
-                "\u{a7}12 not switchable",
+                "C-FORM-3",
+                "C-FORM-4",
+                "C-OWNERS-1",
+                "C-PROCESS-2",
+                "C-YAML-1",
+                "C-SECRET-1",
+                "C-MOTION-1",
+                "C-SPEC-1",
+                "C-SPEC-2",
+                "C-SPEC-3",
+                "C-TESTCODE-5",
+                "C-WAITS-1",
+                "C-COMMIT-1",
+                "C-RECORDS-1",
+                "C-REFUSALS-1",
+                "C-ACCURACY-1",
+                "C-BEHAVIOUR-1",
+                "C-BENCH-1",
+                "C-SURFACE-1",
+                "C-LENGTH-1",
+                "C-BINARIES-1",
+                "C-MACROS-1",
+                "C-GENERATED-2",
+                "C-LINTS-1",
+                "C-FORM-5",
+                "C-RUSTDOC-1",
+                "C-RUSTDOC-2",
+                "C-NAMES-1",
+                "C-NAMES-2",
+                "C-NAMES-3",
+                "C-NAMES-4",
+                "C-HELPERS-1",
+                "C-HELPERS-2",
+                "C-HELPERS-3",
+                "C-HELPERS-4",
+                "C-HELPERS-5",
+                "C-DIGEST-1",
+                "C-HARDENING-1",
+                "C-HARDENING-2",
+                "C-HARDENING-3",
                 "C-FORM-1",
                 "C-FORM-2",
                 "C-ERROR-1",
-                "\u{a7}6",
-                "\u{a7}5d rule 16 bindings",
-                "\u{a7}5d rule 16",
-                "\u{a7}5d rule 22 impls",
-                "\u{a7}5d rule 22 strings",
-                "\u{a7}6 causes",
-                "\u{a7}5d rule 39",
-                "\u{a7}6 secret causes",
-                "Q-230",
-                "\u{a7}7 test levels",
-                "\u{a7}7 core",
-                "\u{a7}7 test kinds",
-                "\u{a7}5d rule 21",
-                "\u{a7}5d rules 20 and 29",
-                "\u{a7}5d rule 30",
-                "\u{a7}5d rule 33",
-                "\u{a7}11 headers",
-                "\u{a7}5 processor",
-                "\u{a7}1",
-                "\u{a7}5d rule 7",
-                "R23",
+                "C-PANIC-1",
+                "C-ERROR-2",
+                "C-ERROR-3",
+                "C-ERROR-4",
+                "C-ERROR-5",
+                "C-ERROR-6",
+                "C-ERROR-7",
+                "C-ERROR-8",
+                "C-MODULES-2",
+                "C-INVENTORY-1",
+                "C-INVENTORY-2",
+                "C-INVENTORY-3",
+                "C-TESTCODE-1",
+                "C-TESTCODE-2",
+                "C-TESTCODE-3",
+                "C-TESTCODE-4",
+                "C-LICENCE-2",
+                "C-PROCESSOR-1",
+                "C-LANGUAGE-1",
+                "C-DATA-1",
+                "R15.3",
                 "R9.5",
                 "R23.4",
-                "Q-230 contract",
+                "C-MODULES-1",
                 "C-TEST-44",
                 "C-CODE-44",
-                "C-GENERATED-1"
+                "C-GENERATED-1",
+                "C-RULES-1",
             ]
         );
-        assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5", "C-UNSAFE-2"]);
+        assert_eq!(ids(Set::Unsafe), ["C-UNSAFE-1", "R6.5", "C-UNSAFE-2"]);
         assert_eq!(
-            paragraphs(Set::Docs),
+            ids(Set::Docs),
             [
-                "\u{a7}8",
-                "\u{a7}6a",
-                "Q-355",
-                "\u{a7}12g",
-                "\u{a7}8 module pages",
-                "\u{a7}12e",
-                "C-DOCS-1"
+                "C-DOCS-6",
+                "C-WARNINGS-1",
+                "C-API-1",
+                "C-DATABASE-1",
+                "C-DOCS-3",
+                "C-DOCS-7",
+                "C-DOCS-1",
             ]
         );
         assert_eq!(
-            paragraphs(Set::Deps),
+            ids(Set::Deps),
             [
-                "\u{a7}4",
-                "\u{a7}5",
-                "\u{a7}5 direction",
-                "\u{a7}5d.1",
-                "\u{a7}5d.2",
-                "\u{a7}11",
+                "C-DEPS-1",
+                "C-CRATES-1",
+                "C-CRATES-2",
+                "C-DEPS-2",
+                "C-MANIFEST-1",
+                "C-LICENCE-1",
                 "C-CRYPTO-1",
-                "C-CRYPTO-2"
+                "C-CRYPTO-2",
             ]
         );
     }
@@ -634,22 +705,17 @@ mod tests {
     /// each of its breakers and passes each of its passers.
     #[test]
     fn every_rule_has_a_breaker_it_finds_and_a_passer_it_passes() {
-        let mut paragraphs = BTreeSet::new();
         for rule in RULES {
-            assert!(
-                paragraphs.insert(rule.paragraph),
-                "{} twice",
-                rule.paragraph
-            );
-            assert!(!rule.breakers.is_empty(), "{}: no breaker", rule.paragraph);
-            assert!(!rule.passers.is_empty(), "{}: no passer", rule.paragraph);
-            assert!(!rule.places.is_empty(), "{}: reads nothing", rule.paragraph);
+            assert!(!rule.breakers.is_empty(), "{}: no breaker", rule.id);
+            assert!(!rule.passers.is_empty(), "{}: no passer", rule.id);
+            assert!(!rule.places.is_empty(), "{}: reads nothing", rule.id);
             for breaker in rule.breakers {
                 let found = (rule.check)(&breaker.tree());
+                // Each finding names the rule by its id.
                 assert!(
-                    !found.is_empty() && found.iter().all(|finding| finding.rule == rule.paragraph),
+                    !found.is_empty() && found.iter().all(|finding| finding.rule == rule.id),
                     "{}: the breaker '{}' is not found: {found:?}",
-                    rule.paragraph,
+                    rule.id,
                     breaker.name
                 );
                 for path in breaker
@@ -661,7 +727,7 @@ mod tests {
                     assert!(
                         rule.places.iter().any(|place| path.starts_with(place)),
                         "{}: '{}' writes {path}, which the rule does not read",
-                        rule.paragraph,
+                        rule.id,
                         breaker.name
                     );
                 }
@@ -671,7 +737,7 @@ mod tests {
                     (rule.check)(&passer.tree()),
                     [],
                     "{}: the passer '{}' is found",
-                    rule.paragraph,
+                    rule.id,
                     passer.name
                 );
             }
@@ -686,13 +752,14 @@ mod tests {
                 path: path.to_owned(),
                 line: 0,
                 column: 0,
-                rule: "\u{a7}0",
+                rule: "C-OURS-1",
                 message: "a file".to_owned(),
             })
             .collect()
     }
 
     const EVERY_FILE: Rule = Rule {
+        id: "C-OURS-1",
         paragraph: "\u{a7}0",
         holds: "no file under ours/",
         class: Class::Positive,
@@ -733,8 +800,8 @@ mod tests {
         assert_eq!(
             said,
             [
-                "ours/a:0:0: a file (\u{a7}0)",
-                "ours/b:0:0: a file (\u{a7}0)"
+                "ours/a:0:0: a file (C-OURS-1)",
+                "ours/b:0:0: a file (C-OURS-1)"
             ]
         );
         assert_eq!(super::places(&[EVERY_FILE, EVERY_FILE]), ["also/", "ours/"]);
@@ -752,6 +819,7 @@ mod tests {
 
     /// A rule that cannot hold: it panics.
     const PANICKING: Rule = Rule {
+        id: "C-OURS-2",
         paragraph: "\u{a7}0",
         holds: "nothing",
         class: Class::Security,
@@ -778,6 +846,53 @@ mod tests {
         .map(Class::letter)
         .collect();
         assert_eq!(letters, "PCTBS");
+    }
+
+    /// Verifies: REQ-CI-592. Technique: equivalence partitioning -- a rule of
+    /// each stage's set, a rulebook's rule whose id is its number, a rule
+    /// over a change, and a rule of no list. Oracle: specification
+    /// (decision 0279, section 1, and CONTRIBUTING's ids beside their
+    /// paragraphs): a finding names its rule by the id, and tells its reader
+    /// the paragraph that states it.
+    #[test]
+    fn a_finding_names_its_rule_s_id_and_paragraph() {
+        let said = |rule: &'static str| {
+            Finding {
+                path: "crates/a/src/lib.rs".to_owned(),
+                line: 3,
+                column: 1,
+                rule,
+                message: "wrong".to_owned(),
+            }
+            .to_string()
+        };
+        for (id, cited) in [
+            ("C-FORM-3", "C-FORM-3, \u{a7}5d rule 24"),
+            ("C-UNSAFE-1", "C-UNSAFE-1, \u{a7}3"),
+            ("R6.5", "R6.5"),
+            ("C-DOCS-6", "C-DOCS-6, \u{a7}8"),
+            ("C-API-1", "C-API-1, \u{a7}12g"),
+            ("C-DEPS-1", "C-DEPS-1, \u{a7}4"),
+        ] {
+            let rule = RULES
+                .iter()
+                .find(|rule| rule.id == id)
+                .unwrap_or_else(|| panic!("{id} is a rule of the list"));
+            assert_eq!(rule.cited(), cited);
+            assert_eq!(
+                said(id),
+                format!("crates/a/src/lib.rs:3:1: wrong ({cited})")
+            );
+        }
+        assert_eq!(CHANGE_RULES[0].cited(), "C-LISTS-1, \u{a7}10");
+        assert_eq!(
+            said("C-LISTS-2"),
+            "crates/a/src/lib.rs:3:1: wrong (C-LISTS-2, \u{a7}10)"
+        );
+        assert_eq!(
+            said("C-OURS-9"),
+            "crates/a/src/lib.rs:3:1: wrong (C-OURS-9)"
+        );
     }
 
     #[test]
@@ -878,7 +993,7 @@ mod tests {
                         || absent
                             .iter()
                             .any(|place| !place.is_empty() && finding.path.starts_with(place))
-                        || (finding.rule == "\u{a7}8 records"
+                        || (finding.rule == "C-RECORDS-1"
                             && finding.line == 0
                             && finding.path == "CONTRIBUTING.md"),
                     "{}",

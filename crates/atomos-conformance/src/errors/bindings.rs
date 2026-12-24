@@ -27,8 +27,8 @@ use crate::syntax::{is_rust, lexed};
 use crate::unsafety::{attribute, links};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 16 bindings";
+/// The rule's id (decision 0279).
+const ID: &str = "C-ERROR-2";
 
 /// Where the repository's Rust is.
 const PLACES: &[&str] = &["crates/", "fuzz/targets/"];
@@ -38,7 +38,8 @@ const NAMES: [&str; 2] = ["e", "err"];
 
 /// The rule.
 pub(crate) const BINDINGS: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 16 bindings",
     holds: "a value is bound as the word for what it is: an error as error, a reason as why, \
             nothing as e or err",
     // Positive (decision 0279): every binding of the repository's Rust is
@@ -94,12 +95,12 @@ pub(crate) const BINDINGS: Rule = Rule {
 
 /// The rule's findings in `tree`: each binding once per line.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let mut findings = links(tree, PLACES, PARAGRAPH);
+    let mut findings = links(tree, PLACES, ID);
     for (path, bytes) in tree.under(PLACES) {
         if !is_rust(path) {
             continue;
         }
-        match lexed(path, bytes, PARAGRAPH) {
+        match lexed(path, bytes, ID) {
             Err(finding) => findings.push(finding),
             Ok((_, tokens)) => {
                 let mut bound: BTreeSet<(usize, &'static str, usize)> = BTreeSet::new();
@@ -116,7 +117,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                             path: path.to_owned(),
                             line,
                             column,
-                            rule: PARAGRAPH,
+                            rule: ID,
                             message: format!(
                                 "binds a value as {name}: bind an error as error, a reason \
                                  passed on as text as why, and anything else as the word for \

@@ -75,8 +75,8 @@ use crate::{Case, Class, Finding, Rule, Set, Tree};
 mod dependencies;
 mod lifted;
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}7a rule 17";
+/// The rule's id (decision 0279).
+const ID: &str = "C-OWNERS-1";
 
 /// The table, from the repository's root.
 pub const TABLE: &str = "ci/owners.tsv";
@@ -273,7 +273,7 @@ fn at_row(line: usize, message: String) -> Finding {
         path: TABLE.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     }
 }
@@ -617,7 +617,7 @@ fn regionless(path: &str) -> Finding {
         path: path.to_owned(),
         line: 0,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message: format!(
             "holds no one region of the owner table's entries, a line \"{BEGIN}\" and, below \
              it, a line \"{END}\": put the two lines where the entries belong, then run cargo \
@@ -632,7 +632,7 @@ fn absent(path: &str) -> Finding {
         path: path.to_owned(),
         line: 0,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message: "is not there, and the owner table's refusals are read from it".to_owned(),
     }
 }
@@ -665,7 +665,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     path: path.to_owned(),
                     line: first_difference(&file, &mended),
                     column: 0,
-                    rule: PARAGRAPH,
+                    rule: ID,
                     message: format!(
                         "is not what {TABLE} generates: change the table, never the entries, \
                          and run cargo xtask ci --fix"
@@ -721,7 +721,7 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
         if !is_rust(path) {
             continue;
         }
-        let tokens = match syntax::lexed(path, bytes, PARAGRAPH) {
+        let tokens = match syntax::lexed(path, bytes, ID) {
             Ok((_, tokens)) => tokens,
             Err(unread) => {
                 findings.push(unread);
@@ -738,7 +738,7 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
                 path: path.to_owned(),
                 line,
                 column,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: said,
             });
         }
@@ -756,7 +756,7 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
                 path: path.to_owned(),
                 line,
                 column,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: format!(
                     "lifts clippy::{lint}, which no row of {TABLE} grants this file: call the \
                      owner the row names, or add the file to the row's owners with the reason"
@@ -795,7 +795,7 @@ fn unlifted(
                     path: (*list).to_owned(),
                     line: *at,
                     column: 0,
-                    rule: PARAGRAPH,
+                    rule: ID,
                     message: format!(
                         "names {file}, which {TABLE}'s row {line} grants clippy::{lint} by this \
                          list, and the file lifts it nowhere: take the row off"
@@ -854,7 +854,7 @@ fn unnamed(
                     path: (*list).to_owned(),
                     line: *at,
                     column: 0,
-                    rule: PARAGRAPH,
+                    rule: ID,
                     message,
                 },
                 None => at_row(row.line, message),
@@ -999,7 +999,7 @@ fn aside(path: &str, line: usize, why: &str) -> Finding {
         path: path.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message: why.to_owned(),
     }
 }
@@ -1122,7 +1122,8 @@ const WAITED: &str = "fn settled() {\n    #[expect(clippy::disallowed_methods, r
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}7a rule 17",
     holds: "clippy.toml's and deny.toml's refusals are what ci/owners.tsv generates, every lift \
             of a refusal stands in a file the table grants and names what the table grants it \
             alone, every granted file lifts one, and every path dependency is a crate of the \
@@ -1581,10 +1582,7 @@ mod tests {
         let lines: Vec<(usize, &str)> = unread
             .iter()
             .map(|finding| {
-                assert_eq!(
-                    (finding.path.as_str(), finding.rule),
-                    (TABLE, RULE.paragraph)
-                );
+                assert_eq!((finding.path.as_str(), finding.rule), (TABLE, RULE.id));
                 (
                     finding.line,
                     finding.message.split(',').next().unwrap_or(""),

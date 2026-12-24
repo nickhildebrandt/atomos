@@ -36,8 +36,8 @@ mod references;
 
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}8 records";
+/// The rule's id (decision 0279).
+const ID: &str = "C-RECORDS-1";
 
 /// The rulebook.
 const RULEBOOK: &str = "CONTRIBUTING.md";
@@ -79,7 +79,7 @@ fn finding(path: &str, line: usize, message: String) -> Finding {
         path: path.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     }
 }
@@ -175,7 +175,8 @@ const SECOND_LEVEL: &str = "# 0002 -- The second\n\n**Date:** 2026-12-02 · **St
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}8 records",
     holds: "the records are level: one id a row of an index, one number a rule of a paragraph, \
             the decisions agree with their index and with one another, and every reference to a \
             decision or a numbered rule resolves",
@@ -322,7 +323,7 @@ pub(crate) const RULE: Rule = Rule {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{PARAGRAPH, RULE, document, leading_digits, line_of, prose};
+    use super::{ID, RULE, document, leading_digits, line_of, prose};
     use crate::Tree;
 
     /// Text for the documents the rule parses: any characters, or the
@@ -352,14 +353,14 @@ mod tests {
             said(0),
             [
                 "docs/QUESTIONS.md:2:1: Q-1 is the id of 2 rows, lines 1, 2: give the newer row \
-              the next free id (claim-number.sh), and name it so wherever it is referred to (\u{a7}8 records)"
+              the next free id (claim-number.sh), and name it so wherever it is referred to (C-RECORDS-1, \u{a7}8 records)"
             ]
         );
         assert_eq!(
             said(1),
             [
                 "CONTRIBUTING.md:0:0: is not there, and the records' rule reads it: a \
-              record moved is a rule moved with it (§10) (\u{a7}8 records)"
+              record moved is a rule moved with it (§10) (C-RECORDS-1, \u{a7}8 records)"
             ]
         );
         assert_eq!(
@@ -367,14 +368,14 @@ mod tests {
             [
                 "CONTRIBUTING.md:7:0: §5d numbers a rule 2 at line 6 too: the older of the two \
               keeps its number, the newer takes the next free one of its paragraph, and each \
-              reference is mended to the rule it means (\u{a7}8 records)"
+              reference is mended to the rule it means (C-RECORDS-1, \u{a7}8 records)"
             ]
         );
         assert_eq!(
             said(3),
             [
                 "docs/decisions/0002-second.md:3:0: 0001's Superseded by names 0002, and 0002 \
-              has no Supersedes naming 0001: a relation is said by both its records (\u{a7}8 records)"
+              has no Supersedes naming 0001: a relation is said by both its records (C-RECORDS-1, \u{a7}8 records)"
             ]
         );
         assert_eq!(
@@ -382,21 +383,21 @@ mod tests {
             [
                 "docs/decisions/README.md:7:0: 0001's row says it is accepted, and its record \
               says superseded: the row begins *(superseded and the record's Status with the \
-              same, or neither (\u{a7}8 records)"
+              same, or neither (C-RECORDS-1, \u{a7}8 records)"
             ]
         );
         assert_eq!(
             said(5),
             [
                 "crates/atomos-x/src/lib.rs:1:0: names decision 0215, which is no record of \
-              docs/decisions/: name one that is, or the roadmap row the work waits in (\u{a7}8 records)"
+              docs/decisions/: name one that is, or the roadmap row the work waits in (C-RECORDS-1, \u{a7}8 records)"
             ]
         );
         assert_eq!(
             said(6),
             [
                 "ci/x.py:1:0: names §5d rule 47, which is no numbered rule of §5d in \
-              CONTRIBUTING.md (\u{a7}8 records)"
+              CONTRIBUTING.md (C-RECORDS-1, \u{a7}8 records)"
             ]
         );
     }
@@ -471,7 +472,7 @@ mod tests {
                 tree.insert(*path, text.as_str());
             }
             for finding in super::check(&tree) {
-                prop_assert_eq!(finding.rule, PARAGRAPH);
+                prop_assert_eq!(finding.rule, ID);
                 let text = files
                     .iter()
                     .find(|(path, _)| *path == finding.path)

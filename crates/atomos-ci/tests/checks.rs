@@ -38,9 +38,9 @@ const ADDED: &[(&str, &str)] = &[
 
 /// The checks a slice of decision 0200 ported out of the shell into the
 /// driver's own jobs, each with its stage, its name in the shell, the job
-/// that runs it now and the rule of `atomos-conformance` that holds it --
-/// empty for a job of the driver's that is no rule. Slice CI-3 (M0.82):
-/// stage 1. Slice CI-5a (M0.84): the contract stage's rules of errors and
+/// that runs it now and the id of the rule of `atomos-conformance` that
+/// holds it -- empty for a job of the driver's that is no rule. Slice CI-3
+/// (M0.82): stage 1. Slice CI-5a (M0.84): the contract stage's rules of errors and
 /// tests, each read from the tree and so moved into stage 1's `lint` (the
 /// owner's answer Q1 of decision 0200); a rule a construction replaced
 /// (decision 0259 §14) is named by the stage that holds the construction --
@@ -57,123 +57,78 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     ("commit", "check_dropped_languages", "messages", ""),
     ("commit", "check_one_commit_message", "messages", ""),
     ("deps", "check_anyhow", "legacy", ""),
-    ("docs", "check_api_standard", "rules", "Q-355"),
-    ("docs", "check_cut_to_atomos", "rules", "\u{a7}12e"),
-    ("docs", "check_database_standards", "rules", "\u{a7}12g"),
-    ("docs", "check_links", "rules", "\u{a7}8"),
+    ("docs", "check_api_standard", "rules", "C-API-1"),
+    ("docs", "check_cut_to_atomos", "rules", "C-DOCS-7"),
+    ("docs", "check_database_standards", "rules", "C-DATABASE-1"),
+    ("docs", "check_links", "rules", "C-DOCS-6"),
     ("docs", "check_manual_style", "style", ""),
-    ("docs", "check_warnings_catalogue", "rules", "\u{a7}6a"),
-    ("lint", "check_core_paths", "rules", "\u{a7}7 core"),
-    ("lint", "check_allow_comments", "rules", "\u{a7}5d rule 23"),
-    ("lint", "check_attributes", "rules", "\u{a7}5d rule 26"),
-    ("lint", "check_derive_order", "rules", "\u{a7}5d rule 24"),
-    (
-        "lint",
-        "check_error_bindings",
-        "rules",
-        "\u{a7}5d rule 16 bindings",
-    ),
-    ("lint", "check_error_causes", "rules", "\u{a7}6 causes"),
-    ("lint", "check_error_chains", "rules", "\u{a7}5d rule 39"),
-    (
-        "lint",
-        "check_error_impls",
-        "rules",
-        "\u{a7}5d rule 22 impls",
-    ),
-    ("lint", "check_error_names", "rules", "\u{a7}5d rule 16"),
-    ("lint", "check_hardening", "rules", "\u{a7}12 baseline"),
-    (
-        "lint",
-        "check_hardening",
-        "rules",
-        "\u{a7}12 one unit writer",
-    ),
-    (
-        "lint",
-        "check_hardening",
-        "rules",
-        "\u{a7}12 not switchable",
-    ),
-    (
-        "lint",
-        "check_identifier_words",
-        "rules",
-        "\u{a7}5d rules 14 and 15",
-    ),
-    ("lint", "check_import_groups", "rules", "\u{a7}5d rule 25"),
-    ("lint", "check_module_golden_cases", "rules", "Q-230"),
-    ("lint", "check_no_unwrap", "rules", "\u{a7}6"),
-    (
-        "lint",
-        "check_string_errors",
-        "rules",
-        "\u{a7}5d rule 22 strings",
-    ),
-    ("lint", "check_test_gates", "rules", "\u{a7}5d rule 33"),
-    ("lint", "check_test_helpers", "rules", "\u{a7}5d rule 30"),
-    ("lint", "check_test_kinds", "rules", "\u{a7}7 test kinds"),
-    ("lint", "check_test_levels", "rules", "\u{a7}7 test levels"),
-    (
-        "lint",
-        "check_test_modules",
-        "rules",
-        "\u{a7}5d rules 20 and 29",
-    ),
-    ("lint", "check_test_names", "rules", "\u{a7}5d rule 21"),
-    ("lint", "check_long_files", "rules", "\u{a7}5d rule 10"),
-    ("lint", "check_macros", "rules", "\u{a7}5d rule 46 macros"),
-    ("lint", "check_no_async", "rules", "\u{a7}7a rule 17"),
-    (
-        "lint",
-        "check_no_external_commands",
-        "rules",
-        "\u{a7}7a rule 17",
-    ),
-    (
-        "lint",
-        "check_own_binaries",
-        "rules",
-        "\u{a7}10 own binaries",
-    ),
-    ("lint", "check_public_surfaces", "rules", "\u{a7}5d rule 11"),
-    ("lint", "check_item_docs", "rules", "\u{a7}5d rule 13"),
-    ("lint", "check_module_docs", "rules", "\u{a7}5d rule 5"),
-    ("lint", "check_module_names", "rules", "\u{a7}5d rule 19"),
-    ("lint", "check_parser_names", "rules", "\u{a7}5d rule 17"),
+    ("docs", "check_warnings_catalogue", "rules", "C-WARNINGS-1"),
+    ("lint", "check_core_paths", "rules", "C-INVENTORY-2"),
+    ("lint", "check_allow_comments", "rules", "C-LINTS-1"),
+    ("lint", "check_attributes", "rules", "C-FORM-5"),
+    ("lint", "check_derive_order", "rules", "C-FORM-3"),
+    ("lint", "check_error_bindings", "rules", "C-ERROR-2"),
+    ("lint", "check_error_causes", "rules", "C-ERROR-6"),
+    ("lint", "check_error_chains", "rules", "C-ERROR-7"),
+    ("lint", "check_error_impls", "rules", "C-ERROR-4"),
+    ("lint", "check_error_names", "rules", "C-ERROR-3"),
+    ("lint", "check_hardening", "rules", "C-HARDENING-1"),
+    ("lint", "check_hardening", "rules", "C-HARDENING-2"),
+    ("lint", "check_hardening", "rules", "C-HARDENING-3"),
+    ("lint", "check_identifier_words", "rules", "C-NAMES-1"),
+    ("lint", "check_import_groups", "rules", "C-FORM-4"),
+    ("lint", "check_module_golden_cases", "rules", "C-MODULES-2"),
+    ("lint", "check_no_unwrap", "rules", "C-PANIC-1"),
+    ("lint", "check_string_errors", "rules", "C-ERROR-5"),
+    ("lint", "check_test_gates", "rules", "C-TESTCODE-4"),
+    ("lint", "check_test_helpers", "rules", "C-TESTCODE-3"),
+    ("lint", "check_test_kinds", "rules", "C-INVENTORY-3"),
+    ("lint", "check_test_levels", "rules", "C-INVENTORY-1"),
+    ("lint", "check_test_modules", "rules", "C-TESTCODE-2"),
+    ("lint", "check_test_names", "rules", "C-TESTCODE-1"),
+    ("lint", "check_long_files", "rules", "C-LENGTH-1"),
+    ("lint", "check_macros", "rules", "C-MACROS-1"),
+    ("lint", "check_no_async", "rules", "C-OWNERS-1"),
+    ("lint", "check_no_external_commands", "rules", "C-OWNERS-1"),
+    ("lint", "check_own_binaries", "rules", "C-BINARIES-1"),
+    ("lint", "check_public_surfaces", "rules", "C-SURFACE-1"),
+    ("lint", "check_item_docs", "rules", "C-RUSTDOC-2"),
+    ("lint", "check_module_docs", "rules", "C-RUSTDOC-1"),
+    ("lint", "check_module_names", "rules", "C-NAMES-4"),
+    ("lint", "check_parser_names", "rules", "C-NAMES-2"),
     (
         "lint",
         "check_protocol_code_checked_in",
         "rules",
-        "\u{a7}7a rule 17",
-    ),
-    ("lint", "check_protocol_code_checked_in", "rules", "M22.74"),
-    ("lint", "check_protocol_code_generated", "rules", "M22.74"),
-    ("lint", "check_text_methods", "rules", "\u{a7}5d rule 18"),
-    ("lint", "check_shared_helpers", "rules", "\u{a7}5d rule 8"),
-    ("lint", "check_shared_helpers", "rules", "\u{a7}5d rule 27"),
-    ("lint", "check_shared_helpers", "rules", "\u{a7}5d rule 28"),
-    (
-        "lint",
-        "check_shared_helpers",
-        "rules",
-        "\u{a7}5d rule 32 build record",
+        "C-OWNERS-1",
     ),
     (
         "lint",
-        "check_shared_helpers",
+        "check_protocol_code_checked_in",
         "rules",
-        "\u{a7}7 unit verifier",
+        "C-GENERATED-2",
     ),
-    ("lint", "check_shared_helpers", "rules", "\u{a7}13 digests"),
+    (
+        "lint",
+        "check_protocol_code_generated",
+        "rules",
+        "C-GENERATED-2",
+    ),
+    ("lint", "check_text_methods", "rules", "C-NAMES-3"),
+    ("lint", "check_shared_helpers", "rules", "C-HELPERS-1"),
+    ("lint", "check_shared_helpers", "rules", "C-HELPERS-2"),
+    ("lint", "check_shared_helpers", "rules", "C-HELPERS-3"),
+    ("lint", "check_shared_helpers", "rules", "C-HELPERS-4"),
+    ("lint", "check_shared_helpers", "rules", "C-HELPERS-5"),
+    ("lint", "check_shared_helpers", "rules", "C-DIGEST-1"),
     ("unsafe", "check_gtk_macros", "rules", "R6.5"),
     // Slice CI-4 (M0.83): the deps stage's rules over the manifests, and
     // the graph's job.
-    ("deps", "check_crate_table", "rules", "\u{a7}5"),
-    ("deps", "check_dependency_docs", "rules", "\u{a7}4"),
-    ("deps", "check_fuzz_lock", "rules", "\u{a7}5d.1"),
-    ("deps", "check_manifests", "rules", "\u{a7}5d.2"),
-    ("deps", "check_licence_fence", "rules", "\u{a7}11"),
+    ("deps", "check_crate_table", "rules", "C-CRATES-1"),
+    ("deps", "check_dependency_docs", "rules", "C-DEPS-1"),
+    ("deps", "check_fuzz_lock", "rules", "C-DEPS-2"),
+    ("deps", "check_manifests", "rules", "C-MANIFEST-1"),
+    ("deps", "check_licence_fence", "rules", "C-LICENCE-1"),
     ("deps", "check_licence_boundary", "graph", ""),
     ("deps", "check_linked_from_debian", "graph", ""),
     ("deps", "check_published_or_adopted", "graph", ""),
@@ -187,23 +142,13 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     // audit, which reads what Cargo resolved, and the toolchain's currency,
     // which reads the pin and the toolchain snapshot: jobs of the `contract`
     // stage's own.
-    (
-        "deps",
-        "check_dependency_direction",
-        "rules",
-        "\u{a7}5 direction",
-    ),
-    ("lint", "check_data_places", "rules", "\u{a7}5d rule 7"),
-    ("lint", "check_desktop_conformance", "rules", "R23"),
-    ("lint", "check_language", "rules", "\u{a7}1"),
-    ("lint", "check_license_headers", "rules", "\u{a7}11 headers"),
-    ("lint", "check_module_contract", "rules", "Q-230 contract"),
-    (
-        "lint",
-        "check_processor_target",
-        "rules",
-        "\u{a7}5 processor",
-    ),
+    ("deps", "check_dependency_direction", "rules", "C-CRATES-2"),
+    ("lint", "check_data_places", "rules", "C-DATA-1"),
+    ("lint", "check_desktop_conformance", "rules", "R15.3"),
+    ("lint", "check_language", "rules", "C-LANGUAGE-1"),
+    ("lint", "check_license_headers", "rules", "C-LICENCE-2"),
+    ("lint", "check_module_contract", "rules", "C-MODULES-1"),
+    ("lint", "check_processor_target", "rules", "C-PROCESSOR-1"),
     ("lint", "check_shipped_languages", "rules", "R9.5"),
     (
         "contract",
@@ -460,7 +405,7 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
     }
     // Each check ported is run by its stage's job, the rule that holds it
     // one of that job's set, and the shell no longer has it.
-    for (stage, check, job, paragraph) in PORTED {
+    for (stage, check, job, id) in PORTED {
         let stage: Stage = stage.parse().expect("a stage");
         let jobs = planned(stage);
         let work = &jobs
@@ -474,13 +419,13 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
             let changed = *set == atomos_conformance::Set::Lint
                 && atomos_conformance::CHANGE_RULES
                     .iter()
-                    .any(|rule| rule.paragraph == *paragraph);
+                    .any(|rule| rule.id == *id);
             assert!(
                 changed
                     || atomos_conformance::of(*set)
                         .iter()
-                        .any(|rule| rule.paragraph == *paragraph),
-                "{check}: no rule {paragraph} in {stage}/{job}"
+                        .any(|rule| rule.id == *id),
+                "{check}: no rule {id} in {stage}/{job}"
             );
         }
         assert!(

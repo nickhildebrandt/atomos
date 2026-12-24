@@ -24,8 +24,8 @@ use syn::visit::Visit;
 
 use crate::{Case, Class, Finding, Rule, Set, Tree, syntax};
 
-/// The paragraph.
-const PARAGRAPH: &str = "§10";
+/// The rule's id (decision 0279).
+const ID: &str = "C-BENCH-1";
 
 /// The list.
 pub const LIST: &str = "ci/bench-accepted.tsv";
@@ -132,7 +132,8 @@ fn is_row(row: &str) -> bool {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "§10",
     holds: "every slowdown the bench accepts is a line of ci/bench-accepted.tsv as its head \
             says: a scenario of the bench's, a factor above 1, the commit of main in full, why, \
             and a row of the roadmap",
@@ -152,7 +153,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         path: path.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     let file = |path: &str| tree.under(PLACES).find(|(at, _)| *at == path);
@@ -165,8 +166,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let Ok(list) = std::str::from_utf8(list) else {
         return vec![found(LIST, 0, "is no UTF-8 text".to_owned())];
     };
-    let scenarios = match file(SCENARIOS).map(|(path, bytes)| syntax::read(path, bytes, PARAGRAPH))
-    {
+    let scenarios = match file(SCENARIOS).map(|(path, bytes)| syntax::read(path, bytes, ID)) {
         Some(Ok(source)) => Ok(named(&source)),
         Some(Err(unread)) => Err(unread),
         None => Err(found(

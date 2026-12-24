@@ -19,8 +19,8 @@ use std::collections::BTreeMap;
 use crate::manifests::ROOT;
 use crate::{Case, Class, Finding, Rule, Set, Tree, workspace};
 
-/// The paragraph.
-const PARAGRAPH: &str = "§5 direction";
+/// The rule's id (decision 0279).
+const ID: &str = "C-CRATES-2";
 
 /// The table.
 const TABLE: &str = "ci/dependency-direction.tsv";
@@ -41,7 +41,7 @@ fn finding(path: &str, line: usize, message: String) -> Finding {
         path: path.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     }
 }
@@ -188,7 +188,8 @@ const LEAVES: (&str, &str) = (
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "§5 direction",
     holds: "every crate links only the crates its row of ci/dependency-direction.tsv names, \
             and every member is a row",
     // Positive (decision 0279): the table matched to the manifests, both
@@ -345,7 +346,7 @@ mod tests {
             [
                 "crates/atomos-gettext/Cargo.toml:0:0: atomos-gettext depends on atomos-textdomain, \
                  which §5 does not permit (a normal dependency): invert the dependency, or move \
-                 the shared type down into a crate both may see (§5 direction)"
+                 the shared type down into a crate both may see (C-CRATES-2, §5 direction)"
             ]
         );
         assert!(said(1)[0].contains("which §5 does not permit (a build dependency)"));
@@ -354,7 +355,7 @@ mod tests {
             [
                 "crates/atomos-gettext/Cargo.toml:0:0: atomos-gettext depends on atomos-textdomain, \
                  which §5 does not permit (a normal dependency): invert the dependency, or move \
-                 the shared type down into a crate both may see (§5 direction)"
+                 the shared type down into a crate both may see (C-CRATES-2, §5 direction)"
             ]
         );
         assert_eq!(said(3), said(2));
@@ -372,22 +373,22 @@ mod tests {
             said(5),
             [
                 "ci/dependency-direction.tsv:2:0: names atomos-textdomain a second time: a crate \
-                 has one row (§5 direction)",
+                 has one row (C-CRATES-2, §5 direction)",
                 "ci/dependency-direction.tsv:3:0: names atomos-gone, which is no member of the \
                  workspace: the table and the members in Cargo.toml are two halves of one \
-                 statement; change both (§5 direction)",
+                 statement; change both (C-CRATES-2, §5 direction)",
                 "ci/dependency-direction.tsv:4:0: \"no row\" is no row: write the crate, a tab, \
-                 `links:` and the crates it may link, a tab, and why (§5 direction)",
+                 `links:` and the crates it may link, a tab, and why (C-CRATES-2, §5 direction)",
                 "crates/atomos-gettext/Cargo.toml:0:0: declares crate \"atomos-gettext\", not one \
                  of the crates in §5: either rename it or amend §5 and \
-                 ci/dependency-direction.tsv together (§5 direction)",
+                 ci/dependency-direction.tsv together (C-CRATES-2, §5 direction)",
             ]
         );
         assert_eq!(
             said(6),
             [
                 "ci/dependency-direction.tsv:0:0: is not in the index, so nothing says which way \
-              the crates may depend (§5 direction)"
+              the crates may depend (C-CRATES-2, §5 direction)"
             ]
         );
     }

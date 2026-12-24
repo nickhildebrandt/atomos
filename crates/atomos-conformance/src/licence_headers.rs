@@ -18,8 +18,8 @@ use crate::manifests::ROOT;
 use crate::workspace::{self, Workspace};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "§11 headers";
+/// The rule's id (decision 0279).
+const ID: &str = "C-LICENCE-2";
 
 /// The notice, after its comment's opening and a space.
 const NOTICE: &str = "SPDX-License-Identifier:";
@@ -82,7 +82,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path: ROOT.to_owned(),
             line: 0,
             column: 0,
-            rule: PARAGRAPH,
+            rule: ID,
             message: "gives no licence in [workspace.package], which every crate of the \
                       workspace's licence takes"
                 .to_owned(),
@@ -129,7 +129,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path: path.to_owned(),
             line: 1,
             column: 0,
-            rule: PARAGRAPH,
+            rule: ID,
             message,
         });
     }
@@ -160,7 +160,8 @@ const GPL: (&str, &str) = (
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "§11 headers",
     holds: "every source carries the licence notice of its crate, as its manifest publishes it",
     // Positive (decision 0279): each source's notice matched to its
     // crate's licence.
@@ -313,7 +314,7 @@ mod tests {
             said(0),
             [
                 "crates/atomos-a/src/lib.rs:1:0: is missing the SPDX licence header: add // \
-              SPDX-License-Identifier: Apache-2.0 (§11 headers)"
+              SPDX-License-Identifier: Apache-2.0 (C-LICENCE-2, §11 headers)"
             ]
         );
         assert_eq!(
@@ -321,7 +322,7 @@ mod tests {
             [
                 "crates/atomos-clocks/src/lib.rs:1:0: carries another licence than its crate's, \
               GPL-3.0-or-later (decision 0103): write // SPDX-License-Identifier: \
-              GPL-3.0-or-later (§11 headers)"
+              GPL-3.0-or-later (C-LICENCE-2, §11 headers)"
             ]
         );
         assert!(said(2)[0].starts_with("fuzz/targets/read_alarm.rs:1:0: carries another licence"));
@@ -329,9 +330,9 @@ mod tests {
             said(3),
             [
                 ".githooks/commit-msg:1:0: is missing the SPDX licence header: add, below the #! \
-                 line, # SPDX-License-Identifier: Apache-2.0 (§11 headers)",
+                 line, # SPDX-License-Identifier: Apache-2.0 (C-LICENCE-2, §11 headers)",
                 "ci/run.sh:1:0: is missing the SPDX licence header: add, below the #! line, # \
-                 SPDX-License-Identifier: Apache-2.0 (§11 headers)",
+                 SPDX-License-Identifier: Apache-2.0 (C-LICENCE-2, §11 headers)",
             ]
         );
         assert_eq!(said(4).len(), 1);
@@ -339,7 +340,7 @@ mod tests {
             said(5),
             [
                 "Cargo.toml:0:0: gives no licence in [workspace.package], which every crate of the \
-              workspace's licence takes (§11 headers)"
+              workspace's licence takes (C-LICENCE-2, §11 headers)"
             ]
         );
     }

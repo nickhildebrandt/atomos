@@ -33,7 +33,7 @@ use crate::unsafety::attribute;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 30";
+const ID: &str = "C-TESTCODE-3";
 
 /// The list of the exceptions, from the root.
 const LIST: &str = "ci/test-helpers.tsv";
@@ -54,7 +54,8 @@ const MANIFEST: (&str, &str) = (
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 30",
     holds: "a name two files of one crate's tests/ define is one helper of its tests/common/",
     // Positive (decision 0279): each crate's tests define a name once,
     // matched against the list of the exceptions both ways.
@@ -279,8 +280,8 @@ fn said(files: &[&str]) -> String {
 
 /// Every place in `tree` that breaks the rule.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let (listed, mut findings) = Listed::read(tree, LIST, 2, PARAGRAPH, FORM);
-    let (files, unreadable) = sources(tree, PARAGRAPH, |path| within_tests(path).is_some());
+    let (listed, mut findings) = Listed::read(tree, LIST, 2, ID, FORM);
+    let (files, unreadable) = sources(tree, ID, |path| within_tests(path).is_some());
     findings.extend(unreadable);
     let mut manifests: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     // Each crate's name, by the files of its tests that define it, each
@@ -296,7 +297,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             }
             // A manifest that is no TOML is a finding: which of the crate's
             // tests run without the harness is then unknown.
-            toml_of(tree, &path, PARAGRAPH).map_or_else(
+            toml_of(tree, &path, ID).map_or_else(
                 |finding| {
                     findings.push(finding);
                     BTreeSet::new()
@@ -329,7 +330,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path: format!("{CRATES}{crate_name}/tests/{second}"),
             line: *line,
             column: *column,
-            rule: PARAGRAPH,
+            rule: ID,
             message: format!(
                 "{name} is defined in {} of the crate's tests: one helper copied moves into \
                  tests/common/ and is used from there; two meanings under one name are each \
@@ -338,7 +339,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             ),
         });
     }
-    findings.extend(listed.unused(&excepted, PARAGRAPH, |key| {
+    findings.extend(listed.unused(&excepted, ID, |key| {
         let parts: Vec<&str> = key.iter().rev().map(String::as_str).collect();
         format!(
             "lists {}, which its tests no longer define twice",
@@ -352,7 +353,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{PARAGRAPH, RULE, check, defined, normal, said, unharnessed};
+    use super::{RULE, check, defined, normal, said, unharnessed};
     use crate::Tree;
     use crate::syntax::lexed;
 
@@ -368,7 +369,7 @@ mod tests {
         format!(
             "{at}: {name} is defined in {files} of the crate's tests: one helper copied moves \
              into tests/common/ and is used from there; two meanings under one name are each \
-             named for what they are ({PARAGRAPH})"
+             named for what they are (C-TESTCODE-3, \u{a7}5d rule 30)"
         )
     }
 
@@ -400,27 +401,25 @@ mod tests {
                     twice("crates/atomos-a/tests/b.rs:2:4", "main", "a.rs and b.rs"),
                 ],
                 vec![
-                    format!(
-                        "ci/test-helpers.tsv:1:0: lists gone in atomos-a, which its tests no \
-                         longer define twice: take the row out, the list only shrinks \
-                         ({PARAGRAPH})"
-                    ),
-                    format!(
-                        "ci/test-helpers.tsv:2:0: lists atomos-a without all of its columns: \
-                         write <crate>, a tab, the name, a tab, why the two files cannot share \
-                         one helper ({PARAGRAPH})"
-                    ),
-                    format!(
-                        "ci/test-helpers.tsv:2:0: lists later in atomos-a, which its tests no \
-                         longer define twice: take the row out, the list only shrinks \
-                         ({PARAGRAPH})"
-                    ),
+                    "ci/test-helpers.tsv:1:0: lists gone in atomos-a, which its tests no \
+                     longer define twice: take the row out, the list only shrinks \
+                     (C-TESTCODE-3, \u{a7}5d rule 30)"
+                        .to_owned(),
+                    "ci/test-helpers.tsv:2:0: lists atomos-a without all of its columns: \
+                     write <crate>, a tab, the name, a tab, why the two files cannot share \
+                     one helper (C-TESTCODE-3, \u{a7}5d rule 30)"
+                        .to_owned(),
+                    "ci/test-helpers.tsv:2:0: lists later in atomos-a, which its tests no \
+                     longer define twice: take the row out, the list only shrinks \
+                     (C-TESTCODE-3, \u{a7}5d rule 30)"
+                        .to_owned(),
                 ],
-                vec![format!(
+                vec![
                     "crates/atomos-a/tests/a.rs:0:0: is no Rust the rule can read (line 1, \
                      column 10: cannot parse string into token stream; the compiler refuses it \
-                     too) ({PARAGRAPH})"
-                )],
+                     too) (C-TESTCODE-3, \u{a7}5d rule 30)"
+                        .to_owned()
+                ],
             ]
         );
     }
@@ -442,10 +441,8 @@ mod tests {
         assert_eq!(found.len(), 2, "{found:?}");
         assert_eq!(
             found[0],
-            format!(
-                "crates/atomos-a/Cargo.toml:3:0: crates/atomos-a/Cargo.toml is no TOML: unclosed \
-                 array table, expected `]` ({PARAGRAPH})"
-            )
+            "crates/atomos-a/Cargo.toml:3:0: crates/atomos-a/Cargo.toml is no TOML: unclosed \
+             array table, expected `]` (C-TESTCODE-3, \u{a7}5d rule 30)"
         );
         assert!(
             found[1].starts_with("crates/atomos-a/tests/b.rs:"),
@@ -513,10 +510,11 @@ mod tests {
         tree.insert("crates/atomos-a/tests/two.rs", "struct Other;\n");
         assert_eq!(
             found(&tree),
-            [format!(
+            [
                 "ci/test-helpers.tsv:1:0: lists Workspace in atomos-a, which its tests no longer \
-                 define twice: take the row out, the list only shrinks ({PARAGRAPH})"
-            )]
+                 define twice: take the row out, the list only shrinks (C-TESTCODE-3, \u{a7}5d \
+                 rule 30)"
+            ]
         );
     }
 

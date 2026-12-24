@@ -1095,7 +1095,7 @@ test kit's conformance check holds every app to it.
   alone: the kit's `motion` gives them to libadwaita's animations, and
   the compositor computes its frames by them. No other source names a
   curve or libadwaita's animations, and no stylesheet but the kit's sets
-  a transition or an animation (the repository rule §5d.49, CONTRIBUTING's rule 49). No
+  a transition or an animation (the repository rule C-MOTION-1, CONTRIBUTING's §5d rule 49). No
   app sets a transition's type, duration or curve: no template sets
   `transition-type` (but a revealer's edge), `transition-duration` or
   `enable-transitions`, as a property, by a breakpoint's setter or by a

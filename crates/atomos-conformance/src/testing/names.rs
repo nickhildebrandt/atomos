@@ -24,14 +24,15 @@ use crate::unsafety::{attribute, streams};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 21";
+const ID: &str = "C-TESTCODE-1";
 
 /// The fewest words a test's name has.
 const FEWEST: usize = 3;
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 21",
     holds: "a test is named as the sentence it proves, in three words at the least",
     // Positive (decision 0279): each test's name is a sentence, matched
     // against the rule's measure of one.
@@ -92,7 +93,7 @@ pub(crate) const RULE: Rule = Rule {
 
 /// Every test in `tree` whose name has fewer than [`FEWEST`] words.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let (files, mut findings) = sources(tree, PARAGRAPH, |_| true);
+    let (files, mut findings) = sources(tree, ID, |_| true);
     for (path, tokens) in files {
         for stream in streams(tokens) {
             for at in 0..stream.len() {
@@ -114,7 +115,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     path: path.to_owned(),
                     line,
                     column,
-                    rule: PARAGRAPH,
+                    rule: ID,
                     message: format!(
                         "names a test {spelt}, which is no sentence: name it as the sentence it \
                          proves, three words at the least -- what holds, of what"
@@ -130,7 +131,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{PARAGRAPH, RULE, check};
+    use super::{RULE, check};
     use crate::Tree;
 
     /// Each finding of `files`, shortly: its path, line, column and message.
@@ -146,7 +147,7 @@ mod tests {
     fn short(at: &str, name: &str) -> String {
         format!(
             "{at}: names a test {name}, which is no sentence: name it as the sentence it proves, \
-             three words at the least -- what holds, of what ({PARAGRAPH})"
+             three words at the least -- what holds, of what (C-TESTCODE-1, \u{a7}5d rule 21)"
         )
     }
 
@@ -177,11 +178,12 @@ mod tests {
                     "__answers__twice"
                 )],
                 vec![short("crates/atomos-a/tests/laws.rs:3:8", "involution")],
-                vec![format!(
+                vec![
                     "crates/atomos-a/src/lib.rs:0:0: is no Rust the rule can read (line 1, \
                      column 10: cannot parse string into token stream; the compiler refuses it \
-                     too) ({PARAGRAPH})"
-                )],
+                     too) (C-TESTCODE-1, \u{a7}5d rule 21)"
+                        .to_owned()
+                ],
             ]
         );
     }
@@ -211,9 +213,10 @@ mod tests {
     fn a_tree_without_rust_and_a_linked_file_are_found() {
         assert_eq!(
             found(&[("fuzz/targets/a.rs", "#[test]\nfn short() {}\n")]),
-            [format!(
-                "crates/:0:0: holds no Rust file to read: nothing to read is no pass ({PARAGRAPH})"
-            )]
+            [
+                "crates/:0:0: holds no Rust file to read: nothing to read is no pass \
+                 (C-TESTCODE-1, \u{a7}5d rule 21)"
+            ]
         );
         let mut tree = Tree::new();
         tree.insert("crates/atomos-a/src/lib.rs", "fn f() {}");

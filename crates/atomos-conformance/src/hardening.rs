@@ -42,14 +42,14 @@ use crate::helpers::{Kind, Lexeme, production_lexemes};
 use crate::syntax::{self, is_production};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The baseline's paragraph.
-const BASELINE_PARAGRAPH: &str = "\u{a7}12 baseline";
+/// The id of [`BASELINE`] (decision 0279).
+const BASELINE_ID: &str = "C-HARDENING-1";
 
-/// The one unit writer's paragraph.
-const UNIT_WRITERS_PARAGRAPH: &str = "\u{a7}12 one unit writer";
+/// The id of [`UNIT_WRITERS`] (decision 0279).
+const UNIT_WRITERS_ID: &str = "C-HARDENING-2";
 
-/// The paragraph of hardening that has no switch.
-const SWITCHES_PARAGRAPH: &str = "\u{a7}12 not switchable";
+/// The id of [`SWITCHES`] (decision 0279).
+const SWITCHES_ID: &str = "C-HARDENING-3";
 
 /// The file that writes the baseline into every unit.
 const WRITER: &str = "crates/atomos-modules/src/systemd/mod.rs";
@@ -103,7 +103,7 @@ fn unreadable(path: &str, line: usize, what: &str) -> Finding {
         path: path.to_owned(),
         line,
         column: 0,
-        rule: BASELINE_PARAGRAPH,
+        rule: BASELINE_ID,
         message: format!(
             "{what}: the page keeps the baseline in the table under \"Every unit gets these\", \
              the code in const BASELINE, a slice of (\"Directive\", \"value\") pairs"
@@ -150,7 +150,7 @@ fn pair(entry: &syn::Expr) -> Option<Pair> {
 /// The baseline the writer's `const BASELINE` writes; or the finding that
 /// it could not be read.
 fn written(code: &[u8]) -> Result<Vec<Pair>, Finding> {
-    let file = syntax::read(WRITER, code, BASELINE_PARAGRAPH)?;
+    let file = syntax::read(WRITER, code, BASELINE_ID)?;
     let Some(constant) = file.items.iter().find_map(|item| match item {
         syn::Item::Const(constant) if constant.ident == "BASELINE" => Some(constant),
         _ => None,
@@ -211,7 +211,7 @@ fn documented(page: &[u8]) -> Result<Vec<Pair>, Finding> {
                 path: PAGE.to_owned(),
                 line: index + 1,
                 column: 0,
-                rule: BASELINE_PARAGRAPH,
+                rule: BASELINE_ID,
                 message: format!(
                     "the baseline's row names {} directive(s) and {} value(s): one value is \
                      each directive's, or as many values as directives pair in order",
@@ -242,7 +242,7 @@ fn baseline(tree: &Tree) -> Vec<Finding> {
         path: path.to_owned(),
         line: 0,
         column: 0,
-        rule: BASELINE_PARAGRAPH,
+        rule: BASELINE_ID,
         message: format!("is not there, and with it {what}: point the rule at where it went"),
     };
     let (code, page) = match (tree.file(WRITER), tree.file(PAGE)) {
@@ -279,7 +279,7 @@ fn baseline(tree: &Tree) -> Vec<Finding> {
                 path: PAGE.to_owned(),
                 line: *line,
                 column: 0,
-                rule: BASELINE_PARAGRAPH,
+                rule: BASELINE_ID,
                 message: format!(
                     "says every unit gets {directive}={value}, and {WRITER}'s BASELINE does not \
                      write it: hardening is the default; a service that genuinely needs it \
@@ -294,7 +294,7 @@ fn baseline(tree: &Tree) -> Vec<Finding> {
                 path: WRITER.to_owned(),
                 line: *line,
                 column: 0,
-                rule: BASELINE_PARAGRAPH,
+                rule: BASELINE_ID,
                 message: format!(
                     "writes {directive}={value} into every unit, and {PAGE} does not say so: \
                      add it to the table under \"Every unit gets these\", with why (\u{a7}8)"
@@ -343,12 +343,12 @@ fn unit_writers(tree: &Tree) -> Vec<Finding> {
         path: path.to_owned(),
         line,
         column,
-        rule: UNIT_WRITERS_PARAGRAPH,
+        rule: UNIT_WRITERS_ID,
         message,
     };
     let mut findings = every_production_source(
         tree,
-        UNIT_WRITERS_PARAGRAPH,
+        UNIT_WRITERS_ID,
         |path| path.starts_with(UNIT_MODULE),
         |path, lexemes| {
             let sections: Vec<(&Lexeme, &str)> = lexemes
@@ -451,7 +451,7 @@ fn switched_off<'a>(name: &str, lexemes: &'a [Lexeme], index: usize) -> Option<&
 fn switches(tree: &Tree) -> Vec<Finding> {
     every_production_source(
         tree,
-        SWITCHES_PARAGRAPH,
+        SWITCHES_ID,
         |_| false,
         |path, lexemes| {
             let mut findings = Vec::new();
@@ -471,7 +471,7 @@ fn switches(tree: &Tree) -> Vec<Finding> {
                     path: path.to_owned(),
                     line: lexeme.line,
                     column: lexeme.column,
-                    rule: SWITCHES_PARAGRAPH,
+                    rule: SWITCHES_ID,
                     message: format!(
                         "{switch} a switch to relax hardening, which \u{a7}12 allows as no flag, \
                          field or variable: remove it -- the escape hatch is a low-level module, \
@@ -505,7 +505,8 @@ pub(crate) const WRITTEN_AND_SAID: [(&str, &str); 2] = [
 
 /// §12, the baseline.
 pub(crate) const BASELINE: Rule = Rule {
-    paragraph: BASELINE_PARAGRAPH,
+    id: BASELINE_ID,
+    paragraph: "\u{a7}12 baseline",
     holds: "the baseline the unit module writes into every unit is the table its page states",
     // Positive (decision 0279): the code's table matched to the page's,
     // both ways.
@@ -606,7 +607,8 @@ pub(crate) const EXCEPTIONS: [(&str, &str); 3] = [
 
 /// §12 and §5a, the one unit writer.
 pub(crate) const UNIT_WRITERS: Rule = Rule {
-    paragraph: UNIT_WRITERS_PARAGRAPH,
+    id: UNIT_WRITERS_ID,
+    paragraph: "\u{a7}12 one unit writer",
     holds: "no source but the unit module and its two named exceptions writes a unit's section",
     // A construction (decision 0279): the unit module is the one writer,
     // and this holds every other source to it -- the rule part of a mixed
@@ -716,7 +718,8 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
 
 /// §12, hardening that has no switch.
 pub(crate) const SWITCHES: Rule = Rule {
-    paragraph: SWITCHES_PARAGRAPH,
+    id: SWITCHES_ID,
+    paragraph: "\u{a7}12 not switchable",
     holds: "no flag, field or variable of the product's code switches hardening off",
     // Security (decision 0279): that no switch loosens hardening is the
     // property itself (\u{a7}12). It is approximated by the names a switch
@@ -801,7 +804,7 @@ mod tests {
                 "docs/modules/systemd-unit.md:9:0: says every unit gets ProtectHome=yes, and \
                  crates/atomos-modules/src/systemd/mod.rs's BASELINE does not write it: \
                  hardening is the default; a service that genuinely needs it relaxed is a named \
-                 exception, not a missing line (\u{a7}12 baseline)"
+                 exception, not a missing line (C-HARDENING-1, \u{a7}12 baseline)"
             ]
         );
         assert_eq!(
@@ -809,7 +812,7 @@ mod tests {
             [
                 "crates/atomos-modules/src/systemd/mod.rs:5:0: writes UMask=0077 into every \
                  unit, and docs/modules/systemd-unit.md does not say so: add it to the table \
-                 under \"Every unit gets these\", with why (\u{a7}8) (\u{a7}12 baseline)"
+                 under \"Every unit gets these\", with why (\u{a7}8) (C-HARDENING-1, \u{a7}12 baseline)"
             ]
         );
         let mut changed: Vec<(String, usize)> = (BASELINE.check)(&BASELINE.breakers[3].tree())
@@ -836,9 +839,9 @@ mod tests {
             [
                 "crates/atomos-modules/src/systemd/mod.rs:0:0: is not there, and with it the one \
                  place the \u{a7}12 baseline is written: point the rule at where it went \
-                 (\u{a7}12 baseline)",
+                 (C-HARDENING-1, \u{a7}12 baseline)",
                 "docs/modules/systemd-unit.md:0:0: is not there, and with it the statement of \
-                 what the \u{a7}12 baseline is: point the rule at where it went (\u{a7}12 baseline)"
+                 what the \u{a7}12 baseline is: point the rule at where it went (C-HARDENING-1, \u{a7}12 baseline)"
             ]
         );
         let mut page_alone = Tree::new();
@@ -859,7 +862,7 @@ mod tests {
             [
                 "docs/modules/systemd-unit.md:3:0: the baseline's row names 3 directive(s) and \
                  2 value(s): one value is each directive's, or as many values as directives pair \
-                 in order (\u{a7}12 baseline)"
+                 in order (C-HARDENING-1, \u{a7}12 baseline)"
             ]
         );
         let found: Vec<String> = (BASELINE.check)(&BASELINE.breakers[5].tree())
@@ -930,7 +933,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:1:24: writes a unit's [Unit] section itself \
                  (\u{a7}5a): a unit goes through systemd::install, a packaged unit's conditions \
-                 through systemd::condition (\u{a7}12 one unit writer)"
+                 through systemd::condition (C-HARDENING-2, \u{a7}12 one unit writer)"
             ]
         );
         let timer: Vec<String> = (UNIT_WRITERS.check)(&UNIT_WRITERS.breakers[2].tree())
@@ -946,7 +949,7 @@ mod tests {
             [
                 "crates/atomos-engine/src/deliver.rs:0:0: is excepted as a unit writer, and \
                  writes no unit's section: take it off the rule's list of exceptions \
-                 (\u{a7}12 one unit writer)"
+                 (C-HARDENING-2, \u{a7}12 one unit writer)"
             ]
         );
         assert_eq!(
@@ -954,7 +957,7 @@ mod tests {
             [
                 "crates/atomos-config/src/expectations/unit_files.rs:0:0: is excepted as a unit \
                  writer, and is not there: point the rule's list at where it went, or take it \
-                 off (\u{a7}12 one unit writer)"
+                 off (C-HARDENING-2, \u{a7}12 one unit writer)"
             ]
         );
     }
@@ -969,7 +972,7 @@ mod tests {
             [
                 "crates/atomos-config/src/lib.rs:3:9: disable_hardening is a switch to relax \
                  hardening, which \u{a7}12 allows as no flag, field or variable: remove it -- \
-                 the escape hatch is a low-level module, not an option (\u{a7}12 not switchable)"
+                 the escape hatch is a low-level module, not an option (C-HARDENING-3, \u{a7}12 not switchable)"
             ]
         );
         let set: Vec<String> = (SWITCHES.check)(&SWITCHES.breakers[2].tree())

@@ -36,8 +36,8 @@ use super::{Place, judged};
 use crate::syntax::{is_rust, place, unraw};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}6 causes";
+/// The rule's id (decision 0279).
+const ID: &str = "C-ERROR-6";
 
 /// Every file of the tree, of which the rule reads the Rust: where the
 /// check it ports read.
@@ -48,7 +48,8 @@ const SOURCE: &str = "source";
 
 /// §6, an error says its cause once.
 pub(crate) const CAUSES: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}6 causes",
     holds: "no thiserror message prints a field its error also returns as source()",
     // Positive (decision 0279): every error's message and fields, read
     // from the syntax tree, against the paragraph's form: the cause once.
@@ -131,7 +132,7 @@ pub(crate) const CAUSES: Rule = Rule {
 /// `source()`.
 fn check(tree: &Tree) -> Vec<Finding> {
     let files = tree.under(PLACES).filter(|(path, _)| is_rust(path));
-    judged(tree, PLACES, files, PARAGRAPH, |_, file| {
+    judged(tree, PLACES, files, ID, |_, file| {
         let mut said = Said::default();
         said.visit_file(file);
         said.places
@@ -442,7 +443,7 @@ mod tests {
                  and returns it as source() as well, where an error says its cause once: take \
                  the field out of #[error(...)] and keep it as source() where the cause is an \
                  error a caller may inspect; print it and return no source where it is a text \
-                 only read (\u{a7}6 causes)"
+                 only read (C-ERROR-6, \u{a7}6 causes)"
             ]
         );
         let heads: Vec<String> = said(1)

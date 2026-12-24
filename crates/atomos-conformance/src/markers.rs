@@ -15,8 +15,8 @@
 
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "§9";
+/// The rule's id (decision 0279).
+const ID: &str = "C-COMMIT-1";
 
 /// The beginnings of a marker's line, each followed by a space or the
 /// line's end.
@@ -45,7 +45,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     path: path.to_owned(),
                     line: number + 1,
                     column: 1,
-                    rule: PARAGRAPH,
+                    rule: ID,
                     message: format!(
                         "\"{}\" is a conflict's marker: resolve the conflict it stands in \
                          (cargo xtask fold), and commit what is resolved",
@@ -63,7 +63,8 @@ const PLACES: &[&str] = &[""];
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "§9",
     holds: "no file holds a conflict's marker",
     // Positive (decision 0279): every file of a commit is a resolved
     // text, no line of it a conflict's marker.
