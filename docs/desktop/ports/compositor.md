@@ -381,7 +381,10 @@ Every **F** has a test that pins it, in the crate named.
   The check: a headless session checked frame by frame differs in no
   frame, and a buffer older than it says is caught, said and drawn whole
   again; SIGUSR1 switches it on and off, and switched on it draws the
-  next frame whole. A frame drawn layer by layer in pieces is the frame drawn whole
+  next frame whole. SIGUSR2 switches the diagnosis on and off: at the
+  journal's debug level, each client whose connection ended, the surfaces
+  with a picture destroyed with it, and every frame drawn with its time,
+  damage, pixels drawn and elements (measurement 0329, roadmap M22.320). A frame drawn layer by layer in pieces is the frame drawn whole
   to the bit on softpipe, whose tile cache otherwise rounds a blend a
   step apart (measurement 0155). In the desktop's QEMU suite, a
   session's frames checked while its apps draw and a sentence is typed.

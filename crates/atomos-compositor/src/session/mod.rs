@@ -48,6 +48,7 @@
 //! [`listen`] adds one, which greeter mode never calls).
 
 mod captures;
+mod switches;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
@@ -105,6 +106,7 @@ use crate::shell;
 use crate::shell::greeter::{Ended, Greeter};
 use crate::statistics::{Statistics, is_late};
 use crate::time::{callback_time, now_us};
+use switches::Switched;
 
 pub use captures::watch_read_backs;
 
@@ -652,7 +654,7 @@ pub struct Session<S> {
     screen: S,
     render_us: Option<i64>,
     statistics: Statistics,
-    checking: bool,
+    switched: Switched,
     said: Vec<(Priority, String)>,
     stopping: bool,
     /// When the session began giving the screen up, asked to stop: the
@@ -722,7 +724,7 @@ impl<S: Screen> Session<S> {
             screen,
             render_us: None,
             statistics: Statistics::new(),
-            checking: false,
+            switched: Switched::default(),
             said: untold,
             stopping: false,
             stop_asked_us: None,
@@ -1372,11 +1374,16 @@ impl<S: Screen> Session<S> {
         for dropped in self.clients.take_dropped() {
             self.said.push((Priority::Warning, dropped.to_string()));
         }
+        let ended = self.clients.take_ended();
+        let pictures_gone = self.desktop.take_pictures_gone();
         self.kiosk_client_left();
         self.desktop.repick_if_stale(milliseconds(now_us));
         self.place_cursor(None);
         self.desktop.send_pings(now_us);
         self.want_frames(now_us);
+        if self.switched.diagnosing {
+            self.diagnose_ends(&ended, pictures_gone);
+        }
         self.flush();
         Ok(())
     }
@@ -2177,6 +2184,9 @@ impl<S: Screen> Session<S> {
         head.clock.record_flip_time(done_us);
         self.render_us = Some(done_us - started_us);
         let painted = self.screen.painted(index);
+        if self.switched.diagnosing {
+            self.diagnose_frame(index, done_us - started_us, &painted);
+        }
         let output = u64::from(view.size.width) * u64::from(view.size.height);
         // A frame of the handover frame alone hides what it covers and
         // draws little: it tells nothing of the pace. One of a part of an
@@ -2294,24 +2304,6 @@ impl<S: Screen> Session<S> {
             }
         };
         self.statistics.record_checked(differing);
-    }
-
-    /// Switches the check of every frame drawn against it drawn whole on
-    /// or off ([`crate::compose`]), and says so.
-    pub fn set_checking(&mut self, on: bool) {
-        self.checking = on;
-        self.screen.set_checking(on);
-        let now = if on { "on" } else { "off" };
-        self.said.push((
-            Priority::Notice,
-            format!("the check of every frame against it drawn whole is {now}"),
-        ));
-    }
-
-    /// Whether the check of every frame is on.
-    #[must_use]
-    pub const fn is_checking(&self) -> bool {
-        self.checking
     }
 
     /// A frame of the head at `index` with nothing new to draw: its
@@ -2660,8 +2652,14 @@ pub const CHECK_SIGNAL: Signal = Signal::USR1;
 /// (`VT_LOCKSWITCH`) never makes it.
 pub const SWITCH_WAIT_US: i64 = 2_000_000;
 
-/// SIGTERM, SIGINT and SIGHUP, which stop the session, and
-/// [`CHECK_SIGNAL`], blocked in the calling thread and read from a
+/// The signal that switches the diagnosis of clients' ends and of each
+/// frame on, and off again ([`Session::set_diagnosing`]): lines at the
+/// journal's debug level, off as the session starts: detail switched at
+/// run time, as systemd's own services switch theirs, never by a rebuild.
+pub const DIAGNOSIS_SIGNAL: Signal = Signal::USR2;
+
+/// SIGTERM, SIGINT and SIGHUP, which stop the session, [`CHECK_SIGNAL`]
+/// and [`DIAGNOSIS_SIGNAL`], blocked in the calling thread and read from a
 /// descriptor: made before any other thread starts -- Mesa starts its own
 /// with the screen -- so that every thread inherits the block, and no
 /// signal can end the process by its default action or go unread. SIGHUP
@@ -2678,6 +2676,7 @@ pub fn signals() -> Result<Signals, Error> {
         Signal::INT,
         Signal::HUP,
         CHECK_SIGNAL,
+        DIAGNOSIS_SIGNAL,
     ])?)
 }
 
@@ -2730,7 +2729,11 @@ pub fn event_loop<S: Screen + 'static>(
     serve_clients(&handle, session)?;
     handle.insert_source(signals, |signal, session: &mut Session<S>| {
         if signal == CHECK_SIGNAL {
-            session.set_checking(!session.checking);
+            session.set_checking(!session.switched.checking);
+            return;
+        }
+        if signal == DIAGNOSIS_SIGNAL {
+            session.set_diagnosing(!session.switched.diagnosing);
             return;
         }
         session.ask_to_stop(&signal.to_string());

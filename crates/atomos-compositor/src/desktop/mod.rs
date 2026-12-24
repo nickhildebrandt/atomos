@@ -408,6 +408,9 @@ pub struct Desktop {
     /// Where the pointer's image shows, and whether it moved since the
     /// session last put it there.
     placing: pointer::Placing,
+    /// The surfaces destroyed that showed a picture, since they were last
+    /// taken ([`Desktop::take_pictures_gone`]).
+    pictures_gone: usize,
     rows: Vec<u8>,
     said: Vec<(Priority, String)>,
     /// The windows by their surfaces, most recently focused first: Mutter's
@@ -633,6 +636,7 @@ impl Desktop {
             followed: 0,
             occlusion: occlusion::Occlusion::default(),
             placing: pointer::Placing::default(),
+            pictures_gone: 0,
             rows: Vec::new(),
             said,
             recent: Vec::new(),
@@ -745,6 +749,13 @@ impl Desktop {
     #[must_use]
     pub const fn outputs_followed(&self) -> u64 {
         self.followed
+    }
+
+    /// How many surfaces that showed a picture were destroyed since the
+    /// last call, of every role -- their pictures go from the screen with
+    /// the next frame.
+    pub fn take_pictures_gone(&mut self) -> usize {
+        std::mem::take(&mut self.pictures_gone)
     }
 
     /// Takes the screen as changed at the next frame, as when the session
@@ -2118,6 +2129,7 @@ impl CompositorHandler for Desktop {
             if content.texture.is_some() || content.layout.tree.len() > 1 {
                 self.changed = Changed::Places;
             }
+            self.pictures_gone += usize::from(content.texture.is_some());
         }
     }
 }

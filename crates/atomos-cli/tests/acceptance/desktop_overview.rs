@@ -46,7 +46,7 @@ const LIFTED_SHARE: f64 = 0.002;
 /// what `done` looks for or `within` passed: answers each picture's time
 /// after `since` with the share of it changed from `from`, and whether it
 /// got there.
-fn watched(
+pub(super) fn watched(
     machine: &Machine,
     from: &Picture,
     since: Instant,
@@ -75,7 +75,7 @@ fn watched(
 /// Each picture of [`watched`] as its time in milliseconds and the share
 /// of the screen changed, for the test's output: the passage's first
 /// frame, its course and its end as the monitor saw them.
-fn course(taken: &[(Duration, f64)]) -> String {
+pub(super) fn course(taken: &[(Duration, f64)]) -> String {
     taken
         .iter()
         .map(|(at, share)| format!("{}ms:{share:.3}", at.as_millis()))

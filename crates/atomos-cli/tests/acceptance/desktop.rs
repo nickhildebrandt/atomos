@@ -27,6 +27,7 @@ use super::building::{
     built_with_its_desktop, enrolled_firmware, its_raw_disk, signing_keys, started_from,
 };
 use super::desktop_memory::readout;
+use super::desktop_overview::{course, watched};
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in, logged_in_as};
 use super::memory_budgets;
@@ -1771,6 +1772,114 @@ fn screens_kept(screens: &Path, name: &str, drawn: &Picture, reference: &Path) {
     {
         written(format!("{name}.reference.ppm"), &reference);
     }
+}
+
+/// The app whose window [`an_ended_app_leaves_no_picture`] ends.
+const ENDED_APP: &str = "de.ts13.atomos.Calculator";
+
+/// An app's window leaves the screen once its process ends
+/// (REQ-COMPOSITOR-2, roadmap M22.320): the Calculator, alone on the still
+/// screen, is stopped first -- `SIGSTOP` to every process of its unit, its
+/// connection to the compositor still open -- and its window stays,
+/// unchanged, while the screen is looked at for [`STILL_FOR`]: the breaker,
+/// which shows that a picture still there is seen to stay. Then the unit's
+/// processes are killed (`SIGKILL`), and the screen, taken as often as QEMU
+/// answers, shows the background it showed before the app within
+/// [`Timeout::Answer`], a liveness bound; a window still there then is said
+/// with how often the unit, which starts its app again two seconds after it
+/// ended, had started it before the kill and says it has now, so that the
+/// app started again is not taken for the old picture. The time from the
+/// kill to the first such picture is printed with each picture's time and
+/// the share of the screen still the app's, for the reader of the run and
+/// judged by nothing: the compositor's frames on a build VM's software
+/// rasteriser take up to a second or more, and this test shares its machine
+/// -- a person's wait is measured on a quiet machine (CONTRIBUTING.md §5d
+/// rule 45), which no measurement has done for this yet. That the picture
+/// goes with the first frame after the end is the compositor's tests'
+/// (`tests/ended.rs`). The unit, which starts its app again on its own, is
+/// stopped at the end.
+pub(crate) fn an_ended_app_leaves_no_picture(machine: &Machine, port: u16, key: &Path) {
+    let empty = every_app_stopped(machine, port, key);
+    let unit = format!("app-{ENDED_APP}.service");
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user start {unit}"),
+        &format!("{ENDED_APP} could not be started"),
+    );
+    let _drawn = first_screen_that(machine, ENDED_APP, |shown| {
+        shown.share_of(BACKGROUND, 2) < 0.95
+    });
+    let shown = settled(machine, ENDED_APP);
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user kill --signal=SIGSTOP {unit}"),
+        &format!("{ENDED_APP} could not be stopped"),
+    );
+    let stopped = settled(machine, "the app stopped");
+    // Each picture without the bar's clock, which a minute may turn
+    // between two of them ([`timeless`]).
+    assert_eq!(
+        timeless(&stopped).differing(&timeless(&shown), 0),
+        Some(0),
+        "{ENDED_APP}'s window changed while its process was stopped and its connection open"
+    );
+    let killed = Instant::now();
+    // How often its unit started it again before, read in the kill's own
+    // login: what a window seen after the kill is told against.
+    let before = as_ada(
+        port,
+        key,
+        &format!(
+            "systemctl --user show -p NRestarts --value {unit}; \
+             systemctl --user kill --signal=SIGKILL {unit}"
+        ),
+        &format!("{ENDED_APP} could not be killed"),
+    );
+    let sent = killed.elapsed();
+    let restarts_before = before.lines().next().unwrap_or_default().trim().to_owned();
+    let unchanged = timeless(&empty);
+    let (taken, gone) = watched(machine, &empty, killed, Timeout::Answer.duration(), |now| {
+        timeless(now).differing(&unchanged, 2) == Some(0)
+    });
+    let at = taken.last().map_or(Duration::ZERO, |(at, _)| *at);
+    let seen = if gone {
+        "gone from the screen"
+    } else {
+        "still on the screen"
+    };
+    println!(
+        "an ended app's window: {seen} {}ms after its kill was asked ({}ms until the \
+         machine's systemctl returned); the screen's share still the app's: {}",
+        at.as_millis(),
+        sent.as_millis(),
+        course(&taken)
+    );
+    if !gone {
+        // Its unit starts the app again two seconds after it ended
+        // (`Restart=always`): a window on the screen may be the new one's.
+        let restarted = as_ada(
+            port,
+            key,
+            &format!("systemctl --user show -p NRestarts -p ActiveEnterTimestamp {unit}"),
+            &format!("{ENDED_APP}'s unit could not be read"),
+        );
+        panic!(
+            "{ENDED_APP}'s window stayed on the screen {:?} after its processes were killed: \
+             {}; its unit had been started again {restarts_before} time(s) before the kill, \
+             and says now: {}",
+            Timeout::Answer.duration(),
+            course(&taken),
+            restarted.trim().replace('\n', ", ")
+        );
+    }
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user stop {unit}; systemctl --user reset-failed {unit}"),
+        &format!("{ENDED_APP} could not be stopped"),
+    );
 }
 
 /// An alarm rung while the Clocks are closed opens them, where no

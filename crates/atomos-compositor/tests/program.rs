@@ -543,6 +543,24 @@ fn sigusr1_switches_the_check_of_every_frame_on_and_off_again() {
 }
 
 #[test]
+fn sigusr2_switches_the_diagnosis_of_ends_and_frames_on_and_off_again() {
+    let mut program = started();
+    let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
+    for now in ["on", "off"] {
+        kill_process(pid, Signal::USR2).expect("SIGUSR2 sent");
+        let wanted = format!("<5>the diagnosis of clients' ends and of each frame is {now}");
+        assert_eq!(line_after(&mut program.lines, &wanted), wanted);
+    }
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert_eq!(
+        said.lines().next(),
+        Some("<5>stopping, as SIGTERM asked"),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_hang_up_stops_it_cleanly_as_sigterm_does() {
     // logind's scope of a session sends SIGHUP right after SIGTERM: its
     // default action would end the program before it gave anything back.
