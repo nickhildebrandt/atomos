@@ -113,7 +113,7 @@ mod tests {
             ])
         }
 
-        fn shown(&mut self, _: &str) -> Result<String, String> {
+        fn program(&mut self, _: &str) -> Result<Option<(String, u64)>, String> {
             Err("not asked".to_owned())
         }
 
@@ -147,7 +147,7 @@ mod tests {
         assert!(kernel.tried.iter().all(|(length, _)| *length > 60));
         // Nothing else of the kernel's is asked.
         assert!(kernel.tag().is_err() && kernel.digest().is_err());
-        assert!(kernel.shown("eth1").is_err());
+        assert!(kernel.program("eth1").is_err());
         assert!(kernel.verdicts(&[], &mut std::iter::empty()).is_err());
     }
 
