@@ -3,8 +3,9 @@
 ## Summary
 
 The kernel settings every image gets, the one the role decides, and the kernel
-modules no atomos machine may load. Two files, `/etc/sysctl.d/90-atomos.conf`
-and udisks's `/etc/udisks2/mount_options.conf`
+modules no atomos machine may load. One file on every machine,
+`/etc/sysctl.d/90-atomos.conf`, and udisks's `/etc/udisks2/mount_options.conf`
+where `packages` name `udisks2`
 ([UDF, read-only](#udf-read-only)), the links that switch off the
 generators of systemd's no machine runs
 ([below](#the-generators-atomos-switches-off)), and the kernel's command
@@ -12,7 +13,7 @@ line, which the UKI carries ([below](#the-kernels-command-line)). There is no bl
 for this in the configuration and there will not be one —
 [§12](../../CONTRIBUTING.md#12-the-hardening-maxim) says hardening is the
 default and not switchable — so every image gets one `hardening` step, and the
-configuration decides exactly one thing about it.
+configuration decides two things about it, neither by a field of its own.
 
 Every setting here is a promise the derived expectations already make. That is
 the order this project works in: the claim exists, and this module is what
@@ -25,13 +26,16 @@ the [time service](time.md) took its place, decision 0207).
 
 None. Nothing in the configuration addresses this module.
 
-The one thing the configuration decides, it decides **without a field**:
-whether the machine forwards packets. A machine with at least one network of
+The configuration decides two things, **neither by a field of its own**.
+Whether the machine forwards packets: a machine with at least one network of
 `role: provider` runs a network of its own and is a router, so it forwards; a
 machine whose networks are all `consumer` networks — or that has none — does not,
 because a consumer-only machine that forwards is a router nobody asked for
 ([networks](networks.md)). The step's name says which: `Harden kernel settings`,
 or `Harden kernel settings, and enable IP forwarding`.
+
+And whether udisks's mount options are laid: where `packages` name `udisks2`,
+their one reader, and nowhere else ([UDF, read-only](#udf-read-only)).
 
 ### The kernel settings
 
@@ -210,9 +214,19 @@ file every UDF mount is `ro` and every `rw` asked for is refused (``Mount
 option `rw' is not allowed``), FAT keeps `rw`; without it the writable UDF is
 mounted read and written by default.
 
-The file is laid on every machine, as the kernel's settings are, whether or not
-udisks is there: a package that brings it finds its rule waiting. It is a
-place the hardening lives, which no copy reaches ([files](files.md)).
+The file goes with its one reader: it is laid where the configuration
+installs udisks -- `udisks2` named in `packages` -- and nowhere else, and so
+is its claim (decision 0203, amended 2026-12-24). That declaration is the one
+way udisks enters an image: the build refuses an image that would hold
+`udisks2` by any other, a package that needs it or a module's list, naming
+what asks for it, before the first step runs and again on the finished tree,
+as the project's consent is held ([packages](packages.md#pitfalls)). So no
+udisks runs without its rule, and no machine without udisks carries a file
+only udisks reads. It is a place the hardening lives, which no copy reaches
+([files](files.md)), on every machine. Nor does udisks share an image with
+`polkitd`: udisks asks polkit one action for a check, a repair and a label
+alike, so a seated person would check and repair a medium as root, and the
+pair is refused at validation and by the build (decision 0203).
 
 The kernel does its part for the media UDF is used for: a partition whose
 access type is read-only -- a pressed disc's, an ISO file's -- is refused read
@@ -538,7 +552,7 @@ Not taken, each with its reason:
 | `hardening:not_shipped/protocols`, `/firewire`, `/filesystems`, `/test_drivers`, `/iscsi` | L2 | No file of `dccp`, `firewire-core`, `hfsplus`, `vivid` or `iscsi_tcp` in the running kernel's tree, and `modprobe --config=/dev/null --show-depends` says each is not found | Each category is not shipped ([kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)) |
 | `hardening:modules/needs_met` | L2 | Every module of the running kernel's tree finds each module its `.modinfo` names, in the tree or built in | Leaving the blocked modules out broke nothing |
 | `hardening:filesystems/udf_read_only` | L3 | The daemon writes an image laid out as Windows' installation media are -- UDF 1.02 behind an ISO 9660 bridge, its partition read-only, `autorun.inf` and a `sources/install.wim` of 5 GiB less 8 KiB, sparse -- to the directory the claim names, `/run`, and `mount --read-write -t udf -o loop` it: refused as write-protected. `mount --read-only`: mounted as `udf`, `ro` in `mountinfo`, the ISO 9660 note not shown, `autorun.inf` as written, `install.wim` of its size, nought at its start and its last block past 4 GiB as written. Unmounted -- every mount left there undone, the kernel's table read for it -- and the files taken away. Broken by a `blacklist udf` line in `modprobe.d`, which the mount's request for the alias `fs-udf` meets with no module and no program run, and the driver taken out | The kernel loads UDF, mounts it read-only and refuses a read-only medium read and written |
-| `hardening:filesystems/udisks_udf_read_only` | L2 | `/etc/udisks2/mount_options.conf` is the module's text, whole -- `[defaults]` without `rw`, UDF's `ro`, UDF's lists under every other signature, the writable lists -- so a line allowing `rw` again anywhere in it fails the claim | udisks is told to mount UDF read-only and to refuse `rw`, on every machine; what udisks does with it is measurement 0153's and the module's test's |
+| `hardening:filesystems/udisks_udf_read_only` | L2 | `/etc/udisks2/mount_options.conf` is the module's text, whole -- `[defaults]` without `rw`, UDF's `ro`, UDF's lists under every other signature, the writable lists -- so a line allowing `rw` again anywhere in it fails the claim | udisks is told to mount UDF read-only and to refuse `rw`, on every machine whose `packages` name `udisks2` -- claimed there, at that line, and on no other; what udisks does with it is measurement 0153's and the module's test's |
 | `hardening:graphics_device/cards_for_no_person` | L2 | `/etc/udev/rules.d/72-atomos-graphics-device.rules` is the module's text, whole: the `uaccess` tag taken off every `card[0-9]*` of the `drm` subsystem | No person's process is granted a graphics card's primary node (decision 0293, rule 1); that one is refused it is the desktop machine's QEMU test's, with a person in front |
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs` -- none of a package's: the kernel's own list leaves it out, as `hardening:modules/blocked` holds. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
 | `hardening:generator_masked/systemd-ssh-generator`, `/systemd-debug-generator`, `/systemd-fstab-generator` | L2 | `/etc/systemd/system-generators/<name>` is a link to `/dev/null` | systemd runs none of the three ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)). Broken by the link pointed elsewhere |
@@ -572,8 +586,12 @@ tie the two halves together: every sysctl claim is a line the module writes, for
 a provider and for a consumer configuration; the empty configuration gets every
 setting; forwarding is `1` and `0` for the two roles and the line is never left
 out; neither `modules_disabled` nor the unit that used to apply it can come back;
-what the owner named is blocked while what the owner kept is not. And
-`udf_is_mounted_read_only_and_every_written_filesystem_keeps_rw` holds
+what the owner named is blocked while what the owner kept is not; and `systemd-ssh-generator` is masked
+on the empty configuration and on a router's.
+`udisks_s_mount_options_are_laid_where_its_package_is_declared_and_nowhere_else`
+builds four machines and holds the file and its claim to the declaration:
+laid and claimed where `packages` name `udisks2`, neither where they do not.
+And `udf_is_mounted_read_only_and_every_written_filesystem_keeps_rw` holds
 udisks's file to udisks 2.10's built-in lists and its rule of merging them:
 UDF -- found as UDF, or named `udf` on a medium found as any of libblkid's
 46 other filesystems -- gets `ro` unasked and `rw` is refused, and without
@@ -632,8 +650,9 @@ cannot be mounted on an atomos machine: asking for the
 filesystem's module runs `/bin/false` instead of loading it. That is the point.
 
 **UDF is mounted read-only, when the person opens it.** A DVD, a Blu-ray
-disc or a Windows ISO opens, and nothing on it can be changed: udisks refuses
-`rw`, and the kernel refuses a read-only medium read and written. Nothing in an
+disc or a Windows ISO opens, and nothing on it can be changed: udisks, on a
+machine that installs it, refuses `rw`, and the kernel refuses a read-only
+medium read and written. Nothing in an
 image mounts a disc on its own when it is put in, and M22.123 keeps the
 desktop to that. A USB stick formatted as UDF goes
 through the confined reader instead, as every stick does (Q-594).
