@@ -557,7 +557,7 @@ pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<u
                 &format!("{} finding(s)", found.len()),
             );
             for finding in found {
-                output.relayed(&format!("        {finding}"));
+                output.relayed(format!("        {finding}"));
             }
         }
     };

@@ -32,6 +32,7 @@ mod attributes;
 mod binaries;
 mod catalogue;
 mod change;
+pub mod character_database;
 pub mod commits;
 pub mod cryptography;
 mod data_places;
@@ -333,6 +334,7 @@ pub const RULES: &[Rule] = &[
     specification::sources::RULE,
     specification::levels::RULE,
     markers::RULE,
+    character_database::RULE,
     records::RULE,
     catalogue::RULE,
     accepted::RULE,
@@ -516,6 +518,7 @@ mod tests {
                 "\u{a7}7a.2",
                 "\u{a7}7a.10",
                 "\u{a7}9",
+                "\u{a7}6b",
                 "\u{a7}8 records",
                 "\u{a7}13",
                 "\u{a7}10",
