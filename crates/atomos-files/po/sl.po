@@ -476,6 +476,13 @@ msgstr[1] "Poteka brisanje %'d datoteke"
 msgstr[2] "Poteka brisanje %'d datotek"
 msgstr[3] "Poteka brisanje %'d datotek"
 
+msgid "More Actio_ns"
+msgstr ""
+
+#. Translators: %s is what an app offers to do with files, such as Open in Console.
+msgid "Could not run “%s”"
+msgstr ""
+
 msgctxt "shortcuts dialog"
 msgid "App"
 msgstr "Program"

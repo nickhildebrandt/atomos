@@ -436,6 +436,10 @@ msgstr "komando;prompto;cmd;komentlinio;lanĉi;ŝelo;terminalo;"
 msgid "New Window"
 msgstr "Nova fenestro"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "Malfermi en konzolo"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Simpla kaj uzantoamika terminalemulilo por la GNOME-labortablo."
 

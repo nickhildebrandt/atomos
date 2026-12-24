@@ -442,6 +442,10 @@ msgstr "príkaz;príkazový;riadok;cmd;spustiť;spustenie;shell;terminál;kgx;ki
 msgid "New Window"
 msgstr "Nové okno"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "Otvoriť v aplikácii Konzola"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Jednoduchý a priateľský emulátor terminálu pre pracovné prostredie GNOME."
 

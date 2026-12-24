@@ -438,6 +438,10 @@ msgstr "कमांड;प्रॉम्प्ट;cmd;कमांडलाइ
 msgid "New Window"
 msgstr "नई खिड़की"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "<i>कंसोल</i> में खोलें"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "गनोम डेस्कटॉप के लिए एक साधारण उपयोक्ता मैत्रीपूर्ण टर्मिनल एमुलेटर।"
 

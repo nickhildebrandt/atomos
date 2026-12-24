@@ -1,0 +1,7 @@
+Name=Convert…
+Icon=media-convert
+Action=convert
+MimeType=image/*;audio/*;video/*;
+Count=1-
+Changes=false
+image/png;audio/ogg

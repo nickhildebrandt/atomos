@@ -21,6 +21,12 @@ use atomos_gettext::Message;
 /// The program's translation domain.
 pub const DOMAIN: &str = "atomos-files";
 
+/// The submenu of the actions apps offer on files past the menu's first
+/// few (decision 0329).
+pub const MORE_ACTIONS: Message = Message::new("More Actio_ns");
+/// A file action the app did not run, or Files did not hand it.
+pub const COULD_NOT_RUN: Message = Message::new("Could not run “%s”");
+
 /// The context of the shortcuts dialog's titles, as upstream gives them.
 const SHORTCUTS: &str = "shortcuts dialog";
 
@@ -319,6 +325,8 @@ fn work() -> Vec<Message> {
         EMPTYING_TRASH,
         DELETING,
         DELETING_COUNTED,
+        MORE_ACTIONS,
+        COULD_NOT_RUN,
     ]
 }
 
@@ -421,6 +429,9 @@ pub fn note(message: Message) -> Option<&'static str> {
         TRASHING | RESTORING | DELETING | PERMANENTLY_DELETE | COULD_NOT_OPEN
         | UNABLE_TO_ACCESS => Some("Translators: %s is the name of a file or folder."),
         NO_APP => Some("Translators: %s is a type of file, such as PNG image."),
+        COULD_NOT_RUN => {
+            Some("Translators: %s is what an app offers to do with files, such as Open in Console.")
+        }
         _ => None,
     }
 }

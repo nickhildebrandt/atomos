@@ -6,8 +6,9 @@
 //! the session bus, each with a deadline.
 //!
 //! A provider is trusted only where the image declared it: its entry lies
-//! in the system's data directories, never the person's own
-//! (`XDG_DATA_HOME`), and it is served by the name its desktop file ID
+//! beneath the image's read-only `/usr` ([`declaration::INSTALLED`]),
+//! never in the person's own data directory nor in one a process added to
+//! `XDG_DATA_DIRS`, and it is served by the name its desktop file ID
 //! makes, at the path of that name, where its `org.freedesktop.Application`
 //! is ([`atomos_activation`]). What it answers is untrusted and
 //! read by the engine ([`atomos_shell_model::provided`]).
@@ -16,15 +17,13 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use atomos_activation as activation;
+use atomos_shell_interface::declaration;
 use atomos_shell_interface::interface::GET_ITEMS;
 use atomos_shell_interface::items;
 use atomos_shell_model::provided::{self, Action, Item, Kind, Malformed, Meta};
 use gio::prelude::*;
 
 use crate::app_item::icon_of;
-
-/// The desktop entry's key that lists the interfaces its app serves.
-pub const IMPLEMENTS: &str = "Implements";
 
 /// The longest a provider is waited for: a call past it is given up and
 /// the provider shows nothing for it (decision 0262, point 6).
@@ -49,32 +48,17 @@ pub struct Declared {
 
 impl Declared {
     /// The provider of a desktop entry: where it declares a kind and its
-    /// ID makes a bus name, and its file lies outside `person` -- the
-    /// person's own data directory, whose entries declare nothing.
+    /// file lies beneath `installed` ([`declaration::of`]).
     #[must_use]
-    pub fn of(info: &gio::AppInfo, person: &Path) -> Option<Self> {
-        let entry = info.downcast_ref::<gio_unix::DesktopAppInfo>()?;
-        if entry.filename().is_none_or(|file| file.starts_with(person)) {
-            return None;
-        }
-        let implements: Vec<String> = entry
-            .string_list(IMPLEMENTS)
-            .iter()
-            .map(ToString::to_string)
-            .collect();
-        let kinds = Kind::declared(&implements);
-        if kinds.is_empty() {
-            return None;
-        }
-        let desktop_id = info.id()?.to_string();
-        let bus_name = activation::bus_name(&desktop_id)?.to_owned();
+    pub fn of(info: &gio::AppInfo, installed: &Path) -> Option<Self> {
+        let declaration = declaration::of(info, installed)?;
         Some(Self {
-            path: activation::object_path(&bus_name),
-            bus_name,
+            desktop_id: declaration.desktop_id,
+            bus_name: declaration.bus_name,
+            path: declaration.path,
             name: info.name().into(),
             icon: icon_of(Some(info)),
-            kinds,
-            desktop_id,
+            kinds: declaration.kinds,
         })
     }
 
@@ -85,13 +69,14 @@ impl Declared {
     }
 }
 
-/// Every provider the installed entries declare, in the order of their
-/// names, and then of their IDs.
+/// Every provider the entries beneath `installed` declare --
+/// [`declaration::INSTALLED`], or a test's directory -- in the order of
+/// their names, and then of their IDs.
 #[must_use]
-pub fn declared(person: &Path) -> Vec<Declared> {
+pub fn declared(installed: &Path) -> Vec<Declared> {
     let mut providers: Vec<Declared> = gio::AppInfo::all()
         .iter()
-        .filter_map(|info| Declared::of(info, person))
+        .filter_map(|info| Declared::of(info, installed))
         .collect();
     providers.sort_by(|one, other| {
         (one.name.as_str(), one.desktop_id.as_str())

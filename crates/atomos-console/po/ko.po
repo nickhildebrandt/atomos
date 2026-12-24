@@ -430,6 +430,10 @@ msgstr "command;명령;커맨드;prompt;프롬프트;cmd;commandline;커맨드�
 msgid "New Window"
 msgstr "새 창"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "콘솔에서 열기"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "그놈 데스크톱용 간단한 사용자 친화적인 터미널 에뮬레이터."
 

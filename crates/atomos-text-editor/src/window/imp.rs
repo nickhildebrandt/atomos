@@ -76,6 +76,16 @@ pub struct Window {
     /// The primary menu, with the zoom row.
     #[template_child]
     pub(super) primary_popover: TemplateChild<gtk::PopoverMenu>,
+    /// The primary menu's model.
+    #[template_child]
+    pub(super) primary_menu_model: TemplateChild<gio::MenuModel>,
+    /// The primary menu's section of the actions apps offer on the file
+    /// shown.
+    #[template_child]
+    pub(super) file_actions_section: TemplateChild<gio::Menu>,
+    /// Where the window's toasts show.
+    #[template_child]
+    pub(super) toasts: TemplateChild<adw::ToastOverlay>,
     /// The button that shows the properties.
     #[template_child]
     pub(super) properties_button: TemplateChild<gtk::ToggleButton>,

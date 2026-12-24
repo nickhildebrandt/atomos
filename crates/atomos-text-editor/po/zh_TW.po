@@ -474,6 +474,10 @@ msgstr "1 小時前"
 msgid "Clear File History?"
 msgstr "清除檔案歷史紀錄？"
 
+#. translators: %s is what an app offers to do with a file, such as Open in Console
+msgid "Could not run “%s”"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "要捨棄對「%s」所做的更動嗎？"
@@ -516,6 +520,9 @@ msgstr "列 %u，欄 %u"
 
 msgid "Mac OS Classic (CR)"
 msgstr "Mac OS Classic (CR)"
+
+msgid "More Actio_ns"
+msgstr ""
 
 msgid "New Document"
 msgstr "新文件"

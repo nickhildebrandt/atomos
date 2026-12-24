@@ -450,6 +450,13 @@ msgid_plural "Deleting %'d files"
 msgstr[0] "Kei te muku i %'d kōnae"
 msgstr[1] "Kei te muku i %'d kōnae"
 
+msgid "More Actio_ns"
+msgstr ""
+
+#. Translators: %s is what an app offers to do with files, such as Open in Console.
+msgid "Could not run “%s”"
+msgstr ""
+
 msgctxt "shortcuts dialog"
 msgid "App"
 msgstr "Taupānga"

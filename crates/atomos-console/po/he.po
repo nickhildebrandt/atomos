@@ -450,6 +450,10 @@ msgstr "פקודה;הפעלה;cmd;שורת פקודה;מעטפת;של;טרמינ
 msgid "New Window"
 msgstr "חלון חדש"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "פתיחה במסוף"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "מדמה מסוף פשוט וידידותי למשתמש עבוד שולחן העבודה GNOME."
 

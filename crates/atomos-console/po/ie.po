@@ -433,6 +433,10 @@ msgstr "comande;linea;cmd;lansar;executer;shell;terminal;kgx;kings cross;"
 msgid "New Window"
 msgstr "Nov fenestre"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "Aperter in li Console"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Un simplic e convenent emulator de terminal por li ambientie GNOME."
 

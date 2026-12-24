@@ -179,7 +179,9 @@ fn menu_groups(window: &Window) -> Vec<Vec<String>> {
 
 /// The primary menu is the rulebook's (R23.2) in the Text Editor's words:
 /// the zoom row; New Window and New Tab; the workflow -- Save, Save As,
-/// Discard Changes, Find/Replace, Print, Fullscreen; and the kit's group.
+/// Discard Changes, Find/Replace, Print, Fullscreen; the actions apps
+/// offer on the file shown (R23.17), none for a draft; and the kit's
+/// group.
 /// No style selector leads it, and Fullscreen is hidden in fullscreen,
 /// where the header's own button leaves it.
 fn menu() {
@@ -197,6 +199,7 @@ fn menu() {
                 "page.print",
                 "win.fullscreen",
             ],
+            vec![],
             vec!["app.preferences", "app.shortcuts", "app.help", "app.about"],
         ]
     );

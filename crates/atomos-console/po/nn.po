@@ -436,6 +436,10 @@ msgstr "kommando;prompt;cmd;kommandolinje;køyr;skal;terminal;kgx;kings cross;"
 msgid "New Window"
 msgstr "Nytt vindauge"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "Opne i konsollen"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Ein enkel og brukarvenleg terminal for GNOME-skrivebordet."
 

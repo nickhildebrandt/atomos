@@ -23,6 +23,7 @@ use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
+use atomos_shell_interface::declaration;
 use atomos_text_editor_model::arguments::Arguments;
 
 use crate::keys;
@@ -140,18 +141,20 @@ pub fn application(directory: PathBuf) -> adw::Application {
 
 /// The Text Editor's application for a caller that opened the settings
 /// itself, as the window tests do: a process of its own, its session kept
-/// under `directory` and restored and written where `kept`. Its windows,
-/// and through them its session, are returned with it.
+/// under `directory` and restored and written where `kept`, offering the
+/// actions of the apps installed beneath `installed`. Its windows, and
+/// through them its session, are returned with it.
 #[must_use]
 pub fn prepared(
     settings: &gio::Settings,
     directory: &Path,
     kept: bool,
+    installed: &Path,
 ) -> (adw::Application, Windows) {
     let session = Session::new(settings, directory);
     session.set_restore_pages(kept && settings.boolean(setting::RESTORE_SESSION));
     session.set_kept(kept);
-    let windows = Windows::new(&session);
+    let windows = Windows::new(&session, installed);
     let flags = gio::ApplicationFlags::HANDLES_COMMAND_LINE
         | gio::ApplicationFlags::HANDLES_OPEN
         | gio::ApplicationFlags::NON_UNIQUE;
@@ -235,7 +238,10 @@ fn local_options(
     let session = Session::new(&opened, directory);
     session.set_restore_pages(!ignoring && opened.boolean(setting::RESTORE_SESSION));
     session.set_kept(!ignoring);
-    served(application, &Windows::new(&session));
+    served(
+        application,
+        &Windows::new(&session, Path::new(declaration::INSTALLED)),
+    );
     ControlFlow::Continue(())
 }
 

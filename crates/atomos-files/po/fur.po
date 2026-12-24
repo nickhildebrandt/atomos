@@ -450,6 +450,13 @@ msgid_plural "Deleting %'d files"
 msgstr[0] "Daûr a eliminâ %'d file"
 msgstr[1] "Daûr a eliminâ %'d files"
 
+msgid "More Actio_ns"
+msgstr ""
+
+#. Translators: %s is what an app offers to do with files, such as Open in Console.
+msgid "Could not run “%s”"
+msgstr ""
+
 msgctxt "shortcuts dialog"
 msgid "App"
 msgstr ""
