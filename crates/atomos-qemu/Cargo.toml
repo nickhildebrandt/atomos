@@ -23,5 +23,11 @@ proptest = { workspace = true }
 # A directory of a test's own, for a TPM's state and socket.
 tempfile = { workspace = true }
 
+[features]
+# The smallest machine QEMU runs (`atomos_qemu::machine::minimal`): a
+# virtual machine a person starts inside a booted atomos, for the workflow
+# suite alone, which no program is built with (roadmap M4.79).
+minimal = []
+
 [lints]
 workspace = true

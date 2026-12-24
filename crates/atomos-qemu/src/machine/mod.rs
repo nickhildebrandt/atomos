@@ -21,6 +21,10 @@
 //! clock starts, whether it is taken for hardware -- and never a second way of saying the same
 //! device.
 //!
+//! One machine is not it: the `minimal` module's, a test's alone, built only
+//! with the crate's `minimal` feature -- the virtual machine a person
+//! starts inside a booted atomos, which atomos never starts.
+//!
 //! ## Slots
 //!
 //! Every PCI device is put in a slot of the first bus by [`Machine::slots`]
@@ -100,6 +104,8 @@
 //! TPM's state where the record says they are, first.
 
 mod arguments;
+#[cfg(feature = "minimal")]
+pub mod minimal;
 mod slots;
 
 use std::num::{NonZeroU32, NonZeroU64};

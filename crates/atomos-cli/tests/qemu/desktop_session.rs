@@ -203,8 +203,8 @@ fn a_developer_s_workflows_hit_no_wall_and_what_must_be_refused_is() {
     // developer's packages, every restriction the image ships in force,
     // each workflow runs as ada's Console runs her shell -- gcc, gdb and
     // strace (Yama's scope 1, Q-577), cargo and npm offline, a user
-    // namespace of her own, git over SSH, a server on a port,
-    // Chromium and its developer tools -- and ends with what its program documents,
+    // namespace of her own, git over SSH, a virtual machine, a server
+    // on a port, Chromium and its developer tools -- and ends with what its program documents,
     // hitting no wall: no refusal by the program, the kernel's seccomp or
     // AppArmor, or the firewall. Beside them, what must stay refused is:
     // attaching to a program of hers that she did not start, and to her

@@ -3,7 +3,8 @@
 //! The workflow suite (roadmap M4.79; CONTRIBUTING §12, "Isolation never
 //! stands in the way of use"): the real programs a person runs -- a
 //! browser and its developer tools, a compiler, a debugger, a user
-//! namespace of the person's own, git over SSH, a server on a port -- run
+//! namespace of the person's own, a virtual machine, git over SSH, a server
+//! on a port -- run
 //! as the person, from a terminal of a desktop session, on one boot of an
 //! image built with every restriction it ships.
 //!
@@ -39,6 +40,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_qemu::machine;
+use atomos_qemu::machine::minimal::{EXIT_PORT, Minimal};
 use atomos_testkit::qemu::{card, described, plain};
 use atomos_testkit::timeout::Timeout;
 
@@ -52,7 +54,7 @@ use super::desktop::PASSAGE;
 /// and the tracer; Rust's toolchain; Node.js and npm; the setuid helpers
 /// that map a person's range of subordinate ids into a user namespace of
 /// hers, as every rootless container does (`newuidmap`, `newgidmap`); git
-/// and OpenSSH's client.
+/// and OpenSSH's client; and QEMU.
 pub(crate) const DEVELOPER_PACKAGES: &[&str] = &[
     "gcc",
     "libc6-dev",
@@ -64,6 +66,7 @@ pub(crate) const DEVELOPER_PACKAGES: &[&str] = &[
     "uidmap",
     "git",
     "openssh-client",
+    machine::QEMU_PACKAGE,
 ];
 
 /// What starts every line of the suite's evidence, which the run's log
@@ -418,8 +421,8 @@ pub(crate) fn evidence(outcomes: &[Outcome]) -> String {
 }
 
 /// What a case's script marked for the evidence, held or not: its lines
-/// beginning `workflow-` -- that a push was made, say -- but the status
-/// its runner said.
+/// beginning `workflow-` -- which accelerator the virtual machine ran
+/// under, say -- but the status its runner said.
 fn marked(said: &str) -> Vec<&str> {
     said.lines()
         .map(str::trim)
@@ -466,6 +469,47 @@ int main(int argc, char **argv) {
     greet("C");
     return 0;
 }"#;
+
+/// A boot sector that writes `VM` and a line's end to the first serial
+/// port, then ends QEMU through the minimal machine's exit device at its
+/// port, [`EXIT_PORT`], with 0x10, which QEMU exits with as
+/// [`Minimal::exit_status`] says, 33: `mov al, 'V';
+/// mov dx, 0x3f8; out dx, al; mov al, 'M'; out dx, al; mov al, 10; out dx,
+/// al; mov dx, 0xf4; mov al, 0x10; out dx, al; hlt`, as `printf` writes it.
+const BOOT_SECTOR: &str = "\\xb0\\x56\\xba\\xf8\\x03\\xee\\xb0\\x4d\\xee\\xb0\\x0a\\xee\
+                           \\xba\\xf4\\x00\\xb0\\x10\\xee\\xf4";
+
+/// What decides the person's access to `/dev/kvm`, shown where it is
+/// refused: the node's owner and access list, the tags udev gave it, and
+/// the sessions logind knows with their seat and state.
+const KVM_ACCESS: &str = "ls -l /dev/kvm\ngetfacl -p /dev/kvm 2>&1 || true\n\
+                          udevadm info --query=property --name=/dev/kvm 2>&1 | \
+                          grep -E '^(TAGS|CURRENT_TAGS|ID_SEAT)=' || true\n\
+                          loginctl --no-pager --no-legend list-sessions 2>&1 | \
+                          while read -r session _; do loginctl --no-pager show-session \
+                          \"$session\" -p Name -p Seat -p Type -p Class -p Active -p State \
+                          2>&1; done || true\n";
+
+/// The command line that starts the minimal machine on `boot.img` with
+/// `accelerator` alone, QEMU's path and each of its words in single
+/// quotes, as the person's shell reads them: every word `atomos_qemu`'s,
+/// none of the suite's own.
+fn minimal_machine(accelerator: machine::Accelerator) -> String {
+    let told = Minimal {
+        accelerator,
+        disk: Path::new("boot.img").to_owned(),
+    }
+    .arguments()
+    .expect("a path in UTF-8");
+    std::iter::once(machine::QEMU.to_owned())
+        .chain(told)
+        .map(|word| {
+            assert!(!word.contains('\''), "{word} holds no single quote");
+            format!("'{word}'")
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 
 /// The page the local server serves, and the browser shows.
 const PAGE: &str = "workflow-page-5d0b";
@@ -598,7 +642,7 @@ fn building() -> Vec<Case> {
 }
 
 /// The cases that reach beyond the shell: a container, another machine's
-/// way in by SSH, a port, and a browser.
+/// way in by SSH, a virtual machine, a port, and a browser.
 fn reaching() -> Vec<Case> {
     vec![
         Case {
@@ -647,6 +691,30 @@ fn reaching() -> Vec<Case> {
                      git push --quiet origin HEAD:main && echo workflow-pushed\n"
                 .to_owned(),
             says: vec!["workflow-git", "workflow-pushed"],
+        },
+        Case {
+            name: "vm",
+            does: "starts a virtual machine with qemu-system, which boots and ends itself: \
+                   under KVM alone where the machine has /dev/kvm, emulated only where it \
+                   has none, said which",
+            // One accelerator told, never "kvm, else tcg": a wall that shut
+            // KVM away from her would otherwise pass, emulated in silence.
+            script: format!(
+                "printf '{BOOT_SECTOR}' > boot.img\ntruncate -s 510 boot.img\n\
+                 printf '\\x55\\xaa' >> boot.img\n\
+                 if test -e /dev/kvm; then\n\
+                 if ! test -r /dev/kvm -a -w /dev/kvm; then \
+                 echo 'workflow-vm: /dev/kvm: Permission denied'\n{KVM_ACCESS}exit 1; fi\n\
+                 echo workflow-vm-accelerator=kvm\n\
+                 set +e\ntimeout 120 {}\nended=$?\nset -e\n\
+                 else\necho workflow-vm-accelerator=tcg\n\
+                 set +e\ntimeout 120 {}\nended=$?\nset -e\nfi\n\
+                 echo workflow-vm-ended=$ended\ntest $ended = {}\n",
+                minimal_machine(machine::Accelerator::Kvm),
+                minimal_machine(machine::Accelerator::Emulated),
+                Minimal::exit_status(0x10).expect("a status a process ends with")
+            ),
+            says: vec!["\nVM\n", "workflow-vm-ended=33"],
         },
         Case {
             name: "server",
@@ -843,9 +911,12 @@ mod tests {
     fn a_case_s_marked_lines_are_its_evidence_and_its_status_and_its_programs_lines_none() {
         // Partition over a case's lines: what its script marks, the status
         // its runner says, and what its programs say.
-        let said = "workflow-git\nclone\n  workflow-pushed\n\
+        let said = "workflow-vm-accelerator=kvm\nVM\n  workflow-vm-ended=33\n\
                     workflow: hello from C\nworkflow-status=0\n";
-        assert_eq!(marked(said), ["workflow-git", "workflow-pushed"]);
+        assert_eq!(
+            marked(said),
+            ["workflow-vm-accelerator=kvm", "workflow-vm-ended=33"]
+        );
     }
 
     /// Verifies: R18.9. Technique: boundary. Oracle: specification.
@@ -857,5 +928,17 @@ mod tests {
             Some(2)
         );
         assert_eq!(status_of("nothing\n"), None);
+    }
+
+    /// Verifies: R18.9. Technique: equivalence. Oracle: specification.
+    #[test]
+    fn the_boot_sector_ends_qemu_at_the_minimal_machine_s_exit_port() {
+        let [low, high] = EXIT_PORT.to_le_bytes();
+        // `mov dx, <port>`, then `mov al, 0x10; out dx, al`.
+        assert!(BOOT_SECTOR.contains(&format!("\\xba\\x{low:02x}\\x{high:02x}\\xb0\\x10\\xee")));
+        let started = minimal_machine(machine::Accelerator::Kvm);
+        assert!(started.starts_with(&format!("'{}' '-accel' 'kvm' ", machine::QEMU)));
+        assert!(!started.contains("'tcg'"));
+        assert!(started.contains("'isa-debug-exit,iobase=0xf4,iosize=0x04'"));
     }
 }

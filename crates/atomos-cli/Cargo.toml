@@ -266,6 +266,9 @@ atomos-palette = { workspace = true }
 # atomos-peer's judging of a session's processes, held against the same
 # kiosk's records (the DQ-3 spike).
 atomos-peer = { workspace = true }
+# The smallest machine QEMU runs, which the workflow suite's person
+# starts inside a booted desktop (roadmap M4.79).
+atomos-qemu = { features = ["minimal"], workspace = true }
 # The reports `atomos test` writes held to their formats' own specifications
 # -- CTRF's schema, CTRF Stream's lifecycle, TAP 14's grammar -- by the unit
 # tests of each writer and by the QEMU test of a project's run: a check,

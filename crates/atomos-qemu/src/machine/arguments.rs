@@ -428,7 +428,7 @@ impl Handed {
 
 /// A file a disk or a flash is, as the block layer's structured options
 /// name it: the protocol said, so that nothing of the path is read for one.
-fn file(path: &Path) -> Result<String, Error> {
+pub(super) fn file(path: &Path) -> Result<String, Error> {
     Ok(format!("file.driver=file,file.filename={}", quoted(path)?))
 }
 
