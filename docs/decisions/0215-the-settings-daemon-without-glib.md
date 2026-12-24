@@ -1,12 +1,15 @@
 # 0215 -- The settings daemon: a person's session's power, without GLib
 
-**Date:** 2026-12-21 · **Status:** amended; accepted (the block's design under
-roadmap M22.19's brief: the settings daemon's first slice, power,
-brightness, idle and suspend, one Rust user daemon on `atomos-dbus`) ·
+**Date:** 2026-12-21 · **Status:** amended; accepted (the block's design
+under roadmap M22.19's brief: the settings daemon's first slice, power,
+brightness, idle and suspend, one Rust user daemon on `atomos-dbus`;
+amended 2026-12-24 by decision 0340: the lock is never off, its delay one
+to fifteen minutes, the bound proposed) · **Amended by:**
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md),
+[0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md) ·
 **Paragraphs:** §5, §7, §11 · rulebook R14.2, R21.2, R21.4, R22.4, R22.5,
 R22.34, R22.35, R22.39 · Q-629 · roadmap M22.19, M22.71, M22.72, M22.73,
-M12.69 · **Amended by:**
-[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+M12.69
 
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
@@ -56,7 +59,15 @@ everything it listens to.**
    empty battery's at 2 % says "Connect power. The battery is almost
    empty." rather than GNOME's "This device is about to shutdown", which
    UPower's action makes true and nothing makes true here until the power
-   service powers the machine off (M22.73). The lid closed, the machine not docked (logind's
+   service powers the machine off (M22.73). **Amended 2026-12-24**
+   ([decision 0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md),
+   the owner): the lock is never off on a machine with a desktop
+   session -- its delay, the idle delay above, is a person's choice from
+   one to fifteen minutes, five by default (the bound 0340 proposes),
+   held by a type made only within that bound (`idle::LockDelay`), so
+   the dim "a minute without a lock" and "never under ten seconds" have
+   no case left (the shortest delay dims at thirty seconds); the suspend
+   may still be off. The lid closed, the machine not docked (logind's
    `Docked`), locks at once -- GNOME locks only where the suspend is held
    back, but whether logind suspends is its configuration's
    (`LidSwitchIgnoreInhibited`, `handle-lid-switch`), which the daemon

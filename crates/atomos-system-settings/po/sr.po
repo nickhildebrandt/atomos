@@ -93,8 +93,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "Систем"
 
-msgid "Language and time settings, system information"
-msgstr "Подешавања језика и времена, подаци о систему"
+msgid "View information about your system"
+msgstr "Преглед података о вашем систему"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;Уређај;Систем;Подаци;Детаљи;Домаћин;Меморија;Процесор;Издање;Програми;Оперативни;ОС;Модел;Језик;Област;Држава;Формати;Бројеви;Јединице;Часовник;Временска зона;Датум;Место;Удаљени;Радна површ;РДП;ВНЦ;ССХ;Uređaj;Sistem;Podaci;Detalji;Domaćin;Memorija;Procesor;Izdanje;Programi;Operativni;Jezik;Oblast;Država;Formati;Brojevi;Jedinice;Časovnik;Vremenska zona;Datum;Mesto;Udaljeni;Radna površ;Uredjaj;Uredaj;Domacin;Drzava;Casovnik;Radna povrs;"
@@ -102,8 +102,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "Датум и време"
 
-msgid "Change the date and time, including time zone"
-msgstr "Измените датум и време, укључујући временску зону"
+msgid "Time zone and clock settings"
+msgstr "Подешавања временске зоне и сата"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Location;Часовник;Временска зона;Место;Časovnik;Vremenska zona;Mesto;Casovnik;"
@@ -111,8 +111,8 @@ msgstr "Clock;Timezone;Location;Часовник;Временска зона;М�
 msgid "Users"
 msgstr "Корисници"
 
-msgid "Add or remove users and change your password"
-msgstr "Додајте или уклоните кориснике и измените вашу лозинку"
+msgid "Your Account"
+msgstr "Ваш налог"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;Пријава;Име;Отисак прста;Аватар;Логотип;Лице;Лозинка;Родитељска контрола;Ограничења;Коришћење;Дете;Деца;Prijava;Ime;Otisak prsta;Logotip;Lice;Lozinka;Roditeljska kontrola;Ograničenja;Korišćenje;Dete;Deca;Ogranicenja;Koriscenje;"
@@ -120,8 +120,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "О систему"
 
-msgid "View information about your system"
-msgstr "Преглед података о вашем систему"
+msgid "Hardware details and software versions"
+msgstr "Детаљи о хардверу и издањима програма"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;уређај;систем;подаци;назив домаћина;меморија;процесор;издање;подразумевано;програм;жељено;цд;двд;усб;звук;видео;диск;уклоњиво;медији;самопокретање;винвер;uređaj;sistem;podaci;naziv domaćina;memorija;procesor;izdanje;podrazumevano;program;željeno;zvuk;disk;uklonjivo;mediji;samopokretanje;vinver;uredjaj;uredaj;naziv domacina;zeljeno;"
@@ -225,20 +225,11 @@ msgstr "Повезивање није успело"
 msgid "_Date &amp; Time"
 msgstr "_Датум и време"
 
-msgid "Time zone and clock settings"
-msgstr "Подешавања временске зоне и сата"
-
 msgid "_Users"
 msgstr "_Корисници"
 
-msgid "Add and remove accounts, change password"
-msgstr "Додајте и уклоните налоге, измените лозинку"
-
 msgid "_About"
 msgstr "_О систему"
-
-msgid "Hardware details and software versions"
-msgstr "Детаљи о хардверу и издањима програма"
 
 msgid "Software Information"
 msgstr "Софтверски подаци"

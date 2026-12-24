@@ -92,8 +92,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "Sistem"
 
-msgid "Language and time settings, system information"
-msgstr "Dil ve saat ayarları, sistem bilgileri"
+msgid "View information about your system"
+msgstr "Sisteminizle ilgili bilgileri görüntüleyin"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;aygıt;sistem;bilgi;ayrıntılar;makineadı;anamakineadı;bellek;işlemci;sürüm;yazılım;işletimsistemi;model;dil;bölge;ülke;biçimler;sayılar;birimler;saat;zamandilimi;saat dilimi;tarih;konum;uzak;masaüstü;"
@@ -101,8 +101,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "Tarih ve Saat"
 
-msgid "Change the date and time, including time zone"
-msgstr "Tarih, saat ve saat dilimini değiştir"
+msgid "Time zone and clock settings"
+msgstr "Saat dilimi ve saat ayarları"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Saat;Zaman;Saat dilimi;Zaman dilimi;Konum;"
@@ -110,8 +110,8 @@ msgstr "Saat;Zaman;Saat dilimi;Zaman dilimi;Konum;"
 msgid "Users"
 msgstr "Kullanıcılar"
 
-msgid "Add or remove users and change your password"
-msgstr "Kullanıcı ekle ya da kaldır ve parola değiştir"
+msgid "Your Account"
+msgstr "Hesabınız"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;Giriş yap;Oturum aç;Ad;Parmak izi;Profil resmi;Avatar;Logo;Yüz;Parola;Şifre;Ebeveyn Denetimleri;Kullanım;Çocuk;Yavru;"
@@ -119,8 +119,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "Hakkında"
 
-msgid "View information about your system"
-msgstr "Sisteminizle ilgili bilgileri görüntüleyin"
+msgid "Hardware details and software versions"
+msgstr "Donanım ayrıntıları ve yazılım sürümleri"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "aygıt;sistem;düzen;dizge;bilgi;ana makine adı;ana makina adı;anamakine adı;anamakina adı;hostname;bellek;hafıza;işlemci;sürüm;versiyon;öntanımlı;varsayılan;uygulama;yeğlenen;tercih edilen;cd;dvd;usb;ses;video;görüntü;disk;çıkarılabilir;çıkartılabilir;kaldırılabilir;ortam;medya;kendiliğinden çalıştır;otomatik çalıştır;autorun;winver;"
@@ -224,20 +224,11 @@ msgstr "Bağlantı başarısız"
 msgid "_Date &amp; Time"
 msgstr "_Tarih ve Saat"
 
-msgid "Time zone and clock settings"
-msgstr "Saat dilimi ve saat ayarları"
-
 msgid "_Users"
 msgstr "_Kullanıcılar"
 
-msgid "Add and remove accounts, change password"
-msgstr "Hesap ekle ve kaldır, parola değiştir"
-
 msgid "_About"
 msgstr "_Hakkında"
-
-msgid "Hardware details and software versions"
-msgstr "Donanım ayrıntıları ve yazılım sürümleri"
 
 msgid "Software Information"
 msgstr "Yazılım Bilgisi"

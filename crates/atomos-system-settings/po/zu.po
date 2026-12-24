@@ -93,7 +93,7 @@ msgstr ""
 msgid "System"
 msgstr "Uhlakahlelo"
 
-msgid "Language and time settings, system information"
+msgid "View information about your system"
 msgstr ""
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
@@ -102,8 +102,9 @@ msgstr ""
 msgid "Date & Time"
 msgstr "Usuku Nesikhathi"
 
-msgid "Change the date and time, including time zone"
-msgstr ""
+#, fuzzy
+msgid "Time zone and clock settings"
+msgstr "Buyisa futhi ugcine uhlelo lobucebi"
 
 msgid "Clock;Timezone;Location;"
 msgstr ""
@@ -111,7 +112,7 @@ msgstr ""
 msgid "Users"
 msgstr ""
 
-msgid "Add or remove users and change your password"
+msgid "Your Account"
 msgstr ""
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
@@ -120,7 +121,7 @@ msgstr ""
 msgid "About"
 msgstr "Mayelana"
 
-msgid "View information about your system"
+msgid "Hardware details and software versions"
 msgstr ""
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
@@ -229,21 +230,11 @@ msgstr "Ukufakwa kwendikima"
 msgid "_Date &amp; Time"
 msgstr ""
 
-#, fuzzy
-msgid "Time zone and clock settings"
-msgstr "Buyisa futhi ugcine uhlelo lobucebi"
-
 msgid "_Users"
 msgstr "_Abasebenzisi"
 
-msgid "Add and remove accounts, change password"
-msgstr "Yengeza ususe abasebenzisi, guqula igama-mfihlo"
-
 msgid "_About"
 msgstr "_Mayelana"
-
-msgid "Hardware details and software versions"
-msgstr ""
 
 #, fuzzy
 msgid "Software Information"

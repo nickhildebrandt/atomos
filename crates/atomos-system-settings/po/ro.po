@@ -100,8 +100,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "Sistem"
 
-msgid "Language and time settings, system information"
-msgstr "Opțiuni limbă și oră, informații despre sistem"
+msgid "View information about your system"
+msgstr "Arată informații despre sistem"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;aparat;dispozitiv;sistem;informații;detalii;nume gazdă;memorie;procesor;versiune;operare;operativ;limbă;regiune;țară;formate;numere;unități;ceas;fus;dată;loc;distanță;computer;compiuter;ecran;"
@@ -109,8 +109,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "Data și ora"
 
-msgid "Change the date and time, including time zone"
-msgstr "Schimbă data și ora, inclusiv fusul orar"
+msgid "Time zone and clock settings"
+msgstr "Opțiuni fus orar și ceas"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Location;Ceas;Timp;Fus orar;Locație;Loc;Ora;"
@@ -118,8 +118,8 @@ msgstr "Clock;Timezone;Location;Ceas;Timp;Fus orar;Locație;Loc;Ora;"
 msgid "Users"
 msgstr "Utilizatori"
 
-msgid "Add or remove users and change your password"
-msgstr "Adăugă sau șterge utilizatori și schimbă parola"
+msgid "Your Account"
+msgstr "Contul"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Usage;Kid;Child;Autentificare;Nume;Amprentă;Poza de profil;Față;Parola;Parental;Restricții;Utilizare;Copil;Copii;"
@@ -127,8 +127,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "Despre"
 
-msgid "View information about your system"
-msgstr "Arată informații despre sistem"
+msgid "Hardware details and software versions"
+msgstr "Detalii despre aparat și versiuni ale programelor"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;dispozitiv;aparat;sistem;informații;detalii;nume gazdă;memorie;procesor;vesiune;prestabilit;implicit;aplicație;preferată;detașabil;"
@@ -232,20 +232,11 @@ msgstr "Conectare nereușită"
 msgid "_Date &amp; Time"
 msgstr "_Data și Ora"
 
-msgid "Time zone and clock settings"
-msgstr "Opțiuni fus orar și ceas"
-
 msgid "_Users"
 msgstr "_Utilizatori"
 
-msgid "Add and remove accounts, change password"
-msgstr "Adaugă și elimină conturi, schimbă parola"
-
 msgid "_About"
 msgstr "Des_pre"
-
-msgid "Hardware details and software versions"
-msgstr "Detalii despre aparat și versiuni ale programelor"
 
 msgid "Software Information"
 msgstr "Informații programe"

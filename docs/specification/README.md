@@ -715,6 +715,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/licences.rs | critical | [0070](../decisions/0070-the-manual-built-by-mdbook-as-a-library.md); CONTRIBUTING §11; REQ-CI-531 | the rule that a crate let in by a licence exception goes no further; a false pass ships code under the wrong licence |
 | crates/atomos-conformance/src/listed.rs | critical | CONTRIBUTING §10; REQ-CI-42 | reads the lists of exceptions the rules use; a misread row passes what no row excepts |
 | crates/atomos-conformance/src/lists/ | critical | CONTRIBUTING §10 | the rules over the lists of ci/; a false pass lets an exception grow without the owner's grant |
+| crates/atomos-conformance/src/lock.rs | critical | [0340](../decisions/0340-the-settings-hold-what-a-person-changes-at-run-time.md); R22.61 | the rule that nothing of atomos names a key that switches the screen lock off; a false pass lets the gate pass a lock a person can turn off |
 | crates/atomos-conformance/src/macros.rs | critical | CONTRIBUTING §5d; REQ-CI-53 | the rule that a macro is on its list; a false pass lets a macro through unlisted |
 | crates/atomos-conformance/src/makeshift.rs | critical | CONTRIBUTING §3; M4.148 | the rule that the list of makeshifts only shrinks; a false pass lands a makeshift |
 | crates/atomos-conformance/src/manifests.rs | critical | CONTRIBUTING §4; REQ-CI-538 | the rules over the workspace's manifests; a false pass lets the gate pass a dependency outside the rules |

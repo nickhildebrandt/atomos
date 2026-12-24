@@ -22,12 +22,12 @@ GNOME is (decision 0103); the text is in `LICENSES/GPL-3.0-or-later.txt`.
   2007 William Jon McCann; Copyright (C) 2011-2012, 2015 Richard Hughes;
   Copyright (C) 2011 Ritesh Khadgaray; Copyright (C) 2012-2013 Red Hat
   Inc.) -> `idle`, `state`, `notices`: the phases of an absence and their
-  delays -- the dim at half the idle delay and never under ten seconds,
-  the blank thirty seconds after the lock, a minute's dim without a lock,
-  the suspend's warning at half its delay and thirty seconds from the dim,
-  the panel shown fifteen seconds when mains is plugged in, no suspend in a
-  virtual machine, the lid closed with sleep inhibited locking -- and the
-  battery's notifications, their words, icons, urgency and timeouts.
+  delays -- the dim at half the idle delay, the blank thirty seconds
+  after the lock, the suspend's warning at half its delay and thirty
+  seconds from the dim, the panel shown fifteen seconds when mains is
+  plugged in, no suspend in a virtual machine, the lid closed with sleep
+  inhibited locking -- and the battery's notifications, their words,
+  icons, urgency and timeouts.
 - gnome-settings-daemon `plugins/power/gsd-power-constants.h` (Copyright
   (C) 2013 Red Hat Inc.) -> `idle`: the constants the delays are made of.
 - gnome-settings-daemon `plugins/power/gpm-common.c` (Copyright (C)
