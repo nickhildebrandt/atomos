@@ -14,7 +14,7 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{left_out_of, tail};
 use crate::acceptance::building::{built, enrolled_firmware, output};
-use crate::acceptance::kept::vault_secret;
+use crate::acceptance::kept::machine_own;
 use crate::acceptance::prober::{PROBER_CONFIGURATION, the_world, the_world_s_wire};
 use crate::acceptance::router::{
     WORLD_CARD, on_wires_alone, router_building, the_router, the_router_s_project,
@@ -68,7 +68,7 @@ const ALONE: &[(&str, &str)] = &[(
 fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_clear() {
     let at = workspace();
     let (router_at, world_at) = (at.directory("router"), at.directory("world"));
-    let (router_file, own) = router_and_world_built(&router_at, &world_at);
+    let (router_file, (vault, own)) = router_and_world_built(&router_at, &world_at);
 
     let config = assembled(&router_file);
     let world_described = the_world(&world_at, &router_file, (WAY_OUT, WORLD_CARD));
@@ -76,7 +76,7 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
 
     let wired = at.directory("wire");
     let captured = wired.join("uplink.pcap");
-    let mut its_router = the_router(&router_at, &own, the_world_s_wire(&world_at), &[]);
+    let mut its_router = the_router(&router_at, (&vault, &own), the_world_s_wire(&world_at), &[]);
     let left_out = router_at.join("left-out.credential");
     left_out_of(
         &std::fs::read(output(&router_at, "efi")).expect("the router's image"),
@@ -149,9 +149,10 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
 }
 
 /// The wired router built in `router_at` and the prober in `world_at`, at
-/// once, each with a cache of its own: the router's file, and its own
-/// passphrase, which its hypervisor hands it.
-fn router_and_world_built(router_at: &Path, world_at: &Path) -> (PathBuf, String) {
+/// once, each with a cache of its own: the router's file, and its own vault
+/// and passphrase ([`machine_own`]): its hypervisor is handed the
+/// passphrase.
+fn router_and_world_built(router_at: &Path, world_at: &Path) -> (PathBuf, (String, String)) {
     let (project, settings) = the_router_s_project(router_at);
     let router_file = std::thread::scope(|all| {
         let world = all.spawn(|| {
@@ -162,7 +163,7 @@ fn router_and_world_built(router_at: &Path, world_at: &Path) -> (PathBuf, String
         world.join().expect("the prober built");
         router
     });
-    (router_file, vault_secret(&project, "passphrase_router"))
+    (router_file, machine_own(&project, "router"))
 }
 
 /// The world handed to the prober in `world_at`, its resolvers -- every one
