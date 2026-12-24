@@ -882,7 +882,7 @@ fn asked(
     let base = base.to_owned();
     move |name: &str| match name {
         super::SCOPE => Some(scope.to_owned()),
-        crate::repository::BASE => Some(base.clone()),
+        crate::base::VARIABLE => Some(base.clone()),
         super::WRITE => gaps.map(ToOwned::to_owned),
         _ => None,
     }
@@ -924,6 +924,41 @@ fn the_driver_judges_a_repository_s_exports_as_asked() {
     assert_eq!(failures(&written), Vec::<&str>::new());
     let gaps = std::fs::read_to_string(made.join("ci/coverage-gaps.tsv")).expect("written");
     assert!(gaps.ends_with("crates/a/src/x.rs\t2\n"), "{gaps}");
+}
+
+/// Verifies: REQ-CI-654, REQ-CI-778. Technique: boundary, a change with
+/// nothing before it. Oracle: specification -- the one resolver's order
+/// (a clean HEAD on develop is judged from its parent; a first commit has
+/// none), and every line of a first commit is the change's own.
+#[test]
+fn a_change_with_nothing_before_it_is_judged_as_the_whole_tree() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (made, _, exports) = repository(directory.path());
+    // The repository's one commit, on develop, with its change in it and
+    // nothing staged: the resolver finds no commit before the change.
+    for arguments in [
+        &["commit", "-q", "--amend", "--no-edit"][..],
+        &["branch", "-q", "-M", "develop"][..],
+    ] {
+        let said = crate::process::Program::new("git")
+            .args(arguments)
+            .current_dir(&made)
+            .env("GIT_AUTHOR_NAME", "atomos")
+            .env("GIT_AUTHOR_EMAIL", "atomos@invalid")
+            .env("GIT_COMMITTER_NAME", "atomos")
+            .env("GIT_COMMITTER_EMAIL", "atomos@invalid")
+            .output(atomos_testkit::timeout::Timeout::Start.duration())
+            .expect("git ran");
+        assert!(said.exit.success(), "git {arguments:?}: {said:?}");
+    }
+    let first =
+        super::judged_here(&exports, "host", &made, &asked("change", None, "")).expect("judged");
+    assert!(
+        failures(&first)[0]
+            .starts_with("crates/a/src/x.rs has 2 uncovered lines, and is on no list"),
+        "{:?}",
+        failures(&first)
+    );
 }
 
 /// Verifies: REQ-CI-638, REQ-CI-778. Technique: scenario over a
@@ -969,7 +1004,7 @@ fn the_driver_says_what_it_reached_and_joins_the_left_out_passes() {
         let base = base.clone();
         move |name: &str| match name {
             super::SCOPE => Some("change".to_owned()),
-            crate::repository::BASE => Some(base.clone()),
+            crate::base::VARIABLE => Some(base.clone()),
             super::LEFT_OUT => Some(list.clone()),
             _ => None,
         }
