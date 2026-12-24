@@ -16,7 +16,7 @@ use atomos_testkit::qemu::{
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, tail,
+    claim_held, every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, tail,
 };
 use super::building::{
     built_answering, created_on_its_member, enrolled_firmware, output, signing_keys, started_from,
@@ -535,11 +535,13 @@ pub(crate) fn keeps_its_journal_on_the_pool_across_a_restart(at: &Path) {
 /// The testkit's loads that meet OpenZFS's open data-integrity defects
 /// (`atomos-testkit`, `tests/openzfs_defects.rs`), in the order they are
 /// measured: each its test, the name it is said by, and what root runs
-/// before it in the same shell. The clones' load three times: as atomos
-/// runs it; with a transaction group of a minute, as the issue's own
-/// reproducer has it, so that each clone and the writes after it share
-/// one; and with block cloning off, as `zfs_bclone_enabled=0` would have
-/// it -- each parameter given back after its load. And the readers' load
+/// before it in the same shell. The clones' load three times: with block
+/// cloning on, as atomos ran before it turned cloning off for this defect
+/// (Q-510, as amended on 2026-12-24) -- the measurement that says whether
+/// a new pin still meets it; with a transaction group of a minute too, as
+/// the issue's own reproducer has it, so that each clone and the writes
+/// after it share one; and as atomos runs it, cloning off and the file
+/// copied -- each parameter given back after its load. And the readers' load
 /// twice: with the AES-GCM OpenZFS takes itself, the AVX2 code on a
 /// processor with VAES, and with its AVX code, which OpenZFS's maintainers
 /// asked of issue 19643's reporters: whether the defect goes with it.
@@ -547,22 +549,24 @@ const LOADS: [(&str, &str, &str); 7] = [
     (
         "writes_at_once_into_a_file_just_cloned_land_as_written",
         "19739-cloning",
-        "",
+        "given=$(cat /sys/module/zfs/parameters/zfs_bclone_enabled) && \
+         trap 'echo $given > /sys/module/zfs/parameters/zfs_bclone_enabled' EXIT && \
+         echo 1 > /sys/module/zfs/parameters/zfs_bclone_enabled && ",
     ),
     (
         "writes_at_once_into_a_file_just_cloned_land_as_written",
         "19739-minute",
-        "given=$(cat /sys/module/zfs/parameters/zfs_txg_timeout) && \
-         echo 60 > /sys/module/zfs/parameters/zfs_txg_timeout && \
-         trap 'echo $given > /sys/module/zfs/parameters/zfs_txg_timeout' EXIT && ",
+        "given=$(cat /sys/module/zfs/parameters/zfs_bclone_enabled) && \
+         txg=$(cat /sys/module/zfs/parameters/zfs_txg_timeout) && \
+         trap 'echo $given > /sys/module/zfs/parameters/zfs_bclone_enabled; \
+         echo $txg > /sys/module/zfs/parameters/zfs_txg_timeout' EXIT && \
+         echo 1 > /sys/module/zfs/parameters/zfs_bclone_enabled && \
+         echo 60 > /sys/module/zfs/parameters/zfs_txg_timeout && ",
     ),
     (
         "writes_at_once_into_a_file_just_cloned_land_as_written",
         "19739-copying",
-        "given=$(cat /sys/module/zfs/parameters/zfs_bclone_enabled) && \
-         echo 0 > /sys/module/zfs/parameters/zfs_bclone_enabled && \
-         export ATOMOS_OPENZFS_DEFECTS_COPIED=1 && \
-         trap 'echo $given > /sys/module/zfs/parameters/zfs_bclone_enabled' EXIT && ",
+        "export ATOMOS_OPENZFS_DEFECTS_COPIED=1 && ",
     ),
     (
         "small_files_rewritten_at_once_in_an_encrypted_dataset_are_written_without_an_error",
@@ -720,6 +724,179 @@ pub(crate) fn openzfs_defects_measured(at: &Path) {
     }
 }
 
+/// Where the pooled machine's switch of OpenZFS's block cloning is.
+const BLOCK_CLONING_PARAMETER: &str = "/sys/module/zfs/parameters/zfs_bclone_enabled";
+
+/// The number `said` gives after `name`, on a line of its own: `<name>
+/// <number>`.
+fn number_after(said: &str, name: &str) -> u64 {
+    said.lines()
+        .find_map(|line| line.strip_prefix(&format!("{name} ")))
+        .and_then(|number| number.trim().parse().ok())
+        .unwrap_or_else(|| panic!("no number after {name}:\n{said}"))
+}
+
+/// Block cloning off on the pooled machine built in `at` (the owner,
+/// 2026-12-24 14:24; Q-510, as amended): booted, every claim it makes
+/// about itself holds, `storage:block_cloning_off` among them -- a copy on
+/// a pool that can clone shares no block, and a clone asked for by name is
+/// refused. And a pool that holds blocks
+/// cloned before -- by an image with cloning on, here the switch turned on
+/// for a copy of eight random mebibytes by `cp`, as the claim copies, which
+/// the pool counts as cloned whole, and off again -- still reads
+/// them, after a reboot under cloning off, as they were written, and frees
+/// them: once the clone and its original are deleted, the pool counts no
+/// cloned block, and its scrub finds nothing wrong.
+///
+/// # Panics
+///
+/// Where any of that is not so, naming what was found.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn reads_and_frees_what_was_cloned_before_cloning_was_off(at: &Path) {
+    let (machine, port, root, said) = booted_on_its_pool(at);
+    assert!(
+        claim_held(&said, "storage:block_cloning_off"),
+        "a copy cloned, or cloning is on:\n{}",
+        tail(&said)
+    );
+    let cloned = as_root(
+        port,
+        &root,
+        &format!(
+            "set -e; echo \"given $(cat {BLOCK_CLONING_PARAMETER})\"; \
+             mkdir /srv/atomos-cloned; \
+             head -c 8388608 /dev/urandom > /srv/atomos-cloned/original; zpool sync data; \
+             if cp --reflink=always /srv/atomos-cloned/original /srv/atomos-cloned/asked 2>/dev/null; \
+             then echo 'reflink cloned'; else echo 'reflink refused'; fi; \
+             rm -f /srv/atomos-cloned/asked; \
+             trap 'echo 0 > {BLOCK_CLONING_PARAMETER}' EXIT; echo 1 > {BLOCK_CLONING_PARAMETER}; \
+             cp /srv/atomos-cloned/original /srv/atomos-cloned/clone; \
+             zpool sync data; \
+             echo \"cloned $(zpool get -H -p -o value bcloneused data)\"; \
+             echo \"sum $(sha256sum < /srv/atomos-cloned/original | cut -c 1-64)\""
+        ),
+    );
+    println!("{cloned}");
+    assert_eq!(number_after(&cloned, "given"), 0, "{cloned}");
+    // A clone asked for by name (`FICLONE`) is refused while cloning is off.
+    assert!(cloned.contains("reflink refused"), "{cloned}");
+    // Every block of the eight mebibytes shared, 64 records of 128 KiB, by
+    // the copy `storage:block_cloning_off` makes -- `cp`, asked nothing --
+    // once cloning is on, here on an encrypted dataset (the claim's own
+    // pool counting a clone under its breaker is the breaking boot's of
+    // `a_virtual_machine_boots_from_the_disk_the_installer_wrote`).
+    assert!(number_after(&cloned, "cloned") >= 8 << 20, "{cloned}");
+    let sum = cloned
+        .lines()
+        .find_map(|line| line.strip_prefix("sum "))
+        .expect("the original's SHA-256")
+        .trim()
+        .to_owned();
+
+    // Rebooted as a person asks for it, and only this start's lines read:
+    // the first start's summary is said already.
+    let since = machine.said().len();
+    machine
+        .press_together(&["ctrl", "alt", "delete"])
+        .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
+    let again = machine.waiting_for(Timeout::Boot.duration() * 2, |said| {
+        said.get(since..)
+            .is_some_and(|own| own.contains(RESTARTING) && own.contains("TESTD summary"))
+    });
+    let again = plain(again.get(since..).unwrap_or_default());
+    assert!(
+        again.contains(RESTARTING) && claim_held(&again, "storage:block_cloning_off"),
+        "the reboot was not done, or cloning is on after it:\n{}",
+        tail(&again)
+    );
+    root_logs_in(&machine, port, &root);
+    let freed = as_root(
+        port,
+        &root,
+        &format!(
+            "set -e; echo \"given $(cat {BLOCK_CLONING_PARAMETER})\"; \
+             echo \"cloned $(zpool get -H -p -o value bcloneused data)\"; \
+             echo \"sum $(sha256sum < /srv/atomos-cloned/clone | cut -c 1-64)\"; \
+             echo \"original $(sha256sum < /srv/atomos-cloned/original | cut -c 1-64)\"; \
+             rm /srv/atomos-cloned/clone /srv/atomos-cloned/original; \
+             rmdir /srv/atomos-cloned; zpool sync data; zpool sync data; \
+             echo \"freed $(zpool get -H -p -o value bcloneused data)\"; \
+             zpool scrub -w data; zpool status -x data"
+        ),
+    );
+    println!("{freed}");
+    assert_eq!(number_after(&freed, "given"), 0, "{freed}");
+    assert!(number_after(&freed, "cloned") >= 8 << 20, "{freed}");
+    for read in ["sum", "original"] {
+        assert!(
+            freed.lines().any(|line| line == format!("{read} {sum}")),
+            "the {read} does not read as written ({sum}):\n{freed}"
+        );
+    }
+    assert_eq!(number_after(&freed, "freed"), 0, "{freed}");
+    assert!(
+        freed.contains("pool 'data' is healthy"),
+        "the scrub found something:\n{freed}"
+    );
+    drop(machine);
+}
+
+/// The sizes of the files [`copies_measured`] copies, in mebibytes: a
+/// document, a photograph's raw file, a film's minutes; the largest twice
+/// over in a pool of 2 GiB.
+const COPIED_MEBIBYTES: [u32; 3] = [1, 16, 256];
+
+/// Measurement 0348: what a copy costs on the pooled machine built in `at`,
+/// started with eight processors, with block cloning on and off. For each
+/// of [`COPIED_MEBIBYTES`], a random file in the encrypted dataset at
+/// `/srv`, synced; then five rounds of `cp` -- what a person and Files
+/// copy with -- each said as `MEASURED cloning <switch> <MiB> <round>
+/// copied <ns> synced <ns> allocated <bytes> cloned <bytes>`: the copy's
+/// time, its time until the pool synced it, and what the pool's
+/// allocation and its count of cloned blocks grew by. The copy is deleted
+/// and synced after each round; the switch is given back at the end.
+///
+/// # Panics
+///
+/// Where the machine does not boot, or root's script does not run.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn copies_measured(at: &Path) {
+    let own = pooled_built(at);
+    let (machine, port, root, _) = pooled_booted(at, at, &own, LOADED, None);
+    let sizes = COPIED_MEBIBYTES.map(|size| size.to_string()).join(" ");
+    let measured = as_root(
+        port,
+        &root,
+        &format!(
+            "set -e; given=$(cat {BLOCK_CLONING_PARAMETER}); trap 'echo $given > {BLOCK_CLONING_PARAMETER}' EXIT; \
+             at=/srv/atomos-copies-measured; mkdir \"$at\"; \
+             pool() {{ zpool get -H -p -o value \"$1\" data; }}; \
+             for switch in 1 0; do echo $switch > {BLOCK_CLONING_PARAMETER}; \
+             for size in {sizes}; do \
+             head -c \"${{size}}M\" /dev/urandom > \"$at/original\"; zpool sync data; \
+             for round in 1 2 3 4 5; do \
+             allocated=$(pool allocated); cloned=$(pool bcloneused); \
+             start=$(date +%s%N); cp \"$at/original\" \"$at/copy\"; copied=$(date +%s%N); \
+             zpool sync data; synced=$(date +%s%N); \
+             echo \"MEASURED cloning $switch $size $round copied $((copied - start)) \
+             synced $((synced - start)) allocated $(( $(pool allocated) - allocated )) \
+             cloned $(( $(pool bcloneused) - cloned ))\"; \
+             cmp \"$at/original\" \"$at/copy\"; rm \"$at/copy\"; zpool sync data; zpool sync data; \
+             done; rm \"$at/original\"; zpool sync data; done; done; rmdir \"$at\"; \
+             echo \"under kernel $(uname -r) zfs $(cat /sys/module/zfs/version) \
+             processors $(nproc)\""
+        ),
+    );
+    println!("{measured}");
+    drop(machine);
+}
+
 /// Whether a load's run ran its one test, passed or failed: libtest's
 /// count of one. Run `--exact` with a name no test has, it runs none and
 /// still ends well, which would read as a load that met no defect.
@@ -747,4 +924,12 @@ fn a_load_that_ran_no_test_is_not_taken_for_one_that_met_no_defect() {
     // Eleven passed is not the one load.
     assert!(!ran_its_test("test result: ok. 11 passed; 0 failed;\n"));
     assert!(!ran_its_test(""));
+}
+
+#[test]
+fn a_number_is_read_after_its_name_on_a_line_of_its_own() {
+    let said = "given 0\ncloned 8388608\nsum 0123\n";
+    assert_eq!(number_after(said, "given"), 0);
+    assert_eq!(number_after(said, "cloned"), 8_388_608);
+    assert_eq!(number_after(said, "sum"), 123);
 }

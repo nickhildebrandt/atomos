@@ -20,7 +20,7 @@ units that make it and keep it:
 - **one mount unit per dataset**, `mountpoint=legacy`, at the dataset's own
   `path` ([Q-093](../QUESTIONS.md#settled));
 - **ZFS loaded at boot**, its cache — the ARC — held to a share of the memory
-  atomos derives;
+  atomos derives, and its block cloning off;
 - **what looks after each pool**, and **`zed`**, confined, saying in the
   journal what the pools go through.
 
@@ -52,7 +52,7 @@ each one's `path`, its `uuid` or `label`, and its `subvolume`.
 
 | Target | What it writes |
 | --- | --- |
-| `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf`, the ARC's share, `/etc/atomos/zfs-arc-share`, and `atomos-zfs-arc.service`, which writes its most at every start; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset; `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
+| `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf`, the module's options, `/etc/modprobe.d/atomos-zfs.conf`, the ARC's share, `/etc/atomos/zfs-arc-share`, and `atomos-zfs-arc.service`, which writes its most at every start; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset; `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
 | any, with `desktop` | `/etc/tmpfiles.d/atomos-session.conf`: for each person of `desktop.users`, each place of the home the shell's parts see -- `~/.config/dconf`, the one, from `atomos_programs::SHELL_HOME_PLACES`, the list their units bind them from -- and its base directory, `d <path> :0700 :<person> :<person> -`: the person's, made before the session at every start, and left as it is where it is there; a link the person put in its way is not followed out of the home (systemd-tmpfiles' "unsafe path transition") |
 | any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed; where one holds a person's home, `/etc/tmpfiles.d/atomos-homes.conf`, `d /home/<person> 0700 <person> <person> -` |
 
@@ -553,7 +553,8 @@ claim `storage:arc` finds it. It is held under the sizing units' ceiling,
 `hardening:confined/atomos-zfs-arc.service`, and stays active once it wrote
 the parameter, `hardening:running/atomos-zfs-arc.service`. Nothing of it is
 PID 1's
-([atomos-init](../boot/atomos-init.md#what-pid-1-does)).
+([atomos-init](../boot/atomos-init.md#what-pid-1-does)). The one option the image
+gives the module as it loads is [block cloning's](#block-cloning-off).
 
 OpenZFS takes that most only where it is at least 64 MiB (`MIN_ARC_MAX`,
 `DMU_MAX_ACCESS`) and below all the memory; any other it ignores, says
@@ -576,6 +577,36 @@ worked the share out in `sed` and `$(( ))` lost its backslashes so, and
 ZFS no longer loaded (stage 3, 2026-12-13). `modprobe --showconfig` says
 back every line of every such file as it was written
 (`atomos-modules/tests/modprobe.rs`).
+
+### Block cloning off
+
+OpenZFS can copy a file by sharing its blocks with the copy, block cloning,
+which `cp` (coreutils 9) and `copy_file_range(2)` ask for by themselves.
+atomos turns it off (the owner, 2026-12-24 14:24, amending
+[Q-510](../QUESTIONS.md#settled)): OpenZFS's open
+[#19739](zfs.md#known-defects-of-the-pinned-release) can leave a file just
+cloned with wrong contents where several writers write into it at once.
+The image of every machine with ZFS carries `options zfs
+zfs_bclone_enabled=0` in `/etc/modprobe.d/atomos-zfs.conf`, so OpenZFS is
+given it as `/etc/modules-load.d/atomos-zfs.conf` loads it, before any pool
+is imported, and nothing writes it at run time. It stays off until the
+first OpenZFS release atomos ships holds the fix: the list of the pinned
+release's known defects is read again at every pin, and a test of the
+storage module holds the option to that list's row of #19739.
+
+A copy still works everywhere: `cp`, Files and every program that calls
+`copy_file_range(2)` get an ordinary copy, made in the kernel; only
+`ioctl(FICLONE)`, `cp --reflink=always`, is refused (`EOPNOTSUPP`), and a
+program that asks for it alone has to copy itself, as atomos's package
+pool does: where a build keeps its store on an atomos machine's pool, each
+build's packages are written out whole rather than cloned. No atomos
+machine lays a container's layers on a pool yet. A copy now costs
+what writing the file costs, and takes its full room ([measurement
+0348](../measurements/0348-what-a-copy-costs-with-block-cloning-off.md)).
+Nothing atomos sizes counts on shared blocks: a pool's room, its reservations
+and the room watch count what is allocated, and an update writes its free
+slot's partitions and the ESP, never a pool. Blocks a pool holds cloned from
+before are read and freed as ever.
 
 ### Looked after
 
@@ -872,7 +903,11 @@ of eight digits that is not nought, broken by another in `/etc/hostid`),
 `storage:arc` (the cache's own `c_max` in `arcstats` as the ARC's unit works
 it out, and OpenZFS's `c_min` beside it, never the parameter's file, which
 shows a most OpenZFS ignored too -- testd's `arc-limits`; broken by a most a
-page above, which OpenZFS takes), `storage:zed_said` (`zed` in this boot's journal),
+page above, which OpenZFS takes), `storage:block_cloning_off` (on a pool on a
+file of memory whose block cloning is enabled, a random mebibyte copied by
+`cp` is the same as its original, the pool's `bcloneused` is nought after
+it, and `zfs_bclone_enabled` is 0; broken by writing 1 there, which OpenZFS
+reads at every copy, so that the copy clones), `storage:zed_said` (`zed` in this boot's journal),
 `storage:zed_runtime` (`/run/zfs-zed/zed.pid` names the process systemd
 says is the unit's main one, and `/run/zfs-zed/zed.state` is beside it;
 broken by another number in the file, mended by systemd's), and what OpenZFS
@@ -933,6 +968,11 @@ The acceptance tests (QEMU) create real pools:
 - **`an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after`**
   boots twice: the first start makes the early key and every encrypted
   dataset, the second opens the key the pool keeps, the same one;
+- **`a_machine_with_a_pool_clones_no_block_and_reads_and_frees_those_cloned_before`**
+  holds `storage:block_cloning_off`, sees `cp --reflink=always` refused,
+  clones a file with cloning turned on for the moment, and after a reboot
+  with it off reads the clone whole and frees its blocks, the pool healthy
+  after a scrub;
 - `atomos test` stands a disk in for each member of an installation's pool
   ([the world's disks](../boot/testd.md#the-worlds-disks)), so the pairwise
   variants that are installations — v11 among them — create real pools.
