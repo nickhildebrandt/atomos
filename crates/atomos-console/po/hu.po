@@ -436,6 +436,10 @@ msgstr "parancs;bekérés;cmd;parancssor;futtatás;parancsértelmező;terminál;
 msgid "New Window"
 msgstr "Új ablak"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "Megnyitás konzolban"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Egy egyszerű, felhasználóbarát terminálemulátor a GNOME asztalhoz."
 

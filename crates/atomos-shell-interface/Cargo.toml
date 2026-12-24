@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What the atomos Desktop's shell and its providers share: the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, and a provider's list served on its connection"
+description = "What the atomos Desktop's shell, its providers and the apps that show files share: what an installed desktop entry declares, the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, a provider's list served on its connection, and the actions apps offer on files, read, offered in a menu and run"
 
 # A list served and asked over the harness's private bus, on the main
 # context's one thread (decision 0104).
@@ -14,24 +14,40 @@ description = "What the atomos Desktop's shell and its providers share: the live
 harness = false
 name = "serving"
 
+# The file actions read from the installed entries, offered and handed to
+# an app over the harness's private bus (decision 0329).
+[[test]]
+harness = false
+name = "file_actions"
+
 [dependencies]
-# The items' meaning and bounds (decision 0262).
+# A file action run by the app's own action, by the one launcher
+# (decisions 0239 and 0329).
+atomos-activation = { workspace = true }
+# A provider's violations said with every cause under them (§5d rule 39).
+atomos-error = { workspace = true }
+# The items' meaning and bounds, and the file actions' (decisions 0262
+# and 0329).
 atomos-shell-model = { workspace = true }
 gio = { workspace = true }
+# An installed desktop entry, read by GIO's own reader.
+gio-unix = { workspace = true }
 glib = { workspace = true }
+# Why a file action was not taken or not run, said in the crate's own type.
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # The private bus a test serves a list on (§7: no test reaches the
 # machine's buses), and the main loop turned until what a test waits for
 # holds (§5d rule 44).
 atomos-desktop-testkit = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The label colours an item written and read back carries (decision
 # 0267).
 atomos-label-colour = { workspace = true }
 # Any item the engine reads, written and read back.
 proptest = { workspace = true }
+# The folders the hand-over's files are made in (§5d rule 31).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

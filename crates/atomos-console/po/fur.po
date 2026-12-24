@@ -436,6 +436,10 @@ msgstr "comant:prompt;cmd;rie di comant;shell;terminâl;kgx;kings cross;"
 msgid "New Window"
 msgstr "Gnûf barcon"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "Vierç in Console"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Un sempliç e facil emuladôr di terminâl pal scritori GNOME."
 

@@ -85,11 +85,16 @@ The terminal itself stays unconfined (R18.4, `rules.md:704-715`).
   the shell's `exec` on the person's own `PATH` in the session the shell
   runs in, rather than looked up by the app in its sandbox.
 - **Opened by a launcher.** The Console is D-Bus activatable, as
-  upstream's entry is (decision 0239): a launcher's `Open` -- Files's
-  "Open in Console" when it comes -- opens a tab in each folder handed, the
-  first in a new window and the rest beside it (upstream's
-  `kgx_application_open`), and a URI without a path opens none; its
-  `ActivateAction` runs the entry's `new-window` and `new-tab`. Started
+  upstream's entry is (decision 0239): a launcher's `Open` opens a tab in
+  each folder handed, the first in a new window and the rest beside it
+  (upstream's `kgx_application_open`), and a URI without a path opens
+  none; its `ActivateAction` runs the entry's `new-window` and `new-tab`.
+- **Open in Console.** The entry declares an action on files (decision
+  0329): `Implements=de.ts13.atomos.FileAction1`, "Open in Console" on
+  one folder at a time (`Count=1`, as GNOME Files offered it), which
+  Files offers on a folder chosen and on the folder it shows. Files runs it as the app's action `open-folders` with
+  the folders' URIs, which opens them as `Open` does. Upstream's Console
+  had no such entry; GNOME Files offered "Open in Console" itself. Started
   by the bus for an `Open`, it shows a window in its unit's working
   directory beside the one asked, while the unit runs it without
   `--gapplication-service` (decision 0239).

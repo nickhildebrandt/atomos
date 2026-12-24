@@ -438,6 +438,10 @@ msgstr "ਕਮਾਂਡ;ਪਰੌਂਟ;ਕਮਾਂਡ-ਲਾਈਨ;ਕਮਾ�
 msgid "New Window"
 msgstr "ਨਵੀਂ ਵਿੰਡੋ"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "ਕਨਸੋਲ ਵਿੱਚ ਖੋਲ੍ਹੋ"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "ਗਨੋਮ ਡੈਸਕਟਾਪ ਲਈ ਸਰਲ ਵਰਤੋਂਕਾਰ ਲਈ ਸੌਖਾ ਟਰਮੀਨਲ ਈਮੂਲੇਟਰ ਹੈ।"
 

@@ -439,6 +439,10 @@ msgstr "εντολή;γραμμή εντολών;τερματικό;προτρο
 msgid "New Window"
 msgstr "Νέο παράθυρο"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "Άνοιγμα σε Κονσόλα"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Μια απλή και εύχρηστη εφαρμογή εξομοίωσης τερματικού για το GNOME."
 

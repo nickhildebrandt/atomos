@@ -434,6 +434,10 @@ msgstr "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;"
 msgid "New Window"
 msgstr "ახალი ფანჯარა"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "კონსოლში გახსნა"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "მარტივი და ადვილად მოსახმარი ტერმინალის ემულატორი GNOME-სთვის."
 

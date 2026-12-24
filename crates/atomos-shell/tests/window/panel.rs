@@ -278,7 +278,7 @@ fn started() {
     for window in application.windows() {
         window.destroy();
     }
-    let _state = application::start(&application, Role::Panel, None);
+    let _state = application::start(&application, Role::Panel, None, &crate::fixture("data"));
     let shown: Vec<Panel> = application
         .windows()
         .into_iter()

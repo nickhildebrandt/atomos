@@ -1258,7 +1258,7 @@ can test.
 | `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks, as Rust generated from their pinned XML and checked in: each interface's table, and its server and client side behind the feature of the side's name |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
 | `atomos-shell-model` | The atomos Desktop shell's engine, without a screen: gnome-shell's top bar, overview, dock and window switcher state ported |
-| `atomos-shell-interface` | What the atomos Desktop's shell and its providers share: the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, and a provider's list served on its connection |
+| `atomos-shell-interface` | What the atomos Desktop's shell, its providers and the apps that show files share: what an installed desktop entry declares, the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, a provider's list served on its connection, and the actions apps offer on files, read, offered in a menu and run |
 | `atomos-shell` | The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process the compositor starts |
 | `atomos-notifications` | The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk |
 | `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, and Bluetooth hosted for Settings and the shell |
@@ -2258,7 +2258,10 @@ inherited from the workspace, each by the crate it is:
   about dialog shows, on `atomos-journal`, whose priorities its lines
   carry, and on `atomos-error`, whose one form it says an error in (§5d
   rule 39); where it launches an app, on `atomos-activation`, the one
-  launcher of D-Bus activation, on GLib and GIO alone (decision 0239); an
+  launcher of D-Bus activation, on GLib and GIO alone (decision 0239);
+  where it provides the shell or offers the actions apps declare on files,
+  on `atomos-shell-interface` and `atomos-shell-model` (decisions 0262
+  and 0329); an
   app whose data a system service of the lower layer holds, on
   `atomos-varlink`, over which it asks it -- the Weather its forecasts
   (decision 0206) -- and the Clocks and the Weather on `atomos-places`,
@@ -2301,12 +2304,16 @@ inherited from the workspace, each by the crate it is:
   service's own replies --, and nothing depends on it.
   What the shell and the apps that provide it share (decision 0262) -- the
   live items' and the date menu's interfaces on the bus, their items as
-  `GVariant`s and a provider's list served -- is
-  `atomos-shell-interface`, on `atomos-shell-model` alone, whose
-  `provided` module reads and bounds an item; the model depends on
-  `atomos-gettext` and `atomos-label-colour`, the colour an item may
-  carry, alone. The shell and every provider depend on both, and no
-  provider on the shell.
+  `GVariant`s and a provider's list served, what an installed entry
+  declares, and the actions apps offer on files, which Files and the
+  viewers read, show and run (decision 0329) -- is
+  `atomos-shell-interface`, on `atomos-shell-model`, whose `provided`
+  module reads and bounds an item and whose `file_action` module a file
+  action, on `atomos-activation`, by which a file action is run, and on
+  `atomos-error`; the model depends on `atomos-gettext` and
+  `atomos-label-colour`, the colour an item may carry, alone. The shell,
+  every provider and every app that offers the file actions depend on
+  both, and no provider on the shell.
   The greeter, `atomos-greeter`, depends on its model,
   `atomos-greeter-model` -- the login screen's state machine, the login
   daemon's replies read and bounded, on `atomos-gettext` alone -- on

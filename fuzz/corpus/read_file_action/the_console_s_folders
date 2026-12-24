@@ -1,0 +1,5 @@
+Name=Open in Console
+Action=open-folders
+MimeType=inode/directory;
+Count=1-
+inode/directory

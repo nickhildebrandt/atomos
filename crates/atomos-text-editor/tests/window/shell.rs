@@ -1483,7 +1483,7 @@ fn inhibited() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let session = Session::new(&fresh_settings(), scratch.path());
     session.set_application(&application);
-    let own = application::Windows::new(&session);
+    let own = application::Windows::new(&session, &crate::fixture("file-actions"));
     own.new_window();
     settled();
     let window = own

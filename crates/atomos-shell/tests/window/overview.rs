@@ -476,7 +476,12 @@ fn overview_started_hidden() {
     for window in application.windows() {
         window.destroy();
     }
-    let state = atomos_shell::application::start(&application, Role::Overview, None);
+    let state = atomos_shell::application::start(
+        &application,
+        Role::Overview,
+        None,
+        &crate::fixture("data"),
+    );
     until("the apps read", || state.dock().n_items() == 6);
     let shown: Vec<Overview> = application
         .windows()

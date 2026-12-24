@@ -229,6 +229,71 @@ Each file you open is added to your recent files, which **Recent** lists.
 Caveat: several files opened at once are asked of their app one by one,
 even where the app could take all of them in one call.
 
+## Actions of other apps
+
+An app can offer an action on files that Files shows in its context menu,
+the menu of a secondary click or of the Menu key, and that the Text
+Editor shows in its main menu for the file it has open. The Console offers
+**Open in Console** on a folder, and on the folder you are in when nothing
+is selected. Such an action stands in the menu's second group, after
+**Open**, or after **New Folder** in the menu of the folder itself, and
+only where it fits:
+
+- It takes the files you selected, by their type and their number: an
+  action for pictures is not offered for a picture and a text together,
+  nor an action for one file for two.
+- The action made for the files' own type comes first, then one for a
+  broader type, then one for every picture or every sound, then one for
+  every file; actions that fit as closely stand in the order of their
+  names. The first three are in the menu, the rest under **More
+  Actions**. The order never changes with what you used last.
+- No action is offered in the Trash. With nothing selected, none is
+  offered in **Recent**, **Starred** or a search's results either, which
+  are no folder; the files you select there are offered actions as
+  anywhere.
+- An action named like one of the menu's own items, such as **Move to
+  Trash**, is never shown, and where two apps offer actions of the same
+  name, neither is shown.
+
+Choosing the action is your consent to it. Files hands the app exactly
+the files you chose, nothing beside them, and the app runs as itself, in
+its own service, started over the session's message bus as when a file
+opens in it (see [Open a file](#open-a-file)). An app's action that
+changes the files it is given is handed only files you may change; Files
+says **Could not run** with the action's name otherwise, and when the app
+does not run it.
+
+Caveat: apps are not yet confined. Files hands an action only the files
+you chose and checks that you may read or change them, but an app can
+still reach your other files by itself until a later release runs every
+app in its own confinement, with a grant for the handed files alone.
+
+What an app offers is written in its desktop entry, in the group
+`[de.ts13.atomos.FileAction1]`, which the entry names in its
+`Implements=` key:
+
+```text
+[Desktop Entry]
+Implements=de.ts13.atomos.FileAction1;
+
+[de.ts13.atomos.FileAction1]
+Name=Open in Console
+Action=open-folders
+MimeType=inode/directory;
+Count=1
+```
+
+`Name` is what the menu says; `Action` the app's own action, which is
+handed the files' addresses; `MimeType` the types it takes, such as
+`image/*` for every picture or `inode/directory` for a folder; `Count`
+how many files at once, as `1`, `2-5` or `1-`; and `Changes=true` says
+that it writes the files. Files reads these entries without starting the
+apps, and only those the system installed, beneath its read-only `/usr`:
+an entry in your own `~/.local/share/applications`, or in any other
+directory, offers nothing. An entry that does not read
+as described here offers nothing either, and the system journal says
+why.
+
 ## Copy, move and rename
 
 Select files and press Ctrl+C to copy them or Ctrl+X to cut them, go to
@@ -428,7 +493,6 @@ This is the first part of Files. Later parts bring tabs; zooming the
 icons; bookmarks, other locations and the network; unmounting and
 ejecting drives; the trash of other disks; a dialog that asks what to do
 with a file of the same name; thumbnails kept on the disk and for more
-formats; a quick preview on the space bar; opening a terminal in a
-folder; dates said as "Today" or "Yesterday"; disk usage and the drives'
+formats; a quick preview on the space bar; dates said as "Today" or "Yesterday"; disk usage and the drives'
 health; archives opened as folders; and writing images to drives and
 discs.

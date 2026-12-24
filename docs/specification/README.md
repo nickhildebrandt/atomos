@@ -1762,6 +1762,7 @@ at the rates that measurement assumes.
 | crates/atomos-text-editor/src/application/ | major | M22.3 | the application, its command line and windows |
 | crates/atomos-text-editor/src/document/ | critical | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md), amended by [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md); [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | reads and saves the person's file and writes its draft readable by its owner alone, so an error silently loses or corrupts text |
 | crates/atomos-text-editor/src/encoding_dialog/ | major | M22.3 | chooses the character set a document is read in |
+| crates/atomos-text-editor/src/file_actions.rs | major | M22.312 | the actions apps offer on the file shown, in the main menu |
 | crates/atomos-text-editor/src/folder_pane/ | major | M22.3 | the folder pane; a fault is a wrong listing, visible |
 | crates/atomos-text-editor/src/keys.rs | major | M22.3 | the keys' table |
 | crates/atomos-text-editor/src/language_dialog/ | major | M22.3 | chooses a document's language |

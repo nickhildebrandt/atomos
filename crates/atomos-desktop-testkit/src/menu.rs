@@ -19,8 +19,14 @@
 //! - no item is a setting -- a radio item or an action with a state --
 //!   which belongs in Preferences or beside the content;
 //! - the last group is the standard one: Preferences where the app has
-//!   any, Keyboard Shortcuts, Help, About.
+//!   any, Keyboard Shortcuts, Help, About;
+//! - the actions apps offer on the file shown (R23.17) -- items running
+//!   [`FILE_ACTION`], and one submenu of more of them -- are a group of
+//!   their own just before the standard group, which none of the rules
+//!   above counts or holds: their names are the apps', with no access key,
+//!   and their target the app. The group is empty where nothing fits.
 
+use atomos_desktop_kit::menu::FILE_ACTION;
 use gtk::prelude::*;
 
 use crate::widgets::descendants;
@@ -55,6 +61,9 @@ struct Item {
     action: String,
     targeted: bool,
     submenu: bool,
+    /// Whether it runs an action an app offers on the file shown, or is a
+    /// submenu of only such items.
+    file_action: bool,
     /// The name of the controls drawn in its place (`custom`), where it is
     /// a row of them.
     custom: Option<String>,
@@ -156,9 +165,28 @@ pub fn violations(window: &impl IsA<gtk::Window>) -> Vec<String> {
 }
 
 /// What breaks the rulebook in `groups`, the primary menu's items of
-/// `window`.
+/// `window`: the group of the actions apps offer on the file shown, where
+/// it stands just before the standard group, held apart.
 fn judged(window: &gtk::Window, groups: &[Vec<Item>]) -> Vec<String> {
     let mut found = Vec::new();
+    let actions = |group: &Vec<Item>| group.iter().all(|item| item.file_action);
+    let before_last = groups.len().saturating_sub(2);
+    let groups: Vec<Vec<Item>> = groups
+        .iter()
+        .enumerate()
+        .filter(|(index, group)| {
+            let apart = actions(group) && *index == before_last && groups.len() > 1;
+            if !apart && !group.is_empty() && actions(group) {
+                found.push(
+                    "the actions apps offer on the file shown are a group before the standard group"
+                        .to_owned(),
+                );
+            }
+            !apart
+        })
+        .map(|(_, group)| group.clone())
+        .collect();
+    let groups = groups.as_slice();
     if groups.len() > GROUPS {
         found.push(format!(
             "the primary menu has {} groups, and at most {GROUPS}",
@@ -299,6 +327,12 @@ fn item(model: &gtk::gio::MenuModel, index: i32) -> Item {
         submenu: model
             .item_link(index, gtk::gio::MENU_LINK_SUBMENU)
             .is_some(),
+        file_action: text(gtk::gio::MENU_ATTRIBUTE_ACTION) == FILE_ACTION
+            || model
+                .item_link(index, gtk::gio::MENU_LINK_SUBMENU)
+                .is_some_and(|submenu| {
+                    submenu.n_items() > 0 && items(&submenu).iter().all(|item| item.file_action)
+                }),
         custom: model
             .item_attribute_value(index, "custom", None)
             .and_then(|value| value.get::<String>()),

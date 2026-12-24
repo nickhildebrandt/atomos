@@ -180,10 +180,16 @@ impl Browser {
         imp.back.borrow().is_empty() && imp.forward.borrow().is_empty()
     }
 
-    /// Goes to `place`, the place shown so far kept in the history.
+    /// Goes to `place`, the place shown so far kept in the history. The
+    /// place shown again is read again only where it failed; a browser that
+    /// has read nothing yet reads whatever it is sent to, the place it
+    /// starts at (Recent) too.
     pub fn go(&self, place: Location) {
         let imp = self.imp();
-        if *imp.place.borrow() == place && imp.state.get() != State::Failed {
+        if *imp.place.borrow() == place
+            && imp.generation.get() > 0
+            && imp.state.get() != State::Failed
+        {
             return;
         }
         let previous = imp.place.replace(place);

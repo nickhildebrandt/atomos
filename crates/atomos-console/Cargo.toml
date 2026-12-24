@@ -70,6 +70,9 @@ atomos-dbus = { workspace = true }
 atomos-desktop-testkit = { workspace = true }
 # The names a test's host and manager ask the bus for (decision 0319).
 atomos-namespace = { workspace = true }
+# The file action its entry declares held to what Files reads and runs
+# (decision 0329).
+atomos-shell-interface = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }

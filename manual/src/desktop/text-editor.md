@@ -76,6 +76,17 @@ its folders, by the EditorConfig standard. A setting you make in the
 properties panel comes first, then the modeline, then EditorConfig, then
 the defaults of the language, then Preferences.
 
+## Actions of other apps
+
+The main menu offers what other apps offer to do with the file you have
+open, as Files offers it in its context menu (see
+[Actions of other apps](files.md#actions-of-other-apps)): the actions
+for the file's type, the first three in the menu and the rest under
+**More Actions**. A new document not yet saved has no file, and is
+offered none. Choosing one hands that app this file alone; an action
+that changes the file is handed it only where you may change it, and
+the window says **Could not run** with the action's name otherwise.
+
 ## Print
 
 **Print**, or Ctrl+P, prints the document in the font the window shows it

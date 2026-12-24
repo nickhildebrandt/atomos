@@ -442,6 +442,10 @@ msgstr "comando;command;prompt;cmd;linha de comando;commandline;executar;run;she
 msgid "New Window"
 msgstr "Nova janela"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "Abrir no Console"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Um simples emulador de terminal fácil de usar para o ambiente GNOME."
 

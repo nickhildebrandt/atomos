@@ -60,6 +60,8 @@ impl Window {
             .imp()
             .mount_table
             .replace(machine.mount_table.clone());
+        window.imp().installed.replace(machine.installed.clone());
+        crate::file_actions::follow(&machine.installed);
         places::drives(&window);
         window.browser().go(place);
         window
@@ -375,6 +377,11 @@ impl Window {
         self.imp().mount_table.borrow().clone()
     }
 
+    /// Where the apps that offer actions on files are installed.
+    pub(crate) fn installed(&self) -> PathBuf {
+        self.imp().installed.borrow().clone()
+    }
+
     /// The sidebar's places, in its order.
     pub(crate) fn places(&self) -> &std::cell::RefCell<Vec<crate::places::Place>> {
         &self.imp().places
@@ -469,15 +476,17 @@ impl Window {
     }
 
     /// Shows the context menu of the selection, or of the place where
-    /// nothing is selected, at `at` in `view`, or at its middle.
+    /// nothing is selected, at `at` in `view`, or at its middle, with the
+    /// actions apps offer on what it is for ([`crate::file_actions`]).
     pub(crate) fn context_menu(&self, view: &gtk::Widget, at: Option<(f64, f64)>) {
         let imp = self.imp();
-        let model = if self.selected().is_empty() {
+        let own = if self.selected().is_empty() {
             &*imp.background_menu
         } else {
             &*imp.selection_menu
         };
-        let menu = gtk::PopoverMenu::from_model(Some(model));
+        let model = crate::file_actions::with_actions(self, own);
+        let menu = gtk::PopoverMenu::from_model(Some(&model));
         menu.set_parent(view);
         menu.set_has_arrow(false);
         menu.set_halign(gtk::Align::Start);
@@ -493,6 +502,14 @@ impl Window {
             glib::idle_add_local_once(move || menu.unparent());
         });
         menu.popup();
+    }
+
+    /// The window's own context menus: the selection's and the
+    /// background's, as its template makes them.
+    #[must_use]
+    pub fn own_menus(&self) -> (gio::MenuModel, gio::MenuModel) {
+        let imp = self.imp();
+        (imp.selection_menu.get(), imp.background_menu.get())
     }
 
     /// `/` and `~` open the location entry at the root and at home, as

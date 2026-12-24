@@ -44,6 +44,11 @@ atomos-journal = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# The actions apps declare on files, read, offered in the context menus
+# and run (decision 0329).
+atomos-shell-interface = { workspace = true }
+# A file action's declaration and what a menu offers of it.
+atomos-shell-model = { workspace = true }
 # The version and commit `--version` prints (decision 0068).
 atomos-version = { workspace = true }
 gio = { workspace = true }

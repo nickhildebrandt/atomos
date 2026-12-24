@@ -479,6 +479,13 @@ msgstr[1] "Brišem %'d datoteke"
 msgstr[2] "Brišem %'d datoteke"
 msgstr[3] "Brišem datoteku"
 
+msgid "More Actio_ns"
+msgstr ""
+
+#. Translators: %s is what an app offers to do with files, such as Open in Console.
+msgid "Could not run “%s”"
+msgstr ""
+
 msgctxt "shortcuts dialog"
 msgid "App"
 msgstr ""

@@ -750,6 +750,17 @@ reader integration.)*
   desktop-quality research, §1.3 row 9); the D-Bus broker design put
   atomos's own client in libdbus's place for the rest (its section 7).
 
+- **R14.3 An app's action on files** ([decision 0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)).
+  An app offers an action on files by its desktop entry alone:
+  `Implements=de.ts13.atomos.FileAction1` and the group of that name with
+  `Name`, `Action`, `MimeType`, `Count`, an optional themed `Icon` and,
+  where it writes the files, `Changes=true` -- nothing else, no command line, one action an app. The
+  action is an application action of the app's that takes the files' URIs
+  (`as`), run by `ActivateAction`; the entry says `DBusActivatable=true`.
+  A declaration that does not read is refused whole and said to the
+  journal. Each provider's window tests hold its entry to what Files reads
+  and runs (`atomos_shell_interface::file_actions::violations`).
+
 ## 15. Tests
 
 *(extends §7 and §5d rules 31 to 33.)*
@@ -947,6 +958,17 @@ GTK's `Center` covers every app.
   the local networks; reaching a local network is declared per app in its
   profile, as browsers' Private Network Access asks a page to. A missing
   declaration fails clearly, and a QEMU claim per app holds it.
+- **R18.9 Files handed to an app** ([decision 0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)).
+  Only an entry the image installed declares an action on files -- its
+  file beneath the image's read-only `/usr`, never in the person's own
+  data directory nor in one a process adds to `XDG_DATA_DIRS`, and the
+  shell's providers likewise -- and only the app's own action
+  runs, in its own unit, started by the bus. A person's choice of the
+  action in a menu is the consent to hand the app exactly the files
+  chosen, as URIs, nothing beside them; a file is handed only where the
+  person may read it, and, for an action that changes files, write it.
+  Once an app is confined (M22.3), what it is handed is the document
+  store's grant for those files alone (M22.43, R22.14).
 
 ## 19. Upstream, afterwards
 
@@ -1641,6 +1663,13 @@ own test.
     carry; a submenu; a setting -- a radio item or an action with a state
     -- which belongs in Preferences (R23.10) or beside the content
     (R23.4); a colour scheme.
+  - **The actions apps offer on the file shown** (R23.17, decision 0329)
+    are a group apart in an app that shows a file, just before group 5,
+    which none of the above counts or holds: items running
+    `win.file-action` (`atomos_desktop_kit::menu::FILE_ACTION`) with the
+    app as their target, named in the apps' words without an access key,
+    the rest under the one submenu **More Actions**; empty where nothing
+    fits (the test kit's menu check holds it apart there alone).
 - **R23.3 Tabs** only where a window holds several documents or locations
   of one kind that a person switches between: the Text Editor, the
   Calculator, each tab a workspace (the owner, 2026-12-20, 22:17), later
@@ -1940,6 +1969,19 @@ own test.
   (decision 0262's `colour`), whose top bar marks it with the kit's swatch
   alone, held to 3:1 on every fill of the bar's buttons, its text the
   bar's white (amended 2026-12-23).
+- **R23.17 Actions apps offer on files** ([decision 0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)).
+  Files's context menus, in one section after the menu's first, and the
+  main menu of every app that shows a file -- the Text Editor, and a
+  viewer or a player once ported -- for the file it shows, after the
+  document's own items, offer the actions that take every file chosen
+  and their number, by a fixed rule: the
+  closest type first (the files' own, a type above it, a media type, any
+  file), then by name; three in the section and the rest under **More
+  Actions**; never ordered by use. An action named as one of the menu's
+  own items, and every action of a name two share, is withheld and said
+  once to the journal. No menu waits for an app: the declarations are
+  read from the installed entries, each entry's file off the main
+  thread, and an app that never answers holds up nothing.
 
 ## What this page adds to CONTRIBUTING
 

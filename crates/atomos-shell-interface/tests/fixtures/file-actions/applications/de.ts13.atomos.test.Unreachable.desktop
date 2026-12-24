@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Type=Application
+Name=Unreachable
+Exec=true
+NoDisplay=true
+Implements=de.ts13.atomos.FileAction1;
+
+[de.ts13.atomos.FileAction1]
+Name=Unreachable
+Action=act
+MimeType=text/plain;
+Count=1

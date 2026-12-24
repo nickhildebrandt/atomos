@@ -13,6 +13,7 @@ DBusActivatable=true
 StartupNotify=true
 Categories=GTK;System;TerminalEmulator;Utility;
 Actions=new-window;new-tab;
+Implements=de.ts13.atomos.FileAction1;
 X-Purism-FormFactor=Workstation;Mobile;
 
 [Desktop Action new-window]
@@ -26,3 +27,12 @@ Exec=atomos-console --tab
 Name=New Tab
 # Translators: Do NOT translate or transliterate this text (this is an icon file name)!
 Icon=tab-new
+
+[de.ts13.atomos.FileAction1]
+# Translators: Files's menu offers this on a folder, and on the folder shown.
+Name=Open in Console
+# Translators: Do NOT translate or transliterate this text (this is an icon file name)!
+Icon=de.ts13.atomos.Console
+Action=open-folders
+MimeType=inode/directory;
+Count=1

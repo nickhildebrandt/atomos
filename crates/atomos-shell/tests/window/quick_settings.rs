@@ -1347,7 +1347,7 @@ fn the_top_bar_starts_the_quick_settings() {
     for window in application.windows() {
         window.destroy();
     }
-    let state = application::start(&application, Role::Panel, None);
+    let state = application::start(&application, Role::Panel, None, &crate::fixture("data"));
     let model = state.quick_settings();
     until("the owners read", || model.battery() == 57);
     let interface = gio::Settings::new("org.gnome.desktop.interface");

@@ -217,6 +217,30 @@ impl App {
             .collect()
     }
 
+    /// The name and the parameter, where it has one, of each
+    /// `ActivateAction` it was asked, in order: an action of a parameter of
+    /// any type -- the list of URIs a file action is handed (decision
+    /// 0329).
+    #[must_use]
+    pub fn action_parameters(&self) -> Vec<(String, Option<glib::Variant>)> {
+        self.asked
+            .borrow()
+            .iter()
+            .filter(|(method, _)| method == ACTIVATE_ACTION)
+            .map(|(_, parameters)| {
+                let parameter = parameters
+                    .child_value(1)
+                    .iter()
+                    .next()
+                    .and_then(|parameter| parameter.as_variant());
+                (
+                    parameters.child_value(0).get().unwrap_or_default(),
+                    parameter,
+                )
+            })
+            .collect()
+    }
+
     /// The connection it serves on: a test serves another interface of
     /// the app's on it, as the app would on its own.
     #[must_use]

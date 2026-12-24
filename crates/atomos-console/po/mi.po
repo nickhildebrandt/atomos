@@ -434,6 +434,10 @@ msgstr ""
 msgid "New Window"
 msgstr "Matapihi Hōu"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr ""
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr ""
 

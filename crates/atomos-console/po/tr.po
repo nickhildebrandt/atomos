@@ -430,6 +430,10 @@ msgstr "Console;command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cros
 msgid "New Window"
 msgstr "Yeni Pencere"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "Konsolʼda Aç"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "GNOME masaüstü için basit, kullanıcı dostu uçbirim öykünücü."
 

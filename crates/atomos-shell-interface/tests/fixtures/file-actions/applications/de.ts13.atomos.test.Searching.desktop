@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Type=Application
+Name=Searching
+DBusActivatable=true
+NoDisplay=true
+Implements=org.gnome.Shell.SearchProvider2;
+
+[de.ts13.atomos.FileAction1]
+Name=Searching
+Action=act
+MimeType=text/plain;
+Count=1

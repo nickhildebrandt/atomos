@@ -30,6 +30,7 @@ use atomos_console_model::unit::Unit;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::main_loop::{ran_for, settled, until};
 use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
+use atomos_shell_interface::file_actions;
 use atomos_testkit::run::{Run, ended};
 use atomos_testkit::timeout::Timeout;
 use vte4::prelude::*;
@@ -1218,6 +1219,15 @@ fn rulebook() {
         ),
         Vec::<String>::new()
     );
+    // Its file action, Files's "Open in Console", reads and names an
+    // action of the app's that takes the folders' URIs (decision 0329).
+    assert_eq!(
+        file_actions::violations(
+            &application,
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("data/de.ts13.atomos.Console.desktop.in")
+        ),
+        Vec::<String>::new()
+    );
     closed();
 }
 
@@ -1751,6 +1761,38 @@ fn launched_folders() {
     assert_eq!(
         directories,
         [Some(PathBuf::from("/usr")), Some(PathBuf::from("/tmp"))]
+    );
+    closed();
+    // Files's "Open in Console" (decision 0329): the entry's file action
+    // runs the app's own action with the folders' URIs, which opens them
+    // as `Open` does -- a tab each, in one new window.
+    let uris: Vec<String> = ["/srv", "/var"]
+        .map(|folder| gio::File::for_path(folder).uri().to_string())
+        .to_vec();
+    let before = Host::get().state().opened.len();
+    activation::ask(
+        PROGRAM.identifier,
+        Request::Action {
+            name: application::OPEN_FOLDERS,
+            parameter: Some(&uris.to_variant()),
+        },
+        Some(activation::TOKEN),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the window", || application.windows().len() == 1);
+    let window = application.windows()[0]
+        .clone()
+        .downcast::<Window>()
+        .expect("a window");
+    until("a tab each", || window.tab_view().n_pages() == 2);
+    let directories: Vec<Option<PathBuf>> = requested(before + 2)
+        .into_iter()
+        .skip(before)
+        .map(|request| request.directory)
+        .collect();
+    assert_eq!(
+        directories,
+        [Some(PathBuf::from("/srv")), Some(PathBuf::from("/var"))]
     );
     closed();
 }

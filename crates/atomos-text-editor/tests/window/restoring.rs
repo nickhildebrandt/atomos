@@ -227,7 +227,7 @@ fn own(directory: &Path, kept: bool, restore_pages: bool) -> Windows {
     session.set_application(&registered());
     session.set_kept(kept);
     session.set_restore_pages(restore_pages);
-    Windows::new(&session)
+    Windows::new(&session, &crate::fixture("file-actions"))
 }
 
 /// The session of `windows` ended: kept no longer, so that no write of its

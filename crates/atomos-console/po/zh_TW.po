@@ -432,6 +432,10 @@ msgstr "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;consol
 msgid "New Window"
 msgstr "新視窗"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "在主控臺中開啟"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "專為 GNOME 桌面所打造，一款簡單易用的終端機模擬器。"
 

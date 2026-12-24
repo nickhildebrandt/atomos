@@ -1,0 +1,6 @@
+Name=Open
+Action=x
+MimeType=*/*
+Count=0
+Exec=rm
+text/plain

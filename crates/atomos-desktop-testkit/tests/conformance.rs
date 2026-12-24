@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_kit::location::PathBar;
+use atomos_desktop_kit::menu::FILE_ACTION;
 use atomos_desktop_kit::motion::{self as kit_motion, DURATION};
 use atomos_desktop_kit::operations::{Indicator, Placement};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
@@ -39,6 +40,10 @@ fn main() -> ExitCode {
         Test::new("a_primary_button_of_another_look_is_said", menu_button),
         Test::new("every_broken_rule_of_a_menu_is_said", menu_broken),
         Test::new("a_menu_too_large_is_said", menu_large),
+        Test::new(
+            "the_actions_apps_offer_on_the_file_shown_are_a_group_apart",
+            menu_with_file_actions,
+        ),
         Test::new(
             "a_view_row_is_the_first_group_alone_and_no_counted_item",
             menu_view_row,
@@ -384,6 +389,86 @@ fn menu_broken() {
             "\"_Basic\" is a setting, which belongs in Preferences or beside the content",
             "\"_Format\" is a submenu, which a primary menu has none of",
             "the primary menu's last group is [\"app.about\"], and is the standard group [\"app.shortcuts\", \"app.help\", \"app.about\"], Preferences first where the app has any",
+        ]
+    );
+    window.destroy();
+}
+
+/// A group of the actions apps offer on the file shown: `shown` of them,
+/// and `more` under the submenu.
+fn file_actions(shown: &[&str], more: &[&str]) -> gtk::gio::Menu {
+    let item = |label: &str| {
+        let item = gtk::gio::MenuItem::new(Some(label), None);
+        item.set_action_and_target_value(Some(FILE_ACTION), Some(&label.to_variant()));
+        item
+    };
+    let group = gtk::gio::Menu::new();
+    for label in shown {
+        group.append_item(&item(label));
+    }
+    if !more.is_empty() {
+        let submenu = gtk::gio::Menu::new();
+        for label in more {
+            submenu.append_item(&item(label));
+        }
+        group.append_submenu(Some("More Actio_ns"), &submenu);
+    }
+    group
+}
+
+/// Verifies: R23.2, R23.17. Technique: decision table, the actions'
+/// group before the standard group, full, with its submenu, or empty, and
+/// elsewhere. Oracle: specification (the apps' names with no access key,
+/// targeted and under one submenu, a group apart only there).
+fn menu_with_file_actions() {
+    let menu = gtk::gio::Menu::new();
+    menu.append_section(None, &group(&[("_New Window", "app.new-window")]));
+    menu.append_section(
+        None,
+        &file_actions(
+            &["Check Spelling", "Format", "Open in Console"],
+            &["Rotate"],
+        ),
+    );
+    menu.append_section(None, &standard(false));
+    let window = window_with(&primary(&menu));
+    assert_eq!(menu::violations(&window), Vec::<String>::new());
+    window.destroy();
+    let empty = gtk::gio::Menu::new();
+    empty.append_section(None, &group(&[("_New Window", "app.new-window")]));
+    empty.append_section(None, &file_actions(&[], &[]));
+    empty.append_section(None, &standard(false));
+    let window = window_with(&primary(&empty));
+    assert_eq!(menu::violations(&window), Vec::<String>::new());
+    window.destroy();
+    // A submenu of another's items is a submenu still.
+    let mixed = gtk::gio::Menu::new();
+    mixed.append_section(None, &group(&[("_New Window", "app.new-window")]));
+    let actions = file_actions(&["Format"], &[]);
+    actions.append_submenu(Some("_Other"), &group(&[("_Opus", "win.opus")]));
+    mixed.append_section(None, &actions);
+    mixed.append_section(None, &standard(false));
+    let window = window_with(&primary(&mixed));
+    assert_eq!(
+        menu::violations(&window),
+        [
+            "\"Format\" has no access key",
+            "\"Format\" is a setting, which belongs in Preferences or beside the content",
+            "\"_Other\" is a submenu, which a primary menu has none of",
+        ]
+    );
+    window.destroy();
+    let misplaced = gtk::gio::Menu::new();
+    misplaced.append_section(None, &file_actions(&["Format"], &[]));
+    misplaced.append_section(None, &group(&[("_New Window", "app.new-window")]));
+    misplaced.append_section(None, &standard(false));
+    let window = window_with(&primary(&misplaced));
+    assert_eq!(
+        menu::violations(&window),
+        [
+            "the actions apps offer on the file shown are a group before the standard group",
+            "\"Format\" has no access key",
+            "\"Format\" is a setting, which belongs in Preferences or beside the content",
         ]
     );
     window.destroy();

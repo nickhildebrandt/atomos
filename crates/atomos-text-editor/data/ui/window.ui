@@ -58,7 +58,7 @@
         <!-- No menu of its own: F10 closes the overview and opens the
              window's primary menu, its zoom row with it. -->
         <property name="child">
-          <object class="AdwToastOverlay">
+          <object class="AdwToastOverlay" id="toasts">
             <property name="child">
               <object class="AdwMultiLayoutView" id="multi_layout">
                 <child type="folder">
@@ -457,6 +457,9 @@
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
     </section>
+    <!-- The actions apps offer on the file shown (decision 0329), filled
+         as the menu opens. -->
+    <section id="file_actions_section"></section>
   </menu>
   <menu id="tab_menu">
     <section>

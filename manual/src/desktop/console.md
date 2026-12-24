@@ -63,6 +63,10 @@ service refused, in the tab, and opens no shell.
 | Shift+Ctrl+F11 | Fullscreen |
 | Shift+Ctrl+Q | Quits |
 
+**Open in Console**, in the context menu of Files, opens a window with a
+tab in the folder you selected, or in the folder Files shows (see
+[Actions of other apps](files.md#actions-of-other-apps)).
+
 A new tab or window starts in the directory of the tab you are in. A tab
 closes when its shell ends. A tab that ran a command given on the command
 line stays when the command ends, showing **Read Only**, so that you can
