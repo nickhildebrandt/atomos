@@ -529,7 +529,8 @@ at the rates that measurement assumes.
 | crates/atomos-compositor/src/paint.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | draws one frame of what the desktop places; what is placed while locked is the desktop's |
 | crates/atomos-compositor/src/scene/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | what a frame shows and its damage; a fault is a stale region, visible |
 | crates/atomos-compositor/src/screen_lock.rs | critical | M22.5; M22.109; REQ-LOGIN-73; REQ-LOGIN-74 | when the screen locks, before sleep included, and what logind is told; a missed lock leaves the session open |
-| crates/atomos-compositor/src/session.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md); [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | one session's display, desktop and frame loop |
+| crates/atomos-compositor/src/session/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md); [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | one session's display, desktop and frame loop |
+| crates/atomos-compositor/src/session/captures.rs | major | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md) | a session's captures: drawn, read back without the compositor's thread waiting for the GPU, delivered to their taker |
 | crates/atomos-compositor/src/shell/ | major | M22.109; [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | starts and restarts the shell's components with backoff; a fault is a missing panel, visible |
 | crates/atomos-compositor/src/shell/greeter.rs | critical | M22.17; REQ-PERM-99 | the greeter started on the login daemon's connection and a socket the compositor connected, nothing else handed on; a fault gives the login's connection or the greeter's role to another program |
 | crates/atomos-compositor/src/shell/supervisor.rs | critical | REQ-PERM-99 | privileged Wayland interfaces only on sockets the compositor connected |
@@ -991,6 +992,7 @@ at the rates that measurement assumes.
 | crates/atomos-graphics/src/layout.rs | critical | [0113](../decisions/0113-the-graphics-exception-crate.md) | checks where each plane of a client's DMA-BUF lies before EGL sees it, a check of memory safety; a miss lets a client read or write past its buffer |
 | crates/atomos-graphics/src/lib.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | the crate's surface |
 | crates/atomos-graphics/src/raw.rs | critical | [0113](../decisions/0113-the-graphics-exception-crate.md); CONTRIBUTING §3 | the foreign calls into Mesa, the crate's one unsafe module; a wrong argument corrupts the compositor's memory |
+| crates/atomos-graphics/src/readback.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md); [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md) | pixels read back through a pack buffer and two fences, waited for by a thread of its own: a capture never holds the compositor's thread for the GPU |
 | crates/atomos-graphics/src/renderer.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | the GLES 2 renderer drawing where damaged |
 | crates/atomos-graphics/src/revision.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | what changed in a texture; a fault uploads a stale region, visibly |
 | crates/atomos-graphics/src/shader.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | the renderer's three GLSL programs |

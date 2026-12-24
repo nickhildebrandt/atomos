@@ -47,8 +47,10 @@
 //! loop has no listening socket at all ([`event_loop`] makes none; only
 //! [`listen`] adds one, which greeter mode never calls).
 
+mod captures;
+
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Debug;
 use std::io;
 use std::mem;
@@ -60,7 +62,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
-use atomos_graphics::Renderer;
+use atomos_graphics::{Readbacks, Rect, Renderer, Ticket};
 use atomos_journal::Priority;
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::sync_file;
@@ -84,7 +86,7 @@ use atomos_wayland_protocols::{InteriorNul, WireString};
 use wayland_server::backend::ClientId;
 use wayland_server::{Display, Resource as _};
 
-use crate::capture::{self, Asked, Flash, Picture};
+use crate::capture::{Delivery, Flash};
 use crate::compose::Check;
 use crate::cursor;
 use crate::desktop::handover::Pace;
@@ -105,6 +107,8 @@ use crate::shell::greeter::{Ended, Greeter};
 use crate::shell::{self, supervisor::Started, supervisor::Supervisor};
 use crate::statistics::{Statistics, is_late};
 use crate::time::{callback_time, now_us};
+
+pub use captures::watch_read_backs;
 
 /// Where the session is, as the compositor's unit told it: by systemd's
 /// own interface for the unit's runtime directory and by the compositor's
@@ -680,6 +684,12 @@ pub struct Session<S> {
     flash: Option<Flash>,
     /// When the last capture was taken.
     captured_us: Option<i64>,
+    /// The renderer's read backs: every capture's pixels come through
+    /// them.
+    readbacks: Readbacks,
+    /// The captures whose pixels the GPU has still to finish: the area
+    /// each is of, and where its picture goes.
+    capturing: BTreeMap<Ticket, (Rect, Delivery)>,
     /// A kiosk's blanking of the screen, where it blanks.
     blanking: Option<Blanking>,
     /// The kiosk's program's connection, while it is connected.
@@ -703,10 +713,12 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// When the Wayland display, the keymap's file or the clients'
-    /// deadline cannot be made, or the seat's devices cannot be read.
-    pub fn new(screen: S, keyboard: Keyboard, seat: Option<Seat>) -> Result<Self, Error> {
+    /// When the Wayland display, the keymap's file, the clients' deadline
+    /// or the read backs' thread cannot be made, or the seat's devices
+    /// cannot be read.
+    pub fn new(mut screen: S, keyboard: Keyboard, seat: Option<Seat>) -> Result<Self, Error> {
         let display = Display::<Desktop>::new()?;
+        let readbacks = Readbacks::new(screen.renderer())?;
         let (heads, outputs, untold) = laid_out(&screen.heads());
         let keymap = KeymapFile::new(keyboard.keymap_text()).map_err(Error::Keymap)?;
         let desktop = Desktop::new(&display.handle(), outputs, keymap, cursor::load());
@@ -733,6 +745,8 @@ impl<S: Screen> Session<S> {
             flashing: None,
             flash: None,
             captured_us: None,
+            readbacks,
+            capturing: BTreeMap::new(),
             blanking: None,
             kiosk_client: None,
             switching_until_us: None,
@@ -1645,65 +1659,6 @@ impl<S: Screen> Session<S> {
         self.screen.invalidate();
         self.desktop.redraw();
         self.want_frames(now_us);
-    }
-
-    /// A picture of the desktop as `asked` -- the whole screen, every
-    /// output as they are laid side by side, or an area of it in logical
-    /// pixels, the pointer in it or not -- drawn at the highest scale of the
-    /// outputs it shows, taken at `now_us` and shown to the person by its
-    /// flash, which the next frames draw from its start
-    /// ([`crate::capture`]). A capture waits for the last one's flash to
-    /// end.
-    ///
-    /// # Errors
-    ///
-    /// [`capture::Error`]: the session not in front of its seat, an area
-    /// not wholly on the screen, the last capture still flashing, or the
-    /// renderer failing.
-    pub fn capture(&mut self, asked: Asked, now_us: i64) -> Result<Picture, capture::Error> {
-        if !self.in_front {
-            return Err(capture::Error::Away);
-        }
-        let space = screen_space(&self.heads);
-        let area = capture::area(asked.area, space)?;
-        // The picture at the highest scale of the outputs it shows, as
-        // gnome-shell's is: no output's pixels are lost.
-        let scale = self
-            .heads
-            .iter()
-            .filter(|head| head.view.area().intersection(area).is_some())
-            .map(|head| head.view.scale)
-            .max()
-            .unwrap_or(Scale::ONE);
-        // Drawn at the area alone: a framebuffer of the picture's size,
-        // whatever the size of the whole screen.
-        let pixels = |length: i32| u32::try_from(scale.physical(length)).unwrap_or_default();
-        let view = View {
-            origin: area.location,
-            scale,
-            size: atomos_graphics::Size {
-                width: pixels(area.size.width),
-                height: pixels(area.size.height),
-            },
-        };
-        // Each capture is shown on its own: the next waits until the last
-        // one's flash has ended.
-        if self.flashing.is_some() || self.flash.is_some() {
-            let since_us = self
-                .captured_us
-                .map_or(0, |captured_us| now_us.saturating_sub(captured_us));
-            return Err(capture::Error::TooSoon { since_us });
-        }
-        let picture = capture::take(
-            self.screen.renderer(),
-            &mut self.desktop,
-            &view,
-            asked.cursor,
-        )?;
-        self.captured_us = Some(now_us);
-        self.flashing = Some(area);
-        self.want_flash_frames(now_us);
-        Ok(picture)
     }
 
     /// Tells the shell's components what changed, each its next piece
@@ -2761,6 +2716,7 @@ pub fn event_loop<S: Screen + 'static>(
         session.ask_to_stop(&signal.to_string());
     })?;
     session.screen.register(&handle)?;
+    watch_read_backs(&handle, session)?;
     watch_seat(&handle, session)?;
     Ok(event_loop)
 }

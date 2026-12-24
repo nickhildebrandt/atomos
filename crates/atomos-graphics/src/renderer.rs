@@ -189,6 +189,7 @@ pub(crate) struct Program {
 pub struct Renderer {
     pub(crate) context: Rc<Context>,
     name: String,
+    version: String,
     textured: Program,
     /// The program of `samplerExternalOES`, where the context has
     /// `GL_OES_EGL_image_external`: what a client's YUV buffer is drawn
@@ -242,6 +243,7 @@ impl Renderer {
         raw::blend_premultiplied();
         let renderer = Self {
             name: raw::gl_string(raw::GL_RENDERER).unwrap_or_default(),
+            version: raw::gl_string(raw::GL_VERSION).unwrap_or_default(),
             maximum_texture: positive(raw::gl_integer(raw::GL_MAX_TEXTURE_SIZE)),
             maximum_renderbuffer: positive(raw::gl_integer(raw::GL_MAX_RENDERBUFFER_SIZE)),
             context,
@@ -260,6 +262,18 @@ impl Renderer {
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// What GL said its version is when the renderer was made:
+    /// `OpenGL ES 3.2 Mesa 25.0.7`. A context asked for OpenGL ES 2.0 is
+    /// the newest version the driver has that keeps 2.0's interface
+    /// (`EGL_KHR_create_context`): 3.0 or newer on every integrated GPU
+    /// beside an x86-64-v3 processor, which atomos requires
+    /// (`docs/building.md`), 2.0 on an old discrete card's (nv30, nv40,
+    /// r300).
+    #[must_use]
+    pub fn version(&self) -> &str {
+        &self.version
     }
 
     /// Whether it renders with one of Mesa's software rasterisers, not a
@@ -483,7 +497,7 @@ impl Drop for Renderer {
 /// left undone where it could not be: a name deleted in another context
 /// would delete that context's object (GR-8). What is left undone goes
 /// with the context.
-fn in_context(current: &Result<(), Error>, delete: impl FnOnce()) {
+pub(crate) fn in_context(current: &Result<(), Error>, delete: impl FnOnce()) {
     if current.is_ok() {
         delete();
     }
@@ -781,10 +795,10 @@ impl Drop for Texture {
 /// read back from, rows stored top first.
 #[derive(Debug)]
 pub struct Offscreen {
-    context: Rc<Context>,
+    pub(crate) context: Rc<Context>,
     renderbuffer: u32,
-    framebuffer: u32,
-    size: Size,
+    pub(crate) framebuffer: u32,
+    pub(crate) size: Size,
 }
 
 impl Offscreen {
