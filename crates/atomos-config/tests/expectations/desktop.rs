@@ -213,3 +213,33 @@ fn the_scan_service_is_claimed_where_the_machine_runs_it_and_nowhere_else() {
     assert!(!runs, "not carried until its reach is held (M22.130)");
     assert!(!named(&claims("")));
 }
+
+/// Verifies: R18.4, R18.10. Technique: partition. Oracle: specification.
+#[test]
+fn a_desktop_s_machine_claims_the_person_s_devices_by_the_rules_it_writes() {
+    // Held to what the rules must say, not to the function that writes
+    // them (udev(7)): `uaccess` on the kernel's virtual machines and on a
+    // USB serial adapter of either kind, in a file read before
+    // 73-seat-late.rules turns the tag into the seat person's access. A
+    // machine without a session claims none (above, by the namespace).
+    let claim = claims(&a_desktop_with(""))
+        .into_iter()
+        .find(|expectation| expectation.id == "desktop:person_devices")
+        .expect("the person's devices are claimed");
+    let Check::FileEquals { path, content } = &claim.check else {
+        panic!("a file claim: {:?}", claim.check);
+    };
+    assert_eq!(path, "/etc/udev/rules.d/70-atomos-person-devices.rules");
+    let rules: Vec<&str> = content
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .collect();
+    assert_eq!(
+        rules,
+        [
+            "KERNEL==\"kvm\", TAG+=\"uaccess\"",
+            "SUBSYSTEM==\"tty\", KERNEL==\"ttyUSB[0-9]*|ttyACM[0-9]*\", TAG+=\"uaccess\"",
+        ]
+    );
+    assert_eq!(claim.breaker, Breaker::OfItsKind);
+}

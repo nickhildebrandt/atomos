@@ -7,10 +7,13 @@
 //! set of promises the project makes about every image, and an unchecked
 //! promise is a sentence in a document.
 //!
-//! One of them does depend on the configuration: **forwarding is on only when
-//! this machine runs a network of its own.** A consumer-only machine that
-//! forwards is a router nobody asked for, and the negative half of that claim
-//! is the one that catches it.
+//! Two of them depend on what the configuration contains. **Forwarding is on
+//! only when this machine runs a network of its own**: a consumer-only machine
+//! that forwards is a router nobody asked for, and the negative half of that
+//! claim is the one that catches it. And **Yama's ptrace scope is 1 where a
+//! desktop session is configured, 2 everywhere else** ([`PtraceScope`],
+//! Q-577): the person's debugger traces what it starts, and nothing else
+//! anything.
 //!
 //! Two are not settings at all. **Nothing periodic tries to administer this
 //! machine**: Debian's presets enable a daily `apt` upgrade and a daily backup
@@ -91,7 +94,6 @@ const ALWAYS: &[(&str, &str, &str)] = &[
         "net.ipv4.icmp_ignore_bogus_error_responses",
         "1",
     ),
-    ("ptrace", "kernel.yama.ptrace_scope", "2"),
     ("core_dumps", "kernel.core_pattern", "|/bin/false"),
     ("core_dumps/setuid", "fs.suid_dumpable", "0"),
     ("ldisc_autoload", "dev.tty.ldisc_autoload", "0"),
@@ -111,19 +113,126 @@ const ALWAYS: &[(&str, &str, &str)] = &[
     ("userfaultfd", "vm.unprivileged_userfaultfd", "0"),
 ];
 
-/// What the kernel's command line hardens, word by word: the three that
-/// decide which modules load (§12) -- only a signed one, and of those none
-/// the blocklist names -- of the rest the Kernel Self-Protection Project
-/// recommends, what an atomos machine can afford (measurement 0063), and
-/// systemd's own switch that binds `sshd` to no socket the `ssh` block did
-/// not declare. One list: the delivery step writes it into every image, and
-/// a claim asks the running kernel whether it took each word.
+/// Yama's ptrace scope, the one kernel setting of the hardening the image's
+/// contents decide (Q-577): who may trace a process, and with it read its
+/// memory through `/proc/<pid>/mem` (the kernel's
+/// `Documentation/admin-guide/LSM/Yama.rst`).
+pub const PTRACE_SCOPE: &str = "kernel.yama.ptrace_scope";
+
+/// The ptrace scope an image runs with: a function of what it contains,
+/// decided here alone -- the hardening module writes it and the claim holds
+/// the machine to it.
+///
+/// Scope 2 refuses `PTRACE_TRACEME` too, so that under it `gdb ./prog`,
+/// `strace` and `rr` fail even on what they start themselves; where a person
+/// runs programs of their own from a terminal of a desktop session, that
+/// contradicts the terminal's rule (Q-575: programs started from a terminal
+/// may do everything the person may). Scope 1 keeps what a debugger needs --
+/// a process traces what it started -- and refuses a stranger: no program of
+/// the person's session attaches to one it did not start, and every secret
+/// holder of the session is undumpable besides (Q-577). Everywhere else
+/// nothing of a person's traces anything, and scope 2 stays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PtraceScope {
+    /// Scope 1: a process traces its own descendants alone, or one that
+    /// named it its tracer (`PR_SET_PTRACER`).
+    Descendants,
+    /// Scope 2: only a process with `CAP_SYS_PTRACE` traces another.
+    Administrators,
+}
+
+impl PtraceScope {
+    /// The scope of the image `config` describes: [`Self::Descendants`]
+    /// where it configures a desktop session, [`Self::Administrators`]
+    /// everywhere else -- a kiosk's one page included, which has no
+    /// terminal.
+    #[must_use]
+    pub const fn of(config: &Config) -> Self {
+        if config.desktop.is_some() {
+            Self::Descendants
+        } else {
+            Self::Administrators
+        }
+    }
+
+    /// The word of the kernel's command line that goes with it: who may
+    /// write through `/proc/<pid>/mem` to what a process mapped read-only
+    /// -- a debugger's privilege, and a way past a process's protection of
+    /// its own code. Under scope 2, nobody: nothing of a person's debugs
+    /// there. Under scope 1, the process's own tracer alone: a debugger
+    /// writes its breakpoints into the code of the program it traces --
+    /// GDB through that file, and with `never` it inserts none, said as
+    /// `Cannot insert breakpoint` (the workflow suite, M4.79) -- and no
+    /// process that is not tracing it writes there, as under `never`.
+    #[must_use]
+    pub const fn forced_writes(self) -> &'static str {
+        match self {
+            Self::Descendants => "proc_mem.force_override=ptrace",
+            Self::Administrators => "proc_mem.force_override=never",
+        }
+    }
+
+    /// The value `sysctl` reads and writes for it.
+    #[must_use]
+    pub const fn value(self) -> &'static str {
+        match self {
+            Self::Descendants => "1",
+            Self::Administrators => "2",
+        }
+    }
+
+    /// The scope `value` stands for, as [`Self::value`] writes it: none for
+    /// a value atomos never sets -- 0, which lets any process of an account
+    /// trace any other of it, or 3, which no reboot undoes.
+    #[must_use]
+    pub fn of_value(value: &str) -> Option<Self> {
+        [Self::Descendants, Self::Administrators]
+            .into_iter()
+            .find(|scope| scope.value() == value)
+    }
+}
+
+/// The claim of the ptrace scope, held to what [`PtraceScope::of`] decides,
+/// and broken by another value (Q-230). Where a desktop session decides it,
+/// the claim names the desktop block's line; elsewhere it is the default.
+fn ptrace(config: &Config) -> Expectation {
+    let value = PtraceScope::of(config).value();
+    Expectation {
+        breaker: set(PTRACE_SCOPE, value),
+        id: "hardening:ptrace".to_owned(),
+        level: Level::Three,
+        origin: of_the_scope(config),
+        check: Check::CommandOutputContains {
+            argv: sysctl(PTRACE_SCOPE),
+            needle: value.to_owned(),
+        },
+    }
+}
+
+/// Where what the ptrace scope decides comes from: the `desktop` block that
+/// asked for scope 1, or the default nobody wrote.
+fn of_the_scope(config: &Config) -> Origin {
+    config.desktop.as_ref().map_or_else(
+        || Origin::defaulted("hardening"),
+        |desktop| Origin::placed("desktop", desktop),
+    )
+}
+
+/// What the kernel's command line hardens on every image, word by word: the
+/// three that decide which modules load (§12) -- only a signed one, and of
+/// those none the blocklist names -- of the rest the Kernel Self-Protection
+/// Project recommends, what an atomos machine can afford (measurement 0063),
+/// and systemd's own switch that binds `sshd` to no socket the `ssh` block
+/// did not declare. Read only through [`kernel_command_line`], which adds the
+/// one word the image's ptrace scope decides: the delivery step writes that
+/// into the image, and a claim asks the running kernel whether it took each
+/// word -- so that no caller holds a line without that word.
 ///
 /// Five are Debian's defaults already, written out as the writable layer's
 /// share is: a value somebody can read in the image they hold is worth more
 /// than one they have to look up, and a Debian kernel whose default moved
 /// does not move the image.
-pub const KERNEL_COMMAND_LINE: &[&str] = &[
+const KERNEL_COMMAND_LINE: &[&str] = &[
     // Only a signed module loads (§12, Q-064): the kernel's own policy for
     // it, and the one place it reports that back.
     "lockdown=integrity",
@@ -157,10 +266,6 @@ pub const KERNEL_COMMAND_LINE: &[&str] = &[
     // would translate it, and is to be measured per hardware.
     "iommu.passthrough=0",
     "iommu.strict=1",
-    // Nothing writes through `/proc/<pid>/mem` to what a process mapped
-    // read-only -- a debugger's privilege, and a way past a process's own
-    // protection of its code.
-    "proc_mem.force_override=never",
     // A sample of allocations watched for a write past their end and a use
     // after they were freed, cheaply enough for a machine in use -- and
     // taken when the processor is awake anyway: the kernel's own timer for
@@ -173,6 +278,17 @@ pub const KERNEL_COMMAND_LINE: &[&str] = &[
     // way into the kernel nothing an atomos image ships uses.
     "ia32_emulation=0",
 ];
+
+/// The words of the kernel's command line that harden the image `config`
+/// describes: the words every image's line carries, and the one its ptrace
+/// scope decides ([`PtraceScope::forced_writes`]). What the delivery step
+/// writes into its UKI, and what the claims ask the running kernel about.
+#[must_use]
+pub fn kernel_command_line(config: &Config) -> Vec<&'static str> {
+    let mut words = KERNEL_COMMAND_LINE.to_vec();
+    words.push(PtraceScope::of(config).forced_writes());
+    words
+}
 
 /// A program of the 32-bit x86 kind as small as one is -- its header, one
 /// segment, and `exit(0)` through `int 0x80` -- as `printf` writes it: what
@@ -2304,6 +2420,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         })
         .collect();
+    out.push(ptrace(config));
 
     // And on every interface, not only `all`: the kernel sends a redirect when
     // `all` or the interface says so, and the interfaces that exist at boot
@@ -2377,7 +2494,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(
         [
             modules(),
-            command_line(),
+            command_line(config),
             helper_layers(),
             confined_helpers(),
         ]
@@ -2444,9 +2561,9 @@ fn not_periodic(unit: &str) -> Expectation {
 /// value of `module_blacklist=` it was booted with, root's alone to read.
 const MODULE_BLACKLIST: &str = "/sys/module/kernel/parameters/module_blacklist";
 
-/// Whether the machine forwards: the one setting the configuration decides,
-/// and it decides it without a field -- a machine that runs a network of
-/// its own is a router, and one that does not is not; a member of a
+/// Whether the machine forwards: decided without a field, as the ptrace
+/// scope is -- a machine that runs a network of its own is a router, and
+/// one that does not is not; a member of a
 /// cluster forwards too, between its pods, their tunnel and the cluster's
 /// network (decision 0148), said of its site's block.
 fn forwarding(config: &Config, out: &mut Vec<Expectation>) {

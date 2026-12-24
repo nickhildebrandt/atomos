@@ -973,6 +973,7 @@ fn bootable(
             virtual_machine: config.target.value == Target::Vm,
             screen: config.desktop.is_some(),
             verity: &named,
+            hardening: &expectations::kernel_command_line(config),
         },
         deliver::Testable {
             claims: &claims,
