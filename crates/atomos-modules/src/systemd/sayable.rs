@@ -7,8 +7,8 @@
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::{
-    Device, Kind, Mounting, Network, Restart, Service, Succeeding, SystemCalls, User, families,
-    literal, unloadable,
+    Device, Kind, Mounting, Network, Restart, Service, Shown, Succeeding, SystemCalls, User,
+    families, literal, unloadable,
 };
 
 /// A word of any command of a service's that holds a NUL byte, said, if
@@ -281,19 +281,22 @@ fn unsayable_commands(service: &Service) -> Option<String> {
         .map(|template| format!("{template:?} is not a template's name"))
 }
 
-/// Whether a caller may show `path` (under `/run`, already held to that) to
-/// a service with a `/run` of its own: anything but systemd's directory, the
-/// bus's and the users' ([`USERS`]) -- each component's own, never a prefix
-/// of a name -- of which the password agents' directory alone
-/// ([`super::PASSWORD_QUESTIONS`]). The manager's sockets, and each user
-/// manager's, are never a caller's to show, and the notify socket and the
-/// bus are the unit module's (`run_shown`).
-fn shown_by_its_caller(path: &str) -> bool {
+/// Whether a caller may show `shown` (under `/run`, already held to that)
+/// to a service with a `/run` of its own: anything but systemd's directory,
+/// the bus's and the users' ([`USERS`]) -- each component's own, never a
+/// prefix of a name -- of which the password agents' directory
+/// ([`super::PASSWORD_QUESTIONS`]) and, read-only, the image's signed PCR
+/// policy ([`super::PCR_POLICY`]) alone. The manager's sockets, and each
+/// user manager's, are never a caller's to show, and the notify socket and
+/// the bus are the unit module's (`run_shown`).
+fn shown_by_its_caller(shown: &Shown) -> bool {
+    let path = shown.path.as_str();
     let within = |directory: &str| {
         path.strip_prefix(directory)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     };
     path == super::PASSWORD_QUESTIONS
+        || (!shown.writable && super::PCR_POLICY.contains(&path))
         || !(within("/run/systemd") || within(super::BUS_DIRECTORY) || within(USERS))
 }
 
@@ -325,14 +328,16 @@ fn unsayable_run(service: &Service) -> Option<String> {
         .own_run
         .iter()
         .flatten()
-        .find(|shown| !shown_by_its_caller(&shown.path))
+        .find(|shown| !shown_by_its_caller(shown))
     {
         return Some(format!(
             "{:?} is the manager's, a user manager's or the bus's: of /run/systemd a caller \
-             shows the password agents' directory ({}) alone, and the unit module shows the \
-             notify socket and the bus by the service's kind and case",
+             shows the password agents' directory ({}) and, to read, the image's signed PCR \
+             policy ({}) alone, and the unit module shows the notify socket and the bus by the \
+             service's kind and case",
             path.path,
-            super::PASSWORD_QUESTIONS
+            super::PASSWORD_QUESTIONS,
+            super::PCR_POLICY.join(" ")
         ));
     }
     if super::run_shown(service).is_some()

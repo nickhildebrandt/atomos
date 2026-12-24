@@ -364,7 +364,8 @@ pub struct Service {
 /// shown ([`Service::own_run`]): bound where it is, read-only or to write.
 ///
 /// Never `/run/systemd` or anything in it but the password agents'
-/// directory ([`PASSWORD_QUESTIONS`]), and never the bus's directory: what
+/// directory ([`PASSWORD_QUESTIONS`]) and, to read, the image's signed PCR
+/// policy ([`PCR_POLICY`]), and never the bus's directory: what
 /// of them a service reaches is the unit module's to show, by the service's
 /// kind and case ([`install`] refuses any other). The manager's own sockets
 /// -- `/run/systemd/private`, its Varlink services -- take a process of
@@ -405,9 +406,19 @@ impl Shown {
 }
 
 /// Where systemd's password agents read a question for a passphrase, and
-/// what asks one writes it (`systemd-ask-password(1)`): the one path of
-/// `/run/systemd` a caller may show a service with a `/run` of its own.
+/// what asks one writes it (`systemd-ask-password(1)`): the one directory
+/// of `/run/systemd` a caller may show a service with a `/run` of its own.
 pub const PASSWORD_QUESTIONS: &str = "/run/systemd/ask-password";
+
+/// Where `atomos-init` hands systemd the image's signed PCR policy
+/// (decision 0065): the public key a secret is sealed to and the signature
+/// of PCR 11 that opens it -- two files, no socket, which a caller may show
+/// a service with a `/run` of its own to read, as the keyring opens the
+/// vault's seal by them itself (decision 0258 as amended 2026-12-23).
+pub const PCR_POLICY: [&str; 2] = [
+    "/run/systemd/tpm2-pcr-public-key.pem",
+    "/run/systemd/tpm2-pcr-signature.json",
+];
 
 /// The manager's notify socket (`sd_notify(3)`), which the unit module
 /// shows a [`Kind::Notify`] service with a `/run` of its own: what arrives
@@ -679,12 +690,6 @@ pub enum Root {
     /// systemd accepted for it is handed in. Of `/run` the writer and the
     /// reporter see an empty one of their own.
     Update,
-    /// What keeps the vault's passphrase sealed to the TPM on the ESP -- its
-    /// directory made, the passphrase opened before `sysinit.target` and
-    /// sealed again in full (decision 0258): the passphrase and its sealed
-    /// copy are root's, as the keyring that opens the vault is;
-    /// `systemd-creds` works as root alone.
-    VaultPassphrase,
     /// What puts every virtual console back on the screen of a desktop
     /// machine, whose kernel line keeps them off it until the compositor
     /// shows the session (decision 0269), where a failure would leave the
@@ -720,7 +725,6 @@ impl Root {
             | Self::JournalRetention
             | Self::HostKey
             | Self::Update
-            | Self::VaultPassphrase
             | Self::Consoles => None,
         }
     }
@@ -741,7 +745,6 @@ impl Root {
             | Self::JournalRetention
             | Self::HostKey
             | Self::Update
-            | Self::VaultPassphrase
             | Self::Consoles => false,
         }
     }
@@ -769,7 +772,6 @@ impl Root {
             | Self::JournalRetention
             | Self::HostKey
             | Self::Update
-            | Self::VaultPassphrase
             | Self::Consoles => None,
         }
     }
@@ -792,7 +794,6 @@ impl Root {
             | Self::JournalRetention
             | Self::HostKey
             | Self::Update
-            | Self::VaultPassphrase
             | Self::Consoles => None,
         }
     }
@@ -830,11 +831,6 @@ impl Root {
                 "keeps the machine's SSH host key sealed to its TPM, on the ESP: the key and its \
                  sealed copy are root's, never a user's of the moment, whose uid the next service \
                  is given"
-            }
-            Self::VaultPassphrase => {
-                "keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the \
-                 passphrase and its sealed copy are root's, as the keyring's, never a user's of \
-                 the moment, whose uid the next service is given"
             }
             Self::Consoles => {
                 "puts the consoles back on the screen where a failure would leave the \

@@ -138,11 +138,13 @@ fn way_out<'a>(networks: &'a str, network: &str) -> Option<&'a str> {
 /// What an operator's test image is made with beside its daemon: the copy
 /// of its vault, written, and the way the vault opens, where it carries one;
 /// whether it breaks what it claims; the access points of the WLANs it
-/// joins -- and nothing laid over the image it tests.
+/// joins; the stand-in for atomos Setup, `setup`, where its vault's way
+/// takes one -- and nothing laid over the image it tests.
 fn parts<'a>(
     vault: Option<(&'a str, atomos_config::schema::vault::Unlock)>,
     breaking: bool,
     aired: &'a [atomos_engine::deliver::Aired<'a>],
+    setup: Option<&'a [u8]>,
 ) -> atomos_engine::deliver::TestParts<'a> {
     atomos_engine::deliver::TestParts {
         shadow: vault.map(|(written, _)| written),
@@ -151,8 +153,8 @@ fn parts<'a>(
         short: qemu::Clock::under_test() == qemu::Clock::Virtual,
         aired,
         // Where the TPM opens the vault, the test stands in for atomos
-        // Setup, which stages it sealed (decision 0258).
-        setup: atomos_engine::deliver::stands_in_for_setup(vault.map(|(_, way)| way)),
+        // Setup, which seals it once (decision 0258 as amended 2026-12-23).
+        setup: laid_for(setup, vault.map(|(_, way)| way)),
         laid_over: &[],
     }
 }
@@ -358,7 +360,7 @@ impl Boot<'_> {
         atomos_engine::deliver::tested(
             &carried.image.uki,
             &self.testd.engine(),
-            parts(vault, breaking, &aired),
+            parts(vault, breaking, &aired, self.setup),
         )
         .context("making the image a test boots")
     }
@@ -391,7 +393,7 @@ impl Boot<'_> {
                 self.root,
                 (self.path, &carried.image.uki),
                 self.testd,
-                false,
+                None,
             )?),
             (false, shadow, breaking) => Some(self.made(shadow, breaking)?),
         }
@@ -544,7 +546,7 @@ impl Boot<'_> {
                     self.root,
                     (&neighbour.path, &carried.image.uki),
                     self.testd.with(&neighbour.fixtures),
-                    atomos_engine::deliver::stands_in_for_setup(carried.vault),
+                    laid_for(self.setup, carried.vault),
                 )?)?
             };
             let (disk, sector) = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;
@@ -579,9 +581,9 @@ impl Boot<'_> {
             );
         }
         // One the test stands in for atomos Setup for starts again once its
-        // seal is staged (decision 0258): each waited for past that start,
+        // vault is sealed (decision 0258): each waited for past that start,
         // after which a reboot it asks for ends it, as the image's does.
-        super::qemu::past_their_staged_starts(running)
+        super::qemu::past_their_sealing_starts(running)
     }
 }
 
@@ -1021,6 +1023,17 @@ pub(super) fn refusals(running: &mut Running, carried: &Carried) -> Result<Strin
     Ok(line + "\n")
 }
 
+/// The stand-in for atomos Setup a machine is given, of `setup`: where its
+/// vault's way, `way`, is one the test stands in for Setup for -- the
+/// TPM's alone ([`atomos_engine::deliver::stands_in_for_setup`], decision
+/// 0258 as amended 2026-12-23).
+fn laid_for(
+    setup: Option<&[u8]>,
+    way: Option<atomos_config::schema::vault::Unlock>,
+) -> Option<&[u8]> {
+    setup.filter(|_| atomos_engine::deliver::stands_in_for_setup(way))
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
@@ -1030,6 +1043,20 @@ mod tests {
     use atomos_test_world::answer::Speaker;
 
     use super::super::tests::{wire, wired};
+
+    /// Verifies: REQ-TPM-19. Technique: partition. Oracle: specification.
+    /// The stand-in for atomos Setup is laid only into a machine whose
+    /// vault the TPM opens; none is laid where there is none to lay.
+    #[test]
+    fn the_stand_in_is_laid_only_where_the_tpm_opens_the_vault() {
+        use atomos_config::schema::vault::Unlock;
+        let setup = Some(&b"the stand-in"[..]);
+        assert_eq!(super::laid_for(setup, Some(Unlock::Tpm)), setup);
+        for way in [None, Some(Unlock::Passphrase), Some(Unlock::Hypervisor)] {
+            assert_eq!(super::laid_for(setup, way), None);
+        }
+        assert_eq!(super::laid_for(None, Some(Unlock::Tpm)), None);
+    }
 
     #[test]
     fn a_machine_beside_the_image_is_started_with_its_own_memory_and_display_and_nothing_handed() {
@@ -1620,13 +1647,14 @@ mod tests {
     fn an_operator_s_test_image_stands_in_for_setup_where_the_tpm_opens_its_vault_alone() {
         use atomos_config::schema::vault::Unlock;
         let virtual_clock = std::env::var("ATOMOS_TEST_CLOCK").as_deref() == Ok("virtual");
+        let program = &b"the stand-in"[..];
         for (vault, breaking, setup) in [
-            (Some(("vault: tpm", Unlock::Tpm)), true, true),
-            (Some(("vault: typed", Unlock::Passphrase)), false, false),
-            (Some(("vault: handed", Unlock::Hypervisor)), false, false),
-            (None, true, false),
+            (Some(("vault: tpm", Unlock::Tpm)), true, Some(program)),
+            (Some(("vault: typed", Unlock::Passphrase)), false, None),
+            (Some(("vault: handed", Unlock::Hypervisor)), false, None),
+            (None, true, None),
         ] {
-            let parts = super::parts(vault, breaking, &[]);
+            let parts = super::parts(vault, breaking, &[], Some(program));
             assert_eq!(
                 (parts.shadow, parts.breaking, parts.setup, parts.short),
                 (
@@ -1775,6 +1803,7 @@ mod tests {
             root: run,
             testd: super::super::fixtures::Daemon::of(&[], &[]),
             shadow: None,
+            setup: None,
             prober: None,
             keys: super::Beside::default(),
             enrolled: &own,

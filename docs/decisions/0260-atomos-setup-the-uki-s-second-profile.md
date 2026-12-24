@@ -100,9 +100,9 @@ none, and was wrong: the measurement says nothing where it succeeds.)
    base's, so every profile's stub lays it into the initramfs, and
    `.pcrsig` profile 0's: in Setup the key is there without the signature,
    and `atomos-init` hands it on to `/run/systemd/` as it hands both in the
-   system -- the key a staged credential is sealed to (M8.30; the staged
-   form interim since 2026-12-23, when Setup was decided to seal once and
-   finally, D-20261223-0242). Setup's start
+   system -- the key a staged credential is sealed to (M8.30; since
+   2026-12-23 the key Setup seals the vault to, once, in its final form:
+   decision 0258 as amended, D-20261223-0242). Setup's start
    is told by the kernel's line, held to the image's and ending in the Setup
    parameter (`boot::Options::setup`), not by which files are there: the key
    without its signature at the system's start -- a UKI whose system

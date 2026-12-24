@@ -401,7 +401,7 @@ pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: 
     // machine has no vault for one to stage -- and the seal every entry of
     // the cache carries (Q-080).
     let testd = std::fs::read(super::building::shipped("atomos-testd")).expect("the daemon");
-    let name = atomos_engine::store::test_image_name(uki, &testd, false);
+    let name = atomos_engine::store::test_image_name(uki, &testd, None);
     let directory = cache.join(atomos_engine::store::TESTS);
     assert_eq!(
         names_in(&directory),

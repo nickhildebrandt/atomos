@@ -148,6 +148,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-template | yes | yes | yes | yes |
 | atomos-test-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-testd | yes | yes | yes | yes |
+| atomos-test-setup | no -- its one function is run whole by its integration tests, against a software TPM | yes | no -- it reads its own three words and two files whole; the seal it writes is atomos-tpm's, held by that crate's property tests | no -- the seal's reader is atomos-tpm's, which read_vault_seal fuzzes |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-forecasts | yes | yes | yes | yes |

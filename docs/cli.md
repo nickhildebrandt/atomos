@@ -522,10 +522,10 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
 │ Expectations  383                                                                                │
-│ Build steps   37                                                                                 │
+│ Build steps   36                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
-│ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
-│               at installation, and by the machine itself again at its first start                │
+│ Vault         opened by the TPM, sealed to this machine's boot measurements once, by atomos      │
+│               Setup at installation                                                              │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ host name     gw01                            because its name in the project, line 45           │
 │ timezone      Europe/Berlin                   because its site's `timezone`, line 14 of the      │
@@ -1065,8 +1065,8 @@ Build examples/office/gw01.atomos.yaml · 53 steps
 │ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
 │ Took             15.5 s                                                                          │
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
-│ Vault            opened by the TPM, sealed to this machine's boot measurements -- by atomos      │
-│                  Setup at installation, and by the machine itself again at its first start       │
+│ Vault            opened by the TPM, sealed to this machine's boot measurements once, by atomos   │
+│                  Setup at installation                                                           │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ host name    gw01                            because its name in the project, line 35            │
 │ timezone     Europe/Berlin                   because its site's `timezone`, line 14 of the       │

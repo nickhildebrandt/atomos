@@ -1038,14 +1038,14 @@ pub struct TestParts<'a> {
     pub short: bool,
     /// The WLANs the image joins, whose access points the test stands for.
     pub aired: &'a [Aired<'a>],
-    /// Whether the test stands in for atomos Setup (M8.24), for an image
-    /// whose TPM opens its vault (decision 0258): at the machine's first
-    /// start, the passphrase of the test's copy of the vault, handed as the
-    /// credential [`SETUP_CREDENTIAL`], sealed to the TPM as Setup stages it
-    /// -- the image's signed policy for PCR 11 and PCR 7 by its value -- on
-    /// the ESP, and the machine started again, so that `atomos-init` reads
-    /// it there and hands it on as it hands on what Setup staged.
-    pub setup: bool,
+    /// The stand-in for atomos Setup (M8.24), `atomos-test-setup`'s
+    /// program, for an image whose TPM opens its vault (decision 0258 as
+    /// amended 2026-12-23): at the machine's first start, the passphrase of
+    /// the test's copy of the vault, handed as the credential
+    /// [`SETUP_CREDENTIAL`], sealed once by the TPM under the moment of the
+    /// next start, on the ESP, and the machine started again, so that the
+    /// keyring opens it there at every start as it opens what Setup seals.
+    pub setup: Option<&'a [u8]>,
     /// Files the test's layer lays over the image, each an absolute path
     /// and its text, `0644` -- what a scenario stands in for that no configuration
     /// says: a device that comes late, a file broken in the version on
@@ -1130,16 +1130,25 @@ pub fn stands_in_for_setup(unlock: Option<atomos_config::schema::vault::Unlock>)
 /// What the stand-in for atomos Setup says once the seal is on the ESP, as
 /// the machine starts again: the line after which a test lets a reboot it
 /// asks for end it again.
-pub const SETUP_STAGED: &str = "atomos-test: the vault is staged for its first start, as atomos \
-                                Setup stages it, and the machine starts again";
+pub const SETUP_SEALED: &str = atomos_test_world::SETUP_SEALED;
 
-/// Where the test's stand-in for atomos Setup goes, in the test's layer.
+/// Where the test's stand-in for atomos Setup's unit goes, in the test's
+/// layer.
 const SETUP_UNIT: &str = "/etc/systemd/system/atomos-test-setup.service";
 
-/// The stand-in for atomos Setup ([`setup_stand_in`]) and the link that
-/// starts it with `sysinit.target`: what a test's layer adds for it.
-fn setup_parts() -> Vec<(String, u32, Content)> {
+/// Where its program goes, beside the test's daemon.
+pub const SETUP_PROGRAM: &str = "/usr/lib/atomos/atomos-test-setup";
+
+/// The stand-in for atomos Setup -- `program`, its unit
+/// ([`setup_stand_in`]) and the link that starts it with `sysinit.target`:
+/// what a test's layer adds for it.
+fn setup_parts(program: &[u8]) -> Vec<(String, u32, Content)> {
     vec![
+        (
+            SETUP_PROGRAM.to_owned(),
+            0o755,
+            Content::File(program.to_vec()),
+        ),
         (
             SETUP_UNIT.to_owned(),
             0o644,
@@ -1153,24 +1162,26 @@ fn setup_parts() -> Vec<(String, u32, Content)> {
     ]
 }
 
-/// The stand-in for atomos Setup ([`TestParts::setup`]): where the ESP keeps
-/// no sealed passphrase -- the first start -- it seals the passphrase it is
-/// handed exactly as Setup stages it, puts it where Setup puts it, and starts
-/// the machine again, as Setup's installation ends: everything after it is
-/// the machine's own, as it is after Setup -- `atomos-init` reading the
-/// staged seal off the ESP, holding it to its headers and handing it on.
+/// The stand-in for atomos Setup's unit ([`TestParts::setup`]): where the
+/// ESP keeps no seal -- the first start -- its program seals the passphrase
+/// it is handed once, as Setup seals it, through `atomos-tpm`'s one seal
+/// function under the moment of the next start, puts it where Setup puts
+/// it, and the machine starts again, as Setup's installation ends:
+/// everything after it is the machine's own -- the keyring opening the seal
+/// in the moment at every start, the first one writing nothing. Before the
+/// keyring's units, after every unit of systemd's that measures into a PCR
+/// or makes the storage key before `sysinit.target`.
 fn setup_stand_in() -> String {
-    use atomos_config::schema::vault::{CREDENTIAL, OPEN_UNIT, SEALED, SEALED_DIRECTORY, SEALING};
+    use atomos_config::schema::vault::{EARLY_UNIT, KEYRING_UNIT, SEALED};
     format!(
         "[Unit]\n\
-         Description=Stand in for atomos Setup: stage the vault's passphrase sealed to the TPM\n\
+         Description=Stand in for atomos Setup: seal the vault's passphrase to the TPM once\n\
          DefaultDependencies=no\n\
          After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
          systemd-pcrmachine.service systemd-pcrfs-root.service\n\
-         Before={OPEN_UNIT} sysinit.target\n\
+         Before={KEYRING_UNIT} {EARLY_UNIT} sysinit.target\n\
          ConditionPathExists=!{SEALED}\n\
-         # Started again as Setup's installation ends: atomos-init hands the\n\
-         # staged seal on at the start after.\n\
+         # Started again as Setup's installation ends.\n\
          SuccessAction=reboot\n\
          \n\
          [Service]\n\
@@ -1185,15 +1196,8 @@ fn setup_stand_in() -> String {
          PrivatePIDs=yes\n\
          StandardOutput=journal+console\n\
          StandardError=journal+console\n\
-         ExecStart=/usr/bin/mkdir -p {SEALED_DIRECTORY}\n\
-         ExecStart=/usr/bin/systemd-creds encrypt --name={CREDENTIAL} \
-         --with-key=tpm2-with-public-key --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem \
-         --tpm2-public-key-pcrs=11 --tpm2-pcrs=7 ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} \
-         {SEALING}\n\
-         ExecStart=/usr/bin/sync -f {SEALING}\n\
-         ExecStart=/usr/bin/mv -T {SEALING} {SEALED}\n\
-         ExecStart=/usr/bin/sync -f {SEALED}\n\
-         ExecStart=/bin/echo '{SETUP_STAGED}'\n\
+         ExecStart={SETUP_PROGRAM} ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} \
+         /run/systemd/tpm2-pcr-public-key.pem {SEALED}\n\
          \n\
          [Install]\n\
          WantedBy=sysinit.target\n"
@@ -1947,7 +1951,7 @@ fn the_tests_devices(world: &str) -> Result<Option<String>, Error> {
 fn test_layer(
     testd: &[u8],
     testable: Testable<'_>,
-    (shadow, fixtures, setup): (Option<&str>, &[Fixture<'_>], bool),
+    (shadow, fixtures, setup): (Option<&str>, &[Fixture<'_>], Option<&[u8]>),
     (aired, update, laid): (&[Aired<'_>], bool, &[Laid]),
 ) -> Result<Initramfs, Error> {
     let unit = format!(
@@ -2037,7 +2041,7 @@ fn test_layer(
             Content::File(shadow.as_bytes().to_vec()),
         )?;
     }
-    let stood_in = if setup { setup_parts() } else { Vec::new() };
+    let stood_in = setup.map_or_else(Vec::new, setup_parts);
     for (path, mode, content) in radios(aired).into_iter().chain(stood_in) {
         layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
     }

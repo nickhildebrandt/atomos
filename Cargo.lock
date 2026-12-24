@@ -1395,6 +1395,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-tpm",
  "atomos-vault",
  "atomos-version",
  "libtest-mimic",
@@ -2649,6 +2650,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-setup"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-secret",
+ "atomos-test-world",
+ "atomos-testkit",
+ "atomos-tpm",
+ "atomos-version",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
@@ -2836,8 +2853,10 @@ name = "atomos-tpm"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-image",
  "atomos-init",
+ "atomos-secret",
  "atomos-testkit",
  "hex",
  "proptest",
