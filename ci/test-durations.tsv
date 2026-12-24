@@ -465,8 +465,8 @@ crates/atomos-network-pppoe/tests/redial.rs	Duration::from_secs(3600)	a session'
 crates/atomos-network-pppoe/tests/client.rs	Duration::from_secs(4)	the third PADI's backoff, which the test expects within its spread
 crates/atomos-network-pppoe/tests/interoperability.rs	Duration::from_millis(500)	the reconnection's target (measurement 0134), which the measurement holds the client to
 crates/atomos-network-pppoe/tests/interoperability.rs	Duration::from_secs(10)	the watch's interval in the settings the measurement dials with
-crates/atomos-pppoe/src/negotiation.rs	Duration::from_millis(200)	the Restart timer's first period the test sets, and the time one lost request is expected to cost with it
-crates/atomos-pppoe/src/negotiation.rs	Duration::from_millis(400)	the Restart timer's period after one expiry from 200 ms, which the test expects armed
+crates/atomos-pppoe/src/negotiation/mod.rs	Duration::from_millis(200)	the Restart timer's first period the test sets, and the time one lost request is expected to cost with it
+crates/atomos-pppoe/src/negotiation/mod.rs	Duration::from_millis(400)	the Restart timer's period after one expiry from 200 ms, which the test expects armed
 crates/atomos-network-pppoe/tests/breakers.rs	Duration::from_mins(36)	the longest redial after a DS-Lite line, its half hour and 20 % spread, which the property test bounds that wait by
 crates/atomos-network-pppoe/tests/client.rs	Duration::from_mins(30)	the redial after a DS-Lite line (Failure::Ipv6Only), which the test expects within its spread
 crates/atomos-network-pppoe/tests/breakers.rs	Duration::from_hours(24)	a day of a session on the test's clock, after which the concentrator's ending is named
