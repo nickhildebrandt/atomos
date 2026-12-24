@@ -217,8 +217,8 @@ fn named_on(address: &str, state: &Mutex<State>) -> Connection {
     let mut connection =
         Connection::open(address, Timeout::Answer.duration()).expect("the service's bus");
     for name in [
-        interface::NAME,
-        ReverseDomainName::standard(Standard::FreeDesktop, SYSTEMD),
+        interface::NAME.word(),
+        ReverseDomainName::standard(Standard::FreeDesktop, SYSTEMD).word(),
     ] {
         // No flags: queued behind a service before it that has not let go
         // yet. 1 is DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER.

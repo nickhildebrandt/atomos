@@ -807,7 +807,7 @@ fn what_the_object_does_not_have_is_answered_by_the_standard_errors() {
     assert_eq!(place.interfaces.judging(), 0);
 }
 
-/// Verifies: REQ-COMPOSITOR-1. Technique: state-transition, the name
+/// Verifies: REQ-NAMESPACE-7. Technique: state-transition, the name
 /// held by another connection, then a bus that ends. Oracle: observation,
 /// the bus's answer to `RequestName`.
 #[test]
@@ -923,7 +923,7 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
     assert_eq!(Rc::strong_count(&lines), 1, "a source of theirs is left");
 }
 
-/// Verifies: REQ-COMPOSITOR-1. Technique: partition, a bus whose policy
+/// Verifies: REQ-NAMESPACE-7. Technique: partition, a bus whose policy
 /// lets no one own a name, as a system bus does. Oracle: observation, the
 /// bus's own refusal.
 #[test]

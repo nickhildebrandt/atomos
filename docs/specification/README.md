@@ -51,6 +51,7 @@ source that owes them named in the inventory.
 | INSTALL | The installer | `REQ-INSTALL-<n>` | -- | `atomos-cli` |
 | NET | Networking | `REQ-NET-<n>` | -- | `atomos-network-manager`, `atomos-network-plan`, `atomos-network-pppoe`, `atomos-dhcp`, `atomos-dns`, `atomos-mdns`, `atomos-pppoe`, `atomos-dyndns` |
 | NETLINK | Netlink: the kernel's netlink framed and read once, and the readers on it | `REQ-NETLINK-<n>` | [netlink.md](netlink.md) | `atomos-netlink` |
+| UNBOUND | Unbound's control: atomos's own client of its remote control, and the threat feeds' loader that tells Unbound through it | `REQ-UNBOUND-<n>` | [unbound.md](unbound.md) | `atomos-unbound-control`; `crates/atomos-feeds/src/reloading.rs` |
 | SERVICES | A service's protocols, what it says it speaks, and how the risk analysis judges the internet reaching it | `REQ-SERVICES-<n>` | [services.md](services.md) | `crates/atomos-config/src/protocols.rs`, `crates/atomos-config/src/schema/services.rs`, `crates/atomos-config/src/warnings.rs` |
 | MODULE | The module standard library and its services | `REQ-MODULE-<n>` | -- | `atomos-modules`, `atomos-modulekit` |
 | CLUSTER | Cluster, replication, high availability, pools, k3s and KubeVirt | `REQ-CLUSTER-<n>` | -- | `atomos-replication`, `atomos-pools` |
@@ -60,10 +61,12 @@ source that owes them named in the inventory.
 | BACKUP | Backup | `REQ-BACKUP-<n>` | [backup.md](backup.md) | `atomos-modules` |
 | VM | Virtual machines | `REQ-VM-<n>` | -- | `atomos-modules` |
 | FLEET | The management plane, the fleet, publishing | `REQ-FLEET-<n>` | -- | `atomos-cli`, `atomos-update`, `atomos-brake` |
+| PLANE | The project's kind and the Management Plane's place: how a project is told managed, where its plane runs, and what that machine is held to | `REQ-PLANE-<n>` | [plane.md](plane.md) | `crates/atomos-config/src/project/plane.rs` |
 | RELEASE | atomos's own releases and versions | `REQ-RELEASE-<n>` | -- | `atomos-version`, `atomos-manual-build` |
 | DOCS | Documentation, the manual, the website | `REQ-DOCS-<n>` | -- | `atomos-manual-build` |
 | SCAN | The vulnerability scan and its feeds | `REQ-SCAN-<n>` | -- | `atomos-scan`, `atomos-feeds` |
 | BUS | D-Bus and Varlink | `REQ-BUS-<n>` | -- | `atomos-bus`, `atomos-dbus`, `atomos-varlink` |
+| NAMESPACE | The one namespace every name atomos coins is built from, and the names a program asks a bus for | `REQ-NAMESPACE-<n>` | [namespace.md](namespace.md) | `atomos-namespace` |
 | FORMAT | The shared readers and writers of formats | `REQ-FORMAT-<n>` | -- | `atomos-archive`, `atomos-png`, `atomos-xml`, `atomos-crc`, `atomos-gettext`, `atomos-textdomain`, `atomos-cyclonedx`, `atomos-openraster`, `atomos-pulseaudio`, `atomos-mounts`, `atomos-picture`, `atomos-picture-loader` |
 | DATABASE | The PostgreSQL pooler and its protocol | `REQ-DATABASE-<n>` | -- | `atomos-pooler`, `atomos-pgwire` |
 | SYSCALL | The kernel's interface as atomos calls it | `REQ-SYSCALL-<n>` | [syscall.md](syscall.md) | `atomos-syscall`, `atomos-syscall-process` |
@@ -360,6 +363,7 @@ at the rates that measurement assumes.
 | crates/atomos-cli/src/main.rs | major | CONTRIBUTING §6 | the program's entry and the one place a typed error becomes a message |
 | crates/atomos-cli/src/man.rs | major | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | the manual pages rendered from the grammar; a fault is a wrong page |
 | crates/atomos-cli/src/material.rs | critical | CONTRIBUTING §13; [0013](../decisions/0013-generated-key-material.md); REQ-VAULT-251; REQ-VAULT-261; REQ-VAULT-262; REQ-SIGN-62; REQ-SIGN-81; REQ-PERM-156 | the cryptographic material a build delivers to the operator's disk; a lost or exposed key leaves machines unrecoverable or breached |
+| crates/atomos-cli/src/module.rs | major | Q-464 | `atomos module`: which modules a machine runs and why each; read only, a fault is a wrong answer read by a person |
 | crates/atomos-cli/src/peers.rs | critical | Q-158 | puts each generated WireGuard peer's public key beside the configuration; a wrong key admits another peer to a link |
 | crates/atomos-cli/src/placing.rs | critical | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md) | places a build's UKI, system image and verity partition whole under one stem; a torn or mixed placement ships a UKI with another root |
 | crates/atomos-cli/src/program.rs | major | [0102](../decisions/0102-the-image-s-own-command-line.md); CONTRIBUTING §6 | what `atomos` does with the command read; the one place a typed error becomes a message |
@@ -665,6 +669,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/unsafety.rs | critical | CONTRIBUTING §3; REQ-CI-523; REQ-CI-524 | the rule that unsafe stands only in the exceptions' raw modules; a false pass lets unsafe code anywhere |
 | crates/atomos-conformance/src/workspace.rs | critical | CONTRIBUTING §5; REQ-CI-38 | the workspace as the index holds it, for the rules that read it; a misread member escapes them |
 | crates/atomos-conformance/src/yaml_corpus.rs | critical | REQ-CI-31 | the rule that every YAML file lies beneath the differential's places; a file missed is YAML no reader is tested on |
+| crates/atomos-connection-table/ | major | Q-229; [0097](../measurements/0097-floods-forgeries-and-the-connection-table.md); REQ-FIREWALL-55; REQ-FIREWALL-87 | the connection table's size and the SYN proxy's thresholds, worked out of the memory at every start before the ruleset loads; a wrong size drops connections, visibly |
 | crates/atomos-console-host/ | major | Q-575; Q-576 | the Console's host-spawn service in the person's session |
 | crates/atomos-console-host/src/caller.rs | critical | Q-576; [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | identifies the caller's process by a descriptor and its unit; a wrong identity lets any sandboxed app start an unconfined shell |
 | crates/atomos-console-host/src/inspect.rs | major | Q-576 | reads the processes of a shell's unit for the status shown; a fault is a wrong status |
@@ -890,6 +895,7 @@ at the rates that measurement assumes.
 | crates/atomos-feeds/src/name.rs | major | [0089](../decisions/0089-dns-threat-feeds.md) | a name a feed lists, held to two labels and a zone's grammar; a misread is refused |
 | crates/atomos-feeds/src/networks.rs | critical | [0092](../decisions/0092-ip-reputation-and-country-narrowing.md); REQ-FIREWALL-105; REQ-FIREWALL-119 | reads Spamhaus's DROP prefixes into firewall sets; a prefix misread blocks the machine's own networks or none |
 | crates/atomos-feeds/src/program/ | major | [0089](../decisions/0089-dns-threat-feeds.md); [0092](../decisions/0092-ip-reputation-and-country-narrowing.md); REQ-FIREWALL-110 | fetch, load and settle as one run each |
+| crates/atomos-feeds/src/reloading.rs | major | [0089](../decisions/0089-dns-threat-feeds.md); [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md); REQ-UNBOUND-5 | tells Unbound to read the feeds' zones again, each apart; a zone not read fails the run, visibly |
 | crates/atomos-feeds/src/rpz.rs | critical | [0089](../decisions/0089-dns-threat-feeds.md) | a provider's own response policy zone kept byte for byte for the resolver; a rewrite admitted from it answers names with the provider's addresses |
 | crates/atomos-feeds/src/sets.rs | critical | [0092](../decisions/0092-ip-reputation-and-country-narrowing.md); REQ-FIREWALL-104 | the firewall's set names and the transaction that fills them; a wrong set leaves a list unenforced |
 | crates/atomos-feeds/src/settings.rs | critical | [0089](../decisions/0089-dns-threat-feeds.md); [0092](../decisions/0092-ip-reputation-and-country-narrowing.md); REQ-FIREWALL-105 | carries the `needed` and `blocked` lines to the loader |
@@ -996,6 +1002,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/judged.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-147 | the one comparison of requirements with hardware; a wrong verdict refuses or admits an installation, said |
 | crates/atomos-hardware/src/level.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md); M0.77 | the x86-64 level a processor offers; a wrong verdict is said before a start |
 | crates/atomos-hardware/src/lib.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md) | the crate's surface |
+| crates/atomos-hardware/src/memory.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md); [0099](../decisions/0099-hardware-requirements-per-image.md) | a share of the machine's memory, as the ARC and the connection table are sized; a wrong share starves services, visibly |
 | crates/atomos-hardware/src/parts/ | major | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md); M17.3 | the parts a machine is made of, read from its kernel and firmware -- input from outside the trust boundary -- and its bill of materials |
 | crates/atomos-hardware/src/requirements.rs | major | Q-289; Q-343 | what an image needs at its minimum and recommended level |
 | crates/atomos-hardware/src/signatures.rs | major | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | the Secure Boot signature databases as the firmware keeps them, read from outside the trust boundary; a misread is said |
@@ -1083,9 +1090,8 @@ at the rates that measurement assumes.
 | crates/atomos-ingress/src/xdp/ports.rs | major | REQ-FIREWALL-135 | which port and which cards a network is judged on |
 | crates/atomos-ingress/src/xdp/runs.rs | critical | REQ-FIREWALL-137; REQ-FIREWALL-169 | a run of the program by the kernel, as the claims' verdicts take it |
 | crates/atomos-init/ | major | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); [0102](../decisions/0102-the-image-s-own-command-line.md) | PID 1 inside the built image and the ESP read and written in place |
-| crates/atomos-init/src/arc.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md); M19.21 | the ARC's share of memory set before systemd; a wrong share starves services, visibly |
+| crates/atomos-init/src/arrival.rs | critical | [0054](../decisions/0054-zfs-the-one-filesystem.md); [0102](../decisions/0102-the-image-s-own-command-line.md); M4.150 | PID 1's wait for its disk on the kernel's announcements; a fault leaves the machine without its root |
 | crates/atomos-init/src/boot.rs | critical | [0102](../decisions/0102-the-image-s-own-command-line.md); [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); REQ-BOOT-31, x31, x32, x33, x34, x35, x62, x89, x151 | every decision of PID 1 as a pure function of the command line held to the image's own; a wrong decision boots an unverified root or none |
-| crates/atomos-init/src/connections.rs | major | Q-229; [0097](../measurements/0097-floods-forgeries-and-the-connection-table.md); REQ-FIREWALL-55; REQ-FIREWALL-87 | the connection table's size before systemd; a wrong size drops connections, visibly |
 | crates/atomos-init/src/esp/ | critical | Q-130; [0067](../decisions/0067-atomos-writes-its-own-updates.md); M8.24 | the machine's ID, boot counting and long names on the ESP read and written in place; a fault corrupts the ESP or loses the boot count's verdict |
 | crates/atomos-init/src/esp/boot_count.rs | critical | REQ-BOOT-106, x111, x112 | the one state machine every reader of a boot count uses; a fault spends or invents tries |
 | crates/atomos-init/src/esp/long_names.rs | critical | REQ-BOOT-88 | version UKIs are long names systemd-boot must find |
@@ -1202,6 +1208,7 @@ at the rates that measurement assumes.
 | crates/atomos-modulekit/src/download.rs | critical | Q-372; REQ-SIGN-30 | a publisher's unsigned download pinned by its SHA-256 in the lock list; a fault takes a file other than the one pinned |
 | crates/atomos-modulekit/src/effects.rs | major | Q-106 | what a step reads and writes, which the order is worked out from; a conflict refuses the build |
 | crates/atomos-modulekit/src/facility.rs | critical | [0056](../decisions/0056-the-build-sandbox-a-central-facility.md); [0054](../decisions/0054-zfs-the-one-filesystem.md); REQ-SIGN-33; REQ-SIGN-35 | what a module building from source is given, the operator's Secure Boot db key for its signed kernel module among it; a fault exposes the key or signs the wrong object |
+| crates/atomos-modulekit/src/instances.rs | major | Q-464 | the modules of one machine and why each is there; a module left out fails the build, visibly |
 | crates/atomos-modulekit/src/lib.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | the crate's surface |
 | crates/atomos-modulekit/src/limit.rs | major | [0051](../decisions/0051-every-step-has-a-time-limit.md); Q-303 | each step's own time limit |
 | crates/atomos-modulekit/src/material.rs | critical | CONTRIBUTING §13; [0013](../decisions/0013-generated-key-material.md) | the generated secrets a module may see; a fault shows a module a secret that is not its own |
@@ -1281,6 +1288,7 @@ at the rates that measurement assumes.
 | crates/atomos-motion/ | minor | [0257](../decisions/0257-the-desktop-s-one-motion.md) | the desktop's one duration, pulse and curves, cosmetic |
 | crates/atomos-mounts/ | major | CONTRIBUTING §5a | the kernel's mount table read by one pure parser; a misread lists a mount wrongly, visibly |
 | crates/atomos-multiprecision/ | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md); [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) | GMP, MPFR and MPC behind a safe interface for the Calculator; a fault is a wrong number or a crash, visible |
+| crates/atomos-namespace/ | major | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); REQ-NAMESPACE-1; REQ-NAMESPACE-2; REQ-NAMESPACE-3; REQ-NAMESPACE-6 | the one namespace every name atomos coins is built from; a name outside it is a defect of interoperability, found at compile time |
 | crates/atomos-netlink/ | major | [0312](../decisions/0312-one-netlink-framing-atomos-netlink.md); REQ-NETLINK-1; REQ-NETLINK-4 | netlink framed and read once; a reader that takes less than the kernel said fails a look, which the Network Manager sees and asks again |
 | crates/atomos-network-manager/ | major | [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md); [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md); M21.1 | the one writer of a machine's links, addresses and routes: a failure takes networks down visibly, and the service restarts |
 | crates/atomos-network-manager/src/control.rs | major | [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md); [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md) | reads every call on the model's socket into a closed request; a misread call is refused, visibly |
@@ -1424,6 +1432,7 @@ at the rates that measurement assumes.
 | crates/atomos-pooler/src/fence.rs | critical | [0158](../decisions/0158-the-postgresql-pooler.md) | resolves whether a commit in flight at a failover committed, so an error reports a lost transaction committed or replays a committed one |
 | crates/atomos-pooler/src/lib.rs | major | [0158](../decisions/0158-the-postgresql-pooler.md) | declares the modules |
 | crates/atomos-pools/ | major | Q-370 | the check before a pool is created at the first start; every module of it is critical and named below |
+| crates/atomos-pools/src/arc.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md); M19.21 | the ARC's most, its share of the memory, written at every start; a wrong share starves services, visibly |
 | crates/atomos-pools/src/configuration.rs | critical | Q-370 | reads whose pool a label is of, so an error takes another machine's pool for empty |
 | crates/atomos-pools/src/labels.rs | critical | Q-370 | reads ZFS's four labels on a member, so an error overwrites a pool that holds data |
 | crates/atomos-pools/src/lib.rs | critical | Q-370 | decides whether a pool is created on its members and what zpool create is given, so an error destroys the data on a disk |
@@ -1794,8 +1803,14 @@ at the rates that measurement assumes.
 | crates/atomos-time/src/waiting.rs | major | [0207](../decisions/0207-the-time-service.md) | whether the clock is synchronised as the kernel says it; a fault holds or releases time-sync.target wrongly |
 | crates/atomos-toolchain-file/ | major | CONTRIBUTING §2; REQ-DEP-10 | the one reader of rustup's toolchain file, for the deps stage and the image programs' build |
 | crates/atomos-toolchain-file/src/lib.rs | critical | REQ-DEP-10 | refuses every pin but a whole release and what rustup installs from it; a pin read wrongly runs the build under a toolchain the repository never chose |
+| crates/atomos-trial-generator/ | major | [0067](../decisions/0067-atomos-writes-its-own-updates.md); M4.145 | the drop-ins that hold a version on trial to its fallback; a fault leaves a failing version where it stands |
+| crates/atomos-trial-generator/src/main.rs | critical | [0067](../decisions/0067-atomos-writes-its-own-updates.md); M4.145 | the generator's one file: the trial read by PID 1's reader and the drop-ins laid over the units that stop the machine |
 | crates/atomos-tui/ | major | CONTRIBUTING §6b | everything a tool asks a person |
 | crates/atomos-tui/src/lib.rs | critical | CONTRIBUTING §6b | reads a passphrase with the echo off into a wiped buffer and asks before a disk is overwritten, so an error leaks the passphrase or overwrites a disk unasked |
+| crates/atomos-unbound-control/ | major | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md); REQ-UNBOUND-2; REQ-UNBOUND-3 | atomos's own client of Unbound's remote control |
+| crates/atomos-unbound-control/src/command.rs | critical | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md); REQ-UNBOUND-1 | a command written into the resolver every name the machine asks goes through; written otherwise than meant, it changes what the resolver holds |
+| crates/atomos-unbound-control/src/lib.rs | major | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md); REQ-UNBOUND-3 | the exchange over the control socket, bounded in time and size |
+| crates/atomos-unbound-control/src/reply.rs | major | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md); REQ-UNBOUND-2; REQ-UNBOUND-4 | Unbound's answer read, any bytes ending in a reply or a reason |
 | crates/atomos-update/ | major | [0067](../decisions/0067-atomos-writes-its-own-updates.md); Q-406 | writes a newer version into the free slot; most modules are critical and named below |
 | crates/atomos-update/src/administrators.rs | critical | [0057](../decisions/0057-the-administrators-trust-model.md), amended by [0082](../decisions/0082-no-compatibility-before-1-0.md); Q-352; REQ-SIGN-90; REQ-UPDATE-185; REQ-PERM-139 | the administrators an update is accepted under, so an error accepts a version nobody admitted signed |
 | crates/atomos-update/src/braked.rs | critical | [0097](../decisions/0097-the-velocity-brake.md); REQ-UPDATE-93; REQ-UPDATE-94; REQ-UPDATE-95; REQ-UPDATE-96; REQ-UPDATE-98; REQ-UPDATE-99; REQ-UPDATE-100; REQ-UPDATE-102; REQ-UPDATE-103 | judges a publish by what it does to the machine's trust before a byte is written, so an error admits what the brake should block |
