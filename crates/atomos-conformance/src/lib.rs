@@ -184,6 +184,7 @@ mod direction;
 pub mod documents;
 mod errors;
 mod form;
+pub mod formats;
 pub mod generated;
 mod generated_code;
 mod gtk;
@@ -452,6 +453,8 @@ pub const RULES: &[Rule] = &[
     order::DERIVES,
     order::IMPORTS,
     owners::RULE,
+    formats::OWNERS,
+    formats::FUZZ,
     starters::RULE,
     yaml_corpus::RULE,
     secrets::PRINTED,
@@ -630,6 +633,8 @@ mod tests {
                 "\u{a7}5d rule 24",
                 "\u{a7}5d rule 25",
                 "\u{a7}7a rule 17",
+                "C-FORMATS-1",
+                "C-FORMATS-2",
                 "\u{a7}3 starters",
                 "\u{a7}5d.32",
                 "\u{a7}5d.48",
