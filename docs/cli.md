@@ -975,8 +975,10 @@ an error about line 40 after rendering is a line of this text: `validate` and
 
 ## `atomos build [config]`
 
-Builds the system the configuration describes and writes it as one file a
-machine can be started from: a Unified Kernel Image.
+Builds the system the configuration describes and writes it as the files a
+machine is installed from: the Unified Kernel Image it starts, the system
+image and its verity partition, which go into a slot, and the boot loader
+that starts the UKI ([decision 0061](decisions/0061-the-system-on-partitions-of-its-own.md)).
 
 ```
 $ atomos build examples/office/gw01.atomos.yaml --output gw.efi
@@ -1124,11 +1126,12 @@ the module's step with its particulars after the colon. A step whose result was
 kept from an earlier build says `cached` where its time would be.
 
 Two sizes, because there are two things: the **root filesystem**, packed as a
-squashfs, and the **boot image** that carries it — kernel, initramfs, command
-line and the root filesystem inside it, in one `.efi` the firmware loads
-directly ([the UKI](output/uki.md)). Copy it to an EFI System Partition as
-`EFI/BOOT/BOOTX64.EFI` and the machine boots it. Each size is said as a person
-reads it and, in brackets, to the byte. Then one row per
+squashfs for a slot of its own, and the **boot image** that starts it --
+kernel, initramfs and the command line that names the system by its root
+hash, in one `.efi` systemd-boot starts ([the UKI](output/uki.md)). The
+UKI alone starts no machine: it reads its system from a slot, which the
+installer writes. Each size is said as a person reads it and, in brackets,
+to the byte. Then one row per
 file the build wrote: the system image and its verity partition, which an
 installer and an update write into a slot -- the root hash the UKI's command
 line carries is in the record ([decision 0061](decisions/0061-the-system-on-partitions-of-its-own.md)), the UKI, and the boot loader that starts it
@@ -2520,7 +2523,7 @@ that is removed.
 
 | Option | |
 | --- | --- |
-| `--memory <MiB>` | The image's memory, instead of 3.5 GiB and its UKI twice |
+| `--memory <MiB>` | The image's memory, instead of what its system boots and runs in, as the system's row of [the requirements](requirements.md) and `atomos test --help` say it |
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
 | `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |
@@ -2803,9 +2806,11 @@ copy of its settings beside it, the system in slot A -- the
 UKI's command line names them, slot B empty
 ([decision 0061](decisions/0061-the-system-on-partitions-of-its-own.md)) --
 and the pool's partition, the rest of the disk, empty and marked as the
-pool's `n`th member, which the machine creates
-the pool on at its first start (Q-370) -- every disk a pool declares, its
-number among them its order in the settings. A class's device is installed the same
+pool's `n`th member, which atomos Setup creates the pool on when it
+installs the machine (Q-370 as amended,
+[decision 0054](decisions/0054-zfs-the-one-filesystem.md) as amended) --
+every disk a pool declares, its number among them its order in the
+settings. A class's device is installed the same
 way, its settings without a `hostname`: it is named at boot by its class and
 the machine ID written here, and said meanwhile by its class's name. A
 virtual machine is refused before anything is built: its disk is written

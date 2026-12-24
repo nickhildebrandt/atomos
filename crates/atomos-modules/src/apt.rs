@@ -40,7 +40,8 @@
 //!   ([`ROOT`]). No OCI image is any part of an image (Q-400).
 //! - **Only what is asked for, and what it needs.** `Depends` and
 //!   `Pre-Depends`, never `Recommends` or `Suggests`: every package is attack
-//!   surface and, under the RAM overlay model, memory spent immediately (§12).
+//!   surface (§12), and room in each of the two slots its system is written
+//!   to (decision 0061).
 //! - **Nothing is interactive.** `DEBIAN_FRONTEND=noninteractive`, because a
 //!   build that stops on a question hangs in somebody's pipeline at three in
 //!   the morning.
@@ -241,9 +242,10 @@ const NOWHERE: &str = "/dev/null";
 ///
 /// So the directory is not shipped, which is where it always belonged: a
 /// persistent journal inside a read-only image is a contradiction, and one in
-/// a RAM overlay is a log that dies with the machine. On the target it is the
-/// journal's subvolume on the state pool, mounted there, or nothing at all and
-/// the journal in memory (`crate::journal`).
+/// the writable layer, which is in memory, is a log that dies with the
+/// machine. On the target it is the journal's dataset on the state pool,
+/// mounted there, or nothing at all and the journal in memory
+/// (`crate::journal`).
 const CREATED_ON_THE_TARGET: &[&str] = &["/var/log/journal"];
 
 /// What the packages arrange to happen periodically, and this machine cannot.
@@ -252,12 +254,13 @@ const CREATED_ON_THE_TARGET: &[&str] = &["/var/log/journal"];
 /// administers and none at all on this one:
 ///
 /// - `apt-daily` and `apt-daily-upgrade` fetch indexes and install upgrades. An
-///   image updates by **being replaced** — a new UKI, built from the same
-///   configuration against today's mirror (§13) — so these are a daily
-///   network call that can achieve nothing, writing into a RAM overlay.
+///   image updates by **being replaced** -- a new UKI and its system in the
+///   other slot, built from the same configuration against today's mirror
+///   (§13, decision 0061) -- so these are a daily network call that can
+///   achieve nothing, writing into the writable layer, which is in memory.
 /// - `dpkg-db-backup` tars `/var/lib/dpkg` into `/var/backups` every day. The
-///   database is inside a read-only image and the copy would land in RAM,
-///   growing for as long as the machine is up.
+///   database is inside a read-only image and the copy would land in the
+///   writable layer's memory, growing for as long as the machine is up.
 ///
 /// The cron scripts beside them are the same two jobs again, for a machine with
 /// `cron` installed and no systemd. They are files the packages ship, so they

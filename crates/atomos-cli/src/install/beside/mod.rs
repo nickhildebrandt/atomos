@@ -12,8 +12,10 @@
 //! systemd-boot and hands it no load options, first in the firmware's boot
 //! order ([`super::boot_entry`]), which a disk whose fallback path another
 //! system owns cannot start without (decision 0102); the four partitions of the two slots go into
-//! the first free stretch that holds them, slot A holding the system under
-//! the UUIDs its root hash names and slot B `_empty`; and the table gains
+//! the first free stretch that holds them, named and identified for where
+//! they lie (`atomos_image::disk::SLOT_NAMES`, decision 0067), slot A
+//! holding the system, which the root hash knows by its verity partition's
+//! top block, and slot B left for the first update; and the table gains
 //! those four entries, every entry it held kept byte for byte. No other
 //! partition is moved, shrunk or written, and a disk without the room is
 //! refused, naming what the slots need and what it has. So is a disk that

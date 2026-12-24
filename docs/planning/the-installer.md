@@ -97,10 +97,11 @@ disk in two pools.
 The schema half exists and is checked, and **the image's half is built**: the
 [`storage`](../modules/storage.md) module writes a mount unit per dataset,
 failing within ten seconds when the pool is not there (Q-061). The pools are
-ZFS's (decision 0054), and every machine creates its own at its first start (Q-370) on the
-partitions the build -- a virtual machine's -- or the installer marked as
-their members: what the installer does for a pool is mark *n* disks, which
-the settings file names.
+ZFS's (decision 0054), and atomos Setup creates them when it installs the
+machine (Q-370 as amended, decision 0054 as amended) on the partitions the
+build -- a virtual machine's -- or the installer marked as their members:
+what the installer does for a pool is mark *n* disks, which the settings
+file names.
 
 Interlocks with step 1 by construction: the pool's shape comes from the image,
 its disks from the settings.
@@ -267,10 +268,12 @@ atomos install <machine> --settings <file> --beside <disk> --image dist/<machine
    `EFI/atomos/ATOMOS.NEW`, `SETTINGS.NEW`, `MACHINE.NEW` where the ESP
    holds no machine ID (one it holds is kept), and systemd-boot again as
    `EFI/BOOT/BOOTX64.NEW` where atomos owns the fallback path; the table
-   with the four entries in its free entries -- slot A under the UUIDs its
-   root hash names, slot B `_empty` -- every entry it held byte for byte
-   (`Found::with`), read back; then each file put in place
-   (`Shared::renamed`) before what starts it: the settings and the
+   with the four entries in its free entries -- named and identified for
+   where they lie, `atomos-a`, `atomos-a-verity`, `atomos-b` and
+   `atomos-b-verity` ([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)),
+   slot A holding the system and slot B left for the first update -- every
+   entry it held byte for byte (`Found::with`), read back; then each file
+   put in place (`Shared::renamed`) before what starts it: the settings and the
    machine's ID, the UKI under its version as
    `EFI/Linux/atomos_<version>.efi`, where systemd-boot finds it and an
    update puts the next (decision 0061), systemd-boot, signed, as
@@ -371,9 +374,11 @@ end, at `/srv/work`, 121 GiB used. The steps, on the running laptop:
    then as root `atomos install <laptop> --settings <file> --image
    dist/laptop.efi --beside /dev/sda`, with `sda1` unmounted: the four partitions made in that free space -- system
    A, verity A, system B, verity B, of the Discoverable Partitions
-   Specification's types, B named `_empty` -- slot A written from
-   `<name>.root.raw` and `<name>.root-verity.raw` of the build, onto the
-   partitions whose UUIDs the root hash names.
+   Specification's types, named `atomos-a`, `atomos-a-verity`, `atomos-b`
+   and `atomos-b-verity` and identified by GUIDs derived from the disk's --
+   slot A written from `<name>.root.raw` and `<name>.root-verity.raw` of
+   the build; the root hash names no partition, and `atomos-init` finds the
+   slot whose verity partition's top block it is the digest of.
 5. On `sda1`, by the same command: systemd-boot as `EFI/atomos/atomos.efi`
    and the UKI as `EFI/Linux/atomos_<version>.efi`, and the fallback
    `EFI/BOOT/BOOTX64.EFI` atomos already owns there written with
@@ -443,19 +448,23 @@ atomos install <configuration> --settings <file> --image dist/<name>.efi [--yes]
 4. **Each disk written as a virtual machine's disk is**, by atomos's own
    writers: the partition table, an ESP with the UKI, a copy of the settings
    and the machine's ID -- the same on every disk, as the firmware may start
-   any of them (Q-130) -- the two slots, empty until the installer writes the
-   system into them (M8.15; the UKI still carries it), and the pool's
-   partition, the rest of the disk, empty and marked as the pool's `n`th
-   member: atomos's own GPT type, named `<pool>:<n>`. The machine creates the
-   pool on its members at its first start (Q-370), every disk the pool
-   declares, never the installer.
+   any of them (Q-130) -- the two slots, slot A holding the system and its
+   verity partition as the build wrote them and slot B empty until the first
+   update ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)),
+   and the pool's partition, the rest of the disk, empty and marked as the
+   pool's `n`th member: atomos's own GPT type, named `<pool>:<n>`. atomos
+   Setup creates the pool on its members when it installs the machine,
+   every disk the pool declares (Q-370 as amended,
+   [decision 0054](../decisions/0054-zfs-the-one-filesystem.md) as
+   amended) -- never the installer that writes the disks.
 5. **Confirmed**, as everything the installer writes is (§7): each disk read
    back, its partition table and its ESP's files held to what was written.
 
-Where it runs is the operator's: on the machine itself, booted from
-[the live image](the-live-image.md), or on any machine the disks are attached
-to. Tested as it is meant to be used, on files standing for the disks,
-booted after: `atomos test` of what it wrote.
+Where it runs is the operator's: on the machine itself, as atomos Setup,
+which every image carries (roadmap M8.24; there is no live image, decision
+0063), or on any machine the disks are attached to. Tested as it is meant
+to be used, on files standing for the disks, booted after: `atomos test` of
+what it wrote.
 
 ### 6. Update — and the rule that it changes nothing
 
