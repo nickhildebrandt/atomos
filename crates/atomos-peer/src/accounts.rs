@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The account a user is, as the machine's accounts name it: `/etc/passwd`
-//! read as passwd(5) writes it, each number's name the first line's that
-//! names it, as `getpwuid(3)` takes it. A service that judges or records a
-//! caller by its account -- the print service's rights and its jobs'
-//! records (decision 0249) -- names the [`crate::User`] the kernel gave it
-//! by this.
+//! The account a user is, as systemd's user database names it (decision
+//! 0317): each number's name, the first record's that names it. A service
+//! that judges or records a caller by its account -- the print service's
+//! rights and its jobs' records (decision 0249) -- names the
+//! [`crate::User`] the kernel gave it by this ([`named`]), and the weather
+//! forecasts' (decision 0206) keep their persons by it ([`Accounts`]).
 //!
-//! The one reader of the machine's accounts in atomos's services: the
-//! print service and the weather forecasts' (decision 0206) name their
-//! callers by it, by one rule of what an account's name is ([`is_name`]).
-//!
-//! Every account of an image is in `/etc/passwd`, which the build alone
-//! writes and a new version alone changes; a caller whose number no line
-//! names -- a service's user of the moment (`DynamicUser=yes`) -- is no
-//! account, and is named by none.
+//! The one rule of atomos's services of what an account is: a record of
+//! the dispositions systemd calls `intrinsic`, `system` and `regular`,
+//! whose name is one atomos makes ([`is_name`]). A service's user of the
+//! moment (`DynamicUser=yes`, `dynamic`), whose number systemd hands the
+//! next such service, a container's and a number systemd reserves are no
+//! account, and are named by none; so is a name atomos makes none of.
+//! Nothing here reads `/etc/passwd`: the database answers for every
+//! account the machine has, those of its files and those it makes up
+//! alike.
 
 use std::collections::BTreeMap;
 
-use atomos_accounts::{Database, Identity};
+use atomos_user_database::Database;
+use atomos_user_database::record::Disposition;
+use atomos_user_database::user;
 
-/// Where the machine's accounts are.
-pub const PASSWD: &str = "/etc/passwd";
-
-/// The longest name of an account read, in bytes: as long as atomos lets
+/// The longest name of an account named, in bytes: as long as atomos lets
 /// a name be.
 const LONGEST_NAME: usize = 32;
 
@@ -32,19 +32,16 @@ const LONGEST_NAME: usize = 32;
 pub struct Accounts(BTreeMap<u32, String>);
 
 impl Accounts {
-    /// The accounts `passwd` names, read by the one reader of the account
-    /// databases (`atomos-accounts`, decision 0290): a line that is no
-    /// entry of passwd(5), or whose name is none atomos makes -- empty,
-    /// longer than 32 bytes, of more than lower-case ASCII letters, digits,
-    /// `_` and `-`, or beginning with a digit or `-` -- is passed over, and
-    /// so is NIS's `compat` line (`+`, `-`), which names no account.
+    /// The accounts among `users`, the records the user database listed:
+    /// a record that is no account ([`is_account`]) is passed over, and of
+    /// two records of one number the first names it.
     #[must_use]
-    pub fn read(passwd: &str) -> Self {
+    pub fn of(users: &[user::Record]) -> Self {
         let mut accounts = BTreeMap::new();
-        for Identity { name, id } in Database::Passwd.identities(passwd) {
-            if is_name(name) {
-                accounts.entry(id).or_insert_with(|| name.to_owned());
-            }
+        for user in users.iter().filter(|user| is_account(user)) {
+            accounts
+                .entry(user.uid)
+                .or_insert_with(|| user.name.clone());
         }
         Self(accounts)
     }
@@ -60,6 +57,31 @@ impl Accounts {
     pub fn iter(&self) -> impl Iterator<Item = (u32, &str)> {
         self.0.iter().map(|(uid, name)| (*uid, name.as_str()))
     }
+}
+
+/// The name of the account of the number `uid`, as `database` names it:
+/// none where it names no record of the number, or one that is no account
+/// ([`is_account`]).
+///
+/// # Errors
+///
+/// Why the database did not answer: no account is guessed at.
+pub fn named(database: &Database, uid: u32) -> Result<Option<String>, atomos_user_database::Error> {
+    Ok(database
+        .user_by_uid(uid)?
+        .filter(is_account)
+        .map(|user| user.name))
+}
+
+/// Whether `user` is an account of the machine's: of the dispositions
+/// `intrinsic`, `system` or `regular`, and named as atomos names one
+/// ([`is_name`]).
+#[must_use]
+pub fn is_account(user: &user::Record) -> bool {
+    matches!(
+        user.disposition,
+        Disposition::Intrinsic | Disposition::System | Disposition::Regular
+    ) && is_name(&user.name)
 }
 
 /// Whether `name` is an account's name as atomos makes one: a lower-case
@@ -79,61 +101,96 @@ pub fn is_name(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::net::UnixStream;
-
+    use atomos_user_database::multiplexer::{Multiplexer, Records};
+    use atomos_user_database::user;
+    use atomos_user_database::{Database, WITHIN};
     use proptest::prelude::*;
 
     use super::Accounts;
-    use crate::User;
 
-    /// The user at the other end of a socket of the test's own: the test's.
-    fn ours() -> User {
-        let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        User::of(&ours).expect("named")
+    /// The users of `records`, each a JSON user record.
+    fn users(records: &[serde_json::Value]) -> Vec<user::Record> {
+        records
+            .iter()
+            .map(|record| user::read(record.to_string().as_bytes()).expect("a record"))
+            .collect()
     }
 
-    /// Verifies: passwd(5) and `getpwuid(3)` (each number's name, the
-    /// first line's). Technique: equivalence partitioning of lines.
-    /// Oracle: the lines' names.
+    /// Verifies: decision 0317 (each number's name, the first record's;
+    /// an account by its disposition and atomos's rule of a name).
+    /// Technique: equivalence partitioning of records. Oracle: the
+    /// records' names.
     #[test]
     fn a_user_is_named_by_the_first_account_of_its_number() {
-        let uid = ours().uid();
-        let accounts = Accounts::read(&format!(
-            "root:x:0:0:root:/root:/bin/sh\n\
-             +::::::\n\
-             Alice:x:{uid}:{uid}::/home/alice:/bin/sh\n\
-             -bob:x:{uid}:{uid}::/:/bin/sh\n\
-             1carol:x:{uid}:{uid}::/:/bin/sh\n\
-             broken:x:none:0::/:/bin/sh\n\
-             short\n\
-             alice:x:{uid}:{uid}::/home/alice:/bin/sh\n\
-             later:x:{uid}:{uid}::/home/later:/bin/sh\n"
-        ));
-        assert_eq!(accounts.name(ours().uid()), Some("alice"));
+        let accounts = Accounts::of(&users(&[
+            serde_json::json!({"userName": "root", "uid": 0}),
+            serde_json::json!({"userName": "Alice", "uid": 1000}),
+            serde_json::json!({"userName": "-bob", "uid": 1000}),
+            serde_json::json!({"userName": "1carol", "uid": 1000}),
+            serde_json::json!({"userName": "alice", "uid": 1000}),
+            serde_json::json!({"userName": "later", "uid": 1000}),
+            serde_json::json!({"userName": "a".repeat(33), "uid": 1001}),
+            serde_json::json!({"userName": "_svc-1", "uid": 1002}),
+            serde_json::json!({"userName": "printer", "uid": 61400, "disposition": "dynamic"}),
+            serde_json::json!({"userName": "guest", "uid": 524_289}),
+            serde_json::json!({"userName": "far", "uid": 2_147_483_648_u32}),
+        ]));
+        assert_eq!(accounts.name(1000), Some("alice"));
         assert_eq!(
             accounts.iter().collect::<Vec<_>>(),
-            [(0, "root"), (uid, "alice")]
+            [(0, "root"), (1000, "alice"), (1002, "_svc-1")]
         );
-        assert_eq!(Accounts::read("").name(ours().uid()), None);
-        let long = "a".repeat(33);
+        assert_eq!(Accounts::of(&[]).name(0), None);
+    }
+
+    /// Verifies: decision 0317 (one user asked by its number, the same
+    /// rule; a database that does not answer names nobody and says so).
+    /// Technique: state transition of the database. Oracle: the records
+    /// it was given.
+    #[test]
+    fn a_caller_is_named_by_the_database_or_the_silence_is_said() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let socket = directory.path().join("io.systemd.Multiplexer");
+        let multiplexer = Multiplexer::serving(
+            &socket,
+            Records {
+                users: vec![
+                    serde_json::json!({"userName": "ada", "uid": 1000}),
+                    serde_json::json!({"userName": "Upper", "uid": 1001}),
+                    serde_json::json!({"userName": "moment", "uid": 61400, "disposition": "dynamic"}),
+                ],
+                ..Records::default()
+            },
+        )
+        .expect("the multiplexer serving");
+        let database = Database::at(socket, WITHIN);
         assert_eq!(
-            Accounts::read(&format!("{long}:x:{uid}:{uid}::/:/bin/sh\n")).name(ours().uid()),
-            None
+            super::named(&database, 1000).ok(),
+            Some(Some("ada".to_owned()))
         );
-        assert_eq!(
-            Accounts::read(&format!("_svc-1:x:{uid}:{uid}::/:/bin/sh\n")).name(ours().uid()),
-            Some("_svc-1")
-        );
+        assert_eq!(super::named(&database, 1001).ok(), Some(None));
+        assert_eq!(super::named(&database, 61400).ok(), Some(None));
+        assert_eq!(super::named(&database, 1002).ok(), Some(None));
+        drop(multiplexer);
+        assert!(super::named(&database, 1000).is_err());
     }
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Verifies: §7 (the reader of the machine's accounts never
-        /// panics, and what it names is an account's name). Technique:
-        /// property, any text. Oracle: the name's rule.
+        /// Verifies: §7 (what is named is an account's name, whatever the
+        /// database answers). Technique: property, any names. Oracle: the
+        /// name's rule.
         #[test]
-        fn any_text_names_users_only_by_names_atomos_makes(text in "\\PC{0,200}") {
-            let accounts = Accounts::read(&text);
+        fn any_records_name_users_only_by_names_atomos_makes(
+            named in proptest::collection::vec(("\\PC{1,40}", any::<u32>()), 0..20),
+        ) {
+            let users: Vec<user::Record> = named
+                .iter()
+                .filter_map(|(name, uid)| {
+                    user::read(serde_json::json!({"userName": name, "uid": uid}).to_string().as_bytes()).ok()
+                })
+                .collect();
+            let accounts = Accounts::of(&users);
             for (uid, name) in accounts.iter() {
                 prop_assert!(super::is_name(name));
                 prop_assert_eq!(accounts.name(uid), Some(name));

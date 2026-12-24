@@ -1,10 +1,13 @@
 # 0290 -- One reader of the account databases: `atomos-accounts`
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22 by the coordinator
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22 by the coordinator
 in the review of block kitdedup (fix round 1, finding 2), the stricter
 readings and the writer's refusal as stated here (the polkit agent's
 review and architecture review r1, A12) · **Paragraphs:** §5, §5a, §5d
-rules 17 and 28, §7
+rules 17 and 28, §7 · **Amended by:**
+[0317](0317-programs-ask-systemd-s-user-database.md) (2026-12-23: who has
+an account on a running machine is asked of systemd's user database; this
+crate reads what a line says)
 
 ## Context
 
@@ -32,9 +35,11 @@ reads the lines, as text and without opening a file:
   32 bits (`Uid`, `Gid`): passwd(5) and group(5) define each id as a
   number, and a sign or a blank is none. An `Entry` is written as its
   line by `Display`, the one way a line is written too, and reads back to
-  itself; `passwd::Entry::full_name` is the GECOS field's first
-  comma-separated field, trimmed, which `finger`, `chfn` and GNOME read as
-  the real name; `group::Entry::members` the member list's names.
+  itself; `group::Entry::members` the member list's names. (A
+  `passwd::Entry::full_name`, the GECOS field's first comma-separated
+  field, went on 2026-12-23 with its callers, the login daemon and the
+  polkit agent's model, which name a person by the user database's record
+  since decision 0317.)
 - `passwd::entries(text)` and `group::entries(text)` are the entries of a
   database's whole text in the order of its lines, a line that is no entry
   passed over; `Database::{Passwd, Group}` reads either by its entries'
@@ -105,3 +110,25 @@ that holds one, naming the file, the line's number and that it is to be
 corrected or removed; a member list `a,,b` is written back as `a,b` when
 a group in `/etc/group` or `/etc/gshadow` is joined, both by group(5)'s
 rule (`group::joined`).
+
+## Amended 2026-12-23: what a line says, not who has an account
+
+The coordinator, 2026-12-23 20:38, ruling on the block accountlookup2
+beside [decision 0317](0317-programs-ask-systemd-s-user-database.md)
+(the owner's word of 2026-12-23 07:20: systemd done properly, every
+makeshift gone). Both stand, each for its own fact:
+
+- *What a line of passwd(5) or group(5) says* is `atomos-accounts`'s: the
+  build's integrity check, audit and warnings of ids, its sandbox's
+  look-up of the builder's subordinate ids, the modules' account and file
+  steps, the configuration's base-passwd look-ups, and the tests of a tree.
+- *Who has an account on the running system* is asked of systemd's user
+  database through `atomos-user-database` (0317): the login daemon, the
+  network manager, the polkit agent and its model, the System Monitor's
+  model, the forecast service and the test daemon read no file to find an
+  account, and no longer depend on this crate.
+
+The list of sites under Decision above is read with this: the six programs
+it names among them moved to 0317 on 2026-12-23. What 0290 keeps for a
+caller alone -- the persons' range, the shells that refuse a login, a
+helper's names -- stays the caller's under 0317 too.

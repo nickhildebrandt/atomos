@@ -3,9 +3,10 @@
 //! The one place the System Monitor reads the kernel: the files under
 //! `/proc` a [`Sample`] is made of, a process's properties, memory maps and
 //! open files, the devices under `/sys` that tell a
-//! physical interface and a whole disk, the accounts in `/etc/passwd`, the
-//! mount table and each file system's usage, and the signal sent -- every
-//! call through `atomos-syscall`.
+//! physical interface and a whole disk, the mount table and each file
+//! system's usage, and the signal sent -- every call through
+//! `atomos-syscall`; and the names of the accounts the processes run as,
+//! asked of systemd's user database ([`crate::accounts`]).
 //!
 //! Everything is read relative to a descriptor: of the root (`/` on a
 //! machine, a directory a test lays out as one), of its `proc`, and of a
@@ -59,8 +60,9 @@ use std::sync::Arc;
 
 use atomos_syscall::fs::{AtFlags, Dir, Mode, OFlags};
 use atomos_syscall_process::Errno;
+use atomos_user_database::Database;
 
-use crate::accounts::{self, Accounts};
+use crate::accounts::Accounts;
 use crate::file_systems::{self, FileSystem, Usage};
 use crate::open_files::{self, OpenFile};
 use crate::proc::maps::{self, Map};
@@ -151,6 +153,7 @@ pub struct Reader {
     proc: OwnedFd,
     own_uid: u32,
     accounts: Accounts,
+    database: Database,
     process_directories: Arc<ProcessDirectories>,
 }
 
@@ -172,14 +175,14 @@ const DIRECTORY: OFlags = OFlags::RDONLY
 const FILE: OFlags = OFlags::RDONLY.union(OFlags::CLOEXEC);
 
 impl Reader {
-    /// The kernel under `root`: `/` on a machine.
+    /// The kernel under `root` -- `/` on a machine -- and the names of the
+    /// accounts its processes run as asked of `database`: the machine's
+    /// ([`Database::machine`]), or a test's.
     ///
     /// # Errors
     ///
-    /// [`Error::Unreadable`] where `root`, its `proc` or its `etc/passwd`
-    /// cannot be opened, [`Error::TooLarge`] where the accounts are beyond
-    /// the bound.
-    pub fn open(root: &Path) -> Result<Self, Error> {
+    /// [`Error::Unreadable`] where `root` or its `proc` cannot be opened.
+    pub fn open(root: &Path, database: Database) -> Result<Self, Error> {
         let unreadable = |path: PathBuf| move |source| Error::Unreadable { path, source };
         let directory = atomos_syscall::fs::open(root, DIRECTORY, Mode::empty())
             .map_err(unreadable(root.to_path_buf()))?;
@@ -192,23 +195,15 @@ impl Reader {
             root: root.to_path_buf(),
             proc: open_proc()?,
         });
-        let mut reader = Self {
+        Ok(Self {
             root: root.to_path_buf(),
             directory,
             proc,
             own_uid: atomos_syscall::process::getuid().as_raw(),
             accounts: Accounts::default(),
+            database,
             process_directories,
-        };
-        reader.accounts = reader.read_accounts()?;
-        Ok(reader)
-    }
-
-    /// The accounts in `etc/passwd`.
-    fn read_accounts(&self) -> Result<Accounts, Error> {
-        let path = "etc/passwd";
-        let written = self.system_file(self.directory.as_fd(), path, path)?;
-        Ok(accounts::read(&written))
+        })
     }
 
     /// The bytes of `name` in `directory`, which `shown` names under the
@@ -462,9 +457,11 @@ impl Source for Reader {
         // span one interval alike.
         let (processes, omitted) = if wanted.processes {
             let read = self.processes(wanted.extras)?;
-            self.accounts = self.read_accounts()?;
+            let uids = read.0.iter().map(|process| process.uid).collect();
+            self.accounts.ask(&uids, &self.database);
             read
         } else {
+            self.accounts.unasked();
             (Vec::new(), 0)
         };
         let uptime = self.proc_file("uptime", uptime::read)?;

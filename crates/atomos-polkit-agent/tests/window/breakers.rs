@@ -18,6 +18,8 @@
 //!   told -- while the monitor did see the request, so it was watching.
 
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_journal::Priority;
 use atomos_polkit_agent::interface;
 use glib::prelude::*;
 
@@ -55,6 +57,18 @@ pub(crate) fn breaker_tests() -> Vec<Test> {
         Test::new(
             "a_request_the_model_refuses_is_refused",
             a_request_the_model_refuses_is_refused,
+        ),
+        Test::new(
+            "a_request_whose_users_the_database_cannot_name_is_refused",
+            a_request_whose_users_the_database_cannot_name_is_refused,
+        ),
+        Test::new(
+            "a_request_whose_users_the_database_does_not_answer_for_is_refused",
+            a_request_whose_users_the_database_does_not_answer_for_is_refused,
+        ),
+        Test::new(
+            "a_call_while_the_database_does_not_answer_is_refused_and_said",
+            a_call_while_the_database_does_not_answer_is_refused_and_said,
         ),
     ]
 }
@@ -269,5 +283,95 @@ fn a_request_the_model_refuses_is_refused() {
             .any(|line| line.contains("no user offered has an account here")),
         "{:?}",
         rig.said.lines()
+    );
+}
+
+/// A user the database's answer for is past what a reply may hold: the
+/// request is refused with the database's fault, never shown with a name
+/// nobody could check -- polkitd's own account, asked before, answered.
+fn a_request_whose_users_the_database_does_not_answer_for_is_refused() {
+    use atomos_user_database::multiplexer::{Records, user};
+
+    let rig = Rig::new(RIGHT);
+    let mut long = user("long", 54_323);
+    long["realName"] = "x".repeat(atomos_user_database::REPLY).into();
+    rig.world.multiplexer().answer(Records {
+        users: vec![user("root", 0), user(fakes::PERSON, uid()), long],
+        ..Records::default()
+    });
+    let reply = rig.polkitd.begin(
+        &rig.name,
+        "6-y",
+        Some(IN_SESSION),
+        &[Identity::User(54_323)],
+    );
+    refused(&rig, "a user the database does not answer for", &reply);
+    let lines = rig.said.lines();
+    assert!(
+        lines.iter().any(|line| line.contains(
+            "a request was refused: org.freedesktop.udisks2.filesystem-mount: the user database \
+             at "
+        ) && line.contains("did not answer")),
+        "{lines:?}"
+    );
+}
+
+/// A user the database answers a record for that does not read: left out
+/// and said, never shown with a name nobody could check -- and where it is
+/// the only one offered, the request is refused.
+fn a_request_whose_users_the_database_cannot_name_is_refused() {
+    use atomos_user_database::multiplexer::{Records, user};
+
+    let rig = Rig::new(RIGHT);
+    let mut broken = user("unreadable", 54_322);
+    broken["homeDirectory"] = "relative".into();
+    rig.world.multiplexer().answer(Records {
+        users: vec![user("root", 0), user(fakes::PERSON, uid()), broken],
+        ..Records::default()
+    });
+    let reply = rig.polkitd.begin(
+        &rig.name,
+        "6-x",
+        Some(IN_SESSION),
+        &[Identity::User(54_322)],
+    );
+    refused(&rig, "a user whose record does not read", &reply);
+    let lines = rig.said.lines();
+    assert!(
+        lines.iter().any(|line| line.contains(
+            "1 account(s) of the user database left out, their records refused by systemd's \
+             rules; the first: the record's field homeDirectory is refused: \"relative\""
+        )) && lines
+            .iter()
+            .any(|line| line.contains("no user offered has an account here")),
+        "{lines:?}"
+    );
+}
+
+/// A user database that does not answer names no polkitd: its call is
+/// refused, and why is said -- the database, not a stranger's call.
+fn a_call_while_the_database_does_not_answer_is_refused_and_said() {
+    use atomos_user_database::multiplexer::Records;
+
+    let rig = Rig::new(RIGHT);
+    rig.world.multiplexer().answer(Records {
+        failing: Some("io.systemd.UserDatabase.ServiceNotAvailable".to_owned()),
+        ..Records::default()
+    });
+    let reply = rig
+        .polkitd
+        .begin(&rig.name, "7-x", Some(IN_SESSION), &[Identity::User(uid())]);
+    refused(&rig, "a call no authority could be named for", &reply);
+    let unlooked = format!(
+        "{} is not looked up, so no call is taken for polkitd's",
+        fakes::PERSON
+    );
+    let said = journal::awaited(Sought::Failure(&unlooked));
+    assert_eq!(said.priority(), Priority::Error);
+    assert!(
+        said.message().contains(": the user database at")
+            && said.message().contains("ServiceNotAvailable"),
+        "{}",
+        said.message()
     );
 }
