@@ -28,18 +28,7 @@ use crate::{
 /// The command `cli` names, run, every word said through `output`: the
 /// status `atomos` exits with.
 pub fn run(cli: &Cli, output: &Output) -> ExitCode {
-    // The inside of a sandbox is this program too, and logs nothing: its
-    // standard error is how it speaks to the build that started it -- a
-    // notice, or why it failed -- and that build logs it. Nor does it write
-    // the timeline, which is the command's that started it.
-    if !matches!(cli.command, Command::Sandbox { .. }) {
-        if let Err(error) = timed(output) {
-            output.error(&atomos_error::said(error.as_ref()));
-            return ExitCode::FAILURE;
-        }
-        output.listen();
-    }
-    match dispatched(cli, output) {
+    match begun(cli, output).and_then(|()| dispatched(cli, output)) {
         Ok(code) => code,
         Err(error) => {
             // The chain is the message. Each layer added the context it had,
@@ -51,6 +40,41 @@ pub fn run(cli: &Cli, output: &Output) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The status atomos exits with before its words are read, where it is
+/// refused: under the profile `AppArmor` lends the sandbox the user
+/// namespace under, nothing but the inside of a sandbox -- its first word,
+/// `first`, [`atomos_engine::sandbox::SENTINEL`] -- and the refusal before
+/// anything else, the grammar's reading of the words, `--version` and
+/// `--help` included (REQ-SEC-11). `None` where atomos goes on.
+#[must_use]
+pub fn refused_unread(first: Option<&std::ffi::OsStr>) -> Option<ExitCode> {
+    said_refused(atomos_engine::sandbox::only_the_inside_under_its_profile(
+        first == Some(std::ffi::OsStr::new(atomos_engine::sandbox::SENTINEL)),
+    ))
+}
+
+/// `refused`, where it is a refusal, said as every program says its last
+/// word (§5d rule 39), and the status that ends the program.
+fn said_refused(refused: Result<(), atomos_engine::sandbox::Error>) -> Option<ExitCode> {
+    let error = refused.err()?;
+    reading::failed(&Output::new(false), &Error::from(error));
+    Some(ExitCode::FAILURE)
+}
+
+/// What every command but the inside of a sandbox does first: the
+/// timeline, where one is asked for, and the listener.
+fn begun(cli: &Cli, output: &Output) -> Result<(), Error> {
+    // The inside of a sandbox is this program too, and logs nothing: its
+    // standard error is how it speaks to the build that started it -- a
+    // notice, or why it failed -- and that build logs it. Nor does it write
+    // the timeline, which is the command's that started it.
+    if !matches!(cli.command, Command::Sandbox { .. }) {
+        timed(output)?;
+        output.listen();
+    }
+    Ok(())
 }
 
 /// The command's timeline, written into the file `ATOMOS_TIMINGS` names,
@@ -1128,8 +1152,22 @@ mod tests {
     //! What this program reads and refuses itself: the init it puts inside
     //! an image, and the commands and caches it is handed.
 
-    use super::{built, cache_root, cache_under, shipped_program};
+    use super::{built, cache_root, cache_under, said_refused, shipped_program};
     use crate::command_line::arguments::a_cache_size;
+
+    /// Requirement: REQ-SEC-11 -- under the sandbox's profile, a refusal
+    /// ends the program before its words are read, and anything else lets
+    /// it go on. Equivalence partition: the guard's two answers.
+    #[test]
+    fn a_refusal_before_the_words_are_read_ends_the_program_and_nothing_else_does() {
+        assert!(said_refused(Ok(())).is_none());
+        assert!(
+            said_refused(Err(atomos_engine::sandbox::Error::Unavailable {
+                why: "atomos runs under the AppArmor profile atomos//sandbox".to_owned(),
+            }))
+            .is_some()
+        );
+    }
 
     /// Requirement: a shipped program is checked before it goes into an
     /// image, as `shipped_program`'s documentation says, since it would
