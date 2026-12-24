@@ -92,8 +92,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "Sistema"
 
-msgid "Language and time settings, system information"
-msgstr "Nałady movy i času, infarmacyja pra sistemu"
+msgid "View information about your system"
+msgstr "Prahlad infarmacyi ab sistemie"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;pryłada;sistema;infarmacyja;zviestki;chost;imia chosta;nazva vuzła;pamiać;pracesar;viersija;prahramnaje;zabiespiačennie;PZ;apieracyjnaja;sistema;AS;madel;mova;rehijon;rehijanalnyja;kraina;farmaty;daty;likaŭ;adzinki;vymiarennia;hadzinnik;časavy;pojas;miescaznachodžannie;addaleny;pracoŭny;stoł;"
@@ -101,8 +101,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "Data i čas"
 
-msgid "Change the date and time, including time zone"
-msgstr "Zmianiennie daty i času, u tym liku časavaha pojasa"
+msgid "Time zone and clock settings"
+msgstr "Časavy pojas i nałady hadzinnika"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Hadzinnik;Časavy pojas;Miescaznachodžannie;Miesca;"
@@ -110,8 +110,8 @@ msgstr "Clock;Timezone;Hadzinnik;Časavy pojas;Miescaznachodžannie;Miesca;"
 msgid "Users"
 msgstr "Karystalniki"
 
-msgid "Add or remove users and change your password"
-msgstr "Dadavannie abo vydalennie karystalnikaŭ i zmianiennie parola"
+msgid "Your Account"
+msgstr "Vaš ulikovy zapis"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;Uvachod;Sieans;Imia;Adbitak;Adbitki palcaŭ;Avatar;Łahatyp;Vyjava;Tvar;Vobraz;Parol;Baćkoŭski kantrol;Abmiežavannie;Abmiežavanni;Abmiežavać;Vykarystannia;Vykarystannie;Dziciačy;Dzieci;"
@@ -119,8 +119,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "Infarmacyja"
 
-msgid "View information about your system"
-msgstr "Prahlad infarmacyi ab sistemie"
+msgid "Hardware details and software versions"
+msgstr "Zviestki pra abstalavannie i viersii prahramnaha zabiespiačennia"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;pryłada;sistema;infarmacyja;chost;imia chosta;nazva vuzła;pamiać;pracesar;viersija;pa zmaŭčanni;pradvyznačany;prykładannie;prahrama;pieravažny;aŭdyja; videa;dysk;zdymny;nośbit;aŭtazapusk;"
@@ -224,20 +224,11 @@ msgstr "Nie ŭdałosia złučycca"
 msgid "_Date &amp; Time"
 msgstr "_Data i čas"
 
-msgid "Time zone and clock settings"
-msgstr "Časavy pojas i nałady hadzinnika"
-
 msgid "_Users"
 msgstr "_Karystalniki"
 
-msgid "Add and remove accounts, change password"
-msgstr "Dadavannie abo vydalennie ŭlikovych zapisaŭ, zmianiennie parola"
-
 msgid "_About"
 msgstr "_Infarmacyja"
-
-msgid "Hardware details and software versions"
-msgstr "Zviestki pra abstalavannie i viersii prahramnaha zabiespiačennia"
 
 msgid "Software Information"
 msgstr "Zviestki ab prahramnym zabiespiačenni"

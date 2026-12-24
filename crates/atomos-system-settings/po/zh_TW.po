@@ -92,8 +92,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "系統"
 
-msgid "Language and time settings, system information"
-msgstr "語言與時間設定，系統資訊"
+msgid "View information about your system"
+msgstr "檢視您系統的資訊"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;裝置;系統;資訊;詳細資料;主機名稱;記憶體;處理器;版本;軟體;操作;作業系統;型號;語言;區域;地區;國家;格式;數字;單位;時鐘;時區;日期;位置;定位;遠端;桌面;"
@@ -101,8 +101,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "日期與時間"
 
-msgid "Change the date and time, including time zone"
-msgstr "變更日期和時間，包括時區"
+msgid "Time zone and clock settings"
+msgstr "時區與時鐘設定"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Location;時鐘;時區;位置;"
@@ -110,8 +110,8 @@ msgstr "Clock;Timezone;Location;時鐘;時區;位置;"
 msgid "Users"
 msgstr "使用者"
 
-msgid "Add or remove users and change your password"
-msgstr "加入或移除使用者及更改您的密碼"
+msgid "Your Account"
+msgstr "您的帳號"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;登入;姓名;指紋;頭像;標誌;家長;限制;使用;小孩;兒童;"
@@ -119,8 +119,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "關於"
 
-msgid "View information about your system"
-msgstr "檢視您系統的資訊"
+msgid "Hardware details and software versions"
+msgstr "硬體規格和軟體版本"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;裝置;系統;資訊;主機名稱;記憶體;處理器;版本;預設;應用程式;首選;偏好;音訊;視訊;光碟;可卸除;媒體;自動執行;"
@@ -224,20 +224,11 @@ msgstr "連線失敗"
 msgid "_Date &amp; Time"
 msgstr "日期與時間(_D)"
 
-msgid "Time zone and clock settings"
-msgstr "時區與時鐘設定"
-
 msgid "_Users"
 msgstr "使用者(_U)"
 
-msgid "Add and remove accounts, change password"
-msgstr "加入與移除帳號、變更密碼"
-
 msgid "_About"
 msgstr "關於(_A)"
-
-msgid "Hardware details and software versions"
-msgstr "硬體規格和軟體版本"
 
 msgid "Software Information"
 msgstr "軟體資訊"

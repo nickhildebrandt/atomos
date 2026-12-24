@@ -92,8 +92,8 @@ msgstr "Drecera;Espai de treball;Finestra;Canvia la mida;Amplia;Contrast;Entrada
 msgid "System"
 msgstr "Sistema"
 
-msgid "Language and time settings, system information"
-msgstr "Paràmetres d'idioma i hora, informació del sistema"
+msgid "View information about your system"
+msgstr "Visualitzeu informació sobre el sistema"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "dispositiu;sistema;informació;detalls;amfitrió;memòria;processador;versió;programari;operatiu;so;model;idioma;regió;país;formats;nombres;unitats;rellotge;fus horari;data;ubicació;remot;escriptori;rdp;vnc;"
@@ -101,8 +101,8 @@ msgstr "dispositiu;sistema;informació;detalls;amfitrió;memòria;processador;ve
 msgid "Date & Time"
 msgstr "Data i hora"
 
-msgid "Change the date and time, including time zone"
-msgstr "Canvieu la data i l'hora, incloent-hi el fus horari"
+msgid "Time zone and clock settings"
+msgstr "Paràmetres del fus horari i de rellotge"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Rellotge;Fus horari;Ubicació;"
@@ -110,8 +110,8 @@ msgstr "Rellotge;Fus horari;Ubicació;"
 msgid "Users"
 msgstr "Usuaris"
 
-msgid "Add or remove users and change your password"
-msgstr "Afegiu o suprimiu usuaris i canvieu la contrasenya"
+msgid "Your Account"
+msgstr "El teu compte"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Inici de sessió;Nom;Empremta dactilar;Avatar;Logotip;Cara;Contrasenya;Control parental; Temps de pantalla; Restriccions d'aplicacions;Restriccions web;Ús;Límit d'ús;Nen;Nena;Infant;"
@@ -119,8 +119,8 @@ msgstr "Inici de sessió;Nom;Empremta dactilar;Avatar;Logotip;Cara;Contrasenya;C
 msgid "About"
 msgstr "Quant a"
 
-msgid "View information about your system"
-msgstr "Visualitzeu informació sobre el sistema"
+msgid "Hardware details and software versions"
+msgstr "Detalls del maquinari i versions de programari"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "dispositiu;sistema;informació;amfitrió;memòria;processador;versió;per defecte;aplicació;preferit;cd;dvd;usb;àudio;vídeo;disc;extraïble;medis;autorun;winver;"
@@ -224,20 +224,11 @@ msgstr "Ha fallat la connexió"
 msgid "_Date &amp; Time"
 msgstr "_Data i hora"
 
-msgid "Time zone and clock settings"
-msgstr "Paràmetres del fus horari i de rellotge"
-
 msgid "_Users"
 msgstr "_Usuaris"
 
-msgid "Add and remove accounts, change password"
-msgstr "Afegiu i esborreu comptes d'usuari, i canvieu contrasenyes"
-
 msgid "_About"
 msgstr "Quant _a"
-
-msgid "Hardware details and software versions"
-msgstr "Detalls del maquinari i versions de programari"
 
 msgid "Software Information"
 msgstr "Informació del programari"
