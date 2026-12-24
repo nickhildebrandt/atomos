@@ -22,6 +22,7 @@ pub const ARCHIVE_MANAGER: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -41,6 +42,7 @@ pub const ARCHIVE_READER: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -60,6 +62,7 @@ pub const BUS: Program = Program {
     carried: false,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -79,6 +82,7 @@ pub const BUS_LAUNCH: Program = Program {
     carried: false,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -98,6 +102,7 @@ pub const CALCULATOR: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -117,6 +122,7 @@ pub const CALCULATOR_ANSWERS: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -136,6 +142,7 @@ pub const CAMERA: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -155,6 +162,7 @@ pub const CLIPBOARD_HISTORY: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -174,6 +182,7 @@ pub const CLOCKS: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -193,6 +202,7 @@ pub const CLOCKS_ALARMS: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -212,6 +222,7 @@ pub const COMPOSITOR: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release-compositor",
 };
 
@@ -231,6 +242,7 @@ pub const CONNECTION_TABLE: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -250,6 +262,7 @@ pub const CONSOLE: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -269,6 +282,7 @@ pub const CONSOLE_HOST: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -288,6 +302,7 @@ pub const DEVICE_SIGNER: Program = Program {
     carried: false,
     tested_on_machines: true,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -307,6 +322,7 @@ pub const DOCUMENT_SCANNER: Program = Program {
     carried: false,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -326,6 +342,7 @@ pub const DYNDNS: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -345,6 +362,7 @@ pub const EXCHANGE_RATES: Program = Program {
     carried: false,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -364,6 +382,7 @@ pub const FEEDS: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -383,6 +402,7 @@ pub const FILES: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -402,6 +422,7 @@ pub const FILES_THUMBNAILER: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -421,6 +442,7 @@ pub const FORECASTS: Program = Program {
     carried: false,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -440,6 +462,7 @@ pub const GREETER: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -459,6 +482,7 @@ pub const HOTPLUG: Program = Program {
     carried: false,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -478,6 +502,7 @@ pub const INGRESS: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -497,6 +522,7 @@ pub const INIT: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -516,6 +542,7 @@ pub const KEYRING: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -535,6 +562,7 @@ pub const LEASE_NAMES: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -554,6 +582,7 @@ pub const LAYERS_GENERATOR: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -573,6 +602,7 @@ pub const LOCATION: Program = Program {
     carried: false,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -592,6 +622,7 @@ pub const LOGIN: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -608,9 +639,10 @@ pub const NETWORK_MANAGER: Program = Program {
     needs: &[],
     packages: &[],
     opens: &[],
-    carried: false,
+    carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: Some("M21.27"),
     profile: "release",
 };
 
@@ -630,6 +662,7 @@ pub const NODE: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -649,6 +682,7 @@ pub const NODE_HEALTH: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -668,6 +702,7 @@ pub const NOTIFICATIONS: Program = Program {
     carried: false,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -687,6 +722,7 @@ pub const PICTURE_LOADER: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -706,6 +742,7 @@ pub const POLKIT_AGENT: Program = Program {
     carried: false,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -725,6 +762,7 @@ pub const POOLS: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -744,6 +782,7 @@ pub const PORTAL: Program = Program {
     carried: false,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -763,6 +802,7 @@ pub const POWER: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -782,6 +822,7 @@ pub const PRINTD: Program = Program {
     carried: false,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -801,6 +842,7 @@ pub const REALTIME: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -820,6 +862,7 @@ pub const REFLECT: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -839,6 +882,7 @@ pub const SCAND: Program = Program {
     carried: false,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -858,6 +902,7 @@ pub const SEARCH: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -877,6 +922,7 @@ pub const SEARCH_FEED: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -896,6 +942,7 @@ pub const SECRET_SERVICE: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -915,6 +962,7 @@ pub const SESSION_MANAGER: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -934,6 +982,7 @@ pub const SETTINGSD: Program = Program {
     carried: false,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -953,6 +1002,7 @@ pub const SETUP: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -972,6 +1022,7 @@ pub const SHELL: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -991,6 +1042,7 @@ pub const SOUND_RECORDER: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -1010,6 +1062,7 @@ pub const SYSTEM_MONITOR: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -1029,6 +1082,7 @@ pub const SYSTEM_SETTINGS: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -1048,6 +1102,7 @@ pub const TEST_SETUP: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -1067,6 +1122,7 @@ pub const TESTD: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -1086,6 +1142,7 @@ pub const TEXT_EDITOR: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -1105,6 +1162,7 @@ pub const TIME: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -1124,6 +1182,7 @@ pub const TRIAL_GENERATOR: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -1143,6 +1202,7 @@ pub const UNBOUND_RELOAD: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -1162,6 +1222,7 @@ pub const UPDATE: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -1181,6 +1242,7 @@ pub const WAKE: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -1200,6 +1262,7 @@ pub const WEATHER: Program = Program {
     carried: false,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
