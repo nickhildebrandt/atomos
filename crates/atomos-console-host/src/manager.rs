@@ -64,6 +64,10 @@ pub enum Error {
     /// An answer of another shape than its method's.
     #[error("the service manager's answer to {0} is not of its method's shape")]
     Unexpected(&'static str),
+    /// An answer that names no sender, which a bus names on every message
+    /// it routes.
+    #[error("the service manager's answer to {0} names no sender")]
+    Unsent(&'static str),
     /// The start job ended otherwise than `done`.
     #[error("the shell's unit did not start: its job ended as {0}")]
     Job(String),
@@ -176,6 +180,13 @@ pub fn property(
 /// is subscribed -- a shell's are listened for by [`watch`]; and answers
 /// the manager's unique name, by which its signals are told.
 ///
+/// The name is the sender of the answer to `Subscribe`, which the bus
+/// writes into every message it routes (the D-Bus specification,
+/// "Message Bus Specification"): the connection that holds the
+/// subscription, named in the same message that grants it. A second
+/// question -- `GetNameOwner` -- would ask after a manager that may have
+/// left the bus since, and name another, or nobody.
+///
 /// # Errors
 ///
 /// [`Error`] where the manager could not be asked.
@@ -187,13 +198,11 @@ pub fn subscribe(connection: &mut Connection) -> Result<String, Error> {
         .and_then(|rule| rule.member("JobRemoved"))
         .map_err(connection::Error::Rule)?;
     connection.add_match(&rule, PATIENCE)?;
-    connection.call(&call("Subscribe", Vec::new())?, PATIENCE)?;
+    let answer = connection.call(&call("Subscribe", Vec::new())?, PATIENCE)?;
     // A match rule filters what is broadcast; a signal sent to this
     // connection by name reaches it whatever the rules say, so the
     // manager's own unique name is what its signals are told by.
-    let manager = connection
-        .name_owner(SYSTEMD, PATIENCE)?
-        .ok_or(Error::Unexpected("GetNameOwner"))?;
+    let manager = answer.sender().ok_or(Error::Unsent("Subscribe"))?;
     Ok(manager.to_string())
 }
 
