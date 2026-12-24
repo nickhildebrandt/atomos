@@ -1984,9 +1984,15 @@ fn vaulted_gw(name: &str) -> Workspace {
 /// `atomos build` of `gw` in `at`, made by [`vaulted_gw`]: a build that
 /// stops before anything is fetched, with what it said.
 fn built_to_its_init(at: &Path) -> String {
+    built_to_its_init_as(at, &common::administrator_key(at))
+}
+
+/// [`built_to_its_init`], with the administrator key at `key`.
+fn built_to_its_init_as(at: &Path, key: &Path) -> String {
     std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
-    let (ok, said) = run(
+    let (ok, said) = run_as(
         at,
+        key,
         &common::stood_in("build", Some("gw.atomos.yaml"), &[common::NO_INIT]),
         &[PHRASE],
     );
@@ -1995,60 +2001,196 @@ fn built_to_its_init(at: &Path) -> String {
     said
 }
 
-#[test]
-fn a_build_without_the_machine_s_vault_its_passphrase_names_stops_before_it_writes_anything() {
-    // The first build makes the machine's vault and its passphrase, and says
-    // so at once. Built again where the keys directory lacks the vault -- as
-    // on another computer, whose keys directory was not brought -- it stops
-    // before it derives, issues or makes a thing, naming the directory to
-    // bring; brought, the build goes on past it as the first did.
-    let at = vaulted_gw("another-computer");
-    founded(&at);
-    let said = built_to_its_init(&at);
-    assert!(
-        said.contains("and its passphrase in")
-            && said.contains("were made by this build: every later build of the machine"),
-        "{said}"
-    );
-    let keys = at.join("atomos.project.keys/gw");
-    assert!(keys.join("vault").is_file(), "{said}");
-    let brought = at.join("brought");
-    moved(Name::path(&keys), Name::path(&brought), Existing::Replaced).expect("taken away");
-    let project_s = std::fs::read(at.join("atomos.project.vault")).expect("the project's vault");
+/// The identity of the machine gw's vault the project's vault in `at`
+/// keeps in its compartment, opened with the administrator's key there.
+fn kept_identity(at: &Path) -> atomos_vault::Identity {
+    let key = opened(&common::administrator_key(at));
+    let written = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
+    let body = Vault::open(&written, &key)
+        .expect("it opens")
+        .compartment(&atomos_vault::compartment::Compartment::machine("gw").expect("gw's"))
+        .expect("gw's compartment");
+    let text = |entry: &str| {
+        std::str::from_utf8(body.get(entry).expect("held").expose_secret())
+            .expect("text")
+            .to_owned()
+    };
+    atomos_vault::Vault::open(
+        &text("vault"),
+        &SecretBox::new(Box::from(text("passphrase").as_str())),
+    )
+    .and_then(|vault| vault.identity())
+    .expect("an identity")
+}
 
-    let said = built_to_its_init(&at);
-    assert!(
-        said.contains("holds passphrase_gw, so the machine gw was built before")
-            && said.contains("Nothing has been written. Bring the machine's keys directory")
-            && !said.contains("not-there"),
-        "{said}"
+/// [`built_to_its_init_as`] in `at` with the administrator key at `key`,
+/// stopped before anything is written: before it reached the init program,
+/// and the project's vault and gw's keys directory as they were. What it
+/// said.
+fn stopped_before_anything_is_written(at: &Path, key: &Path) -> String {
+    let (vault, keys) = (
+        at.join("atomos.project.vault"),
+        at.join("atomos.project.keys/gw"),
     );
-    assert!(!keys.exists(), "nothing made where the keys were: {said}");
+    let before = (std::fs::read(&vault).expect("the vault"), files_in(&keys));
+    let said = built_to_its_init_as(at, key);
+    assert!(!said.contains("not-there"), "{said}");
     assert_eq!(
-        std::fs::read(at.join("atomos.project.vault")).expect("the project's vault"),
-        project_s,
-        "the project's vault as it was"
+        (std::fs::read(&vault).expect("the vault"), files_in(&keys)),
+        before,
+        "nothing written: {said}"
     );
-    // Held by the vault's names, which need no key: a build without an
-    // administrator's key -- an automatic one -- is held to it as well.
-    let (ok, said) = run_as(
-        &at,
-        &at.join("no-administrator-key"),
-        &common::stood_in("build", Some("gw.atomos.yaml"), &[common::NO_INIT]),
-        &[],
-    );
-    assert!(
-        !ok && said.contains("holds passphrase_gw, so the machine gw was built before"),
+    said
+}
+
+/// The files in the directory `at`, by name, each with its bytes: what a
+/// step that writes nothing leaves as it was.
+fn files_in(at: &Path) -> Vec<(std::ffi::OsString, Vec<u8>)> {
+    let mut files: Vec<_> = std::fs::read_dir(at)
+        .expect("a directory")
+        .map(|entry| {
+            let entry = entry.expect("an entry");
+            (
+                entry.file_name(),
+                std::fs::read(entry.path()).unwrap_or_default(),
+            )
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+#[test]
+fn a_machine_s_vault_is_the_project_s_on_every_computer_and_a_lost_one_stops_the_build() {
+    // Technique: state transition over the machine's compartment and its
+    // witness (Q-489). Oracle: effectrepro's finding -- a machine is never
+    // given a vault made anew in silence, which it would open neither its
+    // pools nor its backups with.
+    // Made: the first build keeps the machine's vault in the project's
+    // vault, compartment machines/gw, and its witness beside the machine's
+    // keys.
+    let at = vaulted_gw("compartment-lost");
+    founded(&at);
+    let vault = at.join("atomos.project.vault");
+    let said = built_to_its_init(&at);
+    let keys = at.join("atomos.project.keys/gw");
+    let witnessed = format!("machines/gw {}\n", kept_identity(&at));
+    assert_eq!(
+        std::fs::read_to_string(keys.join("vault.kept")).expect("its witness"),
+        witnessed,
         "{said}"
     );
-    assert!(!keys.exists(), "nothing made where the keys were: {said}");
+    let (ok, listed) = run(&at, &["vault", "list"], &[]);
+    assert!(ok && listed.contains("machines/gw"), "{listed}");
+    let kept = std::fs::read(&vault).expect("the project's vault");
 
-    moved(Name::path(&brought), Name::path(&keys), Existing::Replaced).expect("brought");
+    // Another computer, whose keys directory holds nothing of the machine's:
+    // the same vault, from the project's -- nothing to bring, and the
+    // project's vault not written.
+    let elsewhere = at.join("elsewhere");
+    moved(Name::path(&keys), Name::path(&elsewhere), Existing::Refused).expect("taken away");
     let said = built_to_its_init(&at);
     assert!(
-        said.contains("Bring the machine's vault")
-            && said.contains("not-there")
-            && !said.contains("were made by this build"),
+        said.contains("not-there") && !said.contains("keeps no compartment"),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read(&vault).expect("the project's vault"),
+        kept,
+        "the machine's vault as the first build kept it: {said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(keys.join("vault.kept")).expect("its witness"),
+        witnessed,
+        "witnessed there too, the same vault: {said}"
+    );
+
+    // A witness of another vault than the one the project's vault keeps --
+    // a merge that kept another computer's: stopped before anything is
+    // written.
+    std::fs::write(
+        keys.join("vault.kept"),
+        format!("machines/gw {}\n", "0".repeat(64)),
+    )
+    .expect("another's");
+    let said = stopped_before_anything_is_written(&at, &common::administrator_key(&at));
+    assert!(
+        said.contains(
+            "the build stops before it writes anything: ./atomos.project.vault keeps in \
+             machines/gw the vault whose identity is"
+        ) && said.contains("says a build here kept another"),
+        "{said}"
+    );
+    std::fs::write(keys.join("vault.kept"), &witnessed).expect("its own again");
+
+    // The project's vault without the compartment -- as one put back to
+    // before it, or a merge that lost it, would be -- while the witness says
+    // a build kept it: stopped before anything is written -- the project's
+    // vault and the machine's keys directory as they were -- and an
+    // automatic build without an administrator's key as well, held by the
+    // vault's names alone.
+    let key = opened(&common::administrator_key(&at));
+    let mut lost = Vault::open(&String::from_utf8(kept).expect("text"), &key).expect("it opens");
+    lost.keep(
+        &atomos_vault::compartment::Compartment::machine("gw").expect("a machine's"),
+        &atomos_vault::compartment::Body::default(),
+    )
+    .expect("taken out");
+    std::fs::write(&vault, laid_by_hand(&lost)).expect("lost");
+    // Said by the paths as the build names them, from the project's
+    // directory.
+    let refused = "the build stops before it writes anything: ./atomos.project.vault keeps no \
+                   compartment machines/gw, and ./atomos.project.keys/gw/vault.kept says a build \
+                   here kept the machine's vault in it";
+    for key in [
+        common::administrator_key(&at),
+        at.join("no-administrator-key"),
+    ] {
+        let said = stopped_before_anything_is_written(&at, &key);
+        assert!(said.contains(refused), "{said}");
+    }
+
+    // Its way out, for a machine installed anew: the compartment and its
+    // witness removed, confirmed by the machine's name alone -- typed on a
+    // terminal, which a run with its input piped has none of, or given to
+    // `--yes` -- then the next build makes the machine's vault anew.
+    for (arguments, refused) in [
+        (
+            &["vault", "remove", "machines/gw"][..],
+            "removing machines/gw is confirmed by typing gw on a terminal, or with --yes=gw",
+        ),
+        (
+            &["--yes", "vault", "remove", "machines/gw"],
+            "is confirmed by the machine's name, under --yes as well: --yes=gw",
+        ),
+        (
+            &["--yes=fw", "vault", "remove", "machines/gw"],
+            "--yes=fw names another machine than gw",
+        ),
+    ] {
+        let (ok, said) = run(&at, arguments, &[PHRASE]);
+        assert!(!ok && said.contains(refused), "{arguments:?}: {said}");
+        assert!(keys.join("vault.kept").is_file(), "{said}");
+    }
+    let (ok, said) = run(
+        &at,
+        &["--yes=gw", "vault", "remove", "machines/gw"],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    assert!(!keys.join("vault.kept").exists(), "{said}");
+    let said = built_to_its_init(&at);
+    assert!(said.contains("not-there"), "{said}");
+    assert!(keys.join("vault.kept").is_file(), "{said}");
+
+    // A machine's vault left beside its keys, where an atomos before kept
+    // it: refused before anything is written, never read (decision 0082).
+    std::fs::write(keys.join("vault"), "atomos vault\n").expect("left");
+    let said = stopped_before_anything_is_written(&at, &common::administrator_key(&at));
+    assert!(
+        said.contains(
+            "./atomos.project.keys/gw/vault is the machine's own vault as an atomos before kept it"
+        ),
         "{said}"
     );
 }
@@ -2598,4 +2740,116 @@ fn an_administrator_is_listed_with_a_mail_address_and_admitted_to_a_right() {
     let (ok, said) = run(&at, &["admin", "add", "anna"], &[PHRASE]);
     assert!(!ok && said.contains("--right full"), "{said}");
     assert!(admitted_in(&at).iter().all(|entry| entry.name != "anna"));
+}
+
+#[test]
+fn a_machine_s_compartment_is_listed_by_its_name_alone_and_shown_by_entry() {
+    // Q-489: what atomos keeps of a machine's -- its vault and the
+    // passphrase it opens with -- is in the machine's compartment of the
+    // project's vault. `list` names the compartment and nothing it holds,
+    // with no passphrase; `show` reveals an entry of it by the compartment's
+    // name before the entry's; a name before the last `/` that is no
+    // compartment's is refused before anything is asked.
+    use atomos_vault::compartment::{Body, Compartment};
+
+    let at = common::vault::project_of_gw("compartment");
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "init",
+            "gw.atomos.yaml",
+            "ada",
+            "--mail=ada@example.org",
+        ],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    let path = at.join("atomos.project.vault");
+    let key = common::opened(&common::administrator_key(&at));
+    let mut vault = atomos_vault::project::Vault::open(
+        &std::fs::read_to_string(&path).expect("the vault"),
+        &key,
+    )
+    .expect("it opens");
+    let mut body = Body::default();
+    body.put("passphrase", b"the machine's own")
+        .and_then(|()| body.put("vault", b"atomos vault\n"))
+        .expect("put");
+    vault
+        .keep(&Compartment::machine("gw").expect("a machine's"), &body)
+        .expect("kept");
+    // No command of atomos keeps a compartment of a chosen body -- a build
+    // keeps one of its own making -- so it is laid down by hand, beside the
+    // other fixtures the vault's one writer grants this file.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a machine's compartment of a chosen body, laid down by hand before the commands \
+                  that list and show it run: no command writes one"
+    )]
+    let written = vault.written().expect("written");
+    std::fs::write(&path, written).expect("written");
+
+    let (ok, listed) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
+    assert!(ok, "{listed}");
+    assert!(
+        listed.contains("Compartments") && listed.contains("machines/gw"),
+        "{listed}"
+    );
+    assert!(
+        !listed.contains("passphrase") && !listed.contains("the machine's own"),
+        "what a compartment holds is not listed: {listed}"
+    );
+    assert_eq!(
+        compartment_revealed(&at, "machines/gw/passphrase", PHRASE),
+        (true, "the machine's own".to_owned())
+    );
+    let (ok, _) = compartment_revealed(&at, "machines/gw/missing", PHRASE);
+    assert!(!ok, "no such entry of the compartment");
+    let (ok, said) = run(
+        &at,
+        &[
+            "vault",
+            "show",
+            "gw.atomos.yaml",
+            "keys/gw/passphrase",
+            "--reveal",
+        ],
+        &[],
+    );
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("\"keys/gw/passphrase\" names no entry of a compartment")
+            && !said.contains("passphrase of your administrator key:"),
+        "{said}"
+    );
+}
+
+/// What `vault show --reveal` prints of `entry` of the machine `gw`, opened
+/// with `phrase`.
+fn compartment_revealed(at: &Path, entry: &str, phrase: &str) -> (bool, String) {
+    let output = common::atomos()
+        .env("ATOMOS_ADMIN_KEY", common::administrator_key(at))
+        .args(["vault", "show", "gw.atomos.yaml", entry, "--reveal"])
+        .current_dir(at)
+        .stdin(format!("{phrase}\n"))
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    (
+        output.status.success(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+    )
+}
+
+/// `vault` written as no command of atomos writes one -- a project's vault
+/// that lost a compartment a build kept -- laid down by hand: what the
+/// build is stopped by.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a project's vault no command writes, laid down by hand: what a command is stopped \
+              by"
+)]
+fn laid_by_hand(vault: &Vault) -> String {
+    vault.written().expect("written")
 }

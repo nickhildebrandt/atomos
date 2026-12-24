@@ -208,7 +208,7 @@ pub(crate) fn vaulted_built(at: &Path, configuration: &Path) -> String {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(at, "passphrase_vaulted");
+    let own = vault_secret(at, "machines/vaulted/passphrase");
     assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
     own
 }
@@ -299,18 +299,11 @@ pub(crate) fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path, configurati
     // its domain and its devices follow -- is disturbed here. A reset and a
     // reboot, each a round more of the prober's audits, are the release tier's
     // here, the vault copy's and the radio's in a merge (Q-189).
-    // The machine's keys directory the build above kept, as one machine has
-    // one: its vault and the passphrase the project's vault keeps for it are
-    // one pair, and a build without the vault is refused.
-    let keys = at.join("keys");
-    let keys = keys.to_str().expect("a workspace's path in UTF-8");
     let (said, passed) = atomos_test_told(
         configuration,
         at,
         &[
             "--yes",
-            "--keys",
-            keys,
             "--leave-out",
             "disk",
             "--unbroken",

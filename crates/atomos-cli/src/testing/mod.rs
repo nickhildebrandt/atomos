@@ -102,7 +102,7 @@ pub(crate) struct Asked<'a> {
     pub(crate) declared: Declared<'a>,
     /// For an image whose vault opens at boot, the vault it was built with,
     /// which the test opens a copy of (Q-170); and how its passphrase is had.
-    pub(crate) vault: Option<&'a Path>,
+    pub(crate) vault: Option<crate::vault::BuiltWith<'a>>,
     /// The passphrase `vault` opens with, where the build that made it --
     /// a machine of a project's own vault -- knows it, rather than asking.
     pub(crate) opened: Option<&'a SecretBox<str>>,
@@ -665,8 +665,8 @@ impl Built {
         output: &Output,
     ) -> Result<(), Error> {
         let (vault, opened) = match &self.made.vault {
-            Some((own, passphrase)) => (own.as_path(), Some(passphrase)),
-            None => (self.vault.as_path(), None),
+            Some((own, passphrase)) => (crate::vault::BuiltWith::Written(own), Some(passphrase)),
+            None => (crate::vault::BuiltWith::File(&self.vault), None),
         };
         let asked = &Asked {
             vault: Some(vault),
@@ -1425,7 +1425,7 @@ mod tests {
             made: crate::build::Made {
                 uki,
                 warnings: Vec::new(),
-                vault: Some((directory.join("vault"), passphrase)),
+                vault: Some((String::new(), passphrase)),
                 class: None,
                 lock: None,
                 record: directory.join("record"),
@@ -2074,7 +2074,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let cache = directory.path().join("cache");
         let asked = super::Asked {
-            vault: Some(named),
+            vault: Some(crate::vault::BuiltWith::File(named)),
             building: crate::program::Where {
                 cache: Some(&cache),
                 ..crate::program::Where::default()

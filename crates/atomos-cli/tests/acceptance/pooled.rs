@@ -107,7 +107,7 @@ pub(crate) fn pooled_built(at: &Path) -> String {
         (true, None),
         &[PASSPHRASE],
     );
-    vault_secret(at, "passphrase_pooled")
+    vault_secret(at, "machines/pooled/passphrase")
 }
 
 /// The pooled machine built in `at` ([`pooled_built`]) started under Secure

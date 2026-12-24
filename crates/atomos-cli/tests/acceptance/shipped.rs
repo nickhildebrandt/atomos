@@ -145,7 +145,7 @@ pub(crate) fn shipping_built(at: &Path, port: u16) -> Built {
         &[PASSPHRASE],
     );
     its_raw_disk(at);
-    let own = vault_secret(at, "passphrase_shipped");
+    let own = vault_secret(at, "machines/shipped/passphrase");
     assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
     let keys = at.join("atomos.project.keys");
     let issued = std::fs::read_to_string(keys.join("telemetry-shipped.crt"))
