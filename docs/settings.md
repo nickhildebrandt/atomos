@@ -44,6 +44,31 @@ The words are the configuration's: a network's entry names the `network` it
 binds and the `socket` it is on, a bond lists its `sockets`, and the disks are
 listed under `pools`, as in a machine's file.
 
+`atomos settings check` reads such a file, refuses one that contradicts
+itself, and says what it binds -- what the file *means* rather than what it
+says. A tagged network names the socket it sits on top of, its VLAN's
+parent, which is usually the thing being checked. Run on the example above,
+as `tests/documented.rs` runs it and holds it to what the program says:
+
+```
+$ atomos settings check gw01.settings.yaml
+Check gw01.settings.yaml · 1 step
+ ✓ [1/1] Read settings and check them for contradictions                                       [..] s
+┌─ Settings usable ────────────────────────────────────────────────────────────────────────────────┐
+│ File      gw01.settings.yaml                                                                     │
+│ Hostname  gw01                                                                                   │
+│ Layout    0e5c1d2b9a7f4e63                                                                       │
+├─ Bonds ──────────────────────────────────────────────────────────────────────────────────────────┤
+│ uplink  lacp (802.3ad)  a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03                                     │
+├─ Networks ───────────────────────────────────────────────────────────────────────────────────────┤
+│ wan      uplink             untagged, and the bond's device has this name                        │
+│ private  a4:bb:6d:00:1f:02  untagged, and the socket answers to this name                        │
+│ guests   a4:bb:6d:00:1f:02  tagged, on top of private                                            │
+├─ Pools ──────────────────────────────────────────────────────────────────────────────────────────┤
+│ data  2 disk(s), created here  S3Z8NB0KA12345, S3Z8NB0KA67890                                    │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
 ## Why it is a crate of its own
 
 Three sides read it and they do not know each other: the
