@@ -96,6 +96,9 @@ pub enum Error {
         /// The group, by its name.
         group: String,
     },
+    /// udev's socket of the cards' events could not be made or read.
+    #[error("udev's socket of the cards' events failed")]
+    Cards(#[source] io::Error),
 }
 
 impl Error {
