@@ -421,6 +421,15 @@ pub enum Command {
         #[command(subcommand)]
         what: Brakes,
     },
+    /// The project ledger: the project's acts, each verified where it stands
+    ///
+    /// Its administrators, the recovery key, proposals, approvals and
+    /// publications -- each an entry its signers signed.
+    Ledger {
+        /// What to do.
+        #[command(subcommand)]
+        what: Ledgers,
+    },
     /// Order a restore of a machine's pools from its hub's backups (Q-300).
     ///
     /// Written beside the machine's keys, and carried by its next image --
@@ -1147,6 +1156,38 @@ pub enum Brakes {
         /// The project, its directory, or one of its machines; the project
         /// in the working directory where none is named.
         config: Option<PathBuf>,
+    },
+}
+
+/// What `atomos ledger` can be asked.
+#[derive(Debug, Subcommand)]
+pub enum Ledgers {
+    /// List every act of the project ledger, in order
+    ///
+    /// Each by its position, the day it was signed on, its kind and its
+    /// digest, then who signed it -- the actor first, then each co-signer.
+    /// The ledger is the project's replica, `atomos.project.store/` beside
+    /// its file. Every entry is verified where it stands before anything is
+    /// said: a ledger put back under the checkpoint verified last, a fork
+    /// of it, or an entry that does not hold is said as the refusal it is.
+    List {
+        /// The project, its file or its directory; the project in the
+        /// working directory where none is named
+        #[arg(short = 'p', long = "project", value_name = "PATH")]
+        project: Option<PathBuf>,
+    },
+    /// Verify the whole project ledger and say what it holds now
+    ///
+    /// Every entry is held to the rights its signers had at its position,
+    /// the four eyes its kind wants and the checkpoint its actor saw; the
+    /// ledger to extending the checkpoint the replica verified last. Then
+    /// its checkpoint, its administrators and what each holds, the recovery
+    /// key and the entries it signed, and the version published.
+    Verify {
+        /// The project, its file or its directory; the project in the
+        /// working directory where none is named
+        #[arg(short = 'p', long = "project", value_name = "PATH")]
+        project: Option<PathBuf>,
     },
 }
 

@@ -791,6 +791,7 @@ dependencies = [
  "atomos-power",
  "atomos-pppoe",
  "atomos-printd",
+ "atomos-project-ledger",
  "atomos-publicsuffix",
  "atomos-pulseaudio",
  "atomos-qemu",
@@ -817,6 +818,7 @@ dependencies = [
  "atomos-shell-model",
  "atomos-signer",
  "atomos-sound-recorder-model",
+ "atomos-statement",
  "atomos-syscall",
  "atomos-system-monitor-model",
  "atomos-system-settings-model",
@@ -1518,6 +1520,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-project-ledger"
+version = "0.1.0"
+dependencies = [
+ "atomos-brake",
+ "atomos-ledger",
+ "atomos-statement",
+ "atomos-syscall-process",
+ "atomos-vault",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-pulseaudio"
 version = "0.1.0"
 dependencies = [
@@ -1827,6 +1842,16 @@ dependencies = [
 [[package]]
 name = "atomos-synthetic"
 version = "0.1.0"
+
+[[package]]
+name = "atomos-statement"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-vault",
+ "hex",
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-syscall"

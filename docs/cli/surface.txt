@@ -163,6 +163,14 @@ atomos journal
 atomos journal verify
     [CONFIG]
 
+atomos ledger
+
+atomos ledger list
+    -p, --project <PATH>
+
+atomos ledger verify
+    -p, --project <PATH>
+
 atomos lock
 
 atomos lock update
