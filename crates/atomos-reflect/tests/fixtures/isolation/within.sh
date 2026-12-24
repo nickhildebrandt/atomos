@@ -64,6 +64,11 @@ device() {
 device asker 192.168.10.7
 device other 192.168.10.8
 device server 192.168.10.20
+# The switch's ports were each brought up before their device's end: each
+# has its queue, and the switch forwards through it, only once the
+# kernel's link watch wrote its state -- the test waits until they
+# transmit, so that the one control sent below reaches every device.
+echo 'transmitting: up0 pasker pother pserver'; read -r _
 
 # The reflectors, each waited for until it says what it reflects, which it
 # does once its sockets are open.

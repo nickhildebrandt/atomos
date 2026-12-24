@@ -119,7 +119,10 @@ pub struct Configuration {
 /// What the client is told.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
-    /// The link is up, and the client is to acquire an address.
+    /// The link can send, and the client is to acquire an address: told
+    /// once the link transmits (`atomos_netlink::route::KernelLink::transmits`,
+    /// REQ-NETLINK-9), never as soon as it is up -- a discovery sent out of
+    /// a link whose state the kernel has not yet written is dropped.
     Started,
     /// A server's message was heard.
     Received(Message),
@@ -133,7 +136,8 @@ pub enum Input {
     /// The link lost its carrier: a probe asked for is abandoned, and its
     /// outcome no longer heard.
     CarrierLost,
-    /// The link has its carrier again.
+    /// The link has its carrier again, and transmits, by the same rule as
+    /// [`Input::Started`].
     CarrierRegained,
     /// The link is on another network than the one the lease is of -- its
     /// fingerprint changed --, which this configuration is for: the card's
