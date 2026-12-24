@@ -65,7 +65,7 @@ source that owes them named in the inventory.
 | FORMAT | The shared readers and writers of formats | `REQ-FORMAT-<n>` | -- | `atomos-archive`, `atomos-png`, `atomos-xml`, `atomos-crc`, `atomos-gettext`, `atomos-textdomain`, `atomos-cyclonedx`, `atomos-openraster`, `atomos-pulseaudio`, `atomos-mounts`, `atomos-picture`, `atomos-picture-loader` |
 | DATABASE | The PostgreSQL pooler and its protocol | `REQ-DATABASE-<n>` | -- | `atomos-pooler`, `atomos-pgwire` |
 | SYSCALL | The kernel's interface as atomos calls it | `REQ-SYSCALL-<n>` | [syscall.md](syscall.md) | `atomos-syscall`, `atomos-syscall-process` |
-| TEST | The test tooling | `REQ-TEST-<n>` | -- | `atomos-testkit`, `atomos-testd`, `atomos-test-world`, `atomos-hardware-harness`, `atomos-qemu`, `atomos-provider-simulator`, `atomos-desktop-testkit`, `atomos-frametrace` |
+| TEST | The test tooling | `REQ-TEST-<n>` | [test.md](test.md) | `atomos-testkit`, `atomos-testd`, `atomos-test-world`, `atomos-hardware-harness`, `atomos-qemu`, `atomos-provider-simulator`, `atomos-desktop-testkit`, `atomos-frametrace` |
 | CONTAINER | Container images and the container host | `REQ-CONTAINER-<n>` | -- | `atomos-oci` |
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
 

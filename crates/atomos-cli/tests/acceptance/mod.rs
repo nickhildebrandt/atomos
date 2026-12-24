@@ -13,6 +13,7 @@ pub(crate) mod building;
 pub(crate) mod desktop;
 pub(crate) mod desktop_logout;
 pub(crate) mod desktop_memory;
+pub(crate) mod disclosure;
 pub(crate) mod frames;
 pub(crate) mod help;
 pub(crate) mod kept;
