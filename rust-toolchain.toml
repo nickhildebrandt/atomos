@@ -5,7 +5,7 @@
 # Raising this file is its own commit with its own justification. Never beta,
 # never nightly.
 [toolchain]
-channel = "1.100.1"
+channel = "1.101.0"
 # rust-src: the standard library's sources and its own lock, from which the
 # Debian package's copyright file states the terms of the standard library
 # compiled into every program (ci/debian-copyright.py, decision 0069).
