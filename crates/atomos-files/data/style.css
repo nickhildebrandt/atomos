@@ -1,7 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Files's stylesheet: the grid's cell, from GNOME Files 52.alpha's src/resources/style.css. */
+/* Files's stylesheet: the grid, from GNOME Files 52.alpha's src/resources/style.css. */
 
-gridview > child {
+gridview.files-grid {
+  padding: 18px;
+  border-spacing: 6px;
+}
+
+gridview.files-grid > child {
   border-radius: 12px;
   padding: 6px;
 }
