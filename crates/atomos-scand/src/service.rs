@@ -67,7 +67,6 @@ use atomos_escl::client::{self, Patience};
 use atomos_journal::Priority;
 use atomos_mdns::browse::Instance;
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
 use atomos_varlink::message::Reply;
 use serde_json::{Map, Value, json};
 
@@ -372,8 +371,7 @@ pub trait Answering {
     fn watched(&self) -> BorrowedFd<'_>;
 }
 
-/// `waited` polled for `within` at most, a signal waited out: how many
-/// are ready.
+/// `waited` polled for `within` at most: how many are ready.
 fn polled(waited: &mut [PollFd<'_>], within: Duration) -> Result<usize, std::io::Error> {
     crate::serving::polled(waited, within).map_err(std::io::Error::from)
 }
@@ -952,7 +950,7 @@ impl<D: Discovery> Service<D> {
                     PollFd::new(&connection, PollFlags::empty()),
                     PollFd::new(&ended, PollFlags::IN),
                 ];
-                let gone = retry_on_intr(|| atomos_syscall::event::poll(&mut waited, None)).is_ok()
+                let gone = atomos_syscall::event::poll(&mut waited, None).is_ok()
                     && waited[0]
                         .revents()
                         .intersects(PollFlags::HUP | PollFlags::ERROR);

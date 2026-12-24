@@ -804,15 +804,6 @@ pub(crate) fn watch_segments(
     }
 }
 
-/// What `poll` came to, an interruption by a signal taken for a wake with
-/// nothing ready: the wait is made again with what is left of it.
-fn woken(polled: Result<usize, atomos_syscall_process::Errno>) -> Result<usize, std::io::Error> {
-    match polled {
-        Err(atomos_syscall_process::Errno::INTR) => Ok(0),
-        polled => Ok(polled?),
-    }
-}
-
 /// Each packet `socket` is handed, given to `each` until it says it was the
 /// last wanted -- or until `until`, once nothing more has come: whether one
 /// was. Every wait is `poll`'s, with what is left until `until`.
@@ -826,7 +817,7 @@ pub(super) fn handed_until(
         let left = until.saturating_duration_since(Instant::now());
         let timeout = Timespec::from(left);
         let mut ready = [PollFd::new(&socket, PollFlags::IN)];
-        let woke = woken(poll(&mut ready, Some(&timeout)))?;
+        let woke = poll(&mut ready, Some(&timeout))?;
         if woke > 0 {
             let (_, length) =
                 atomos_syscall::net::recv(&socket, &mut packet[..], RecvFlags::empty())?;
@@ -1062,7 +1053,7 @@ mod tests {
         AFAR, ANSWERED_WITHIN, BOGON, FLOOD, Flood, Flooded, SPECIAL_PURPOSE, SynAcks, connected,
         endpoint, first_for, flood_syns, flooded, flooded_from, forged, forgery,
         globally_reachable, packet_receiver, raw_sender, seen, send_syn, sent_once, source_port,
-        synproxy_held, watch_segments, watching, window_scale, woken,
+        synproxy_held, watch_segments, watching, window_scale,
     };
     use crate::answer::Answer;
 
@@ -2274,19 +2265,6 @@ mod tests {
                 "not sent".to_owned()
             )),
             Err("not sent".to_owned())
-        );
-    }
-
-    #[test]
-    fn a_wait_interrupted_by_a_signal_is_made_again_and_a_failed_one_said() {
-        assert_eq!(woken(Ok(1)).expect("ready"), 1);
-        assert_eq!(
-            woken(Err(atomos_syscall_process::Errno::INTR)).expect("again"),
-            0
-        );
-        assert_eq!(
-            woken(Err(atomos_syscall_process::Errno::BADF)).map_err(|error| error.raw_os_error()),
-            Err(Some(9))
         );
     }
 

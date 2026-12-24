@@ -39,6 +39,7 @@ use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{Mode, OFlags};
+use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
 use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
 use atomos_syscall::time::Timespec;
@@ -379,7 +380,7 @@ impl Helper {
         }
         let deadline = Instant::now().checked_add(within);
         loop {
-            let ended = again(|| {
+            let ended = retry_on_intr(|| {
                 waitid_pidfd(&self.process, WaitIdOptions::EXITED | WaitIdOptions::NOHANG)
             })
             .map_err(Error::Wait)?;
@@ -391,12 +392,9 @@ impl Helper {
             if left.is_some_and(|left| left.is_zero()) {
                 return Ok(None);
             }
-            let left = left.map(|left| Timespec {
-                tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-                tv_nsec: i64::from(left.subsec_nanos()),
-            });
+            let left = left.map(Timespec::from);
             let mut ready = [PollFd::new(&self.process, PollFlags::IN)];
-            again(|| poll(&mut ready, left.as_ref())).map_err(Error::Wait)?;
+            poll(&mut ready, left.as_ref()).map_err(Error::Wait)?;
         }
     }
 
@@ -413,23 +411,11 @@ impl Helper {
         // One that ended by itself and is not waited for yet is still
         // there to be signalled, to no effect.
         pidfd_send_signal(&self.process, Signal::KILL).map_err(Error::End)?;
-        let ended = again(|| waitid_pidfd(&self.process, WaitIdOptions::EXITED))
+        let ended = retry_on_intr(|| waitid_pidfd(&self.process, WaitIdOptions::EXITED))
             .map_err(Error::Wait)?
             .ok_or(Error::Wait(Errno::CHILD))?;
         self.ended = Some(ended);
         Ok(ended)
-    }
-}
-
-/// `call` made again for as long as a signal interrupts it (`EINTR`), so
-/// that a signal the parent handles neither fails a wait nor leaves a
-/// helper unwaited for.
-fn again<T>(mut call: impl FnMut() -> Result<T, Errno>) -> Result<T, Errno> {
-    loop {
-        match call() {
-            Err(Errno::INTR) => {}
-            answered => return answered,
-        }
     }
 }
 
@@ -456,7 +442,7 @@ mod tests {
     use atomos_syscall_process::process::Signal;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Ending, Error, Helper, Input, Program, again, environment, gone, opened};
+    use super::{Ending, Error, Helper, Input, Program, environment, gone, opened};
 
     #[test]
     fn a_file_to_hand_over_is_a_regular_one_no_longer_than_the_helper_reads() {
@@ -529,14 +515,6 @@ mod tests {
             Ending(ChildStatus::Dumped(Signal::from_raw(6))).to_string(),
             "signal 6 ended it, with a dump"
         );
-    }
-
-    #[test]
-    fn a_wait_a_signal_interrupts_is_made_again_and_any_other_answer_is_kept() {
-        let mut answers = vec![Ok(5), Err(Errno::INTR), Err(Errno::INTR)];
-        assert_eq!(again(|| answers.pop().expect("an answer")), Ok(5));
-        assert_eq!(answers, Vec::<Result<u8, Errno>>::new());
-        assert_eq!(again(|| Err::<u8, _>(Errno::CHILD)), Err(Errno::CHILD));
     }
 
     /// A program of the system's, as a helper of the test's.

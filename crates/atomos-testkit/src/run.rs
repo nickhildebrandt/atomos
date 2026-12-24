@@ -988,9 +988,8 @@ fn waited_for(child: &Child, bound: Duration) -> Result<Result<(), Overrun>, std
             Ok(rest) => Timespec::from(rest),
             Err(overrun) => return Ok(Err(overrun)),
         };
-        // Readable once it ended; nothing yet where the rest has passed. A
-        // test's process installs no signal handler, so no signal ends the
-        // wait early: a stop and a continue restart it (`ERESTARTNOHAND`).
+        // Readable once it ended; nothing yet where the rest has passed. No
+        // signal ends the wait early (`atomos_syscall::event`).
         if atomos_syscall::event::poll(&mut [PollFd::new(&process, PollFlags::IN)], Some(&rest))?
             > 0
         {

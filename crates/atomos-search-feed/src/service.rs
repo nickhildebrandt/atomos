@@ -40,7 +40,6 @@ use std::time::{Duration, Instant};
 use atomos_mounts::Mount;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::fanotify::{self, InitFlags, MarkFlags};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::thread::{CapabilitySet, CapabilitySets};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
@@ -265,22 +264,15 @@ fn waited<T>(
     }
 }
 
-/// Waits until `socket` is ready for `events`, or `deadline` passed; a
-/// signal makes it wait again for what is left.
+/// Waits until `socket` is ready for `events`, or `deadline` passed.
 pub(crate) fn ready(
     socket: BorrowedFd<'_>,
     events: PollFlags,
     deadline: Instant,
 ) -> Result<(), Error> {
-    let ready = retry_on_intr(|| {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let left = Timespec {
-            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(left.subsec_nanos()),
-        };
-        atomos_syscall::event::poll(&mut [PollFd::new(&socket, events)], Some(&left))
-    })
-    .map_err(Error::Exchange)?;
+    let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
+    let ready = atomos_syscall::event::poll(&mut [PollFd::new(&socket, events)], Some(&left))
+        .map_err(Error::Exchange)?;
     if ready == 0 {
         return Err(Error::Varlink(connection::Error::TimedOut(PATIENCE)));
     }
@@ -314,7 +306,7 @@ pub fn relay(group: &impl AsFd, connection: &UnixStream, read: &[u8]) -> Result<
             PollFd::new(&connection, PollFlags::IN),
             PollFd::new(group, group_events),
         ];
-        retry_on_intr(|| atomos_syscall::event::poll(&mut ready, None)).map_err(Error::Exchange)?;
+        atomos_syscall::event::poll(&mut ready, None).map_err(Error::Exchange)?;
         if !ready[0].revents().is_empty() {
             let mut byte = [0_u8; 1];
             if !matches!((&*connection).read(&mut byte), Ok(1)) || byte[0] != ASK {

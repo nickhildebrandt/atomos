@@ -36,7 +36,6 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_varlink::connection::{self, Connection, Descriptors, Filled};
@@ -175,25 +174,16 @@ fn info() -> Info {
     }
 }
 
-/// `timeout` as poll(2) takes it.
-fn timespec(timeout: Duration) -> Timespec {
-    Timespec {
-        tv_sec: i64::try_from(timeout.as_secs()).unwrap_or(i64::MAX),
-        tv_nsec: i64::from(timeout.subsec_nanos()),
-    }
-}
-
 /// Whether `ready` became ready for `events` within `timeout`.
 fn ready(
     ready: &impl std::os::fd::AsFd,
     events: PollFlags,
     timeout: Duration,
 ) -> Result<bool, Errno> {
-    let deadline = Instant::now() + timeout;
-    let count = retry_on_intr(|| {
-        let left = timespec(deadline.saturating_duration_since(Instant::now()));
-        atomos_syscall::event::poll(&mut [PollFd::new(ready, events)], Some(&left))
-    })?;
+    let count = atomos_syscall::event::poll(
+        &mut [PollFd::new(ready, events)],
+        Some(&Timespec::from(timeout)),
+    )?;
     Ok(count > 0)
 }
 

@@ -196,14 +196,9 @@ fn hand(descriptor: OwnedFd, secret: &[u8]) -> Result<(), std::io::Error> {
     // Waited on before each write: the write that follows a readiness
     // takes what room there is, the one writer of the descriptor's.
     while written < secret.len() {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let timeout = Timespec {
-            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(left.subsec_nanos()),
-        };
-        let ready = atomos_syscall::io::retry_on_intr(|| {
-            atomos_syscall::event::poll(&mut [PollFd::new(&file, PollFlags::OUT)], Some(&timeout))
-        })?;
+        let timeout = Timespec::from(deadline.saturating_duration_since(Instant::now()));
+        let ready =
+            atomos_syscall::event::poll(&mut [PollFd::new(&file, PollFlags::OUT)], Some(&timeout))?;
         if ready == 0 {
             return Err(std::io::ErrorKind::TimedOut.into());
         }

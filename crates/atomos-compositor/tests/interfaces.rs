@@ -1555,18 +1555,12 @@ fn the_bus_s_answer_unread() -> (Place, i64) {
     let served = place.interfaces.read(at_us).expect("read");
     assert_eq!((served.len(), place.interfaces.judging()), (0, 1));
     assert!(!place.interfaces.pending(), "a message read after the call");
-    let waited = atomos_syscall::time::Timespec {
-        tv_sec: i64::try_from(PATIENCE.as_secs()).expect("seconds"),
-        tv_nsec: 0,
-    };
+    let waited = atomos_syscall::time::Timespec::from(PATIENCE);
     let mut polled = [atomos_syscall::event::PollFd::new(
         &place.interfaces,
         atomos_syscall::event::PollFlags::IN,
     )];
-    let _ready = atomos_syscall::io::retry_on_intr(|| {
-        atomos_syscall::event::poll(&mut polled, Some(&waited))
-    })
-    .expect("polled");
+    let _ready = atomos_syscall::event::poll(&mut polled, Some(&waited)).expect("polled");
     assert!(
         polled[0]
             .revents()

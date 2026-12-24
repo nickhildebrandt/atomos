@@ -139,8 +139,7 @@ impl Poll {
     ///
     /// # Errors
     ///
-    /// [`Error::Kernel`] of the call refused: `epoll_pwait2` with
-    /// [`Errno::INTR`] where a signal came first, and `ready` then empty.
+    /// [`Error::Kernel`] of the call refused, `ready` then empty.
     pub(crate) fn wait(
         &mut self,
         timeout: Option<Duration>,
@@ -190,7 +189,7 @@ impl Poll {
         });
         let setting = Itimerspec {
             it_interval: LOOK,
-            it_value: timespec(after),
+            it_value: Timespec::from(after),
         };
         time::timerfd_settime(&self.clock, TimerfdTimerFlags::empty(), &setting)
             .map_err(Error::kernel("timerfd_settime"))?;
@@ -212,15 +211,6 @@ impl Poll {
     }
 }
 
-/// `duration` as the kernel takes it: an `Instant`'s distance from now,
-/// which no timespec's seconds are short of.
-fn timespec(duration: Duration) -> Timespec {
-    Timespec {
-        tv_sec: i64::try_from(duration.as_secs()).unwrap_or(i64::MAX),
-        tv_nsec: i64::from(duration.subsec_nanos()),
-    }
-}
-
 /// The expirations a timer descriptor counted, read and so cleared: none
 /// where it has counted none since.
 fn drained(clock: &OwnedFd) -> Result<(), Errno> {
@@ -236,7 +226,6 @@ mod tests {
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
-    use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
 
@@ -338,18 +327,6 @@ mod tests {
         poll.wait(None, &mut ready).expect("waited");
         assert_eq!(ready, [Token::first(2, 0)]);
         writing.join().expect("written");
-    }
-
-    #[test]
-    fn a_timespec_is_the_duration_where_it_fits_and_the_longest_where_not() {
-        assert_eq!(
-            super::timespec(Duration::new(3, 7)),
-            Timespec {
-                tv_sec: 3,
-                tv_nsec: 7
-            }
-        );
-        assert_eq!(super::timespec(Duration::MAX).tv_sec, i64::MAX);
     }
 
     #[test]

@@ -542,8 +542,7 @@ impl Clients {
             tv_sec: 0,
             tv_nsec: 0,
         };
-        atomos_syscall::io::retry_on_intr(|| atomos_syscall::event::poll(&mut asked, Some(&now)))
-            .map_err(Error::Poll)?;
+        atomos_syscall::event::poll(&mut asked, Some(&now)).map_err(Error::Poll)?;
         Ok(self
             .served
             .iter()

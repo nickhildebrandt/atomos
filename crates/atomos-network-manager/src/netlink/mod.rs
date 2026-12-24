@@ -251,10 +251,7 @@ impl Socket {
         let timeout = longest.map(Timespec::from);
         let mut watched = vec![PollFd::new(&self.fd, PollFlags::IN)];
         watched.extend_from_slice(beside);
-        atomos_syscall::io::retry_on_intr(|| {
-            atomos_syscall::event::poll(&mut watched, timeout.as_ref())
-        })
-        .map_err(failed)?;
+        atomos_syscall::event::poll(&mut watched, timeout.as_ref()).map_err(failed)?;
         self.announced()
     }
 

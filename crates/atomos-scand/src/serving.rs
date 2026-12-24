@@ -31,7 +31,6 @@ use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
 use atomos_journal::notify::Supervisor;
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
@@ -367,20 +366,12 @@ pub fn serve<D: Discovery + 'static>(
     }
 }
 
-/// `waited` polled for `within` at most, a signal waited out.
+/// `waited` polled for `within` at most.
 pub(crate) fn polled(
     waited: &mut [PollFd<'_>],
     within: Duration,
 ) -> Result<usize, atomos_syscall_process::Errno> {
-    let deadline = Instant::now() + within;
-    retry_on_intr(|| {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let timeout = Timespec {
-            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(left.subsec_nanos()),
-        };
-        atomos_syscall::event::poll(waited, Some(&timeout))
-    })
+    atomos_syscall::event::poll(waited, Some(&Timespec::from(within)))
 }
 
 /// One connection, its replies sent within the service's patience with
@@ -453,8 +444,7 @@ pub fn converse<D: Discovery>(
                     // The app's next call is awaited for as long as it
                     // keeps its connection: an idle app asks nothing.
                     let mut waited = [PollFd::new(&conversation.connection, PollFlags::IN)];
-                    retry_on_intr(|| atomos_syscall::event::poll(&mut waited, None))
-                        .map_err(std::io::Error::from)?;
+                    atomos_syscall::event::poll(&mut waited, None).map_err(std::io::Error::from)?;
                 }
             }
             continue;

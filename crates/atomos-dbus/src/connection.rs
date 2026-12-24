@@ -782,16 +782,12 @@ impl Deadline {
     }
 }
 
-/// Whether `socket` became ready for `flags` before `deadline`; waited
-/// for again with what is left where a signal interrupts the wait.
+/// Whether `socket` became ready for `flags` before `deadline`.
 fn ready(socket: &OwnedFd, flags: PollFlags, deadline: Deadline) -> Result<bool, Error> {
-    let wait = || {
-        let timeout = Timespec::from(deadline.left());
-        atomos_syscall::event::poll(&mut [PollFd::new(socket, flags)], Some(&timeout))
-    };
+    let timeout = Timespec::from(deadline.left());
     // poll(2) fails only for arguments this makes right -- one descriptor
     // that is open, a timeout of its own -- or the kernel's memory.
-    Ok(retry_on_intr(wait)? > 0)
+    Ok(atomos_syscall::event::poll(&mut [PollFd::new(socket, flags)], Some(&timeout))? > 0)
 }
 
 /// A socket connected to the first of `address`'s addresses that takes
