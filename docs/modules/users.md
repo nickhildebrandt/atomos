@@ -52,7 +52,7 @@ there is no `useradd` to run, because the image is assembled as data and nothing
 in it is executing ([decision 0010](../decisions/0010-the-tree-is-data.md)).
 
 Every group in `groups` has to be in the image when the step runs. Debian's
-root brings the usual ones — `sudo`, `video`, `audio` and their
+root brings the usual ones — `adm`, `video`, `audio` and their
 neighbours — and every account brings its own. A group a package creates is
 there too: the step reads the account files a package's scripts write, so every
 step that installs packages comes before it
@@ -182,8 +182,11 @@ users:
     groups: [video, audio]
 ```
 
-A gateway with an administrator who brings their own key, a colleague whose key
-the build makes, and a service user for a nightly job:
+A gateway with a person who brings their own key, a colleague whose key the
+build makes, and a service user for a nightly job. Neither person is in a group
+that grants root: only the project's administrators who hold `full` on a
+machine act as root there, through `run0` (Q-364 as changed on 2026-12-23),
+once atomos's authority behind it is built (roadmap M4.125):
 
 ```yaml
 # gw01.atomos.yaml
@@ -192,11 +195,9 @@ networks:
 users:
   - name: nick
     service: false
-    groups: [sudo]
     shell: /bin/bash
   - name: ada
     service: false
-    groups: [sudo]
   - name: backups
     service: true
 ssh:

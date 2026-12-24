@@ -562,7 +562,9 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
             format!(
                 "root may log in over SSH (ssh.users, line {}), by {by}: whoever holds such a \
                  key holds the whole machine, with no account of a person's in the journal for \
-                 what was done -- an account of one's own and sudo say who it was",
+                 what was done -- an account of one's own says who it was, and run0 lets a \
+                 project administrator who holds `full` on the machine act as root under \
+                 their own name once atomos's authority behind it is built (roadmap M4.125)",
                 root.user.defined.line()
             ),
         )
@@ -1260,6 +1262,18 @@ mod tests {
             said[0]
                 .text
                 .starts_with("root may log in over SSH (ssh.users, line 17)"),
+            "{}",
+            said[0].text
+        );
+        // The remedy is the way to root atomos has (Q-364 as changed on
+        // 2026-12-23, decision 0270): run0, for the administrators holding
+        // `full`, through the authority of roadmap M4.125.
+        assert!(
+            said[0].text.ends_with(
+                "an account of one's own says who it was, and run0 lets a project \
+                 administrator who holds `full` on the machine act as root under their own \
+                 name once atomos's authority behind it is built (roadmap M4.125)"
+            ),
             "{}",
             said[0].text
         );

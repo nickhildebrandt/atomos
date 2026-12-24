@@ -245,7 +245,7 @@ blobs:
 
 ```yaml
 # runner.atomos.yaml
-description: A pipeline runner
+description: A stateless virtual machine
 target: vm
 ```
 

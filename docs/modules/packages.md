@@ -107,7 +107,7 @@ installed is the build's own record, written into the image as its list, and
 that nothing was left half-installed -- `unpacked`, `half-configured`,
 waiting on a trigger -- is no claim of the running machine any more but a
 refusal of the build, before dpkg is taken out. The acceptance boot of the
-office gateway example answers them for `vim` and `tcpdump`. Nothing claims what a package *does*: a name says which software, not
+lobby's kiosk example answers them for `chromium`. Nothing claims what a package *does*: a name says which software, not
 what it is for, and the network test of the [apt](apt.md#tests) module is where
 a real install is proved to resolve dependencies nobody named.
 

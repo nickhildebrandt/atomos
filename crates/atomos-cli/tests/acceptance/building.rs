@@ -18,8 +18,8 @@ use super::record::{
 };
 use crate::common::released;
 
-/// The flagship example: two networks, a firewall with a route, packages, an
-/// account, SSH, and a clock. If anything in this project does not survive
+/// The flagship example: two networks, a firewall with a route, an account,
+/// SSH, and a clock. If anything in this project does not survive
 /// contact with a real kernel, it is in here.
 pub(crate) const CONFIGURATION: &str = "../../examples/office/gw01.atomos.yaml";
 
