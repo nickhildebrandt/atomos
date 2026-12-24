@@ -28,7 +28,6 @@ pub mod integrity;
 pub mod keys;
 pub mod layer;
 pub mod lock;
-pub mod makeshift;
 pub mod manifest;
 pub mod manual;
 pub mod material;

@@ -163,7 +163,11 @@ impl Unit {
                 let _ = writeln!(out, "\n[Service]");
                 let _ = writeln!(out, "Type=dbus");
                 let _ = writeln!(out, "BusName={identifier}");
-                let _ = writeln!(out, "ExecStart={program}");
+                let _ = writeln!(
+                    out,
+                    "ExecStart={}",
+                    super::escaping::command_line(std::slice::from_ref(program))
+                );
                 let _ = writeln!(out, "Slice=app.slice");
                 let _ = writeln!(out, "Restart=always");
                 let _ = writeln!(out, "RestartSec={restarted_after}");
@@ -185,7 +189,11 @@ impl Unit {
                 let _ = writeln!(out, "\n[Service]");
                 let _ = writeln!(out, "Type=dbus");
                 let _ = writeln!(out, "BusName={bus_name}");
-                let _ = writeln!(out, "ExecStart={program}");
+                let _ = writeln!(
+                    out,
+                    "ExecStart={}",
+                    super::escaping::command_line(std::slice::from_ref(program))
+                );
                 for line in because {
                     let _ = writeln!(out, "# {line}");
                 }
@@ -238,20 +246,12 @@ pub fn written_by(unit: &Unit) -> Vec<Place> {
 pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Error> {
     let file = unit.file();
     if let Unit::App { program, .. } | Unit::Infrastructure { program, .. } = unit {
-        let name = program.rsplit('/').next().unwrap_or(program);
-        // Written as it is: one word, a path, and no interpreter -- no
-        // member of the closed list of makeshifts is a person's unit.
-        if !program.starts_with('/')
-            || program.chars().any(|c| c.is_whitespace() || c.is_control())
-            || atomos_config::makeshift::an_interpreter(name)
-        {
+        // Named by its path, and written escaped as a service's command is
+        // ([`super::escaping::command_line`]): one word, whatever it holds.
+        if let Some(problem) = super::sayable::not_by_its_path(std::slice::from_ref(program)) {
             return Err(Error::Unsupported {
                 module: super::ID,
-                problem: format!(
-                    "{file} would start {program:?}, which is no program by its path alone, or \
-                     an interpreter: a person's unit starts the program itself, and a makeshift \
-                     is never landed (the owner, 2026-12-23)"
-                ),
+                problem: format!("{file}: {problem}"),
             });
         }
     }
@@ -340,5 +340,68 @@ mod tests {
             written_by(&session),
             [Place::path("/usr/lib/systemd/user/desk.target")]
         );
+    }
+
+    /// Technique: equivalence partitioning of the program's word: a name
+    /// searched for, a prefix, an empty word, and a path -- plain, with a
+    /// specifier's `%`, a variable's `$`, a space and a control character.
+    /// Oracle: systemd.service(5), "Command lines" and "Specifiers": a first
+    /// word that is no path is read for its prefixes or looked up, and a path
+    /// is written so that systemd hands the program exactly that word.
+    #[test]
+    fn a_person_s_unit_starts_a_program_by_its_path_written_as_one_word() {
+        use atomos_modulekit::rootfs::Rootfs;
+
+        use super::install;
+        let app = |program: &str| Unit::App {
+            identifier: "de.ts13.atomos.Test".to_owned(),
+            description: "A test".to_owned(),
+            program: program.to_owned(),
+            restarted_after: "2s".to_owned(),
+        };
+        for program in ["atomos-clocks", "+/usr/bin/atomos-clocks", ""] {
+            let mut rootfs = Rootfs::new();
+            let refused = install(&mut rootfs, "ada", &app(program)).expect_err(program);
+            let refused = atomos_error::said(&refused);
+            assert!(
+                refused.contains("does not name its program by its path")
+                    && refused.contains("app-de.ts13.atomos.Test.service"),
+                "{refused}"
+            );
+            assert!(rootfs.entries().is_empty(), "{refused}");
+        }
+        for (program, line) in [
+            ("/usr/bin/atomos-clocks", "ExecStart=/usr/bin/atomos-clocks"),
+            (
+                "/usr/lib/atomos/100%clocks",
+                "ExecStart=/usr/lib/atomos/100%%clocks",
+            ),
+            (
+                "/usr/lib/atomos/$clocks",
+                "ExecStart=/usr/lib/atomos/$$clocks",
+            ),
+            (
+                "/usr/lib/atomos/the clocks",
+                "ExecStart=\"/usr/lib/atomos/the clocks\"",
+            ),
+            (
+                "/usr/lib/atomos/clocks\n",
+                "ExecStart=/usr/lib/atomos/clocks\\x0a",
+            ),
+        ] {
+            let mut rootfs = Rootfs::new();
+            install(&mut rootfs, "ada", &app(program)).expect(program);
+            let written = rootfs
+                .read(&format!(
+                    "{}/app-de.ts13.atomos.Test.service",
+                    super::DIRECTORY
+                ))
+                .map(String::from_utf8_lossy)
+                .expect("the unit is written");
+            assert!(
+                written.lines().any(|said| said == line),
+                "{program:?}: {written}"
+            );
+        }
     }
 }

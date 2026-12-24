@@ -756,21 +756,6 @@ fn a_service_that_starts_what_the_image_does_not_have_is_refused() {
             "{line}"
         );
     }
-    // A shell's line is not asked whether its program is there -- its first
-    // word may be the shell's own -- but it is a makeshift, and refused as
-    // one by the rule that reads the tree the package tooling left.
-    for line in ["ExecStart=|cd /srv && busybox httpd", "ExecStart=-|cd /srv"] {
-        assert!(
-            matches!(
-                audit::every_makeshift_is_listed(
-                    &starting(&[("site.service", &format!("[Service]\n{line}\n"))]),
-                    &std::collections::BTreeSet::new()
-                ),
-                Err(audit::Carries::Makeshift { count: 1, .. })
-            ),
-            "{line}"
-        );
-    }
     // Neither is anything but a service or a drop-in over one.
     assert_eq!(
         refused(&[
