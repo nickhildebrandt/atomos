@@ -347,6 +347,41 @@ msgstr ""
 "lumingzh <lumingzh@qq.com>, 2021-2026\n"
 "Victor_Trista <ljlzjzm@hotmail.com>, 2023"
 
+msgid "Print version information and exit"
+msgstr "显示版本信息并退出"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "通用"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "显示键盘快捷键(_K)"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "显示帮助"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "主菜单"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "显示首选项(_R)"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "关闭窗口"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "关闭文档"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -562,9 +597,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "显示版本信息并退出"
-
 msgid "Reset Zoom"
 msgstr "重置缩放"
 
@@ -692,10 +724,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "关闭文档"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "全部复制到剪贴板"
 
@@ -758,10 +786,6 @@ msgstr "按名称查找文档"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "查找/替换"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "通用"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -840,10 +864,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "重做上一个命令"
 
@@ -890,18 +910,6 @@ msgstr "选择当前行"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "选择"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "显示帮助"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "显示键盘快捷键(_K)"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "显示首选项(_R)"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

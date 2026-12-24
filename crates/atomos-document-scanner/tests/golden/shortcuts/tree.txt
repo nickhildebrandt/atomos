@@ -20,6 +20,13 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
+                                    Label GtkLabel "Keyboard Shortcuts" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+?" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
                                     Label GtkLabel "Show Help" [named]
                                   Generic GtkBox
                                     Generic GtkBox
@@ -27,7 +34,7 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Open Menu" [named]
+                                    Label GtkLabel "Main Menu" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "F10" [named]
@@ -38,13 +45,6 @@ Dialog AdwDialog [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+," [named]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "Keyboard Shortcuts" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Ctrl+?" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox

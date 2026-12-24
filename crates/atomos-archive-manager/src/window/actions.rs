@@ -81,7 +81,7 @@ pub(super) fn stateful(window: &Window) {
         "show-sidebar",
     ));
     let settings = window.settings();
-    window.add_action(&settings.create_action(keys::SHOW_HIDDEN));
+    atomos_desktop_kit::settings::action(window, &settings, keys::SHOW_HIDDEN);
     sorting(window);
     let mode = settings::enumerated::<ListMode>(&settings, keys::LIST_MODE);
     let list_mode = gio::SimpleAction::new_stateful(

@@ -20,18 +20,10 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Refresh" [named]
+                                    Label GtkLabel "Keyboard Shortcuts" [named]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "F5" [named]
-                                      Label GtkLabel "Ctrl+R" [named]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "Search for a city" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Ctrl+F" [named]
+                                      Label GtkLabel "Ctrl+?" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
@@ -42,17 +34,10 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Open Menu" [named]
+                                    Label GtkLabel "Main Menu" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "F10" [named]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "Keyboard Shortcuts" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Ctrl+?" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
@@ -67,6 +52,21 @@ Dialog AdwDialog [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+Q" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Refresh" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "F5" [named]
+                                      Label GtkLabel "Ctrl+R" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Search for a city" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+F" [named]
             Group GtkRevealer
               Generic GtkWindowHandle
                 Generic GtkBox

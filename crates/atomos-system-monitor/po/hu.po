@@ -398,6 +398,41 @@ msgstr ""
 "Úr Balázs\n"
 "Ványi Róbert"
 
+msgid "Print version information and exit"
+msgstr "Verzióinformációk kiírása és kilépés"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Általános"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Súgó"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menü megnyitása"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Beállítások"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Ablak bezárása"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lap bezárása"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kilépés"
+
 msgid "_Preferences"
 msgstr "_Beállítások"
 
@@ -503,9 +538,6 @@ msgstr "A jelenlegi folyamatok megtekintése és a rendszerállapot figyelése"
 
 msgid "_About System Monitor"
 msgstr "A Rendszerfigyelő _névjegye"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "A Folyamatok lap megjelenítése"
@@ -690,34 +722,6 @@ msgstr "Váltás a folyamatokra"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Váltás a fájlrendszerekre"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Alkalmazás"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Menü megnyitása"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Beállítások"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Gyorsbillentyűk"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Súgó"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Ablak bezárása"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Kilépés"
 
 msgid "Today %l∶%M %p"
 msgstr "Ma %H:%M"

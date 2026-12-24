@@ -11,30 +11,39 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
-use atomos_clocks::application;
+use atomos_clocks::application::{self, PROGRAM};
 use atomos_clocks::clock::{self, Clock};
 use atomos_clocks::window::Window;
 use atomos_clocks_model::TimeZone;
 use atomos_clocks_model::locale::Words;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::ran_for;
+use atomos_desktop_testkit::window_state;
 
 use crate::{
-    SECOND, TENTH, bus_drained, clock as fixed, fresh_settings, registered, said, test,
+    SECOND, TENTH, bus_drained, clock as fixed, fresh_settings, registered, said, serve, test,
     until_undrained,
 };
 
 /// A moment of the clocks' tests: a tenth of a second.
 const MOMENT: Duration = TENTH;
 
+/// The tests of the application before anything gave it its settings.
+pub(crate) fn unlaunched_tests() -> Vec<Test> {
+    vec![test(
+        "before_the_command_line_nothing_opens",
+        before_the_command_line,
+    )]
+}
+
 /// The tests of the application and the system's clock.
 pub(crate) fn application_tests() -> Vec<Test> {
     vec![
-        test(
-            "before_the_command_line_nothing_opens",
-            before_the_command_line,
-        ),
         test("the_application_runs_with_the_system_s_clock", runs),
+        test(
+            "the_main_window_opens_at_the_size_the_last_one_closed_at",
+            reopened,
+        ),
         test("a_clock_that_cannot_start_opens_no_window", no_clock),
         test("resources_that_do_not_register_are_said", unregistered),
         test(
@@ -81,13 +90,22 @@ fn windows(application: &adw::Application) -> Vec<Window> {
 /// Before the command line is read, an activation opens no window, and
 /// the actions of an alarm's notification find none to act in.
 fn before_the_command_line() {
-    let application = alone();
+    let application = application::application();
+    // An identifier of its own: the target's application, which a launch
+    // would have given its settings, holds the program's on the bus.
+    application.set_application_id(Some("de.ts13.atomos.Clocks.Unlaunched"));
+    application
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(application.windows().len(), 0);
     application.activate();
     application.activate_action("stop-alarm", Some(&"nothing".to_variant()));
     application.activate_action("snooze-alarm", Some(&"nothing".to_variant()));
     bus_drained();
     assert_eq!(application.windows().len(), 0);
+    // Not finalised while it is registered, as a program's application is
+    // not either.
+    std::mem::forget(application);
 }
 
 /// What a run saw of its window.
@@ -178,12 +196,28 @@ fn unregistered() {
 
 /// A directory the C library cannot take leaves the messages as written.
 fn translations() {
-    application::translate_from(Path::new("in\0valid"));
+    PROGRAM.translate_from(Path::new("in\0valid"));
     assert_eq!(
         atomos_clocks::messages::translated(atomos_clocks::messages::CLOCKS),
         "Clocks"
     );
-    application::translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
+    PROGRAM.translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
+}
+
+/// The main window opens at the size the last one closed at, which the
+/// kit keeps in the settings (R23.13).
+fn reopened() {
+    let application = alone();
+    let settings = fresh_settings();
+    let clock = fixed();
+    assert_eq!(
+        window_state::reopened(&application, &settings, || {
+            serve(&clock);
+            Window::new(&application, &settings, &clock, None).upcast()
+        }),
+        Vec::<String>::new()
+    );
+    bus_drained();
 }
 
 /// The program, run with `arguments` and the environment's settings.

@@ -404,6 +404,41 @@ msgstr ""
 "Victoria Niedzielska, 2026\n"
 "Marcel Mrówka, 2026"
 
+msgid "Print version information and exit"
+msgstr "Wyświetla informacje o wersji i kończy działanie"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ogólne"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Skróty klawiszowe"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pomoc"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otwarcie menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferencje"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zamknięcie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zamknięcie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zakończenie działania"
+
 msgid "_Preferences"
 msgstr "_Preferencje"
 
@@ -509,9 +544,6 @@ msgstr "Wyświetlaj istniejące procesy i monitoruj stan systemu"
 
 msgid "_About System Monitor"
 msgstr "_O aplikacji"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Wyświetl kartę procesów"
@@ -696,34 +728,6 @@ msgstr "Przełączenie na procesy"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Przełączenie na systemy plików"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplikacja"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Otwarcie menu"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferencje"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Skróty klawiszowe"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Pomoc"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Zamknięcie okna"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Zakończenie działania"
 
 msgid "Today %l∶%M %p"
 msgstr "Dzisiaj o %H∶%M"

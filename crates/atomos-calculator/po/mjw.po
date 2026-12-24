@@ -1971,6 +1971,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Jor Teron"
 
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Keyboard Shortcuts"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Kerap Paklang"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu Kangpu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Ason-amung paklang"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Window Kanghap"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kanghap"
+
 msgid "_Preferences"
 msgstr "_Ason-amung"
 
@@ -2120,9 +2155,6 @@ msgstr ""
 msgid "Start with given equation"
 msgstr ""
 
-msgid "Show release version"
-msgstr ""
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Angle Unit: %s"
@@ -2200,19 +2232,11 @@ msgid "Defined Variables"
 msgstr "Defined Variables"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Kimi Wi_ndow kangpu"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2226,26 +2250,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Kerap Paklang"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Menu Kangpu"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Ason-amung paklang"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Keyboard Shortcuts"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

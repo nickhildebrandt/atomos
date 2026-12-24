@@ -1982,6 +1982,41 @@ msgstr ""
 "aceydot\n"
 "https://гном.срб — превод Гнома на српски језик"
 
+msgid "Print version information and exit"
+msgstr "Прикажи издање програма"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Опште"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пречице на тастатури"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Прикажи помоћ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Отвори мени"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Прикажи поставке"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затвори прозор"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затвори језичак"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Изађи из програма"
+
 msgid "_Preferences"
 msgstr "_Поставке"
 
@@ -2139,9 +2174,6 @@ msgstr "Решава дату једначину"
 msgid "Start with given equation"
 msgstr "Почиње са датом једначином"
 
-msgid "Show release version"
-msgstr "Прикажи издање програма"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Јединица угла: %s"
@@ -2221,19 +2253,11 @@ msgid "Defined Variables"
 msgstr "Дефинисане променљиве"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Опште"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Отвори нови прозор"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2247,26 +2271,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Изађи из програма"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Прикажи помоћ"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Отвори мени"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Прикажи поставке"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Пречице на тастатури"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

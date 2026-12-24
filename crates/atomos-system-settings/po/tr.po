@@ -375,6 +375,41 @@ msgstr ""
 "Sabri Ünal <yakushabb@gmail.com>\n"
 "Muhammet Kara <muhammetk@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Sürüm numarasını göster"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Genel"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavye kısayolları"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yardım göster"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ana Menü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tercihleri Göster"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pencereyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sekmeyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çık"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -477,9 +512,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "Ayarlar _Hakkında"
 
-msgid "Display version number"
-msgstr "Sürüm numarasını göster"
-
 msgid "List possible panel names and exit"
 msgstr "Olası panel adlarını listele ve çık"
 
@@ -497,10 +529,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Genel"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Paneller"
 
@@ -509,28 +537,12 @@ msgid "Search"
 msgstr "Arama"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Çık"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Yardım göster"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Klavye kısayolları"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Önceki panele geri dön"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Aramayı iptal et"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

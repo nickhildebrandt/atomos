@@ -206,6 +206,41 @@ msgstr ""
 "Ser82-png, 2022-2024\n"
 "Давид Лапшин, 2022"
 
+msgid "Print version information and exit"
+msgstr "Показать информацию о версии и выйти"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общее"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Комбинации клавиш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показать справку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Открыть меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показать параметры"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыть окно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыть вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Выйти"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -363,13 +398,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Общее"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Начать запись"
@@ -385,30 +413,6 @@ msgstr "Воспроизвести / Приостановить / Возобно
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Удалить"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Открыть меню"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Комбинации клавиш"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Выйти"
 
 msgctxt "shortcut window"
 msgid "Recording"

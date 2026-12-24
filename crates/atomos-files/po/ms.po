@@ -145,6 +145,41 @@ msgstr ""
 "Ahmed Noor Kader Mustajir Md Eusoff https://launchpad.net/~sir.ade\n"
 "Hasbullah Bin Pit https://launchpad.net/~sebol"
 
+msgid "Print version information and exit"
+msgstr "Tunjuk versi program."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Am"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan Papan Kekunci"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
+
 msgid "_Preferences"
 msgstr "Ke_utamaan"
 
@@ -250,9 +285,6 @@ msgstr "Capai dan urus fail"
 
 msgid "_About Files"
 msgstr "Perih_al Fail"
-
-msgid "Show the version of the program."
-msgstr "Tunjuk versi program."
 
 msgid "[URI…]"
 msgstr "[URI...]"
@@ -459,10 +491,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr ""
 
@@ -584,26 +612,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

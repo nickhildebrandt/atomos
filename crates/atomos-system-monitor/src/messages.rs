@@ -28,8 +28,6 @@ pub const SUMMARY: Message = Message::new("View current processes and monitor sy
 /// The primary menu's item that shows the about dialog (upstream's
 /// `data/menus.ui`).
 pub const ABOUT: Message = Message::new("_About System Monitor");
-/// The option `--version` (new in the port: upstream has none).
-pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
 /// The option `--show-processes-tab` (upstream's `src/application.cpp`).
 pub const OPTION_PROCESSES: Message = Message::new("Show the Processes tab");
 /// The option `--show-resources-tab`.
@@ -136,8 +134,6 @@ pub const DISK_HISTORY: Message = Message::new("Disk History");
 pub const SECTION_PROCESSES: Message = Message::in_context(SHORTCUTS, "Processes");
 /// Its section of the views.
 pub const SECTION_VIEWS: Message = Message::in_context(SHORTCUTS, "Views");
-/// Its section of the app.
-pub const SECTION_APP: Message = Message::in_context(SHORTCUTS, "App");
 /// `win.search`.
 pub const SHORTCUT_SEARCH: Message = Message::in_context(SHORTCUTS, "Search");
 /// `win.refresh`.
@@ -166,18 +162,6 @@ pub const SHORTCUT_PROPERTIES: Message = Message::in_context(SHORTCUTS, "Propert
 pub const SHORTCUT_MEMORY_MAPS: Message = Message::in_context(SHORTCUTS, "Memory Maps");
 /// `win.open-files`.
 pub const SHORTCUT_OPEN_FILES: Message = Message::in_context(SHORTCUTS, "Open Files");
-/// `app.preferences`.
-pub const SHORTCUT_PREFERENCES: Message = Message::in_context(SHORTCUTS, "Preferences");
-/// F10, the main menu.
-pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Open Menu");
-/// `app.shortcuts`.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard Shortcuts");
-/// `app.help`.
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Help");
-/// `window.close`.
-pub const SHORTCUT_CLOSE_WINDOW: Message = Message::in_context(SHORTCUTS, "Close Window");
-/// `app.quit`.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
 
 /// Every message of the program's own code, in the order the template
 /// lists them.
@@ -187,7 +171,6 @@ pub fn all() -> Vec<Message> {
         SYSTEM_MONITOR,
         SUMMARY,
         ABOUT,
-        OPTION_VERSION,
         OPTION_PROCESSES,
         OPTION_RESOURCES,
         OPTION_FILE_SYSTEMS,
@@ -242,13 +225,6 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_RESOURCES,
         SHORTCUT_PROCESSES,
         SHORTCUT_FILE_SYSTEMS,
-        SECTION_APP,
-        SHORTCUT_MENU,
-        SHORTCUT_PREFERENCES,
-        SHORTCUT_SHORTCUTS,
-        SHORTCUT_HELP,
-        SHORTCUT_CLOSE_WINDOW,
-        SHORTCUT_QUIT,
     ];
     // The Started column's formats.
     all.extend(crate::dates::all());

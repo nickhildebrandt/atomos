@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Matej Urbančič"
 
+msgid "Print version information and exit"
+msgstr "Izpiši podatke o različici in končaj"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Splošno"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tipkovne bližnjice"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pokaže pomoč"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Pokaže lastnosti"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zapri okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zapre zavihek"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Konča program"
+
 msgid "_Preferences"
 msgstr "_Možnosti"
 
@@ -315,9 +350,6 @@ msgstr "Ni nastavljene pisave"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Nastavi delovni imenik terminala"
 
@@ -354,18 +386,6 @@ msgid "New Window"
 msgstr "Odpre novo okno"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -400,10 +420,6 @@ msgstr "Zavihki"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Odpre nov zavihek"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Zapre zavihek"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

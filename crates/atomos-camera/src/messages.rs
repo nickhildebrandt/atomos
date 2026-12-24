@@ -88,21 +88,6 @@ pub const PORTAL_FAILED: Message = Message::new("The camera portal failed");
 pub const NO_SESSION_BUS: Message =
     Message::new("The camera portal could not be reached: there is no session bus");
 
-/// The option `--version` (new in the port: upstream had no command line).
-pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
-
-/// The shortcuts dialog's first section.
-pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
-/// `app.shortcuts`.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Show Shortcuts");
-/// F10, the main menu.
-pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Main Menu");
-/// `app.help` (new in the port: upstream has no help).
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show Help");
-/// `window.close`.
-pub const SHORTCUT_CLOSE_WINDOW: Message = Message::in_context(SHORTCUTS, "Close Window");
-/// `app.quit`.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
 /// The shortcuts dialog's section of the camera.
 pub const SECTION_CAMERA: Message = Message::in_context(SHORTCUTS, "Camera");
 /// `win.mode::picture`.
@@ -112,9 +97,6 @@ pub const SHORTCUT_RECORDING_MODE: Message = Message::in_context(SHORTCUTS, "Rec
 /// `win.shutter`.
 pub const SHORTCUT_SHUTTER: Message =
     Message::in_context(SHORTCUTS, "Take Picture or Start Recording");
-/// `app.preferences`, as upstream's shortcuts window names it.
-pub const SHORTCUT_PREFERENCES: Message =
-    Message::in_context("Shortcut window description", "Open Preferences");
 /// `win.guidelines`.
 pub const SHORTCUT_GUIDELINES: Message =
     Message::in_context(SHORTCUTS, "Show/Hide Composition Guidelines");
@@ -151,14 +133,6 @@ pub fn all() -> Vec<Message> {
         VIDEO_FAILED,
         PORTAL_FAILED,
         NO_SESSION_BUS,
-        OPTION_VERSION,
-        SECTION_GENERAL,
-        SHORTCUT_SHORTCUTS,
-        SHORTCUT_MENU,
-        SHORTCUT_PREFERENCES,
-        SHORTCUT_HELP,
-        SHORTCUT_CLOSE_WINDOW,
-        SHORTCUT_QUIT,
         SECTION_CAMERA,
         SHORTCUT_PICTURE_MODE,
         SHORTCUT_RECORDING_MODE,

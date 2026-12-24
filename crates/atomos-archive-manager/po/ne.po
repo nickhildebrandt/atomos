@@ -210,6 +210,41 @@ msgstr "कुञ्जीपाटी सर्टकट"
 msgid "translator-credits"
 msgstr "Pawan Chitrakar < >"
 
+msgid "Print version information and exit"
+msgstr "संस्करण देखाउनुहोस्"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "साधारण"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "किबोर्स सर्टकटहरू"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "मद्दत देखाउनुहोस्"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मुख्य मेनु"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "विन्डो बन्द गर्नुहोस"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ट्याब बन्द गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "अन्त्य गर्नुहोस्"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -348,9 +383,6 @@ msgstr "यकिन नगरी नै गन्तब्य फोल्ड�
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "सञ्चालन समाप्ति सूचना दिन सूचना प्रणाली प्रयोग गर्नुहोस्"
-
-msgid "Show version"
-msgstr "संस्करण देखाउनुहोस्"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -655,26 +687,6 @@ msgstr "सङ्ग्रह खोल्नुहोस्"
 
 msgid "Archive not found"
 msgstr "सङ्ग्रह फेला परेन"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "साधारण"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "मद्दत देखाउनुहोस्"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "किबोर्स सर्टकटहरू"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "विन्डो बन्द गर्नुहोस"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "अन्त्य गर्नुहोस्"
 
 msgctxt "shortcut window"
 msgid "Archive"

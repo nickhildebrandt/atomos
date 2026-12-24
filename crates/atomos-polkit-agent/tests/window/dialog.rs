@@ -8,12 +8,12 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program;
+use atomos_desktop_kit::translation::bind_or_warn;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::translations;
 use atomos_polkit_agent::dialog::Dialog;
 use atomos_polkit_agent::interface::{self, Begin, Call};
 use atomos_polkit_agent::messages::DOMAIN;
-use atomos_polkit_agent::program::translate_from;
 use atomos_polkit_agent_model::accounts::Identity;
 
 use crate::{accessible, drained, pictured};
@@ -102,7 +102,7 @@ fn the_dialog_in_german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    translate_from(compiled.path());
+    bind_or_warn(DOMAIN, compiled.path());
     let root = Identity {
         uid: 0,
         account: "root".to_owned(),
@@ -122,7 +122,7 @@ fn the_dialog_in_german() {
     pictured(&dialog, "german", "window");
     accessible(&dialog, "german", "tree");
     dialog.finish();
-    translate_from(Path::new(program::LOCALE_DIRECTORY));
+    bind_or_warn(DOMAIN, Path::new(program::LOCALE_DIRECTORY));
     assert_ne!(title, "Authentication Required");
     assert_ne!(cancel.as_deref(), Some("Cancel"));
 }
@@ -242,8 +242,8 @@ fn the_interface_refuses_what_polkitd_does_not_call() {
 }
 
 fn a_binding_refused_leaves_the_messages_english() {
-    translate_from(Path::new("/nonexistent/a\0b"));
+    bind_or_warn(DOMAIN, Path::new("/nonexistent/a\0b"));
     let dialog = Dialog::new("m", &[ada()], 0);
     assert_eq!(dialog.title(), "Authentication Required");
-    translate_from(Path::new(program::LOCALE_DIRECTORY));
+    bind_or_warn(DOMAIN, Path::new(program::LOCALE_DIRECTORY));
 }

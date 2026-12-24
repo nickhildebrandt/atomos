@@ -537,6 +537,41 @@ msgstr ""
 "Zander Brown\n"
 "Andi Chandler"
 
+msgid "Print version information and exit"
+msgstr "Print version information and exit"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Keyboard Shortcuts"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Show Help"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Open Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Show Preferences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Close Window"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Close Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quit"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -645,9 +680,6 @@ msgstr "Clocks for world times, plus alarms, stopwatch and a timer"
 
 msgid "_About Clocks"
 msgstr "_About Clocks"
-
-msgid "Print version information and exit"
-msgstr "Print version information and exit"
 
 msgid "Edit Timer"
 msgstr ""
@@ -797,30 +829,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Show Help"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Open Menu"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Keyboard Shortcuts"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Quit"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

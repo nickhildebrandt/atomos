@@ -149,6 +149,41 @@ msgstr ""
 "  Yannig MARCHEGAY (Kokoyaya) https://launchpad.net/~yannick-marchegay\n"
 "  Quentin PAGÈS"
 
+msgid "Print version information and exit"
+msgstr "Afichar la version del programa."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Acorchis"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afichar l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afichar las preferéncias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tampar la fenèstra o l'onglet"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tampar onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
+
 msgid "_Preferences"
 msgstr "_Preferéncias"
 
@@ -254,9 +289,6 @@ msgstr "Accedir als fichièrs e los organizar"
 
 msgid "_About Files"
 msgstr "A _prepaus de Fichièrs"
-
-msgid "Show the version of the program."
-msgstr "Afichar la version del programa."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -463,10 +495,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicacion"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Accions"
 
@@ -589,26 +617,6 @@ msgstr "Cercar dins lo dorsièr actual"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Fenèstra novèla"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Tampar la fenèstra o l'onglet"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Acorchis"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Afichar l'ajuda"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Quitar"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Los noms de fichièrs pòdon pas conténer « / »"

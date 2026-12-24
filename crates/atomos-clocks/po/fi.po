@@ -532,6 +532,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Jiri Grönroos, JR-Fi"
 
+msgid "Print version information and exit"
+msgstr "Tulosta versiotiedot ja poistu"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pikanäppäimet"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Näytä ohje"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Avaa valikko"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Näytä asetukset"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Sulje ikkuna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sulje välilehti"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lopeta"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -640,9 +675,6 @@ msgstr "Kellot eri puolille maailmaa, herätykset, sekuntikello ja ajastin"
 
 msgid "_About Clocks"
 msgstr "_Tietoja - Kellot"
-
-msgid "Print version information and exit"
-msgstr "Tulosta versiotiedot ja poistu"
 
 msgid "Edit Timer"
 msgstr ""
@@ -792,30 +824,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Yleiset"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Näytä ohje"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Avaa valikko"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Pikanäppäimet"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Lopeta"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

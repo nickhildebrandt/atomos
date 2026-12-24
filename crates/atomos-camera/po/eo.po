@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Kristjan SCHMIDT"
 
+msgid "Print version information and exit"
+msgstr "Eligi versian informon kaj ĉesi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ĝenerala"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Montri klavkombinojn"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Montri helpon"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ĉefa menuo"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Malfermi agordojn"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermi fenestron"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermi langeton"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Eliri"
+
 msgid "_Preferences"
 msgstr "_Agordoj"
 
@@ -314,37 +349,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Ĝenerala"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Montri klavkombinojn"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Ĉefa menuo"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Malfermi agordojn"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Fermi fenestron"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Eliri"
 
 msgctxt "shortcut window"
 msgid "Camera"

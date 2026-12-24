@@ -222,6 +222,41 @@ msgstr ""
 "Jean-Marc Tissières\n"
 "Guillaume Bernard"
 
+msgid "Print version information and exit"
+msgstr "Afficher la version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Général"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Raccourcis clavier"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afficher l’aide"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afficher les préférences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermer la fenêtre"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermer l’onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitter"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -360,9 +395,6 @@ msgstr "Créer le dossier de destination sans demander confirmation"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Utiliser le système de notification pour avertir de la fin de l’opération"
-
-msgid "Show version"
-msgstr "Afficher la version"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -667,26 +699,6 @@ msgstr "_Ouvrir l’archive"
 
 msgid "Archive not found"
 msgstr "Archive introuvable"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Général"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Afficher l’aide"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Raccourcis clavier"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Fermer la fenêtre"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Quitter"
 
 msgctxt "shortcut window"
 msgid "Archive"

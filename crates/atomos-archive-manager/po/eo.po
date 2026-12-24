@@ -218,6 +218,41 @@ msgstr ""
 "Daniel PUENTES\n"
 "Carmen Bianca BAKKER"
 
+msgid "Print version information and exit"
+msgstr "Montri version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ĝenerala"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavkombinoj"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Montri helpon"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ĉefa menuo"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Montri agordojn"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermi fenestron"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermi langeton"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ĉesi"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -356,9 +391,6 @@ msgstr "Krei celdosierujon sen peti permeson"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Uzi la sciiga sistemo por sciigi pri operacia kompleteco"
-
-msgid "Show version"
-msgstr "Montri version"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -663,26 +695,6 @@ msgstr "_Malfermi la arĥivon"
 
 msgid "Archive not found"
 msgstr "Arĥivo ne trovita"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

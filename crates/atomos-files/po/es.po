@@ -149,6 +149,41 @@ msgstr ""
 "Ismael Olea <ismael@olea.org>, 2001\n"
 "Jorge Carrasquilla Soares <jorge@conectiva.com.br>, 2000"
 
+msgid "Print version information and exit"
+msgstr "Mostrar la versión del programa."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atajos"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar la ayuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar las preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Cerrar ventana o pestaña"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cerrar pestaña"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Salir"
+
 msgid "_Preferences"
 msgstr "Prefere_ncias"
 
@@ -254,9 +289,6 @@ msgstr "Acceder a archivos y organizarlos"
 
 msgid "_About Files"
 msgstr "Acerca _de Archivos"
-
-msgid "Show the version of the program."
-msgstr "Mostrar la versión del programa."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -463,10 +495,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicación"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Acciones"
 
@@ -589,26 +617,6 @@ msgstr "Buscar en la carpeta actual"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Ventana nueva"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Cerrar ventana o pestaña"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Atajos"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Mostrar la ayuda"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Salir"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Los nombres de archivos no pueden contener «/»"

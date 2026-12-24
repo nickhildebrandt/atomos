@@ -6,8 +6,9 @@
 //! `data/ui/shortcuts-dialog.ui`), in the kit's type. The kit sets the
 //! application's accelerators from it and builds the shortcuts dialog from
 //! it, so that neither can name a key the other does not (the rulebook,
-//! R7.3); it lists every common key the kit gives, with the kit's key, so
-//! that the dialog shows them (R23.9).
+//! R7.3), after the kit's common rows -- the shortcuts, the manual, the
+//! main menu, closing and quitting -- which it does not restate
+//! (`shortcuts::common`, R23.9); its general rows join the kit's section.
 //!
 //! A key an action carries names the action, and the dialog shows the keys
 //! the application has for it at the time. A key the window handles itself
@@ -22,135 +23,81 @@
 //! title is under the face that does it. With several stopwatches, Escape
 //! pauses them all on their list and resets the one of a stopwatch's page,
 //! so the stopwatch's section lists both. F1 opens the manual through the
-//! kit's `app.help`, where upstream had `win.help`, and Ctrl+W, which
-//! upstream's dialog did not list, closes the window.
+//! kit's `app.help`, where upstream had `win.help`.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_desktop_kit::translation::SECTION_GENERAL;
 
 use crate::messages;
 
-/// Every key of the Clocks, in the order of the shortcuts dialog.
-pub const TABLE: [Shortcut; 20] = [
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_HELP,
-        action: Some("app.help"),
-        keys: &["F1"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_MENU,
-        action: None,
-        keys: &["F10"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_SHORTCUTS,
-        action: Some("app.shortcuts"),
-        keys: &["<Control>question"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_CLOSE,
-        action: Some("window.close"),
-        keys: &["<Control>w"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_QUIT,
-        action: Some("app.quit"),
-        keys: &["<Control>q"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_NEXT,
-        action: Some("win.navigate-forward"),
-        keys: &["<Control><Alt>Page_Down"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_PREVIOUS,
-        action: Some("win.navigate-backward"),
-        keys: &["<Control><Alt>Page_Up"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_WORLD,
-        action: None,
-        keys: &["<Alt>1"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_ALARMS,
-        action: None,
-        keys: &["<Alt>2"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_STOPWATCH,
-        action: None,
-        keys: &["<Alt>3"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_TIMER,
-        action: None,
-        keys: &["<Alt>4"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_SELECT_ALL,
-        action: None,
-        keys: &[SELECT_ALL],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_DELETE_SELECTED,
-        action: None,
-        keys: &[DELETE_SELECTED],
-    },
-    Shortcut {
-        section: messages::SECTION_WORLD,
-        title: messages::SHORTCUT_ADD_CLOCK,
-        action: Some("win.new"),
-        keys: &["<Control>n"],
-    },
-    Shortcut {
-        section: messages::SECTION_ALARM,
-        title: messages::SHORTCUT_ADD_ALARM,
-        action: Some("win.new"),
-        keys: &["<Control>n"],
-    },
-    Shortcut {
-        section: messages::SECTION_STOPWATCH,
-        title: messages::SHORTCUT_NEW_STOPWATCH,
-        action: Some("win.new"),
-        keys: &["<Control>n"],
-    },
-    Shortcut {
-        section: messages::SECTION_STOPWATCH,
-        title: messages::SHORTCUT_TIMER_ESCAPE,
-        action: None,
-        keys: &["Escape"],
-    },
-    Shortcut {
-        section: messages::SECTION_STOPWATCH,
-        title: messages::SHORTCUT_STOPWATCH_ESCAPE,
-        action: None,
-        keys: &["Escape"],
-    },
-    Shortcut {
-        section: messages::SECTION_TIMER,
-        title: messages::SHORTCUT_TIMER_ESCAPE,
-        action: None,
-        keys: &["Escape"],
-    },
-    Shortcut {
-        section: messages::SECTION_TIMER,
-        title: messages::SHORTCUT_NEW_TIMER,
-        action: Some("win.new"),
-        keys: &["<Control>n"],
-    },
+/// The Clocks' own keys, in the order of the shortcuts dialog, after the
+/// kit's common rows.
+pub const TABLE: [Shortcut; 15] = [
+    Shortcut::action(
+        SECTION_GENERAL,
+        messages::SHORTCUT_NEXT,
+        "win.navigate-forward",
+        &["<Control><Alt>Page_Down"],
+    ),
+    Shortcut::action(
+        SECTION_GENERAL,
+        messages::SHORTCUT_PREVIOUS,
+        "win.navigate-backward",
+        &["<Control><Alt>Page_Up"],
+    ),
+    Shortcut::focused(SECTION_GENERAL, messages::SHORTCUT_WORLD, &["<Alt>1"]),
+    Shortcut::focused(SECTION_GENERAL, messages::SHORTCUT_ALARMS, &["<Alt>2"]),
+    Shortcut::focused(SECTION_GENERAL, messages::SHORTCUT_STOPWATCH, &["<Alt>3"]),
+    Shortcut::focused(SECTION_GENERAL, messages::SHORTCUT_TIMER, &["<Alt>4"]),
+    Shortcut::focused(
+        SECTION_GENERAL,
+        messages::SHORTCUT_SELECT_ALL,
+        &[SELECT_ALL],
+    ),
+    Shortcut::focused(
+        SECTION_GENERAL,
+        messages::SHORTCUT_DELETE_SELECTED,
+        &[DELETE_SELECTED],
+    ),
+    Shortcut::action(
+        messages::SECTION_WORLD,
+        messages::SHORTCUT_ADD_CLOCK,
+        "win.new",
+        &["<Control>n"],
+    ),
+    Shortcut::action(
+        messages::SECTION_ALARM,
+        messages::SHORTCUT_ADD_ALARM,
+        "win.new",
+        &["<Control>n"],
+    ),
+    Shortcut::action(
+        messages::SECTION_STOPWATCH,
+        messages::SHORTCUT_NEW_STOPWATCH,
+        "win.new",
+        &["<Control>n"],
+    ),
+    Shortcut::focused(
+        messages::SECTION_STOPWATCH,
+        messages::SHORTCUT_TIMER_ESCAPE,
+        &["Escape"],
+    ),
+    Shortcut::focused(
+        messages::SECTION_STOPWATCH,
+        messages::SHORTCUT_STOPWATCH_ESCAPE,
+        &["Escape"],
+    ),
+    Shortcut::focused(
+        messages::SECTION_TIMER,
+        messages::SHORTCUT_TIMER_ESCAPE,
+        &["Escape"],
+    ),
+    Shortcut::action(
+        messages::SECTION_TIMER,
+        messages::SHORTCUT_NEW_TIMER,
+        "win.new",
+        &["<Control>n"],
+    ),
 ];
 
 /// The keys the window binds to its faces, `Alt+1` to `Alt+4`, as upstream

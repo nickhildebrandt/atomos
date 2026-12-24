@@ -144,6 +144,41 @@ msgstr ""
 "غەيرەت ت.كەنجى <gheyret@gmail.com>\n"
 "ئابدۇقادىر ئابلىز <sahranbay@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "پىروگراممىنىڭ نەشرىنى كۆرسىتىدۇ."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ئادەتتىكى"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "تېزلەتمە"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ياردەمنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ئاساسىي تىزىملىك"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "مايىللىقنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "كۆزنەك ياكى بەتكۈچنى ياپ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بەتكۈچ ياپ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "چېكىن"
+
 msgid "_Preferences"
 msgstr "مايىللىق(_P)"
 
@@ -245,9 +280,6 @@ msgstr "ھۆججەتلەرنى تەشكىللەش ۋە زىيارەت"
 
 msgid "_About Files"
 msgstr "ھۆججەت ھەققىدە(_A)"
-
-msgid "Show the version of the program."
-msgstr "پىروگراممىنىڭ نەشرىنى كۆرسىتىدۇ."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -446,10 +478,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "ئەپ"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "مەشغۇلات"
 
@@ -572,26 +600,6 @@ msgstr "نۆۋەتتىكى قىسقۇچنى ئىزدە"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "يېڭى كۆزنەك"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "كۆزنەك ياكى بەتكۈچنى ياپ"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "تېزلەتمە"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "ياردەمنى كۆرسەت"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "چېكىن"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "ھۆججەت ئاتىدا «/» بولسا بولمايدۇ"

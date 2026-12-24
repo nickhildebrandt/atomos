@@ -16,6 +16,7 @@ use atomos_clocks::settings::keys as setting;
 use atomos_clocks::stopwatch_item::StopwatchItem;
 use atomos_clocks::window::Window;
 use atomos_clocks_model::stopwatch::State;
+use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_label_colour::Colour;
 use atomos_shell_interface::interface::GET_ITEMS;
@@ -55,7 +56,7 @@ pub(crate) fn provider_tests() -> Vec<Test> {
             world,
         ),
         test(
-            "clocks_that_cannot_be_served_or_read_say_so_and_serve_what_they_can",
+            "clocks_are_served_once_on_a_bus_from_the_settings_they_are_handed",
             refused,
         ),
     ]
@@ -285,25 +286,29 @@ fn world() {
 }
 
 /// The Clocks' lists cannot be served a second time at their object, and
-/// say so; an application on no bus serves none; and without their
-/// settings they serve the stopwatches alone, the world clocks said to
-/// the journal as left out.
+/// say so; an application on no bus serves none; and an application's
+/// lists follow the settings they are handed -- the launch's, here of a
+/// memory backend of the test's own -- not settings opened anew.
 fn refused() {
     let application = registered();
+    let launched = program::settings(&application)
+        .unwrap_or_else(|| panic!("the tests' application holds no settings"));
     assert!(
-        provider::provided(
-            &application,
-            atomos_desktop_kit::settings::open(atomos_clocks::settings::SCHEMA)
-        )
-        .is_none(),
+        provider::provided(&application, &launched).is_none(),
         "served already, at startup"
     );
+    let own = gio::Settings::with_backend(
+        atomos_clocks::settings::SCHEMA,
+        &gio::memory_settings_backend_new(),
+    );
+    own.set_strv(setting::WORLD_CLOCKS, [BERLIN])
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let unregistered = adw::Application::new(
         Some("de.ts13.atomos.Clocks.Unregistered"),
         gio::ApplicationFlags::NON_UNIQUE,
     );
     assert!(
-        provider::provided(&unregistered, Err(missing())).is_none(),
+        provider::provided(&unregistered, &own).is_none(),
         "on no bus"
     );
     let other = adw::Application::new(
@@ -313,18 +318,19 @@ fn refused() {
     other
         .register(gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let served = provider::provided(&other, Err(missing()))
-        .unwrap_or_else(|| panic!("served without settings"));
-    assert!(served.entries().is_empty(), "no world clock");
+    let served = provider::provided(&other, &own)
+        .unwrap_or_else(|| panic!("not served on its own connection"));
+    assert_eq!(
+        served
+            .entries()
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .collect::<Vec<_>>(),
+        [BERLIN],
+        "the world clock of the settings it was handed"
+    );
     assert!(served.live_items().is_empty(), "no window");
     // Not finalised while it is registered, as a program's application is
     // not either.
     std::mem::forget(other);
-}
-
-/// The settings' schema not installed.
-fn missing() -> atomos_desktop_kit::settings::Error {
-    atomos_desktop_kit::settings::Error::Missing {
-        schema: atomos_clocks::settings::SCHEMA.to_owned(),
-    }
 }

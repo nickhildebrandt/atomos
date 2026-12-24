@@ -144,6 +144,41 @@ msgstr ""
 "Arlewatyerre Tuhoro-Bell <aidan@ursa.nz>\n"
 "Te Rōpū Whakamāori GNOME https://gitlab.gnome.org/Teams/Translation/mi"
 
+msgid "Print version information and exit"
+msgstr "Tā i ngā mōhiohio putanga, ka puta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ahuwhānui"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Ngā Pokatata"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Whakaatu Āwhina"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Tahua Matua"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Kati Matapihi, Ripa rānei"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Kati Ripa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Whakamutu"
+
 msgid "_Preferences"
 msgstr "_Manakohanga"
 
@@ -248,9 +283,6 @@ msgid "Access and organize files"
 msgstr ""
 
 msgid "_About Files"
-msgstr ""
-
-msgid "Show the version of the program."
 msgstr ""
 
 msgid "[URI…]"
@@ -458,10 +490,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Taupānga"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Ngā Mahi"
 
@@ -584,26 +612,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Matapihi Hōu"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Kati Matapihi, Ripa rānei"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Ngā Pokatata"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Whakaatu Āwhina"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Whakamutu"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr ""

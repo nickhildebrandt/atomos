@@ -286,6 +286,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Asier Saratsua Garmendia <asiersarasua@ni.eus>"
 
+msgid "Print version information and exit"
+msgstr "Erakutsi argitaratze-bertsioa"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Orokorra"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Laster-teklak"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Erakutsi laguntza"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ireki menua"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Erakutsi hobespenak"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Itxi leihoa"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Itxi fitxa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Irten"
+
 msgid "_Preferences"
 msgstr "_Hobespenak"
 
@@ -394,9 +429,6 @@ msgstr "Egin zure argazkien eta dokumentuen kopia digital bat"
 
 msgid "_About Document Scanner"
 msgstr "Dokumentuen eskanerrari _buruz"
-
-msgid "Show release version"
-msgstr "Erakutsi argitaratze-bertsioa"
 
 msgid "Searching for Scanners…"
 msgstr "Eskanerrak bilatzen…"
@@ -528,10 +560,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Orokorra"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Eskaneatzea"
 
@@ -542,26 +570,6 @@ msgstr "Dokumentuaren eraldaketa"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Dokumentuen kudeaketa"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Erakutsi laguntza"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Ireki menua"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Erakutsi hobespenak"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Laster-teklak"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Irten"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -606,10 +614,6 @@ msgstr "Hasi dokumentu berria"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Gorde eskaneatutako dokumentua"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

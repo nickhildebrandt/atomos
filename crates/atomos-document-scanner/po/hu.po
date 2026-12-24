@@ -300,6 +300,41 @@ msgstr ""
 "  csola48 https://launchpad.net/~mail-csordaslaszlo\n"
 "  Úr Balázs https://launchpad.net/~urbalazs"
 
+msgid "Print version information and exit"
+msgstr "Verziószám megjelenítése"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Általános"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Súgó megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menü megnyitása"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Beállítások megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Ablak bezárása"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lap bezárása"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kilépés"
+
 msgid "_Preferences"
 msgstr "_Beállítások"
 
@@ -408,9 +443,6 @@ msgstr "Készítsen digitális másolatot a fényképeiről és dokumentumairól
 
 msgid "_About Document Scanner"
 msgstr "A Szkenner _névjegye"
-
-msgid "Show release version"
-msgstr "Verziószám megjelenítése"
 
 msgid "Searching for Scanners…"
 msgstr "Szkennerek keresése…"
@@ -542,10 +574,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Általános"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Szkennelés"
 
@@ -556,26 +584,6 @@ msgstr "Dokumentum módosítás"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Dokumentumkezelés"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Súgó megjelenítése"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Menü megnyitása"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Beállítások megjelenítése"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Gyorsbillentyűk"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Kilépés"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -620,10 +628,6 @@ msgstr "Új dokumentum létrehozása"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Beszkennelt dokumentum mentése"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

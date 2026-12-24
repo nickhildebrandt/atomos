@@ -539,6 +539,41 @@ msgstr ""
 "išvertė:\n"
 "Aurimas Černius"
 
+msgid "Print version information and exit"
+msgstr "Atspausdinti versijos informaciją ir išeiti"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Bendra"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Atverti meniu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Rodyti nuostatas"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Užverti langą"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Užverti kortelę"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -651,9 +686,6 @@ msgstr "Pasaulio laikų laikrodžiai, taip pat žadintuvai, chronometras ir laik
 
 msgid "_About Clocks"
 msgstr "_Apie laikrodžius"
-
-msgid "Print version information and exit"
-msgstr "Atspausdinti versijos informaciją ir išeiti"
 
 msgid "Edit Timer"
 msgstr ""
@@ -809,30 +841,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Bendra"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Rodyti žinyną"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Atverti meniu"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Klaviatūros trumpiniai"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Išeiti"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

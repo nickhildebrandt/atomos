@@ -111,6 +111,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "OIS, 2022"
 
+msgid "Print version information and exit"
+msgstr "Monstrar li information del version, poy surtir"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Rapid-tastes"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cluder li carte"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surtir"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -300,9 +335,6 @@ msgstr ""
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Assignar li directoria de labor"
 
@@ -339,18 +371,6 @@ msgid "New Window"
 msgstr "Nov fenestre"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -385,10 +405,6 @@ msgstr "Cartes"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nov carte"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Cluder li carte"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

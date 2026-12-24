@@ -291,6 +291,41 @@ msgstr ""
 "Miquel-Àngel Burgos i Fradeja (2020)\n"
 "Maite Guix <maite.guix@me.com> (2021)"
 
+msgid "Print version information and exit"
+msgstr "Mostra la versió de llançament"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Dreceres de teclat"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Obre el menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra les preferències"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tanca la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tanca la pestanya"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surt"
+
 msgid "_Preferences"
 msgstr "_Preferències"
 
@@ -399,9 +434,6 @@ msgstr "Feu una còpia digital de les vostres fotografies i documents"
 
 msgid "_About Document Scanner"
 msgstr "_Quant a l'Escàner de documents"
-
-msgid "Show release version"
-msgstr "Mostra la versió de llançament"
 
 msgid "Searching for Scanners…"
 msgstr "S'estan cercant escàners…"
@@ -533,10 +565,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Escaneig"
 
@@ -547,26 +575,6 @@ msgstr "Modificació de documents"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Gestió de documents"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Mostra l'ajuda"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Obre el menú"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Mostra les preferències"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Dreceres de teclat"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Surt"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -611,10 +619,6 @@ msgstr "Comença un document nou"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Desa el document escanejat"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

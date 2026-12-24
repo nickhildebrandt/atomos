@@ -379,6 +379,41 @@ msgstr ""
 "Giovanni Campagna\n"
 "Leonardo Pantani <leonardo.pantani@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Stampa le informazioni sulla versione ed esce"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generali"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'aiuto"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menù principale"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra le preferenze"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Chiude la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Chiude la scheda"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Esce"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -492,26 +527,8 @@ msgstr "I_nformazioni su Meteo"
 msgid "Weather;Forecast;"
 msgstr "Tempo;Previsioni;Meteo;"
 
-msgid "Print version information and exit"
-msgstr ""
-
 #. Translators: shown in the about dialog's legal notices; %s is the address of the licence's text on the computer. Keep the link's markup.
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
-msgstr ""
-
-msgid "General"
-msgstr ""
-
-msgid "Show Help"
-msgstr ""
-
-msgid "Open Menu"
-msgstr ""
-
-msgid "Close Window"
-msgstr ""
-
-msgid "Quit"
 msgstr ""
 
 msgid "The forecast service is not running, and no forecast can be shown"

@@ -216,6 +216,41 @@ msgstr ""
 "Andika Triwidada, 2011-2013, 2022, 2024.\n"
 "Kukuh Syafaat, 2017-2023."
 
+msgid "Print version information and exit"
+msgstr "Menampilkan versi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan papan tik"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Tampilkan bantuan"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu Utama"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tampilkan Preferensi"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tutup jendela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tutup Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -350,9 +385,6 @@ msgstr "Membuat folder yang dituju tanpa konfirmasi"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Menggunakan sistem notifikasi untuk pemberitahuan selesainya operasi"
-
-msgid "Show version"
-msgstr "Menampilkan versi"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -655,26 +687,6 @@ msgstr "_Buka Arsip"
 
 msgid "Archive not found"
 msgstr "Arsip tak ditemukan"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Umum"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Tampilkan bantuan"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Pintasan papan tik"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Tutup jendela"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Keluar"
 
 msgctxt "shortcut window"
 msgid "Archive"

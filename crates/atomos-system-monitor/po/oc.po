@@ -394,6 +394,41 @@ msgstr ""
 "Cédric Valmary (totenoc.eu)\n"
 "Quentin PAGÈS"
 
+msgid "Print version information and exit"
+msgstr "Afichar las informacions de version e quitar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Acorchis de clavièr"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Dobrir lo menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferéncias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tampar la fenèstra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tampar onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
+
 msgid "_Preferences"
 msgstr "_Preferéncias"
 
@@ -499,9 +534,6 @@ msgstr "Afichar los procèssus en cors e susvelhar l'estat del sistèma"
 
 msgid "_About System Monitor"
 msgstr "_A prepaus del Monitor Sistèma"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Afichar l'onglet Procèssus"
@@ -686,34 +718,6 @@ msgstr "Bascular als processús"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Bascular als sistèmas de fichièrs"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicacion"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Dobrir lo menú"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferéncias"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Acorchis de clavièr"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Ajuda"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Tampar la fenèstra"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Quitar"
 
 msgid "Today %l∶%M %p"
 msgstr "Uèi %H:%M"

@@ -537,6 +537,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "ᱛᱚᱨᱡᱚᱢᱟ-ᱠᱨᱮᱰᱤᱴ"
 
+msgid "Print version information and exit"
+msgstr "ᱵᱷᱟᱨᱥᱚᱱ ᱵᱤᱵᱨᱚᱬ ᱪᱷᱟᱯᱟᱭ ᱢᱮ ᱟᱨ ᱚᱰᱚᱠᱚᱜ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ᱥᱟᱫᱷᱟᱨᱚᱬ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ᱜᱚᱲᱚ ᱫᱮᱠᱷᱟᱣᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ᱢᱮᱱᱩ ᱡᱷᱤᱡᱽ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "ᱠᱩᱥᱤᱠᱚ ᱩᱫᱩᱜ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ᱵᱟᱹᱜᱤ ᱢᱮ"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -649,9 +684,6 @@ msgstr "ᱡᱮᱜᱮᱫ ᱨᱮᱭᱟᱜ ᱚᱠᱛᱚ ᱞᱟᱹᱜᱤᱫ ᱚᱠ�
 
 msgid "_About Clocks"
 msgstr "ᱜᱷᱚᱲᱤ ᱵᱚᱵᱚᱛ"
-
-msgid "Print version information and exit"
-msgstr "ᱵᱷᱟᱨᱥᱚᱱ ᱵᱤᱵᱨᱚᱬ ᱪᱷᱟᱯᱟᱭ ᱢᱮ ᱟᱨ ᱚᱰᱚᱠᱚᱜ ᱢᱮ"
 
 msgid "Edit Timer"
 msgstr ""
@@ -807,30 +839,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ᱥᱟᱫᱷᱟᱨᱚᱬ"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "ᱜᱚᱲᱚ ᱫᱮᱠᱷᱟᱣᱢᱮ"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "ᱢᱮᱱᱩ ᱡᱷᱤᱡᱽ ᱢᱮ"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "ᱵᱟᱹᱜᱤ ᱢᱮ"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

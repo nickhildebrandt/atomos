@@ -397,6 +397,41 @@ msgstr ""
 "مهیار مقیمی\n"
 "روزبه پورنادر"
 
+msgid "Print version information and exit"
+msgstr "چاپ اطّلاعات نگارش و خروج"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عمومی"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "میان‌برهای صفحه‌کلید"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "راهنما"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "گشودن فهرست"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "ترجیحات"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "بستن پنجره"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بستن زبانه"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "خروج"
+
 msgid "_Preferences"
 msgstr "_ترجیحات"
 
@@ -502,9 +537,6 @@ msgstr "دیدن فرایند‌های جاری و پایش حالت سامان�
 
 msgid "_About System Monitor"
 msgstr "_دربارهٔ پایشگر سامانه"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "نمایش زبانهٔ فرایندها"
@@ -689,34 +721,6 @@ msgstr "تعویض به فرآیندها"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "تعویض به سامانه‌های پرونده"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "کاره"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "گشودن فهرست"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "ترجیحات"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "میان‌برهای صفحه‌کلید"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "راهنما"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "بستن پنجره"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "خروج"
 
 msgid "Today %l∶%M %p"
 msgstr "امروز %Ol:%OM %p"

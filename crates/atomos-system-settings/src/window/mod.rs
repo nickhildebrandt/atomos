@@ -75,7 +75,7 @@ impl Window {
             .build();
         let imp = window.imp();
         imp.sources.get_or_init(|| sources);
-        window.add_action(&interface.create_action(keys::CLOCK_FORMAT));
+        atomos_desktop_kit::settings::action(&window, interface, keys::CLOCK_FORMAT);
         imp.search_button
             .bind_property("active", &*imp.search_bar, "search-mode-enabled")
             .bidirectional()

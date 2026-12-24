@@ -532,6 +532,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "প্রযোজ্য নয়"
 
+msgid "Print version information and exit"
+msgstr "সংস্করণ সংক্রান্ত তথ্য প্রিন্ট করে প্রস্থান করুন"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "কি-বোর্ড শর্টকাট"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
 msgid "_Preferences"
 msgstr ""
 
@@ -640,9 +675,6 @@ msgstr "বিশ্বঘড়ি, প্লাস অ্যালার্ম
 
 msgid "_About Clocks"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr "সংস্করণ সংক্রান্ত তথ্য প্রিন্ট করে প্রস্থান করুন"
 
 msgid "Edit Timer"
 msgstr ""
@@ -791,30 +823,6 @@ msgid "Export Laps"
 msgstr ""
 
 msgid "The laps could not be written"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
 msgstr ""
 
 msgctxt "shortcut window"

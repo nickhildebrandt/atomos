@@ -210,6 +210,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Baurzhan Muftakhidinov"
 
+msgid "Print version information and exit"
+msgstr "Нұсқасын көрсету"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Жалпы"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пернетақта жарлықтары"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Көмекті көрсету"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Басты мәзір"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Баптауларды көрсету"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Терезені жабу"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Бетті жабу"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Шығу"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -344,9 +379,6 @@ msgstr "Мақсат бумасын растауды сұрамай жасау"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Әрекеттің аяқталғаны жөнінде хабарлау үшін хабарлама жүйесін қолдану"
-
-msgid "Show version"
-msgstr "Нұсқасын көрсету"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -649,26 +681,6 @@ msgstr "_Архивті ашу"
 
 msgid "Archive not found"
 msgstr "Архив табылмады"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Жалпы"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Көмекті көрсету"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Пернетақта жарлықтары"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Терезені жабу"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Шығу"
 
 msgctxt "shortcut window"
 msgid "Archive"

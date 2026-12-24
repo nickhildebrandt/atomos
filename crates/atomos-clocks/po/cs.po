@@ -539,6 +539,41 @@ msgstr ""
 "Marek Černocký\n"
 "Dagobert Janota"
 
+msgid "Print version information and exit"
+msgstr "Vypsat informace o verzi a skončit"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Obecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové zkratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobrazit nápovědu"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otevřít nabídku"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobrazit předvolby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zavřít okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zavřít kartu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončit"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -651,9 +686,6 @@ msgstr "Hodiny s časy ve světě, budíkem, stopkami a odpočtem"
 
 msgid "_About Clocks"
 msgstr "O _aplikaci Hodiny"
-
-msgid "Print version information and exit"
-msgstr "Vypsat informace o verzi a skončit"
 
 msgid "Edit Timer"
 msgstr ""
@@ -809,30 +841,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Obecné"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Zobrazit nápovědu"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Otevřít nabídku"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Klávesové zkratky"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ukončit"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

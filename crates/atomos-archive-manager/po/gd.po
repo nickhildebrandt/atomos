@@ -210,6 +210,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "GunChleoc"
 
+msgid "Print version information and exit"
+msgstr "Seall an tionndadh"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Coitcheann"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Ath-ghoiridean a’ mheur-chlàir"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Fàg an-seo"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -356,9 +391,6 @@ msgstr "Cruthaich pasgan-uidhe gun a bhith ag iarraidh dearbhadh"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Cleachd siostam nam brathan airson brath mu choileanas an obrachaidh"
-
-msgid "Show version"
-msgstr "Seall an tionndadh"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -667,26 +699,6 @@ msgstr "F_osgail an tasglann"
 
 msgid "Archive not found"
 msgstr "Cha deach an tasglann a lorg"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

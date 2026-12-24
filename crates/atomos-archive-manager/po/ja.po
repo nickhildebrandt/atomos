@@ -222,6 +222,41 @@ msgstr ""
 "Makoto Sakaguchi\n"
 "Ryo Nakano"
 
+msgid "Print version information and exit"
+msgstr "バージョンを表示する"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "キーボードショートカットを表示する"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ヘルプを表示する"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "メインメニュー"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "設定を表示する"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ウィンドウを閉じる"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "タブを閉じる"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "終了する"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -356,9 +391,6 @@ msgstr "展開先のフォルダーを作成するときに確認しない"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "通知システムを使用して操作の完了を通知する"
-
-msgid "Show version"
-msgstr "バージョンを表示する"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -661,26 +693,6 @@ msgstr "アーカイブを開く(_O)"
 
 msgid "Archive not found"
 msgstr "アーカイブが見つかりませんでした"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "全般"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "ヘルプを表示する"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "キーボードショートカットを表示する"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "ウィンドウを閉じる"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "終了する"
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -150,6 +150,41 @@ msgstr ""
 "Marcos Lans <marcoslansgarza@gmail.com>, 2018\n"
 "Proxecto Trasno - Tradución de software libre ao galego <proxecto@trasno.net>, 1999-2012"
 
+msgid "Print version information and exit"
+msgstr "Mostrar a versión do programa."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Xeral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atallos"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar a axuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar as preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pechar xanela ou lapela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Pechar lapela"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Saír"
+
 msgid "_Preferences"
 msgstr "_Preferencias"
 
@@ -255,9 +290,6 @@ msgstr "Acceda e organice os seus ficheiros"
 
 msgid "_About Files"
 msgstr "_Sobre Ficheiros"
-
-msgid "Show the version of the program."
-msgstr "Mostrar a versión do programa."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -464,10 +496,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicación"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Accións"
 
@@ -590,26 +618,6 @@ msgstr "Buscar no cartafol actual"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nova xanela"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Pechar xanela ou lapela"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Atallos"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Mostrar a axuda"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Saír"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Os nomes de ficheiros non poden conter «/»"

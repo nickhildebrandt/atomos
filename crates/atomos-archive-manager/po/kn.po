@@ -209,6 +209,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "ಶಂಕರ್ ಪ್ರಸಾದ್ ಎಂ. ವಿ., ರೇಣುಕಾ ಪ್ರಸಾದ್"
 
+msgid "Print version information and exit"
+msgstr "ಆವೃತ್ತಿಯನ್ನು ತೋರಿಸು"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ಕೀಲಿಮಣೆ-ಸುಲಭ ಆಯ್ಕೆಗಳು"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ನಿರ್ಗಮಿಸು"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -347,9 +382,6 @@ msgstr "ಖಚಿತಪಡಿಸಲು ಕೇಳದೆ ಉದ್ದೇಶಿತ 
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "ಕಾರ್ಯಾಚರಣೆಯು ಪೂರ್ಣಗೊಂಡಿದೆ ಎನ್ನುವುದನ್ನು ಸೂಚಿಸಲು ಸೂಚನಾ ವ್ಯವಸ್ಥೆಯನ್ನು ಬಳಸು"
-
-msgid "Show version"
-msgstr "ಆವೃತ್ತಿಯನ್ನು ತೋರಿಸು"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -645,26 +677,6 @@ msgstr "ಆರ್ಕೈವನ್ನು ತೆಗೆ(_O)"
 
 msgid "Archive not found"
 msgstr "ಸಂಗ್ರಹ ಕಂಡುಬಂದಿಲ್ಲ."
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

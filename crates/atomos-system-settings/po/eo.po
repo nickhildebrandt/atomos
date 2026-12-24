@@ -384,6 +384,41 @@ msgstr ""
 "Carmen Bianca BAKKER\n"
 "Kristjan SCHMIDT"
 
+msgid "Print version information and exit"
+msgstr "Montri versionumeron"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ĝenerala"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavkombinoj"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Montri helpon"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ĉefa menuo"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Montri agordojn"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermi fenestron"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermi langeton"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ĉesi"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -490,9 +525,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Pri Agordoj"
 
-msgid "Display version number"
-msgstr "Montri versionumeron"
-
 msgid "List possible panel names and exit"
 msgstr "Listigi eblajn panelnomojn kaj eliri"
 
@@ -510,10 +542,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Ĝenerala"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Paneloj"
 
@@ -522,28 +550,12 @@ msgid "Search"
 msgstr "Serĉi"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Ĉesi"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Montri helpon"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Klavkombinoj"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Reiri al antaŭa panelo"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Nuligi serĉon"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

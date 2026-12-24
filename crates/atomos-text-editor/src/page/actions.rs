@@ -19,7 +19,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
 use super::Page;
-use crate::keys::{self, Scope};
+use crate::keys;
 
 /// The prefix the page's actions are inserted under: `page.save`.
 pub const GROUP: &str = "page";
@@ -162,7 +162,7 @@ pub(super) fn install(class: &mut <super::imp::Page as ObjectSubclass>::Class) {
             page.move_search(false, hide.and_then(bool::from_variant).unwrap_or(false));
         },
     );
-    for shortcut in keys::shortcuts(keys::rows(Scope::Page)) {
+    for shortcut in keys::shortcuts(keys::rows(keys::PAGE)) {
         class.add_shortcut(&shortcut);
     }
 }

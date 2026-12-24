@@ -402,6 +402,41 @@ msgstr ""
 "Websted\n"
 "E-mail"
 
+msgid "Print version information and exit"
+msgstr "Vis versionsoplysninger og afslut"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastaturgenveje"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hjælp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Åbn menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Indstillinger"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Luk vindue"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Luk faneblad"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afslut"
+
 msgid "_Preferences"
 msgstr "_Indstillinger"
 
@@ -507,9 +542,6 @@ msgstr "Vis aktive processer og overvåg systemets status"
 
 msgid "_About System Monitor"
 msgstr "_Om Systemovervågning"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Vis fanebladet Processer"
@@ -694,34 +726,6 @@ msgstr "Skift til processer"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Skift til filsystemer"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Program"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Åbn menu"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Indstillinger"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Tastaturgenveje"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Hjælp"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Luk vindue"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Afslut"
 
 msgid "Today %l∶%M %p"
 msgstr "I dag %H∶%M"

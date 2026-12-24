@@ -540,6 +540,41 @@ msgstr ""
 "  gogo https://launchpad.net/~trebelnik-stefina\n"
 "Milo Ivir"
 
+msgid "Print version information and exit"
+msgstr "Ispiši podatke o inačici i izađi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Općenito"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečaci tipkovnice"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži priručnik"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otvori izbornik"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori karticu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zatvori"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -652,9 +687,6 @@ msgstr "Satovi za svjetska vremena, uključujući alarme, štopericu i odbrojava
 
 msgid "_About Clocks"
 msgstr "_O aplikaciji Satovi"
-
-msgid "Print version information and exit"
-msgstr "Ispiši podatke o inačici i izađi"
 
 msgid "Edit Timer"
 msgstr ""
@@ -810,30 +842,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Općenito"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Prikaži priručnik"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Otvori izbornik"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Prečaci tipkovnice"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Zatvori"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

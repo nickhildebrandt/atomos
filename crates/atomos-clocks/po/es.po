@@ -534,6 +534,41 @@ msgstr ""
 "Daniel Mustieles,, 2012 - 2024\n"
 "Israel Campoy,"
 
+msgid "Print version information and exit"
+msgstr "Mostrar información de la versión y salir"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atajos del teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar la ayuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Abrir menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar las preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Cerrar la ventana"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cerrar pestaña"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Salir"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -642,9 +677,6 @@ msgstr "Relojes de horas mundiales, además de alarmas, cronómetro y un tempori
 
 msgid "_About Clocks"
 msgstr "_Acerca de Relojes"
-
-msgid "Print version information and exit"
-msgstr "Mostrar información de la versión y salir"
 
 msgid "Edit Timer"
 msgstr ""
@@ -794,30 +826,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Mostrar la ayuda"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Abrir menú"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Atajos del teclado"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Salir"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

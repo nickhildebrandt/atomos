@@ -540,6 +540,41 @@ msgstr ""
 "Юрий Мясоедов, 2014.\n"
 "Alexey Rubtsov, 2021"
 
+msgid "Print version information and exit"
+msgstr "Показать информацию о версии и выйти"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общие"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Комбинации клавиш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показать справку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Открыть меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показать параметры"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыть окно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыть вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Закрыть"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -652,9 +687,6 @@ msgstr "Часы мирового времени, а также будильни
 
 msgid "_About Clocks"
 msgstr "_О приложении"
-
-msgid "Print version information and exit"
-msgstr "Показать информацию о версии и выйти"
 
 msgid "Edit Timer"
 msgstr ""
@@ -810,30 +842,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Общие"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Показать справку"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Открыть меню"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Комбинации клавиш"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Закрыть"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

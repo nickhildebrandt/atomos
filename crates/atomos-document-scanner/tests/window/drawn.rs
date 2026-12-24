@@ -16,7 +16,6 @@ use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture, translations};
 use atomos_document_scanner::application::{self, PROGRAM};
-use atomos_document_scanner::keys;
 use atomos_document_scanner::messages;
 use atomos_document_scanner::preferences::Preferences;
 use atomos_document_scanner::window::Window;
@@ -165,7 +164,7 @@ fn german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    application::PROGRAM.translate_from(compiled.path());
     let drawn = std::panic::catch_unwind(|| {
         let service = ScanService::serving(Script::one_scanner());
         let window = two_pages(&service);
@@ -183,7 +182,7 @@ fn german() {
         compared(&window, "german", "confirm");
         window.destroy();
     });
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     if let Err(panic) = drawn {
         std::panic::resume_unwind(panic);
     }
@@ -285,12 +284,6 @@ fn conforms() {
             Path::new(env!("CARGO_MANIFEST_DIR"))
         ),
         Vec::<String>::new()
-    );
-    assert!(
-        keys::TABLE
-            .iter()
-            .any(|row| row.action.is_none() && row.keys == ["F10"]),
-        "the table lists the primary menu's key"
     );
     assert_eq!(
         help::page(Path::new(help::DIRECTORY), &PROGRAM),

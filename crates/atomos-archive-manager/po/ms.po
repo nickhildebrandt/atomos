@@ -213,6 +213,41 @@ msgstr ""
 "Ahmed Noor Kader Mustajir Md Eusoff <\n"
 "Umarzuki Bin Mochlis Moktar"
 
+msgid "Print version information and exit"
+msgstr "Tunjuk versi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Am"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan Papan Kekunci"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -351,9 +386,6 @@ msgstr "Cipta folder destinasi tanpa bertanya pengesahan"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Guna sistem pemberitahuan untuk maklumkan pelengkapan operasi"
-
-msgid "Show version"
-msgstr "Tunjuk versi"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -658,26 +690,6 @@ msgstr "_Buka Arkib"
 
 msgid "Archive not found"
 msgstr "Arkib tidak ditemui"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

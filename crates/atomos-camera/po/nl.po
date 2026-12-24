@@ -150,6 +150,41 @@ msgstr ""
 "Nathan Follens\n"
 "Meer info over GNOME-NL https://nl.gnome.org"
 
+msgid "Print version information and exit"
+msgstr "Versieinformatie tonen en afsluiten"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sneltoetsen tonen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hulp tonen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hoofdmenu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Voorkeuren openen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Venster sluiten"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabblad sluiten"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afsluiten"
+
 msgid "_Preferences"
 msgstr "_Voorkeuren"
 
@@ -316,37 +351,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Algemeen"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Sneltoetsen tonen"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Hoofdmenu"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Voorkeuren openen"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Venster sluiten"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Afsluiten"
 
 msgctxt "shortcut window"
 msgid "Camera"

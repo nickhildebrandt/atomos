@@ -536,6 +536,41 @@ msgstr ""
 "王滋涵, 2020\n"
 "lumingzh, 2022-2026"
 
+msgid "Print version information and exit"
+msgstr "打印版本信息并退出"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "常规"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "键盘快捷键"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "显示帮助"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "打开菜单"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "显示首选项"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "关闭窗口"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "关闭标签页"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -640,9 +675,6 @@ msgstr "时钟可用来查看世界时间，外加闹钟、秒表和定时功能
 
 msgid "_About Clocks"
 msgstr "关于时钟(_A)"
-
-msgid "Print version information and exit"
-msgstr "打印版本信息并退出"
 
 msgid "Edit Timer"
 msgstr ""
@@ -786,30 +818,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "常规"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "显示帮助"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "打开菜单"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "键盘快捷键"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "退出"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

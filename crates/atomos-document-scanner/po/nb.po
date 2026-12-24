@@ -293,6 +293,41 @@ msgstr ""
 "Mats Taraldsvik https://launchpad.net/~meastp\n"
 "Åka Sikrom https://launchpad.net/~akrosikam"
 
+msgid "Print version information and exit"
+msgstr "Vis versjon"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatursnarveier"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Åpne meny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis brukervalg"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindu"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
 msgid "_Preferences"
 msgstr "_Innstillinger"
 
@@ -401,9 +436,6 @@ msgstr "Ta digitale kopier av bilder og dokumenter"
 
 msgid "_About Document Scanner"
 msgstr "_Om Skanning"
-
-msgid "Show release version"
-msgstr "Vis versjon"
 
 msgid "Searching for Scanners…"
 msgstr "Ser etter skannere…"
@@ -535,10 +567,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Skanning"
 
@@ -549,26 +577,6 @@ msgstr "Redigering"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Dokumenthåndtering"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Vis hjelp"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Åpne meny"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Vis brukervalg"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Tastatursnarveier"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Avslutt"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -613,10 +621,6 @@ msgstr "Opprett nytt dokument"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Lagre dokument"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

@@ -151,6 +151,41 @@ msgstr ""
 "  Said Babayev https://launchpad.net/~phoenix49\n"
 "  nadir https://launchpad.net/~nadir-ultel"
 
+msgid "Print version information and exit"
+msgstr "Proqramın versiyasını göstər."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ümumi"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Qısayollar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "\"Yardım\"ı göstər"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Əsas menyu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tərcihləri göstər"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pəncərəni və ya vərəqəni bağla"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Vərəqəni bağla"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çıx"
+
 msgid "_Preferences"
 msgstr "_Tərcihlər"
 
@@ -256,9 +291,6 @@ msgstr "Fayllara giriş və onların idarə edilməsi"
 
 msgid "_About Files"
 msgstr "Fayllar _haqqında"
-
-msgid "Show the version of the program."
-msgstr "Proqramın versiyasını göstər."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -465,10 +497,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Tətbiq"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Əməliyyatlar"
 
@@ -591,26 +619,6 @@ msgstr "Cari qovluqda axtar"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Yeni pəncərə"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Pəncərəni və ya vərəqəni bağla"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Qısayollar"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "\"Yardım\"ı göstər"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Çıx"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Fayl adlarında \"/\" ola bilməz"

@@ -142,6 +142,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "ᱛᱚᱨᱡᱚᱢᱟ-ᱠᱨᱮᱰᱤᱴ"
 
+msgid "Print version information and exit"
+msgstr "ᱯᱨᱚᱜᱽᱨᱟᱢ ᱨᱮᱭᱟᱜ ᱵᱷᱟᱨᱥᱚᱱ ᱩᱫᱩᱜ ᱢᱮ᱾"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ᱥᱟᱫᱷᱟᱨᱚᱬ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ᱥᱚᱴᱠᱟᱴ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ᱜᱚᱲᱚ ᱫᱮᱠᱷᱟᱣᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ᱢᱩᱬᱩᱛ ᱢᱮᱱᱩ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "ᱠᱩᱥᱤᱠᱚ ᱩᱫᱩᱜ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ᱡᱟᱨᱞᱟ ᱵᱚᱱᱫᱚ ᱢᱮ ᱵᱟᱝᱠᱷᱟᱱ ᱴᱮᱵᱽ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ᱵᱟᱹᱜᱤ ᱢᱮ"
+
 msgid "_Preferences"
 msgstr "_ᱠᱩᱥᱤᱭᱟᱜᱠᱚ"
 
@@ -251,9 +286,6 @@ msgstr "ᱨᱮᱫᱽ ᱠᱚ ᱨᱟᱭᱟᱜ ᱟᱫᱮᱨ ᱟᱨ ᱥᱟᱯᱲᱟ�
 
 msgid "_About Files"
 msgstr "_ᱨᱮᱫᱽ ᱠᱚ ᱵᱟᱨᱮᱛᱮ"
-
-msgid "Show the version of the program."
-msgstr "ᱯᱨᱚᱜᱽᱨᱟᱢ ᱨᱮᱭᱟᱜ ᱵᱷᱟᱨᱥᱚᱱ ᱩᱫᱩᱜ ᱢᱮ᱾"
 
 msgid "[URI…]"
 msgstr "[URI...]"
@@ -468,10 +500,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "ᱮᱯ"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "ᱠᱟᱹᱢᱤ ᱠᱚ"
 
@@ -594,26 +622,6 @@ msgstr "ᱱᱤᱛᱚᱜ ᱯᱚᱴᱚᱢ ᱥᱮᱸᱫᱽᱨᱟᱭ ᱢᱮ"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "ᱱᱟᱶᱟ ᱡᱟᱨᱞᱟ"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "ᱡᱟᱨᱞᱟ ᱵᱚᱱᱫᱚ ᱢᱮ ᱵᱟᱝᱠᱷᱟᱱ ᱴᱮᱵᱽ"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "ᱥᱚᱴᱠᱟᱴ"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "ᱜᱚᱲᱚ ᱫᱮᱠᱷᱟᱣᱢᱮ"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "ᱵᱟᱹᱜᱤ ᱢᱮ"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "ᱨᱮᱫᱽ ᱠᱚ ᱧᱩᱛᱩᱢ ᱨᱮ “/” ᱵᱟᱝ ᱛᱟᱦᱮᱸ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"

@@ -1972,6 +1972,41 @@ msgstr ""
 "bemeritus\n"
 "Baxrom Raxmatov"
 
+msgid "Print version information and exit"
+msgstr "Chiqarish versiyasini koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umumiy"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatura yorliqlari"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yordam koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menyuni ochish"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afzalliklarni koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabni yopish"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ilovadan chiqish"
+
 msgid "_Preferences"
 msgstr "Afzalliklar"
 
@@ -2117,9 +2152,6 @@ msgstr "Berilgan tenglamani yeching"
 msgid "Start with given equation"
 msgstr "Berilgan tenglama bilan boshlash"
 
-msgid "Show release version"
-msgstr "Chiqarish versiyasini koʻrsatish"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Burchak birligi: %s"
@@ -2196,19 +2228,11 @@ msgid "Defined Variables"
 msgstr "Aniqlangan oʻzgaruvchilar"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Umumiy"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Yangi oyna ochish"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2222,26 +2246,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Ilovadan chiqish"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Yordam koʻrsatish"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Menyuni ochish"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Afzalliklarni koʻrsatish"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Klaviatura yorliqlari"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

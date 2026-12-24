@@ -212,6 +212,41 @@ msgstr ""
 "Samúel Jón Gunnarsson\n"
 "Sveinn í Felli"
 
+msgid "Print version information and exit"
+msgstr "Birta útgáfuupplýsingar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Almennt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Flýtilyklar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Birta hjálp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Aðalvalmynd"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Birta kjörstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Loka glugga"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Hætta"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -350,9 +385,6 @@ msgstr "Búa til áfangastaðsmöppu án þess að spyrja um staðfestingu"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Nota tilkynningakerfið til að gera vart við lok aðgerða"
-
-msgid "Show version"
-msgstr "Birta útgáfuupplýsingar"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -657,26 +689,6 @@ msgstr "_Opna safnskrána"
 
 msgid "Archive not found"
 msgstr "Safnskráin fannst ekki"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Almennt"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Birta hjálp"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Flýtilyklar"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Loka glugga"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Hætta"
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -66,8 +66,6 @@ atomos-syscall = { workspace = true }
 # which the model admits by the one judgement of whether the image
 # installed it (R22.35).
 atomos-systemd-client = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }

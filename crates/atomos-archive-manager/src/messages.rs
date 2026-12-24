@@ -62,8 +62,6 @@ pub const OPTION_FORCE: Message =
 /// The option `--notify`.
 pub const OPTION_NOTIFY: Message =
     Message::new("Use the notification system to notify the operation completion");
-/// The option `--version`.
-pub const OPTION_VERSION: Message = Message::new("Show version");
 
 /// What the window says while it opens an archive, `%s` its name.
 pub const LOADING: Message = Message::new("Loading \u{201c}%s\u{201d}");
@@ -277,19 +275,8 @@ pub const MEMBER_IS_LINK: Message =
 pub const MEMBER_NOT_FILE: Message =
     Message::new("\u{201c}%s\u{201d} is not a file; extract it to see what it is.");
 
-/// The shortcuts dialog's sections and titles (`src/ui/help-overlay.ui`).
-pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
-/// Showing the manual.
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show help");
-/// Showing the shortcuts.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard shortcuts");
-/// Opening the primary menu, as its button's tooltip says it.
-pub const SHORTCUT_MENU: Message = Message::new("Main Menu");
-/// Closing the window.
-pub const SHORTCUT_CLOSE: Message = Message::in_context(SHORTCUTS, "Close window");
-/// Quitting.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
-/// The archive's section.
+/// The shortcuts dialog's sections and titles (`src/ui/help-overlay.ui`),
+/// after the kit's common rows: the archive's section.
 pub const SECTION_ARCHIVE: Message = Message::in_context(SHORTCUTS, "Archive");
 /// A new archive.
 pub const SHORTCUT_NEW: Message = Message::in_context(SHORTCUTS, "Create new archive");
@@ -372,7 +359,6 @@ fn operations() -> Vec<Message> {
         OPTION_DEFAULT_DIR,
         OPTION_FORCE,
         OPTION_NOTIFY,
-        OPTION_VERSION,
         LOADING,
         EXTRACTING,
         ADDING,
@@ -470,12 +456,6 @@ fn outcomes() -> Vec<Message> {
 /// The sections and titles of the keyboard shortcuts.
 fn shortcuts() -> Vec<Message> {
     vec![
-        SECTION_GENERAL,
-        SHORTCUT_HELP,
-        SHORTCUT_SHORTCUTS,
-        SHORTCUT_MENU,
-        SHORTCUT_CLOSE,
-        SHORTCUT_QUIT,
         SECTION_ARCHIVE,
         SHORTCUT_NEW,
         SHORTCUT_OPEN,

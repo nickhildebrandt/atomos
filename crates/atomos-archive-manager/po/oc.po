@@ -218,6 +218,41 @@ msgstr ""
 "  Yannig MARCHEGAY (Kokoyaya)\n"
 "  Quentin PAGÈS"
 
+msgid "Print version information and exit"
+msgstr "Afichar la version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Acorchis clavièr"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afichar l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afichar las preferéncias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tampar la fenèstra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tampar onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -356,9 +391,6 @@ msgstr "Crear lo dorsièr de destinacion sens demandar confirmacion"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Utilizar lo sistèma de notificacion per avertir de la fin de l'operacion"
-
-msgid "Show version"
-msgstr "Afichar la version"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -663,26 +695,6 @@ msgstr "D_obrir l'archiu"
 
 msgid "Archive not found"
 msgstr "Archiu introbable"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Afichar l'ajuda"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Acorchis clavièr"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Tampar la fenèstra"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Quitar"
 
 msgctxt "shortcut window"
 msgid "Archive"

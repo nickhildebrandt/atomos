@@ -152,6 +152,41 @@ msgstr ""
 "Matej Mrenica <matejm98mthw@gmail.com>\n"
 "Jose Riha <jose1711@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Zobrazí verziu programu."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové skratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobraziť pomocníka"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hlavná ponuka"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobraziť predvoľby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zavrieť okno alebo kartu"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvorenie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončiť"
+
 msgid "_Preferences"
 msgstr "_Predvoľby"
 
@@ -261,9 +296,6 @@ msgstr "Pristupuje k súborom a organizuje ich"
 
 msgid "_About Files"
 msgstr "_O aplikácii Súbory"
-
-msgid "Show the version of the program."
-msgstr "Zobrazí verziu programu."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -478,10 +510,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplikácia"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Akcie"
 
@@ -604,26 +632,6 @@ msgstr "Prehľadať aktuálny priečinok"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nové okno"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Zavrieť okno alebo kartu"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Klávesové skratky"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Zobraziť pomocníka"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Ukončiť"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Názvy súborov nemôžu obsahovať znak „/“"

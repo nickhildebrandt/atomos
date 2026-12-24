@@ -210,6 +210,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "OIS, 2016-24"
 
+msgid "Print version information and exit"
+msgstr "Monstra li version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Rapid-tastes"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Monstrar auxilie"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Cluder li fenestre"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cluder li carte"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surtir"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -348,9 +383,6 @@ msgstr "Crear li fólder de destination sin questionar un confirmation"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Usar li sistema de notificationes por notificar pri completion de operationes"
-
-msgid "Show version"
-msgstr "Monstra li version"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -655,26 +687,6 @@ msgstr "_Aperter li archive"
 
 msgid "Archive not found"
 msgstr "Li archive ne esset trovat"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Monstrar auxilie"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Rapid-tastes"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Cluder li fenestre"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Surtir"
 
 msgctxt "shortcut window"
 msgid "Archive"

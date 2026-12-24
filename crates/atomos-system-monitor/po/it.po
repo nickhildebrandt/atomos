@@ -396,6 +396,41 @@ msgstr ""
 "Alessio Frusciante\n"
 "Davide Falanga"
 
+msgid "Print version information and exit"
+msgstr "Stampa le informazioni sulla versione ed esce"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generali"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Aiuto"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Apri menù"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferenze"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Chiudi finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Chiude la scheda"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Esci"
+
 msgid "_Preferences"
 msgstr "_Preferenze"
 
@@ -501,9 +536,6 @@ msgstr "Visualizza i processi correnti e controlla lo stato del sistema"
 
 msgid "_About System Monitor"
 msgstr "I_nformazioni su Monitor di sistema"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Mostra la scheda «Processi»"
@@ -688,34 +720,6 @@ msgstr "Passa a Processi"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Passa a File system"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "App"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Apri menù"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferenze"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Scorciatoie da tastiera"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Aiuto"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Chiudi finestra"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Esci"
 
 msgid "Today %l∶%M %p"
 msgstr "Oggi %H:%M"

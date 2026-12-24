@@ -210,6 +210,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "amsuqqel-isemdan"
 
+msgid "Print version information and exit"
+msgstr "Sken lqem"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Amatu"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Inegzumen n unasiw"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Sken tallalt"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Umuɣ agejdan"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Sken-d ismenyifen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Mdel asfaylu"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Mdel iccer"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ffeɣ"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -348,9 +383,6 @@ msgstr "Rnu taniɣert n ukaram war assuter n usentem"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Seqdec anagraw n uselɣu i wakken ad telɣuḍ asmad n temhelt"
-
-msgid "Show version"
-msgstr "Sken lqem"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -655,26 +687,6 @@ msgstr "Ldi aɣbar (_O)"
 
 msgid "Archive not found"
 msgstr "Aɣbaṛ ur yettwaf ara"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Amatu"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Sken tallalt"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Inegzumen n unasiw"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Mdel asfaylu"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ffeɣ"
 
 msgctxt "shortcut window"
 msgid "Archive"

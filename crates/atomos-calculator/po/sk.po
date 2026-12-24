@@ -1977,6 +1977,41 @@ msgstr ""
 "Dušan Kazik\n"
 "Jose Riha"
 
+msgid "Print version information and exit"
+msgstr "Zobrazí verziu vydania"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové skratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobraziť pomocníka"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otvoriť ponuku"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobraziť predvoľby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvorenie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvorenie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončiť aplikáciu"
+
 msgid "_Preferences"
 msgstr "_Predvoľby"
 
@@ -2130,9 +2165,6 @@ msgstr "Vyrieši zadanú rovnicu"
 msgid "Start with given equation"
 msgstr "Spustí sa so zadanou rovnicou"
 
-msgid "Show release version"
-msgstr "Zobrazí verziu vydania"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Jednotka uhla: %s"
@@ -2211,19 +2243,11 @@ msgid "Defined Variables"
 msgstr "Definované premenné"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Všeobecné"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Otvoriť nové okno"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2237,26 +2261,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Ukončiť aplikáciu"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Zobraziť pomocníka"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Otvoriť ponuku"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Zobraziť predvoľby"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Klávesové skratky"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

@@ -289,6 +289,41 @@ msgstr ""
 "Роман Верменко <dargodet@gmail.com>, 2017\n"
 "Aleksandr Melman <alexmelman88@gmail.com>, 2021-2023"
 
+msgid "Print version information and exit"
+msgstr "Показать версию"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общие"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Комбинации клавиш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показать справку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Открыть меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показать параметры"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыть окно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыть вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Закрыть"
+
 msgid "_Preferences"
 msgstr "_Параметры"
 
@@ -401,9 +436,6 @@ msgstr "Делайте цифровые копии своих фотографи
 
 msgid "_About Document Scanner"
 msgstr "_О приложении"
-
-msgid "Show release version"
-msgstr "Показать версию"
 
 msgid "Searching for Scanners…"
 msgstr "Поиск сканеров…"
@@ -535,10 +567,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Общие"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Сканирование"
 
@@ -549,26 +577,6 @@ msgstr "Изменение документа"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Управление документами"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Показать справку"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Открыть меню"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Показать параметры"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Комбинации клавиш"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Закрыть"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -613,10 +621,6 @@ msgstr "Создать новый документ"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Сохранить отсканированный документ"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

@@ -72,8 +72,6 @@ pub const OPTION_VIEW: Message =
 pub const OPTION_SOLVE: Message = Message::new("Solve given equation");
 /// The option `--equation`.
 pub const OPTION_EQUATION: Message = Message::new("Start with given equation");
-/// The option `--version`.
-pub const OPTION_VERSION: Message = Message::new("Show release version");
 
 /// The angle key's tooltip, `%s` the unit.
 pub const ANGLE_UNIT: Message = Message::new("Angle Unit: %s");
@@ -162,12 +160,8 @@ pub const IN: Message = Message::new("in");
 /// The conversion keyword `to`, as the language writes it.
 pub const TO: Message = Message::new("to");
 
-/// The shortcuts dialog's section of general keys.
-pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
 /// Opening a window.
 pub const SHORTCUT_NEW_WINDOW: Message = Message::in_context(SHORTCUTS, "Open a New Window");
-/// Closing the tab, and the window with its last (the rulebook, R7.1).
-pub const SHORTCUT_CLOSE_TAB: Message = Message::in_context(SHORTCUTS, "Close Current Tab");
 /// Opening a tab (new in the port, as every key of the tabs).
 pub const SHORTCUT_NEW_TAB: Message = Message::in_context(SHORTCUTS, "Open a New Tab");
 /// Opening the tab closed last again.
@@ -177,16 +171,6 @@ pub const SHORTCUT_NEXT_TAB: Message = Message::in_context(SHORTCUTS, "Switch to
 /// Selecting the previous tab.
 pub const SHORTCUT_PREVIOUS_TAB: Message =
     Message::in_context(SHORTCUTS, "Switch to the Previous Tab");
-/// Quitting.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit the Application");
-/// The manual.
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show Help");
-/// The main menu.
-pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Open Menu");
-/// The preferences.
-pub const SHORTCUT_PREFERENCES: Message = Message::in_context(SHORTCUTS, "Show Preferences");
-/// This dialog.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard Shortcuts");
 /// Showing or hiding the history pane (new in the port: upstream's
 /// history was the tape above the display, always shown).
 pub const SHORTCUT_HISTORY: Message = Message::in_context(SHORTCUTS, "Show History");
@@ -291,7 +275,6 @@ pub fn all() -> Vec<Message> {
         OPTION_VIEW,
         OPTION_SOLVE,
         OPTION_EQUATION,
-        OPTION_VERSION,
         ANGLE_UNIT,
         RADIANS,
         DEGREES,
@@ -323,18 +306,11 @@ pub fn all() -> Vec<Message> {
         DEFINED_VARIABLES,
         IN,
         TO,
-        SECTION_GENERAL,
         SHORTCUT_NEW_WINDOW,
         SHORTCUT_NEW_TAB,
-        SHORTCUT_CLOSE_TAB,
         SHORTCUT_REOPEN_TAB,
         SHORTCUT_NEXT_TAB,
         SHORTCUT_PREVIOUS_TAB,
-        SHORTCUT_QUIT,
-        SHORTCUT_HELP,
-        SHORTCUT_MENU,
-        SHORTCUT_PREFERENCES,
-        SHORTCUT_SHORTCUTS,
         SHORTCUT_HISTORY,
         SHORTCUT_CLEAR_HISTORY,
         SECTION_VIEWS,

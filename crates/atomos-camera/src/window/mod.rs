@@ -93,8 +93,8 @@ impl Window {
             .build();
         // The countdown's menu and the guidelines' key change the settings
         // themselves.
-        window.add_action(&window.setting_action(keys::COUNTDOWN));
-        window.add_action(&window.setting_action(keys::GUIDELINES));
+        atomos_desktop_kit::settings::action(&window, settings, keys::COUNTDOWN);
+        atomos_desktop_kit::settings::action(&window, settings, keys::GUIDELINES);
         window.add_action(&window.camera_action());
         let changed = |key: &str, then: fn(&Self)| {
             settings.connect_changed(

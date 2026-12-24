@@ -333,6 +333,41 @@ msgstr ""
 "Philipp Kiemle <l10n@prly.mozmail.com>\n"
 "Froschi <gb.yesterday091@passfwd.com>"
 
+msgid "Print version information and exit"
+msgstr "Versionsinformation anzeigen"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allgemein"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkürzel"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hilfe anzeigen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menü öffnen"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Einstellungen anzeigen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fenster schließen"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Reiter schließen"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Beenden"
+
 msgid "_Preferences"
 msgstr "_Einstellungen"
 
@@ -441,9 +476,6 @@ msgstr "Eine digitale Kopie Ihrer Fotos und Dokumente erstellen"
 
 msgid "_About Document Scanner"
 msgstr "_Info zu Dokumentenscanner"
-
-msgid "Show release version"
-msgstr "Versionsinformation anzeigen"
 
 msgid "Searching for Scanners…"
 msgstr "Scanner werden gesucht …"
@@ -575,10 +607,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Allgemein"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Scannen"
 
@@ -589,26 +617,6 @@ msgstr "Dokumentbearbeitung"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Dokumentenverwaltung"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Hilfe anzeigen"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Menü öffnen"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Einstellungen anzeigen"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Tastenkürzel"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Beenden"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -653,10 +661,6 @@ msgstr "Neues Dokument beginnen"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Gescanntes Dokument speichern"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

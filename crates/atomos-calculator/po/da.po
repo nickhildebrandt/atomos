@@ -1982,6 +1982,41 @@ msgstr ""
 "Websted http://dansk-gruppen.dk\n"
 "E-mail"
 
+msgid "Print version information and exit"
+msgstr "Vis udgivelsesversion"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastaturgenveje"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjælp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Åbn menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis indstillinger"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Luk vindue"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Luk faneblad"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afslut programmet"
+
 msgid "_Preferences"
 msgstr "_Indstillinger"
 
@@ -2131,9 +2166,6 @@ msgstr "Løs given ligning"
 msgid "Start with given equation"
 msgstr "Start med given ligning"
 
-msgid "Show release version"
-msgstr "Vis udgivelsesversion"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Vinkelenhed: %s"
@@ -2211,19 +2243,11 @@ msgid "Defined Variables"
 msgstr "Definerede variable"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Åbn et nyt vindue"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2237,26 +2261,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Afslut programmet"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Vis hjælp"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Åbn menu"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Vis indstillinger"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Tastaturgenveje"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

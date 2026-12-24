@@ -142,6 +142,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Asier Sarasua Garmendia <asiersarasua@ni.eus>"
 
+msgid "Print version information and exit"
+msgstr "Erakutsi programaren bertsioa."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Orokorra"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Lasterbideak"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Erakutsi laguntza"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu nagusia"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Erakutsi hobespenak"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Itxi leihoa edo fitxa"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Itxi fitxa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Irten"
+
 msgid "_Preferences"
 msgstr "_Hobespenak"
 
@@ -247,9 +282,6 @@ msgstr "Atzitu eta antolatu fitxategiak"
 
 msgid "_About Files"
 msgstr "Fitxategiei _buruz"
-
-msgid "Show the version of the program."
-msgstr "Erakutsi programaren bertsioa."
 
 msgid "[URI…]"
 msgstr "[URIa…]"
@@ -456,10 +488,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplikazioa"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Ekintzak"
 
@@ -582,26 +610,6 @@ msgstr "Bilatu uneko karpetan"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Leiho berria"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Itxi leihoa edo fitxa"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Lasterbideak"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Erakutsi laguntza"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Irten"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Fitxategi-izenak ezin du '/' karaktererik eduki"

@@ -538,6 +538,41 @@ msgstr ""
 "Leônidas Araújo\n"
 "Juliano de Souza Camargo"
 
+msgid "Print version information and exit"
+msgstr "Exibe informações da versão e sai"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atalhos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra a ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Abre o menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra as preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fecha a janela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fechar aba"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sai"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -646,9 +681,6 @@ msgstr "Relógios para horários mundiais além de alarmes, cronômetro e um tem
 
 msgid "_About Clocks"
 msgstr "_Sobre o relógios"
-
-msgid "Print version information and exit"
-msgstr "Exibe informações da versão e sai"
 
 msgid "Edit Timer"
 msgstr ""
@@ -798,30 +830,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Geral"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Mostra a ajuda"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Abre o menu"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Atalhos de teclado"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Sai"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

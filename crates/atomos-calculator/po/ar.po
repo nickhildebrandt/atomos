@@ -1983,6 +1983,41 @@ msgstr ""
 "أنس عفيف عماد\n"
 "خالد حسني"
 
+msgid "Print version information and exit"
+msgstr "أظهر إصدار النسخة"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عام"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "اختصارات لوحة المفاتيح"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "أظهر المساعدة"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "القائمة الرئيسية"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "أغلٍق النافذة"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "أغلق اللسان"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "اخرج"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -2148,9 +2183,6 @@ msgstr "حل المعادلة المعطاة"
 msgid "Start with given equation"
 msgstr "ابدأ بالمعادلة المعطاة"
 
-msgid "Show release version"
-msgstr "أظهر إصدار النسخة"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr ""
@@ -2232,19 +2264,11 @@ msgid "Defined Variables"
 msgstr "المتغيرات المُعرّفة"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2257,26 +2281,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
 msgstr ""
 
 msgctxt "shortcuts dialog"

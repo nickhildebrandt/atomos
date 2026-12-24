@@ -114,6 +114,41 @@ msgstr ""
 "Launchpad Contributions:\n"
 "gogo"
 
+msgid "Print version information and exit"
+msgstr "Ispiši podatke o inačici i izađi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Općenito"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečaci tipkovnice"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži priručnik"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni izbornik"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori karticu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zatvori"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -309,9 +344,6 @@ msgstr ""
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Postavi radni direktorij"
 
@@ -348,18 +380,6 @@ msgid "New Window"
 msgstr "Novi prozor"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -394,10 +414,6 @@ msgstr "Kartice"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nova kartica"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Zatvori karticu"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

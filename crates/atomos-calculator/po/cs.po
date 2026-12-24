@@ -1979,6 +1979,41 @@ msgstr ""
 "Dagobert Janota\n"
 "Patrik Sivek"
 
+msgid "Print version information and exit"
+msgstr "Zobrazit verzi vydání"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Obecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové zkratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobrazit nápovědu"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otevřít nabídku"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobrazit předvolby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zavřít okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zavřít kartu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončit aplikaci"
+
 msgid "_Preferences"
 msgstr "_Předvolby"
 
@@ -2132,9 +2167,6 @@ msgstr "Vypočítat zadaný výraz"
 msgid "Start with given equation"
 msgstr "Spustit se zadaným výrazem"
 
-msgid "Show release version"
-msgstr "Zobrazit verzi vydání"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Jednotka úhlu: %s"
@@ -2213,19 +2245,11 @@ msgid "Defined Variables"
 msgstr "Definované proměnné"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Obecné"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Otevřít nové okno"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2239,26 +2263,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Ukončit aplikaci"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Zobrazit nápovědu"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Otevřít nabídku"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Zobrazit předvolby"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Klávesové zkratky"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

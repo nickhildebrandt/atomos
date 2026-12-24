@@ -1974,6 +1974,41 @@ msgstr ""
 "Алесь Няхайчык\n"
 "Ігар Грачышка"
 
+msgid "Print version information and exit"
+msgstr "Паказаць версію выпуску"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Агульныя"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Спалучэнні клавіш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Паказаць даведку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Адкрыць меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Паказаць налады"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыць акно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыць укладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Выйсці з праграмы"
+
 msgid "_Preferences"
 msgstr "_Налады"
 
@@ -2127,9 +2162,6 @@ msgstr "Рашыць указаны выраз"
 msgid "Start with given equation"
 msgstr "Запусціць з указаным выразам"
 
-msgid "Show release version"
-msgstr "Паказаць версію выпуску"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Адзінкі вымярэння вугла: %s"
@@ -2208,19 +2240,11 @@ msgid "Defined Variables"
 msgstr "Вызначаныя пераменныя"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Агульныя"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Адкрыць новае акно"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2234,26 +2258,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Выйсці з праграмы"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Паказаць даведку"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Адкрыць меню"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Паказаць налады"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Спалучэнні клавіш"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"
