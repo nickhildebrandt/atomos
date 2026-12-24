@@ -58,7 +58,7 @@ fn a_mount_point_is_one_a_unit_can_say() {
     for body in [
         "mounts:\n  - path: \"/srv/50%\"\n    label: scratch\n",
         "mounts:\n  - path: \"/srv/a\\\\\"\n    label: scratch\n",
-        "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+        "pools:\n  - name: data\n    disks: 1\n    \
          datasets:\n      - name: srv\n        path: \"/srv/50%\"\n",
     ] {
         let refused = expect_invalid(body);
@@ -85,7 +85,7 @@ fn a_mount_point_and_a_label_are_short_enough_to_name_their_units_after() {
         (
             format!(
                 "pools:\n  - name: data\n    disks: 1\n    \
-                 mirrored: false\n    datasets:\n      - name: srv\n        \
+                 datasets:\n      - name: srv\n        \
                  path: {deep}\n"
             ),
             "pools.datasets.path",

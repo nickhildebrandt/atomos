@@ -1199,7 +1199,7 @@ pub(crate) mod tests {
         let file = |address: &str, holds: &str| {
             format!(
                 "networks:\n  - network: lan\n    address: {address}\nvault:\n  unlock: \
-                 passphrase\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                 passphrase\npools:\n  - name: data\n    disks: 1\n    \
                  encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n{holds}"
             )
         };

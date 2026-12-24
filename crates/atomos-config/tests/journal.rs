@@ -34,7 +34,7 @@ fn journal_claims(source: &str) -> Vec<Expectation> {
 
 /// A machine with one pool, the first, called `data`: a virtual machine's.
 const WITH_A_POOL: &str = "target: vm\npools:\n  - name: data\n    disks: 1\n    \
-                           mirrored: false\n    capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n";
+                           capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n";
 
 /// What a claim on journald's configuration asks of the value in effect --
 /// the last assigned, as systemd reads every file -- for `key`: the test it

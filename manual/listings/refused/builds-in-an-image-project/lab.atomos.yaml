@@ -15,6 +15,5 @@ sleep: allowed
 pools:
   - name: tank
     disks: 1
-    mirrored: false
     capacity: 32GiB
     holds: [builds]
