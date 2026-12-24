@@ -17,8 +17,15 @@
 //! time -- asked beside every claim, each broken and mended, the world
 //! serving the feeds and the collection. Two tests of one gateway, beside
 //! each other, as they share nothing but what every acceptance test
-//! shares: the feeds' own claims and every claim broken, its tests of steps
-//! left out ([`refused_and_let_through`]); and each of the operator's
+//! shares: the feeds' own claims, each claim the threat protection adds
+//! broken and mended -- what the gateway claims as it ships, alike, is
+//! broken by
+//! `atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one`
+//! on the gateway as it ships, and answered here (measurement 0073's
+//! `--unbroken`), but for its floods, lease names and scans of every port,
+//! which that test leaves to this one to break (`BROKEN_WITH_THE_FEEDS`) --
+//! its tests of steps left out ([`refused_and_let_through`]); and each of
+//! the operator's
 //! tests of steps, a test of its own that asks that test alone, in a world
 //! of its own and its last check broken there ([`step_taken`]). Each builds
 //! its own gateway and boots every world from
@@ -41,12 +48,14 @@ use atomos_feeds::countries::Country;
 use atomos_feeds::floor;
 use atomos_modulekit::download::{MONTH, Pin};
 
-use super::atomos_test::{atomos_test_told, broken_and_mended, held_when_first_told};
+use super::atomos_test::{
+    atomos_test_told, broken_and_mended, held_when_first_told, left_unbroken, release_tier,
+};
 use super::building::{
     PinnedDownload, built_answering, its_lock_list, output, pinned_in_its_project,
 };
 use super::kept::vault_secret;
-use super::prober::GATEWAY_CONFIGURATION;
+use super::prober::{BROKEN_WITH_THE_FEEDS, GATEWAY_CONFIGURATION};
 use super::vaulted::{PASSPHRASE, admitted, atomos_stored};
 use super::vm::{assembled, changed_in_its_project};
 use crate::common::fixtures;
@@ -404,6 +413,31 @@ pub(crate) fn guarding_gateway_s_project(at: &Path) -> PathBuf {
     gateway
 }
 
+/// The claims the threat protection adds to the gateway that a breaker
+/// shows able to fail: its feeds' and collection's answers, sets and
+/// versions, the countries' page, and its services' confinement.
+const PROTECTION: &[&str] = &[
+    "dns:threats/feodo",
+    "dns:threats/feodo/version",
+    "dns:threats/collection",
+    "dns:threats/collection/version",
+    "dns:threats/allows/allowed.example",
+    "tests:an-allowed-name-is-answered",
+    "firewall:blocked/feodo",
+    "firewall:blocked/feodo/dropped",
+    "firewall:blocked/drop",
+    "firewall:blocked/drop/dropped",
+    "firewall:blocked/collection",
+    "firewall:blocked/collection/dropped",
+    "firewall:countries/page",
+    "firewall:countries/page/floor",
+    "firewall:countries/page/narrowed",
+    "services:narrowed/page/uplink/tcp/8443",
+    "hardening:confined/atomos-feeds.service",
+    "hardening:confined/atomos-feeds-load.service",
+    "hardening:confined/atomos-feeds-sets.service",
+];
+
 /// The guarding gateway's image built in `at` tested beside the prober,
 /// whose world serves Feodo Tracker's and Spamhaus DROP's lists at their
 /// addresses -- one entry, the address the world answers `listed.example`
@@ -431,22 +465,64 @@ fn tested(at: &Path, own: &str, more: &[&str]) -> (String, bool) {
 
 /// The guarding gateway built in `at` and tested beside the prober
 /// ([`tested`]), its operator's tests of steps left out -- [`step_taken`]'s --
-/// every other claim broken and mended: every claim holds, the feed's
-/// canary refused and its kept version said, the name let through answered
-/// at the very address the feed lists, the collection's canary refused and
-/// its firewall's set filled, DROP's list in the firewall's set, and a page
-/// narrowed to fifteen countries by the database the image carries --
-/// which every load of the ruleset fills the set from, in time -- refused
-/// to the prober, which stands at an address no country holds.
+/// every claim the threat protection adds broken and mended, and each the
+/// gateway makes alike as it ships answered and left unbroken
+/// ([`alike_as_it_ships`]): every claim holds, the feed's canary refused and
+/// its kept version said, the name let through answered at the very address
+/// the feed lists, the collection's canary refused and its firewall's set
+/// filled, DROP's list in the firewall's set, and a page narrowed to fifteen
+/// countries by the database the image carries -- which every load of the
+/// ruleset fills the set from, in time -- refused to the prober, which
+/// stands at an address no country holds.
 pub(crate) fn refused_and_let_through(at: &Path) {
     let (gateway, own) = guarding_gateway(at);
+    let (alike, left_to_it) =
+        alike_as_it_ships((&gateway, &output(at, "efi")), &at.join("as-it-ships"));
     let mut more = Vec::new();
     for id in tests_of_steps(&gateway) {
         more.extend(["--leave-out".to_owned(), id]);
     }
+    for id in &alike {
+        more.extend(["--unbroken".to_owned(), id.clone()]);
+    }
     let more: Vec<&str> = more.iter().map(String::as_str).collect();
     let (said, passed) = tested(at, &own, &more);
     assert!(passed, "the gateway's claims did not all hold:\n{said}");
+    // Each claim of the threat protection's that has a breaker -- the
+    // operator's tests of a command are asked once, and broken by none
+    // (Q-186) -- broken and mended; outside the release tier, which breaks
+    // every one, but those the gateway as it ships makes alike, which are
+    // answered and left unbroken -- every one of those, and no other.
+    if release_tier() {
+        broken_and_mended(&said, PROTECTION);
+    } else {
+        let its_own: Vec<&str> = (PROTECTION.iter().copied())
+            .filter(|id| !alike.contains(*id))
+            .collect();
+        assert!(
+            !its_own.is_empty(),
+            "the protection adds no claim of its own"
+        );
+        broken_and_mended(&said, &its_own);
+        // And the floods, the lease names and the scans the answers test
+        // leaves to it: every one the gateway as it ships makes, a claim of
+        // each family at least, each broken and mended.
+        let left_to_it: Vec<&str> = left_to_it.iter().map(String::as_str).collect();
+        assert!(
+            BROKEN_WITH_THE_FEEDS
+                .iter()
+                .all(|family| left_to_it.iter().any(|id| id.starts_with(family))),
+            "the floods, the lease names and the scans left to it: {left_to_it:?}"
+        );
+        broken_and_mended(&said, &left_to_it);
+        assert_eq!(
+            left_unbroken(&said)
+                .into_keys()
+                .collect::<std::collections::BTreeSet<_>>(),
+            alike,
+            "left unbroken: each claim the gateway as it ships makes alike, and only those"
+        );
+    }
     for claim in FEEDS {
         assert!(
             said.contains(&format!("\u{2713} {claim} ")),
@@ -493,6 +569,90 @@ pub(crate) fn step_taken(at: &Path, step: &str) {
         said.contains(&format!("\u{2713} {step} ")),
         "{step}:\n{said}"
     );
+}
+
+/// The claims the guarding gateway, `guarding`, makes as the gateway as it
+/// ships makes them -- the same id, level, check and breaker, the gateway as
+/// it ships written into a project of its own in `at` and admitted as its
+/// test admits it (`gateway_as_it_ships`) -- and its image, the UKI at
+/// `uki`, carries: the build binds a machine to the sockets its file names,
+/// which some claims follow -- a flood tagged within a network's tag, on a
+/// network that arrives tagged -- and both files name the same sockets. By
+/// their ids, in order: what
+/// `atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one`
+/// breaks on the gateway as it ships, every one of them, and so left
+/// unbroken where the threat protection is tested (measurement 0073). A claim
+/// the protection changes -- a check or a breaker of its own -- is no longer
+/// alike, and is broken here; one no breaker breaks is none of them, as it
+/// is broken nowhere, nor what the build placed beside it, which no booted
+/// machine is asked; nor the floods, the lease names and the scans the
+/// answers test leaves to this one to break ([`BROKEN_WITH_THE_FEEDS`]).
+/// Those, the second set: each such claim with a breaker the gateway as it
+/// ships makes, which the answers test answers and leaves unbroken, and so
+/// is to be broken here -- the guarding gateway making every one of them, by
+/// its id, and its image carrying it.
+fn alike_as_it_ships(
+    (guarding, uki): (&Path, &Path),
+    at: &Path,
+) -> (
+    std::collections::BTreeSet<String>,
+    std::collections::BTreeSet<String>,
+) {
+    use atomos_config::expectations::{Breaker, Check, Expectation, derive};
+    use atomos_image::uki::{Section, carried};
+    let shipped = changed_in_its_project(at, GATEWAY_CONFIGURATION, |fixture| fixture);
+    admitted(at.as_os_str());
+    let image = std::fs::read(uki).expect("the guarding gateway's UKI");
+    let claims = carried(&image, Section::Claims).expect("the claims its UKI carries");
+    let claims = String::from_utf8_lossy(claims);
+    let carries: std::collections::BTreeSet<&str> = claims
+        .lines()
+        .filter_map(|line| line.split('\t').next())
+        .collect();
+    let asked = |claim: &Expectation| {
+        (
+            claim.id.clone(),
+            claim.level,
+            claim.check.clone(),
+            claim.breaker.clone(),
+        )
+    };
+    let left_to_the_feeds = |claim: &&Expectation| {
+        !matches!(claim.breaker, Breaker::Unbreakable(..))
+            && BROKEN_WITH_THE_FEEDS
+                .iter()
+                .any(|family| claim.id.starts_with(family))
+    };
+    let shipped = derive(&assembled(&shipped));
+    let ships: Vec<_> = shipped.iter().map(asked).collect();
+    let guarding = derive(&assembled(guarding));
+    let left_to_it: std::collections::BTreeSet<String> = (shipped.iter())
+        .filter(left_to_the_feeds)
+        .map(|claim| claim.id.clone())
+        .collect();
+    let made: std::collections::BTreeSet<String> = (guarding.iter())
+        .filter(left_to_the_feeds)
+        .map(|claim| claim.id.clone())
+        .collect();
+    assert!(
+        left_to_it.is_subset(&made),
+        "the floods, lease names and scans as it ships: {left_to_it:?} of {made:?}"
+    );
+    let left_to_it = (left_to_it.into_iter())
+        .filter(|id| carries.contains(id.as_str()))
+        .collect();
+    let alike = (guarding.iter())
+        .filter(|claim| !matches!(claim.breaker, Breaker::Unbreakable(..)))
+        .filter(|claim| !matches!(claim.check, Check::ArtefactExists { .. }))
+        .filter(|claim| {
+            !BROKEN_WITH_THE_FEEDS
+                .iter()
+                .any(|family| claim.id.starts_with(family))
+        })
+        .filter(|claim| carries.contains(claim.id.as_str()) && ships.contains(&asked(claim)))
+        .map(|claim| claim.id.clone())
+        .collect();
+    (alike, left_to_it)
 }
 
 /// The guarding gateway of [`guarding_gateway`] on its pool

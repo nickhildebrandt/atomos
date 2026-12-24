@@ -134,6 +134,8 @@
 //! And a Git [`repository`] a test makes, Git's housekeeping off in its
 //! own configuration, so that no command run in it leaves a process
 //! behind.
+//! And where each command a test starts writes its timeline in the
+//! effect stage, which sums them by phase: [`timelines`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -206,6 +208,7 @@ pub mod sparse;
 pub mod stepped;
 pub mod systemd;
 pub mod timed;
+pub mod timelines;
 pub mod timeout;
 pub mod told;
 pub mod tpm;
