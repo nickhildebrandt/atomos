@@ -42,9 +42,6 @@ fn project_of(name: &str, machines: &[&str]) -> Workspace {
         .expect("a machine");
     }
     atomos_config::recommended::write(&at).expect("its choices written");
-    // What passes for the init, for a build refused before it fetches
-    // anything.
-    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
     at
 }
 
@@ -83,6 +80,9 @@ fn recorded_by(at: &Path, atomos: &'static str, commit: Option<&str>) {
 }
 
 fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
+    // What passes for the init and the time service, for a build refused
+    // before it fetches anything.
+    let programs = common::stand_ins(at, &["atomos-init", "atomos-time"]);
     let produced = common::atomos()
         .env(
             "ATOMOS_ADMIN_KEY",
@@ -93,14 +93,7 @@ fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
         )
         .args(["--yes", "build"])
         .args(arguments)
-        .args([
-            "--program",
-            "atomos-init=program",
-            "--program",
-            "atomos-time=program",
-            "--cache",
-            "cache",
-        ])
+        .args(["--programs", programs.as_str(), "--cache", "cache"])
         .current_dir(at)
         .timeout(Timeout::Start)
         .output()
