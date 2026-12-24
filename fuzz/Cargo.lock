@@ -117,6 +117,7 @@ dependencies = [
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
+ "atomos-crc",
  "flate2",
  "thiserror",
 ]
@@ -161,7 +162,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
- "flate2",
+ "atomos-crc",
  "thiserror",
 ]
 

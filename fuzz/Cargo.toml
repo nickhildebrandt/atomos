@@ -15,9 +15,12 @@ license = "Apache-2.0 AND GPL-3.0-or-later"
 afl = "0.18.2"
 # A ZIP entry's kind, as atomos's own formats name it (`serve_archive`).
 atomos-archive = { path = "../crates/atomos-archive" }
-# tar and ZIP, read as everything of atomos's reads them (`read_tar`,
-# `read_zip`, and OSV's archive in `read_vulnerability_feeds`).
-atomos-archive-read = { path = "../crates/atomos-archive-read" }
+# tar, ZIP and RAR, read as everything of atomos's reads them (`read_tar`,
+# `read_zip`, `read_rar`, `read_rar_headers`, and OSV's archive in
+# `read_vulnerability_feeds`); RAR's decoders each alone through the
+# `harness` feature's ways in (`decode_rar4`, `decode_rar5`, `decode_ppmd`,
+# `decode_rar_parts`), past the headers' CRCs.
+atomos-archive-read = { path = "../crates/atomos-archive-read", features = ["harness"] }
 # BlueZ's objects followed as Settings follows them
 # (`follow_bluez_objects`, decision 0226).
 atomos-bluetooth = { path = "../crates/atomos-bluetooth" }
@@ -1869,6 +1872,30 @@ path = "targets/read_qr_code.rs"
 [[bin]]
 name = "read_key_chord"
 path = "targets/read_key_chord.rs"
+
+[[bin]]
+name = "read_rar"
+path = "targets/read_rar.rs"
+
+[[bin]]
+name = "read_rar_headers"
+path = "targets/read_rar_headers.rs"
+
+[[bin]]
+name = "decode_rar4"
+path = "targets/decode_rar4.rs"
+
+[[bin]]
+name = "decode_rar5"
+path = "targets/decode_rar5.rs"
+
+[[bin]]
+name = "decode_ppmd"
+path = "targets/decode_ppmd.rs"
+
+[[bin]]
+name = "decode_rar_parts"
+path = "targets/decode_rar_parts.rs"
 
 [[bin]]
 name = "read_accounts_line"

@@ -29,6 +29,12 @@ pub struct Limits {
     /// entry that does; a caller that reads them raises it and holds the
     /// expansion by [`Limits::entry_bytes`] and [`Limits::expanded_bytes`].
     pub ratio: u64,
+    /// The most bytes a decoder may hold at once for one entry: a RAR
+    /// archive's dictionary -- RAR 5 states its own, up to 4 GiB -- its
+    /// filters' blocks, or its PPMd model, which RAR 4 sizes up to 256 MiB.
+    pub memory: u64,
+    /// The most volumes a set may span: a multi-volume RAR archive's.
+    pub volumes: usize,
 }
 
 impl Limits {
@@ -48,8 +54,12 @@ pub const DEFLATE_RATIO: u64 = 1032;
 impl Default for Limits {
     /// A million entries; names as long as Linux's `PATH_MAX`; metadata of
     /// sixteen mebibytes, which a central directory of two hundred thousand
-    /// short names fills; an entry, and the archive, of a tebibyte; and
-    /// deflate's own ratio, for every method.
+    /// short names fills; an entry, and the archive, of a tebibyte;
+    /// deflate's own ratio, for every method; 320 mebibytes for a decoder,
+    /// which hold RAR 4's largest PPMd model with its window and filters,
+    /// and RAR 5's dictionaries up to 256 MiB -- eight times the 32 MiB
+    /// WinRAR writes by default; and a thousand volumes, RAR's old names
+    /// `.r00` to `.z99` among them.
     fn default() -> Self {
         Self {
             entries: 1_000_000,
@@ -58,6 +68,8 @@ impl Default for Limits {
             entry_bytes: 1 << 40,
             expanded_bytes: 1 << 40,
             ratio: DEFLATE_RATIO,
+            memory: 320 << 20,
+            volumes: 1000,
         }
     }
 }

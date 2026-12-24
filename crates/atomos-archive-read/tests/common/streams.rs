@@ -1,16 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Streams that fail: a reader that fails at once or after some bytes, and
-//! one interrupted before every read.
+//! Streams that fail: a reader that fails at once or after some bytes, one
+//! interrupted before every read, a writer that fails at once and one with
+//! no room.
 
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 
-/// A reader that fails at once.
+/// A reader, and a writer, that fails at once.
 #[derive(Debug)]
 pub(crate) struct Failing;
 
 impl Read for Failing {
     fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        Err(io::Error::other("the disk failed"))
+    }
+}
+
+impl Write for Failing {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::Error::other("the disk failed"))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
         Err(io::Error::other("the disk failed"))
     }
 }
@@ -88,5 +99,19 @@ impl Read for Interrupted<'_> {
 impl Seek for Interrupted<'_> {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
         self.bytes.seek(to)
+    }
+}
+
+/// A writer with no room: a full disk.
+#[derive(Debug)]
+pub(crate) struct Full;
+
+impl Write for Full {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::Error::from_raw_os_error(28))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }

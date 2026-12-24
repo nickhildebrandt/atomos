@@ -6,10 +6,18 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, and ZIP with ZIP64 read from its central directory, each under one set of bounds against hostile input"
+description = "The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, ZIP with ZIP64 read from its central directory, and RAR 4 and RAR 5, each under one set of bounds against hostile input"
 
 [package.metadata.atomos.origin]
-kind = "own"
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "6c7fe14c4af845152fdef04b4b16be2745c7539d946972cd6c72f7fae58982f7"
+follows = "0.1.0"
+licence = "BSD-2-Clause"
+name = "rar-reader"
+source = "crates.io"
+version = "0.1.0"
 
 [dependencies]
 # A member's kind, an entry's method, encryption, system and time, the
@@ -19,9 +27,9 @@ atomos-archive = { workspace = true }
 # Deflate, ZIP's method 8, read by the one bounded decoder (roadmap M4.80),
 # held to the size the directory names.
 atomos-archive-decoder = { workspace = true }
-# The CRC-32 every ZIP entry is held to, through Debian's zlib (decision
-# 0039).
-flate2 = { workspace = true }
+# The one CRC-32 (decision 0234), which every ZIP and RAR entry and every
+# RAR header is held to.
+atomos-crc = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -34,6 +42,12 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+
+[features]
+# The RAR decoders' ways in for the fuzz targets (`rar::harness`), past the
+# headers' CRCs that a whole archive puts before them: no program enables
+# it.
+harness = []
 
 [lints]
 workspace = true

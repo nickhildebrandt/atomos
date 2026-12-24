@@ -4,12 +4,16 @@
 //! fixture's bytes, streams that fail as a disk or a pipe fails
 //! ([`streams`]), and Debian's programs the oracles ask ([`oracle`]).
 
-#![allow(dead_code, reason = "each test file uses a part of what is shared")]
+#![allow(
+    dead_code,
+    unused_imports,
+    reason = "each test file uses a part of what is shared"
+)]
 
 pub(crate) mod oracle;
 mod streams;
 
-pub(crate) use streams::{Failing, FailingAfter, Interrupted};
+pub(crate) use streams::{Failing, FailingAfter, Full, Interrupted};
 
 /// A directory of the test's own (§5d rule 31), named after `name`.
 pub(crate) fn place(name: &str) -> tempfile::TempDir {
@@ -19,12 +23,16 @@ pub(crate) fn place(name: &str) -> tempfile::TempDir {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-/// The bytes of the fixture `name` of `topic`: `tar` or `zip`.
-pub(crate) fn fixture(topic: &str, name: &str) -> Vec<u8> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+/// The directory of the fixtures of `topic`: `tar`, `zip` or `rar`.
+pub(crate) fn fixtures(topic: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(topic)
-        .join(name);
+}
+
+/// The bytes of the fixture `name` of `topic`: `tar`, `zip` or `rar`.
+pub(crate) fn fixture(topic: &str, name: &str) -> Vec<u8> {
+    let path = fixtures(topic).join(name);
     std::fs::read(&path)
         .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
 }

@@ -1450,7 +1450,7 @@ can test.
 | `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
 | `atomos-colour` | ICC profiles read and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; no type of the engine in its interface |
 | `atomos-archive` | The archive formats atomos writes itself, tar as ustar with pax where it must and ZIP with ZIP64, byte for byte the same from the same entries; and what a reader and a writer of either share |
-| `atomos-archive-read` | The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, and ZIP with ZIP64 read from its central directory, each under one set of bounds against hostile input |
+| `atomos-archive-read` | The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, ZIP with ZIP64 read from its central directory, and RAR 4 and RAR 5, each under one set of bounds against hostile input |
 | `atomos-debian` | Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure |
 | `atomos-archive-decoder` | Each compression a stream is read in, decoded by Debian's libraries -- gzip, zlib and raw deflate, xz and lzma, Zstandard, bzip2 -- within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short; and nothing that encodes one |
 | `atomos-archive-encoder` | Each compression a stream is written in, encoded by Debian's libraries -- gzip, bzip2, xz, lzma and Zstandard -- and nothing that decodes one |
@@ -2273,8 +2273,9 @@ inherited from the workspace, each by the crate it is:
   CI's driver builds while `atomos-syscall` does not (decision 0200); a
   crate that names one of its items depends on it and names it there (§5d
   rule 11).
-- `atomos-archive` depends on nothing of this project. It is tar and ZIP
-  written, and what a reader and a writer of either share -- a member's
+- `atomos-archive` depends on `atomos-crc` alone of this project, the one
+  CRC-32 ([decision 0234](docs/decisions/0234-one-crc-32.md)), which every ZIP
+  entry is written with. It is tar and ZIP written, and what a reader and a writer of either share -- a member's
   kind, an entry's method and time, the record an entry is copied by, the
   formats' layouts ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)).
   The package writer (`atomos-modules`), the Archive Manager's engine, the
@@ -2286,8 +2287,15 @@ inherited from the workspace, each by the crate it is:
   manual's build (`atomos-manual-build`) and the Archive Manager's reader
   (`atomos-archive-reader`), for a member's kind and an entry's method.
 - `atomos-archive-read` depends on `atomos-archive`, for what both share,
-  and on `atomos-archive-decoder`, which inflates a ZIP entry's deflate. It
-  is tar and ZIP read (decision 0135 as amended 2026-12-24): the
+  on `atomos-archive-decoder`, which inflates a ZIP entry's deflate, and on
+  `atomos-crc`, which checks every ZIP and RAR entry. It is tar and ZIP
+  read (decision 0135 as amended 2026-12-24), and RAR, read alone and
+  adopted from rar-reader ([decision
+  0339](docs/decisions/0339-the-rar-reader-adopted-from-rar-reader.md)):
+  one crate for the formats atomos reads itself, so that RAR is held to the
+  one `Limits` and shares ZIP's CRC-32 and code page, and the 7z reader
+  that follows shares its PPMd model; a BLAKE2sp digest RAR 5 stores is
+  handed on, not computed, since the crate reaches no cryptography. The
   layer reader (`atomos-oci`), the package reader (`atomos-engine`), the
   scan's OSV archive (`atomos-scan`) and the Archive Manager's reader
   reach the one reader of each under one set of bounds, and a name it

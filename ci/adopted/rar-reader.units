@@ -1,0 +1,16 @@
+src/archive.rs
+src/bits.rs
+src/blake2sp.rs
+src/crc32.rs
+src/entry.rs
+src/fuzz_internals.rs
+src/lib.rs
+src/limits.rs
+src/packed.rs
+src/ppmd7.rs
+src/rar4/
+src/rar5/
+src/sanitize.rs
+src/sfx.rs
+src/time.rs
+src/volume.rs

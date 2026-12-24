@@ -418,7 +418,8 @@ impl<W: Write + Seek> Writer<W> {
         };
         let local = planned.local_header();
         self.written(&local)?;
-        let mut sum = flate2::Crc::new();
+        // The CRC-32's register, all ones before the first byte.
+        let mut sum = !0;
         if deflated {
             let level = flate2::Compression::new(header.level.clamp(1, 9));
             let mut encoder = flate2::write::DeflateEncoder::new(&mut self.out, level);
@@ -432,7 +433,7 @@ impl<W: Write + Seek> Writer<W> {
         // written wide for wherever it reaches thirty-two bits.
         let end = self.out.stream_position().map_err(Error::Write)?;
         planned.compressed = end - self.position;
-        planned.crc32 = sum.sum();
+        planned.crc32 = !sum;
         self.settled(&planned, local.len() as u64)
     }
 
@@ -608,12 +609,12 @@ impl<W: Write + Seek> Writer<W> {
 }
 
 /// Copies exactly `size` bytes of `data`, the entry `name`'s, into `out`,
-/// summing them into `sum`.
+/// carrying the CRC-32's register `sum` over them.
 fn copied(
     name: &str,
     data: &mut dyn Read,
     size: u64,
-    sum: &mut flate2::Crc,
+    sum: &mut u32,
     out: &mut dyn Write,
 ) -> Result<(), Error> {
     let mut left = size;
@@ -636,7 +637,7 @@ fn copied(
                 });
             }
         };
-        sum.update(&piece[..got]);
+        *sum = atomos_crc::IEEE.update(*sum, &piece[..got]);
         out.write_all(&piece[..got]).map_err(Error::Write)?;
         left -= got as u64;
     }
