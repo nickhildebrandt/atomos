@@ -367,6 +367,7 @@ dependencies = [
  "atomos-debian",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-intake",
  "atomos-output",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -1279,6 +1280,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-intake"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "jiff",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-jinja"
 version = "0.1.0"
 dependencies = [
@@ -2099,6 +2110,7 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-https",
+ "atomos-intake",
  "atomos-output",
  "atomos-testkit",
  "flate2",

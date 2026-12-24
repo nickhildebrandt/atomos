@@ -86,12 +86,25 @@ would take before it. The `deps` stage holds the index's pin to it before
 any job starts a program, and runs every job's cargo under the release it
 names (`RUSTUP_TOOLCHAIN`, never installed on the way), over whatever
 toolchain started the driver; the image programs' build reads the release
-with it. The `contract` stage's job of the driver's own, `contract/toolchain`
-(`atomos_ci::toolchain`), reads the same pin by the same reader and fails
-if that version is not the current stable release, as the machine's
-toolchain snapshot says it -- never asked of the network (decision 0200,
-Q3). A stable compiler refuses `#![feature(...)]` itself (E0554), so the
-pin is what keeps every unstable feature out.
+with it. Whether the pin is the current stable release is judged where
+something lands or is released, never in a block's stages, whose verdict
+must not change because the world did (the coordinator's rulings of
+2026-12-23 22:09, archreview-r41 R41-7, and of 2026-12-24 11:50): the
+landing's `cargo xtask fold check` after every block picked onto the
+stack, and the release tier's `contract` stage, which runs the job of the
+driver's own `contract/toolchain`, judge it by one function
+(`atomos_ci::toolchain`). It reads the same pin by the same reader against
+every stable release and the day it came out, as the machine's toolchain
+snapshot says them -- never asked of the network (decision 0200, Q3) --
+and decides by the intake's one rule (roadmap M24.9,
+`atomos_intake::rule::due`) for the oldest release after the pin: a new
+stable release is due a week after it came out, as every upstream release
+in its line's series is, and a release that follows it neither starts the
+week anew nor ends it early; until then the pin before it passes, saying
+the day it must have moved by, and from then the check fails until it
+has. A landing besides never lowers the pin below the stack's. A
+stable compiler refuses `#![feature(...)]` itself (E0554), so the pin is
+what keeps every unstable feature out.
 
 ### The build machine
 
@@ -1026,7 +1039,7 @@ can test.
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
 | `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, the hardware test harness, what cargo resolves written down for the cache epochs, and the manual's, the desktop's, the website's, the oracles' and the Wayland protocols' code's tasks handed to their own program; never shipped |
-| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask bench`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask features`; never shipped |
+| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; the toolchain's pin held in the release tier to Rust's stable release once the intake's hold of it has passed; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask bench`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask features`; never shipped |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files, each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
@@ -1132,6 +1145,7 @@ can test.
 | `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
+| `atomos-intake` | The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1597,8 +1611,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-cryptography`, whose SHA-256
   pins each feed (decision 0074), on `atomos-error`, whose one form it
   says a feed's errors in (§5d rule 39), on `atomos-archive`, whose ZIP
-  reader reads OSV's archive, and on `atomos-output`, whose one envelope of
-  every `--json` answer its report is written in; its build script on
+  reader reads OSV's archive, on `atomos-output`, whose one envelope of
+  every `--json` answer its report is written in, and on `atomos-intake`,
+  the one upstream watch's intake rule, which weighs a release by the
+  vulnerabilities it fixes as the scan rates them -- its `urgent` the
+  rule's one predicate of a severe fix (roadmap M24.9); its build script on
   `atomos-epoch`, which works out the epoch of the form it keeps NVD's
   assessments in (§13). It is the build side's: a scan runs where
   images are built, never on a device (round 16), and nothing on the target
@@ -1727,6 +1744,16 @@ inherited from the workspace, each by the crate it is:
   `atomos-engine` reads the release the image programs' toolchain is
   fetched as -- a leaf, so that both may link it and the driver still
   links nothing of the product.
+- `atomos-intake` depends on nothing of this project: the one upstream
+  watch's intake rule (roadmap M24.9) -- an upstream's
+  version read and ordered, its cadence class, what becomes of a release
+  and the work item it makes -- one pure function of `jiff`'s days, by
+  which `atomos-ci`'s landing check and release tier judge the toolchain's
+  pin, and which the product's readers of advisories (`atomos-scan`, whose
+  vulnerability is its finding) and of recipes decide by too. A
+  leaf, so that both may link it and the driver still links nothing of
+  the product; severe is no word of its own, but the finding's predicate
+  it asks (`Finding::urgent`).
 - `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
   for it, on `atomos-graph`, the one engine its closures are made by
   (decision 0159), and on `atomos-error`, the form it says why it stops a
@@ -1764,7 +1791,8 @@ inherited from the workspace, each by the crate it is:
   it notes and sends and whose children it reaps, on
   `atomos-cargo-configuration`, by which its deps stage reads every
   configuration of Cargo's, on `atomos-toolchain-file`, by which it reads
-  the toolchain's pin, on `atomos-frametrace`,
+  the toolchain's pin, on `atomos-intake`, by whose rule the landing and
+  its release tier judge the pin against the stable releases, on `atomos-frametrace`,
   the desktop's fluidity harness, whose commands its `frametrace` task
   gives their grammar (decision 0225), on `atomos-cargo`, whose reader
   of a lock a fold's merge of one reads each side with and whose writer of
@@ -5304,12 +5332,13 @@ than after a QEMU boot, and the tiers that run each:
 ### The snapshots, portable jobs
 
 *(Decided 2026-12-20: Q-625, question 3; built with roadmap M0.83.)*
-Stages 1 and 2 judge against **local snapshots**, never against the
-network. The `deps` stage runs `cargo deny` and `cargo audit --no-fetch`
+Stages 1 and 2 judge the advisories, and the release tier the toolchain
+as well, against **local snapshots**, never against the network. The `deps` stage runs `cargo deny` and `cargo audit --no-fetch`
 offline, both reading the one copy of the RustSec database that `cargo
-deny fetch db` keeps under `$CARGO_HOME/advisory-dbs`; the `contract` stage's
-job `contract/toolchain` holds `rust-toolchain.toml` to the current stable release Rust's channel
-manifest names, kept beside the toolchains under
+deny fetch db` keeps under `$CARGO_HOME/advisory-dbs`; the release tier's
+`contract` stage and the landing hold `rust-toolchain.toml` to every
+stable release the list of Rust's manifests names, each with the day it
+came out (§2), kept beside the toolchains under
 `$RUSTUP_HOME/atomos-toolchain-snapshot` -- where every user that builds
 with the machine's toolchain reads it, a gate host's slots among them. A
 snapshot is current for 24 hours from the moment its refresh finished,
@@ -5319,9 +5348,10 @@ or a place holding no copy or two, fails the stage that judges by it with
 the command that refreshes it. Without a current advisory snapshot no
 advisory is judged: the audit fails, and `cargo deny` checks the bans,
 licences and sources alone. The release tier refreshes both first. An
-advisory or a release published within the day is caught at the next
-refresh rather than at the commit: the trade that lets a commit be judged
-with the network down, and never failed by it.
+advisory published within the day is caught at the next refresh rather
+than at the commit: the trade that lets a commit be judged with the
+network down, and never failed by it. A release of Rust is judged at no
+commit at all, only where something lands or is released (§2).
 
 The yanked check of the versions adopted code follows (`cargo audit` of
 `cargo xtask adopted lock`, decision 0125 §6) reads crates.io's index entries of

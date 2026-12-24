@@ -132,7 +132,7 @@ impl Work {
 /// program runs as that job; none where `id` names no job of the driver's
 /// own.
 #[must_use]
-pub fn own(id: &str, handed: Vec<String>) -> Option<Work> {
+pub fn own(id: &str, handed: &[String]) -> Option<Work> {
     let (stage, name) = id.split_once('/')?;
     let stage: Stage = stage.parse().ok()?;
     // The work alone is read: what a job needs of the machine is the run's.
@@ -141,8 +141,11 @@ pub fn own(id: &str, handed: Vec<String>) -> Option<Work> {
         memory: GIB,
         key: String::new(),
     };
-    jobs_of(stage, Tier::Commit, &machine, handed, "")
+    // A job of one tier alone -- the toolchain's currency, the release
+    // tier's -- is found in the tier that plans it.
+    Tier::ALL
         .into_iter()
+        .flat_map(|tier| jobs_of(stage, tier, &machine, handed.to_vec(), ""))
         .find(|job| job.name == name && job.work.is_own())
         .map(|job| job.work)
 }
@@ -484,17 +487,27 @@ fn jobs_of(
         Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
         // The script's checks beside the driver's audit of cryptography
         // (slice CI-5c), which reads what Cargo resolved and builds nothing,
-        // and its job of the toolchain's currency, which reads the pin and
-        // the snapshot.
-        Stage::Contract => vec![
-            job(
-                "legacy",
-                Work::Legacy { arguments },
-                need_of(stage, tier, machine),
-            ),
-            job("cryptography", Work::Cryptography, OWN),
-            job("toolchain", Work::Toolchain, OWN),
-        ],
+        // and, where a release is made, its job of the toolchain's
+        // currency, which reads the pin and the snapshot: whether the
+        // toolchain is current is judged where something is released, never
+        // in a block's stages, whose verdict the world's releases must not
+        // change (the coordinator's ruling of 2026-12-23 22:09 on
+        // archreview-r41 R41-7). There the pin is a concrete stable release,
+        // held by the deps stage before any job starts a program.
+        Stage::Contract => {
+            let mut jobs = vec![
+                job(
+                    "legacy",
+                    Work::Legacy { arguments },
+                    need_of(stage, tier, machine),
+                ),
+                job("cryptography", Work::Cryptography, OWN),
+            ];
+            if tier == Tier::Release {
+                jobs.push(job("toolchain", Work::Toolchain, OWN));
+            }
+            jobs
+        }
         _ => vec![job(
             "legacy",
             Work::Legacy { arguments },
@@ -1135,16 +1148,13 @@ mod tests {
     // unknown stage, name or form). Oracle: the plan's jobs.
     #[test]
     fn a_job_of_the_driver_s_own_is_found_by_its_id_and_no_other() {
+        assert_eq!(super::own("lint/rules", &[]), Some(Work::Rules(Set::Lint)));
         assert_eq!(
-            super::own("lint/rules", Vec::new()),
-            Some(Work::Rules(Set::Lint))
-        );
-        assert_eq!(
-            super::own("deps/deny-fuzz", Vec::new()),
+            super::own("deps/deny-fuzz", &[]),
             Some(Work::Deps(deps::Job::Deny { fuzz: true }))
         );
         assert_eq!(
-            super::own("commit/messages", vec!["message".to_owned()]),
+            super::own("commit/messages", &["message".to_owned()]),
             Some(Work::Commits {
                 arguments: vec!["message".to_owned()]
             })
@@ -1156,7 +1166,7 @@ mod tests {
             "nothing/rules",
             "lint",
         ] {
-            assert_eq!(super::own(id, Vec::new()), None, "{id}");
+            assert_eq!(super::own(id, &[]), None, "{id}");
         }
         // Every job of the driver's own of a whole release tier is found.
         let planned = plan(
@@ -1168,7 +1178,7 @@ mod tests {
         );
         for job in planned.jobs.iter().filter(|job| job.work.is_own()) {
             assert_eq!(
-                super::own(&job.id(), job.work.handed().to_vec()).as_ref(),
+                super::own(&job.id(), job.work.handed()).as_ref(),
                 Some(&job.work),
                 "{}",
                 job.id()

@@ -219,6 +219,7 @@ dependencies = [
  "atomos-debian",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-intake",
  "atomos-output",
  "atomos-syscall-process",
  "atomos-toolchain-file",
@@ -642,6 +643,7 @@ dependencies = [
  "atomos-image-viewer-model",
  "atomos-ingress",
  "atomos-init",
+ "atomos-intake",
  "atomos-jinja",
  "atomos-journal",
  "atomos-jsonpath",
@@ -845,6 +847,14 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-version",
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-intake"
+version = "0.1.0"
+dependencies = [
+ "jiff",
  "thiserror",
 ]
 
@@ -1362,6 +1372,7 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-https",
+ "atomos-intake",
  "atomos-output",
  "flate2",
  "hex",

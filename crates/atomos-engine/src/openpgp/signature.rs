@@ -14,7 +14,7 @@ use atomos_cryptography::digest::{Revoking, Sha2};
 
 use super::Error;
 use super::key::PublicKey;
-use super::packet::{Reader, new_length};
+use super::packet::{Reader, subpacket_length};
 
 /// What a signature says it is over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,15 +81,6 @@ impl Hash {
     /// [RFC 9580, 9.5]: https://www.rfc-editor.org/rfc/rfc9580#section-9.5
     fn named(byte: u8) -> bool {
         matches!(byte, 1..=3 | 8..=12 | 14)
-    }
-
-    /// The name a `Hash:` armour header uses.
-    pub(super) fn word(self) -> &'static str {
-        match self {
-            Self::Sha256 => "SHA256",
-            Self::Sha384 => "SHA384",
-            Self::Sha512 => "SHA512",
-        }
     }
 
     fn digest(self) -> Over {
@@ -263,7 +254,7 @@ impl Signature {
             }
         };
         if !reader.done() {
-            return Err(Error::Malformed(
+            return Err(Error::packet(
                 "a signature with bytes after its value".to_owned(),
             ));
         }
@@ -308,7 +299,7 @@ impl Signature {
             }
         }
         signature.created = created.ok_or_else(|| {
-            Error::Malformed("a signature that does not say when it was made".to_owned())
+            Error::packet("a signature that does not say when it was made".to_owned())
         })?;
         Ok(signature)
     }
@@ -319,7 +310,7 @@ impl Signature {
         match kind {
             2 => {
                 if created.is_some() {
-                    return Err(Error::Malformed(
+                    return Err(Error::packet(
                         "a signature that says twice when it was made".to_owned(),
                     ));
                 }
@@ -346,7 +337,7 @@ impl Signature {
             _ => return Ok(()),
         }
         if !reader.done() {
-            return Err(Error::Malformed(format!(
+            return Err(Error::packet(format!(
                 "a signature field {kind} longer than what it holds"
             )));
         }
@@ -427,7 +418,7 @@ impl Signature {
         }
     }
 
-    /// The digest it is made over, for checking a `Hash:` header against.
+    /// The digest it is made over, where it is one this reads.
     pub(super) fn hash(&self) -> Option<Hash> {
         self.hash
     }
@@ -490,11 +481,9 @@ fn subpackets(area: &[u8]) -> Result<Vec<Field<'_>>, Error> {
     let mut reader = Reader::new(area);
     let mut out = Vec::new();
     while !reader.done() {
-        let length = new_length(&mut reader)?;
+        let length = subpacket_length(&mut reader)?;
         if length == 0 {
-            return Err(Error::Malformed(
-                "a signature field with no type".to_owned(),
-            ));
+            return Err(Error::packet("a signature field with no type".to_owned()));
         }
         let body = reader.take(length)?;
         out.push(Field {
@@ -558,6 +547,21 @@ pub(super) mod tests {
         assert!(subpackets(&[0]).is_err(), "a field with no type");
     }
 
+    /// RFC 9580, 5.2.3.7: a subpacket's first length octet from 192 to 254
+    /// is the first of two, `((first - 192) << 8) + second + 192`; the
+    /// bounds 224 and 254 are where a packet would begin a part.
+    #[test]
+    fn a_subpacket_length_from_224_to_254_is_two_octets_not_a_part() {
+        for (first, second, length) in [(224_u8, 0_u8, 8384_usize), (254, 255, 16319)] {
+            let mut area = vec![first, second, 16];
+            area.resize(2 + length, 0xab);
+            let fields = subpackets(&area).expect("a two-octet length");
+            assert_eq!(fields.len(), 1, "one field of {length} octets");
+            assert_eq!(fields[0].kind, 16);
+            assert_eq!(fields[0].data.len(), length - 1);
+        }
+    }
+
     #[test]
     fn a_digest_openpgp_does_not_name_is_told_from_a_weak_one() {
         let mut sha1 = signature(0x01, &MADE);
@@ -596,7 +600,7 @@ pub(super) mod tests {
         after.push(0);
         assert_eq!(
             Signature::read(&after),
-            Err(Error::Malformed(
+            Err(Error::packet(
                 "a signature with bytes after its value".to_owned()
             ))
         );
@@ -606,7 +610,7 @@ pub(super) mod tests {
         long.push(0);
         assert_eq!(
             Signature::read(&signature(0x01, &long)),
-            Err(Error::Malformed(
+            Err(Error::packet(
                 "a signature field 2 longer than what it holds".to_owned()
             ))
         );

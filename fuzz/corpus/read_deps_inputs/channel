@@ -1,2 +1,4 @@
-[pkg.rust]
-version = "1.92.0 (ded5c06cf 2025-12-08)"
+static.rust-lang.org/dist/2026-11-12/channel-rust-1.100.toml
+static.rust-lang.org/dist/2026-11-12/channel-rust-1.100.0.toml
+static.rust-lang.org/dist/2026-11-27/channel-rust-1.100.1.toml
+static.rust-lang.org/dist/2026-11-28/channel-rust-nightly.toml
