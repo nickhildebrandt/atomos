@@ -11,6 +11,7 @@ use atomos_yaml::Spanned;
 
 use super::at;
 use crate::error::Error;
+use crate::expectations::{POLKIT_PACKAGE, UDISKS_BESIDE_POLKIT, UDISKS_PACKAGE};
 
 /// Check every declared package name.
 ///
@@ -21,7 +22,35 @@ pub(super) fn validate(path: &str, packages: &[Spanned<String>]) -> Result<(), E
     for package in packages {
         package_name(path, package, "packages")?;
     }
-    super::once(path, packages, "packages", "package")
+    super::once(path, packages, "packages", "package")?;
+    udisks_alone(path, packages)
+}
+
+/// udisks without polkit's daemon beside it (decision 0203): refused at the
+/// entry of the two that is written last, which makes the pair.
+fn udisks_alone(path: &str, packages: &[Spanned<String>]) -> Result<(), Error> {
+    let named = |name: &str| packages.iter().find(|package| package.value == name);
+    let (Some(udisks), Some(polkit)) = (named(UDISKS_PACKAGE), named(POLKIT_PACKAGE)) else {
+        return Ok(());
+    };
+    let last = if polkit.defined.line() > udisks.defined.line() {
+        polkit
+    } else {
+        udisks
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(last),
+        field: "packages".to_owned(),
+        problem: format!("{UDISKS_PACKAGE} beside {POLKIT_PACKAGE}: {UDISKS_BESIDE_POLKIT}"),
+        expected: format!("{UDISKS_PACKAGE} or {POLKIT_PACKAGE}, not both"),
+        found: format!("{:?}", last.value),
+        remedy: format!(
+            "leave out {POLKIT_PACKAGE}, so that udisks answers its root alone, or \
+             {UDISKS_PACKAGE}"
+        ),
+    }
+    .at())
 }
 
 /// A package's name as Debian policy has one (5.6.1, held by
