@@ -4,8 +4,15 @@
 //! `an oracle: needs <programs>, and the mechanism stage runs it`, which an
 //! oracle group of the mechanism stage runs, and sits with its topic -- in
 //! no file named `*_oracle.rs`. A measurement, run by hand, is the one
-//! other form: `a measurement: run it with --ignored when <when>`. Any
-//! other reason, and an ignore without one, is found unless
+//! other form: `a measurement: run it with --ignored when <when>`. A
+//! budget of processor time (§5d rule 45) is ignored in the build measured
+//! for coverage alone, and with its one reason: `#[cfg_attr(coverage,
+//! ignore = "a performance budget: judged in a build not measured for
+//! coverage")]` -- an ignore there for any other reason, that reason in
+//! every build, and an ignore under any other condition are found; a
+//! feature's is left to the feature's rule below where it reads the file,
+//! in a crate's `tests/` but its goldens, and found as another condition
+//! elsewhere. Any other reason, and an ignore without one, is found unless
 //! `ci/ignore-reasons.tsv` names the test with why; a row whose test has
 //! one of the two forms now, or is gone, is found too, so that the list
 //! only shrinks. A test that needs something outside the machine is behind
@@ -64,6 +71,18 @@ const ORACLE: (&str, &str) = ("an oracle: needs ", ", and the mechanism stage ru
 
 /// The measurement's reason, before what says when.
 const MEASUREMENT: &str = "a measurement: run it with --ignored when ";
+
+/// A performance budget's reason, the one a test is ignored for in the
+/// build measured for coverage (§5d rule 45).
+const BUDGET: &str = "a performance budget: judged in a build not measured for coverage";
+
+/// What a test ignored in some builds, or a performance budget ignored in
+/// every build, is asked for.
+const BUDGET_FORM: &str = "a test is ignored in some builds only as a performance budget, in the \
+                           build measured for coverage, and a performance budget only there: \
+                           write #[cfg_attr(coverage, ignore = \"a performance budget: judged in \
+                           a build not measured for coverage\")], or, for a harness = false \
+                           target, atomos_testkit::budget::trial (\u{a7}5d rules 33 and 45)";
 
 /// What an ignored test's finding asks for.
 const FORMS: &str = "write #[ignore = \"an oracle: needs <programs>, and the mechanism stage \
@@ -189,10 +208,45 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "a test ignored in the build measured for coverage for another reason and \
+                   without one, beside another attribute, a performance budget ignored in every \
+                   build, and ignores under another condition, nested too, and under a \
+                   feature's where no feature rule reads it",
+            files: &[
+                GROUPS,
+                (
+                    "crates/atomos-a/src/budgets.rs",
+                    "#[cfg(test)]\nmod tests {\n    #[test]\n    \
+                     #[cfg_attr(all(coverage, feature = \"kms\"), ignore = \"slow\")]\n    \
+                     fn v_w_x() {}\n\n    #[test]\n    #[cfg_attr(feature = \"x\", ignore)]\n    \
+                     fn y_z_a() {}\n}\n",
+                ),
+                (
+                    "crates/atomos-a/tests/golden/budgets.rs",
+                    "#[test]\n#[cfg_attr(feature = \"x\", ignore)]\nfn b_c_d() {}\n",
+                ),
+                (
+                    "crates/atomos-a/tests/budgets.rs",
+                    "#[test]\n#[cfg_attr(coverage, ignore = \"slow\")]\nfn a_b_c() {}\n\n\
+                     #[test]\n#[cfg_attr(coverage, ignore)]\nfn d_e_f() {}\n\n#[test]\n\
+                     #[ignore = \"a performance budget: judged in a build not measured for \
+                     coverage\"]\nfn g_h_i() {}\n\n#[test]\n\
+                     #[cfg_attr(not(coverage), ignore = \"slow\")]\nfn j_k_l() {}\n\n\
+                     #[test]\n#[cfg_attr(coverage, should_panic, ignore = \"slow\")]\n\
+                     fn m_n_o() {}\n\n#[test]\n#[cfg_attr(unix, cfg_attr(coverage, ignore = \
+                     \"a performance budget: judged in a build not measured for coverage\"))]\n\
+                     fn p_q_r() {}\n\n#[test]\n\
+                     #[cfg_attr(unix, cfg_attr(feature = \"kms\", ignore))]\nfn s_t_u() {}\n",
+                ),
+            ],
+            links: &[],
+        },
     ],
     passers: &[Case {
         name: "oracles a group names, a measurement, a listed reason, a harnessed oracle, a \
-               file's gate, a golden, and ignores in comments and strings",
+               file's gate, a golden, ignores in comments and strings, and a performance \
+               budget ignored in the build measured for coverage",
         files: &[
             GROUPS,
             (
@@ -221,6 +275,13 @@ pub(crate) const RULE: Rule = Rule {
                 "crates/atomos-b/tests/golden/a/out.rs",
                 "use x;\n#[cfg(feature = \"kms\")]\nfn f() {}\n",
             ),
+            (
+                "crates/atomos-b/tests/budgets.rs",
+                "#[test]\n#[cfg_attr(\n    coverage,\n    ignore = \"a performance budget: judged \
+                 in a build not measured for coverage\"\n)]\nfn the_listing_keeps_its_speed() {}\n\
+                 #[test]\n#[cfg_attr(coverage, inline, ignore = \"a performance budget: judged in \
+                 a build not measured for coverage\")]\nfn the_extraction_keeps_its_speed() {}\n",
+            ),
         ],
         links: &[],
     }],
@@ -233,12 +294,18 @@ enum Form {
     Oracle,
     /// A measurement's: run by hand.
     Measurement,
+    /// A performance budget's: judged in every build but the one measured
+    /// for coverage.
+    Budget,
 }
 
-/// The form `reason` has, where it is one of the two, word for word: on
+/// The form `reason` has, where it is one of the three, word for word: on
 /// one line, the programs or the time said, starting with a character that
-/// is no whitespace.
+/// is no whitespace; a performance budget's whole.
 fn form(reason: &str) -> Option<Form> {
+    if reason == BUDGET {
+        return Some(Form::Budget);
+    }
     let said = |rest: &str| {
         !reason.contains('\n') && rest.starts_with(|first: char| !first.is_whitespace())
     };
@@ -362,11 +429,52 @@ struct Ignored {
     name: String,
     /// Its reason, where it gives one.
     reason: Option<String>,
+    /// In which builds it is ignored.
+    builds: Builds,
     /// Where the ignore is.
     at: Span,
 }
 
-/// Every test `tokens` ignore: by `#[ignore]` or `#[ignore = "..."]`, and,
+/// The builds an ignore holds in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Builds {
+    /// Every build: `#[ignore ...]`, or the Desktop harness's call.
+    Every,
+    /// The build measured for coverage alone: `#[cfg_attr(coverage,
+    /// ignore ...)]`.
+    Coverage,
+    /// Those where another condition holds, which names no feature.
+    Other,
+    /// Those where a feature is or is not on: the feature's rule judges
+    /// them in the tests it reads, and this rule as another condition's
+    /// elsewhere -- in a crate's sources and in a golden.
+    Feature,
+}
+
+impl Builds {
+    /// The builds, as a finding says them.
+    const fn said(self) -> &'static str {
+        match self {
+            Self::Every => "in every build",
+            Self::Coverage => "in the build measured for coverage",
+            Self::Other | Self::Feature => "where a condition holds",
+        }
+    }
+}
+
+impl Ignored {
+    /// Its reason as a finding says it: `for "<reason>"`, or `without a
+    /// reason`.
+    fn said(&self) -> String {
+        match self.reason.as_deref() {
+            Some(reason) if !reason.is_empty() => format!("for \"{reason}\""),
+            _ => "without a reason".to_owned(),
+        }
+    }
+}
+
+/// Every test `tokens` ignore: by `#[ignore]` or `#[ignore = "..."]`, in
+/// every build or inside a `cfg_attr` where its condition holds, and,
 /// where the file is `harnessed`, by the Desktop harness's
 /// `Test::ignored("<name>", "<reason>", ...)`.
 fn ignored(tokens: TokenStream, harnessed: bool) -> Vec<Ignored> {
@@ -382,28 +490,65 @@ fn ignored(tokens: TokenStream, harnessed: bool) -> Vec<Ignored> {
     found
 }
 
-/// The test the attribute at `at` of `stream` ignores, where it is
-/// `#[ignore]`, or `#[ignore = "..."]` with a string's reason.
-fn ignore_at(stream: &[TokenTree], at: usize) -> Option<Ignored> {
-    let (false, body) = attribute(stream, at)? else {
-        return None;
+/// Each test the attribute at `at` of `stream` ignores: `#[ignore]`, or
+/// `#[ignore = "..."]` with a string's reason, in every build, or each such
+/// part of a `cfg_attr`, at any depth, in the builds its condition holds
+/// in.
+fn ignore_at(stream: &[TokenTree], at: usize) -> Vec<Ignored> {
+    let Some((false, body)) = attribute(stream, at) else {
+        return Vec::new();
     };
-    let reason = match body.as_slice() {
-        [TokenTree::Ident(word)] if word == "ignore" => None,
+    let mut reasons = Vec::new();
+    ignores_in(&body, Builds::Every, &mut reasons);
+    reasons
+        .into_iter()
+        .map(|(builds, reason)| Ignored {
+            name: function_at(stream, at + 2)
+                .as_ref()
+                .map_or_else(|| "?".to_owned(), unraw),
+            reason,
+            builds,
+            at: stream[at].span(),
+        })
+        .collect()
+}
+
+/// Each ignore `body` -- an attribute's tokens within its brackets, or a
+/// `cfg_attr`'s part -- applies where `builds` hold, into `found` with its
+/// reason: the body itself, or a `cfg_attr`'s every part after its
+/// condition, under the narrower builds of the two. A reason that is no
+/// string is no ignore the rule reads, as the compiler refuses it.
+fn ignores_in(body: &[TokenTree], builds: Builds, found: &mut Vec<(Builds, Option<String>)>) {
+    match body {
+        [TokenTree::Ident(word)] if word == "ignore" => found.push((builds, None)),
         [TokenTree::Ident(word), equals, literal]
             if word == "ignore" && is_punct(Some(equals), '=') =>
         {
-            Some(string_value(literal)?)
+            if let Some(reason) = string_value(literal) {
+                found.push((builds, Some(reason)));
+            }
         }
-        _ => return None,
-    };
-    Some(Ignored {
-        name: function_at(stream, at + 2)
-            .as_ref()
-            .map_or_else(|| "?".to_owned(), unraw),
-        reason,
-        at: stream[at].span(),
-    })
+        [TokenTree::Ident(word), TokenTree::Group(group)]
+            if word == "cfg_attr" && group.delimiter() == Delimiter::Parenthesis =>
+        {
+            let inner: Vec<TokenTree> = group.stream().into_iter().collect();
+            let mut parts = inner.split(|token| is_punct(Some(token), ','));
+            let condition = match parts.next() {
+                Some([TokenTree::Ident(word)]) if word == "coverage" => Builds::Coverage,
+                Some(predicate) if names_a_feature(predicate) => Builds::Feature,
+                _ => Builds::Other,
+            };
+            let narrower = match (builds, condition) {
+                (Builds::Every, condition) => condition,
+                (Builds::Feature, _) | (_, Builds::Feature) => Builds::Feature,
+                _ => Builds::Other,
+            };
+            for part in parts {
+                ignores_in(part, narrower, found);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// The test the call `Test::ignored("<name>", "<reason>", ...)` at `at` of
@@ -429,6 +574,7 @@ fn harness_call(stream: &[TokenTree], at: usize) -> Option<Ignored> {
     (word && is_punct(arguments.get(1), ',')).then(|| Ignored {
         name,
         reason: Some(reason),
+        builds: Builds::Every,
         at: stream[at].span(),
     })
 }
@@ -493,6 +639,27 @@ fn finding(path: &str, (line, column): Place, message: String) -> Finding {
     }
 }
 
+/// The finding of `ignore`, of the file at `path` and of the form `found`,
+/// where it is ignored in some builds but a feature's, or for a
+/// performance budget's reason, and is not a performance budget ignored in
+/// the build measured for coverage.
+fn budget_finding(path: &str, ignore: &Ignored, found: Option<Form>) -> Option<Finding> {
+    let budget = found == Some(Form::Budget);
+    if ignore.builds == Builds::Coverage && budget {
+        return None;
+    }
+    Some(finding(
+        path,
+        place(ignore.at),
+        format!(
+            "ignores {} {} {}: {BUDGET_FORM}",
+            ignore.name,
+            ignore.builds.said(),
+            ignore.said()
+        ),
+    ))
+}
+
 /// Every place in `tree` that breaks the rule.
 fn check(tree: &Tree) -> Vec<Finding> {
     let (listed, mut findings) = Listed::read(tree, LIST, 2, PARAGRAPH, FORM);
@@ -505,9 +672,26 @@ fn check(tree: &Tree) -> Vec<Finding> {
     for (path, tokens) in files {
         let inside = within_crate(path);
         let tests = inside.starts_with("tests/");
-        for Ignored { name, reason, at } in ignored(tokens.clone(), tests) {
+        // A feature's condition is the feature rule's below, which reads
+        // the tests outside the goldens alone; elsewhere it is another.
+        let gated = tests && !inside.starts_with("tests/golden/");
+        for ignore in ignored(tokens.clone(), tests) {
+            let found = ignore.reason.as_deref().and_then(form);
+            let Ignored { name, at, .. } = &ignore;
             let key = vec![path.to_owned(), name.clone()];
-            match reason.as_deref().and_then(form) {
+            if ignore.builds == Builds::Feature && gated {
+                continue;
+            }
+            if ignore.builds != Builds::Every || found == Some(Form::Budget) {
+                match budget_finding(path, &ignore, found) {
+                    Some(said) => findings.push(said),
+                    None => {
+                        formed.insert(key);
+                    }
+                }
+                continue;
+            }
+            match found {
                 Some(found) => {
                     let crate_name = crate_of(path);
                     let named = groups.iter().any(|group| {
@@ -516,7 +700,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     if found == Form::Oracle && !named {
                         findings.push(finding(
                             path,
-                            place(at),
+                            place(*at),
                             format!(
                                 "ignores {name} as an oracle the mechanism stage runs, and no \
                                  oracle group of {ORACLES} names it: add a row of {crate_name}, \
@@ -526,21 +710,15 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     }
                     formed.insert(key);
                 }
-                None if listed.admits(&[path, &name]) => excepted.push(key),
-                None => {
-                    let said = match reason.as_deref() {
-                        Some(reason) if !reason.is_empty() => format!("for \"{reason}\""),
-                        _ => "without a reason".to_owned(),
-                    };
-                    findings.push(finding(
-                        path,
-                        place(at),
-                        format!("ignores {name} {said}: {FORMS}"),
-                    ));
-                }
+                None if listed.admits(&[path, name]) => excepted.push(key),
+                None => findings.push(finding(
+                    path,
+                    place(*at),
+                    format!("ignores {name} {}: {FORMS}", ignore.said()),
+                )),
             }
         }
-        if !tests || inside.starts_with("tests/golden/") {
+        if !gated {
             continue;
         }
         if path.ends_with("_oracle.rs") {
@@ -566,7 +744,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     findings.extend(listed.unused(&excepted, PARAGRAPH, |key| {
         let named: Vec<&str> = key.iter().rev().map(String::as_str).collect();
         let now = if formed.contains(key) {
-            "whose reason has one of the two forms now"
+            "whose reason has one of rule 33's forms now"
         } else {
             "which ignores no such test"
         };
@@ -580,7 +758,7 @@ mod tests {
     use proc_macro2::TokenTree;
     use proptest::prelude::*;
 
-    use super::{FORMS, Form, PARAGRAPH, RULE, check, form, harness_call};
+    use super::{BUDGET_FORM, FORMS, Form, PARAGRAPH, RULE, check, form, harness_call};
     use crate::Tree;
     use crate::syntax::lexed;
 
@@ -633,7 +811,7 @@ mod tests {
                 said(
                     &format!("{list}:1:0"),
                     &format!(
-                        "lists a_b_c in {lib}, whose reason has one of the two forms now: \
+                        "lists a_b_c in {lib}, whose reason has one of rule 33's forms now: \
                          {shrinks}"
                     ),
                 ),
@@ -695,9 +873,86 @@ mod tests {
         let found: Vec<Vec<String>> = RULE
             .breakers
             .iter()
+            .filter(|case| !case.name.starts_with(BUDGET_BREAKER))
             .map(|case| found(&case.tree()))
             .collect();
         assert_eq!(found, expected);
+    }
+
+    /// The name the breaker of the performance budget's form begins with.
+    const BUDGET_BREAKER: &str = "a test ignored in the build measured for coverage";
+
+    /// Verifies: REQ-CI-619. Technique: partition (a test ignored in the
+    /// build measured for coverage for another reason and without one; a
+    /// performance budget's reason in every build). Oracle: specification
+    /// -- §5d rules 33 and 45, the budget's one form, and only there.
+    #[test]
+    fn a_test_is_ignored_under_coverage_only_as_a_budget_and_a_budget_only_there() {
+        let case = RULE
+            .breakers
+            .iter()
+            .find(|case| case.name.starts_with(BUDGET_BREAKER))
+            .expect("the breaker of the budget's form");
+        let expected = vec![
+            said(
+                "crates/atomos-a/src/budgets.rs:4:5",
+                &format!("ignores v_w_x where a condition holds for \"slow\": {BUDGET_FORM}"),
+            ),
+            said(
+                "crates/atomos-a/src/budgets.rs:8:5",
+                &format!("ignores y_z_a where a condition holds without a reason: {BUDGET_FORM}"),
+            ),
+            said(
+                "crates/atomos-a/tests/budgets.rs:10:1",
+                &format!(
+                    "ignores g_h_i in every build for \"a performance budget: judged in \
+                     a build not measured for coverage\": {BUDGET_FORM}"
+                ),
+            ),
+            said(
+                "crates/atomos-a/tests/budgets.rs:14:1",
+                &format!("ignores j_k_l where a condition holds for \"slow\": {BUDGET_FORM}"),
+            ),
+            said(
+                "crates/atomos-a/tests/budgets.rs:18:1",
+                &format!(
+                    "ignores m_n_o in the build measured for coverage for \"slow\": \
+                     {BUDGET_FORM}"
+                ),
+            ),
+            said(
+                "crates/atomos-a/tests/budgets.rs:22:1",
+                &format!(
+                    "ignores p_q_r where a condition holds for \"a performance budget: judged \
+                     in a build not measured for coverage\": {BUDGET_FORM}"
+                ),
+            ),
+            said(
+                "crates/atomos-a/tests/budgets.rs:26:18",
+                "gates by a feature below the file's first item: gate the whole file, \
+                 #![cfg(feature = \"...\")] at its head, or a harness = false target with \
+                 required-features",
+            ),
+            said(
+                "crates/atomos-a/tests/budgets.rs:2:1",
+                &format!(
+                    "ignores a_b_c in the build measured for coverage for \"slow\": \
+                         {BUDGET_FORM}"
+                ),
+            ),
+            said(
+                "crates/atomos-a/tests/budgets.rs:6:1",
+                &format!(
+                    "ignores d_e_f in the build measured for coverage without a reason: \
+                         {BUDGET_FORM}"
+                ),
+            ),
+            said(
+                "crates/atomos-a/tests/golden/budgets.rs:2:1",
+                &format!("ignores b_c_d where a condition holds without a reason: {BUDGET_FORM}"),
+            ),
+        ];
+        assert_eq!(found(&case.tree()), expected);
     }
 
     /// Verifies: REQ-CI-42. Technique: fault-injection. Oracle:
@@ -749,12 +1004,13 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-42. Technique: boundary (each form word for word,
-    /// empty where its programs or time go, starting with a space, over two
-    /// lines, the oracle's ending twice). Oracle: specification -- rule 33's
-    /// two forms, the legacy check's expressions `an oracle: needs \S.*, and
-    /// the mechanism stage runs it` and `a measurement: run it with
-    /// --ignored when \S.*`.
+    /// Verifies: REQ-CI-42, REQ-CI-619. Technique: boundary (each form word
+    /// for word, empty where its programs or time go, starting with a space,
+    /// over two lines, the oracle's ending twice, the budget's with more or
+    /// less). Oracle: specification -- rule 33's three forms, the legacy
+    /// check's expressions `an oracle: needs \S.*, and the mechanism stage
+    /// runs it` and `a measurement: run it with --ignored when \S.*`, and
+    /// the budget's whole.
     #[test]
     fn a_reason_has_a_form_only_word_for_word() {
         for (reason, expected) in [
@@ -781,6 +1037,15 @@ mod tests {
             ("a measurement: run it with --ignored when ", None),
             ("a measurement: run it with --ignored when \tasked", None),
             ("a measurement: run it with --ignored when asked\n", None),
+            (
+                "a performance budget: judged in a build not measured for coverage",
+                Some(Form::Budget),
+            ),
+            (
+                "a performance budget: judged in a build not measured for coverage.",
+                None,
+            ),
+            ("a performance budget", None),
             ("slow", None),
         ] {
             assert_eq!(form(reason), expected, "{reason}");
