@@ -127,6 +127,12 @@ impl Desktop {
         self.run("ada", script)
     }
 
+    /// Whether `script`, run by `ada`, ended with 0, and what it said: for
+    /// a script whose failure the caller judges itself.
+    pub(crate) fn tried_as_ada(&self, script: &str) -> (bool, String) {
+        logged_in_as("ada", self.port, &self.key, script)
+    }
+
     /// What `script` says, run by root.
     pub(crate) fn as_root(&self, script: &str) -> String {
         self.run("root", script)
@@ -184,7 +190,7 @@ impl Desktop {
 /// key the test makes, root by the key its build made; booted with every
 /// claim it makes held, and `ada` logged in for as long as the value lives.
 pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
-    a_desktop_with(at, |network| machine::Machine {
+    a_desktop_with(at, "", |network| machine::Machine {
         memory: machine::mebibytes(2048),
         cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
         ..described(at)
@@ -193,9 +199,11 @@ pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
 
 /// [`a_desktop_to_log_in_to`], on the `hardware` the caller gives -- with
 /// no disk yet, its card plugged into the network the test reaches SSH
-/// through.
+/// through -- its machine's file carrying `lines` besides: a block of the
+/// configuration's, `packages: [...]` say, or nothing.
 pub(crate) fn a_desktop_with(
     at: &Path,
+    lines: &str,
     hardware: impl Fn(machine::Network) -> machine::Machine,
 ) -> Desktop {
     let key = at.join("key");
@@ -208,7 +216,7 @@ pub(crate) fn a_desktop_with(
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
         format!(
-            "{}\ndesktop:\n  users: [ada]\n",
+            "{}\ndesktop:\n  users: [ada]\n{lines}",
             edited(&fixture, EXAMPLE_KEY, public.trim())
         )
     });

@@ -42,3 +42,4 @@ pub(crate) mod transfer;
 pub(crate) mod variants;
 pub(crate) mod vaulted;
 pub(crate) mod vm;
+pub(crate) mod workflows;

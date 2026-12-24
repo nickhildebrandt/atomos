@@ -1205,9 +1205,18 @@ fn the_shipped_init_starting_with(
 fn the_image_s_line(written: &atomos_image::verity::Written) -> String {
     format!(
         "console=ttyS0 panic=1 atomos.upper_size=50% {} {}",
-        atomos_config::expectations::KERNEL_COMMAND_LINE.join(" "),
+        hardening().join(" "),
         written.verity.cmdline()
     )
+}
+
+/// The words that harden the kernel of an image that declares nothing, as
+/// its configuration decides them (`kernel_command_line`): no desktop
+/// session, so nobody forces a write through `/proc/<pid>/mem`.
+fn hardening() -> Vec<&'static str> {
+    let nothing = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    atomos_config::expectations::kernel_command_line(&nothing)
 }
 
 /// `line`, the UKI's command line, carried again in the archive where
@@ -1465,8 +1474,8 @@ fn handed_over_with(said: &str, line: &str) {
         .unwrap_or_else(|| panic!("the kernel's command line was not reported:\n{said}"));
     assert_eq!(given.trim(), line, "{said}");
     let words: Vec<&str> = given.split_whitespace().collect();
-    for word in atomos_config::expectations::KERNEL_COMMAND_LINE {
-        assert!(words.contains(word), "{word} is not in effect:\n{said}");
+    for word in hardening() {
+        assert!(words.contains(&word), "{word} is not in effect:\n{said}");
     }
 }
 

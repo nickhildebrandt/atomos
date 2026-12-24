@@ -38,6 +38,66 @@ pub const PEOPLE: Range<u32> = 1000..60_000;
 /// Ids for accounts that run something rather than log in.
 pub const SERVICES: Range<u32> = 100..1000;
 
+/// Where each person's range of subordinate user ids is (`subuid(5)`): the
+/// ids a user namespace of the person's own maps beside the person's id, as
+/// rootless containers need for the files of an image that other users
+/// own (Q-575; the workflow suite proves such a namespace, M4.79).
+pub const SUBORDINATE_UIDS: &str = "/etc/subuid";
+
+/// The same for group ids (`subgid(5)`).
+pub const SUBORDINATE_GIDS: &str = "/etc/subgid";
+
+/// How many subordinate ids a person has: a whole 16-bit id space, what a
+/// container image's files are owned within (shadow's own `SUB_UID_COUNT`,
+/// and what systemd's `UIDS-GIDS.md` advises a container manager to give).
+pub const SUBORDINATE_COUNT: u32 = 65_536;
+
+/// The blocks of [`SUBORDINATE_COUNT`] ids a person's range is one of, by
+/// their upper 16 bits, so that a range's lower 16 bits are the id inside
+/// the container as `UIDS-GIDS.md` advises: the stretch systemd leaves
+/// unused between its containers' ranges (up to `0x6FFFFFFF`, where
+/// `systemd-nspawn` picks theirs) and 2^31, which
+/// some kernel code reads as a signed number -- less its last two blocks,
+/// where systemd 258 keeps its foreign range. Not shadow's `SUB_UID_MIN`
+/// of 100000, whose ranges run into the containers' and past 2^31.
+pub const SUBORDINATE_BLOCKS: Range<u32> = 0x7000..0x7FFE;
+
+/// Every person's range of subordinate ids, by name: the block their name
+/// leads to ([`derived`]), or -- on the rare collision -- the next free one
+/// after it, given in the order of the names, as [`planned`] gives ids. From
+/// the name rather than the id the account is given, so that the range is
+/// the one at every build, also where a package took the id the name leads
+/// to, and what a container left in the person's home keeps its owners. A
+/// service account, which logs in nowhere, has none; nor has a person past
+/// the 4094th, where the blocks are all taken.
+#[must_use]
+pub fn subordinates(users: &[User]) -> BTreeMap<String, Range<u32>> {
+    let mut persons: Vec<&str> = users
+        .iter()
+        .filter(|user| !user.is_a_service())
+        .map(|user| user.name.value.as_str())
+        .collect();
+    persons.sort_unstable();
+    let mut taken = BTreeSet::new();
+    persons
+        .into_iter()
+        .filter_map(|name| {
+            let block = first_free(
+                &taken,
+                SUBORDINATE_BLOCKS,
+                derived(name, SUBORDINATE_BLOCKS),
+            )?;
+            taken.insert(block);
+            // A block below 2^15 times 2^16 ids, and one more, is below 2^31.
+            let first = block.saturating_mul(SUBORDINATE_COUNT);
+            Some((
+                name.to_owned(),
+                first..first.saturating_add(SUBORDINATE_COUNT),
+            ))
+        })
+        .collect()
+}
+
 /// The ids systemd hands its users of the moment (`DynamicUser=yes`), each
 /// to the next service that starts once the last one to hold it stopped:
 /// what it left behind is that one's (systemd's own range, `UIDS-GIDS.md`).
