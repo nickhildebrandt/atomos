@@ -48,6 +48,8 @@
 //! [`listen`] adds one, which greeter mode never calls).
 
 mod captures;
+mod greeter;
+mod questions;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
@@ -63,7 +65,6 @@ use std::time::Duration;
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_graphics::{Readbacks, Rect, Renderer, Ticket};
 use atomos_journal::Priority;
-use atomos_syscall::process::ChildStatus;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
@@ -79,7 +80,6 @@ use atomos_wayland::socket::{Accepted, ListeningSocketSource};
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::{
     Kind, WpPresentationFeedback,
 };
-use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_protocols::{InteriorNul, WireString};
 use wayland_server::backend::ClientId;
@@ -100,13 +100,15 @@ use crate::kms;
 use crate::lock_record::Record;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
 use crate::paint::View;
+use crate::questions::{Cancel, Questions};
 use crate::scene::Painted;
-use crate::shell;
 use crate::shell::greeter::{Ended, Greeter};
+use crate::shell::{self, HandedRole};
 use crate::statistics::{Statistics, is_late};
 use crate::time::{callback_time, now_us};
 
 pub use captures::watch_read_backs;
+pub use questions::watch_questions;
 
 /// Where the session is, as the compositor's unit told it: by systemd's
 /// own interface for the unit's runtime directory and by the compositor's
@@ -514,6 +516,9 @@ struct Waiting {
     drew: Drew,
     /// Whether a lock waited for this frame to be shown.
     locking: bool,
+    /// Where a question of the protected dialog waited for this frame to be
+    /// shown before it takes the keyboard, the number of its showing.
+    prompting: Option<u64>,
     /// When the kiosk's program connected, where this frame is the first
     /// that shows it since.
     first_frame: Option<i64>,
@@ -692,6 +697,9 @@ pub struct Session<S> {
     greeter_unwatched: Option<Arc<OwnedFd>>,
     /// How the greeter ended, once it has: the session stops with it.
     greeter_ended: Option<Ended>,
+    /// The connection to the login daemon as the session's leader, while
+    /// it attends to the session's questions ([`crate::questions`]).
+    questions: Option<Questions>,
 }
 
 impl<S: Screen> Session<S> {
@@ -740,6 +748,7 @@ impl<S: Screen> Session<S> {
             greeter: None,
             greeter_unwatched: None,
             greeter_ended: None,
+            questions: None,
         };
         session.take_seat(session.now_us()?)?;
         Ok(session)
@@ -1068,94 +1077,6 @@ impl<S: Screen> Session<S> {
         self.blanking.as_ref().is_some_and(Blanking::is_blanked)
     }
 
-    /// Ends the greeter, where it runs: the session stops.
-    pub fn stop_greeter(&mut self) {
-        if let Some(greeter) = self.greeter.take() {
-            greeter.stop();
-        }
-    }
-
-    /// Starts the greeter from `program` on `login`, the login daemon's
-    /// connection, told the session's `locations`, as the session's one
-    /// client: the near end of its Wayland
-    /// socket served in the greeter's role ([`ShellRole::Greeter`]), its
-    /// pidfd watched from the next [`turn`]. Where it cannot be started, that
-    /// is said and the session stops, ended as a greeter that failed.
-    pub fn start_greeter(
-        &mut self,
-        program: &Path,
-        login: UnixStream,
-        locations: &SessionLocations,
-    ) {
-        // Served before it is started: no greeter runs that is not served.
-        // Where it cannot be started, the near end's peer is gone and the
-        // client is let go as any whose peer closed.
-        let started = UnixStream::pair().and_then(|(near, far)| {
-            self.serve_greeter(near)?;
-            Greeter::start(program, login, far, std::env::vars_os(), locations)
-        });
-        match started {
-            Ok(greeter) => {
-                self.greeter_unwatched = Some(greeter.process());
-                self.greeter = Some(greeter);
-                self.said.push((
-                    Priority::Info,
-                    format!("started the greeter from {}", program.display()),
-                ));
-            }
-            Err(error) => {
-                self.said.push((
-                    Priority::Error,
-                    format!(
-                        "the greeter could not be started from {}: {}; the compositor ends",
-                        program.display(),
-                        atomos_error::said(&error)
-                    ),
-                ));
-                self.greeter_ended = Some(Ended(ChildStatus::Exited(1)));
-                self.stopping = true;
-            }
-        }
-    }
-
-    /// Serves `stream` as the greeter's connection, in the greeter's role
-    /// ([`ShellRole::Greeter`], which holds no privileged global), and keeps
-    /// the virtual terminals' keys alone from here on, as GNOME's login
-    /// screen does ([`Keys::Greeter`]).
-    ///
-    /// # Errors
-    ///
-    /// Where the client cannot be served.
-    pub fn serve_greeter(&mut self, stream: UnixStream) -> Result<(), io::Error> {
-        self.input.set_keys(Keys::Greeter);
-        // Served before its program starts, which is handed the other end:
-        // no process is named for it yet, so a greeter that stops answering
-        // has its connection closed rather than its process ended.
-        self.insert_shell_client(stream, ShellRole::Greeter, None)
-    }
-
-    /// How the greeter ended, where the session stopped with it: the
-    /// compositor's own exit status is its.
-    #[must_use]
-    pub const fn greeter_ended(&self) -> Option<Ended> {
-        self.greeter_ended
-    }
-
-    /// Waits for the greeter, whose pidfd became readable: it ended, and the
-    /// session stops with it -- as a greeter that failed where how it ended
-    /// cannot be read, which only another's wait for it could make so, and
-    /// nothing in the compositor waits for it ([`Greeter::ended`]).
-    fn reap_greeter(&mut self) {
-        let ended = self
-            .greeter
-            .take()
-            .and_then(|greeter| greeter.ended())
-            .unwrap_or(Ended(ChildStatus::Exited(1)));
-        self.greeter_ended = Some(ended);
-        self.stopping = true;
-        self.said.push((Priority::Notice, ended.said()));
-    }
-
     /// Keeps the session's lock in `record` from here on, and starts it as
     /// the record handed back says -- locked, before any client is served
     /// or frame drawn, where the compositor before this one left the session
@@ -1182,7 +1103,10 @@ impl<S: Screen> Session<S> {
     /// SE-17), and no other client ever can. A program may hold more than
     /// one such connection. Its `process`, a pidfd of the program, is what
     /// the desktop ends it through where it stops answering
-    /// (`desktop::liveness`).
+    /// (`desktop::liveness`). The protected dialog is never served so: its
+    /// role comes only with a live question's cookie, from the login daemon
+    /// ([`Session::attend_questions`]), so `role` is one the compositor
+    /// hands ([`HandedRole`]).
     ///
     /// # Errors
     ///
@@ -1190,10 +1114,13 @@ impl<S: Screen> Session<S> {
     pub fn insert_shell_client(
         &mut self,
         stream: UnixStream,
-        role: ShellRole,
+        role: HandedRole,
         process: Option<Arc<OwnedFd>>,
     ) -> Result<(), io::Error> {
-        self.insert(stream, ClientAccess::shell(role).with_process(process))
+        self.insert(
+            stream,
+            ClientAccess::shell(role.shell_role()).with_process(process),
+        )
     }
 
     /// Serves `stream` as a client of `access`, dispatched on its own
@@ -1373,6 +1300,7 @@ impl<S: Screen> Session<S> {
             self.said.push((Priority::Warning, dropped.to_string()));
         }
         self.kiosk_client_left();
+        self.follow_questions();
         self.desktop.repick_if_stale(milliseconds(now_us));
         self.place_cursor(None);
         self.desktop.send_pings(now_us);
@@ -1498,6 +1426,10 @@ impl<S: Screen> Session<S> {
     /// is cancelled; nothing is drawn.
     fn leave_front(&mut self, now_us: i64) -> Result<(), Error> {
         self.in_front = false;
+        // A background session shows no question (decision 0293 rules 2
+        // to 4, roadmap M22.227).
+        self.desktop.cancel_prompts(Cancel::Switched);
+        self.follow_questions();
         self.switching_until_us = None;
         // Another holder draws now: what is on the screen is not ours.
         for head in &mut self.heads {
@@ -1638,6 +1570,11 @@ impl<S: Screen> Session<S> {
                     // In front already: logind switches nothing.
                     return;
                 }
+                // Announced: every question ends as the person asks to
+                // leave, before logind is asked and the screen let go of
+                // (decision 0294 point 6), whatever logind answers.
+                self.desktop.cancel_prompts(Cancel::Switched);
+                self.follow_questions();
                 // A session with no terminal of its own is refused by
                 // `switch_to` before logind is asked, and keeps its
                 // picture: a yes always comes from a session in front.
@@ -1674,6 +1611,9 @@ impl<S: Screen> Session<S> {
     /// have more to be told: the loop wakes once one has
     /// ([`serve_clients`]' source of [`Clients::room_waker`]).
     pub fn flush(&mut self) {
+        // The login daemon is told what changed of the session too: a
+        // click or a key that moved the focus is followed by a flush.
+        self.follow_questions();
         let display = self.display.handle();
         let clients = &self.clients;
         self.desktop
@@ -2208,6 +2148,9 @@ impl<S: Screen> Session<S> {
                 Drew::Content
             },
             locking,
+            // The question shows on the primary output: a frame of it,
+            // drawn since the question showed, is one it was seen in.
+            prompting: self.desktop.awaits_prompt_frame().filter(|_| index == 0),
             first_frame,
         });
         self.follow_motion(index, now_us);
@@ -2352,6 +2295,7 @@ impl<S: Screen> Session<S> {
             overdue_said: false,
             drew: Drew::Nothing,
             locking,
+            prompting: None,
             first_frame: None,
         });
     }
@@ -2379,6 +2323,7 @@ impl<S: Screen> Session<S> {
             overdue_said: false,
             drew: Drew::Nothing,
             locking: false,
+            prompting: None,
             first_frame: None,
         });
         self.said.push((
@@ -2471,6 +2416,12 @@ impl<S: Screen> Session<S> {
                 }
                 self.desktop.lock_frame_presented();
             }
+        }
+        // A question takes the keyboard once a frame that shows it was
+        // presented: what was typed before it could be seen never reaches
+        // it (roadmap M22.227).
+        if let Some(showing) = waiting.prompting {
+            self.desktop.prompt_frame_presented(showing);
         }
         if waiting.drew != Drew::Nothing {
             let clock = &mut self.heads[index].clock;
@@ -2738,6 +2689,7 @@ pub fn event_loop<S: Screen + 'static>(
     session.screen.register(&handle)?;
     watch_read_backs(&handle, session)?;
     watch_seat(&handle, session)?;
+    watch_questions(&handle, session)?;
     Ok(event_loop)
 }
 

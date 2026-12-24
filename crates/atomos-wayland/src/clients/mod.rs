@@ -72,7 +72,7 @@ mod spent;
 use std::any::Any;
 use std::fmt;
 use std::io;
-use std::os::fd::BorrowedFd;
+use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
@@ -80,6 +80,7 @@ use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
 use wayland_server::{Client, Display, DisplayHandle};
 
@@ -382,6 +383,24 @@ impl Clients {
             awaited: false,
         });
         Ok(client)
+    }
+
+    /// A pidfd of the process at the other end of the connection of the
+    /// client `id`, as it was when it connected (`SO_PEERPIDFD`): what names
+    /// that process for as long as it is open, whatever reuses its number,
+    /// and what no program can set of itself -- never a pid, a unit's name
+    /// or an application id; none for a client not served.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered, where it could not name the process: its
+    /// process gone, or a socket with no peer.
+    #[must_use]
+    pub fn peer_pidfd(&self, id: &ClientId) -> Option<Result<OwnedFd, Errno>> {
+        self.served
+            .iter()
+            .find(|served| served.id == *id)
+            .map(|served| atomos_syscall::net::sockopt::socket_peerpidfd(&*served.socket))
     }
 
     /// The bytes the connection of the client `id` of `display` takes now

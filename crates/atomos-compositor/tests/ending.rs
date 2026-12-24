@@ -23,6 +23,7 @@ use std::time::Instant;
 use atomos_compositor::ending;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::session::{self, Session};
+use atomos_compositor::shell::HandedRole;
 use atomos_compositor::starting;
 use atomos_compositor::time::Monotonic;
 use atomos_event_loop::{EventLoop, RegistrationToken};
@@ -30,7 +31,6 @@ use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::output::Scale;
 use atomos_wayland::socket::ListeningSocketSource;
-use atomos_wayland_protocols::role::ShellRole;
 
 use common::keyboard::us;
 use common::logind::{Bus, Keeping, LogindStandIn, seat, system_bus};
@@ -259,7 +259,7 @@ fn a_component_of_the_shell_is_not_waited_for_and_the_app_is() {
     let (_component, served) = UnixStream::pair().expect("a socket pair");
     serving
         .session
-        .insert_shell_client(served, ShellRole::Panel, None)
+        .insert_shell_client(served, HandedRole::Panel, None)
         .expect("the component served");
     let app = a_paired_client(&mut serving);
     assert_eq!(serving.session.app_count(), 1);

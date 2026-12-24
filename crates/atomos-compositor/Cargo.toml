@@ -60,6 +60,10 @@ atomos-programs = { workspace = true }
 # test, SIGTERM sent to the program it started and a descriptor polled.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The login daemon's connection as the session's leader, Varlink (decision
+# 0136): the protected dialog's connections received beside its events,
+# close-on-exec, and the session's presence told (roadmap M22.227).
+atomos-varlink = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }
@@ -74,6 +78,8 @@ hex = { workspace = true }
 # libinput, through its udev backend: keyboards, mice and touchpads, each
 # device opened through logind.
 input = { workspace = true }
+# A Varlink message's parameters, a JSON object (decision 0136).
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 wayland-server = { workspace = true }
 # The pointer's own image where no client sets one: an X cursor of the

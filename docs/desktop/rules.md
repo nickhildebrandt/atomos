@@ -1484,6 +1484,16 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   pre-connected socket, and are GTK `xdg_toplevel`s the compositor places
   and stacks by their role. The compositor offers no layer shell, as
   GNOME's does not (the owner, 2026-12-23 02:51, D-20261223-0251-2).
+  *Amended 2026-12-24 (roadmap M22.227, block promptlayer):* another
+  origin of a privileged connection beside those above: the protected
+  dialog's (the Prompt role) is one end of a socket pair the login daemon
+  makes for one live question and sends the compositor with the question's
+  cookie, served only while that cookie is live; no unit is granted its
+  role. The dialog is started by the system, not by the compositor (the
+  study trusteddialog), so the compositor cannot hand it a pair; the rule's
+  point stands -- a connection no other client can obtain -- since the
+  daemon, which both reach as a peer the kernel names, makes it for that
+  question alone.
 - **R22.35** A privileged D-Bus or Varlink method checks its caller through
   a pidfd: the unit, not transient, its fragment under `/usr`, the pidfd
   alive after the check; never a bus name or a pid alone (SE-18).

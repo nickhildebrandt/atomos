@@ -72,7 +72,7 @@
 //! | 0 | a request | a byte choosing the object among those held, a byte choosing the opcode, then each argument |
 //! | 1 | the compositor dispatches, sends what it has, and the client reads it | |
 //! | 2 | a global bound | a byte choosing it among those announced, a byte its version |
-//! | 3 | the client hangs up, and a new one connects, served as bits 2 to 4 choose among [`ROLES`]: of the public socket, or in a role whose privileged globals it sees besides the public ones -- the input method, the top bar, the overview, the switcher, notifications, the lock screen, the greeter | |
+//! | 3 | the client hangs up, and a new one connects, served as bits 2 to 5 choose among [`ROLES`], counted round: of the public socket, or in a role whose privileged globals it sees besides the public ones -- the input method, the top bar, the overview, the switcher, notifications, the lock screen, the greeter, the close dialog -- or in the protected dialog's, whose windows the compositor places above everything (roadmap M22.227) | |
 //!
 //! A request's upper bits make it wrong where the wire's decoder must
 //! refuse it -- `wayland-backend`'s malformed, missing-descriptor,
@@ -238,8 +238,10 @@ fn bindable(name: &str) -> Option<&'static Interface> {
 /// How a client connects, by bits 2 to 5 of its instruction, counted
 /// round the table: of the public socket, or in a role whose privileged
 /// globals it is shown (the launcher's security contexts are
-/// `drive_security_context`'s).
-const ROLES: [Option<ShellRole>; 9] = [
+/// `drive_security_context`'s), or in the protected dialog's, which the
+/// login daemon's connection is served in (the target inserts it as the
+/// session inserts such a connection).
+const ROLES: [Option<ShellRole>; 10] = [
     None,
     Some(ShellRole::InputMethod),
     Some(ShellRole::Panel),
@@ -249,6 +251,7 @@ const ROLES: [Option<ShellRole>; 9] = [
     Some(ShellRole::Lock),
     Some(ShellRole::Greeter),
     Some(ShellRole::CloseDialog),
+    Some(ShellRole::Prompt),
 ];
 
 /// The compositor, and the client the run drives.
@@ -403,24 +406,33 @@ impl Driven {
         // A part of the shell by insertion alone: every window is the
         // client's of the run, which was inserted in `self.role` (a client
         // that hung up left none), and plays its role's part, as the brief's
-        // one-to-one table has it, whatever the client asked for.
+        // one-to-one table has it, whatever the client asked for -- the
+        // protected dialog's window that named a parent its badge.
         let part = match self.role {
             Some(ShellRole::Panel) => Some(ShellSurface::Panel),
             Some(ShellRole::Overview) => Some(ShellSurface::Overview),
             Some(ShellRole::Switcher) => Some(ShellSurface::Switcher),
             Some(ShellRole::Notifications) => Some(ShellSurface::Notifications),
             Some(ShellRole::CloseDialog) => Some(ShellSurface::CloseDialog),
+            Some(ShellRole::Prompt) => Some(ShellSurface::Prompt),
             Some(
                 ShellRole::Lock | ShellRole::Greeter | ShellRole::Launcher | ShellRole::InputMethod,
             )
             | None => None,
         };
         for window in windows {
-            assert_eq!(
-                window.part, part,
+            let badge =
+                part == Some(ShellSurface::Prompt) && window.part == Some(ShellSurface::Badge);
+            assert!(
+                window.part == part || badge,
                 "a window plays a part its connection was not inserted for"
             );
         }
+        // A question is shown only of the protected dialog's connection.
+        assert!(
+            !self.desktop.is_prompting() || self.role == Some(ShellRole::Prompt),
+            "a question shown of a connection not in the Prompt role"
+        );
         if let Some(active) = self.desktop.active() {
             assert!(
                 windows

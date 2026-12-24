@@ -34,6 +34,8 @@ pub(super) struct Gone {
     window: ObjectId,
     number: WindowNumber,
     told: bool,
+    /// Whether it was a question of the protected dialog, shown.
+    prompt: bool,
 }
 
 impl Gone {
@@ -48,6 +50,7 @@ impl Gone {
             window: window.toplevel.wl_surface().id(),
             number: window.number,
             told: window.told.take().is_some(),
+            prompt: window.part == Some(super::ShellSurface::Prompt) && window.location.is_some(),
         };
         window.pending = None;
         window.location = None;
@@ -253,6 +256,7 @@ impl Desktop {
     /// used before it.
     pub(super) fn window_gone(&mut self, gone: &Gone, parent: Option<&WlSurface>) {
         let window = &gone.window;
+        self.prompt_window_gone(gone.prompt);
         self.dismiss_orphans();
         self.recent.retain(|id| id != window);
         self.pointer.stale = true;
@@ -291,10 +295,21 @@ impl Desktop {
     }
 
     /// Moves the keyboard's focus to where it belongs now: nowhere while
-    /// the compositor holds it, else the lock screen while the session is
+    /// the session is away; else, while a question of the protected dialog
+    /// is shown, the question shown last once a frame showing it was
+    /// presented, and nowhere before -- given afresh, so that no key held
+    /// before reaches it ([`prompt`](super::prompt)); else nowhere while the
+    /// compositor holds it, else the lock screen while the session is
     /// locked, else the topmost popup holding a grab, else the overview's
-    /// component while the overview shows, else the active window.
+    /// component while the overview shows, else the active window, or the
+    /// close dialog over it (`liveness`).
     pub(super) fn focus_keyboard(&mut self) {
+        if !self.away && self.is_prompting() {
+            let question = self.prompt_keyboard();
+            self.give_keyboard_from_prompt(question.as_ref(), true);
+            self.text_focus_moved();
+            return;
+        }
         let target = if self.holding || self.away {
             None
         } else if self.lock.is_engaged() {
@@ -318,7 +333,7 @@ impl Desktop {
                     )
                 })
         };
-        self.seat.set_keyboard_focus(target.as_ref());
+        self.give_keyboard_from_prompt(target.as_ref(), false);
         self.text_focus_moved();
     }
 

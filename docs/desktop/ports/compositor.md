@@ -500,6 +500,45 @@ who sees it are the table above's alone.
 | `wl_data_device_manager` | One offer core with the primary selection (`selection`): offered to the focused client alone, set for a granted serial no older than the selection's, `receive` forwarded as `send`, cleared with its source or client; drag and drop with version 3's actions and every error of `wl_data_offer` and `wl_data_device.role`; MIME types bounded (`quota`) | A selection granted for a serial no older than the client's last press of a key or button, for as long as it has the focus, a drag for its press still held; the drag follows the pointer, its icon drawn at it (`desktop::transfer`, D-10) |
 | `zwp_primary_selection_device_manager_v1` | The clipboard's rules, by the same code; and the client the keyboard's focus leaves is told the selection is none, as the protocol asks | As the clipboard |
 
+**The protected dialog's role (roadmap M22.227, R18.6).**
+The Prompt role is in the one table with no privileged global; its
+connection is never one the compositor makes or a socket anybody may
+reach, but one end of a socket pair the login daemon makes for one live
+question of this session and sends the compositor, with the question's
+cookie, on the connection the compositor keeps to it as the session's
+leader (`atomos_compositor::questions`, Varlink `io.atomos.Login.Leader`:
+`Attend` with `more` brings `opened` with the end beside it, received
+close-on-exec, and `ended`; the compositor says `Cancelled`, `Refused` and
+`Presence`). A cookie served already or ended, another session's and a
+kind not served are refused; `insert_shell_client` takes only a role the
+compositor hands (`shell::HandedRole`), so the dialog's cannot be written
+there, and the dialog is granted no activation token without a press. An
+`opened` whose end the kernel cut -- the compositor at its limit of
+descriptors -- is refused alone, and the connection to the daemon kept;
+a malformed event, one behind or a cut `ended` ends it. Its
+two windows, the question and the badge -- the one whose parent is the
+question -- are placed by the compositor in a layer it keeps above every
+other, the lock screen included: every output dimmed (black at 0.4,
+gnome-shell's lightbox), the top bar's region drawn opaque above any
+full-screen window with the badge in it -- the compositor's own height,
+whatever a top bar commits --, the question centred
+(`desktop::prompt`). While a question is shown or the session is locked,
+the pointer is the compositor's own: every client is told it left, a drag
+ends, no client's cursor surface or drag icon is drawn, and only the
+question's surfaces are picked; a cursor surface is drawn at its buffer's
+size, at most 256 on a side, its viewport not honoured, at all times. The
+keyboard is the question's from the first frame that shows it presented,
+given afresh, so that a key held before is heard by nobody; the input
+method is never active for its fields, so neither it nor a virtual keyboard
+reaches it; the compositor's keys are suspended but the virtual terminals'.
+Every question is ended when the session locks, leaves the front of its
+seat or switches away by its own key, and a question asked while locked
+shows above the lock. `tests/prompt.rs` holds each against the compositor
+as the login daemon will drive it, and `read_leader_event` fuzzes the
+daemon's events. The presence is told only where it differs from what
+was told last, the focused client's pidfd read only then; where it cannot
+be read, the focus is told as none and recorded so.
+
 **The fuzz targets.** Each protocol is driven from a client's side by a
 `drive_*` target (CONTRIBUTING §7): `atomos_wayland::harness`, under the
 `harness` feature, holds a reference compositor and a driver that frames
