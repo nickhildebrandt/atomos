@@ -168,7 +168,7 @@ entered by the block that adds it.
 | [0160](../decisions/0160-three-retention-classes.md) | - | in force | owed: OBSERVE, CONFIG |
 | [0161](../decisions/0161-graded-containment.md) | - | in force | REQ-FIREWALL-78, REQ-FIREWALL-79, REQ-FIREWALL-80, REQ-FIREWALL-81, REQ-FIREWALL-185, REQ-FIREWALL-186, REQ-FIREWALL-187 |
 | [0162](../decisions/0162-one-software-advisory-step.md) | - | in force | owed: SCAN, BUILD |
-| [0200](../decisions/0200-the-ci-in-rust.md) | amended 2026-12-24 | in force | REQ-CI-4, REQ-CI-12, REQ-CI-13, REQ-CI-15, REQ-CI-21, REQ-CI-22, REQ-CI-23, REQ-CI-66, REQ-CI-68, REQ-CI-330, REQ-CI-342, REQ-CI-343, REQ-CI-344, REQ-CI-345, REQ-CI-346, REQ-CI-347, REQ-CI-348, REQ-CI-349, REQ-CI-350, REQ-CI-351, REQ-CI-352, REQ-CI-353, REQ-CI-354, REQ-CI-355, REQ-CI-356, REQ-CI-357, REQ-CI-358, REQ-CI-359, REQ-CI-360, REQ-CI-361, REQ-CI-363, REQ-CI-364, REQ-CI-365, REQ-CI-366, REQ-CI-367, REQ-CI-368, REQ-CI-369, REQ-CI-370, REQ-CI-376, REQ-CI-377, REQ-CI-379, REQ-CI-380, REQ-CI-381, REQ-CI-382, REQ-CI-383, REQ-CI-384, REQ-CI-386, REQ-CI-387, REQ-CI-388, REQ-CI-389, REQ-CI-390, REQ-CI-392, REQ-CI-393, REQ-CI-394, REQ-CI-397, REQ-CI-398, REQ-CI-622, REQ-DEP-1, REQ-DEP-10 |
+| [0200](../decisions/0200-the-ci-in-rust.md) | amended 2026-12-24 | in force | REQ-CI-4, REQ-CI-12, REQ-CI-13, REQ-CI-15, REQ-CI-21, REQ-CI-22, REQ-CI-23, REQ-CI-66, REQ-CI-68, REQ-CI-330, REQ-CI-342, REQ-CI-343, REQ-CI-344, REQ-CI-345, REQ-CI-346, REQ-CI-347, REQ-CI-348, REQ-CI-349, REQ-CI-350, REQ-CI-351, REQ-CI-352, REQ-CI-353, REQ-CI-354, REQ-CI-355, REQ-CI-356, REQ-CI-357, REQ-CI-358, REQ-CI-359, REQ-CI-360, REQ-CI-361, REQ-CI-363, REQ-CI-364, REQ-CI-365, REQ-CI-366, REQ-CI-367, REQ-CI-368, REQ-CI-369, REQ-CI-370, REQ-CI-376, REQ-CI-377, REQ-CI-379, REQ-CI-380, REQ-CI-381, REQ-CI-382, REQ-CI-383, REQ-CI-384, REQ-CI-386, REQ-CI-387, REQ-CI-388, REQ-CI-389, REQ-CI-390, REQ-CI-392, REQ-CI-393, REQ-CI-394, REQ-CI-397, REQ-CI-398, REQ-CI-597, REQ-CI-622, REQ-DEP-1, REQ-DEP-10 |
 | [0201](../decisions/0201-the-location-service.md) | amended 2026-12-22 | in force | REQ-PERM-102, REQ-PERM-103, REQ-PERM-104, REQ-PERM-105, REQ-PERM-106, REQ-PERM-107, REQ-PERM-108; owed: DESKTOP |
 | [0202](../decisions/0202-atomos-s-own-power-service.md) | - | in force | REQ-PERM-149; owed: DESKTOP |
 | [0203](../decisions/0203-udf-mounted-read-only.md) | - | in force | owed: SEC, PERIPHERAL |
@@ -1006,7 +1006,7 @@ entered by the block that adds it.
 | M0.116 | - | in force | owed: TEST |
 | M0.125 | - | in force | REQ-CI-387, REQ-CI-388, REQ-PERM-157 |
 | M0.144 | - | in force | owed: TEST, CLI |
-| M0.124 | - | in force | REQ-CI-418, REQ-CI-420, REQ-CI-482, REQ-SEC-1 |
+| M0.124 | - | in force | REQ-CI-418, REQ-CI-420, REQ-CI-482, REQ-SEC-1, REQ-CI-600 |
 | M0.143 | - | in force | owed: DESKTOP |
 | M0.117 | - | in force | owed: TEST, NET |
 | M0.118 | - | in force | owed: TEST |
@@ -1160,8 +1160,8 @@ entered by the block that adds it.
 | M3.79 | 2026-12-22 | in force | REQ-CI-347, REQ-CI-578, REQ-CI-579 |
 | M3.80 | - | in force | REQ-BOOT-164, REQ-UPDATE-184; owed: IMAGE |
 | M3.81 | 2026-12-22 | in force | REQ-CI-577 |
-| M3.82 | - | in force | none: every area it names records why it yields none there |
-| M3.83 | 2026-12-20 | in force | REQ-CI-580; owed: TEST |
+| M3.82 | - | in force | REQ-CI-597, REQ-CI-599 |
+| M3.83 | 2026-12-20 | in force | REQ-CI-580, REQ-CI-598; owed: TEST |
 | M3.84 | 2026-12-20 | in force | REQ-CI-581; owed: TEST |
 | M3.85 | 2026-12-20 | in force | REQ-CI-582 |
 | M3.86 | 2026-12-22 | in force | owed: DESKTOP |

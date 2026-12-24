@@ -606,10 +606,12 @@ mod tests {
         tree.insert(owners::TABLE, "");
         tree.insert(owners::CLIPPY, owners::clippy_entries(&none));
         tree.insert(owners::DENY, owners::deny_entries(&none));
-        // The long files' and the own binaries' lists of exceptions, which
-        // their rules find absent otherwise, and a crate root that declares
-        // the file, which the public surfaces' rule walks from.
+        // The long files', the temporary code's and the own binaries' lists
+        // of exceptions, which their rules find absent otherwise, and a crate
+        // root that declares the file, which the public surfaces' rule walks
+        // from.
         tree.insert("ci/long-files.tsv", "");
+        tree.insert("ci/temporary-code.tsv", "");
         tree.insert("ci/own-binaries.tsv", "");
         tree.insert(
             "crates/atomos-ci/src/lib.rs",

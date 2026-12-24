@@ -201,6 +201,10 @@ const CONFORMANT: &[(&str, &str)] = &[
         "# The Rust sources longer than 3,000 lines.\n# kind: exceptions\n# columns:\tpath\twhy\n",
     ),
     (
+        "ci/temporary-code.tsv",
+        "# The code that stands for a time.\n# kind: exceptions\n# columns:\tpath\twhy\n",
+    ),
+    (
         "ci/own-binaries.tsv",
         "# The sources that name the test build's directory.\n# kind: data\n# columns:\tpath\twhy\n",
     ),

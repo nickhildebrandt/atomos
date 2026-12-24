@@ -1,0 +1,849 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The repository's move into its domain folders, as an exact transform of
+//! a tree (`cargo xtask restructure`; roadmap M3.82 and M3.83, decemberplan
+//! §3.4 item 2, decision 0200): the transform S, every crate into its
+//! place ([`structure`]), and T, every inline test module into a file of
+//! its own ([`tests_modules`]), each a pure function from one tree to
+//! another with its inverse, so that the move is made by the program alone
+//! and no hand edits it afterwards.
+//!
+//! The map is the members' declarations (`[package.metadata.atomos]`,
+//! [`map`]); every path a text says is rewritten by the rules of the move
+//! ([`text`]). What the move must not change is checked on the trees
+//! themselves ([`verify`]: V1 to V4 and V13) and on what they build
+//! ([`compare`]: V5, V6 and V11), the research's checks (`repo-structure.md`
+//! §6.3). A branch begun before the move is carried by the same transforms:
+//! `apply --into` over the branch and over its base, and the difference of
+//! the two applied onto the moved tree.
+//!
+//! - `cargo xtask restructure plan [--structure] [--tests]` -- the map, the
+//!   modules left and the checks, on the checkout, which nothing changes;
+//! - `apply [--structure] [--tests] [--into <directory>]` -- the transform
+//!   written into the checkout, which must hold exactly its index, or into a
+//!   new directory, the checkout left as it is; nothing is written unless
+//!   every check of the trees holds;
+//! - `compare <before> <after>` -- V5, V6 and V11 between two checkouts;
+//! - `paths <file>...` -- the files named, outside the repository,
+//!   rewritten by the move's maps as the move rewrites its own: the
+//!   coordination's briefs, tables and runners.
+//!
+//! Both steps are taken where neither is named. The program is temporary:
+//! it goes once no branch begun before the move is left, by the day its
+//! row of `ci/temporary-code.tsv` says, which the lists' rule C-LISTS-1
+//! holds (roadmap M3.251).
+//!
+//! Exit: 0 every check held, 1 one failed or a file could not be read or
+//! written, 3 usage.
+
+pub mod compare;
+pub mod lexer;
+pub mod map;
+pub mod structure;
+pub mod tests_modules;
+pub mod text;
+pub mod tree;
+pub mod verify;
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use atomos_output::{Outcome, Output};
+
+use map::Map;
+use tests_modules::Left;
+use tree::Tree;
+
+/// Whether the move's rules read the text of the file at `path`: every
+/// file but the fuzz targets' corpora, which are inputs, the locks, which
+/// are renamed package by package ([`structure::relocked`]), and this
+/// program's own files, before the move and after it, whose paths are its
+/// test data and must stay what they say for as long as it carries
+/// branches over the move.
+#[must_use]
+pub fn rewritable(path: &str) -> bool {
+    let own = path.starts_with("crates/") && path.contains("/atomos-ci/src/restructure/");
+    !own && !path.starts_with("fuzz/corpus/") && !structure::LOCKS.contains(&path)
+}
+
+/// The steps of the move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Steps {
+    /// S: every crate into its place.
+    pub structure: bool,
+    /// T: every inline test module into its own file.
+    pub tests: bool,
+}
+
+/// A tree, and what the move made of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Restructured {
+    /// The tree before.
+    pub before: Tree,
+    /// After T, where T is taken; the tree before otherwise.
+    pub split: Tree,
+    /// After S, where S is taken.
+    pub after: Tree,
+    /// T's map: the files T moved.
+    pub tests: Map,
+    /// S's map: the crates and the fuzz targets' folder, and the renamed
+    /// crates.
+    pub structure: Map,
+    /// The test modules T left, each with why.
+    pub left: Vec<Left>,
+    /// The steps taken.
+    pub steps: Steps,
+}
+
+/// `before` moved by `steps`: T, then S.
+///
+/// # Errors
+///
+/// The structure's map could not be made.
+pub fn restructured(before: Tree, steps: Steps) -> Result<Restructured, map::Refused> {
+    let (split, tests, left) = if steps.tests {
+        tests_modules::split(&before)
+    } else {
+        (before.clone(), Map::default(), Vec::new())
+    };
+    let structure = if steps.structure {
+        Map::of(&split)?
+    } else {
+        Map::default()
+    };
+    let after = if steps.structure {
+        structure::moved(&split, &structure)
+    } else {
+        split.clone()
+    };
+    Ok(Restructured {
+        before,
+        split,
+        after,
+        tests,
+        structure,
+        left,
+        steps,
+    })
+}
+
+/// A command line of `restructure`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    /// The map, the modules left and the checks, said.
+    Plan(Steps),
+    /// The transform written: into the checkout, or into a new directory.
+    Apply(Steps, Option<PathBuf>),
+    /// V5, V6 and V11 between two checkouts.
+    Compare(PathBuf, PathBuf),
+    /// Files outside the repository rewritten by the move's maps.
+    Paths(Vec<PathBuf>),
+}
+
+/// What is wrong with a command line.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Usage {
+    /// No command, or one `restructure` does not have.
+    #[error("restructure takes plan, apply, compare or paths, not {0:?}")]
+    Command(String),
+    /// An argument the command does not take.
+    #[error("{command} does not take {argument:?}")]
+    Argument {
+        /// The command.
+        command: &'static str,
+        /// What it was given.
+        argument: String,
+    },
+    /// A command's argument missing.
+    #[error("{0}")]
+    Missing(&'static str),
+}
+
+/// The command line `arguments`, after `restructure`, read.
+///
+/// # Errors
+///
+/// A command it does not have, an argument a command does not take, and a
+/// missing one.
+pub fn read_command(arguments: &[String]) -> Result<Command, Usage> {
+    let (command, rest) = arguments
+        .split_first()
+        .ok_or_else(|| Usage::Command(String::new()))?;
+    let steps = |name: &'static str, rest: &[String]| -> Result<(Steps, Option<PathBuf>), Usage> {
+        let mut steps = Steps {
+            structure: false,
+            tests: false,
+        };
+        let mut into = None;
+        let mut rest = rest.iter();
+        while let Some(argument) = rest.next() {
+            match argument.as_str() {
+                "--structure" => steps.structure = true,
+                "--tests" => steps.tests = true,
+                "--into" if name == "apply" => {
+                    into = Some(PathBuf::from(
+                        rest.next()
+                            .ok_or(Usage::Missing("--into names a directory"))?,
+                    ));
+                }
+                other => {
+                    return Err(Usage::Argument {
+                        command: name,
+                        argument: other.to_owned(),
+                    });
+                }
+            }
+        }
+        if !steps.structure && !steps.tests {
+            steps = Steps {
+                structure: true,
+                tests: true,
+            };
+        }
+        Ok((steps, into))
+    };
+    match command.as_str() {
+        "plan" => Ok(Command::Plan(steps("plan", rest)?.0)),
+        "apply" => {
+            let (steps, into) = steps("apply", rest)?;
+            Ok(Command::Apply(steps, into))
+        }
+        "compare" => match rest {
+            [before, after] => Ok(Command::Compare(before.into(), after.into())),
+            _ => Err(Usage::Missing(
+                "compare names the checkout before and the one after",
+            )),
+        },
+        "paths" if !rest.is_empty() => Ok(Command::Paths(rest.iter().map(PathBuf::from).collect())),
+        "paths" => Err(Usage::Missing("paths names the files to rewrite")),
+        other => Err(Usage::Command(other.to_owned())),
+    }
+}
+
+/// Why a command could not be carried out.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The repository's index could not be read.
+    #[error("the repository could not be read")]
+    Repository(#[from] crate::repository::Error),
+    /// No workspace's root at or above the directory the command ran in.
+    #[error("{} is in no workspace: run the move in the repository", .0.display())]
+    Workspace(PathBuf),
+    /// A tree could not be read or written.
+    #[error("a tree could not be read or written")]
+    Tree(#[from] tree::Error),
+    /// The structure's map could not be made.
+    #[error("the structure's map could not be made")]
+    Map(#[from] map::Refused),
+    /// The checkout holds other than its index: the move is made on the
+    /// tree the next commit would be, and nothing beside it.
+    #[error(
+        "the checkout differs from its index at {0}: commit or remove what is not the index's first"
+    )]
+    Unclean(String),
+    /// The directory to write into is there already.
+    #[error("{} is there already: the move writes into a new directory", .0.display())]
+    Occupied(PathBuf),
+    /// A check failed: nothing was written.
+    #[error("a check of the move failed, so nothing was written")]
+    Failed,
+    /// cargo fmt could not format the tree the move wrote.
+    #[error("cargo fmt could not format the tree the move wrote: {0}")]
+    Formatted(String),
+    /// A file to rewrite could not be read or written.
+    #[error("{} could not be read or written", .0.display())]
+    File(PathBuf, #[source] std::io::Error),
+}
+
+/// `cargo xtask restructure`, with `arguments` after it: what the process
+/// exits with.
+pub fn main(arguments: &[String]) -> ExitCode {
+    let output = Output::new(false);
+    let command = match read_command(arguments) {
+        Ok(command) => command,
+        Err(error) => {
+            output.error(&atomos_error::said(&error));
+            return ExitCode::from(crate::task::USAGE);
+        }
+    };
+    let here = std::env::current_dir().unwrap_or_default();
+    exited(carried_out(&command, &here, &output), &output)
+}
+
+/// What the process exits with after `carried`, a command carried out,
+/// its error said.
+fn exited(carried: Result<bool, Error>, output: &Output) -> ExitCode {
+    match carried {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(error) => {
+            output.error(&atomos_error::said(&error));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `command` carried out in the checkout `here` is in: whether every check
+/// held.
+///
+/// # Errors
+///
+/// What [`Error`] says.
+pub fn carried_out(command: &Command, here: &Path, output: &Output) -> Result<bool, Error> {
+    match command {
+        Command::Plan(steps) => {
+            let root = workspace(here)?;
+            let restructured = restructured(Tree::read(&root)?, *steps)?;
+            Ok(said(&restructured, output))
+        }
+        Command::Apply(steps, into) => {
+            let root = workspace(here)?;
+            let before = Tree::read(&root)?;
+            if into.is_none() {
+                clean(&root, &before)?;
+            }
+            let restructured = restructured(before, *steps)?;
+            if !said(&restructured, output) {
+                return Err(Error::Failed);
+            }
+            let written = if let Some(into) = into {
+                if into.exists() {
+                    return Err(Error::Occupied(into.clone()));
+                }
+                restructured.after.write(into, &Tree::new())?;
+                into.clone()
+            } else {
+                restructured.after.write(&root, &restructured.before)?;
+                root
+            };
+            formatted(&written)?;
+            Ok(true)
+        }
+        Command::Compare(before, after) => Ok(compare::compared(before, after, output)),
+        Command::Paths(files) => {
+            let root = workspace(here)?;
+            let restructured = restructured(
+                Tree::read(&root)?,
+                Steps {
+                    structure: true,
+                    tests: true,
+                },
+            )?;
+            // Nothing outside is rewritten by a move that would not be made.
+            if !verify::checked(&restructured)
+                .iter()
+                .all(|check| check.held)
+            {
+                return Err(Error::Failed);
+            }
+            for file in files {
+                rewritten_outside(&restructured, file)?;
+            }
+            Ok(true)
+        }
+    }
+}
+
+/// The workspace's root `here` is in: the nearest directory at or above it
+/// whose manifest declares the workspace. Read from the files alone, so
+/// that a copy without Git -- a build machine's -- is moved as a checkout
+/// is.
+fn workspace(here: &Path) -> Result<PathBuf, Error> {
+    here.ancestors()
+        .find(|directory| {
+            std::fs::read_to_string(directory.join("Cargo.toml"))
+                .is_ok_and(|manifest| manifest.lines().any(|line| line.trim() == "[workspace]"))
+        })
+        .map(Path::to_owned)
+        .ok_or_else(|| Error::Workspace(here.to_owned()))
+}
+
+/// The workspace written at `root` formatted as the lint stage holds it,
+/// by `cargo fmt --all`: a test module's body one indentation less, and a
+/// line whose paths grew, are broken by rustfmt where they were not. The
+/// one step of the move that is no pure function of the tree, and the
+/// last; [`verify`]'s checks read the trees before it, the build's checks
+/// ([`compare`]) after.
+fn formatted(root: &Path) -> Result<(), Error> {
+    let program = crate::process::Program::cargo()
+        .args(["fmt", "--all"])
+        .current_dir(root);
+    let said = program.output(std::time::Duration::from_mins(20));
+    let said = said.map_err(|error| Error::Formatted(atomos_error::said(&error)))?;
+    if said.exit.success() {
+        Ok(())
+    } else {
+        Err(Error::Formatted(
+            String::from_utf8_lossy(&said.errors).trim().to_owned(),
+        ))
+    }
+}
+
+/// Whether the checkout at `root`, read as `before`, holds exactly its
+/// index.
+fn clean(root: &Path, before: &Tree) -> Result<(), Error> {
+    let index = crate::repository::index(root, &[""])?;
+    let read = before.conformance();
+    let mut paths: Vec<&str> = index.under(&[""]).map(|(path, _)| path).collect();
+    paths.extend(index.links_under(&[""]));
+    let mut ours: Vec<&str> = before.paths().collect();
+    paths.sort_unstable();
+    ours.sort_unstable();
+    if let Some(differs) = paths
+        .iter()
+        .zip(&ours)
+        .find(|(a, b)| a != b)
+        .map(|(a, _)| *a)
+    {
+        return Err(Error::Unclean(differs.to_owned()));
+    }
+    if paths.len() != ours.len() {
+        return Err(Error::Unclean(format!(
+            "{} paths against {}",
+            ours.len(),
+            paths.len()
+        )));
+    }
+    if let Some((path, _)) = index
+        .under(&[""])
+        .find(|(path, bytes)| read.file(path) != Some(*bytes))
+    {
+        return Err(Error::Unclean(path.to_owned()));
+    }
+    Ok(())
+}
+
+/// The file `file`, outside the repository, rewritten as the move rewrites
+/// a text that is no record: its root-relative paths and the renamed
+/// crates' names, by T's map, then by S's.
+fn rewritten_outside(restructured: &Restructured, file: &Path) -> Result<(), Error> {
+    let unreadable = |error| Error::File(file.to_owned(), error);
+    let text = std::fs::read_to_string(file).map_err(unreadable)?;
+    let tests = text::Rewriter::new(&restructured.tests, &restructured.before);
+    let structure = text::Rewriter::new(&restructured.structure, &restructured.split);
+    let written = structure.rewrite(
+        &tests.rewrite(&text, "outside", "outside"),
+        "outside",
+        "outside",
+    );
+    if written != text {
+        std::fs::write(file, written).map_err(|error| Error::File(file.to_owned(), error))?;
+    }
+    Ok(())
+}
+
+/// What the move made of a tree, said: its maps' sizes, the modules T
+/// left, and each check: whether every check held.
+fn said(restructured: &Restructured, output: &Output) -> bool {
+    let crates = restructured
+        .structure
+        .moves()
+        .filter(|(before, _)| before.starts_with("crates/"))
+        .count();
+    output.note(&format!(
+        "{crates} crate(s) to their places, {} renamed; {} file(s) moved by the tests' move; {} test module(s) left in their files",
+        restructured.structure.renames().count(),
+        restructured.tests.moves().count(),
+        restructured.left.len()
+    ));
+    for left in &restructured.left {
+        output.relayed(&format!("  left  {left}"));
+    }
+    let mut held = true;
+    for check in verify::checked(restructured) {
+        held &= check.held;
+        output.outcome(
+            if check.held {
+                Outcome::Held
+            } else {
+                Outcome::Failed
+            },
+            &format!("{} {}", check.name, check.holds),
+            "",
+        );
+        for found in &check.found {
+            output.relayed(&format!("        {found}"));
+        }
+    }
+    held
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::path::Path;
+    use std::process::ExitCode;
+
+    use atomos_output::Output;
+
+    use super::{Command, Error, Steps, Usage, carried_out, exited, read_command};
+
+    /// The files of a workspace of three members, each declaring its place,
+    /// one renamed, with a lock, tests inline, a leaf folder and a dead
+    /// link.
+    pub(crate) const WORKSPACE: &[(&str, &str)] = &[
+        (".gitignore", "/target/\n"),
+        (
+            "Cargo.toml",
+            "[workspace]\nresolver = \"3\"\nmembers = [\n    \"crates/atomos-gamma\",\n    \"crates/atomos-alpha\",\n    \"crates/atomos-beta\",\n]\n\n[workspace.package]\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace.dependencies]\natomos-alpha = { path = \"crates/atomos-alpha\" }\n",
+        ),
+        (
+            "Cargo.lock",
+            "# This file is automatically @generated by Cargo.\n# It is not intended for manual editing.\nversion = 4\n\n[[package]]\nname = \"atomos-alpha\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"atomos-beta\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"atomos-gamma\"\nversion = \"0.1.0\"\ndependencies = [\n \"atomos-alpha\",\n]\n",
+        ),
+        (
+            "crates/atomos-alpha/Cargo.toml",
+            "[package]\nname = \"atomos-alpha\"\nversion.workspace = true\nedition.workspace = true\n\n[package.metadata.atomos]\ndomain = \"foundation\"\n",
+        ),
+        (
+            "crates/atomos-alpha/src/lib.rs",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! Alpha, said in [the page].\n//!\n//! [the page]: ../../../docs/x.md\n\nmod leaf;\n\n/// One.\n#[must_use]\npub fn one() -> u8 {\n    leaf::one()\n}\n\n#[cfg(test)]\nmod tests {\n    use super::one;\n\n    #[test]\n    fn it_is_one() {\n        assert_eq!(one(), 1);\n    }\n}\n",
+        ),
+        (
+            "crates/atomos-alpha/src/leaf/mod.rs",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! A leaf in a folder.\n\n/// One.\npub(crate) fn one() -> u8 {\n    1\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn it_is_one() {\n        assert_eq!(super::one(), 1);\n    }\n}\n",
+        ),
+        (
+            "crates/atomos-beta/Cargo.toml",
+            "[package]\nname = \"atomos-beta\"\nversion.workspace = true\nedition.workspace = true\n\n[package.metadata.atomos]\ndomain = \"tools\"\nrenamed = \"atomos-tools-beta\"\n",
+        ),
+        (
+            "crates/atomos-beta/src/main.rs",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! Beta.\n\nfn main() {\n    println!(\"atomos_beta\");\n}\n",
+        ),
+        (
+            "crates/atomos-gamma/Cargo.toml",
+            "[package]\nname = \"atomos-gamma\"\nversion.workspace = true\nedition.workspace = true\n\n[package.metadata.atomos]\ndomain = \"cli\"\n\n[dependencies]\natomos-alpha = { workspace = true }\n",
+        ),
+        (
+            "crates/atomos-gamma/src/main.rs",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! Gamma.\n\nfn main() {\n    println!(\"{}\", atomos_alpha::one());\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn it_runs() {\n        assert_eq!(atomos_alpha::one(), 1);\n    }\n}\n",
+        ),
+        (
+            "docs/x.md",
+            "See `crates/atomos-alpha/src/lib.rs`; `crates/foundation/atomos-alpha` is where it goes, and `crates/atomos-alpha/src/leaf/mod.rs` is a leaf.\n",
+        ),
+    ];
+
+    /// `files` written under `root`.
+    pub(crate) fn written(root: &Path, files: &[(&str, &str)]) {
+        for (path, text) in files {
+            let at = root.join(path);
+            std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+            std::fs::write(at, text).expect("written");
+        }
+    }
+
+    /// Git asked in `root`.
+    fn git(root: &Path, arguments: &[&str]) {
+        let said = atomos_testkit::run::Run::new("git")
+            .args(arguments)
+            .current_dir(root)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_INDEX_FILE")
+            .timeout(atomos_testkit::timeout::Timeout::Start)
+            .output()
+            .expect("asked");
+        assert!(
+            said.status.success(),
+            "{}",
+            String::from_utf8_lossy(&said.stderr)
+        );
+    }
+
+    const BOTH: Steps = Steps {
+        structure: true,
+        tests: true,
+    };
+
+    /// Verifies: REQ-CI-597, REQ-CI-598. Technique: scenario. Oracle: specification.
+    /// The move planned, written into a new directory, refused into one
+    /// that is there, and written into its checkout only where the
+    /// checkout holds its index.
+    #[test]
+    fn the_move_is_planned_and_written_where_it_may_be() {
+        let output = Output::new(false);
+        let root = tempfile::tempdir().expect("a directory");
+        written(root.path(), WORKSPACE);
+        assert!(carried_out(&Command::Plan(BOTH), root.path(), &output).expect("planned"));
+        for alone in [
+            Steps {
+                structure: true,
+                tests: false,
+            },
+            Steps {
+                structure: false,
+                tests: true,
+            },
+        ] {
+            assert!(carried_out(&Command::Plan(alone), root.path(), &output).is_ok());
+        }
+        let scratch = tempfile::tempdir().expect("a directory");
+        let into = scratch.path().join("after");
+        let apply = Command::Apply(BOTH, Some(into.clone()));
+        assert!(carried_out(&apply, &root.path().join("crates"), &output).expect("written"));
+        for made in [
+            "crates/foundation/atomos-alpha/src/tests.rs",
+            "crates/foundation/atomos-alpha/src/leaf/tests.rs",
+            "crates/tools/atomos-tools-beta/src/main.rs",
+            "crates/cli/atomos-gamma/src/tests.rs",
+        ] {
+            assert!(into.join(made).is_file(), "{made}");
+        }
+        assert!(matches!(
+            carried_out(&apply, root.path(), &output),
+            Err(Error::Occupied(_))
+        ));
+        // In place: the checkout must hold its index.
+        let in_place = Command::Apply(BOTH, None);
+        assert!(matches!(
+            carried_out(&in_place, root.path(), &output),
+            Err(Error::Repository(_))
+        ));
+        git(root.path(), &["init", "-q"]);
+        git(root.path(), &["add", "."]);
+        std::fs::write(root.path().join("docs/x.md"), "changed\n").expect("written");
+        assert!(matches!(
+            carried_out(&in_place, root.path(), &output),
+            Err(Error::Unclean(_))
+        ));
+        git(root.path(), &["add", "."]);
+        std::fs::write(root.path().join("untracked"), "x").expect("written");
+        assert!(matches!(
+            carried_out(&in_place, root.path(), &output),
+            Err(Error::Unclean(_))
+        ));
+        std::fs::remove_file(root.path().join("untracked")).expect("removed");
+        // An untracked file that sorts among the tracked ones.
+        std::fs::write(root.path().join("a-untracked"), "x").expect("written");
+        assert!(matches!(
+            carried_out(&in_place, root.path(), &output),
+            Err(Error::Unclean(_))
+        ));
+        std::fs::remove_file(root.path().join("a-untracked")).expect("removed");
+        std::fs::remove_file(root.path().join("docs/x.md")).expect("removed");
+        assert!(matches!(
+            carried_out(&in_place, root.path(), &output),
+            Err(Error::Unclean(_))
+        ));
+        git(root.path(), &["add", "."]);
+        assert!(carried_out(&in_place, root.path(), &output).expect("moved in place"));
+        assert!(
+            root.path()
+                .join("crates/cli/atomos-gamma/src/tests.rs")
+                .is_file()
+        );
+        assert!(!root.path().join("crates/atomos-gamma").exists());
+    }
+
+    /// Verifies: REQ-CI-597. Technique: fault-injection. Oracle: specification.
+    /// Nothing is written where a check fails, where no workspace is, or
+    /// where cargo fmt cannot read the tree written.
+    #[test]
+    fn the_move_refuses_what_it_cannot_make_exact() {
+        let output = Output::new(false);
+        let nowhere = tempfile::tempdir().expect("a directory");
+        assert!(matches!(
+            carried_out(&Command::Plan(BOTH), nowhere.path(), &output),
+            Err(Error::Workspace(_))
+        ));
+        let unmapped = tempfile::tempdir().expect("a directory");
+        written(
+            unmapped.path(),
+            &[("Cargo.toml", "[workspace]\nmembers = []\n")],
+        );
+        assert!(matches!(
+            carried_out(
+                &Command::Paths(vec![nowhere.path().join("brief.md")]),
+                unmapped.path(),
+                &output
+            ),
+            Err(Error::Map(_))
+        ));
+        let root = tempfile::tempdir().expect("a directory");
+        written(root.path(), WORKSPACE);
+        // A path that climbs to a moved crate and names nothing in it: left,
+        // and so the flat path stays (V13).
+        written(
+            root.path(),
+            &[
+                ("ci/x.sh", "cat ../crates/atomos-alpha/nothing\n"),
+                // A program beside its crate's library keeps its tests.
+                (
+                    "crates/atomos-gamma/src/lib.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\n\n//! Gamma's library.\n",
+                ),
+            ],
+        );
+        assert!(!carried_out(&Command::Plan(BOTH), root.path(), &output).expect("planned"));
+        let into = nowhere.path().join("after");
+        assert!(matches!(
+            carried_out(
+                &Command::Apply(BOTH, Some(into.clone())),
+                root.path(),
+                &output
+            ),
+            Err(Error::Failed)
+        ));
+        assert!(!into.exists());
+        let outside = nowhere.path().join("brief.md");
+        std::fs::write(&outside, "crates/atomos-alpha\n").expect("written");
+        assert!(matches!(
+            carried_out(&Command::Paths(vec![outside.clone()]), root.path(), &output),
+            Err(Error::Failed)
+        ));
+        assert_eq!(
+            std::fs::read_to_string(&outside).expect("read"),
+            "crates/atomos-alpha\n"
+        );
+        let broken = tempfile::tempdir().expect("a directory");
+        written(broken.path(), WORKSPACE);
+        written(
+            broken.path(),
+            &[("crates/atomos-gamma/src/main.rs", "fn main( {\n")],
+        );
+        assert!(matches!(
+            carried_out(
+                &Command::Apply(
+                    Steps {
+                        structure: true,
+                        tests: false
+                    },
+                    Some(into)
+                ),
+                broken.path(),
+                &output
+            ),
+            Err(Error::Formatted(_))
+        ));
+    }
+
+    /// Verifies: REQ-CI-597. Technique: partition. Oracle: specification.
+    /// A file outside the repository is rewritten as the move rewrites its
+    /// own; one unread is said.
+    #[test]
+    fn a_file_outside_is_rewritten_by_the_move_s_maps() {
+        let output = Output::new(false);
+        let root = tempfile::tempdir().expect("a directory");
+        written(root.path(), WORKSPACE);
+        let outside = tempfile::tempdir().expect("a directory");
+        let brief = outside.path().join("brief.md");
+        let kept = outside.path().join("kept.md");
+        std::fs::write(
+            &brief,
+            "Read crates/atomos-beta/src/main.rs and atomos_beta.\n",
+        )
+        .expect("written");
+        std::fs::write(&kept, "Nothing moved here.\n").expect("written");
+        let paths = Command::Paths(vec![brief.clone(), kept.clone()]);
+        assert!(carried_out(&paths, root.path(), &output).expect("rewritten"));
+        assert_eq!(
+            std::fs::read_to_string(&brief).expect("read"),
+            "Read crates/tools/atomos-tools-beta/src/main.rs and atomos_tools_beta.\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&kept).expect("read"),
+            "Nothing moved here.\n"
+        );
+        let missing = Command::Paths(vec![outside.path().join("missing")]);
+        assert!(matches!(
+            carried_out(&missing, root.path(), &output),
+            Err(Error::File(..))
+        ));
+    }
+
+    /// Verifies: REQ-CI-597. Technique: partition. Oracle: specification.
+    /// Every command line the task takes, and each it refuses.
+    #[test]
+    fn the_command_line_is_read() {
+        let read = |line: &[&str]| {
+            read_command(
+                &line
+                    .iter()
+                    .map(|word| (*word).to_owned())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(read(&["plan"]), Ok(Command::Plan(BOTH)));
+        assert_eq!(
+            read(&["plan", "--tests"]),
+            Ok(Command::Plan(Steps {
+                structure: false,
+                tests: true
+            }))
+        );
+        assert_eq!(
+            read(&["apply", "--structure", "--into", "x"]),
+            Ok(Command::Apply(
+                Steps {
+                    structure: true,
+                    tests: false
+                },
+                Some("x".into())
+            ))
+        );
+        assert_eq!(
+            read(&["compare", "a", "b"]),
+            Ok(Command::Compare("a".into(), "b".into()))
+        );
+        assert_eq!(read(&["paths", "a"]), Ok(Command::Paths(vec!["a".into()])));
+        assert_eq!(read(&[]), Err(Usage::Command(String::new())));
+        assert_eq!(read(&["move"]), Err(Usage::Command("move".to_owned())));
+        assert!(matches!(
+            read(&["plan", "--into", "x"]),
+            Err(Usage::Argument { .. })
+        ));
+        assert!(matches!(read(&["apply", "--into"]), Err(Usage::Missing(_))));
+        assert!(matches!(read(&["compare", "a"]), Err(Usage::Missing(_))));
+        assert!(matches!(read(&["paths"]), Err(Usage::Missing(_))));
+        for usage in [
+            Usage::Command("x".to_owned()),
+            Usage::Argument {
+                command: "plan",
+                argument: "x".to_owned(),
+            },
+            Usage::Missing("x"),
+        ] {
+            assert_ne!(usage.to_string(), "");
+        }
+        let exit = |code: ExitCode| format!("{code:?}");
+        assert_eq!(
+            exit(super::main(&["move".to_owned()])),
+            exit(ExitCode::from(crate::task::USAGE))
+        );
+        let missing = ["compare", "/nonexistent/before", "/nonexistent/after"];
+        assert_eq!(
+            exit(super::main(&missing.map(str::to_owned))),
+            exit(ExitCode::FAILURE)
+        );
+        let output = Output::new(false);
+        assert_eq!(exit(exited(Ok(true), &output)), exit(ExitCode::SUCCESS));
+        assert_eq!(exit(exited(Ok(false), &output)), exit(ExitCode::FAILURE));
+        assert_eq!(
+            exit(exited(Err(Error::Failed), &output)),
+            exit(ExitCode::FAILURE)
+        );
+    }
+
+    /// Verifies: REQ-CI-597. Technique: partition. Oracle: specification.
+    /// The move reads every file's text but the corpora, the locks and its
+    /// own program's, wherever the program lies.
+    #[test]
+    fn the_move_leaves_the_corpora_the_locks_and_its_own_program_unread() {
+        for unread in [
+            "fuzz/corpus/read_x/1",
+            "Cargo.lock",
+            "fuzz/Cargo.lock",
+            "crates/atomos-ci/src/restructure/text.rs",
+            "crates/tools/atomos-ci/src/restructure/map/tests.rs",
+        ] {
+            assert!(!super::rewritable(unread), "{unread}");
+        }
+        for read in [
+            "crates/atomos-ci/src/rules.rs",
+            "docs/restructure/atomos-ci/src/restructure/x.md",
+            "Cargo.toml",
+        ] {
+            assert!(super::rewritable(read), "{read}");
+        }
+    }
+}

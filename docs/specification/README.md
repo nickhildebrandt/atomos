@@ -363,6 +363,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/release/ | critical | [0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) | signs a release only where an independent rebuild agrees; a false agreement signs what nobody rebuilt |
 | crates/atomos-ci/src/replay.rs | critical | [0059](../decisions/0059-the-test-strategy.md); CONTRIBUTING §7; REQ-CI-9; REQ-CI-10; REQ-CI-11; REQ-CI-12; REQ-CI-13 | replays every fuzz target's committed corpus; an input skipped hides a crash the stage must fail on |
 | crates/atomos-ci/src/repository.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-384 | the tree the index holds is the one gated; gating another tree passes a commit nobody checked |
+| crates/atomos-ci/src/restructure/ | critical | REQ-CI-597; REQ-CI-598; REQ-CI-599; REQ-CI-600 | the repository's move as an exact transform held to its inverse; a false pass writes a tree that builds or tests otherwise than the one it moved |
 | crates/atomos-ci/src/rules.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); [0279](../decisions/0279-the-rules-and-checks-of-the-test-strategy.md); REQ-CI-384; REQ-CI-386 | the lint stage's repository rules over the index's files; a file not handed to a rule passes it unchecked |
 | crates/atomos-ci/src/run.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-368; REQ-CI-376; REQ-CI-377; REQ-CI-378; REQ-CI-397 | runs the plan, holds each job to its end and lets a failure end the run; a lost failure passes the gate |
 | crates/atomos-ci/src/schedule.rs | major | REQ-CI-16; REQ-CI-18 | every scheduled job defined once; a fault is a job that does not run, visible in its timer |
@@ -736,6 +737,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/surfaces.rs | critical | CONTRIBUTING §5d; REQ-CI-49 | the rule of one public path an item; a false pass lets a second path through |
 | crates/atomos-conformance/src/syntax.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-349; REQ-CI-384 | reads every Rust file as the compiler does for every rule; a misread place or test is code no rule sees |
 | crates/atomos-conformance/src/target_gates.rs | critical | REQ-CI-587 | the rule that every test target and gating feature is in a suite; a check that passes open hides an unrun target |
+| crates/atomos-conformance/src/temporary_code.rs | critical | CONTRIBUTING §10; REQ-CI-600 | the rule that every row of the temporary code's list names code the tree holds; a false pass keeps an exception for code that is gone |
 | crates/atomos-conformance/src/test_code.rs | critical | CONTRIBUTING §7; REQ-CI-42 | which files are test code, the one predicate; a misjudged file escapes the product's rules |
 | crates/atomos-conformance/src/testing/ | critical | CONTRIBUTING §5d; REQ-CI-42 | the rules of how a test is written; a false pass lets the gate pass a test the rules refuse |
 | crates/atomos-conformance/src/unsafety.rs | critical | CONTRIBUTING §3; REQ-CI-523; REQ-CI-524 | the rule that unsafe stands only in the exceptions' raw modules; a false pass lets unsafe code anywhere |
