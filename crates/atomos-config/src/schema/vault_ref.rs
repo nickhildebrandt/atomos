@@ -54,6 +54,17 @@ impl VaultRef {
     pub fn entry(&self) -> &str {
         self.written.strip_prefix("vault:").unwrap_or_default()
     }
+
+    /// A reference not read yet, at no line: what a field its file's other
+    /// fields settle holds until they do (`dyndns`'s secret).
+    pub(crate) fn unread() -> Spanned<Self> {
+        Spanned::new(
+            Self {
+                written: String::new(),
+            },
+            atomos_yaml::Location::UNKNOWN,
+        )
+    }
 }
 
 /// Refuse a value that is not a vault reference, or one whose entry name the

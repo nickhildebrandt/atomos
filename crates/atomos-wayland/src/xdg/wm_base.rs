@@ -130,28 +130,28 @@ where
                     );
                     return;
                 }
-                // The role state names the xdg_surface, which is made with
-                // the slot the role state then goes into.
-                let slot = Arc::new(Mutex::new(None));
+                // The state is made first and goes into the xdg_surface's
+                // data; the role state, which names the xdg_surface, pairs
+                // the two once the object is made.
+                let role = Arc::new(Mutex::new(RoleInner {
+                    wm_base: wm_base.clone(),
+                    kind: Kind::Undecided,
+                    configure_sent: false,
+                    configured: false,
+                    mapped: false,
+                }));
                 let xdg_surface = data_init.init(
                     id,
                     XdgSurfaceData {
-                        role: slot.clone(),
+                        state: role.clone(),
                         surface: surface.clone(),
                         wm_base: wm_base.clone(),
                     },
                 );
                 let role_state = Arc::new(RoleState {
-                    inner: Mutex::new(RoleInner {
-                        xdg_surface: xdg_surface.clone(),
-                        wm_base: wm_base.clone(),
-                        kind: Kind::Undecided,
-                        configure_sent: false,
-                        configured: false,
-                        mapped: false,
-                    }),
+                    xdg_surface: xdg_surface.clone(),
+                    inner: role,
                 });
-                *locked(&slot) = Some(role_state.clone());
                 with_inner(&surface, |inner| inner.xdg = Some(role_state));
                 locked(&data.surfaces).push(xdg_surface);
             }
