@@ -408,6 +408,8 @@ impl Fake {
             address: None,
             permanent_address: None,
             bond_address: None,
+            framing: atomos_netlink::route::Framing::Ethernet,
+            xdp: None,
         });
         index
     }
@@ -638,6 +640,7 @@ impl Fake {
             local,
             protocol: atomos_network_manager::kernel::PROTOCOL,
             failed: false,
+            global: true,
         });
         if local.family() == Family::Ipv4 && local.length() < 32 {
             self.held.routes.push(KernelRoute {
