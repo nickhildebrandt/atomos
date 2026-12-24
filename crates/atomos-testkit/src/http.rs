@@ -302,13 +302,10 @@ impl Answer {
         wire
     }
 
-    /// What a cut left of its body unsent, as it goes on the wire: the rest
-    /// of its bytes, in chunks and the last chunk after them where it is
-    /// chunked; nothing where it is not cut.
-    fn rest(&self) -> Vec<u8> {
-        let Some((cut, _)) = self.cut else {
-            return Vec::new();
-        };
+    /// What a cut at `cut` bytes left of its body unsent, as it goes on the
+    /// wire: the rest of its bytes, in chunks and the last chunk after them
+    /// where it is chunked.
+    fn rest(&self, cut: usize) -> Vec<u8> {
         let left = &self.body[cut.min(self.body.len())..];
         if !self.chunked {
             return left.to_vec();
@@ -837,12 +834,12 @@ impl<O: Origin> Serving<O> {
             });
             match (written, answer.cut) {
                 (true, Some((_, Cut::Reset))) => return Ending::Reset,
-                (true, Some((_, Cut::Held))) => {
+                (true, Some((cut, Cut::Held))) => {
                     // Held until its client goes or the server ends it:
                     // each ends this read.
                     while matches!(reader.read(&mut [0; 64]), Ok(1..)) {}
                     if carried {
-                        let _ = send(reader.get_mut(), Vec::new(), &answer.rest(), None);
+                        let _ = send(reader.get_mut(), Vec::new(), &answer.rest(cut), None);
                     }
                     return Ending::Closed;
                 }
@@ -974,7 +971,7 @@ mod tests {
 
     use atomos_cryptography::tls::{self, Uninterrupted};
 
-    use super::{Answer, Asked, Cut, Greeting, Origin, Record, Server, Serving, Settings};
+    use super::{Answer, Asked, Cut, Greeting, Kept, Origin, Record, Server, Serving, Settings};
     use crate::timeout::Timeout;
 
     /// An origin that answers each request with the length of its body.
@@ -1169,6 +1166,17 @@ mod tests {
         // HTTP/1.0 without keep-alive is the connection's last.
         let (answer, _) = answered(b"GET /a HTTP/1.0\r\n\r\nGET /b HTTP/1.1\r\n\r\n");
         assert_eq!(answer.matches("HTTP/1.1 200").count(), 1, "{answer}");
+    }
+
+    #[test]
+    fn a_connection_kept_is_debugged_as_its_kind_and_a_carrier_as_no_more() {
+        // Equivalence classes: a socket, whose descriptor is told, and a
+        // carrier's end, which is a closure and tells nothing.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+        let socket =
+            TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
+        assert!(format!("{:?}", Kept::Socket(socket)).starts_with("Socket(TcpStream"));
+        assert_eq!(format!("{:?}", Kept::Carried(Box::new(|| {}))), "Carried");
     }
 
     #[test]
