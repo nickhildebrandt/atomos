@@ -268,13 +268,16 @@ apart, is the same password; a password is set in that form too (decision
 the person's names -- is held where a password is set; at the door an
 answer is only right or wrong.
 
-A right password that is on **the list of compromised passwords** this
-release ships (`atomos-password-policy`) still lets the person in -- the
-evidence is that others know it, and keeping the person out helps nobody --
-but the daemon says so in the step's notes, *change it now*, and writes a
-warning to the journal naming the account and never the password. The
-forced change follows once a person can change their password at the
-machine (roadmap M6.29).
+A right password that is on **the list of compromised passwords** every
+machine carries (`atomos-password-policy`'s common list) is to be changed
+at that login, before the session starts (decision 0270's amendment of
+2026-12-23, the owner's): the evidence is that others know it. The change
+is asked only after the right password, so a list that grows -- when a
+source is adopted, or a newer version of one -- locks nobody out, the
+machine's owner included. Until a person can
+change their password at the machine (roadmap M6.29), the daemon lets the
+person in and says so in the step's notes, *change it now*, and writes a
+warning to the journal naming the account and never the password.
 
 ## The wait after failures
 

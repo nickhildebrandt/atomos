@@ -546,7 +546,7 @@ impl Daemon {
             passwd: root.join("passwd"),
             confdir: Some(pam),
             throttle: Mutex::new(Throttle::open(&root.join("attempts"), NOW).0),
-            list: Blocklist::shipped()
+            list: Blocklist::common()
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
             sessions: Box::new(Shared(Arc::clone(&started))),
             clock: || NOW,

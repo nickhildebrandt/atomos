@@ -9,7 +9,9 @@
 use atomos_password_policy::blocklist::{self, Blocklist};
 use atomos_password_policy::normalisation::{length, normalised};
 use atomos_password_policy::policy::Context;
-use atomos_password_policy::policy::{FLOOR, HIGHEST_MINIMUM, LONGEST, Policy, Refusal};
+use atomos_password_policy::policy::{
+    FLOOR, HIGHEST_MINIMUM, LONGEST, Policy, Refusal, STANDARD_MINIMUM,
+};
 use atomos_password_policy::throttle::{self, Run};
 use proptest::prelude::*;
 
@@ -24,7 +26,7 @@ use proptest::prelude::*;
 /// else is refused.
 #[test]
 fn what_folds_to_a_letter_counts_as_one_and_what_does_not_is_left_out() {
-    let bytes = blocklist::build(["correct horse battery staple"]);
+    let bytes = blocklist::build(["correct horse battery staple"], FLOOR).expect("a list");
     let list = Blocklist::read(&bytes).expect("a list");
     let policy = Policy::default();
     let context = Context::of(&["ada"]);
@@ -73,7 +75,7 @@ proptest! {
             3 => "correct horse battery staple".to_owned(),
             _ => format!("{typed}\u{7}{suffix}"),
         };
-        let bytes = blocklist::build(["correct horse battery staple"]);
+        let bytes = blocklist::build(["correct horse battery staple"], FLOOR).expect("a list");
         let list = Blocklist::read(&bytes).expect("a list");
         let policy = Policy::of(minimum).expect("a minimum in range");
         let context = Context::of(&[&account]);
@@ -104,6 +106,9 @@ proptest! {
                 let (all, of_word) = (letters(&password), letters(&word));
                 prop_assert!(!all.is_empty() && all == of_word.repeat(all.len() / of_word.len()));
             }
+            Err(Refusal::Unjudged { length, shortest }) => {
+                prop_assert!(length < usize::from(shortest));
+            }
             Err(Refusal::Compromised) => {
                 prop_assert!(list.contains(normalised(&password).expose_secret()));
             }
@@ -113,32 +118,44 @@ proptest! {
     #[test]
     fn the_list_holds_every_password_it_was_built_from(
         passwords in proptest::collection::vec(any::<String>(), 0..40),
+        shortest in FLOOR..=STANDARD_MINIMUM,
     ) {
-        let bytes = blocklist::build(passwords.iter().map(String::as_str));
+        let bytes = blocklist::build(passwords.iter().map(String::as_str), shortest).expect("a list");
         let list = Blocklist::read(&bytes).expect("a list built reads");
         for password in &passwords {
             let kept = normalised(password);
             let normal = kept.expose_secret();
             let length = length(normal);
-            let takeable = length >= usize::from(FLOOR)
+            let takeable = length >= usize::from(shortest)
                 && length <= LONGEST
                 && !normal.chars().any(char::is_control);
+            // On the list exactly when it can be held: a shorter one is on
+            // it by no fingerprint.
             if takeable {
                 prop_assert!(list.contains(normal));
+            } else {
+                prop_assert!(!list.contains(normal));
             }
         }
         prop_assert!(list.len() <= passwords.len());
+        prop_assert_eq!(list.shortest(), shortest);
+        // The same passwords in another order: the same bytes.
+        prop_assert_eq!(blocklist::build(passwords.iter().rev().map(String::as_str), shortest), Ok(bytes));
     }
 
     #[test]
     fn any_file_is_read_as_a_list_or_refused(bytes in proptest::collection::vec(any::<u8>(), 0..64)) {
-        // The header alone with any count and any tail: never a panic.
-        let mut file = blocklist::build([]);
-        file.truncate(blocklist::MAGIC.len());
+        // The magic with any tail, sealed by its SHA-256 so that its shape
+        // is judged: never a panic.
+        let mut file = blocklist::MAGIC.to_vec();
+        file.extend_from_slice(&[0; 32]);
         file.extend_from_slice(&bytes);
+        let digest = atomos_cryptography::digest::sha256(&file[40..]);
+        file[8..40].copy_from_slice(&digest);
         for input in [&file, &bytes] {
             if let Ok(list) = Blocklist::read(input) {
-                prop_assert!(list.len() <= input.len() / 4);
+                // A fingerprint takes a bit at the least.
+                prop_assert!(list.len() <= 8 * input.len());
                 // An empty list holds nothing.
                 prop_assert!(!list.is_empty() || !list.contains("correct horse battery staple"));
             }
@@ -146,23 +163,30 @@ proptest! {
     }
 
     #[test]
-    fn a_list_changed_anywhere_is_read_or_refused(
+    fn a_list_is_built_exactly_for_a_shortest_a_list_holds(shortest in any::<u16>()) {
+        // FLOOR to STANDARD_MINIMUM built, every other refused for itself.
+        let built = blocklist::build(["correct horse battery staple"], shortest);
+        if (FLOOR..=STANDARD_MINIMUM).contains(&shortest) {
+            prop_assert_eq!(
+                built.map(|bytes| Blocklist::read(&bytes).map(|list| list.shortest())),
+                Ok(Ok(shortest))
+            );
+        } else {
+            prop_assert_eq!(built, Err(blocklist::ShortestOutOfRange { shortest }));
+        }
+    }
+
+    #[test]
+    fn a_list_changed_anywhere_is_refused_by_its_seal(
         passwords in proptest::collection::vec("[a-z]{8,12}", 0..16),
-        changes in proptest::collection::vec((any::<usize>(), 1_u8..), 1..4),
+        (at, by) in (any::<usize>(), 1_u8..),
     ) {
-        // A list of the full length, so that the buckets and their order
-        // are judged -- a byte of its starts or its entries changed.
-        let mut file = blocklist::build(passwords.iter().map(String::as_str));
-        for (at, by) in changes {
-            let place = at % file.len();
-            file[place] ^= by;
-        }
-        if let Ok(list) = Blocklist::read(&file) {
-            prop_assert!(list.len() <= file.len() / 4);
-            for password in &passwords {
-                let _ = list.contains(password);
-            }
-        }
+        // A byte of the list after its magic changed, the SHA-256's own
+        // among them: the SHA-256 refuses it.
+        let mut file = blocklist::build(passwords.iter().map(String::as_str), FLOOR).expect("a list");
+        let place = blocklist::MAGIC.len() + at % (file.len() - blocklist::MAGIC.len());
+        file[place] ^= by;
+        prop_assert_eq!(Blocklist::read(&file), Err(blocklist::Unreadable::Changed));
     }
 
     #[test]
