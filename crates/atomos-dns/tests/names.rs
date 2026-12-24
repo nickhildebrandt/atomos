@@ -10,7 +10,7 @@
 
 mod common;
 
-use atomos_dns::name::{LONGEST, LONGEST_LABEL, Name};
+use atomos_dns::name::{self, LONGEST, LONGEST_LABEL, Name};
 use atomos_dns::{Error, Fault};
 
 use common::{hashed, name};
@@ -222,5 +222,67 @@ fn a_label_put_before_a_name_is_one_label_whatever_it_holds() {
     assert_eq!(
         Name::below(b"*", &name("z.example")).expect("a wildcard"),
         name("*.z.example")
+    );
+}
+
+/// A host name's text (RFC 1123 section 2.1; RFC 1034 section 3.5's
+/// preferred syntax): equivalence classes of the characters and the labels,
+/// the RFCs' grammar as the oracle -- each refusal at the character that
+/// breaks it.
+#[test]
+fn a_host_name_is_letters_digits_and_inner_hyphens_apart_by_dots() {
+    for taken in [
+        "localhost",
+        "printer-2.lan",
+        "9printer",
+        "Office.Example.COM",
+        "a.b",
+    ] {
+        let read = name::host(taken).expect(taken);
+        assert_eq!(read.to_string(), taken, "its text kept, case and all");
+        assert_eq!(read, name(taken), "the name the master file's text names");
+    }
+    for (refused, at, fault) in [
+        ("", 0, Fault::EmptyLabel),
+        (".", 0, Fault::EmptyLabel),
+        ("example.com.", 12, Fault::EmptyLabel),
+        ("a..b", 2, Fault::EmptyLabel),
+        ("-a.example", 0, Fault::HyphenAtLabelEdge),
+        ("a.example-", 9, Fault::HyphenAtLabelEdge),
+        ("under_score.example", 5, Fault::HostCharacter),
+        ("sp ace", 2, Fault::HostCharacter),
+        ("a\\.b", 1, Fault::HostCharacter),
+        ("caf\u{e9}.example", 3, Fault::HostCharacter),
+        ("[::1]", 0, Fault::HostCharacter),
+    ] {
+        assert_eq!(
+            name::host(refused),
+            Err(Error::new(at, fault)),
+            "{refused:?}"
+        );
+    }
+}
+
+/// Boundary values of a host name's bounds: a label of 63 characters and a
+/// name of 253 taken, one more of either refused where it begins to break.
+#[test]
+fn a_host_name_s_label_ends_at_63_characters_and_the_name_at_253() {
+    let label = "a".repeat(LONGEST_LABEL);
+    assert!(name::host(&label).is_ok());
+    assert_eq!(
+        name::host(&format!("{label}a.example")),
+        Err(Error::new(LONGEST_LABEL, Fault::LabelTooLong))
+    );
+    // Three labels of 63 and one of 61, apart by dots: 253 characters, the
+    // 255 bytes of the wire.
+    let longest = format!("{label}.{label}.{label}.{}", "b".repeat(61));
+    assert_eq!(longest.len(), name::LONGEST_HOST);
+    assert_eq!(
+        name::host(&longest).expect("the longest").wire_length(),
+        LONGEST
+    );
+    assert_eq!(
+        name::host(&format!("{longest}a")),
+        Err(Error::new(name::LONGEST_HOST, Fault::NameTooLong))
     );
 }

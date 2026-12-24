@@ -56,7 +56,7 @@
 //! and the target's tests to the harness of decision 0104, `libtest-mimic`.
 //! Listing the tests (`--list`) enters nothing.
 
-use std::io::{ErrorKind, Read as _, Write as _};
+use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::process::ExitCode;
 use std::str::FromStr as _;
@@ -68,6 +68,7 @@ use atomos_dns::message::{
     self, CLASS_IN, Data, Flag, Flags, Message, Question, RCODE_REFUSED, Record, TYPE_NS,
 };
 use atomos_dns::name::Name;
+use atomos_dns::tcp;
 use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
 use atomos_syscall::net::{AddressFamily as SocketFamily, RecvFlags, SocketType, Waiting};
@@ -381,20 +382,16 @@ fn held(mut connection: TcpStream) -> Result<(), std::io::Error> {
 }
 
 /// Each query on `connection` answered in the order it came, each after
-/// its length (RFC 1035, 4.2.2), until the asker closes the connection,
-/// sends what is no query, or says nothing for [`IDLE`].
+/// its length (RFC 1035 section 4.2.2, `atomos_dns::tcp`), until the asker
+/// closes the connection, sends what is no query, or says nothing for
+/// [`IDLE`].
 fn answered(connection: TcpStream) -> Result<(), std::io::Error> {
     let mut connection = Uninterrupted::new(connection, IDLE);
-    loop {
-        let mut length = [0_u8; 2];
-        connection.read_exact(&mut length)?;
-        let mut query = vec![0; usize::from(u16::from_be_bytes(length))];
-        connection.read_exact(&mut query)?;
+    while let Some(query) = tcp::read(&mut connection)? {
         let reply = answer(&query).ok_or(ErrorKind::InvalidData)?;
-        let framed = u16::try_from(reply.len()).map_err(std::io::Error::other)?;
-        connection.write_all(&framed.to_be_bytes())?;
-        connection.write_all(&reply)?;
+        tcp::write(&mut connection, &reply)?;
     }
+    Ok(())
 }
 
 /// What a recursive resolver of the world answers `query` with, as far as a

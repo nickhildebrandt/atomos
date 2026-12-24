@@ -1080,19 +1080,7 @@ pub fn special_use(domain: &str) -> bool {
 /// write a certificate for.
 pub(crate) fn validate_domain(path: &str, domain: &Spanned<String>) -> Result<(), Error> {
     let value = &domain.value;
-    let label_ok = |l: &str| {
-        !l.is_empty()
-            && l.len() <= 63
-            && !l.starts_with('-')
-            && !l.ends_with('-')
-            && l.chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-    };
-    if !value.is_empty()
-        && value.len() <= 253
-        && value.contains('.')
-        && value.split('.').all(label_ok)
-    {
+    if lower_case_host(value).is_some_and(|name| name.label_count() >= 2) {
         return Ok(());
     }
     Err(crate::error::Invalid {
@@ -1131,19 +1119,20 @@ pub(crate) fn https_url(url: &str, query: bool) -> bool {
         && (dns_name(host) || networks::parse_octets(host).is_some())
 }
 
-/// A DNS name: labels of letters, digits and hyphens, dotted, at most 253.
+/// A host name (RFC 1123 section 2.1): labels of letters, digits and
+/// hyphens, dotted, at most 253 characters -- read by DNS's one reader of a
+/// host name's text.
 pub(crate) fn dns_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 253
-        && name.split('.').all(|label| {
-            !label.is_empty()
-                && label.len() <= 63
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
+    atomos_dns::name::host(name).is_ok()
+}
+
+/// `text` as a host name written in lower case, as the configuration writes
+/// the names it gives -- an instance's domain, a network's label -- so that
+/// one name is never two spellings; none where it is not one.
+pub(crate) fn lower_case_host(text: &str) -> Option<atomos_dns::name::Name> {
+    atomos_dns::name::host(text)
+        .ok()
+        .filter(|_| !text.bytes().any(|byte| byte.is_ascii_uppercase()))
 }
 
 /// An absolute, normalised path inside the image.
