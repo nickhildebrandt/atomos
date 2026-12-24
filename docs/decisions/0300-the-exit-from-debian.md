@@ -132,17 +132,19 @@ commands (0299) are estimated in their own record.
    commands stay on the image, as Btrfs's tools do; that decision and the
    rest of its context (disk replacement through atomos, deviations warned
    of) are recorded with the status work (statusview's record, 0302), not here.
-6. **File systems of people's media.** **(owner, 03:53, 03:55, 04:17)**
+6. **File systems of people's media.** **(owner, 03:53, 03:55, 04:17, 05:32)**
    The kernel's drivers mount, read and write; behind atomos's `mkfs` and
    `fsck` dispatcher (0299, M24.53) stand the upstream tools e2fsprogs
    (ext2, ext3, ext4), exfatprogs and btrfs-progs (Btrfs on foreign disks
    only; atomos's own storage stays ZFS). FAT is created, labelled, checked
    and repaired by atomos's own tool in Rust on one FAT implementation
    shared with the image's ESP writer (0299, M24.52); dosfstools is not
-   shipped. **NTFS comes from the kernel's ntfs3 driver alone, read and
-   write: atomos creates no NTFS volume and ships no NTFS tool;
-   ntfsprogs-plus is out** (04:17, replacing 03:55's "NTFS tools are
-   ntfsprogs-plus"). Apple's file systems stay out (03:53); no support for
+   shipped. **NTFS comes from the kernel's ntfs3 driver alone, read
+   only: atomos writes to no NTFS volume, creates none and ships no NTFS
+   tool; ntfsprogs-plus is out** (04:17, replacing 03:55's "NTFS tools are
+   ntfsprogs-plus"; read only by the owner's word of 05:32,
+   D-20261223-0532-2, replacing 04:17's "read and write"). Apple's file
+   systems stay out (03:53); no support for
    ancient file systems is compiled into the kernel (~03:55). **(plan)** No
    XFS or F2FS tools are shipped; which file systems the kernel mounts
    stays Q-636's and Q-637's. Who runs these tools on untrusted media, and
