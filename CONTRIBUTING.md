@@ -1074,7 +1074,7 @@ can test.
 | `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228); who may own which name, and each connection's budget (decision 0240) |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
-| `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind |
+| `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind; and what multicast DNS sent on a link is held to (RFC 6762), which the traffic classification and the reflector ask alike |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
@@ -1684,7 +1684,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-syscall-process`, the error number those calls fail with, and on
   `atomos-dns`, which reads and writes its messages (decision 0271); the
   scan service browses by it, and `atomos-reflect` (decision 0284) reads
-  the same messages by it. `atomos-escl` depends on
+  the same messages by it. What multicast DNS sent on a link is held to
+  (RFC 6762) is its `link` module's one judgement: `atomos-config`'s
+  traffic classification asks it of what a machine sent
+  (`traffic:encrypted`), and `atomos-reflect` holds what it passes on to
+  it, so that the two never disagree. `atomos-escl` depends on
   `atomos-xml` alone, the one XML reader its documents are read by: it is
   handed an agent of `atomos-https`, the one HTTPS client its requests go
   over, and knows no socket of its own. `atomos-scand` depends on both, on `atomos-https` and

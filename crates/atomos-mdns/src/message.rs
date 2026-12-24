@@ -6,7 +6,8 @@
 //!
 //! A message whose operation is not a query, or whose response code is not
 //! success, is refused, as RFC 6762 sections 18.3 and 18.11 have it
-//! ignored. A query is written with no flags; a class's top bit is the
+//! ignored, whole or, where its datagram was cut, as far as it was kept
+//! ([`read_cut`]). A query is written with no flags; a class's top bit is the
 //! question's "unicast response wanted" and the record's "cache flush"
 //! (sections 5.4 and 10.2), which atomos-dns reads. An instance of a
 //! service is one label below it (RFC 6763 section 4.1), and of a name
@@ -20,15 +21,17 @@ use atomos_dns::name::Name;
 /// Why a datagram is no mDNS message to read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Malformed {
-    /// It is no DNS message.
-    #[error("a datagram that is no DNS message")]
+    /// It is no DNS message, as atomos-dns's one reader reads one.
+    #[error("no DNS message")]
     Wire(#[from] atomos_dns::Error),
-    /// Its operation is not a query (RFC 6762 section 18.3).
-    #[error("an mDNS message of an operation other than a query")]
-    Operation,
-    /// Its response code is not success (RFC 6762 section 18.11).
-    #[error("an mDNS message whose response code is not success")]
-    ResponseCode,
+    /// Its operation is not a standard query, which every receiver ignores
+    /// (RFC 6762 section 18.3).
+    #[error("the operation {0}, which every receiver ignores (RFC 6762, section 18.3)")]
+    Operation(u8),
+    /// It says a response code, which every receiver ignores (RFC 6762
+    /// section 18.11).
+    #[error("the response code {0}, which every receiver ignores (RFC 6762, section 18.11)")]
+    ResponseCode(u8),
 }
 
 /// The mDNS message `input` is (CONTRIBUTING §5d rule 17).
@@ -38,12 +41,39 @@ pub enum Malformed {
 /// [`Malformed`] for anything that is no DNS message, and for one whose
 /// operation or response code mDNS ignores.
 pub fn read(input: &[u8]) -> Result<Message, Malformed> {
-    let message = message::read(input)?;
-    if message.flags.opcode() != OPCODE_QUERY {
-        return Err(Malformed::Operation);
+    held(message::read(input)?)
+}
+
+/// The mDNS message whose first bytes `kept` are, where more of its
+/// datagram crossed than was kept -- a capture's snapshot length, or the
+/// first fragment of several: every question and record read whole within
+/// them, as [`atomos_dns::message::read_prefix`] reads them.
+///
+/// # Errors
+///
+/// [`Malformed`] as [`read`] says it of what was kept, and
+/// [`atomos_dns::Fault::TrailingBytes`] for a message that ends within
+/// them, as more of the datagram followed it.
+pub fn read_cut(kept: &[u8]) -> Result<Message, Malformed> {
+    let prefix = message::read_prefix(kept)?;
+    if prefix.is_whole() {
+        return Err(Malformed::Wire(atomos_dns::Error::new(
+            kept.len(),
+            atomos_dns::Fault::TrailingBytes,
+        )));
     }
-    if message.flags.rcode() != RCODE_NOERROR {
-        return Err(Malformed::ResponseCode);
+    held(prefix.message)
+}
+
+/// `message`, where its operation and its response code are those mDNS
+/// reads.
+fn held(message: Message) -> Result<Message, Malformed> {
+    let (opcode, rcode) = (message.flags.opcode(), message.flags.rcode());
+    if opcode != OPCODE_QUERY {
+        return Err(Malformed::Operation(opcode));
+    }
+    if rcode != RCODE_NOERROR {
+        return Err(Malformed::ResponseCode(rcode));
     }
     Ok(message)
 }
@@ -96,7 +126,9 @@ mod tests {
     use atomos_dns::message::{CLASS_IN, Flags, MULTICAST_BIT, Question, TYPE_PTR};
     use atomos_dns::name::Name;
 
-    use super::{Malformed, first_label_text, is_instance_of, query, read, spelling_order};
+    use super::{
+        Malformed, first_label_text, is_instance_of, query, read, read_cut, spelling_order,
+    };
 
     /// `text` as a name, which it is.
     fn name(text: &str) -> Name {
@@ -141,15 +173,64 @@ mod tests {
                 atomos_dns::Fault::HeaderCutShort
             )))
         );
-        assert_eq!(read(&header(0x2800)), Err(Malformed::Operation));
-        assert_eq!(read(&header(0x8403)), Err(Malformed::ResponseCode));
+        assert_eq!(read(&header(0x2800)), Err(Malformed::Operation(5)));
+        assert_eq!(read(&header(0x8403)), Err(Malformed::ResponseCode(3)));
         assert!(
             read(&header(0x8400)).is_ok_and(|message| message.flags.bits() == 0x8400),
             "an empty response"
         );
         assert_eq!(
-            Malformed::Operation.to_string(),
-            "an mDNS message of an operation other than a query"
+            Malformed::Operation(5).to_string(),
+            "the operation 5, which every receiver ignores (RFC 6762, section 18.3)"
+        );
+        assert_eq!(
+            Malformed::ResponseCode(3).to_string(),
+            "the response code 3, which every receiver ignores (RFC 6762, section 18.11)"
+        );
+    }
+
+    /// Verifies: STD-SEC-59. Technique: boundary. Oracle: specification.
+    ///
+    /// A datagram the capture or a fragmentation cut is read as far as it
+    /// was kept (RFC 6762 section 18 over RFC 791 section 3.2), held to the
+    /// same header rules, and one whose message ends within the kept bytes
+    /// is refused, as more followed it: a cut within a question, within the
+    /// header, and exactly at the message's end.
+    #[test]
+    fn a_cut_datagram_is_read_as_far_as_it_was_kept() {
+        let question = Question {
+            name: name("_ipp._tcp.local"),
+            kind: TYPE_PTR,
+            class: CLASS_IN,
+        };
+        let bytes = query(9, &[question.clone(), question]).expect("written");
+        let one = 12 + 21;
+        let cut = read_cut(&bytes[..one + 3]).expect("the first question whole");
+        assert_eq!(
+            cut.questions.len(),
+            1,
+            "the second ends past the kept bytes"
+        );
+        assert_eq!(
+            read_cut(&bytes),
+            Err(Malformed::Wire(atomos_dns::Error::new(
+                bytes.len(),
+                atomos_dns::Fault::TrailingBytes
+            ))),
+            "a message that ends within what was kept, while more followed"
+        );
+        let mut operation = bytes.clone();
+        operation[2] = 0x28;
+        assert_eq!(
+            read_cut(&operation[..one + 3]),
+            Err(Malformed::Operation(5))
+        );
+        assert_eq!(
+            read_cut(&bytes[..5]),
+            Err(Malformed::Wire(atomos_dns::Error::new(
+                0,
+                atomos_dns::Fault::HeaderCutShort
+            )))
         );
     }
 

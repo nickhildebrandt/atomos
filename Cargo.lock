@@ -590,6 +590,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-mdns",
  "atomos-password-policy",
  "atomos-secret",
  "atomos-syscall",

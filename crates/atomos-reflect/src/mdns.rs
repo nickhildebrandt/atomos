@@ -65,6 +65,18 @@
 //! 6) -- and is remembered nowhere, so that no goodbye says it to the
 //! others either.
 //!
+//! **Within the link's zones:** a record or a question whose name lies
+//! beyond them ([`atomos_mdns::link::Link::holds`]: `local.`, the
+//! link-local reverse zones, the reverse name of an address of the
+//! machine's own or on a network it provides; sections 3 and 4) is not
+//! passed on, as a record the pair does not allow is not, and a legacy
+//! query that asks one is not answered, as its answer would repeat it
+//! (section 6.7). So everything the reflector sends conforms as
+//! [`atomos_mdns::link::conforming`] judges it -- the one judgement the
+//! traffic classification asks of a machine's own multicast DNS
+//! (`traffic:encrypted`), so that a gateway's reflection is never a
+//! finding of its own run.
+//!
 //! **What is never reflected:** the reflector's own packets (it hears none,
 //! as its multicast does not loop back, and ignores any from its own
 //! addresses), a packet from beyond the network's link (section 11), a
@@ -80,6 +92,7 @@ use atomos_dns::message::{
     TYPE_ANY, TYPE_NSEC, TYPE_PTR, TYPE_SRV, TYPE_TXT,
 };
 use atomos_dns::name::Name;
+use atomos_mdns::link::Link;
 use atomos_mdns::message::Malformed;
 
 use crate::table::{Network, Pair, Port, Table, Transport};
@@ -389,6 +402,11 @@ struct Legacy {
 #[derive(Debug)]
 pub struct Reflector {
     table: Table,
+    /// The machine's own addresses on the table's networks, its routers'
+    /// among them, and each network as its address with its prefix: the
+    /// link whose zones what is passed on lies within.
+    own: Vec<Ipv4Addr>,
+    networks: Vec<(Ipv4Addr, u8)>,
     /// The port multicast DNS is spoken on: [`PORT`] on a machine.
     port: u16,
     /// The addresses heard on each announcing network, by their sender and
@@ -415,8 +433,20 @@ impl Reflector {
     #[must_use]
     pub fn new(table: Table, port: u16) -> Self {
         let passed = table.pairs.iter().map(|_| Passed::default()).collect();
+        let own = table
+            .networks
+            .iter()
+            .flat_map(|network| std::iter::once(network.address).chain(network.routers.clone()))
+            .collect();
+        let networks = table
+            .networks
+            .iter()
+            .map(|network| (network.address, network.prefix))
+            .collect();
         Self {
             table,
+            own,
+            networks,
             port,
             addresses: HashMap::new(),
             passed,
@@ -506,6 +536,10 @@ impl Reflector {
             announcer: &heard_on,
             sender: *from.ip(),
             claims: None,
+            link: Link {
+                own: &self.own,
+                networks: &self.networks,
+            },
         };
         let (answers, additionals, withheld) = kept(&judged, &message, known, &mut passed, now);
         outcome.withheld = withheld;
@@ -612,6 +646,8 @@ impl Reflector {
     ) -> Outcome {
         let Self {
             table,
+            own,
+            networks,
             addresses,
             passed,
             claims,
@@ -641,6 +677,7 @@ impl Reflector {
                 claims: (pair.listener != pair.announcer)
                     .then(|| claims.get(&pair.listener))
                     .flatten(),
+                link: Link { own, networks },
             };
             let (answers, additionals, withheld) = kept(&judged, message, known, passed, now);
             held = others + passed.records.len();
@@ -662,9 +699,11 @@ impl Reflector {
         outcome
     }
 
-    /// A query heard on `network`: passed to each network it reaches by
-    /// multicast, to each host it reaches within its own network by
-    /// unicast, and remembered where its answers are to come back to it.
+    /// A query heard on `network`: its questions within the link's zones
+    /// passed to each network it reaches by multicast, to each host it
+    /// reaches within its own network by unicast, and remembered where its
+    /// answers are to come back to it -- a legacy one only where it asks
+    /// nothing beyond them, as its answer repeats what it asked.
     fn asked(
         &mut self,
         network: &str,
@@ -672,10 +711,17 @@ impl Reflector {
         message: &Message,
         now: Instant,
     ) -> Outcome {
+        let link = Link {
+            own: &self.own,
+            networks: &self.networks,
+        };
         let questions: Vec<Question> = message
             .questions
             .iter()
-            .filter(|question| matches!(question.multicast_class(), CLASS_IN | CLASS_ANY))
+            .filter(|question| {
+                matches!(question.multicast_class(), CLASS_IN | CLASS_ANY)
+                    && link.holds(&question.name)
+            })
             .take(MOST_QUESTIONS)
             .map(|question| Question {
                 name: question.name.clone(),
@@ -695,7 +741,14 @@ impl Reflector {
             return outcome;
         }
         // Its answer repeats the questions as they were asked (section
-        // 6.7), not as they were passed on.
+        // 6.7), not as they were passed on: a legacy one is answered only
+        // where none of them lies beyond the link's zones.
+        let legacy = from.port() != self.port;
+        let answerable = !legacy
+            || message
+                .questions
+                .iter()
+                .all(|question| link.holds(&question.name));
         let waiting = Legacy {
             asker: from,
             id: message.id,
@@ -710,7 +763,7 @@ impl Reflector {
                     network: pair.announcer.clone(),
                     bytes: bytes.clone(),
                 }));
-            if from.port() != self.port {
+            if legacy && answerable {
                 wait(
                     self.legacy.entry(network.to_owned()).or_default(),
                     waiting.clone(),
@@ -725,7 +778,9 @@ impl Reflector {
                 to: SocketAddrV4::new(*host, self.port),
                 bytes: bytes.clone(),
             }));
-            wait(self.within.entry(network.to_owned()).or_default(), waiting);
+            if answerable {
+                wait(self.within.entry(network.to_owned()).or_default(), waiting);
+            }
         }
         outcome
     }
@@ -763,12 +818,14 @@ fn wait(waiting: &mut Vec<Legacy>, query: Legacy) {
 }
 
 /// What a record is judged for: the pair, its announcer, the record's
-/// sender there, and the names claimed on the listener that bar it.
+/// sender there, the names claimed on the listener that bar it, and the
+/// link whose zones its name must lie within.
 struct Judged<'j> {
     pair: &'j Pair,
     announcer: &'j Network,
     sender: Ipv4Addr,
     claims: Option<&'j Claims>,
+    link: Link<'j>,
 }
 
 /// The unicast answers for the queries `waiting` on `listener` that
@@ -900,6 +957,7 @@ fn kept(
         announcer,
         sender,
         claims,
+        link,
     } = *judged;
     let addresses_of = |name: &Name| -> Vec<Ipv4Addr> {
         known
@@ -934,7 +992,7 @@ fn kept(
     ];
     for (section, records) in sections.iter().enumerate() {
         for (index, record) in records.iter().enumerate() {
-            if claims.is_some_and(|claims| claims.bar(record)) {
+            if claims.is_some_and(|claims| claims.bar(record)) || !link.holds(&record.name) {
                 decided[section][index] = Some(false);
             } else if let Data::Service { port, target, .. } = &record.data
                 && record.multicast_class() == CLASS_IN

@@ -19,6 +19,10 @@
 //! - **R5**: on a member of a router pair, each network that takes part
 //!   names the pair's other addresses there -- its virtual one and the
 //!   partner's own -- and no pair reaches one of them.
+//! - **R6**: every network that takes part is one of the links the
+//!   machine's own traffic is judged on (`traffic:encrypted`), at the same
+//!   address and prefix, so that every reverse name the reflector passes
+//!   on lies within the link's zones the classification holds it to.
 //!
 //! Each test says its technique and its oracle; the property test at the
 //! end holds every generated set of routes to a model of R1 to R4.
@@ -400,6 +404,48 @@ fn no_pair_touches_a_network_with_the_internet_behind_it_of_wireguard_alone_or_a
         .map(|network| network.name)
         .collect();
     assert_eq!(taking_part, ["b", "c"]);
+}
+
+/// Verifies: STD-SEC-59. Technique: decision-table. Oracle: specification.
+///
+/// R6, over a route between every two of the project's networks -- those
+/// that take part, and from one with the internet behind it, to and from
+/// one provided by another machine and one of `WireGuard` alone: each
+/// network that takes part
+/// is among the machine's provided links ([`Config::provided_links`]), the
+/// one list the traffic classification's links are drawn from, at the
+/// address and prefix the reflector's table says; the tunnel is none.
+#[test]
+fn every_network_that_takes_part_is_a_link_the_classification_judges() {
+    let names = ["a", "b", "c", "joined", "outside", "tunnel"];
+    let routes: String = names
+        .iter()
+        .flat_map(|from| names.iter().map(move |to| (from, to)))
+        // A route out names every way out or none (Q-272): none goes to
+        // the network the internet is behind.
+        .filter(|(from, to)| from != to && **to != "outside")
+        .map(|(from, to)| route_entry(from, to, &[]))
+        .collect();
+    let config = routed_config(&routes);
+    let links: Vec<(String, [u8; 4], u8)> = config
+        .provided_links()
+        .map(|(network, fixed)| {
+            let (address, prefix) = fixed.cidr();
+            (network.name.value.clone(), address, prefix)
+        })
+        .collect();
+    let taking_part = reflection::networks(&config);
+    assert_eq!(taking_part.len(), 3, "{taking_part:?}");
+    for network in taking_part {
+        assert!(
+            links.contains(&(network.name.clone(), network.address, network.prefix)),
+            "{network:?} among {links:?}"
+        );
+    }
+    assert!(
+        links.iter().all(|(name, ..)| name != "tunnel"),
+        "no tunnel is a link of a wire: {links:?}"
+    );
 }
 
 #[test]

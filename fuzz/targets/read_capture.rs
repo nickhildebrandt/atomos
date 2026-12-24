@@ -2,10 +2,12 @@
 
 //! A run's capture of a machine's card, as `atomos test` reads it to
 //! classify what crossed the wires (`traffic:encrypted`, STD-SEC-59; §7:
-//! every parser boundary): pcap's header and records, each frame's
-//! Ethernet, VLAN, PPPoE, ARP, IPv4, TCP, UDP and ICMP headers, and the
-//! resolvers a DHCP reply's options or an IPCP Configure-Ack name --
-//! whatever a frame's lengths claim. What it reads is classified against a
+//! every parser boundary): pcap's header and records, a record the capture
+//! cut told by its own length, each frame's Ethernet, VLAN, PPPoE, ARP,
+//! IPv4, IPv6, TCP, UDP and ICMP headers, the resolvers a DHCP reply's
+//! options or an IPCP Configure-Ack name, and multicast DNS's datagrams as
+//! atomos-dns reads them, whole or as far as they were kept -- whatever a
+//! frame's lengths claim. What it reads is classified against a
 //! router's declaration -- the reflector's ports among it, on the office's
 //! network it provides -- by the card the first frame came from, names
 //! asked over TLS or of the network it joins by the capture's length, each

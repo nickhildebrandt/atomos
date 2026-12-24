@@ -153,12 +153,47 @@ fn a_route_out_by_one_of_several_ways_out_and_not_the_next_is_refused() {
 }
 
 #[test]
-fn a_route_to_itself_is_refused() {
-    let c = expect_contradiction_on(
-        PROJECT,
-        &fw("  routes:\n    - from: private\n      to: private\n"),
+fn a_route_to_itself_is_refused_with_what_holds_within_its_network() {
+    // Verifies: Q-492 (a network's clients kept apart by default), the
+    // firewall page's "a route from a network to itself is refused".
+    // Technique: equivalence partitioning of the network a route goes from
+    // and to -- one the machine provides and keeps its clients apart on,
+    // one it provides with `isolation: none`, one it is a client of; each
+    // reason a golden. Oracle: the ruleset's own words (atomos-modules'
+    // firewall: a kept-apart network's clients reach each other through
+    // this machine only on a project machine's openings, a network of
+    // `isolation: none` accepts its own clients' traffic, and what a
+    // wire's switch carries never comes here).
+    let refused = |project: &str, network: &str| {
+        let c = expect_contradiction_on(
+            project,
+            &fw(&format!(
+                "  routes:\n    - from: {network}\n      to: {network}\n"
+            )),
+        );
+        assert_eq!(
+            c.problem,
+            format!("a route goes from {network:?} to itself")
+        );
+        c.remedy
+    };
+    assert_eq!(
+        refused(PROJECT, "private"),
+        "what one of the network's clients sends another passes through this host and is \
+         dropped, but for what a machine of the project opens on the network (Q-492); a route \
+         within one network is not built (Q-492's second half, roadmap M5.67)"
     );
-    assert!(c.problem.contains("to itself"), "{}", c.problem);
+    let open = PROJECT.replace("    vlan: 170\n", "    vlan: 170\n    isolation: none\n");
+    assert_eq!(
+        refused(&open, "private"),
+        "the network's clients reach each other already, as its `isolation: none` says, so the \
+         route has no effect -- and reads as though it does"
+    );
+    assert_eq!(
+        refused(PROJECT, "external"),
+        "traffic within a network this host does not provide does not pass through it, so the \
+         route has no effect -- and reads as though it does"
+    );
 }
 
 #[test]
