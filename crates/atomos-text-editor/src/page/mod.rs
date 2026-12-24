@@ -154,6 +154,7 @@ impl Page {
         self.update_position();
         self.update_info_bar();
         self.update_large_file_mode();
+        self.update_remnant_banner();
     }
 
     /// Binds the page's settings onto the view, `map` and the document.
@@ -319,6 +320,7 @@ impl Page {
                 self.update_info_bar();
             }
             "draft-failed" => self.update_draft_banner(),
+            "remnant" => self.update_remnant_banner(),
             "file" => {
                 self.update_title();
                 self.update_info_bar();
@@ -350,6 +352,30 @@ impl Page {
             ));
         }
         banner.set_revealed(failure.is_some());
+    }
+
+    /// Says, in a banner over the text, that the document's text is only
+    /// the part an earlier read in part took in, its draft and its file gone
+    /// since, as long as it is (R13.2: a banner for a state that lasts):
+    /// from the page's making on -- a document restored from a remnant's
+    /// draft is one before its page is -- and as the state changes. The
+    /// banner is made the first time it is needed.
+    fn update_remnant_banner(&self) {
+        let imp = self.imp();
+        let document = self.document();
+        if !document.remnant() && imp.remnant_banner.get().is_none() {
+            return;
+        }
+        let banner = imp.remnant_banner.get_or_init(|| {
+            let banner = adw::Banner::new("");
+            imp.column
+                .insert_child_after(&banner, Some(&*imp.info_revealer));
+            banner
+        });
+        if document.remnant() {
+            banner.set_title(&filled(messages::REMNANT, &[&document.title()]));
+        }
+        banner.set_revealed(document.remnant());
     }
 
     /// Shows the document's large-file mode as it changes: in
