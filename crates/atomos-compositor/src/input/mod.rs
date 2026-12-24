@@ -368,10 +368,14 @@ impl Input {
         let time = milliseconds(time_us);
         let symbol = self.keyboard.base_symbol(code);
         let held = self.keyboard.held();
-        let locked = desktop.is_locked();
+        // Locked, or a question of the protected dialog shown: the
+        // compositor's own keys are suspended but for the virtual
+        // terminals' (roadmap M22.227), and a switch going on is cancelled.
+        let locked = desktop.is_locked() || desktop.is_prompting();
         if locked {
-            // The session locked while the switcher chose: the choice is
-            // cancelled and the keyboard goes to the lock screen.
+            // The session locked, or a question showed, while the switcher
+            // chose: the choice is cancelled and the keyboard goes to the
+            // lock screen or the question.
             self.cancel_switch(desktop);
         }
         let mut request = None;
@@ -383,13 +387,16 @@ impl Input {
             // Super pressed with no modifier held, and no key the
             // compositor took; any other press makes it a chord.
             self.overlay = overlay
+                && !locked
                 && self.keys == Keys::Desktop
                 && !held.logo
                 && !held.alt
                 && !held.control
                 && !held.shift
                 && self.taken.is_empty();
-        } else if overlay && std::mem::take(&mut self.overlay) && !self.switching {
+        } else if overlay && std::mem::take(&mut self.overlay) && !self.switching && !locked {
+            // Pressed before the lock or the question, let go after: the
+            // overview does not open beneath either.
             toggle = true;
         }
         let taken = pressed
@@ -399,6 +406,7 @@ impl Input {
                 }
                 true
             } else if desktop.is_overview_shown()
+                && !locked
                 && !desktop.has_overview_component()
                 && !held.logo
                 && !held.alt

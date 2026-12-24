@@ -61,16 +61,27 @@ pub enum ShellSurface {
     CloseDialog,
     /// A notification's banner: centred below the top bar, never focused.
     Notifications,
+    /// The protected dialog's question (roadmap M22.227): centred on the
+    /// primary output above everything, the lock screen included, while
+    /// every output is dimmed, with the keyboard; a window of the prompt's
+    /// role that names no parent.
+    Prompt,
+    /// The protected dialog's badge: across the top bar's region, above
+    /// the dimming, where no other client's pixel shows (R18.6); the
+    /// prompt's window whose parent is its question.
+    Badge,
 }
 
 impl ShellSurface {
     /// The part the windows of a connection of `role` play: the shell's
     /// top bar, overview, switcher, close dialog and banners each their
-    /// own; none for a
-    /// role whose windows are placed as any program's -- the greeter's one
-    /// window, and whatever window the lock screen, the launcher or the
-    /// input method shows. One match over every role, so that a role added
-    /// is given its place here or none, by decision.
+    /// own, and the protected dialog's its question -- the one of its
+    /// windows whose parent is the question is its badge
+    /// ([`Self::of_window`]); none for a role whose windows are placed as
+    /// any program's -- the greeter's one window, and whatever window the
+    /// lock screen, the launcher or the input method shows. One match over
+    /// every role, so that a role added is given its place here or none, by
+    /// decision.
     #[must_use]
     pub const fn of(role: ShellRole) -> Option<Self> {
         match role {
@@ -79,10 +90,30 @@ impl ShellSurface {
             ShellRole::Switcher => Some(Self::Switcher),
             ShellRole::CloseDialog => Some(Self::CloseDialog),
             ShellRole::Notifications => Some(Self::Notifications),
+            ShellRole::Prompt => Some(Self::Prompt),
             ShellRole::Lock | ShellRole::Greeter | ShellRole::Launcher | ShellRole::InputMethod => {
                 None
             }
         }
+    }
+
+    /// The part a window of `role` plays, as it first commits, by whether
+    /// it named a parent (`xdg_toplevel.set_parent`, which names a window of
+    /// its own client alone): the prompt's window under its question is
+    /// the badge, every other its role's part ([`Self::of`]).
+    #[must_use]
+    pub const fn of_window(role: ShellRole, has_parent: bool) -> Option<Self> {
+        match (Self::of(role), has_parent) {
+            (Some(Self::Prompt), true) => Some(Self::Badge),
+            (part, _) => part,
+        }
+    }
+
+    /// Whether this is one of the protected dialog's windows: placed above
+    /// everything, never told to the shell.
+    #[must_use]
+    pub const fn is_prompt(self) -> bool {
+        matches!(self, Self::Prompt | Self::Badge)
     }
 }
 
@@ -812,12 +843,43 @@ mod tests {
                 ShellRole::Switcher => Some(ShellSurface::Switcher),
                 ShellRole::CloseDialog => Some(ShellSurface::CloseDialog),
                 ShellRole::Notifications => Some(ShellSurface::Notifications),
+                ShellRole::Prompt => Some(ShellSurface::Prompt),
                 ShellRole::Lock
                 | ShellRole::Greeter
                 | ShellRole::Launcher
                 | ShellRole::InputMethod => None,
             };
             assert_eq!(ShellSurface::of(role), expected, "{role:?}");
+        }
+    }
+
+    /// Verifies: R18.6. Technique: decision-table. Oracle: specification.
+    ///
+    /// Decision table over every role and whether its window names a
+    /// parent: a parent makes the prompt's window its badge, and changes no
+    /// other role's part.
+    #[test]
+    fn the_prompt_s_window_under_its_question_is_its_badge_and_no_other_role_s_is() {
+        use atomos_wayland_protocols::role::ShellRole;
+
+        use super::ShellSurface;
+
+        for role in ShellRole::ALL {
+            assert_eq!(ShellSurface::of_window(role, false), ShellSurface::of(role));
+            let expected = match role {
+                ShellRole::Prompt => Some(ShellSurface::Badge),
+                _ => ShellSurface::of(role),
+            };
+            assert_eq!(ShellSurface::of_window(role, true), expected, "{role:?}");
+        }
+        assert!(ShellSurface::Prompt.is_prompt() && ShellSurface::Badge.is_prompt());
+        for part in [
+            ShellSurface::Panel,
+            ShellSurface::Overview,
+            ShellSurface::Switcher,
+            ShellSurface::Notifications,
+        ] {
+            assert!(!part.is_prompt(), "{part:?}");
         }
     }
 

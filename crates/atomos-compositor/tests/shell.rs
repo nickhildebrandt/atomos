@@ -787,6 +787,11 @@ fn each_connection_is_offered_exactly_the_globals_the_porting_record_lists() {
         "a public connection"
     );
     for role in ShellRole::ALL {
+        if role == ShellRole::Prompt {
+            // No component: its connection comes with a live question from
+            // the login daemon alone; what it sees is held in `prompt.rs`.
+            continue;
+        }
         let component = world.shell(role);
         assert_eq!(
             globals::offered(&component.told),

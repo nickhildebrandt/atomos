@@ -510,8 +510,9 @@ atomos-wayland = { path = "../crates/atomos-wayland", features = ["harness"] }
 # pointer image, a monitor's EDID, udev's events and the firmware's logo,
 # as the compositor reads them (`read_keyboard_layout`,
 # `read_key_capabilities`, `read_cursor`, `read_edid`, `read_udev_event`,
-# `decode_firmware_logo`); and the compositor's desktop, driven by a
-# client's requests (`drive_compositor`).
+# `decode_firmware_logo`); the compositor's desktop, driven by a client's
+# requests (`drive_compositor`); and the login daemon's events on the
+# compositor's connection as the session's leader (`read_leader_event`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
 # A Wayland protocol's XML, read and generated as the protocols' checked-in
 # code is (`read_wayland_protocol`, roadmap M22.74).
@@ -1143,6 +1144,10 @@ path = "targets/read_varlink_message.rs"
 [[bin]]
 name = "read_varlink_stream"
 path = "targets/read_varlink_stream.rs"
+
+[[bin]]
+name = "read_leader_event"
+path = "targets/read_leader_event.rs"
 
 [[bin]]
 name = "read_power_supply"

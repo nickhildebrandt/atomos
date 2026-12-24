@@ -288,6 +288,15 @@ impl Desktop {
     /// will.
     pub(super) fn configure_first(&mut self, index: usize) {
         let output = self.output_rect().size;
+        // The parent a window names is known at its first commit, not when
+        // it was made: the protected dialog's window under its question is
+        // its badge.
+        if let Some(client) = self.windows[index].toplevel.wl_surface().client()
+            && let Some(role) = access::role_of(&client)
+        {
+            let has_parent = self.windows[index].toplevel.parent().is_some();
+            self.windows[index].part = ShellSurface::of_window(role, has_parent);
+        }
         let part = self.windows[index].part;
         let kiosk = self.is_kiosk_program(index);
         self.windows[index].fullscreen |= kiosk;
@@ -301,6 +310,7 @@ impl Desktop {
             pending.bounds = Some(bounds);
             pending.size = match part {
                 Some(ShellSurface::Panel) => Some(Size::new(output.width, 0)),
+                Some(ShellSurface::Badge) => Some(self.top_bar_region().size),
                 Some(ShellSurface::Overview) => Some(output),
                 _ if kiosk => Some(output),
                 _ => pending.size,
@@ -353,6 +363,7 @@ impl Desktop {
         let surface = self.windows[index].toplevel.wl_surface().clone();
         let size = self.geometry(&surface).size;
         if let Some(part) = self.windows[index].part {
+            let was_prompting = self.is_prompting();
             if part == ShellSurface::Panel {
                 self.panel_across(index, size);
             }
@@ -362,10 +373,15 @@ impl Desktop {
             if part == ShellSurface::CloseDialog {
                 self.close_dialog_mapped(&surface);
             }
-            // The overview's component shows its window once it is told
-            // the overview opened: the keyboard, which went where it could
-            // as the overview opened, goes to it now.
-            self.focus_keyboard();
+            if part.is_prompt() {
+                // It takes the keyboard as its first frame is presented.
+                self.prompt_shown(part, was_prompting);
+            } else {
+                // The overview's component shows its window once it is
+                // told the overview opened: the keyboard, which went where
+                // it could as the overview opened, goes to it now.
+                self.focus_keyboard();
+            }
             return;
         }
         let workspace = self.management.workspaces.active();
@@ -451,6 +467,7 @@ impl Desktop {
             ),
             ShellSurface::Notifications => Point::new(centred_x, self.work_area().location.y),
             ShellSurface::CloseDialog => self.close_dialog_place(size),
+            ShellSurface::Prompt | ShellSurface::Badge => self.prompt_place(part, size),
         }
     }
 
