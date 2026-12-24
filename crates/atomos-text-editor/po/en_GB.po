@@ -478,6 +478,9 @@ msgstr "An hour ago"
 msgid "Clear File History?"
 msgstr "Clear File History?"
 
+msgid "Could be read only in part and is gone: only the part that was read is saved"
+msgstr ""
+
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr ""
@@ -675,6 +678,10 @@ msgstr ""
 
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+#. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
+msgid "“%s” could be read only in part and is gone: this is the part that was read"
 msgstr ""
 
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
