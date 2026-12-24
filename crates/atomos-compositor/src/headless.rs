@@ -21,12 +21,12 @@
 //! session did and never on how long the machine took to do it.
 
 use atomos_graphics::{Display, Error, Frame, Offscreen, Rect, Renderer, Size};
+use atomos_monitor::Scale;
 use atomos_wayland::geometry::{Logical, Rectangle};
 
 use crate::compose::{Check, Composer, Target};
 use crate::desktop::Desktop;
 use crate::frame_clock::extrapolate_next_interval_boundary;
-use crate::monitor::Scale;
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen};
 use crate::time::Clock;

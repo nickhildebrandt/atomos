@@ -8,7 +8,7 @@
 //! ([`udev`]) -- the part of Mutter's `MetaKms` and `MetaMonitorManager`
 //! that talks to the device.
 //!
-//! The decisions are [`plan`]'s and [`crate::monitor`]'s, pure and tested
+//! The decisions are [`plan`]'s and [`atomos_monitor`]'s, pure and tested
 //! there; this module reads the device into an [`plan::Inventory`] and turns
 //! the plan's assignments into atomic commits. A configuration is first
 //! tested (`TEST_ONLY`), then set in one blocking commit, each new head
@@ -78,7 +78,7 @@
 //! roadmap M0.101), and it holds the device's requests alone -- every
 //! decision it acts on, which head is kept, which given up, which flip is
 //! whose, what a value of a commit is, what a head is called, is
-//! [`plan`]'s, [`udev`]'s and [`crate::monitor`]'s, tested there. The
+//! [`plan`]'s, [`udev`]'s and [`atomos_monitor`]'s, tested there. The
 //! card's requests once it is read go through one trait, [`Card`] -- the
 //! card's own open on a machine --, and a head's surface is renewed
 //! through another, [`Surface`] -- a GBM surface on a machine. On a card
@@ -105,6 +105,7 @@ use atomos_graphics::{
     CursorBuffer, CursorDevice, Display, Frame, GbmTarget, Renderer, ScanoutBuffer, Size,
 };
 use atomos_journal::Priority;
+use atomos_monitor::{Candidate, edid};
 use atomos_syscall::drm::{
     self, AtomicRequest, Blank, BlobId, Buffer, Capability, ClientCapability, Commit, ConnectorId,
     CrtcId, Flip, FramebufferId, Mode, PlaneId, PropertyId,
@@ -116,8 +117,6 @@ use atomos_wayland::geometry::{Logical, Rectangle};
 use crate::compose::{self, Check, Composer};
 use crate::desktop::Desktop;
 use crate::logind::DeviceNumber;
-use crate::monitor::Candidate;
-use crate::monitor::edid;
 use crate::paint::{BACKGROUND, HANDOVER_BLACK};
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen, Session};
@@ -1875,6 +1874,7 @@ mod tests {
             CursorBuffer, CursorDevice, Display, Error, Frame, Granted, Offscreen, Rect, Renderer,
             Size,
         };
+        use atomos_monitor::{Identity, Scale};
         use atomos_syscall::drm::{
             AtomicRequest, Blank, BlobId, Buffer, Capability, Commit, CrtcId, Flip, FramebufferId,
             Mode, PlaneId, PropertyId,
@@ -1890,7 +1890,6 @@ mod tests {
         use crate::kms::plan::{self, Inventory, Object};
         use crate::kms::{Card, Kms, Objects, Running, Standing, cursor};
         use crate::logind::DeviceNumber;
-        use crate::monitor::{Identity, Scale};
         use crate::session::Head;
 
         /// What the card is told to answer, and what it was asked: shared
