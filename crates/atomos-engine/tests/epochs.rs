@@ -8,6 +8,8 @@
 //! environment its programs see, the resolver with the index and Debian's
 //! version order it reads, the essential packages laid and the tar reader;
 //! a recipe's by the facility and its sandbox; a block's by the compressor.
+//! A kept test image is named by `atomos-test-image`'s own epoch, the code
+//! that fits it (its `tests/epoch.rs`).
 //! And an independent reading of the engine's source by `syn`'s parser,
 //! whose closure of `crate::` and `super::` paths every derived epoch must
 //! hold -- a module a result's code uses, left out, fails here.
@@ -22,13 +24,12 @@ const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/epoch.rs"));
 
 /// The kinds of kept results, by the constant their epoch is, and the
 /// modules whose code makes each (the build script's own entries).
-const ENTRIES: [(&str, &str); 6] = [
+const ENTRIES: [(&str, &str); 5] = [
     ("STEPS", "run"),
     ("BLOCKS", "store"),
     ("INDEX", "index"),
     ("RESCUE", "rescue"),
     ("RECIPES", "facility"),
-    ("TESTED", "deliver"),
 ];
 
 /// What the generated file says went into `constant`'s epoch under
@@ -92,9 +93,7 @@ fn each_kind_of_kept_result_is_named_by_the_code_the_review_found_deciding_it() 
     contains("INDEX", "crates", &["atomos-debian"]);
     contains("RESCUE", "modules", &["rescue", "deb", "index"]);
     contains("RESCUE", "crates", &["atomos-archive"]);
-    contains("TESTED", "modules", &["deliver"]);
-    contains("TESTED", "crates", &["atomos-image"]);
-    // Each number is a literal of its own: the six kinds never share a
+    // Each number is a literal of its own: the five kinds never share a
     // name by sharing an epoch's line.
     let numbers: BTreeSet<&str> = GENERATED
         .lines()
