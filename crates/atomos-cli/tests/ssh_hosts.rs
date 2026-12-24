@@ -161,8 +161,12 @@ fn trusted_beside_its_own(at: &Path, authority: &str) {
         client_file(at, "atomos-office.conf"),
         format!(
             "# atomos:office: written by `atomos ssh trust`, and written again by it\nHost \
-             *.office.example.com\n    StrictHostKeyChecking yes\n    RevokedHostKeys \
-             \"{}/atomos-office.revoked\"\n",
+             *.office.example.com\n    StrictHostKeyChecking yes\n    \
+             HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com,ssh-ed25519\n    \
+             CASignatureAlgorithms ssh-ed25519\n    \
+             PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,\
+             sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com\n    \
+             RevokedHostKeys \"{}/atomos-office.revoked\"\n",
             directory.display()
         )
     );
@@ -805,6 +809,15 @@ fn openssh_reads_the_settings_trust_writes_for_the_project_s_names_alone() {
         )),
         "{machine}"
     );
+    // And Ed25519 alone, for its host key, its authority and the person's
+    // own key (the owner, 2026-12-24 01:20).
+    for (keyword, value) in atomos_config::expectations::SSH_CLIENT_POLICY
+        .iter()
+        .filter(|(keyword, _)| keyword.ends_with("Algorithms"))
+    {
+        let line = format!("\n{} {value}\n", keyword.to_ascii_lowercase());
+        assert!(machine.contains(&line), "{line:?} in {machine}");
+    }
     // Any other host: as the person's settings say.
     let other = settled("github.com");
     assert!(other.contains("\nstricthostkeychecking false\n"), "{other}");
