@@ -556,7 +556,7 @@ fn answer(
     notify_socket: Option<&str>,
 ) -> Result<(Arc<Vault>, String), Failure> {
     let place = place(runtime, on_a_pool);
-    let mut kept = Kept::open(
+    let (mut kept, opened) = Kept::open(
         place,
         vault.runtime_key()?,
         &vault,
@@ -578,7 +578,9 @@ fn answer(
     // environment says -- short only in the long run (Q-266).
     let (periods, now) = (Periods::running(), std::time::SystemTime::now());
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, periods.lasts);
-    for (priority, line) in said {
+    // What opening the runtime vault had to say -- that it was made --
+    // first, then what was issued.
+    for (priority, line) in opened.into_iter().chain(said) {
         say!(priority, "{line}");
     }
     let watching = issued.watched();

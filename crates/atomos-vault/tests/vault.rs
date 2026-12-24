@@ -449,13 +449,22 @@ fn a_machine_s_runtime_vault_opens_with_the_vault_it_was_built_with() {
     // on every boot after with the key the same vault file gives again --
     // a rebuild from it, opened anew.
     let (vault, written) = two_entries();
-    let mut runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
-    runtime
-        .put("ssh_host_ed25519_key", &secret(b"the host key"))
+    let made = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
+    let runtime = made
+        .with_entries([("ssh_host_ed25519_key", &secret(b"the host key"))])
         .expect("a name and a secret");
-    runtime.put("gone", &secret(b"soon")).expect("put");
-    assert!(runtime.remove("gone"));
-    assert!(!runtime.remove("gone"), "it was already gone");
+    // A runtime vault is a value: its next state is a copy, and the one it
+    // was made from holds what it held.
+    assert_eq!(made.names().collect::<Vec<_>>(), Vec::<&str>::new());
+    // A name no entry can have gives no next state, whatever comes with it.
+    assert!(matches!(
+        runtime.with_entries([
+            ("ssh_host_ed25519_key", &secret(b"another key")),
+            ("no/name", &secret(b"x")),
+        ]),
+        Err(Error::Name { name, .. }) if name == "no/name"
+    ));
+    assert_eq!(kept(&runtime, "ssh_host_ed25519_key"), b"the host key");
     let kept_file = runtime.written().expect("written");
     assert!(
         kept_file.starts_with("atomos runtime vault\n"),
@@ -486,15 +495,17 @@ fn a_machine_s_runtime_vault_opens_with_the_vault_it_was_built_with() {
 fn a_runtime_vault_is_sealed_whole_as_the_vault_is() {
     let (vault, _) = two_entries();
     let key = || vault.runtime_key().expect("a key");
-    let mut runtime = Runtime::create(key()).expect("a vault");
-    runtime
-        .put("ssh_host_ed25519_key", &secret(b"the first key"))
+    let runtime = Runtime::create(key())
+        .expect("a vault")
+        .with_entries([("ssh_host_ed25519_key", &secret(b"the first key"))])
         .expect("put");
     let first = runtime.written().expect("written");
-    runtime
-        .put("ssh_host_ed25519_key", &secret(b"the second key"))
+    let runtime = runtime
+        .with_entries([
+            ("ssh_host_ed25519_key", &secret(b"the second key")),
+            ("another", &secret(b"x")),
+        ])
         .expect("put");
-    runtime.put("another", &secret(b"x")).expect("put");
     let second = runtime.written().expect("written");
 
     // An entry put back from the first file into the second, a line taken
@@ -636,9 +647,9 @@ fn a_vault_under_another_passphrase_is_the_same_vault_to_everything_but_it() {
 
     // The runtime vault a machine built with the operator's vault keeps is
     // the one the shadow opens.
-    let mut runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
-    runtime
-        .put("ssh_host_ed25519_key", &secret(b"the host key"))
+    let runtime = Runtime::create(vault.runtime_key().expect("a key"))
+        .expect("a vault")
+        .with_entries([("ssh_host_ed25519_key", &secret(b"the host key"))])
         .expect("a name and a secret");
     let kept_file = runtime.written().expect("written");
     let reopened =
