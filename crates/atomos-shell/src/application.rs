@@ -268,12 +268,12 @@ pub fn start(
             glib::idle_add_local_once(glib::clone!(
                 #[weak]
                 state,
-                move || read_apps(&state)
+                move || read_apps(&state, handed)
             ));
             gio::AppInfoMonitor::get().connect_changed(glib::clone!(
                 #[weak]
                 state,
-                move |_| read_apps(&state)
+                move |_| read_apps(&state, handed)
             ));
             dialog.set_visible(false);
         }

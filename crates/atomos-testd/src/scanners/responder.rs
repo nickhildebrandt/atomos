@@ -751,6 +751,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_scanner_standing_anywhere_is_found_by_the_browse_where_it_stands(
             lasts in proptest::collection::btree_set(1_u8..=254, 1..=20),

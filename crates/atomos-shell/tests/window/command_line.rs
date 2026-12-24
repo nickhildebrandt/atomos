@@ -87,7 +87,8 @@ fn a_wrong_command_line_is_refused_before_anything_opens() {
     assert_eq!(code, Some(1));
     assert_eq!(
         said,
-        "atomos-shell: \"dock\" is no role of the shell: it is one of panel, overview or switcher\n"
+        "atomos-shell: \"dock\" is no role of the shell: it is one of panel, overview, switcher \
+         or close-dialog\n"
     );
 }
 

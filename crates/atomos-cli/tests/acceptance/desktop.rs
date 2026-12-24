@@ -1136,9 +1136,11 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
         "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor killed",
     );
-    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
-        plain(said).contains(UNLOCKED_AGAIN)
-    }));
+    let said = plain(&machine.waiting_for(
+        &format!("{UNLOCKED_AGAIN:?}"),
+        Timeout::Boot.duration(),
+        |said| plain(said).contains(UNLOCKED_AGAIN),
+    ));
     let lines = the_session_s_lines(&said);
     assert!(said.contains(UNLOCKED_AGAIN), "{lines}");
     let again = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read again");
@@ -2329,10 +2331,6 @@ pub(crate) const SCREEN: (u32, u32) = (1280, 800);
 /// off every window a step draws and compares.
 pub(crate) const PARKED: (u32, u32) = (1220, 760);
 
-/// The compositor's bound on a ping's answer: `atomos_compositor::desktop`'s
-/// `ANSWER_BOUND_US`, Mutter's `check-alive-timeout`.
-const ANSWER_BOUND: Duration = Duration::from_secs(5);
-
 /// What the compositor says of an app that did not answer its ping.
 const NOT_RESPONDING: &str = "did not answer a ping within 5000 ms: shown as not responding";
 
@@ -2344,12 +2342,13 @@ const ANSWERS_AGAIN: &str = "answers again, ";
 /// apps, as a main loop that hangs holds an app -- and a key pressed to it
 /// (R22.5; roadmap M22.283): the compositor asks it at the press, says it
 /// does not respond once the bound passed and never before, and darkens
-/// its window by a third of black, nothing else on the screen changing;
-/// thawed, the app answers the ping still out, and with no new input it is
-/// said to answer again and drawn as it was. Then it is stopped, and the
-/// screen is the background again. The image carries no shell yet (D-37),
-/// so the close dialog over the window is the window tests'
-/// (`atomos-shell`) and the compositor's (`tests/liveness.rs`).
+/// its window by a third of black and shows the shell's close dialog
+/// centred over it, nothing else on the screen changing; thawed, the app
+/// answers the ping still out, and with no new input it is said to answer
+/// again and drawn as it was, the dialog gone. Then it is stopped, and the
+/// screen is the background again. The dialog's own drawing and its
+/// choices are the window tests' (`atomos-shell`) and the compositor's
+/// (`tests/liveness.rs`).
 pub(crate) fn a_frozen_app_is_shown_as_not_responding(
     machine: &Machine,
     port: u16,
@@ -2398,44 +2397,14 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
     );
     let noticed = pressed.elapsed();
     println!("the frozen app noticed {noticed:?} after the key");
-    assert!(noticed >= ANSWER_BOUND, "noticed after {noticed:?}");
+    assert!(
+        noticed >= super::desktop_shell::ANSWER_BOUND,
+        "noticed after {noticed:?}"
+    );
     assert!(apps_frozen(port, root), "the apps were not frozen");
     assert_eq!(lines_saying(machine, NOT_RESPONDING), said_before + 1);
     let darkened = settled(machine, "the frozen app darkened");
-    let changed: Vec<(&[u8; 3], &[u8; 3])> = before
-        .pixels
-        .iter()
-        .zip(&darkened.pixels)
-        .filter(|(was, now)| {
-            was.iter()
-                .zip(now.iter())
-                .any(|(was, now)| was.abs_diff(*now) > 2)
-        })
-        .collect();
-    // A third of black over a pixel leaves seven tenths of each channel.
-    let dimmed =
-        |was: u8, now: u8| (u16::from(was) * 7 / 10).abs_diff(u16::from(now)) <= u16::from(SLACK);
-    let other = changed
-        .iter()
-        .filter(|(was, now)| {
-            !was.iter()
-                .zip(now.iter())
-                .all(|(was, now)| dimmed(*was, *now))
-        })
-        .count();
-    println!(
-        "the frozen app's window: {} pixels darkened by a third, {other} changed otherwise",
-        changed.len() - other
-    );
-    assert!(
-        changed.len() > 10_000,
-        "only {} pixels changed",
-        changed.len()
-    );
-    assert_eq!(
-        other, 0,
-        "the screen changed other than by a window darkened"
-    );
+    darkened_with_the_close_dialog(&timeless(&before), &timeless(&darkened));
     freeze_apps(port, root, false);
     let said = machine.waiting_for(
         "the thawed app said to answer again",
@@ -2450,11 +2419,83 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
     assert!(!apps_frozen(port, root), "the apps were not thawed");
     let thawed = settled(machine, "the thawed app");
     assert_eq!(
-        thawed.differing(&before, SLACK),
+        timeless(&thawed).differing(&timeless(&before), SLACK),
         Some(0),
         "the app is not drawn as it was before it froze"
     );
     let _empty = every_app_stopped(machine, port, key);
+}
+
+/// The frozen app's window as `darkened` shows it against `before`, each
+/// without the bar's clock: darkened by a third of black, and what changed
+/// otherwise the close dialog -- one region centred on the window, as the
+/// compositor places it (`desktop::liveness`, `close_dialog_place`); none
+/// at all would be no dialog.
+fn darkened_with_the_close_dialog(before: &Picture, darkened: &Picture) {
+    let changed: Vec<usize> = (0..before.pixels.len())
+        .filter(|&index| {
+            before.pixels[index]
+                .iter()
+                .zip(darkened.pixels[index].iter())
+                .any(|(was, now)| was.abs_diff(*now) > 2)
+        })
+        .collect();
+    // A third of black over a pixel leaves seven tenths of each channel.
+    let dimmed =
+        |was: u8, now: u8| (u16::from(was) * 7 / 10).abs_diff(u16::from(now)) <= u16::from(SLACK);
+    let other: Vec<usize> = changed
+        .iter()
+        .copied()
+        .filter(|&index| {
+            !before.pixels[index]
+                .iter()
+                .zip(darkened.pixels[index].iter())
+                .all(|(was, now)| dimmed(*was, *now))
+        })
+        .collect();
+    let window = bounds(&changed, before.width);
+    let dialog = bounds(&other, before.width);
+    println!(
+        "the frozen app's window: {} pixels darkened by a third, {} changed otherwise; \
+         changed within {window:?}, otherwise within {dialog:?}",
+        changed.len() - other.len(),
+        other.len()
+    );
+    assert!(
+        changed.len() > 10_000,
+        "only {} pixels changed",
+        changed.len()
+    );
+    let centre = |(left, top, right, bottom): (usize, usize, usize, usize)| {
+        (usize::midpoint(left, right), usize::midpoint(top, bottom))
+    };
+    let (window_x, window_y) = centre(window.expect("pixels changed"));
+    let (dialog_x, dialog_y) = centre(
+        dialog.unwrap_or_else(|| panic!("no close dialog was shown over the frozen window")),
+    );
+    assert!(
+        window_x.abs_diff(dialog_x) <= CENTRED && window_y.abs_diff(dialog_y) <= CENTRED,
+        "the screen changed other than by a window darkened and the close dialog centred \
+         over it: the window's centre ({window_x}, {window_y}), the rest's ({dialog_x}, \
+         {dialog_y})"
+    );
+}
+
+/// How far, in pixels, the close dialog's centre may lie from its window's:
+/// the window's shadow, which its darkening covers and its geometry does
+/// not, lies a few pixels deeper below it than above.
+const CENTRED: usize = 16;
+
+/// The smallest rectangle -- left, top, right, bottom, in pixels -- that
+/// holds every pixel of `indices`, row by row in a picture `width` wide;
+/// none for none.
+fn bounds(indices: &[usize], width: usize) -> Option<(usize, usize, usize, usize)> {
+    indices.iter().fold(None, |held, &index| {
+        let (x, y) = (index % width, index / width);
+        Some(held.map_or((x, y, x, y), |(left, top, right, bottom)| {
+            (left.min(x), top.min(y), right.max(x), bottom.max(y))
+        }))
+    })
 }
 
 /// The lines of `said`, the console's words, that are ended, as

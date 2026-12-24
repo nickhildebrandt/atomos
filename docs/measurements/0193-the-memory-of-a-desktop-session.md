@@ -500,3 +500,46 @@ is long before the session idles, so none of it is in the figures.
 
 Both are regression budgets of today's state, not goals. M22.322 lowers
 them with the compositor's profile, and M22.423 names the spread.
+
+## Amendment of 2026-12-25: the close dialog, the fourth part
+
+**What changed.** The dialog that asks whether to wait for a window that
+does not answer or to force it to quit is the shell's fourth part, a unit
+of the person's session as the other three are (the coordinator's ruling
+of 2026-12-25), up while the session is. At rest it holds what the
+overview and the switcher hold, and it takes a share of the libraries'
+pages the other three held before.
+
+**What they hold.** As the amendment before, each run named by its machine
+and the time it ended (2026-12-25, CET):
+
+| Run | The top bar | The overview | The switcher | The close dialog | The parts |
+| --- | --- | --- | --- | --- | --- |
+| atomos-build19, 11:40 (block foldtrain3) | 23.0 MiB | 14.9 MiB | 14.6 MiB | 14.6 MiB | 67.0 MiB |
+| atomos-build19, 11:58 (block foldtrain3) | 23.1 MiB | 13.9 MiB | 13.6 MiB | 14.6 MiB | 65.2 MiB |
+| atomos-build19, 12:12 (block foldtrain3) | 22.5 MiB | 13.7 MiB | 14.8 MiB | 14.5 MiB | 65.5 MiB |
+
+The close dialog's own anonymous memory is 8.4 MiB, the overview's and
+the switcher's 7.5 to 8.4 MiB, the top bar's 9.2. By the table's rule -- the largest run
+plus a tenth, rounded up to the next 5 MiB -- the row is 75 MiB, a
+regression budget of today's state, as before (M22.322). Whether the
+dialog need be up at rest at all, started at its first need or drawn by a
+part that runs anyway, is a question to be measured (M22.422).
+
+**The idle session's machine, in the same runs.** What the machine held
+(in use less the processors' free lists) and the part of it the zones'
+watermarks and reserves keep free:
+
+| Run | Held | Watermarks and reserves | Processes' anonymous pages | In no counter | The compositor's login session |
+| --- | --- | --- | --- | --- | --- |
+| atomos-build19, 11:40 | 630.7 MiB | 212.5 MiB | 235.8 MiB | 8.5 MiB | 207.3 MiB |
+| atomos-build19, 11:58 | 697.3 MiB | 259.2 MiB | 247.5 MiB | 14.9 MiB | 208.8 MiB |
+| atomos-build19, 12:12 | 694.4 MiB | 249.7 MiB | 229.9 MiB | 34.8 MiB | 196.8 MiB |
+
+Between the first and the second, 66.6 MiB, 46.7 MiB is the watermarks',
+the page cache level; the third holds 37.2 MiB more watermarks than the
+first and 26.3 MiB more in no counter: a second source of the spread
+M22.423 finds beside the compositor's anonymous memory there. The cause
+still open, the session-idle row takes the table's rule over the largest
+run, 770 MiB; the median of these three runs and the nine of the
+amendment before is 636.7 MiB.

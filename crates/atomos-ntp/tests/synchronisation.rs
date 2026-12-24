@@ -476,6 +476,7 @@ fn orders(count: usize) -> Vec<Vec<usize>> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: M5.197. Technique: property. Oracle: relation.
     #[test]
     fn answers_handed_over_in_any_order_set_the_clock_alike(

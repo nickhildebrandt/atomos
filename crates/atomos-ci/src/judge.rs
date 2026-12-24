@@ -852,6 +852,7 @@ mod tests {
             &history,
             "release",
             &format!("{test}[v2] 312.6 ok\n{test}[v1] 312.6 ok\n{test}[v1] 178.0 ok\n"),
+            None,
         )
         .expect("judged");
         let verdicts: Vec<Vec<&str>> = answer

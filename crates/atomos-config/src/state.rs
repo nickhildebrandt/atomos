@@ -499,6 +499,9 @@ pub const SCANNER_KEYS: Place = Place {
     // Its unit names it in `StateDirectory=`: the scan service starts on
     // the keys a person confirmed or not at all.
     reach: Reach::Required,
+    // A key confirmed again at every start is confirmed whatever it is:
+    // somebody left unprotected.
+    loss: Loss::Holding,
 };
 
 /// Every place of the model, in the order a machine's are said.
