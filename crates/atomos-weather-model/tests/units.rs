@@ -76,10 +76,12 @@ fn measurement(directory: &Path, name: &str, depth: usize) -> Option<u8> {
 }
 
 #[test]
-#[ignore = "an oracle: needs /usr/share/i18n/locales, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned locale sources, and the mechanism stage runs it"]
 fn every_locale_measures_as_glibc_s_tables_say() {
-    let directory = Path::new("/usr/share/i18n/locales");
-    let mut names: Vec<String> = std::fs::read_dir(directory)
+    // glibc's locale sources as an image installs them: Debian's locales,
+    // pinned (decision 0077).
+    let directory = atomos_testkit::oracle::path("/usr/share/i18n/locales");
+    let mut names: Vec<String> = std::fs::read_dir(&directory)
         .expect("glibc's locale sources (Debian's locales)")
         .map(|entry| {
             entry
@@ -92,7 +94,7 @@ fn every_locale_measures_as_glibc_s_tables_say() {
     names.sort();
     let mut systems = BTreeMap::new();
     for name in names {
-        if let Some(value) = measurement(directory, &name, 0) {
+        if let Some(value) = measurement(&directory, &name, 0) {
             let system = match value {
                 1 => System::Metric,
                 2 => System::UnitedStates,

@@ -2454,7 +2454,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs swtpm, swtpm_setup and tpm2-tools, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs swtpm, swtpm_setup and the pinned tpm2-tools, and the mechanism stage runs it"]
     fn every_machine_s_tpm_is_manufactured_as_a_pc_s_by_what_tpm2_tools_ask() {
         // The TCG PC Client profile's TPM, as tpm2-tools read it of the state
         // a machine starts on: SHA-256 and SHA-384 active and SHA-1 not, the
@@ -2467,9 +2467,10 @@ pub(super) mod tests {
         tpm.readied().expect("readied");
         super::manufactured(&tpm, Timeout::Answer.duration()).expect("manufactured");
         let served = atomos_testkit::qemu::Served::of(&tpm);
+        // The image's tpm2-tools, Debian's pinned (decision 0077).
         let asked = |tool: &str, arguments: &[&str]| {
             let out = served
-                .tool(tool)
+                .told(atomos_testkit::run::pinned(tool))
                 .args(arguments)
                 .output()
                 .expect("the tool runs");

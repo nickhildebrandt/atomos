@@ -2,7 +2,7 @@
 
 //! What the image crate's tests share: the squashfs reader written from the
 //! format description, identifiers and bytes a test lays out, and the
-//! reference tool that reads a disk image.
+//! reference tools that read a disk image.
 
 #![expect(
     dead_code,
@@ -105,20 +105,25 @@ pub(crate) fn qemu_img(arguments: &[&str]) -> (bool, String) {
     )
 }
 
-/// What `program` wrote to its standard output, run with `arguments` --
+/// What `command` wrote to its standard output, run with `arguments` --
 /// mtools told not to second-guess the geometry of a volume it is pointed
-/// into; the test fails, saying what it said, where it refused.
-pub(crate) fn ran(program: &str, arguments: &[&str]) -> Vec<u8> {
-    let produced = atomos_testkit::run::command(program)
+/// into; the test fails, saying what it said, where it refused. The machine's
+/// program (`atomos_testkit::run::command`) or the pinned one
+/// (`atomos_testkit::run::pinned`, decision 0077), as the caller asks.
+pub(crate) fn ran(mut command: std::process::Command, arguments: &[&str]) -> Vec<u8> {
+    let produced = command
         .args(arguments)
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
         .unwrap_or_else(|error| {
-            panic!("{program} could not be run: {}", atomos_error::said(&error))
+            panic!(
+                "{command:?} could not be run: {}",
+                atomos_error::said(&error)
+            )
         });
     assert!(
         produced.status.success(),
-        "{program} {arguments:?}: {}{}",
+        "{command:?}: {}{}",
         String::from_utf8_lossy(&produced.stdout),
         String::from_utf8_lossy(&produced.stderr)
     );
