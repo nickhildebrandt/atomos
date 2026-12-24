@@ -279,15 +279,6 @@ msgstr "完全符合(_W)"
 msgid "Clear Entry"
 msgstr "清除輸入"
 
-msgid "Open a Document"
-msgstr "開啟文件"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "建立新文件 (Ctrl+N)，或開啟既有文件 (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "新建空白檔案(_N)"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "主選單"
 
 msgid "Document Properties"
 msgstr "文件屬性"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "開啟文件"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "建立新文件 (Ctrl+N)，或開啟既有文件 (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "新建空白檔案(_N)"
 
 msgid "_New Window"
 msgstr "新視窗(_N)"

@@ -69,12 +69,6 @@ pub(super) fn install(class: &mut <super::imp::Window as ObjectSubclass>::Class)
         let window = window.clone();
         glib::spawn_future_local(async move { window.choose_folder().await });
     });
-    class.install_action("win.toggle-folder", None, |window, _, _| {
-        window.set_show_folder(!window.show_folder());
-    });
-    class.install_action("win.toggle-properties", None, |window, _, _| {
-        window.set_show_properties(!window.show_properties());
-    });
     class.install_action("win.focus-search", None, |window, _, _| {
         window.focus_search();
     });

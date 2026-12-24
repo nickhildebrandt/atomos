@@ -279,15 +279,6 @@ msgstr "S_øg kun efter hele ord"
 msgid "Clear Entry"
 msgstr "Ryd indtastning"
 
-msgid "Open a Document"
-msgstr "Åbn et dokument"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Opret et nyt dokument (Ctrl+N) eller åbn et eksisterende (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Ny tom fil"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Hovedmenu"
 
 msgid "Document Properties"
 msgstr "Dokumentegenskaber"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Åbn et dokument"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Opret et nyt dokument (Ctrl+N) eller åbn et eksisterende (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Ny tom fil"
 
 msgid "_New Window"
 msgstr "_Nyt vindue"

@@ -230,6 +230,10 @@ fn history_tests() -> Vec<Test> {
             history::pictures,
         ),
         Test::new(
+            "the_pane_is_drawn_beside_and_as_a_sheet_dark_high_contrast_and_in_german",
+            history::looks,
+        ),
+        Test::new(
             "the_keyboard_reaches_the_toggle_the_search_and_the_rows",
             history::keyboard_reached,
         ),

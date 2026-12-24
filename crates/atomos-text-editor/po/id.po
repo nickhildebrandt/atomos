@@ -279,15 +279,6 @@ msgstr "Hanya Cocok Seluruh _Kata"
 msgid "Clear Entry"
 msgstr "Bersihkan Entri"
 
-msgid "Open a Document"
-msgstr "Buka Dokumen"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Membuat dokumen baru (Ctrl+N), atau membuka dokumen yang sudah ada (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "Berkas Koso_ng Baru"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Menu Utama"
 
 msgid "Document Properties"
 msgstr "Properti Dokumen"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Buka Dokumen"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Membuat dokumen baru (Ctrl+N), atau membuka dokumen yang sudah ada (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "Berkas Koso_ng Baru"
 
 msgid "_New Window"
 msgstr "Je_ndela Baru"
