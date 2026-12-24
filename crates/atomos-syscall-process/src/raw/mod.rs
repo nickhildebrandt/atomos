@@ -354,6 +354,12 @@ mod tests {
             "Written for ptp_sys_offset_precise",
             "Written for ptp_sys_offset",
             "clock_adjtime",
+            // every inherited descriptor marked to close at the next
+            // `execve(2)`, `close_range(2)`: the test programs' runner
+            // hands them none of its starter's -- the CI's jobserver among
+            // them -- as Python's runner did not (decision 0144's
+            // amendment of 2026-12-24).
+            "close_range",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).
