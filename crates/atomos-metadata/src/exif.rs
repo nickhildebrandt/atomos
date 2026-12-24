@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 //! EXIF's TIFF structure, read for the allow-listed entries and written
 //! fresh.
@@ -480,9 +480,9 @@ fn offset(at: usize) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::{Directory, Entry, Kind, read, written};
-    use crate::metadata::Error;
-    use crate::metadata::jpeg::{LARGEST_BLOCK, with_exif};
-    use crate::saving::Location;
+    use crate::Error;
+    use crate::Location;
+    use crate::jpeg::{LARGEST_BLOCK, with_exif};
 
     #[test]
     fn every_kind_numbers_itself() {

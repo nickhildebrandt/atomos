@@ -50,11 +50,10 @@ use std::os::unix::net::UnixDatagram;
 
 use atomos_confinement::layers::{self, Confinement, Limits};
 use atomos_confinement::system_calls::AllowList;
-use atomos_image_viewer_model::metadata::{self, Record};
-use atomos_image_viewer_model::picture::MOST_PIXELS;
-use atomos_image_viewer_model::saving::Location;
+use atomos_metadata::{Location, Record};
 use atomos_picture::protocol::{
-    self, Format, Header, MAXIMUM_IMAGE_BYTES, Message, REQUEST_LENGTH, Refusal, Request, Size,
+    self, Format, Header, MAXIMUM_IMAGE_BYTES, MOST_PIXELS, Message, REQUEST_LENGTH, Refusal,
+    Request, Size,
 };
 
 /// The bytes of the largest frame: the most pixels a picture may have, at
@@ -192,7 +191,7 @@ impl Answer {
     /// # Errors
     ///
     /// The writer's, which a record the reader read never meets.
-    pub fn metadata(&self) -> Result<Vec<u8>, metadata::Error> {
+    pub fn metadata(&self) -> Result<Vec<u8>, atomos_metadata::Error> {
         if self.record.entries.is_empty() && self.record.orientation.is_none() {
             return Ok(Vec::new());
         }
@@ -220,7 +219,7 @@ pub fn answer(bytes: &[u8], request: Request) -> Result<Answer, Refusal> {
     // the reader's is the scope's, as it would be inline.
     let mut record = Record::default();
     let decoded = std::thread::scope(|scope| {
-        scope.spawn(|| record = metadata::read(bytes).unwrap_or_default());
+        scope.spawn(|| record = atomos_metadata::shown(bytes));
         decode::decode(format, bytes, within)
     })?;
     let turned = |(width, height): (u32, u32)| {

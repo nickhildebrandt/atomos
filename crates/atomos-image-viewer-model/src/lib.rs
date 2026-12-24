@@ -31,9 +31,8 @@
 //! - [`draft`]: the edit kept between runs, read and written;
 //! - [`notation`]: the text a draft and a style are written in;
 //! - [`saving`]: what Save, Save a Copy and Export write, and whether it
-//!   is lossless (the owner's IQ-1);
-//! - [`metadata`]: the allow-listed record of a photo's metadata, read
-//!   from its EXIF and written fresh, the location removed on export.
+//!   is lossless (the owner's IQ-1), the metadata written by
+//!   `atomos_metadata`.
 //!
 //! The model spawns no thread and is bounded in its work (rulebook R4.6):
 //! the program splits a render into regions and runs them on its own
@@ -42,13 +41,11 @@
 //! found no shader path in GTK 4 as Debian 13 ships it that is not
 //! deprecated, and llvmpipe slower than this code where there is no GPU.
 //!
-//! [`metadata`] is the one reader of a picture's metadata (decision 0233):
-//! the sandboxed decode helper runs it beside the decoder, and both the
-//! orientation a photo is shown in -- a [`pipeline::Source`]'s -- and the
-//! one a save writes -- a [`saving::plan`]'s -- are its
-//! `Record::file_orientation`, so they never disagree. It reads the
-//! structure that holds the metadata, bounded and fuzzed, never pixels
-//! (rule R22.6).
+//! A photo's metadata is read and written by `atomos_metadata`, the one
+//! reader of a picture's metadata (decision 0233): the orientation a photo
+//! is shown in -- a [`pipeline::Source`]'s -- and the one a save writes
+//! -- a [`saving::plan`]'s -- are both its `Record::file_orientation`, so
+//! they never disagree.
 
 #![forbid(unsafe_code)]
 
@@ -60,7 +57,6 @@ pub mod edit;
 pub mod geometry;
 pub mod histogram;
 pub mod history;
-pub mod metadata;
 pub mod notation;
 pub mod picture;
 pub mod pipeline;

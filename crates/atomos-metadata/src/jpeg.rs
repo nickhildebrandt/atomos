@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 //! A JPEG's segments: the EXIF read from its `APP1`, and written into a
 //! JPEG in place of every other metadata it carries.
@@ -221,7 +221,7 @@ pub fn with_exif(jpeg: &[u8], block: &[u8]) -> Result<Vec<u8>, Error> {
 #[cfg(test)]
 mod tests {
     use super::{Part, parts, read, with_exif};
-    use crate::metadata::{Error, Found};
+    use crate::{Error, Found};
 
     /// The smallest JPEG the walker accepts: a start, a table, a scan and
     /// its data, and an end.
