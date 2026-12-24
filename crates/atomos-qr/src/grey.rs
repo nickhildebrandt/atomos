@@ -7,13 +7,18 @@
 //! An 8-bit luminance image, borrowed: a camera's frame as it is handed
 //! over, rows apart by a stride.
 
-use crate::Error;
+use crate::Refused;
 
 /// The longest side of an image read, in pixels: 32 768. Every coordinate
-/// the reader computes with fits in 16 bits and its products in 64, and an
-/// image holds fewer than 2^30 pixels, whose regions the reader numbers in
-/// 32 bits. A camera's largest picture is well within it.
+/// the reader computes with fits in 16 bits and its products in 64.
 pub const LONGEST_SIDE: usize = 1 << 15;
+
+/// The most pixels an image read may have: 2^25, an 8K frame of 7680 by
+/// 4320 within it. The reader holds about six bytes a pixel while it reads
+/// -- a label of 32 bits, the threshold's mark and the image -- so an
+/// image at the bound costs about 200 MiB, where the longest side alone
+/// would admit 2^30 pixels and some 6 GiB.
+pub const MOST_PIXELS: usize = 1 << 25;
 
 /// An 8-bit luminance image, borrowed: `width` pixels a row, `height`
 /// rows, each row's first pixel `stride` bytes after the one before's,
@@ -33,38 +38,43 @@ pub struct Grey<'a> {
 impl<'a> Grey<'a> {
     /// The image of `pixels`: `height` rows of `width` pixels, each
     /// `stride` bytes after the one before. Refused where a side is
-    /// nought or longer than [`LONGEST_SIDE`], where a row is wider than
-    /// its stride, and where `pixels` ends before the last row does; bytes
-    /// after it are not read.
+    /// nought or longer than [`LONGEST_SIDE`], where it has more than
+    /// [`MOST_PIXELS`], where a row is wider than its stride, and where
+    /// `pixels` ends before the last row does; bytes after it are not
+    /// read.
     ///
     /// # Errors
     ///
-    /// [`Error::Empty`], [`Error::TooLarge`],
-    /// [`Error::StrideShorterThanRow`] or [`Error::ShortPixels`], as said.
+    /// [`Refused::Empty`], [`Refused::TooLarge`],
+    /// [`Refused::StrideShorterThanRow`] or
+    /// [`Refused::ShortPixels`], as said.
     pub fn new(
         width: usize,
         height: usize,
         stride: usize,
         pixels: &'a [u8],
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, Refused> {
         if width == 0 || height == 0 {
-            return Err(Error::Empty { width, height });
+            return Err(Refused::Empty { width, height });
         }
-        if width > LONGEST_SIDE || height > LONGEST_SIDE {
-            return Err(Error::TooLarge {
+        // Both sides are at most 2^15 once the first test holds, so their
+        // product is within 2^30.
+        if width > LONGEST_SIDE || height > LONGEST_SIDE || width * height > MOST_PIXELS {
+            return Err(Refused::TooLarge {
                 width,
                 height,
-                most: LONGEST_SIDE,
+                longest_side: LONGEST_SIDE,
+                most_pixels: MOST_PIXELS,
             });
         }
         if stride < width {
-            return Err(Error::StrideShorterThanRow { stride, width });
+            return Err(Refused::StrideShorterThanRow { stride, width });
         }
         // Saturating, as a stride may be any number: a need past the
         // address space is a need no slice meets.
         let needed = stride.saturating_mul(height - 1).saturating_add(width);
         if pixels.len() < needed {
-            return Err(Error::ShortPixels {
+            return Err(Refused::ShortPixels {
                 width,
                 height,
                 stride,
@@ -110,60 +120,95 @@ impl<'a> Grey<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Grey, LONGEST_SIDE};
-    use crate::Error;
+    use super::{Grey, LONGEST_SIDE, MOST_PIXELS};
+    use crate::Refused;
 
+    /// Verifies: REQ-QR-2. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn an_image_without_pixels_is_refused_with_its_sides() {
         assert_eq!(
             Grey::new(0, 4, 4, &[0; 16]).err(),
-            Some(Error::Empty {
+            Some(Refused::Empty {
                 width: 0,
                 height: 4
             })
         );
         assert_eq!(
             Grey::new(4, 0, 4, &[0; 16]).err(),
-            Some(Error::Empty {
+            Some(Refused::Empty {
                 width: 4,
                 height: 0
             })
         );
     }
 
+    /// Verifies: REQ-QR-2. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_side_beyond_the_longest_is_refused() {
         let wide = Grey::new(LONGEST_SIDE + 1, 1, LONGEST_SIDE + 1, &[]).err();
         assert_eq!(
             wide,
-            Some(Error::TooLarge {
+            Some(Refused::TooLarge {
                 width: LONGEST_SIDE + 1,
                 height: 1,
-                most: LONGEST_SIDE
+                longest_side: LONGEST_SIDE,
+                most_pixels: MOST_PIXELS
             })
         );
         let tall = Grey::new(1, LONGEST_SIDE + 1, 1, &[]).err();
-        assert!(matches!(tall, Some(Error::TooLarge { height, .. }) if height == LONGEST_SIDE + 1));
+        assert!(
+            matches!(tall, Some(Refused::TooLarge { height, .. }) if height == LONGEST_SIDE + 1)
+        );
     }
 
+    /// Verifies: REQ-QR-2. Technique: boundary, partition. Oracle: specification.
+    #[test]
+    fn an_image_of_more_pixels_than_the_most_is_refused_and_one_at_it_is_not() {
+        // 2^15 by 2^10 is the most; one row more is beyond it, though each
+        // side is within the longest.
+        let pixels = vec![0_u8; MOST_PIXELS];
+        assert!(
+            Grey::new(
+                LONGEST_SIDE,
+                MOST_PIXELS / LONGEST_SIDE,
+                LONGEST_SIDE,
+                &pixels
+            )
+            .is_ok()
+        );
+        let refused = Grey::new(
+            LONGEST_SIDE,
+            MOST_PIXELS / LONGEST_SIDE + 1,
+            LONGEST_SIDE,
+            &[],
+        )
+        .err();
+        assert!(matches!(
+            refused,
+            Some(Refused::TooLarge { most_pixels, .. }) if most_pixels == MOST_PIXELS
+        ));
+    }
+
+    /// Verifies: REQ-QR-2. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_stride_shorter_than_a_row_is_refused() {
         assert_eq!(
             Grey::new(5, 2, 4, &[0; 10]).err(),
-            Some(Error::StrideShorterThanRow {
+            Some(Refused::StrideShorterThanRow {
                 stride: 4,
                 width: 5
             })
         );
     }
 
+    /// Verifies: REQ-QR-2. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn pixels_ending_before_the_last_row_are_refused_with_the_need() {
         // Two rows of three at a stride of eight: the first row's eight
         // and the last row's three.
         assert_eq!(
             Grey::new(3, 2, 8, &[0; 10]).err(),
-            Some(Error::ShortPixels {
+            Some(Refused::ShortPixels {
                 width: 3,
                 height: 2,
                 stride: 8,
@@ -174,18 +219,20 @@ mod tests {
         assert!(Grey::new(3, 2, 8, &[0; 11]).is_ok());
     }
 
+    /// Verifies: REQ-QR-2. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_stride_past_the_address_space_needs_more_than_any_slice() {
         let refused = Grey::new(1, 3, usize::MAX, &[0; 4]).err();
         assert!(matches!(
             refused,
-            Some(Error::ShortPixels {
+            Some(Refused::ShortPixels {
                 needed: usize::MAX,
                 ..
             })
         ));
     }
 
+    /// Verifies: REQ-QR-2. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_pixel_is_read_at_its_row_and_stride() {
         let pixels = [1, 2, 3, 99, 4, 5, 6];
@@ -195,6 +242,7 @@ mod tests {
         assert_eq!(image.luminance(2, 1), 6);
     }
 
+    /// Verifies: REQ-QR-2. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_place_outside_the_image_reads_as_white() {
         let pixels = [1, 2, 3, 99, 4, 5, 6];

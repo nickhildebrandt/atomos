@@ -4970,6 +4970,38 @@ where their writer marks them.
 - **Multi-boot tests** are in the harness from the beginning, not retrofitted.
   First boot running exactly once, data surviving a restart, an update swapping
   the UKI without losing the settings YAML, rollback triggering.
+- **A reader of captured or foreign-made input holds a corpus of real
+  inputs.** Inputs a test draws itself carry none of what a camera, a
+  scanner or another program's writer puts into the real ones -- blur,
+  glare, compression, a writer's quirks -- so every reader of camera
+  frames, scanned pages, documents, pictures and media holds, beside its
+  drawn tests:
+  1. a **committed corpus of real inputs**, each with its provenance in a
+     manifest beside it -- source, commit or release, upstream path,
+     licence, SHA-256 -- under a licence that allows it; where the corpus is
+     too large to commit, the manifest pins each file by its hash and the
+     test fetches nothing: the lab that holds it is named;
+  2. its **test in the black-box form** ZXing's `AbstractBlackBoxTestCase`
+     set: for each named condition a **floor** of inputs read as expected
+     and a **ceiling of zero wrong results**, each input's expected result
+     beside it as data, and where the reader can say its margin -- the
+     codewords a QR symbol's correction spent -- the margin recorded, so
+     that a reader that still reads, but with less to spare, is seen; a
+     floor beaten is reported, and raised;
+  3. a **recorded measurement** of what it reads and how fast, on a build
+     VM, in `docs/measurements/`, from which the floors are set.
+  A reader without its corpus is debt in 01-standardsdebt's form -- its
+  row names the brief that brings the corpus and the day it ends --,
+  never an exemption. Where they stand (2026-12-24): `atomos-qr` holds
+  its corpus (ZXing's and rqrr's photographs and a seeded corpus of
+  degradations; measurement 0331); the PDF engine's corpora come with
+  01-pdfcorpus, the players' with 02-mediacorpus; the picture decoders of
+  `atomos-picture-loader` and `atomos-picture` with roadmap row M22.348,
+  the Document Scanner's pages (`atomos-scand`,
+  `atomos-document-scanner-model`) with M22.349, the Text Editor's files
+  in foreign encodings with M22.350, and the black-box form of the
+  archives `atomos-archive` reads from other writers with M22.351 -- each
+  a debt until its row is done.
 
 ### The accuracy statement
 

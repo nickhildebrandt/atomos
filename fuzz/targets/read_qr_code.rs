@@ -26,13 +26,13 @@ fn exercise(data: &[u8]) {
     for code in codes.iter().flatten() {
         assert!((1..=40).contains(&code.version), "version {}", code.version);
         assert!(code.mask < 8, "mask {}", code.mask);
-        let most = capacity(code.version, code.ecc).unwrap_or(0);
+        let most = capacity(code.version, code.level).unwrap_or(0);
         assert!(
-            code.payload.len() <= most,
+            code.payload.bytes().len() <= most,
             "{} bytes from a symbol of version {} at {}, which holds {most}",
-            code.payload.len(),
+            code.payload.bytes().len(),
             code.version,
-            code.ecc
+            code.level
         );
     }
     assert_eq!(atomos_qr::read(&frame), codes, "the same frame reads the same");

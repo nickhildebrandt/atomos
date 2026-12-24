@@ -108,3 +108,86 @@ panics, beneath a parser of camera frames.
 - rqrr's later releases are not followed; `ci/adopted.tsv` and the CI
   driver's `adopted check` hold the nine files to 0.11.0, and what changes
   upstream is weighed and taken in by hand, if at all.
+
+## Amended 2026-12-24: read to the standard's bounds, measured, and written by one encoder
+
+Block qrsound (archreview-r24 R24-4, with archreview-r31's and -r42's
+additions) read the crate adversarially. What changed, each held by tests
+traced to [the specification's](../specification/qr.md) REQ-QR-1 to -12:
+
+- **Reed-Solomon to the standard's bound.** A block corrects at most
+  t = (n - p) / 2 codewords, p the misdecode protection of ISO/IEC
+  18004:2015 table 9 (3, 2, 1, 1 for 1-L to 1-H, 2 for 2-L, 1 for 3-L), and
+  only where the error locator's degree is within t and it has as many
+  roots among the block's places as its degree; every other word is
+  refused (inherited from rqrr and quirc, which corrected half the parity
+  and checked neither).
+- **The interface.** The image's refusals are a type of their own,
+  `Refused`, beside the symbol's `Error` (§5d rule 16; an image is refused
+  at once, a symbol one of several), and an image is bounded by its pixels
+  too, `MOST_PIXELS` = 2^25 (an 8K frame), where the longest side alone
+  admitted 2^30. `EccLevel` is `ErrorCorrectionLevel`. A `Code`'s payload
+  is a `Payload` of runs, each with the `CharacterSet` its ECI designates
+  (Shift JIS for a kanji segment, none where no ECI is), which the caller
+  converts by name; an ECI is read to its grammar (0 to 999 999, each in
+  its shortest form), and one naming no known character set, or a second
+  unlike the first, is refused. A structured append header is the code's
+  `Part`; a code says whether it was read light on dark (`inverted`) and
+  how many codewords it corrected, the margin it had left. Its corners,
+  which no program read, are gone, and with them the public `Point`.
+- **Light on dark.** Where an image holds no symbol dark on light, it is
+  read again with its luminance reversed (section 6.2); the adopted reader
+  found no finder pattern in a negative.
+- **Grouping.** A group is taken first only where its symbol reads --
+  both copies of its format information alike, its codewords corrected,
+  its data decoded --, so that a group across two symbols of a sheet, or
+  with a finder-like shape of a symbol's data, takes no pattern from a
+  true one (a 3 by 3 sheet of version-1 codes: 0 of 9 read before, 8 now,
+  the bound); among pairs as even, the nearest first; patterns no group
+  took are grouped again with their distances within three quarters of
+  each other (rqrr's pull request 58), and then once more taking a grid
+  whose format reads in one copy, so that a symbol past its correction,
+  or whose other copy a finger covers, is found and said with its reason;
+  three patterns whose grid holds no format that reads are no symbol and
+  are not reported, while three finder-like shapes whose grid holds one
+  copy by chance -- most grids do -- are said as a symbol not read, never
+  as a payload. Where nothing reads, the image is read again, so that
+  such a refusal hides neither a negative nor a symbol the other
+  threshold reads. A group is located once, on up to three regions of a
+  module's size the alignment search finds, nearest the estimated place
+  first, and on that place itself, as quirc keeps it where none is found;
+  each pass judges the grids so sampled. Each reading's search is bounded
+  by construction: its alignment spirals visit at most as many places as
+  the frame has pixels, its timing lines cross at most as many pixels
+  again, and at most 32 grids are refined, each refinement of a cost
+  bounded by version 40's, all shared by every group tried; a frame is
+  read at most four times -- linear in its size (a 4K frame of 32 finder
+  patterns, read four times: about 450 ms; its half in 1920 by 1080, the
+  most the Camera reads, about 210 ms).
+- **The threshold** is ZXing's `HybridBinarizer`'s design -- blocks of
+  eight pixels, a pixel held to the mean of the black points of the 5 by 5
+  blocks around its own -- in place of quirc's moving average along each
+  row, which took a module's row of one colour as its own background; and
+  where it reads no symbol, the midpoint of the same blocks' darkest and
+  lightest pixel (archreview-r31 C, after rqrr's issue 57), which reads
+  more at two or three pixels a module, turned and in perspective, and
+  fewer blurred: the two in turn read, condition by condition of the
+  seeded corpus, what either reads alone (296 against 269 and 290). The readings are dark on light by the
+  block threshold, then by the midpoint, then light on dark by each.
+- **Writing.** atomos-qr writes QR codes too, by one encoder adopted from
+  qrcodegen ([decision 0333](0333-qr-codes-written-by-atomos-qr-adopted-from-qrcodegen.md)),
+  which shares the reader's tables, placement and format places.
+
+**"quirc's limits stay" is replaced by the measured limits**
+([measurement 0331](../measurements/0331-the-qr-reader-s-read-rate.md)):
+of a seeded corpus of 340 degraded symbols at three pixels a module the
+reader reads 296, of ZXing's and rqrr's photographs read in four turns 184
+of 236 judged, no symbol of either as another payload (libzbar 0.23: 301,
+none light on dark, and 160); turned 45 degrees (8 of 20) and in strong
+perspective (9 of 20) it reads least, and finder patterns with corners
+rounded by two modules or more not at all. Each condition's count is a
+floor of its test, raised when beaten, and each symbol's codewords
+corrected its margin, which a reading may not thin. Micro QR and rMQR
+symbols are not read, nor the GB 2312 Hanzi mode and FNC1 (an unknown
+mode). Section 5's "versions 1 to 40" is what the encoder's round trip
+holds; qrencode's fixtures are versions 1, 2, 3, 5, 7, 21, 25 and 40.

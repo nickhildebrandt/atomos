@@ -153,6 +153,7 @@ mod tests {
         u8::try_from(product).expect("reduced below the ninth bit")
     }
 
+    /// Verifies: REQ-QR-1. Technique: property, exhaustive. Oracle: specification.
     #[test]
     fn alpha_generates_every_nonzero_element_once() {
         let mut seen = [false; 256];
@@ -182,12 +183,14 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-QR-1. Technique: property, exhaustive. Oracle: specification.
     #[test]
     fn the_tables_made_at_compile_time_are_those_made_at_run_time() {
         assert_eq!(powers(), POWERS);
         assert_eq!(logarithms(), LOGARITHMS);
     }
 
+    /// Verifies: REQ-QR-1. Technique: property, exhaustive. Oracle: specification.
     #[test]
     fn the_logarithms_invert_the_powers() {
         for element in 1..=255_u8 {
@@ -203,6 +206,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-QR-1. Technique: property, exhaustive. Oracle: specification.
     #[test]
     fn nought_divides_nothing_and_is_divided_to_nought() {
         assert_eq!(Element(7).quotient(Element::ZERO), None);
@@ -211,11 +215,13 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-QR-1. Technique: property, exhaustive. Oracle: specification.
         #[test]
         fn the_product_is_the_reduced_polynomial_product(left in any::<u8>(), right in any::<u8>()) {
             prop_assert_eq!((Element(left) * Element(right)).0, product_by_definition(left, right));
         }
 
+        /// Verifies: REQ-QR-1. Technique: property, exhaustive. Oracle: specification.
         #[test]
         fn addition_and_multiplication_are_associative(a in any::<u8>(), b in any::<u8>(), c in any::<u8>()) {
             let (a, b, c) = (Element(a), Element(b), Element(c));
@@ -223,6 +229,7 @@ mod tests {
             prop_assert_eq!((a * b) * c, a * (b * c));
         }
 
+        /// Verifies: REQ-QR-1. Technique: property, exhaustive. Oracle: specification.
         #[test]
         fn addition_and_multiplication_are_commutative(a in any::<u8>(), b in any::<u8>()) {
             let (a, b) = (Element(a), Element(b));
@@ -230,12 +237,14 @@ mod tests {
             prop_assert_eq!(a * b, b * a);
         }
 
+        /// Verifies: REQ-QR-1. Technique: property, exhaustive. Oracle: specification.
         #[test]
         fn multiplication_distributes_over_addition(a in any::<u8>(), b in any::<u8>(), c in any::<u8>()) {
             let (a, b, c) = (Element(a), Element(b), Element(c));
             prop_assert_eq!(a * (b + c), a * b + a * c);
         }
 
+        /// Verifies: REQ-QR-1. Technique: property, exhaustive. Oracle: specification.
         #[test]
         fn every_element_has_its_inverses_and_identities(a in any::<u8>()) {
             let a = Element(a);
@@ -251,12 +260,14 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-QR-1. Technique: property, exhaustive. Oracle: specification.
         #[test]
         fn a_quotient_times_its_divisor_is_the_dividend(a in any::<u8>(), b in 1..=255_u8) {
             let (a, b) = (Element(a), Element(b));
             prop_assert_eq!(a.quotient(b).expect("a nonzero divisor") * b, a);
         }
 
+        /// Verifies: REQ-QR-1. Technique: property, exhaustive. Oracle: specification.
         #[test]
         fn a_power_of_alpha_repeats_every_255(exponent in 0..100_000_usize) {
             prop_assert_eq!(Element::alpha_power(exponent), Element::alpha_power(exponent + 255));

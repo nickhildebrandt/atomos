@@ -14,17 +14,18 @@
 
 use crate::Error;
 use crate::error::Mode;
+use crate::payload::{CharacterSet, Part, Payload};
 
 /// The 45 characters of the alphanumeric mode, by their values (table 5).
-const ALPHANUMERIC: &[u8; 45] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+pub(crate) const ALPHANUMERIC: &[u8; 45] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 
 /// What the segments of a symbol's data decode to.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Payload {
-    /// The bytes of every segment, in order.
-    pub(crate) bytes: Vec<u8>,
-    /// The first ECI designator, where there is one.
-    pub(crate) eci: Option<u32>,
+pub(crate) struct Segments {
+    /// Their bytes, in runs of one character set.
+    pub(crate) payload: Payload,
+    /// The structured append header, where the data begins with one.
+    pub(crate) part: Option<Part>,
 }
 
 /// The bits of the data, read from the most significant bit of the first
@@ -66,8 +67,9 @@ impl Bits<'_> {
 }
 
 /// The length of a segment's character count in a symbol of `version`
-/// (table 3).
-fn count_length(mode: Mode, version: u8) -> usize {
+/// (table 3); nought for an ECI designator and a structured append
+/// header, which have none.
+pub(crate) fn count_length(mode: Mode, version: u8) -> usize {
     let class = match version {
         1..=9 => 0,
         10..=26 => 1,
@@ -77,72 +79,153 @@ fn count_length(mode: Mode, version: u8) -> usize {
         Mode::Numeric => [10, 12, 14],
         Mode::Alphanumeric => [9, 11, 13],
         Mode::Byte => [8, 16, 16],
-        Mode::Kanji | Mode::Eci => [8, 10, 12],
+        Mode::Kanji => [8, 10, 12],
+        Mode::Eci | Mode::StructuredAppend => [0, 0, 0],
     };
     lengths[class]
 }
 
-/// The payload of `data`, the data codewords of a symbol of `version`.
+/// The payload of `data`, the data codewords of a symbol of `version`,
+/// and its structured append header where the data begins with one.
 ///
 /// # Errors
 ///
 /// [`Error::UnknownMode`] for a mode indicator of no mode read,
 /// [`Error::SegmentTruncated`] for a segment cut off by the data's end,
-/// [`Error::Malformed`] for a value beyond its mode's grammar.
-pub(crate) fn decoded(data: &[u8], version: u8) -> Result<Payload, Error> {
+/// [`Error::Malformed`] for a value beyond its mode's grammar or a
+/// structured append header after the start, [`Error::UnknownCharacterSet`]
+/// for an ECI that names no character set known, and
+/// [`Error::SecondCharacterSet`] for a second ECI unlike the first.
+pub(crate) fn decoded(data: &[u8], version: u8) -> Result<Segments, Error> {
     let mut bits = Bits { data, place: 0 };
-    let mut payload = Payload {
-        bytes: Vec::new(),
-        eci: None,
+    let mut segments = Segments {
+        payload: Payload::default(),
+        part: None,
     };
+    let mut designated: Option<(u32, CharacterSet)> = None;
+    let mut bytes = Vec::new();
     // Fewer than four bits left is the terminator cut short.
     while let Some(indicator) = bits.take(4) {
-        let mode = match indicator {
-            0 => break,
-            0b0001 => Mode::Numeric,
-            0b0010 => Mode::Alphanumeric,
-            0b0100 => Mode::Byte,
-            0b0111 => Mode::Eci,
-            0b1000 => Mode::Kanji,
-            other => {
-                return Err(Error::UnknownMode {
-                    indicator: u8::try_from(other).unwrap_or(u8::MAX),
-                });
-            }
-        };
-        if mode == Mode::Eci {
-            let designator = eci(&mut bits)?;
-            payload.eci = payload.eci.or(Some(designator));
-            continue;
+        if indicator == 0 {
+            break;
         }
+        let mode = Mode::of_indicator(indicator).ok_or(Error::UnknownMode {
+            indicator: u8::try_from(indicator).unwrap_or(u8::MAX),
+        })?;
+        let read: fn(&mut Bits<'_>, usize, &mut Vec<u8>) -> Result<(), Error> = match mode {
+            Mode::StructuredAppend => {
+                // Section 8.2: the header is the data's first 20 bits.
+                if bits.place != 4 {
+                    return Err(Error::Malformed {
+                        mode,
+                        value: indicator,
+                    });
+                }
+                segments.part = Some(part(&mut bits)?);
+                continue;
+            }
+            Mode::Eci => {
+                let designator = eci(&mut bits)?;
+                let character_set = CharacterSet::of_designator(designator)
+                    .ok_or(Error::UnknownCharacterSet { designator })?;
+                match designated {
+                    Some((first, before)) if before != character_set => {
+                        return Err(Error::SecondCharacterSet {
+                            first,
+                            second: designator,
+                        });
+                    }
+                    _ => designated = designated.or(Some((designator, character_set))),
+                }
+                continue;
+            }
+            Mode::Numeric => numeric,
+            Mode::Alphanumeric => alphanumeric,
+            Mode::Byte => byte,
+            Mode::Kanji => kanji,
+        };
         let count =
             usize::try_from(bits.of(mode, count_length(mode, version))?).unwrap_or(usize::MAX);
-        match mode {
-            Mode::Numeric => numeric(&mut bits, count, &mut payload.bytes)?,
-            Mode::Alphanumeric => alphanumeric(&mut bits, count, &mut payload.bytes)?,
-            Mode::Byte => byte(&mut bits, count, &mut payload.bytes)?,
-            Mode::Kanji | Mode::Eci => kanji(&mut bits, count, &mut payload.bytes)?,
-        }
+        bytes.clear();
+        read(&mut bits, count, &mut bytes)?;
+        // A kanji segment is Shift JIS whatever an ECI designates
+        // (section 7.4.6); the others are in the character set designated.
+        let character_set = if mode == Mode::Kanji {
+            Some(CharacterSet::ShiftJis)
+        } else {
+            designated.map(|(_, set)| set)
+        };
+        segments.payload.push(character_set, &bytes);
     }
-    Ok(payload)
+    Ok(segments)
 }
 
+/// The fields of a structured append header after its indicator, in
+/// bits: the symbol's place and the parts less one, four bits each, and
+/// the message's parity in eight (section 8.2).
+pub(crate) const PART_FIELDS: [usize; 3] = [4, 4, 8];
+
+/// A structured append header after its indicator, its fields
+/// [`PART_FIELDS`]; a place beyond the parts is refused.
+fn part(bits: &mut Bits<'_>) -> Result<Part, Error> {
+    let mode = Mode::StructuredAppend;
+    let [index_length, last_length, parity_length] = PART_FIELDS;
+    let index = bits.of(mode, index_length)?;
+    let last = bits.of(mode, last_length)?;
+    let parity = bits.of(mode, parity_length)?;
+    // The place is one of the parts: the last place is the parts less one.
+    if index > last {
+        return Err(Error::Malformed { mode, value: index });
+    }
+    let byte = |value: u32| u8::try_from(value).unwrap_or(u8::MAX);
+    Ok(Part {
+        index: byte(index),
+        total: byte(last + 1),
+        parity: byte(parity),
+    })
+}
+
+/// The largest ECI designator (section 7.4.3.2): six decimal digits.
+const MOST_DESIGNATOR: u32 = 999_999;
+
 /// An ECI designator: one, two or three bytes, as the first byte's high
-/// bits say -- `0`, `10` or `110` -- and the value the rest (section
-/// 7.4.3.2).
+/// bits say -- `0`, `10` or `110` -- and the value the rest, each value in
+/// its shortest form (section 7.4.3.2, table 4): 0 to 127 in one byte, 128
+/// to 16 383 in two, 16 384 to 999 999 in three.
 fn eci(bits: &mut Bits<'_>) -> Result<u32, Error> {
     let first = bits.of(Mode::Eci, 8)?;
-    if first & 0x80 == 0 {
-        Ok(first)
+    let (value, least) = if first & 0x80 == 0 {
+        (first, 0)
     } else if first & 0xC0 == 0x80 {
-        Ok(((first & 0x3F) << 8) | bits.of(Mode::Eci, 8)?)
+        (((first & 0x3F) << 8) | bits.of(Mode::Eci, 8)?, 1 << 7)
     } else if first & 0xE0 == 0xC0 {
-        Ok(((first & 0x1F) << 16) | bits.of(Mode::Eci, 16)?)
+        (((first & 0x1F) << 16) | bits.of(Mode::Eci, 16)?, 1 << 14)
     } else {
-        Err(Error::Malformed {
+        return Err(Error::Malformed {
             mode: Mode::Eci,
             value: first,
-        })
+        });
+    };
+    if value < least || value > MOST_DESIGNATOR {
+        return Err(Error::Malformed {
+            mode: Mode::Eci,
+            value,
+        });
+    }
+    Ok(value)
+}
+
+/// The bits a group of `characters` takes in a segment of `mode`:
+/// digits three in ten, two in seven, one in four (section 7.4.4); the
+/// characters of the alphanumeric set two in eleven, one in six (7.4.5).
+/// Only these two modes group their characters.
+pub(crate) fn group_length(mode: Mode, characters: usize) -> usize {
+    match (mode, characters) {
+        (Mode::Numeric, 1) => 4,
+        (Mode::Numeric, 2) => 7,
+        (Mode::Numeric, _) => 10,
+        (_, 1) => 6,
+        (_, _) => 11,
     }
 }
 
@@ -151,12 +234,12 @@ fn eci(bits: &mut Bits<'_>) -> Result<u32, Error> {
 fn numeric(bits: &mut Bits<'_>, count: usize, bytes: &mut Vec<u8>) -> Result<(), Error> {
     let mut left = count;
     while left > 0 {
-        let (digits, length, most) = match left {
-            1 => (1, 4, 9),
-            2 => (2, 7, 99),
-            _ => (3, 10, 999),
+        let (digits, most) = match left {
+            1 => (1, 9),
+            2 => (2, 99),
+            _ => (3, 999),
         };
-        let value = bits.of(Mode::Numeric, length)?;
+        let value = bits.of(Mode::Numeric, group_length(Mode::Numeric, digits))?;
         if value > most {
             return Err(Error::Malformed {
                 mode: Mode::Numeric,
@@ -180,8 +263,11 @@ fn alphanumeric(bits: &mut Bits<'_>, count: usize, bytes: &mut Vec<u8>) -> Resul
             .copied()
     };
     while left > 0 {
-        let (characters, length) = if left == 1 { (1, 6) } else { (2, 11) };
-        let value = bits.of(Mode::Alphanumeric, length)?;
+        let characters = left.min(2);
+        let value = bits.of(
+            Mode::Alphanumeric,
+            group_length(Mode::Alphanumeric, characters),
+        )?;
         let malformed = Error::Malformed {
             mode: Mode::Alphanumeric,
             value,
@@ -237,9 +323,10 @@ mod tests {
     use proptest::collection;
     use proptest::prelude::{any, proptest};
 
-    use super::{Payload, count_length, decoded};
+    use super::{Segments, count_length, decoded};
     use crate::Error;
     use crate::error::Mode;
+    use crate::payload::{CharacterSet, Part, Payload, Run};
 
     /// Bits written as text, `0` and `1`, other characters ignored, packed
     /// into codewords and padded with nought.
@@ -261,13 +348,22 @@ mod tests {
             .collect()
     }
 
-    fn payload(bytes: &[u8]) -> Payload {
-        Payload {
-            bytes: bytes.to_vec(),
-            eci: None,
+    /// The segments of one run of `bytes` designated `character_set`.
+    fn designated(character_set: Option<CharacterSet>, bytes: &[u8]) -> Segments {
+        let mut payload = Payload::default();
+        payload.push(character_set, bytes);
+        Segments {
+            payload,
+            part: None,
         }
     }
 
+    /// The segments of one run of `bytes` in no designated character set.
+    fn payload(bytes: &[u8]) -> Segments {
+        designated(None, bytes)
+    }
+
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn a_numeric_segment_is_the_standard_s_example() {
         // Section 7.4.4: "01234567" at version 1, then the terminator.
@@ -280,6 +376,7 @@ mod tests {
         assert_eq!(decoded(&data, 1), Ok(payload(b"0123456789012345")));
     }
 
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn an_alphanumeric_segment_is_the_standard_s_example() {
         // Section 7.4.5: "AC-42" at version 1.
@@ -287,6 +384,7 @@ mod tests {
         assert_eq!(decoded(&data, 1), Ok(payload(b"AC-42")));
     }
 
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn a_byte_segment_is_its_bytes() {
         let data = packed("0100 00000010 11111111 00000001 0000");
@@ -296,47 +394,225 @@ mod tests {
         assert_eq!(decoded(&data, 10), Ok(payload(b"A")));
     }
 
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn a_kanji_segment_is_its_shift_jis_bytes() {
         // Section 7.4.6: 0x935F and 0xE4AA, the two examples.
         let data = packed("1000 00000010 0110110011111 1101010101010 0000");
-        assert_eq!(decoded(&data, 1), Ok(payload(&[0x93, 0x5F, 0xE4, 0xAA])));
-    }
-
-    #[test]
-    fn an_eci_designator_of_each_length_is_kept_and_the_first_wins() {
-        // UTF-8 (26) in one byte, then 1000 in two and 100000 in three.
-        let data = packed(
-            "0111 00011010 0111 10000011 11101000 0111 11000001 1000011010100000 0100 00000001 01000001",
-        );
         assert_eq!(
             decoded(&data, 1),
-            Ok(Payload {
-                bytes: b"A".to_vec(),
-                eci: Some(26)
-            })
-        );
-        let data = packed("0111 10000011 11101000");
-        assert_eq!(decoded(&data, 1).map(|payload| payload.eci), Ok(Some(1000)));
-        let data = packed("0111 11000001 1000011010100000");
-        assert_eq!(
-            decoded(&data, 1).map(|payload| payload.eci),
-            Ok(Some(100_000))
+            Ok(designated(
+                Some(CharacterSet::ShiftJis),
+                &[0x93, 0x5F, 0xE4, 0xAA]
+            ))
         );
     }
 
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
     #[test]
-    fn an_eci_designator_beginning_111_is_malformed() {
-        let data = packed("0111 11100000");
+    fn a_kanji_segment_beside_bytes_is_a_run_of_its_own() {
+        // A byte "A", then the kanji 0x935F, then "B": three runs.
+        let data =
+            packed("0100 00000001 01000001 1000 00000001 0110110011111 0100 00000001 01000010");
+        let read = decoded(&data, 1).map(|segments| segments.payload);
+        let runs = read.as_ref().map(Payload::runs);
         assert_eq!(
-            decoded(&data, 1),
+            runs,
+            Ok(&[
+                Run {
+                    character_set: None,
+                    bytes: b"A".to_vec()
+                },
+                Run {
+                    character_set: Some(CharacterSet::ShiftJis),
+                    bytes: vec![0x93, 0x5F]
+                },
+                Run {
+                    character_set: None,
+                    bytes: b"B".to_vec()
+                },
+            ][..])
+        );
+        assert_eq!(
+            read.map(|payload| payload.bytes()),
+            Ok(vec![0x41, 0x93, 0x5F, 0x42])
+        );
+    }
+
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
+    #[test]
+    fn a_byte_segment_after_an_eci_is_in_the_character_set_it_designates() {
+        // ECI 26, UTF-8, then the bytes c3 a9; ECI 3 with the same bytes;
+        // ECI 20 with 93 5f.
+        let utf8 = packed("0111 00011010 0100 00000010 11000011 10101001");
+        assert_eq!(
+            decoded(&utf8, 1),
+            Ok(designated(Some(CharacterSet::Utf8), &[0xC3, 0xA9]))
+        );
+        let latin = packed("0111 00000011 0100 00000010 11000011 10101001");
+        assert_eq!(
+            decoded(&latin, 1),
+            Ok(designated(Some(CharacterSet::Iso8859_1), &[0xC3, 0xA9]))
+        );
+        let shift_jis = packed("0111 00010100 0100 00000010 10010011 01011111");
+        assert_eq!(
+            decoded(&shift_jis, 1),
+            Ok(designated(Some(CharacterSet::ShiftJis), &[0x93, 0x5F]))
+        );
+    }
+
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
+    #[test]
+    fn an_eci_designator_is_read_in_each_of_its_three_lengths_at_their_bounds() {
+        // Table 4: 0 to 127 in one byte, 128 to 16 383 in two, 16 384 to
+        // 999 999 in three, each in its shortest form; the values beyond
+        // are refused. Only known designators read; the others are said by
+        // their value, which shows the grammar read them whole.
+        let said = |text: &str| decoded(&packed(text), 1);
+        let unknown = |designator| Err(Error::UnknownCharacterSet { designator });
+        let malformed = |value| {
             Err(Error::Malformed {
                 mode: Mode::Eci,
-                value: 0xE0
+                value,
+            })
+        };
+        assert_eq!(said("0111 01111111"), unknown(127));
+        assert_eq!(
+            said("0111 11100000"),
+            malformed(0xE0),
+            "no length begins 111"
+        );
+        assert_eq!(said("0111 10000000 10000000"), unknown(128));
+        assert_eq!(said("0111 10000000 01111111"), malformed(127), "127 in two");
+        assert_eq!(said("0111 10111111 11111111"), unknown(16_383));
+        assert_eq!(said("0111 11000000 0100000000000000"), unknown(16_384));
+        assert_eq!(
+            said("0111 11000000 0011111111111111"),
+            malformed(16_383),
+            "16 383 in three"
+        );
+        assert_eq!(said("0111 11001111 0100001000111111"), unknown(999_999));
+        assert_eq!(said("0111 11001111 0100001001000000"), malformed(1_000_000));
+        assert_eq!(said("0111 11011110 1000010010000000"), malformed(2_000_000));
+    }
+
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
+    #[test]
+    fn a_second_eci_like_the_first_is_one_and_an_unlike_one_is_refused() {
+        // ECI 26 twice: one run. ECI 26 then 3: refused, both named.
+        let twice =
+            packed("0111 00011010 0100 00000001 01000001 0111 00011010 0100 00000001 01000010");
+        assert_eq!(
+            decoded(&twice, 1),
+            Ok(designated(Some(CharacterSet::Utf8), b"AB"))
+        );
+        let unlike = packed("0111 00011010 0100 00000001 01000001 0111 00000011");
+        assert_eq!(
+            decoded(&unlike, 1),
+            Err(Error::SecondCharacterSet {
+                first: 26,
+                second: 3
+            })
+        );
+        // Designators 1 and 3 both name ISO/IEC 8859-1: one character set.
+        let alike = packed("0111 00000001 0111 00000011 0100 00000001 01000001");
+        assert_eq!(
+            decoded(&alike, 1),
+            Ok(designated(Some(CharacterSet::Iso8859_1), b"A"))
+        );
+    }
+
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
+    #[test]
+    fn bytes_before_an_eci_stay_in_no_designated_character_set() {
+        let data = packed("0100 00000001 01000001 0111 00011010 0100 00000001 01000010");
+        let runs = decoded(&data, 1).map(|segments| segments.payload.runs().to_vec());
+        assert_eq!(
+            runs,
+            Ok(vec![
+                Run {
+                    character_set: None,
+                    bytes: b"A".to_vec()
+                },
+                Run {
+                    character_set: Some(CharacterSet::Utf8),
+                    bytes: b"B".to_vec()
+                },
+            ])
+        );
+    }
+
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
+    #[test]
+    fn a_structured_append_header_at_the_start_is_the_symbol_s_part() {
+        // Part 3 (index 2) of 5, parity 0xA5, then "A".
+        let data = packed("0011 0010 0100 10100101 0100 00000001 01000001");
+        assert_eq!(
+            decoded(&data, 1),
+            Ok(Segments {
+                payload: payload(b"A").payload,
+                part: Some(Part {
+                    index: 2,
+                    total: 5,
+                    parity: 0xA5
+                })
+            })
+        );
+        // The largest: part 16 of 16.
+        let data = packed("0011 1111 1111 00000000");
+        assert_eq!(
+            decoded(&data, 1).map(|segments| segments.part),
+            Ok(Some(Part {
+                index: 15,
+                total: 16,
+                parity: 0
+            }))
+        );
+    }
+
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: boundary. Oracle:
+    /// specification (section 8.2: the symbol's place among the parts).
+    #[test]
+    fn a_structured_append_header_placed_beyond_its_parts_is_refused() {
+        // Place index 1 of 2 parts (the last place), then index 2 of 2.
+        let last = packed("0011 0001 0001 00000000");
+        assert_eq!(
+            decoded(&last, 1).map(|segments| segments.part),
+            Ok(Some(Part {
+                index: 1,
+                total: 2,
+                parity: 0
+            }))
+        );
+        assert_eq!(
+            decoded(&packed("0011 0010 0001 00000000"), 1),
+            Err(Error::Malformed {
+                mode: Mode::StructuredAppend,
+                value: 2
             })
         );
     }
 
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
+    #[test]
+    fn a_structured_append_header_after_the_start_or_cut_short_is_refused() {
+        let late = packed("0100 00000001 01000001 0011 0000 0001 00000000");
+        assert_eq!(
+            decoded(&late, 1),
+            Err(Error::Malformed {
+                mode: Mode::StructuredAppend,
+                value: 0b0011
+            })
+        );
+        assert_eq!(
+            decoded(&packed("0011 0001 0001 0000"), 1),
+            Err(Error::SegmentTruncated {
+                mode: Mode::StructuredAppend
+            })
+        );
+    }
+
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn the_end_of_the_data_or_a_short_remainder_ends_the_payload() {
         assert_eq!(decoded(&[], 1), Ok(payload(b"")));
@@ -347,19 +623,22 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn a_mode_indicator_of_no_mode_read_is_refused() {
-        // Structured append and FNC1 are not read.
-        assert_eq!(
-            decoded(&packed("0011"), 1),
-            Err(Error::UnknownMode { indicator: 0b0011 })
-        );
-        assert_eq!(
-            decoded(&packed("0101"), 1),
-            Err(Error::UnknownMode { indicator: 0b0101 })
-        );
+        // FNC1 in the first and the second position are not read, nor any
+        // indicator the standard does not define.
+        for indicator in [0b0101, 0b1001, 0b0110, 0b1111] {
+            let data = [indicator << 4];
+            assert_eq!(
+                decoded(&data, 1),
+                Err(Error::UnknownMode { indicator }),
+                "{indicator:#06b}"
+            );
+        }
     }
 
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn every_mode_cut_off_by_the_data_s_end_is_truncated() {
         for (mode, text) in [
@@ -380,6 +659,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn a_value_beyond_its_mode_s_grammar_is_malformed() {
         let cases = [
@@ -398,24 +678,33 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn the_count_lengths_are_those_of_table_three() {
         let at = |version| {
-            [Mode::Numeric, Mode::Alphanumeric, Mode::Byte, Mode::Kanji]
-                .map(|mode| count_length(mode, version))
+            [
+                Mode::Numeric,
+                Mode::Alphanumeric,
+                Mode::Byte,
+                Mode::Kanji,
+                Mode::Eci,
+                Mode::StructuredAppend,
+            ]
+            .map(|mode| count_length(mode, version))
         };
-        assert_eq!(at(9), [10, 9, 8, 8]);
-        assert_eq!(at(10), [12, 11, 16, 10]);
-        assert_eq!(at(27), [14, 13, 16, 12]);
+        assert_eq!(at(9), [10, 9, 8, 8, 0, 0]);
+        assert_eq!(at(10), [12, 11, 16, 10, 0, 0]);
+        assert_eq!(at(27), [14, 13, 16, 12, 0, 0]);
     }
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-QR-3, REQ-QR-5. Technique: syntax, boundary. Oracle: specification.
         #[test]
         fn any_data_decodes_or_is_refused_without_a_panic(data in collection::vec(any::<u8>(), 0..200), version in 1..=40_u8) {
             // Numeric is the densest mode: three bytes for ten bits.
-            if let Ok(payload) = decoded(&data, version) {
-                proptest::prop_assert!(payload.bytes.len() <= data.len() * 8 * 3 / 10 + 2);
+            if let Ok(segments) = decoded(&data, version) {
+                proptest::prop_assert!(segments.payload.bytes().len() <= data.len() * 8 * 3 / 10 + 2);
             }
         }
     }

@@ -274,6 +274,10 @@ msgstr "დაკოპირდა გაცვლის ბაფერში"
 msgid "Could not open the link"
 msgstr ""
 
+#. Translators: a QR code that is one of several parts of a message, such as "Part 2 of 3": %1$s is its number, %2$s how many there are.
+msgid "Part %1$s of %2$s"
+msgstr ""
+
 msgid "The camera is shown"
 msgstr ""
 

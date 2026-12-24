@@ -49,11 +49,11 @@ QR-code branch and its own encoding profiles.
 | `src/enums.rs` | capture mode, picture format, shutter mode | model `capture::Mode` |
 | `aperture/src/device_provider.rs`, `camera.rs` | cameras listed by `pipewiredeviceprovider` on the portal's descriptor, infrared cameras ignored | app `devices.rs`; model `camera` |
 | `aperture/src/utils.rs`, `lib.rs` | the choice of a camera's mode, the bit rate, infrared caps | model `mode`; app `modes.rs` (caps to offers and back) |
-| `aperture/src/viewfinder.rs`, `pipeline_tee.rs` | `camerabin`, the viewfinder, pictures, videos, the encoders' settings, the front camera's mirror | app `pipeline.rs`, `window/`; model `orientation`, `profile` |
+| `aperture/src/viewfinder.rs`, `pipeline_tee.rs` | `camerabin`, the viewfinder, pictures, videos, the encoders' settings, the front camera's mirror | app `pipeline/`, `window/`; model `orientation`, `profile` |
 | `aperture/src/enums.rs` | viewfinder state, camera location, video format | model `capture::State`, `camera::Location` |
 | `src/widgets/gallery_button.rs` | the gallery's button, its thumbnail | app `gallery.rs`, `window/capture.rs` |
 | `src/widgets/gallery*.rs`, `video_player.rs`, `sliding_view.rs` | the gallery's own viewer | not ported: the Image Viewer and the Video Player open a capture (§9) |
-| `src/widgets/qr_bottom_sheet.rs`, `qr_screen_bin.rs`, `aperture/src/code_detector.rs` | code detection, the code's sheet | app `pipeline.rs` (the branch), `window/codes.rs`; model `code`; `atomos-qr` (rqrr, decision 0265) |
+| `src/widgets/qr_bottom_sheet.rs`, `qr_screen_bin.rs`, `aperture/src/code_detector.rs` | code detection, the code's sheet | app `pipeline/` (the branch), `window/codes.rs`; model `code`; `atomos-qr` (rqrr, decision 0265) |
 | `src/widgets/preferences_window.rs`, `camera_row.rs` | preferences, the camera menu | app `preferences/`, `window/view.rs`; model `mode` (sizes, rates, the wanted mode); the microphones by `atomos-microphones`, the Sound Recorder's and the Camera's one reader |
 | `src/widgets/guidelines_bin.rs` | the composition guidelines | app `window/view.rs` |
 | `src/widgets/camera_controls.rs` (countdown) | the countdown button and its time | app `window/capture.rs`; model `countdown`, `capture::State::Counting` |

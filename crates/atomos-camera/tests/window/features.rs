@@ -18,6 +18,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use atomos_camera::codes::{Reasons, Unread};
 use atomos_camera::devices::Devices;
 use atomos_camera::gallery::Capture;
 use atomos_camera::messages::{self, filled, translated};
@@ -140,8 +141,12 @@ pub(crate) fn features_tests() -> Vec<Test> {
             opened_in_apps,
         ),
         Test::new(
-            "a_code_message_without_a_text_shows_nothing_and_a_frame_unread_is_passed_over",
+            "a_code_message_without_a_text_shows_nothing_and_a_frame_unread_is_said_once",
             unread_codes,
+        ),
+        Test::new(
+            "a_code_that_is_one_part_of_several_says_which_and_shows_no_hidden_character",
+            parted_code,
         ),
         Test::new(
             "the_menu_presents_the_preferences_and_a_window_without_a_camera_has_no_camera_rows",
@@ -1328,11 +1333,15 @@ fn opened_in_apps() {
     uninstall(&apps);
 }
 
-/// A code's message without its bytes shows nothing, nor does a code that
-/// is not text; a frame the codes' sink hands without its parts, without
-/// caps, or smaller than its caps say, is passed over; Copy without a code
-/// copies nothing; a code read as another mode is chosen is not shown; and
-/// the code mode chosen without a camera reads no code.
+/// Verifies: REQ-QR-11. Technique: partition, state-transition. Oracle: specification.
+///
+/// A code's message without its text shows nothing, nor does one whose
+/// text is no text; a frame the codes' sink hands without its parts is
+/// passed over, and one without caps, or smaller than its caps say, is
+/// said, once for each reason in a stream, the journal's line the reason
+/// whole at its priority, and said again in a new stream; Copy without a
+/// code copies nothing; a code read as another mode is chosen is not shown;
+/// and the code mode chosen without a camera reads no code.
 fn unread_codes() {
     use gstreamer::prelude::{ElementExt as _, GstBinExt as _, GstObjectExt, PadExt as _};
     let root = scratch("unread-");
@@ -1352,7 +1361,7 @@ fn unread_codes() {
     assert_eq!(window.code(), None);
     post(
         gstreamer::Structure::builder(pipeline::CODE)
-            .field(pipeline::PAYLOAD, glib::Bytes::from_static(&[0xff, 0xfe]))
+            .field(pipeline::TEXT, glib::Bytes::from_static(b"bytes"))
             .build(),
     );
     assert_eq!(window.code(), None);
@@ -1366,11 +1375,7 @@ fn unread_codes() {
         .static_pad("sink")
         .unwrap_or_else(|| panic!("the codes' sink's pad"));
     until("the codes' sink has caps", || pad.current_caps().is_some());
-    let tiny = gstreamer::Buffer::from_slice([0_u8; 4]);
-    let unlinked = gstreamer::Pad::builder(gstreamer::PadDirection::Sink).build();
-    pipeline::handed(&[]);
-    pipeline::handed(&[sink.to_value(), tiny.to_value(), unlinked.to_value()]);
-    pipeline::handed(&[sink.to_value(), tiny.to_value(), pad.to_value()]);
+    said_once_a_stream(&sink, &pad);
     running(1);
     assert_eq!(window.code(), None);
     let clipboard = gtk::prelude::WidgetExt::clipboard(&window);
@@ -1387,7 +1392,7 @@ fn unread_codes() {
     let _ = source.post_message(
         gstreamer::message::Application::builder(
             gstreamer::Structure::builder(pipeline::CODE)
-                .field(pipeline::PAYLOAD, glib::Bytes::from_static(b"late"))
+                .field(pipeline::TEXT, "late")
                 .build(),
         )
         .src(&source)
@@ -1402,6 +1407,152 @@ fn unread_codes() {
     act(&window, "win.mode", Some(&"qr-detection".to_variant()));
     assert_eq!(window.mode(), Mode::Code);
     assert!(window.pipeline().is_none());
+    closed(&window);
+}
+
+/// Hands frames to the codes' `sink` as its `handoff` does -- without its
+/// parts, at a pad without caps, smaller than the caps of its `pad` say --
+/// in two streams: each reason is said once in a stream, the journal's
+/// line the reason whole at its priority, and said again in the next.
+fn said_once_a_stream(sink: &gstreamer::Element, pad: &gstreamer::Pad) {
+    let tiny = gstreamer::Buffer::from_slice([0_u8; 4]);
+    let unlinked = gstreamer::Pad::builder(gstreamer::PadDirection::Sink).build();
+    let reasons = std::sync::Mutex::new(Reasons::default());
+    let again = |unread: &Unread| {
+        reasons
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .say(unread)
+    };
+    pipeline::handed(&[], &reasons);
+    pipeline::handed(
+        &[sink.to_value(), tiny.to_value(), unlinked.to_value()],
+        &reasons,
+    );
+    pipeline::handed(
+        &[sink.to_value(), tiny.to_value(), pad.to_value()],
+        &reasons,
+    );
+    // Each said once: the same reason again is not said, and one not
+    // said yet is said whole at its priority.
+    assert_eq!(
+        again(&Unread::Uncapped(glib::BoolError::new(
+            "no caps",
+            file!(),
+            module_path!(),
+            line!()
+        ))),
+        None
+    );
+    assert_eq!(
+        again(&Unread::Unmapped(glib::BoolError::new(
+            "too small",
+            file!(),
+            module_path!(),
+            line!()
+        ))),
+        None
+    );
+    assert_eq!(
+        again(&Unread::Code(atomos_qr::Error::Format)),
+        Some((
+            atomos_journal::Priority::Info,
+            "a QR code was found and could not be read: neither copy of the format information is readable"
+                .to_owned()
+        ))
+    );
+    // A new stream, reasons of its own, says each again.
+    let next = std::sync::Mutex::new(Reasons::default());
+    pipeline::handed(&[sink.to_value(), tiny.to_value(), pad.to_value()], &next);
+    let said_next = |unread: &Unread| {
+        next.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .say(unread)
+    };
+    assert_eq!(
+        said_next(&Unread::Unmapped(glib::BoolError::new(
+            "too small",
+            file!(),
+            module_path!(),
+            line!()
+        ))),
+        None
+    );
+    assert!(
+        said_next(&Unread::Uncapped(glib::BoolError::new(
+            "no caps",
+            file!(),
+            module_path!(),
+            line!()
+        )))
+        .is_some()
+    );
+}
+
+/// Verifies: REQ-QR-12. Technique: partition. Oracle: specification.
+///
+/// A code that is one part of a message cut into several says which in
+/// its sheet, its number counted from one; its text is shown without the
+/// characters that hide or reorder it, and copied as it is; the same text
+/// read as a whole code is another code, shown again without a part, and
+/// leaving the code mode forgets both.
+fn parted_code() {
+    use gstreamer::prelude::ElementExt as _;
+    let root = scratch("parted-");
+    let settings = fresh_settings();
+    set(&settings, keys::CAPTURE_MODE, "qr-detection");
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let source = provider::made_source();
+    let post = |read: &pipeline::Read| {
+        let _ = source.post_message(
+            gstreamer::message::Application::builder(read.structure())
+                .src(&source)
+                .build(),
+        );
+        running(1);
+    };
+    let text = "pay\u{202e}321\u{200b} to\nAlice\u{e000}".to_owned();
+    let second = atomos_qr::Part {
+        index: 1,
+        total: 3,
+        parity: 0x2a,
+    };
+    post(&pipeline::Read {
+        text: text.clone(),
+        part: Some(second),
+    });
+    assert_eq!(window.code(), Some(Content::Text(text.clone())));
+    assert_eq!(window.code_part(), Some(second));
+    assert_eq!(
+        part::<adw::ActionRow>(&window, "code_row")
+            .subtitle()
+            .as_deref(),
+        Some("pay\u{fffd}321\u{fffd} to\nAlice\u{fffd}")
+    );
+    let group: adw::PreferencesGroup = part(&window, "code_group");
+    assert_eq!(
+        group.description().as_deref(),
+        Some(filled(messages::PART, &["2", "3"]).as_str())
+    );
+    act(&window, "win.copy-code", None);
+    let clipboard = gtk::prelude::WidgetExt::clipboard(&window);
+    let copied = glib::MainContext::default()
+        .block_on(clipboard.read_text_future())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(copied.as_deref(), Some(text.as_str()));
+    // The same text as a whole code: shown again, without a part.
+    let sheet: adw::BottomSheet = part(&window, "code_sheet");
+    sheet.set_open(false);
+    post(&pipeline::Read {
+        text: text.clone(),
+        part: None,
+    });
+    assert!(sheet.is_open());
+    assert_eq!(window.code_part(), None);
+    assert_eq!(group.description().as_deref().unwrap_or_default(), "");
+    act(&window, "win.mode", Some(&"picture".to_variant()));
+    assert_eq!(window.code(), None);
+    assert_eq!(window.code_part(), None);
     closed(&window);
 }
 

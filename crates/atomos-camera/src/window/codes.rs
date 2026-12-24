@@ -3,10 +3,11 @@
 //! QR codes, read in the code mode (upstream's `qr_screen_bin.rs` and
 //! `qr_bottom_sheet.rs`): the pipeline reads the camera's frames while the
 //! mode is on ([`crate::pipeline::Pipeline::read_codes`]), and a code read
-//! is shown in a sheet over the viewfinder -- its text, Copy to Clipboard,
-//! and Open Link where it is a link the model offers to open
-//! ([`atomos_camera_model::code`]). Nothing is done with a code until the
-//! person acts.
+//! is shown in a sheet over the viewfinder -- its text without what hides
+//! or reorders it ([`crate::codes::visible`]), which part it is of a
+//! message cut into several, Copy to Clipboard, and Open Link where it is
+//! a link the model offers to open ([`atomos_camera_model::code`]).
+//! Nothing is done with a code until the person acts.
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -16,7 +17,9 @@ use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 
 use super::Window;
-use crate::messages::{self, translated};
+use crate::codes;
+use crate::messages::{self, filled, translated};
+use crate::pipeline::Read;
 
 impl Window {
     /// Reads codes from the camera shown in the code mode, and stops
@@ -30,30 +33,39 @@ impl Window {
         if !on {
             self.imp().code_sheet.set_open(false);
             self.imp().code.take();
+            self.imp().code_part.take();
         }
     }
 
-    /// A code was read, its bytes `payload`: shown, where the code mode is
-    /// on and the code says something else than the one read last -- a
-    /// sheet the person closed stays closed while the same code is in
-    /// view, where upstream opened it again five times a second; one that
-    /// is not UTF-8 is said in the journal alone.
-    pub(super) fn code_read(&self, payload: &[u8]) {
+    /// A code was read: shown, where the code mode is on and the code is
+    /// another than the one read last -- its text or its part -- a sheet
+    /// the person closed stays closed while the same code is in view,
+    /// where upstream opened it again five times a second.
+    pub(super) fn code_read(&self, read: &Read) {
         let imp = self.imp();
         if self.mode() != Mode::Code {
             return;
         }
-        let Some(content) = code::content(payload) else {
-            journal::say(Priority::Info, "a code that is not UTF-8 was read");
-            return;
-        };
-        if imp.code.borrow().as_ref() == Some(&content) {
+        let content = code::content(&read.text);
+        if imp.code.borrow().as_ref() == Some(&content) && imp.code_part.get() == read.part {
             return;
         }
-        imp.code_row.set_subtitle(&content.to_string());
+        imp.code_row.set_subtitle(&codes::visible(content.text()));
+        let part = read.part.map(|part| {
+            let number = (u16::from(part.index) + 1).to_string();
+            filled(messages::PART, &[&number, &part.total.to_string()])
+        });
+        imp.code_group.set_description(part.as_deref());
         imp.open_code_button.set_visible(content.opens());
         imp.code.replace(Some(content));
+        imp.code_part.set(read.part);
         imp.code_sheet.set_open(true);
+    }
+
+    /// Which part the code read last is of a message cut into several.
+    #[must_use]
+    pub fn code_part(&self) -> Option<atomos_qr::Part> {
+        self.imp().code_part.get()
     }
 
     /// The code read last.

@@ -13,11 +13,11 @@
 /// A place in the image, in pixels from its top left corner; it may lie
 /// outside the image.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Point {
+pub(crate) struct Point {
     /// Pixels to the right.
-    pub x: i32,
+    pub(crate) x: i32,
     /// Pixels down.
-    pub y: i32,
+    pub(crate) y: i32,
 }
 
 impl Point {
@@ -258,6 +258,7 @@ mod tests {
         DigitalLine::new(Point::new(from.0, from.1), Point::new(to.0, to.1)).collect()
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_digital_line_follows_bresenham_along_x() {
         // The worked example of Bresenham's algorithm, (1, 1) to (11, 5).
@@ -277,6 +278,7 @@ mod tests {
         assert_eq!(points((1, 1), (11, 5)), expected);
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_digital_line_follows_bresenham_along_y_backwards() {
         let expected = [
@@ -295,6 +297,7 @@ mod tests {
         assert_eq!(points((5, 11), (1, 1)), expected);
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_straight_line_keeps_its_other_coordinate() {
         let down = points((100, 100), (100, 103));
@@ -303,11 +306,13 @@ mod tests {
         assert_eq!(left, [(300, 100), (299, 100), (298, 100), (297, 100)]);
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_line_of_one_point_is_that_point() {
         assert_eq!(points((37, 45), (37, 45)), [(37, 45)]);
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn two_lines_meet_where_both_hold_in_any_order() {
         let (p0, p1) = (Point::new(0, 0), Point::new(0, 10));
@@ -322,6 +327,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn parallel_lines_do_not_meet() {
         let parallel = intersection(
@@ -333,6 +339,7 @@ mod tests {
         assert_eq!(parallel, None);
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn lines_meeting_beyond_32_bits_meet_nowhere() {
         // Nearly parallel lines over the whole range of 32 bits, which
@@ -346,6 +353,7 @@ mod tests {
         assert_eq!(far, None);
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_fitted_homography_takes_the_rectangle_s_corners_to_the_quadrilateral() {
         let corners = [
@@ -367,6 +375,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_quadrilateral_turning_the_other_way_or_flat_has_no_homography() {
         let anticlockwise = [
@@ -385,6 +394,7 @@ mod tests {
         assert_eq!(Homography::fitted(&flat, 7.0, 7.0), None);
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_place_mapped_to_infinity_or_past_32_bits_has_no_image() {
         // The denominator vanishes at u = 1.
@@ -396,6 +406,7 @@ mod tests {
         assert_eq!(coordinate(-2_147_483_648.0), Some(i32::MIN));
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_pixel_and_a_point_name_each_other_inside_the_image() {
         assert_eq!(Point::of_pixel(3, 4), Point::new(3, 4));

@@ -296,6 +296,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_fill_paints_the_whole_four_connected_area_and_no_more() {
         let mut raster = drawn(&["##.#", "#..#", "####", "...#", "#..."]);
@@ -303,6 +304,7 @@ mod tests {
         assert_eq!(shown(&raster), ["SS.S", "S..S", "SSSS", "...S", "#..."]);
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_fill_reaches_around_a_hole_and_into_a_u() {
         let mut ring = drawn(&["###", "#.#", "###"]);
@@ -313,6 +315,7 @@ mod tests {
         assert_eq!(shown(&cup), ["A.A", "A.A", "AAA"]);
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_fill_shows_each_span_it_paints() {
         let mut raster = drawn(&["#.#", "###"]);
@@ -339,6 +342,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_white_pixel_or_one_painted_already_is_not_filled() {
         let mut raster = drawn(&["#.", ".#"]);
@@ -354,6 +358,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_region_is_numbered_and_counted_once_and_read_back_after() {
         let mut raster = drawn(&["#.#", "#.#", "###", "...", "##."]);
@@ -369,6 +374,7 @@ mod tests {
         assert_eq!(shown(&raster), ["0.0", "0.0", "000", "...", "11."]);
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_white_or_claimed_pixel_is_in_no_region() {
         let mut raster = drawn(&["#.", "##"]);
@@ -383,6 +389,7 @@ mod tests {
         assert_eq!(scratch.region(0, 0), None);
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_region_no_count_was_kept_for_is_none() {
         let mut raster = drawn(&["#"]);
@@ -390,6 +397,7 @@ mod tests {
         assert_eq!(raster.region(0, 0), None);
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_place_outside_the_raster_is_white_and_cannot_be_painted() {
         let mut raster = drawn(&["##", "##"]);
@@ -400,6 +408,7 @@ mod tests {
         assert_eq!(shown(&raster), ["##", "##"]);
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition. Oracle: specification.
     #[test]
     fn every_kind_of_pixel_keeps_its_label() {
         for pixel in [

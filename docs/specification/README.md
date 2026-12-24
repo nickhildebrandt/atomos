@@ -80,6 +80,7 @@ source that owes them named in the inventory.
 | SIMULATION | The deterministic simulation that tests atomos's own distributed protocol logic: schedules drawn from a seed, clocks, faults and partitions | `REQ-SIMULATION-<n>` | [simulation.md](simulation.md) | `crates/atomos-testkit/src/simulation.rs` |
 | CONTAINER | Container images and the container host | `REQ-CONTAINER-<n>` | -- | `atomos-oci` |
 | MONITOR | The System Monitor: its model, which reads the processes of the machine, and its window | `REQ-MONITOR-<n>` | [system-monitor.md](system-monitor.md) | `atomos-system-monitor-model`, `atomos-system-monitor` |
+| QR | QR codes: the reader and the one writer of `atomos-qr`, and the Camera that reads its viewfinder with them | `REQ-QR-<n>` | [qr.md](qr.md) | `atomos-qr`; `crates/atomos-camera/src/codes.rs` |
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
 
 ## The integrity level of every module
@@ -259,6 +260,7 @@ at the rates that measurement assumes.
 | crates/atomos-camera-model/ | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | the Camera's choices without a screen; a fault is a wrong mode, name or state, visible |
 | crates/atomos-camera/ | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | the Camera's viewfinder and captures through the portal and PipeWire; a fault is visible |
 | crates/atomos-camera/src/application.rs | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
+| crates/atomos-camera/src/codes.rs | major | [0265](../decisions/0265-qr-codes-read-by-atomos-qr-adopted-from-rqrr.md); [0266](../decisions/0266-the-camera-s-second-slice.md); REQ-QR-11; REQ-QR-12 | a code read from a frame shown as its text, its control characters replaced, and why a frame or a code went unread said once a kind |
 | crates/atomos-camera/src/devices.rs | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
 | crates/atomos-camera/src/dmadrm/ | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | presents DMA-BUF frames to GTK; a fault is a broken viewfinder |
 | crates/atomos-camera/src/gallery.rs | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | the last picture or video shown round; a fault shows the wrong file, visibly |
@@ -267,7 +269,7 @@ at the rates that measurement assumes.
 | crates/atomos-camera/src/main.rs | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
 | crates/atomos-camera/src/messages.rs | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
 | crates/atomos-camera/src/modes.rs | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
-| crates/atomos-camera/src/pipeline.rs | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
+| crates/atomos-camera/src/pipeline/ | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
 | crates/atomos-camera/src/places.rs | critical | M22.91; CONTRIBUTING §7a rule 10 | makes each capture's file new and never written over; a failure replaces an earlier picture or video of the person's |
 | crates/atomos-camera/src/portal.rs | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | asks the Camera portal for access; the grant is the portal's and PipeWire's, a fault here is a refused camera |
 | crates/atomos-camera/src/preferences/ | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | the preferences window; a fault is a wrong setting, visible |

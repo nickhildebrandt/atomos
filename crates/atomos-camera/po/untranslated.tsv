@@ -45,6 +45,7 @@
 	Cancel Countdown	new in the port: the shutter's name while a countdown runs, which the shutter cancels
 	Could not open the last capture	new in the port: the toast where no app opens the last capture, which the port hands to the desktop's apps (decision 0238)
 	Could not open the link	new in the port: the toast where a QR code's link cannot be opened
+	Part %1$s of %2$s	new in the port: which part a QR code read is of a message cut into several (structured append), which upstream did not read
 	The camera is shown	new in the port: why the screen is held on, as the session's inhibitor shows it (decision 0209)
 	A video is being recorded	new in the port: why the session's end and sleep wait, as the session's inhibitor shows it (decision 0209)
 	Automatic	new in the port's preferences (decision 0266): the automatic choice of the camera's resolution and frame rate

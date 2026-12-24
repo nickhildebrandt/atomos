@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A QR code the viewfinder read: a link offered to open only where it is
-//! `http` or `https` in printable ASCII, every other text to copy, what is
-//! shown cleared of what hides or reorders text, and a code that is not
-//! UTF-8 not shown at all.
+//! `http` or `https` in printable ASCII, every other text to copy, and the
+//! text kept as it is for the copy.
 
 use atomos_camera_model::code::{Content, SCHEMES, content};
 use proptest::prelude::*;
 
+/// Verifies: R18.2. Technique: partition. Oracle: specification.
+///
+/// A web address -- either scheme, of either case, with a path, a query,
+/// a fragment or a port, or to an address -- is a link to open, and its
+/// text is copied as it is.
 #[test]
 fn a_web_address_is_a_link_to_open() {
     for link in [
@@ -16,13 +20,19 @@ fn a_web_address_is_a_link_to_open() {
         "HTTPS://EXAMPLE.ORG",
         "https://192.0.2.1:8443/",
     ] {
-        let read = content(link.as_bytes());
-        assert_eq!(read, Some(Content::Link(link.to_owned())), "{link}");
-        assert!(read.is_some_and(|content| content.opens()), "{link}");
+        let read = content(link);
+        assert_eq!(read, Content::Link(link.to_owned()), "{link}");
+        assert!(read.opens(), "{link}");
+        assert_eq!(read.text(), link);
     }
     assert_eq!(SCHEMES, ["http", "https"]);
 }
 
+/// Verifies: R18.2. Technique: partition. Oracle: specification.
+///
+/// Every other class of text -- another scheme, no authority, a space,
+/// letters beyond ASCII that may imitate others, a control that reorders,
+/// no scheme, nothing -- is text to copy, never opened, copied as it is.
 #[test]
 fn every_other_text_is_only_copied() {
     for text in [
@@ -35,51 +45,38 @@ fn every_other_text_is_only_copied() {
         "https://example.org/a b",
         "https://\u{0435}xample.org",
         "https://example.org\u{202e}gro.elpmaxe",
+        "https://example.org/\u{203e}x",
         "example.org",
         "",
     ] {
-        let read = content(text.as_bytes());
-        assert_eq!(read, Some(Content::Text(text.to_owned())), "{text:?}");
-        assert!(read.is_some_and(|content| !content.opens()), "{text:?}");
+        let read = content(text);
+        assert_eq!(read, Content::Text(text.to_owned()), "{text:?}");
+        assert!(!read.opens(), "{text:?}");
+        assert_eq!(
+            read.text(),
+            text,
+            "what is copied is the code's text as it is"
+        );
     }
-}
-
-#[test]
-fn a_code_that_is_not_utf8_is_not_shown() {
-    assert_eq!(content(&[0xff, 0xfe, 0x00]), None);
-}
-
-#[test]
-fn what_is_shown_hides_no_control_and_reorders_nothing_and_what_is_copied_is_the_code() {
-    let code = Content::Text("pay\u{202e}321\u{0007} to\nAlice\tnow\u{200f}\u{2066}".to_owned());
-    assert_eq!(
-        code.to_string(),
-        "pay\u{fffd}321\u{fffd} to\nAlice\tnow\u{fffd}\u{fffd}"
-    );
-    assert_eq!(
-        code.text(),
-        "pay\u{202e}321\u{0007} to\nAlice\tnow\u{200f}\u{2066}"
-    );
-    let link = Content::Link("https://example.org".to_owned());
-    assert_eq!(link.to_string(), "https://example.org");
-    assert_eq!(link.text(), "https://example.org");
-    assert_eq!(
-        Content::Text("\u{061c}\u{200e}\u{202a}\u{2069}".to_owned()).to_string(),
-        "\u{fffd}".repeat(4)
-    );
 }
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: R18.2. Technique: property. Oracle: invariant.
+    ///
+    /// Whatever the text, a link offered is printable ASCII with a web
+    /// scheme.
     #[test]
     fn a_link_offered_is_printable_ascii_with_a_web_scheme(text in ".{0,80}") {
-        if let Some(Content::Link(link)) = content(text.as_bytes()) {
+        if let Content::Link(link) = content(&text) {
             prop_assert!(link.bytes().all(|byte| byte.is_ascii_graphic()));
             let lower = link.to_ascii_lowercase();
             prop_assert!(lower.starts_with("http://") || lower.starts_with("https://"));
         }
     }
 
+    /// Verifies: R18.2. Technique: property. Oracle: specification.
+    ///
     /// Codes built as links are: a scheme of any case, an authority and a
     /// path, each drawn from printable ASCII or beyond it. A link is
     /// offered exactly where the scheme is a web one, the authority is not
@@ -94,26 +91,8 @@ proptest! {
         let web = matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https");
         let printable = text.bytes().all(|byte| byte.is_ascii_graphic());
         let expected = web && !authority.is_empty() && printable;
-        let read = content(text.as_bytes());
-        prop_assert_eq!(
-            read.as_ref().is_some_and(Content::opens),
-            expected,
-            "{:?} read as {:?}", text, read
-        );
-    }
-
-    #[test]
-    fn whatever_is_shown_keeps_no_control_but_line_breaks_and_tabs_and_no_reordering(text in "\\PC{0,40}[\\x00-\\x1f\\u{202a}-\\u{202e}]{0,5}") {
-        let Some(read) = content(text.as_bytes()) else {
-            return Err(TestCaseError::fail("UTF-8 text is always read"));
-        };
+        let read = content(&text);
+        prop_assert_eq!(read.opens(), expected, "{:?} read as {:?}", text, read);
         prop_assert_eq!(read.text(), text.as_str());
-        prop_assert!(read.to_string().chars().all(|character| !character.is_control() || matches!(character, '\n' | '\t')));
-        // Nor a character that reorders the text around it.
-        let reorders = |character: char| {
-            matches!(character, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{061c}')
-        };
-        prop_assert!(!read.to_string().chars().any(reorders), "{:?} shown as {:?}", text, read.to_string());
-        prop_assert_eq!(read.to_string().chars().count(), text.chars().count());
     }
 }

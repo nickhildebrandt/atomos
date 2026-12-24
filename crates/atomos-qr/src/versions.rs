@@ -10,7 +10,7 @@
 //! annex E): how many codewords each holds, how they are cut into blocks at
 //! each error correction level, and where its alignment patterns are.
 
-use crate::EccLevel;
+use crate::ErrorCorrectionLevel;
 
 /// The highest version: 177 modules a side.
 pub(crate) const HIGHEST: u8 = 40;
@@ -54,7 +54,7 @@ pub(crate) struct Version {
     /// The rows and columns the centres of its alignment patterns are on,
     /// from the top and the left (annex E); none for version 1.
     pub(crate) alignment: &'static [usize],
-    /// The blocks at each level, in the order of [`EccLevel`].
+    /// The blocks at each level, in the order of [`ErrorCorrectionLevel`].
     blocks: [Blocks; 4],
 }
 
@@ -69,22 +69,45 @@ impl Version {
     }
 
     /// Its blocks at `level`.
-    pub(crate) fn blocks(&self, level: EccLevel) -> Blocks {
+    pub(crate) fn blocks(&self, level: ErrorCorrectionLevel) -> Blocks {
         self.blocks[level.index()]
     }
 
     /// How many of its blocks at `level` are long, one codeword longer than
     /// the short ones.
-    pub(crate) fn long_blocks(&self, level: EccLevel) -> usize {
+    pub(crate) fn long_blocks(&self, level: ErrorCorrectionLevel) -> usize {
         let short = self.blocks(level);
         (self.codewords - short.codewords * short.short_count) / (short.codewords + 1)
     }
 
     /// Its data codewords at `level`.
-    pub(crate) fn data_codewords(&self, level: EccLevel) -> usize {
+    pub(crate) fn data_codewords(&self, level: ErrorCorrectionLevel) -> usize {
         let short = self.blocks(level);
         short.data * short.short_count + (short.data + 1) * self.long_blocks(level)
     }
+}
+
+/// The misdecode protection codewords of a block of `version` at `level`:
+/// the error correction codewords the standard keeps from correcting, so
+/// that a word just beyond the capacity is refused rather than taken to
+/// another codeword (section 7.5.1, table 9's p) -- 3, 2, 1 and 1 for
+/// version 1 at L, M, Q and H, 2 for 2-L, 1 for 3-L, and none elsewhere.
+pub(crate) fn misdecode_protection(version: u8, level: ErrorCorrectionLevel) -> usize {
+    match (version, level) {
+        (1, ErrorCorrectionLevel::Low) => 3,
+        (1, ErrorCorrectionLevel::Medium) | (2, ErrorCorrectionLevel::Low) => 2,
+        (1, ErrorCorrectionLevel::Quartile | ErrorCorrectionLevel::High)
+        | (3, ErrorCorrectionLevel::Low) => 1,
+        _ => 0,
+    }
+}
+
+/// The codewords a block of `version` at `level` corrects: its error
+/// correction codewords less the misdecode protection, halved (table 9's
+/// "number of error correction codewords" and its t).
+pub(crate) fn correction_capacity(version: u8, level: ErrorCorrectionLevel) -> Option<usize> {
+    let parity = self::version(version)?.blocks(level).parity();
+    Some(parity.saturating_sub(misdecode_protection(version, level)) / 2)
 }
 
 /// The modules on a side of a symbol of `version`: 21 for version 1, four
@@ -524,15 +547,16 @@ const VERSIONS: [Version; HIGHEST as usize] = [
 #[cfg(test)]
 mod tests {
     use super::{Blocks, HIGHEST, VERSIONS, Version, of_side, side, version};
-    use crate::EccLevel;
+    use crate::ErrorCorrectionLevel;
 
-    const LEVELS: [EccLevel; 4] = [
-        EccLevel::Low,
-        EccLevel::Medium,
-        EccLevel::Quartile,
-        EccLevel::High,
+    const LEVELS: [ErrorCorrectionLevel; 4] = [
+        ErrorCorrectionLevel::Low,
+        ErrorCorrectionLevel::Medium,
+        ErrorCorrectionLevel::Quartile,
+        ErrorCorrectionLevel::High,
     ];
 
+    /// Verifies: REQ-QR-3. Technique: exhaustive. Oracle: specification.
     #[test]
     fn a_side_names_its_version_and_no_other_side_does() {
         for number in 1..=HIGHEST {
@@ -546,6 +570,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-QR-3. Technique: exhaustive. Oracle: specification.
     #[test]
     fn a_version_and_its_blocks_hold_what_they_are_made_of() {
         let blocks = Blocks::new(26, 19, 1);
@@ -569,9 +594,10 @@ mod tests {
             ],
         );
         assert_eq!(version(1), Some(&made), "version 1 of the table");
-        assert_eq!(made.blocks(EccLevel::Low), blocks);
+        assert_eq!(made.blocks(ErrorCorrectionLevel::Low), blocks);
     }
 
+    /// Verifies: REQ-QR-3. Technique: exhaustive. Oracle: specification.
     #[test]
     fn only_versions_one_to_forty_are_held() {
         assert_eq!(version(0), None);
@@ -580,6 +606,7 @@ mod tests {
         assert_eq!(version(40).map(|held| held.codewords), Some(3706));
     }
 
+    /// Verifies: REQ-QR-3. Technique: exhaustive. Oracle: specification.
     #[test]
     fn every_level_cuts_its_version_s_codewords_into_whole_blocks() {
         for (index, held) in VERSIONS.iter().enumerate() {
@@ -600,6 +627,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-QR-3. Technique: exhaustive. Oracle: specification.
     #[test]
     fn the_data_codewords_are_those_of_the_standard_s_table_seven() {
         // ISO/IEC 18004:2015 table 7, the number of data codewords.
@@ -623,6 +651,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-QR-3. Technique: exhaustive. Oracle: specification.
     #[test]
     fn the_last_alignment_centre_is_seven_modules_from_the_far_edge() {
         assert!(

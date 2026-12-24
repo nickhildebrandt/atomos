@@ -46,6 +46,10 @@ pub const GALLERY_FAILED: Message = Message::new("Could not open the last captur
 pub const COPIED: Message = Message::new("Copied to clipboard");
 /// The toast where a link read could not be opened (new in the port).
 pub const LINK_FAILED: Message = Message::new("Could not open the link");
+/// Which part a code read is of a message cut into several (structured
+/// append), `%1$s` its number from one and `%2$s` how many there are, in
+/// the sheet of the code (new in the port: upstream read one code alone).
+pub const PART: Message = Message::new("Part %1$s of %2$s");
 
 /// Why the screen is held on: what the session lists the app with (new in
 /// the port: upstream's reason was untranslated).
@@ -135,6 +139,7 @@ pub fn all() -> Vec<Message> {
         GALLERY_FAILED,
         COPIED,
         LINK_FAILED,
+        PART,
         SHOWING,
         RECORDING,
         AUTOMATIC,
@@ -176,6 +181,9 @@ pub fn note(message: Message) -> Option<&'static str> {
             "TRANSLATORS Do NOT translate {date}. This will appear as, e.g. \"Recording from 2023-05-21 11-05-59.12345\" and it will be used as a file name.",
         ),
         FRAMES_PER_SECOND => Some("TRANSLATORS %s is a frame rate, such as 30 or 29.97"),
+        PART => Some(
+            "Translators: a QR code that is one of several parts of a message, such as \"Part 2 of 3\": %1$s is its number, %2$s how many there are.",
+        ),
         MICROPHONE_MISSING | NOT_CONNECTED => {
             Some("Translators: %s is the name of a microphone, such as \"Built-in Audio\".")
         }

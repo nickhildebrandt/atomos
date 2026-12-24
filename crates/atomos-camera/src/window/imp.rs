@@ -69,6 +69,10 @@ pub struct Window {
     /// The flash's fade, the kit's: white, faded out; made at the first
     /// picture.
     pub(super) flashing: OnceCell<atomos_desktop_kit::motion::FadeOut>,
+    /// The group of the code read, whose description says which part it
+    /// is of a message cut into several.
+    #[template_child]
+    pub(super) code_group: TemplateChild<adw::PreferencesGroup>,
     /// What the code read says.
     #[template_child]
     pub(super) code_row: TemplateChild<adw::ActionRow>,
@@ -170,6 +174,8 @@ pub struct Window {
     pub(super) thumbnail: RefCell<Option<gtk::gdk::Paintable>>,
     /// The code read last, shown in the sheet.
     pub(super) code: RefCell<Option<Content>>,
+    /// Which part the code read last is of a message cut into several.
+    pub(super) code_part: Cell<Option<atomos_qr::Part>>,
 }
 
 #[glib::object_subclass]
