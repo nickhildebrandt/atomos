@@ -1,6 +1,10 @@
 # 0300 -- The exit from Debian: atomos builds its base from upstream releases
 
-**Date:** 2026-12-23 · **Status:** accepted 2026-12-23 -- decided by the
+**Date:** 2026-12-23 · **Status:** amended 2026-12-24 by the owner
+(voice, 00:10, 00:14, 00:16, 00:25, 00:27, 01:30, 02:00, 02:05, 02:07;
+D-20261224-0010, -0014, -0016, -0025, -0027, -0130, -0200, -0205, -0207)
+and the coordinator's rulings within them (02:25, 06:15), each dated where
+it stands; accepted 2026-12-23 -- decided by the
 owner (voice, 2026-12-23: 02:06, 02:29, 02:37, 02:41, 02:43, 02:51, 02:54,
 03:53, 03:55, 04:01, 04:09, 04:13, 04:17, 04:22, 04:26, 04:39, 06:52; his direction of ~04:12: the
 exit starts now, second after CI in Rust); the plan's details
@@ -43,7 +47,9 @@ own command-line tools, the shells, the commands an image carries), which
 this record relies on and does not restate; decision 0301 (the owner,
 04:39: x86-64-v3 for everything atomos builds), which point 10 cites ·
 **Rows:** M24.1-M24.29,
-M24.55, M24.56; the commands, M24.30-M24.54, are 0299's
+M24.55, M24.56; the commands, M24.30-M24.54, are 0299's · **Amended
+by:** the owner's words of 2026-12-24 (D-20261224-0010, -0014, -0016,
+-0025, -0027, -0130, -0200, -0205, -0207)
 
 ## Context
 
@@ -79,19 +85,61 @@ commands (0299) are estimated in their own record.
    project's own published patch files, and its maintained release branch
    pinned by signed tag or by hash, count as its official release; glibc
    publishes no point releases, so its release branch at a pinned commit is
-   its release (the owner's question Q1 below confirms or vetoes this
-   reading). A patch atomos writes never counts. A fix that exists only on
+   its release (the owner confirmed this reading on 2026-12-24 at 01:30,
+   D-20261224-0130: as the distributions do). A patch atomos writes
+   never counts. A fix that exists only on
    a project's main branch waits for the release that carries it, or the
    feature it mends is switched off.
 2. **Finished binaries only where they are really well kept and
    trustworthy.** **(owner, 02:06)** **(plan)** These are: device firmware
    and processor microcode from their makers' releases; fonts and icon
-   data; the LLVM and Rust release toolchains on the build hosts (or
-   StageX's full-source bootstrap, chosen by measurement, M24.5); Chromium's
-   own toolchain as its project fetches it; and data such as IANA's time
+   data; the Clang/LLVM and Rust release toolchains on the build hosts
+   (the full-source bootstrap once weighed beside them is struck,
+   2026-12-24, below); Chromium's own toolchain as its project fetches it
+   (D-20261224-0138-4); and data such as IANA's time
    zones (compiled by the tz release's own `zic`) and IANA's root trust
    anchor. GCC and binutils are needed on the build hosts too (glibc
    requires them) and are built in the facility.
+   **Amended 2026-12-24 (the owner, 00:10, 00:14, 00:16, 02:00, 02:05,
+   02:07; D-20261224-0010, -0014, -0016, -0200, -0205, -0207):** the
+   compilers and the environment they run in are these:
+   - **Clang/LLVM and Rust are fetched finished**, each its project's
+     newest stable release, used as published and never rebuilt; StageX's
+     full-source bootstrap is not used (02:00), and no generation of the
+     toolchain is built a second time to be compared (00:10): the
+     comparisons of the block toolchainboot's measurement 0229 stay as
+     history only. "Ja, doppelter Bau
+     streichen, auf alle Faelle. Sowas machen wir nicht mehr. Generell."
+     ("Yes, strike the double build, by all means. We don't do that any
+     more. In general." 00:10)
+   - **GCC is built from its release, once per version, started with
+     Clang**, for glibc and what belongs to glibc's runtime -- GCC's
+     `libgcc_s` (and `libstdc++`, which GCC alone provides: the
+     coordinator's brief debianenvironment); glibc is built with GCC; the
+     kernel with Clang (00:14).
+   - **Clang is every recipe's default compiler; GCC only where the
+     project prefers it**, the reason a field of its recipe -- as a rule
+     the compiler its upstream tests with; today glibc and what belongs to
+     its runtime (00:16). "wenn wir sowieso beides haben, ja, dann nehmen
+     wir immer das, was am besten fuer das jeweilige Projekt ist" (00:14);
+     "vorzugsweise halt Clang. Wenn es egal ist, dann Clang, aber wenn GCC
+     bevorzugt wird, dann halt GCC" (00:16) -- "if we have both anyway,
+     then we always take what is best for the project at hand"; "Clang by
+     preference. If it does not matter, Clang, but if GCC is preferred,
+     then GCC". Once glibc supports Clang
+     officially, glibc moves to Clang and GCC's place is weighed anew; the
+     watch reads each glibc release's notes for that support (M24.9).
+   - **glibc stays; musl is refused for good** (02:00).
+   - **The build environment is Debian stable**, pinned to a dated state
+     and made by atomos's own bootstrapper in Rust, on the existing code
+     and the one central store (02:05, 02:07; the block
+     debianenvironment). It gives
+     tools only -- make, Python, Perl, Meson, Ninja, CMake, bison --
+     never a header or a library of a product, which is compiled against
+     atomos's own libraries; where and in which order each component is
+     built is atomos's to optimise (02:07). GCC and glibc are built in it
+     (M24.5); it takes the place of the full-source bootstrap that M24.5
+     weighed.
 3. **Old and insecure features are left out.** **(owner, 02:06, 02:29)**
    Removed: GTK 2 and 3, CUPS, libsoup, glib-networking and libproxy where
    possible, GnuTLS and nettle (OpenSSL alone), Kerberos, LDAP, NTLM,
@@ -101,7 +149,15 @@ commands (0299) are estimated in their own record.
    carries; foreign programs run in the dev environments (point 12). zlib
    and bzip2 are their Rust ports, zlib-rs and libbz2-rs, for Rust crates
    and, through their C ABI, for C programs: one implementation at one
-   version each. **(plan)** Four things stay, each held by a function no
+   version each. **(plan, 2026-12-24; D-20261223-2358)** atomos's own
+   programs reach zlib and bzip2 through the one shared library each the
+   recipes install (`libz.so.1`, `libbz2.so.1.0`, built from those ports'
+   C ABI), never through a copy built into the program: a Rust program
+   that compiled a port in while the C programs map the shared library is
+   the second copy D-20261223-2358 rules out. The study linkaudit found
+   every program naming the shared libraries so today (its report, §3);
+   the block linkagerules holds it on the shipped bytes. **(plan)** Four
+   things stay, each held by a function no
    build switch removes, and each goes when its holder goes: SQLite for
    NSS's certificate store (Chromium); libtirpc for OpenZFS, built without
    GSS-API; libpulse, which Chromium loads for sound; and NTLM inside
@@ -124,6 +180,12 @@ commands (0299) are estimated in their own record.
    code or claims still call them (no `lsblk`, `lscpu` or `lsmem`, 0299);
    the rescue shell of the
    initramfs is BusyBox built from its release (Q-094 as amended).
+   **Amended 2026-12-24 (the coordinator's ruling within
+   [0039](0039-linked-against-debian.md)'s dynamic linking, on the study
+   linkaudit's question 1):** BusyBox is in no base; where a rescue image
+   needs it, it is linked dynamically against the image's one glibc,
+   never static (the static build carried a second glibc of about 2 MB in
+   every initramfs).
 5. **Nothing atomos brings is compiled at the person's place.** **(owner,
    02:37, 02:41, 02:43)** The release builds everything, OpenZFS's kernel
    module included, and ships it finished beside atomos's own kernel, as
@@ -158,18 +220,19 @@ commands (0299) are estimated in their own record.
    for the plan, the night of 2026-12-23); no 32-bit (02:29). **(plan)** Landlock, and lockdown forced to integrity; the
    blocked modules (Q-064) are not built. **Each release's signer issues an
    ephemeral module key** whose certificate is built into that release's
-   kernel (`CONFIG_SYSTEM_TRUSTED_KEYS`); after the two builders of
-   [0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
-   agree on the unsigned kernel and modules, the signer attaches detached
-   signatures to every module of the release, OpenZFS's included, and
-   destroys the key. No key that could load code into a running atomos
+   kernel (`CONFIG_SYSTEM_TRUSTED_KEYS`); once the release's one build of
+   the unsigned kernel and modules has passed its tests
+   ([0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
+   as amended 2026-12-24), the signer attaches detached signatures to
+   every module of the release, OpenZFS's included, and destroys the
+   key. No key that could load code into a running atomos
    kernel outlives its release, a module of an old release does not load
    into a new kernel, and no key is at the person's. The next longterm
    series is taken once OpenZFS's `Linux-Maximum` covers it and about
    eight weeks have passed, by the plan's intake (point 9).
-8. **Every version is signed autonomously.** **(owner, 02:29)** Once both
-   builders agree and every test and analysis is green, every version is
-   signed -- small fixes, security fixes and large versions alike; no human
+8. **Every version is signed autonomously.** **(owner, 02:29; 2026-12-24
+   00:10)** Once every test and analysis of its one build is green, every
+   version is signed -- small fixes, security fixes and large versions alike; no human
    gate, and no owner statement for a new series or a new major. The
    owner guarantees the trusted build environment, and the release key
    signs there without a button press. **(owner, 06:52)** The release key
@@ -177,8 +240,9 @@ commands (0299) are estimated in their own record.
    security module, no purchase (on an encrypted medium, the coordinator,
    2026-12-23). **(plan)** The release signer's policy gate stands in front
    of that key and checks, by
-   itself: both builders' sums equal, both statements from two trust
-   domains, the test host's signed verdict over exactly these digests, the
+   itself: the build's statement checked against the commit and its list
+   (a release is built once, D-20261224-0010), the test host's signed
+   verdict over exactly these digests, the
    version built from the line's pinned inputs with every bump traced to a
    watch or feed item, a rate limit and the revocation list. Each signature
    is logged in the release transparency log before it leaves the signer
@@ -211,16 +275,18 @@ commands (0299) are estimated in their own record.
    a timer; its matches feed the intake and the one advisory step (M4.82),
    which levels each finding (Q-479), takes acknowledgements of one type
    and has the one VEX writer (M4.6) write the line's VEX. The patch
-   pipeline (M24.12) bumps the recipe from the item; both builders run the
-   recipe graph cold (M24.4) and the signer's gate compares their sums
-   (0115); stage 3 runs the tiers and the test host signs a verdict over
+   pipeline (M24.12) bumps the recipe from the item; the release machine
+   runs the recipe graph once (M24.4), and what the tiers tested is what
+   is released -- promoted, never built again for the release (amended
+   2026-12-24, D-20261224-0010; the coordinator's ruling 7 of 02:25);
+   stage 3 runs the tiers and the test host signs a verdict over
    those digests (M0.88); the bill (M15.69's one writer), the provenance
    and the notes are written by one describer. The release signer signs
    only a typed request whose every condition it checks itself and logs the
    leaf in the release transparency log before the signature leaves it
    (M24.11); publication (M0.88) and the waves (M9.20) carry the version
    out, the emergency profile where the item was urgent. A monitor alarms
-   on any leaf without its intake item and two builder statements, and on
+   on any leaf without its intake item and its build's statement, and on
    any watch source or feed past its freshness lifetime. The step table
    with each step's one owner is
    [upstream sources](../build/upstream-sources.md); a second
@@ -237,22 +303,101 @@ commands (0299) are estimated in their own record.
     profile (hardened, unused sections collected) for every recipe and
     atomos's Rust release profile, each departure from it (`-O3`, LTO, PGO
     where upstream supports it, `-Os`) only on a measurement (M24.55).
+    **Amended 2026-12-24 (the owner, 00:25, D-20261224-0025):** the build
+    of the base's artefacts in CI is planned and optimised to the end --
+    its order, caching, reuse and efficiency, each project tuned on its
+    own, what is not needed left out, x86-64-v3: "super, super, super
+    wichtig". Its plan is the study basebuildplan's report of 2026-12-24.
+    **Foreign code is built as its project intends, with no static
+    analysis of it** (the owner, 2026-12-24 00:10, D-20261224-0010).
+    **The coordinator's rulings within it (2026-12-24, on that report's
+    questions; each answer the study recommended, for the reason given):**
+    - *The default profile* (question 4): each project's own release
+      configuration -- Meson's `buildtype=release`, CMake's Release, an
+      autotools project's own flags -- with atomos's common part on top
+      (the OpenSSF compiler-hardening set, x86-64-v3, split debug
+      information, section garbage collection, the reproducibility
+      settings); departures are measured from there. Several projects
+      switch their release behaviour on the build type, not on the flags,
+      so one `-O2` for every recipe would build what no upstream releases.
+    - *The kernel and OpenZFS's module at x86-64-v3* (question 5), through
+      `KCFLAGS=-march=x86-64-v3`, Kbuild's own variable, so no patch; once
+      the kernel boots so and is measured.
+    - *The shadow stack* (question 6) is not enforced yet: each recipe's
+      CET marks are recorded and upstream's own switch taken where it
+      costs nothing, then measured, then decided where it is enforced;
+      the linker takes the mark from a whole library for one unmarked
+      object, so the marks are closed first.
+    - *Compiler and environment changes* (question 8) land together in
+      batches at most once a week, a compiler security fix at once: each
+      is a rebuild of everything (about 2.2 hours on 64 threads, the
+      study's model), and batching halves a year's processor time.
+    - *Upstream's own run-time selection above x86-64-v3 stays* (question
+      10): glibc's IFUNCs, OpenSSL's capability vector, dav1d's and
+      FFmpeg's assembler dispatch, OpenZFS's benchmarks at load.
+      D-20261223-0439's "no run-time choice of the baseline" forbids
+      atomos building or choosing another baseline at run time, not
+      upstream's dispatch above it, which only a patch could switch off.
+    - *Mesa's LLVM* (question 3, option a): Mesa's OpenCL-C compiler,
+      which iris and anv need at build time, is built as a build tool
+      against the official LLVM release's static libraries -- nothing of
+      it ships and no Clang is rebuilt; LLVM's library, which llvmpipe
+      loads at run time, is built by atomos for x86 alone, with atomos's
+      hardening, its CET marks and x86-64-v3 (about 1.2 processor-hours,
+      measured). An image carries only what atomos built: the official
+      release's library carries no CET marks, all twenty targets and the
+      build host's paths (measured by the study). D-20261224-0014's
+      "fetched finished" is read as the compilers.
+    **The time stamp after Debian (the coordinator, 2026-12-24 06:15; his
+    ruling 6 of 02:25; replacing Q-277's suite date once an image leaves
+    Debian):** `SOURCE_DATE_EPOCH` is, for a recipe, the date of its
+    source's own upstream release, so that a rebuilt neighbour changes no
+    bytes; for atomos's own programs, their commit's; for an image, its
+    base's. Until an image leaves Debian it keeps Q-277's suite date. The
+    block baseindex builds it.
 11. **The system names itself atomos.** **(owner, 04:09)** os-release
     carries no Debian name; the issue file, the boot menu, `hostnamectl`
     and the user agents that read them say atomos with atomos's version
     (M24.56). This replaces the earlier choice to keep the distribution's
     names in os-release.
-12. **Debian remains only in the dev environments.** **(owner, 02:29,
+12. **Debian remains only in the dev environments** (and, since
+    2026-12-24, as the build environment that gives tools, point 2). **(owner, 02:29,
     04:09)** A command makes, lists and enters environments of the current
     Debian stable, started from Debian's OCI image and persistent on a data
     pool (the tool warns where it would not be), with windows, network and
     hardware; foreign programs run there, the person uses apt there, and no
     automation of atomos's runs inside. No compilers or languages are in
-    an image. Also outside the product: the host command line's package for
+    an image. **Amended 2026-12-24 (the owner, 02:05, D-20261224-0205):**
+    these environments start from atomos's own bootstrapper of Debian
+    stable (point 2), no longer from Debian's OCI image. Also outside the product: the host command line's package for
     Debian 13 ([0069](0069-a-debian-package-for-debian-13.md) stands); and
-    build hosts may run any Linux, the two builders of 0115 on different
-    host distributions (the plan's choice, after archreview-r23's
-    reading of 02:06: the host distribution is not the product).
+    build hosts may run any Linux (archreview-r23's reading of 02:06: the
+    host distribution is not the product). **Amended 2026-12-24 (the
+    owner, 00:10, 00:27; D-20261224-0010, -0027):** there is one build
+    environment for atomos itself, the same everywhere: atomos is
+    developed and built in atomos's own hermetic sandbox on every
+    supported host -- Debian, Ubuntu LTS, Fedora, Arch -- and on atomos
+    itself, with only the host's kernel used and no virtualisation, from
+    the very first build on, which starts from the finished Rust and Clang
+    compilers. "Genau, genau so wie du es gesagt hast, genau so machen wir
+    es. Genau so ist die Abgrenzung." (00:27; "Exactly, exactly as you
+    said it, that is exactly how we do it. That is exactly the line.") The Debian stable
+    environments for people's own work and foreign desktop programs stay.
+    No second build host, on another distribution or elsewhere, builds a
+    release again (00:10).
+    **The host's own packages (the coordinator's rulings of 2026-12-24 on
+    the study exitquestions' questions P2, P3 and P5; whether there are
+    such packages at all is the owner's, after D-20261224-0130-3, and the
+    block hostpackages is held for it):** Arch's package is made by
+    makepkg from a PKGBUILD in an Arch root, Arch's own packaging and
+    release tooling, never a shipped file (P2); the AppArmor profile is
+    tested live by one boot of Ubuntu 26.04 per release, the one host
+    whose kernel policy restricts it and which no root shows, while the
+    build itself stays without virtualisation (P3); and atomos carries its
+    own OVMF, built from edk2's release, rather than each distribution's,
+    so that every test boots the firmware atomos tested on every host,
+    where today `atomos test` fails on Fedora, Arch and openSUSE for
+    Debian's path (P5).
 13. **Code the exit makes unneeded goes with it.** **(owner, 04:09)** apt,
     the unpacking of Debian packages and their automation leave in the
     block that makes each unneeded; M24.29 removes only what remains.
@@ -323,8 +468,6 @@ commands (0299) are estimated in their own record.
 Each with the answer the plan builds on, so another answer is a small
 change (the debianexit report, part 9):
 
-- **Q1** -- Does glibc's maintained release branch, pinned by commit, count
-  as an official release? The plan: yes (point 1).
 - **Q2** -- Who runs foreign C tools (mkfs, fsck, label) on untrusted
   media: udisks as root, or a confined runner per device as a named
   exception to CONTRIBUTING §15? The plan: the confined runner. M24.27 is
@@ -339,10 +482,6 @@ change (the debianexit report, part 9):
   OpenSSL for wpa_supplicant alone? The plan: keep.
 - **Q8** -- Old graphics hardware (Haswell and older) and pre-2015 Intel
   video decoding: left out? The plan: left out.
-- **Q10** -- Chromium with H.264 and AAC: built with `proprietary_codecs`
-  for the machines that consent, or never? The plan: tied to
-  [0118](0118-one-consent-for-everything-proprietary.md)'s consent, one
-  variant per consent value, as the media plug-ins are.
 - **Q11** -- NVK, Mesa's Vulkan driver for NVIDIA: kept for NVIDIA
   machines? The plan: kept.
 - **Q12** -- An exploited hole in a project atomos builds, and the project
@@ -354,7 +493,14 @@ change (the debianexit report, part 9):
   ways -- the kernel code is not compiled, or the recipe switched the
   feature off? The plan: yes, each with a test that proves the mapping.
 
-Q9 of the report (Apple's file systems) was settled by the owner at
+Q1, glibc's maintained release branch pinned by commit as its official
+release, was settled by the owner at 01:30 on 2026-12-24
+(D-20261224-0130; point 1). Q10, Chromium's codecs, was settled by him at
+01:47 on 2026-12-24 (D-20261224-0147): Chromium is built once, with H.264
+and AAC, and counts as proprietary under
+[0118](0118-one-consent-for-everything-proprietary.md)'s one switch;
+without that consent there is no Chromium and atomos says so with an
+error. Q9 of the report (Apple's file systems) was settled by the owner at
 ~03:58 (they stay out). Q4, whether a feature left out by a build switch reads as
 "not built", is settled by the owner's 02:06 and written in point 3, with
 its veto line. Q6, the signing device (a hardware security module or a
