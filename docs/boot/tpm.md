@@ -127,7 +127,8 @@ session (`TPM2_PolicyGetDigest`); where the two differ the seal would never
 open, and nothing is sealed.
 
 The seal is the object's two halves as the TPM marshalled them
-(`TPM2B_PUBLIC`, `TPM2B_PRIVATE`), written on every ESP of the boot set at
+(`TPM2B_PUBLIC`, `TPM2B_PRIVATE`), followed by the 32 bytes of PCR 7 it was
+sealed for (Q-499), written on every ESP of the boot set at
 `EFI/atomos/vault/vault.tpm` -- each as `vault.new`, synced, renamed,
 its directory synced, before the next is begun.
 
@@ -136,7 +137,14 @@ unit where the first pool is encrypted, each in its own. Each reads the
 seal, loads it under the storage key, holds its kind, attributes and policy
 to the vault's seal's -- a seal planted on an ESP, which nothing signs, is
 refused and named -- and unseals it in a policy session walked through the
-moment's steps with the image's signature of PCR 11. The passphrase lives
+moment's steps with the image's signature of PCR 11. A policy that is not
+the moment's is worked out again under the PCR 7 the seal names: where that
+is the policy the TPM loaded, the seal is this image's, for its key and
+reference, made under another Secure Boot state, and refused as such
+(`AnotherSecureBootState`): the machine's measured state changed, which a
+version on trial is never at fault for ([a vault that does not
+open](atomos-keyring.md#a-vault-that-does-not-open)). Nothing vouches for the
+recorded value but that digest, so a wrong one is no seal of the moment. The passphrase lives
 in the memory of the process that opened it and crosses no file. Nothing
 on the machine seals the vault again; a seal that no longer opens is
 recovered through atomos Setup (Q-484).

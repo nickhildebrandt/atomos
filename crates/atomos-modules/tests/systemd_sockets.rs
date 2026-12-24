@@ -59,35 +59,22 @@ fn a_service_started_by_its_socket_is_handed_it_and_its_socket_is_enabled() {
 
 #[test]
 fn a_service_started_by_its_socket_whose_errors_reach_the_console_says_so_once() {
-    for (service, why) in [
-        (
-            Service {
-                standard_error: systemd::Output::JournalAndConsole,
-                ..listening_at("/run/thing/socket", 0o666)
-            },
-            "a word that has to leave it",
+    // A word that has to leave the machine.
+    let unit = unit_of(&Service {
+        standard_error: systemd::Output::JournalAndConsole,
+        ..listening_at("/run/thing/socket", 0o666)
+    });
+    assert!(
+        unit.contains(
+            "StandardError=journal+console\nStandardInput=socket\nStandardOutput=journal\n"
         ),
-        (
-            Service {
-                failing: systemd::Failing::Halts,
-                ..listening_at("/run/thing/socket", 0o666)
-            },
-            "the reason it halts",
-        ),
-    ] {
-        let unit = unit_of(&service);
-        assert!(
-            unit.contains(
-                "StandardError=journal+console\nStandardInput=socket\nStandardOutput=journal\n"
-            ),
-            "{why}: {unit}"
-        );
-        assert_eq!(
-            unit.matches("StandardError=").count(),
-            1,
-            "{why}: the console's, not overwritten by the journal's: {unit}"
-        );
-    }
+        "{unit}"
+    );
+    assert_eq!(
+        unit.matches("StandardError=").count(),
+        1,
+        "the console's, not overwritten by the journal's: {unit}"
+    );
 }
 
 #[test]

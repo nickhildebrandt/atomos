@@ -254,6 +254,45 @@ fn the_step_says_which_of_the_two_it_is() {
 
 // --- the clock of the machine that runs the network ---------------------
 
+/// Requirement: Q-499 and the coordinator's ruling of 2026-12-24 -- a
+/// machine whose vault did not open keeps its clock: chrony is given the
+/// certificate and key it serves NTS with by the keyring where the vault
+/// opened, and words that are neither where it did not, and starts either
+/// way, once the vault's gate looked -- wanting it, never requiring it.
+/// Technique: equivalence partitioning -- a router that serves its networks
+/// the time, with a vault. Oracle: systemd.exec(5) -- `SetCredential=` is
+/// the value of a credential `LoadCredential=` could not load, and one with
+/// no value is ignored ("Invalid syntax", read on systemd 257's boot of the
+/// vaulted machine, 2026-12-24) -- and systemd.unit(5): the drop-in's
+/// lines, all of them, are what it changes.
+#[test]
+fn chrony_keeps_the_clock_where_the_vault_gives_it_no_certificate() {
+    let image = common::build_case(GATEWAY, &Recording::default());
+    let drop_in = text(
+        &image,
+        "/etc/systemd/system/chrony.service.d/20-atomos-nts.conf",
+    );
+    let directives: Vec<&str> = drop_in
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    assert_eq!(
+        directives,
+        [
+            "[Unit]",
+            "Wants=atomos-vault-opened.service",
+            "After=atomos-vault-opened.service",
+            "[Service]",
+            "LoadCredential=nts.pem:/run/atomos-keyring/give",
+            "LoadCredential=nts.key:/run/atomos-keyring/give",
+            "SetCredential=nts.pem:not given: the vault did not open at this start",
+            "SetCredential=nts.key:not given: the vault did not open at this start",
+            "Environment=GNUTLS_SYSTEM_PRIORITY_FILE=/etc/chrony/atomos-gnutls.conf",
+        ],
+        "{drop_in}"
+    );
+}
+
 #[test]
 fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
     // Q-243: by its name on the network, which its certificate is for, and

@@ -57,8 +57,11 @@ HostKeyAgent /run/atomos-ssh-host-key-agent/socket
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Hold this machine's SSH host key, which sshd signs with and never holds
-After=atomos-keyring.service sshd-keygen.service
+After=sshd-keygen.service
 Before=ssh.service
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=forking
@@ -156,7 +159,9 @@ ConditionPathExists=!/run/atomos-keyring/kept/ssh_host_ed25519_key
 # what keeps the key from one boot to the next.
 [Unit]
 Description=Make this machine's SSH host key, which its vault keeps
-After=atomos-keyring.service
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 [Service]
 ExecStart=
 ExecStart=/usr/bin/ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key

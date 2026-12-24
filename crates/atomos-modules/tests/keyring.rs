@@ -134,7 +134,7 @@ fn the_keyring_the_tpm_opens_the_vault_for_runs_in_the_moment_with_the_tpm_alone
     for line in [
         "\nExecStart=/usr/lib/atomos/atomos-keyring tpm\n",
         "\nDefaultDependencies=no\n",
-        "\nBefore=sysinit.target shutdown.target network-pre.target\n",
+        "\nBefore=sysinit.target shutdown.target\n",
         "\nConflicts=shutdown.target\n",
         "\nTimeoutStartSec=1min\n",
         "\nAfter=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
@@ -144,9 +144,14 @@ fn the_keyring_the_tpm_opens_the_vault_for_runs_in_the_moment_with_the_tpm_alone
         "\nSupplementaryGroups=tss\n",
         "\nCapabilityBoundingSet=\n",
         "\nRestrictAddressFamilies=AF_UNIX\n",
-        "\nFailureAction=halt\n",
+        "\nStandardError=journal+console\n",
     ] {
         assert!(keyring.contains(line), "{line:?}: {keyring}");
+    }
+    // Nothing halts the machine where it fails, and nothing of the
+    // network's waits for it (Q-499).
+    for line in ["FailureAction=", "network-pre.target"] {
+        assert!(!keyring.contains(line), "{line:?}: {keyring}");
     }
 }
 

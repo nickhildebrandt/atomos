@@ -78,11 +78,13 @@ RestartMode=direct
 # its key, into chrony's own credential directory, when chrony starts. Its
 # GnuTLS reads what it refuses from a file of chrony's own (Q-249).
 [Unit]
-Requires=atomos-keyring.service
-After=atomos-keyring.service
+Wants=atomos-vault-opened.service
+After=atomos-vault-opened.service
 [Service]
 LoadCredential=nts.pem:/run/atomos-keyring/give
 LoadCredential=nts.key:/run/atomos-keyring/give
+SetCredential=nts.pem:not given: the vault did not open at this start
+SetCredential=nts.key:not given: the vault did not open at this start
 Environment=GNUTLS_SYSTEM_PRIORITY_FILE=/etc/chrony/atomos-gnutls.conf
 == /etc/systemd/system/chrony.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of chrony.service (Q-091).

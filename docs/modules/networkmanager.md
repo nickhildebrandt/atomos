@@ -97,14 +97,14 @@ makes it require `nftables.service` and start after it: a ruleset that fails to
 load leaves the machine on no network, rather than on every network with
 nothing in front of it ([measurement 0043](../measurements/0043-firewall.md)).
 
-**It starts after the keyring it asks for secrets.** NetworkManager asks the
-[keyring](keyring.md) for a network's secrets (Q-120), so a drop-in of this
-module's, `NetworkManager.service.d/20-atomos-keyring.conf`, orders it after
-`atomos-keyring.service` (`After=` alone, written through the
-[unit module](systemd-unit.md)'s `change`): the unit that asks orders itself
-after what it asks, and the keyring names nothing that asks it. On a machine
-without a keyring the line orders it after nothing, as systemd reads an
-`After=` of a unit it does not have.
+**It waits for nothing of the keyring's.** NetworkManager asks the
+[keyring](keyring.md) for a network's secrets (Q-120) once the keyring has
+registered as its secret agent, which the keyring does as soon as both run;
+NetworkManager then activates again the connections it held back for want
+of a secret. So the LAN comes up with nobody at the console, while the
+keyring still waits for a passphrase typed there (Q-499, the coordinator's
+ruling on finding 6 of the vaultdegraded review, 2026-12-24), and neither
+unit is ordered after the other.
 
 **The daemon runs confined** (Q-091). Debian's unit keeps NetworkManager from
 little — `systemd-analyze security` scores it 7.8 — and it is the one daemon
@@ -176,7 +176,7 @@ that records what it was asked to install:
 | A configuration with no networks has neither the file nor the service link | An image carries what it needs |
 | `90-atomos.conf` is the only file in `conf.d` | The number is part of the decision |
 | A step that reaches this module is refused, naming `own_the_interfaces` | It contributes no steps; one arriving is a defect |
-| `networkmanager_starts_after_the_keyring_it_asks_for_secrets`: `20-atomos-keyring.conf` holds `[Unit]` and `After=atomos-keyring.service` and nothing else | What asks the keyring orders itself after it; the keyring's unit names nothing that asks it |
+| `networkmanager_waits_for_nothing_of_the_keyring_s`: every `After=` of NetworkManager's drop-ins on a machine whose vault a person opens, and none names the keyring | The LAN comes up while the keyring waits at the console |
 
 `crates/atomos-modules/tests/networks.rs` adds the two answers to who writes
 `/etc/resolv.conf`: `dns=none` and `rc-manager=unmanaged` on a machine that

@@ -167,9 +167,9 @@ use acceptance::threats::{kept_through_a_reboot, refused_and_let_through};
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, PASSPHRASE, RADIO_CONFIGURATION,
-    VAULTED_CLAIMS, admitted, atomos_typed, its_provider, named, the_sensor_is_handed_its_file,
-    the_vaulted_machine_as_atomos_test_tests_it, vaulted, vaulted_built, vaulted_card,
-    vaulted_office,
+    VAULTED_CLAIMS, WITHOUT_ITS_VAULT, admitted, atomos_typed, its_provider, named,
+    the_sensor_is_handed_its_file, the_vaulted_machine_as_atomos_test_tests_it, vaulted,
+    vaulted_built, vaulted_card, vaulted_office,
 };
 use acceptance::vm::{
     alone_in_a_project, assembled, broken_again, changed_in_its_project, root_logs_in,
@@ -736,9 +736,11 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
 fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // Q-115, Q-120, Q-123 on a booted machine: the image carries the vault,
     // the hypervisor hands the machine its passphrase as the credential
-    // `atomos.vault`, and the keyring opens the vault and holds it before
-    // NetworkManager starts. With a credential that does not open it, the
-    // machine stops and says why -- never a way around it.
+    // `atomos.vault`, and the keyring opens the vault and holds it, and
+    // NetworkManager asks it the network's secrets. With a credential that
+    // does not open it, the
+    // machine runs without its secrets and says why -- never a way around
+    // it (Q-499).
     let at = workspace();
     // With the operator's own tests, which `atomos test` asks below: one
     // project and one build for both, so that the test's build is the
@@ -803,50 +805,107 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         seen.iter().any(|step| step == "PAP accepted"),
         "the provider let nobody in: {seen:?}"
     );
+    let opened = held_claims(&said);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
 
-    // The same disk, and a credential that is not the passphrase.
-    let wrong = at.join("wrong");
-    std::fs::create_dir_all(&wrong).expect("a directory for the second machine");
-    let machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &wrong),
-        &wrong,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
-            cards: vec![vaulted_card()],
-            credentials: vec![credential("atomos.vault", "not the passphrase")],
-            ..described(&wrong)
-        },
-    );
-    let said = plain(&machine.until(
-        &[
-            "atomos-keyring: the vault does not open",
-            "reboot: System halted",
-        ],
-        Timeout::Boot.duration(),
-    ));
-    assert!(
-        !said.contains("TESTD summary"),
-        "a machine whose vault did not open went on to answer its claims:\n{}",
-        tail(&said)
-    );
-    // The reason, as a person at the console reads it: the line's priority
-    // is the journal's to keep, not the screen's to show.
-    assert!(
-        said.lines()
-            .any(|line| line.contains("atomos-keyring: the vault does not open"))
-            && !said.contains("<2>atomos-keyring"),
-        "{}",
-        tail(&said)
-    );
-    // Halted, it holds its memory until it is gone: gone before the test
-    // boots two more.
-    drop(machine);
+    without_its_vault(&at, &opened);
 
     the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
+}
+
+/// The vaulted machine of the disk started from `at`, given a credential
+/// that is not the passphrase: the vault does not open, and the machine runs
+/// without its secrets (Q-499, roadmap M7.34) -- the provider there as
+/// before, the office's wire too. The oracle is the same disk's start that
+/// opened the vault, whose claims that held are `opened`: each holds again
+/// but those of what needs a secret of the vault, which the list names and
+/// each of which fails -- and nothing else fails. Named among them, as the
+/// review of the block asked: DHCP served on the office's network, the
+/// resolver answering, the firewall's ruleset loaded and NetworkManager
+/// behind it, each behind no gate. A boot whose vault does not open is
+/// marked good where everything else holds (the coordinator's ruling of
+/// 2026-12-24), so the daemon's summary comes.
+fn without_its_vault(at: &Path, opened: &[String]) {
+    let shut = at.join("shut");
+    std::fs::create_dir_all(&shut).expect("a directory for the second machine");
+    let provider = its_provider(&shut, Proof::Pap);
+    let without: Vec<(&str, &str)> = [WITHOUT_ITS_VAULT, BEHIND_THE_PROVIDER].concat();
+    let machine = Machine::start(
+        &enrolled_firmware(&at.join("keys"), &shut),
+        &shut,
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(at))],
+            cards: vec![
+                Card {
+                    network: provider.card().clone(),
+                    ..vaulted_card()
+                },
+                vaulted_office(),
+            ],
+            credentials: std::iter::once(credential("atomos.vault", "not the passphrase"))
+                .chain(qemu::failing(&named(&without)))
+                .collect(),
+            ..described(&shut)
+        },
+    );
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    for line in [
+        "atomos-keyring: warning[vault-not-opened]: the vault did not open at this start: the \
+         passphrase it was given does not open it",
+        "start the machine again with the vault's passphrase",
+        "Failed to start atomos-vault-opened.service",
+    ] {
+        assert!(said.contains(line), "{line}:\n{}", tail(&said));
+    }
+    for claim in [
+        "vault:not_opened_degrades/hypervisor",
+        "vault:opened_by/hypervisor",
+        "vault:serves_without/NetworkManager.service",
+        "vault:serves_without/nftables.service",
+        "vault:serves_without/unbound.service",
+        // DHCP served on the office's network, its resolver answering, the
+        // firewall's ruleset loaded, the clock kept without its NTS
+        // certificate, and the version marked good.
+        DEGRADED_DHCP,
+        "hardening:running/unbound.service",
+        "dns:resolves_through_itself",
+        "firewall:reverse_path/vpn",
+        "firewall:before_the_network",
+        "hardening:running/chrony.service",
+        "time:synchronised",
+        "updates:blessed",
+    ] {
+        assert!(claim_held(&said, claim), "{claim}:\n{}", tail(&said));
+        assert!(
+            opened.iter().any(|held| held == claim),
+            "{claim} held on the start that opened the vault too"
+        );
+    }
+    every_claim_it_makes_about_itself(&said, &without, 20);
+    let held = held_claims(&said);
+    let lost: Vec<&String> = opened
+        .iter()
+        .filter(|claim| !held.contains(claim))
+        .filter(|claim| !without.iter().any(|(listed, _)| claim.starts_with(listed)))
+        .collect();
+    assert_eq!(lost, Vec::<&String>::new(), "{}", tail(&said));
+}
+
+/// The claim the vaulted machine serves DHCP on its office's network by.
+const DEGRADED_DHCP: &str = "hardening:running/atomos-kea@office.service";
+
+/// The ids of the claims that held on the boot that `said` it.
+fn held_claims(said: &str) -> Vec<String> {
+    reported(said)
+        .into_iter()
+        .filter_map(|line| line.strip_prefix("TESTD ok "))
+        .filter_map(|line| line.split(' ').next())
+        .map(str::to_owned)
+        .collect()
 }
 
 #[test]
@@ -1151,7 +1210,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     for claim in [
         "vault:held_open/passphrase",
         "vault:opened_by/passphrase",
-        "vault:not_opened_halts/passphrase",
+        "vault:not_opened_degrades/passphrase",
     ] {
         assert!(
             reported(&said)

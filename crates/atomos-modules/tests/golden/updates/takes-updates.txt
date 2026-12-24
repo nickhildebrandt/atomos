@@ -643,7 +643,9 @@ WantedBy=sockets.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Receive what an administrator's atomos publish sends, over mutual TLS
-After=atomos-keyring.service
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=simple

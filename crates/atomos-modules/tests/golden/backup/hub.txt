@@ -170,7 +170,10 @@ WantedBy=multi-user.target
 Description=Answer the backup's hub, or a machine fetching its backups back
 Requires=atomos-backup-delegation.service
 Wants=network-online.target
-After=network-online.target atomos-keyring.service atomos-backup-delegation.service
+After=network-online.target atomos-backup-delegation.service
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=simple
@@ -219,7 +222,10 @@ WantedBy=multi-user.target
 Description=Pull the backups of files
 Requires=atomos-backup-delegation.service
 Wants=network-online.target
-After=atomos-backup-delegation.service atomos-pool-import-backups.service network-online.target atomos-keyring.service
+After=atomos-backup-delegation.service atomos-pool-import-backups.service network-online.target
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=oneshot

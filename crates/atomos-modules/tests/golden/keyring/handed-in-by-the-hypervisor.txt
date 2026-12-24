@@ -4,7 +4,6 @@
 [Unit]
 Description=Derive this machine's early key, which its vault needs first (Q-399)
 DefaultDependencies=no
-FailureAction=halt
 Requires=atomos-pool-import-data.service
 After=atomos-pool-import-data.service
 Before=atomos-early-key.service
@@ -14,6 +13,7 @@ Type=notify
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-keyring early hypervisor
 Restart=no
+SuccessExitStatus=69
 TimeoutStartSec=1min
 # As root (§12b): this unit derives the early key of the first pool's encrypted datasets, which is root's, before the local filesystems are mounted.
 User=root
@@ -63,10 +63,8 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Open this machine's vault and hold it
-FailureAction=halt
 Wants=var-lib-atomos\x2dkeyring-vault.mount
 After=var-lib-atomos\x2dkeyring-vault.mount
-Before=network-pre.target
 
 [Service]
 Type=notify
@@ -121,4 +119,62 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+== /etc/systemd/system/atomos-vault-opened.service  file, 0644, 0:0
+# Written by atomos: the atomos-vault-opened service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Hold back what needs a secret of this machine's vault until it is open
+StartLimitIntervalSec=infinity
+StartLimitBurst=1
+Wants=atomos-keyring.service
+After=atomos-keyring.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-keyring opened
+Restart=no
+SuccessExitStatus=69
+# As root (§12b): this unit looks whether the keyring holds the vault open, by its socket in a directory root's alone.
+User=root
+Group=root
+PrivatePIDs=yes
+TimeoutStartSec=10s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-vault-opened.service  link to ../atomos-vault-opened.service, 0777, 0:0

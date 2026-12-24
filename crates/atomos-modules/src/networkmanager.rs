@@ -219,29 +219,10 @@ pub fn own_the_interfaces(
     systemd::enable(build.image, ONLINE, "network-online.target")?;
     systemd::alias(build.image, DISPATCHER, DISPATCHED_AS)?;
     systemd::harden(build.image, if dials { &DIALS } else { &HARDENED })?;
-    // It asks the keyring for a network's secrets (Q-120): after the
-    // keyring, where the machine has one -- nothing, where it has none.
-    systemd::change(
-        build.image,
-        &systemd::Changed {
-            unit: UNIT,
-            name: "20-atomos-keyring",
-            because: &["NetworkManager asks the keyring for a network's secrets (Q-120)."],
-            description: None,
-            requires: &[],
-            after: &[atomos_config::schema::vault::KEYRING_UNIT],
-            start: &[],
-            then: &[],
-            credentials: &[],
-            environment: &[],
-            groups: &[],
-            bound_to: &[],
-            wants: &[],
-            part_of: &[],
-            start_before: &[],
-            reloaded: &[],
-        },
-    )?;
+    // It asks the keyring for a network's secrets (Q-120) once the keyring
+    // registered as its agent, and waits for nothing of the keyring's: a
+    // passphrase nobody types keeps no network down (Q-499). A network it
+    // had no secret for is activated again as an agent registers.
     systemfile::install(
         build.image,
         &SystemFile {

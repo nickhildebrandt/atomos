@@ -277,8 +277,9 @@ fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
     // A member of a pair is given its certificate by the keyring, as its
     // unit starts, and starts after it -- wanting it, never requiring it: a
     // keyring that fails or stops neither stops this Kea nor keeps it from
-    // starting (F11). What the keyring could not give is given empty, and
-    // the member's own start decides what it serves then ([`started`]).
+    // starting (F11). What the keyring could not give is given as
+    // `systemd::NOT_GIVEN`, and the member's own start decides what it
+    // serves then ([`started`]).
     let keyring = failover.map_or_else(Vec::new, |_| vec![KEYRING.to_owned()]);
     let mut after = vec![protected.clone()];
     after.extend(keyring.iter().cloned());
@@ -435,9 +436,11 @@ pub fn started(failover: &Failover) -> String {
     };
     format!(
         "for credential in {credentials}; do \
-         if [ ! -s \"$CREDENTIALS_DIRECTORY/$credential\" ]; then {without}; fi; \
+         file=\"$CREDENTIALS_DIRECTORY/$credential\"; \
+         if [ ! -s \"$file\" ] || grep -qxF \"{not_given}\" \"$file\"; then {without}; fi; \
          done; \
-         exec {SERVER} -c {paired}"
+         exec {SERVER} -c {paired}",
+        not_given = crate::systemd::NOT_GIVEN,
     )
 }
 

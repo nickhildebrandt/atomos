@@ -756,7 +756,7 @@ fn install_the_server(build: &mut Build<'_>, step: &Step, kept: bool) -> Result<
 /// Ed25519 alone, saying what keeps the key, handing it to the vault where
 /// that does, and under the baseline.
 fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
-    use atomos_config::schema::vault::{KEPT, PROGRAM};
+    use atomos_config::schema::vault::{KEEP, KEPT, PROGRAM};
     let held = format!("!{KEPT}/{ED25519}");
     let mut asked = vec![
         // The packaged unit's two others, asked again.
@@ -791,7 +791,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
         "-f",
         MADE,
     ];
-    let keep = [PROGRAM, "keep", ED25519, MADE];
+    let keep = [PROGRAM, KEEP, ED25519, MADE];
     let once_made = [&keep[..]];
     systemd::change(
         image,
@@ -810,16 +810,15 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
                 "Make this machine's SSH host key, which its TPM keeps"
             }),
             requires: &[],
-            // Asked only once the keyring has said whether the vault holds one,
-            // and handed to it once made: kept, and taken from /etc/ssh.
-            after: if kept {
-                &["atomos-keyring.service"]
-            } else {
-                &[]
-            },
+            // Where the vault keeps it, asked only once it is open and has
+            // said whether it holds one -- handed to it once made, kept, and
+            // taken from /etc/ssh -- by the unit module's rule for what hands
+            // the keyring something to keep (Q-499).
+            after: &[],
             start: &make,
             then: if kept { &once_made } else { &[] },
             credentials: &[],
+            optional_credentials: &[],
             environment: &[],
             groups: &[],
             bound_to: &[],
@@ -921,12 +920,8 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
         },
         // Once the key exists: opened from the TPM before `sysinit.target`
         // or made this boot, or -- where the vault keeps it -- held by the
-        // keyring.
-        after: if kept {
-            vec!["atomos-keyring.service".to_owned(), KEYGEN.to_owned()]
-        } else {
-            vec![KEYGEN.to_owned()]
-        },
+        // keyring, whose vault it then waits for as its credential says.
+        after: vec![KEYGEN.to_owned()],
         before: vec![UNIT.to_owned()],
         ..Service::new(
             SSH_HOST_KEY_AGENT,
@@ -949,6 +944,7 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             start: &[],
             then: &[],
             credentials: &[],
+            optional_credentials: &[],
             environment: &[],
             groups: &[],
             bound_to: &[],

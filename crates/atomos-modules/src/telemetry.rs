@@ -109,7 +109,6 @@ fn unit(journal: &str) -> Service {
             "systemd-journal-flush.service".to_owned(),
             "network-online.target".to_owned(),
             "nss-lookup.target".to_owned(),
-            "atomos-keyring.service".to_owned(),
         ],
         wants: vec!["network-online.target".to_owned()],
         ..Service::new(

@@ -356,31 +356,42 @@ fn networkmanager_reads_the_settings_this_build_writes_for_it() {
     }
 }
 
-/// Requirement: Q-120 -- NetworkManager asks the keyring for a network's
-/// secrets, so it starts once the keyring holds the vault open; the keyring
-/// names no network unit of its own (decision 0031). Technique: equivalence
-/// partitioning -- a machine whose vault opens at boot, built through every
-/// module. Oracle: systemd.unit(5) -- a drop-in's `After=` orders the unit
-/// after the one it names and pulls nothing in, so a NetworkManager on a
-/// machine without a vault is not held back by a unit that is not there.
+/// Requirement: Q-499 -- a vault whose passphrase nobody types keeps no
+/// network down: NetworkManager starts after what brings the machine's
+/// interfaces and its firewall up, and after nothing of the keyring's,
+/// which it asks for a network's secrets once the keyring registered as its
+/// agent (Q-120). Technique: equivalence partitioning -- a machine whose
+/// vault opens at boot, built through every module. Oracle: systemd.unit(5)
+/// -- the `After=` lines of the unit's drop-ins, all of them, are what it
+/// waits for.
 #[test]
-fn networkmanager_starts_after_the_keyring_it_asks_for_secrets() {
+fn networkmanager_waits_for_nothing_of_the_keyring_s() {
     let sandbox = Recording::default();
     let image = common::build_on(PROJECT, MACHINE, &sandbox);
-    let drop_in = String::from_utf8(
-        image
-            .read("/etc/systemd/system/NetworkManager.service.d/20-atomos-keyring.conf")
-            .expect("NetworkManager is ordered after the keyring")
-            .to_vec(),
-    )
-    .expect("a text file");
-    let directives: Vec<&str> = drop_in
-        .lines()
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    let directory = "/etc/systemd/system/NetworkManager.service.d/";
+    let drop_ins: Vec<String> = image
+        .entries()
+        .keys()
+        .map(|path| format!("/{}", path.trim_start_matches('/')))
+        .filter(|path| path.starts_with(directory))
         .collect();
-    assert_eq!(
-        directives,
-        ["[Unit]", "After=atomos-keyring.service"],
-        "{drop_in}"
+    // Its drop-ins are read: the hardening's among them.
+    assert!(
+        drop_ins.contains(&format!("{directory}90-atomos-hardening.conf")),
+        "{drop_ins:?}"
     );
+    let mut after: Vec<String> = drop_ins
+        .iter()
+        .filter_map(|path| image.read(path))
+        .flat_map(|bytes| {
+            String::from_utf8_lossy(bytes)
+                .lines()
+                .filter(|line| line.starts_with("After="))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    after.sort();
+    // The firewall's ruleset, and nothing else (measurement 0043).
+    assert_eq!(after, ["After=nftables.service"], "{after:?}");
 }

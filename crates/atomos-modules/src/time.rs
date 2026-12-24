@@ -416,11 +416,17 @@ fn served_over_nts(image: &mut atomos_modulekit::rootfs::Rootfs, names: &str) ->
                 "GnuTLS reads what it refuses from a file of chrony's own (Q-249).",
             ],
             description: None,
-            requires: &["atomos-keyring.service"],
-            after: &["atomos-keyring.service"],
+            // Its certificate and key are optional (Q-499, the
+            // coordinator's ruling of 2026-12-24): where the vault did not
+            // open, systemd gives both empty, chrony serves no NTS -- it
+            // says it cannot load them -- and keeps the clock and serves
+            // NTP all the same; nothing waits for the vault.
+            requires: &[],
+            after: &[],
             start: &[],
             then: &[],
             credentials: &[(NTS_CERTIFICATE, GIVE), (NTS_KEY, GIVE)],
+            optional_credentials: &[NTS_CERTIFICATE, NTS_KEY],
             environment: &[("GNUTLS_SYSTEM_PRIORITY_FILE", GNUTLS)],
             groups: &[],
             bound_to: &[],

@@ -11,12 +11,14 @@ mod common;
 
 use atomos_config::schema::mounts::escaped_path;
 use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{
     self, Backoff, Capability, Changed, Device, Directories, Exception, Kind, Limits, Mount,
-    Network, Output, Recovery, Restart, Root, Service, Stopped, SystemCalls, Timer, User, Watch,
+    Network, Output, Recovery, Restart, Root, Service, Starts, Stopped, SystemCalls, Timer, User,
+    Watch, Watched,
 };
 
 use common::units::{PACKAGED_KEYGEN, directives, plain, unit_of};
@@ -273,7 +275,8 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     }
     .wanted_by("multi-user.target");
 
-    let rendered = directives(&unit_of(&service));
+    let unit = unit_of(&service);
+    let rendered = directives(&unit);
     assert_eq!(rendered["Type"], "notify");
     assert_eq!(rendered["Restart"], "always");
     assert_eq!(rendered["WorkingDirectory"], "/srv/app");
@@ -301,10 +304,22 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert_eq!(rendered["LimitNOFILE"], "65536");
     assert_eq!(rendered["MemorySwapMax"], "0");
     assert_eq!(rendered["MemoryZSwapMax"], "0");
-    assert_eq!(rendered["After"], "network-online.target");
+    // What it is ordered after, and -- given a secret of the vault -- the
+    // vault opened, which it requires too (Q-499): a line each.
+    for line in [
+        "After=network-online.target",
+        "Requires=nginx.service",
+        "Requires=atomos-vault-opened.service",
+        "After=atomos-vault-opened.service",
+        "ConditionPathExists=/run/atomos-keyring/give",
+    ] {
+        assert!(
+            unit.lines().any(|written| written == line),
+            "{line}:\n{unit}"
+        );
+    }
     assert_eq!(rendered["Before"], "chrony.service");
     assert_eq!(rendered["ConditionVirtualization"], "kvm");
-    assert_eq!(rendered["Requires"], "nginx.service");
     assert_eq!(rendered["PartOf"], "nginx.service");
     assert_eq!(rendered["WantedBy"], "multi-user.target");
     assert_eq!(
@@ -1362,7 +1377,21 @@ fn every_shape() -> Vec<Service> {
     shapes.extend(excepted_shapes());
     shapes.extend(root_shapes());
     shapes.extend(conditioned_shapes());
+    shapes.extend(the_vault_s_gate());
     shapes
+}
+
+/// The vault's gate, which a shape given a secret of the keyring requires
+/// (Q-499): once a boot, root of its own case, reaching nothing.
+fn the_vault_s_gate() -> Vec<Service> {
+    vec![Service {
+        kind: Kind::Standing,
+        restart: Restart::Never,
+        starts: Starts::Once,
+        user: User::Root(Root::VaultOpened),
+        network: Network::None,
+        ..Service::new("atomos-vault-opened", "One shape").running(&["/usr/bin/true", "-x"])
+    }]
 }
 
 /// Units asked something before they start: a value as it is, started
@@ -1475,6 +1504,7 @@ fn keygen_changed() -> Changed<'static> {
         start: MAKE,
         then: &[HAND_OVER],
         credentials: &[("k", "/run/atomos-keyring/give")],
+        optional_credentials: &[],
         environment: &[("HOME", "/run/k")],
         groups: &["unbound", "_kea"],
         reloaded: &[&[
@@ -1523,6 +1553,11 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "PartOf=atomos-keyring.service",
             "Wants=atomos-keyring.service",
             "After=atomos-keyring.service",
+            // Given a secret of the vault: it waits for the vault opened,
+            // and does not start without it (Q-499).
+            "Requires=atomos-vault-opened.service",
+            "After=atomos-vault-opened.service",
+            "ConditionPathExists=/run/atomos-keyring/give",
             "[Service]",
             // Each run before the command, which none resets.
             "ExecStartPre=/usr/lib/atomos/atomos-keyring ready k",
@@ -1557,13 +1592,17 @@ fn a_change_of_one_part_writes_that_part_alone() {
         reloaded: &[],
         ..keygen_changed()
     });
-    assert!(!written.contains("[Unit]"), "{written}");
-    assert!(!written.contains("SupplementaryGroups"), "{written}");
-    assert!(!written.contains("ExecStart"), "{written}");
+    // The credential's part: the vault opened waited for, as its
+    // credential says (Q-499), and the credential.
     assert!(
-        written.contains("[Service]\nLoadCredential=k:/run/atomos-keyring/give\n"),
+        written.contains(
+            "[Unit]\nRequires=atomos-vault-opened.service\nAfter=atomos-vault-opened.service\n\
+             ConditionPathExists=/run/atomos-keyring/give\n[Service]\nLoadCredential=k:/run/atomos-keyring/give\n"
+        ),
         "{written}"
     );
+    assert!(!written.contains("SupplementaryGroups"), "{written}");
+    assert!(!written.contains("ExecStart"), "{written}");
     // And one of the description alone has no service part at all.
     let written = changed(&Changed {
         requires: &[],
@@ -1575,6 +1614,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         start: &[],
         then: &[],
         credentials: &[],
+        optional_credentials: &[],
         environment: &[],
         groups: &[],
         reloaded: &[],
@@ -1593,6 +1633,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         start: &[],
         then: &[],
         credentials: &[],
+        optional_credentials: &[],
         environment: &[],
         groups: &[],
         reloaded: &[],
@@ -1620,6 +1661,7 @@ fn a_change_of_its_groups_alone_writes_a_service_part_with_them() {
         start: &[],
         then: &[],
         credentials: &[],
+        optional_credentials: &[],
         environment: &[],
         groups: &["unbound"],
         reloaded: &[],
@@ -1666,6 +1708,7 @@ fn an_environment_a_drop_in_cannot_say_is_refused() {
         let said = systemd::change(
             &mut rootfs,
             &Changed {
+                optional_credentials: &[],
                 environment: &environment,
                 ..keygen_changed()
             },
@@ -2562,6 +2605,9 @@ fn on_settings() -> Watch<'static> {
         service: "thing",
         description: "Do the thing again when its settings change",
         file: "/run/asker/thing",
+        watched: Watched::Exists,
+        conditions: &[],
+        wanted_by: "paths.target",
     }
 }
 
@@ -2603,6 +2649,73 @@ fn a_path_unit_starts_its_service_while_its_request_is_there() {
     );
 }
 
+/// Requirement: archreview-r21 R21-10 -- a service that answers the
+/// questions another leaves in a directory runs while one is there, and
+/// only where its conditions hold, asked of the path unit itself; started
+/// by the one unit that asks. Technique: one representative, every line of
+/// the path unit read back. Oracle: systemd.path(5) -- `DirectoryNotEmpty=`
+/// is level-triggered and `MakeDirectory=` makes the directory it watches
+/// -- and systemd.unit(5): a condition of the path unit keeps it from
+/// watching, and a `.wants/` link is what starts it.
+#[test]
+fn a_path_unit_starts_its_service_while_its_directory_holds_a_request() {
+    let mut rootfs = Rootfs::new();
+    let watch = Watch {
+        service: "answerer",
+        description: "Answer the questions left for it",
+        file: "/run/asker",
+        watched: Watched::HoldsOne,
+        conditions: &[
+            ("ConditionPathExists", "/dev/ttyS0"),
+            ("ConditionKernelCommandLine", "!console=ttyS0"),
+        ],
+        wanted_by: "asker.service",
+    };
+    systemd::watch(&mut rootfs, &watch).expect("a writable tree");
+    let unit = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/answerer.path")
+            .expect("the path unit is written")
+            .to_vec(),
+    )
+    .expect("text");
+    let lines: Vec<&str> = unit
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "[Unit]",
+            "Description=Answer the questions left for it",
+            "ConditionPathExists=/dev/ttyS0",
+            "ConditionKernelCommandLine=!console=ttyS0",
+            "[Path]",
+            "DirectoryNotEmpty=/run/asker",
+            "MakeDirectory=yes",
+            "Unit=answerer.service",
+            "[Install]",
+            "WantedBy=asker.service",
+        ],
+        "{unit}"
+    );
+    assert_eq!(
+        rootfs
+            .entry("/etc/systemd/system/asker.service.wants/answerer.path")
+            .map(|entry| &entry.content),
+        Some(&Content::Symlink("../answerer.path".to_owned())),
+        "{unit}"
+    );
+    assert_eq!(
+        systemd::watched_by(&watch),
+        [
+            Place::path("/etc/systemd/system/answerer.path"),
+            Place::path("/etc/systemd/system/asker.service.wants/answerer.path"),
+        ],
+        "the places declared are the places written"
+    );
+}
+
 #[test]
 fn a_path_unit_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
     for watch in [
@@ -2624,6 +2737,14 @@ fn a_path_unit_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
         },
         Watch {
             file: "/run/asker/its thing",
+            ..on_settings()
+        },
+        Watch {
+            conditions: &[("PathExists", "/dev/ttyS0")],
+            ..on_settings()
+        },
+        Watch {
+            conditions: &[("ConditionPathExists", "/dev/ttyS0\nPathExists=/")],
             ..on_settings()
         },
     ] {
@@ -2696,46 +2817,6 @@ fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
         out.status.success() && said.trim().is_empty(),
         "systemd-analyze verify:\n{said}"
     );
-}
-
-#[test]
-fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_console() {
-    // The early key's (Q-399): a key that does not load is never worked
-    // around, as a vault that does not open is not.
-    let mut rootfs = Rootfs::new();
-    let mut halting =
-        Service::new("atomos-early-key", "Load the early key").running(&["/usr/bin/true"]);
-    halting.kind = systemd::Kind::Oneshot;
-    halting.failing = systemd::Failing::Halts;
-    systemd::install(&mut rootfs, &halting)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let unit = String::from_utf8(
-        rootfs
-            .read("/etc/systemd/system/atomos-early-key.service")
-            .expect("the unit")
-            .to_vec(),
-    )
-    .expect("text");
-    let (unit_section, service_section) = unit.split_once("[Service]").expect("two sections");
-    assert!(unit_section.contains("FailureAction=halt\n"), "{unit}");
-    assert!(
-        service_section.contains("StandardError=journal+console\n"),
-        "{unit}"
-    );
-    // And one that does not, neither.
-    let mut plain = Rootfs::new();
-    let quiet = Service::new("atomos-quiet", "Do nothing").running(&["/usr/bin/true"]);
-    systemd::install(&mut plain, &quiet)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let unit = String::from_utf8(
-        plain
-            .read("/etc/systemd/system/atomos-quiet.service")
-            .expect("the unit")
-            .to_vec(),
-    )
-    .expect("text");
-    assert!(!unit.contains("FailureAction"), "{unit}");
-    assert!(!unit.contains("journal+console"), "{unit}");
 }
 
 #[test]

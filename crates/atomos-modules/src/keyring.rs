@@ -17,13 +17,24 @@
 //!   says and holds it, root's ([`Root::Vault`]): no capability, local
 //!   sockets alone, the file system read-only but for the one directory a
 //!   question for the passphrase goes in and the runtime vault, nothing of
-//!   its memory swapped or dumped; a vault that does not open stops the
-//!   machine, the reason on its console (decision 0031);
+//!   its memory swapped or dumped; a vault that does not open leaves the
+//!   machine running without its secrets, the cause on its console (Q-499,
+//!   replacing decision 0031's halt);
+//! - **the vault's gate**, `atomos-vault-opened.service`
+//!   ([`Root::VaultOpened`]): what cannot start without a secret of the
+//!   vault requires it and is conditioned on the keyring's socket that
+//!   gives secrets, by the unit module's one rule
+//!   ([`systemd::Service::credentials`]); it fails where the vault did not
+//!   open, so that a version on trial falls back to the one before
+//!   (decision 0067) -- but for the one cause that is the machine's, its
+//!   measured state changed, where it ends with the status declared its
+//!   success;
 //! - **the early key's**, where the first pool is encrypted (Q-399): the
 //!   vault opened the same way before the local filesystems are mounted and
 //!   the early key derived from the unlock key that opened it, kept nowhere,
 //!   confined as the keyring is, with no device but the TPM where the TPM
-//!   opens the vault ([`Root::EarlyKey`]);
+//!   opens the vault ([`Root::EarlyKey`]); a key that does not open leaves
+//!   the datasets it opens shut, and nothing else;
 //! - **systemd's password agent on the serial line**, beside the console's,
 //!   where the vault opens with a passphrase ([`Root::PasswordAgent`]).
 //!
@@ -40,7 +51,9 @@
 //! atomos's carries (§12).
 
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit};
-use atomos_config::schema::vault::{EARLY_UNIT, KEYRING_UNIT, PROGRAM, RUNTIME_MOUNT, Unlock};
+use atomos_config::schema::vault::{
+    EARLY_UNIT, KEYRING_UNIT, MEASURED_STATE_CHANGED, OPENED_UNIT, PROGRAM, RUNTIME_MOUNT, Unlock,
+};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -49,8 +62,8 @@ use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 use crate::systemd::{
-    self, Device, Failing, Kind, Network, Patience, Restart, Root, Service, SystemCalls, TpmRole,
-    User,
+    self, Device, Kind, Network, Output, Patience, Restart, Root, Service, Starts, SystemCalls,
+    TpmRole, User, Watch, Watched,
 };
 
 /// The name the configuration and the build log use.
@@ -134,6 +147,11 @@ impl Module for Keyring {
                 units = units.writes(place);
             }
         }
+        if way == Unlock::Passphrase {
+            for place in systemd::watched_by(&serial_watch()) {
+                units = units.writes(place);
+            }
+        }
         steps.push(units);
         Ok(steps)
     }
@@ -163,6 +181,9 @@ impl Module for Keyring {
         let early = step.inputs.get(EARLY_POOL).map(String::as_str);
         for service in services(way, runtime, early) {
             systemd::install(build.image, &service)?;
+        }
+        if way == Unlock::Passphrase {
+            systemd::watch(build.image, &serial_watch())?;
         }
         Ok(())
     }
@@ -199,11 +220,11 @@ const QUESTIONS: &str = "/run/systemd/ask-password";
 const SERIAL_AGENT: &str = "atomos-ask-password-serial";
 
 /// The units that run the keyring for a vault that opens `way`: the
-/// keyring's, keeping the runtime vault where `runtime`; the early key's,
-/// where the first pool -- `early` -- is encrypted; and the serial line's
-/// password agent, where a person types the passphrase.
+/// keyring's, keeping the runtime vault where `runtime`; the vault's gate;
+/// the early key's, where the first pool -- `early` -- is encrypted; and the
+/// serial line's password agent, where a person types the passphrase.
 fn services(way: Unlock, runtime: bool, early: Option<&str>) -> Vec<Service> {
-    let mut services = vec![keyring(way, runtime)];
+    let mut services = vec![keyring(way, runtime), opened()];
     services.extend(early.map(|pool| early_key(way, pool)));
     if way == Unlock::Passphrase {
         services.push(serial_agent());
@@ -213,19 +234,19 @@ fn services(way: Unlock, runtime: bool, early: Option<&str>) -> Vec<Service> {
 
 /// What the keyring's and the early key's units share: root's
 /// ([`Root::Vault`] or [`Root::EarlyKey`]), ready once the vault or the key
-/// is open (`sd_notify`), never started again -- one that does not open stops
-/// the machine, the reason on its console (decision 0031): no other way,
-/// and no retry. The halt is interim: Q-499 replaces it by the verified
-/// image running without secrets, built as roadmap M7.34 -- the passphrase
-/// imported from the hypervisor or asked of a
-/// person, local sockets alone and no capability, none of the calls that
-/// need one or change what the kernel grants it, a runtime directory its
-/// own, and nothing of its memory swapped or dumped.
+/// is open, or the keyring once it is known not to (`sd_notify`), never
+/// started again -- no other way, and no retry -- and what they say on the
+/// console as well: the cause and the way back, where it does not open
+/// (Q-499, roadmap M7.34; decision 0031's halt replaced); the passphrase
+/// imported from the hypervisor or asked of a person, local sockets alone
+/// and no capability, none of the calls that need one or change what the
+/// kernel grants it, a runtime directory its own, and nothing of its memory
+/// swapped or dumped.
 fn holding_a_key(mut service: Service, case: Root, way: Unlock) -> Service {
     service.kind = Kind::Notify;
     service.user = User::Root(case);
     service.restart = Restart::Never;
-    service.failing = Failing::Halts;
+    service.standard_error = Output::JournalAndConsole;
     service.network = Network::Unix;
     service.refused_calls = vec![SystemCalls::Privileged, SystemCalls::Resources];
     service.directories.private_runtime = true;
@@ -244,9 +265,9 @@ fn holding_a_key(mut service: Service, case: Root, way: Unlock) -> Service {
             // (Q-484, decision 0258 as amended 2026-12-23).
             // Without default dependencies, it says what they would: stopped
             // for shutdown, and before it. And a TPM that does not answer
-            // holds `sysinit.target` up a minute at most, then stops the
-            // machine, said: the opening has a minute, as the early
-            // unit's has.
+            // holds `sysinit.target` up a minute at most, then fails the
+            // unit, said: the opening has a minute, as the early unit's
+            // has.
             service = TpmRole::VaultOpener.granted(service);
             service.early = true;
             service.after.extend(
@@ -272,8 +293,11 @@ fn holding_a_key(mut service: Service, case: Root, way: Unlock) -> Service {
 /// where the machine keeps one: its mount waited for and wanted, not
 /// required -- a pool that is not there leaves the keyring its directory,
 /// which it reads as no pool and says so, rather than a machine that stops.
-/// Before the network is set up, which may ask it for a secret: what asks
-/// it orders itself after it.
+/// Ordered before nothing of the network's, and nothing of the network's
+/// waits for it (Q-499): a passphrase nobody types at the console keeps no
+/// network down. NetworkManager asks it for a network's secrets once it
+/// registered as NetworkManager's agent, whenever that is, and activates
+/// again a network it had no secret for as an agent registers.
 fn keyring(way: Unlock, runtime: bool) -> Service {
     let name = KEYRING_UNIT.trim_end_matches(".service");
     let mut start = vec![PROGRAM, way.word()];
@@ -291,7 +315,6 @@ fn keyring(way: Unlock, runtime: bool) -> Service {
     // A `/dev` of its own where it is granted no device: the TPM's way
     // grants it the TPM.
     service.private_devices = service.devices.is_empty();
-    service.before.push("network-pre.target".to_owned());
     if runtime {
         let mount = format!(
             "{}.mount",
@@ -305,6 +328,46 @@ fn keyring(way: Unlock, runtime: bool) -> Service {
     service
 }
 
+/// The vault's gate (Q-499, roadmap M7.34): `atomos-keyring opened`, once
+/// the keyring is ready, ends well where the keyring made its socket that
+/// gives secrets, which it makes where the vault opened alone; ends with
+/// [`MEASURED_STATE_CHANGED`], declared its success, where the machine's
+/// measured state keeps the vault shut -- the one cause that is never the
+/// version's --; and fails for every other, so that a version on trial
+/// falls back to the one before, which may well open the vault (the
+/// coordinator's ruling of 2026-12-24). A oneshot that stays active: what
+/// requires it, conditioned on that socket, starts exactly where the vault
+/// is open. Root's ([`Root::VaultOpened`]), as that socket is in a directory
+/// root's alone; no socket of its own, and no network. Started once a boot,
+/// its verdict standing ([`Starts::Once`]): a start requested for each
+/// connection to a socket that starts a unit behind it runs nothing again.
+/// It wants the keyring rather than requiring it, so that a keyring stopped
+/// or started again takes nothing down that already has its secret.
+fn opened() -> Service {
+    let mut service = Service::new(
+        OPENED_UNIT.trim_end_matches(".service"),
+        "Hold back what needs a secret of this machine's vault until it is open",
+    )
+    .running(&[PROGRAM, "opened"])
+    .wanted_by("multi-user.target");
+    service.kind = Kind::Standing;
+    service.restart = Restart::Never;
+    service.user = User::Root(Root::VaultOpened);
+    service.network = Network::None;
+    service.private_devices = true;
+    service.refused_calls = vec![SystemCalls::Privileged, SystemCalls::Resources];
+    service.starts = Starts::Once;
+    service.declared_status = Some(MEASURED_STATE_CHANGED);
+    service.wants = vec![KEYRING_UNIT.to_owned()];
+    service.after = vec![KEYRING_UNIT.to_owned()];
+    // One look at a path.
+    service.limits.time = Some(GATE_LIMIT.to_owned());
+    service
+}
+
+/// How long the vault's gate may take: one look at a path.
+const GATE_LIMIT: &str = "10s";
+
 /// The early unit (Q-399): `atomos-keyring early`, opening the vault the way
 /// it opens -- `way` -- before the local filesystems are mounted, deriving
 /// the early key from the unlock key that opened it, and giving it to the
@@ -313,7 +376,10 @@ fn keyring(way: Unlock, runtime: bool) -> Service {
 /// `/dev` of its own where it is granted no device: the TPM's way grants it
 /// the TPM, whose seal it opens itself. An unlock key the TPM opens, or a
 /// passphrase the hypervisor handed over, needs no person: the start has a
-/// minute.
+/// minute. Where the machine's measured state keeps the vault shut, it
+/// ends with [`MEASURED_STATE_CHANGED`], declared its success, and the unit
+/// that loads the key is not started, by its condition on the socket that
+/// gives it (Q-499).
 fn early_key(way: Unlock, pool: &str) -> Service {
     let name = EARLY_UNIT.trim_end_matches(".service");
     let mut service = holding_a_key(
@@ -326,6 +392,7 @@ fn early_key(way: Unlock, pool: &str) -> Service {
         way,
     );
     service.private_devices = service.devices.is_empty();
+    service.declared_status = Some(MEASURED_STATE_CHANGED);
     if way != Unlock::Passphrase {
         service.start_patience = Some(Patience::Span("1min"));
     }
@@ -345,11 +412,10 @@ fn early_key(way: Unlock, pool: &str) -> Service {
 }
 
 /// The serial line's password agent, systemd's own, beside the console's
-/// (Q-115): started with the keyring, where the first serial line is there
-/// and the kernel's console is not it -- a virtual machine's, a test's,
-/// where the console's agent already asks there, and two on one line would
-/// ask twice. Root's ([`Root::PasswordAgent`]), with the line its one
-/// device and local sockets alone.
+/// (Q-115): run once for the questions there are, while there are any --
+/// not watching the whole uptime (archreview-r21) -- and started by
+/// [`serial_watch`]. Root's ([`Root::PasswordAgent`]), with the line its
+/// one device and local sockets alone.
 fn serial_agent() -> Service {
     let mut service = Service::new(
         SERIAL_AGENT,
@@ -357,22 +423,37 @@ fn serial_agent() -> Service {
     )
     .running(&[
         "/usr/bin/systemd-tty-ask-password-agent",
-        "--watch",
+        "--query",
         "--console=/dev/ttyS0",
-    ])
-    .wanted_by(KEYRING_UNIT);
+    ]);
     service.user = User::Root(Root::PasswordAgent);
     service.restart = Restart::Never;
     service.network = Network::Unix;
     service.devices = vec![Device::SerialLine];
-    service.conditions = vec![
-        (
-            "ConditionKernelCommandLine".to_owned(),
-            "!console=ttyS0".to_owned(),
-        ),
-        ("ConditionPathExists".to_owned(), "/dev/ttyS0".to_owned()),
-    ];
     service
+}
+
+/// What starts the serial line's password agent: a question in
+/// [`QUESTIONS`], watched from the keyring's start on -- systemd's own wall
+/// agent is started so as well -- where the first serial line is there and
+/// the kernel's console is not it: a virtual machine's, a test's, where the
+/// console's agent already asks there, and two on one line would ask twice.
+/// The conditions are the path unit's: a service skipped by its own would
+/// leave the question there, and the path unit starting it again at once.
+/// A question answered on the console is taken back, and the agent stops
+/// asking for it.
+fn serial_watch() -> Watch<'static> {
+    Watch {
+        service: SERIAL_AGENT,
+        description: "Ask on the serial line while the system asks for a password",
+        file: QUESTIONS,
+        watched: Watched::HoldsOne,
+        conditions: &[
+            ("ConditionKernelCommandLine", "!console=ttyS0"),
+            ("ConditionPathExists", "/dev/ttyS0"),
+        ],
+        wanted_by: KEYRING_UNIT,
+    }
 }
 
 /// The input that says the libraries' step lays decision 0065's barrier:
@@ -401,7 +482,7 @@ mod tests {
     use atomos_modulekit::step::Step;
     use atomos_modulekit::written::Written;
 
-    use super::{EARLY_POOL, KEPT, Keyring, NOT_KEPT, RUNTIME, UNLOCK, services};
+    use super::{EARLY_POOL, KEPT, Keyring, NOT_KEPT, RUNTIME, UNLOCK, serial_watch, services};
 
     /// Where the unit module writes a unit.
     const UNITS: &str = "/etc/systemd/system";
@@ -420,7 +501,8 @@ mod tests {
     const AT_BOOT: [Unlock; 3] = [Unlock::Hypervisor, Unlock::Passphrase, Unlock::Tpm];
 
     /// The units `services(way, runtime, early)` names, installed into an
-    /// empty image.
+    /// empty image, and the serial line's agent's path unit where a person
+    /// types the passphrase, as the step writes them.
     fn installed(way: Unlock, runtime: bool, early: Option<&str>) -> Rootfs {
         let mut image = Rootfs::new();
         for service in services(way, runtime, early) {
@@ -430,6 +512,11 @@ mod tests {
                     service.name,
                     atomos_error::said(&error)
                 )
+            });
+        }
+        if way == Unlock::Passphrase {
+            crate::systemd::watch(&mut image, &serial_watch()).unwrap_or_else(|error| {
+                panic!("the path unit is written: {}", atomos_error::said(&error))
             });
         }
         image
@@ -493,13 +580,16 @@ mod tests {
     }
 
     /// Requirement: Q-115 and decision 0031 -- the keyring opens the vault
-    /// the one way the configuration names, ready once it is open, and a
-    /// vault that does not open stops the machine with no fallback and no
-    /// retry; Q-120 -- a hypervisor's passphrase is imported as a credential.
+    /// the one way the configuration names, ready once it is open or known
+    /// not to, with no fallback and no retry; Q-499 -- a vault that does not
+    /// open stops nothing but what needs it, its cause on the console, and
+    /// the network waits for no passphrase;
+    /// Q-120 -- a hypervisor's passphrase is imported as a credential.
     /// Technique: equivalence partitioning over the ways a vault opens at
     /// boot, each unit rendered through the unit module and read line by
-    /// line. Oracle: systemd.service(5) and systemd.exec(5) -- the
-    /// directives that say each requirement -- and decision 0031.
+    /// line. Oracle: systemd.service(5), systemd.unit(5) (`FailureAction=`
+    /// defaults to `none`) and systemd.exec(5) -- the directives that say
+    /// each requirement -- and Q-499.
     #[test]
     fn the_keyring_opens_the_vault_the_one_way_its_unit_names() {
         for way in AT_BOOT {
@@ -507,11 +597,10 @@ mod tests {
             let unit = unit(&image, "atomos-keyring.service");
             for wanted in [
                 format!("ExecStart=/usr/lib/atomos/atomos-keyring {}", way.word()),
-                // Ready when the vault is open, and a vault that does not open
-                // stops the machine, the reason on its console.
+                // Ready when the vault is open, or known not to; the cause
+                // on its console.
                 "Type=notify".to_owned(),
                 "Restart=no".to_owned(),
-                "FailureAction=halt".to_owned(),
                 "StandardError=journal+console".to_owned(),
                 "WantedBy=multi-user.target".to_owned(),
                 // Its own runtime directory, which no one else reads.
@@ -548,8 +637,11 @@ mod tests {
             assert!(set(&unit, "ProtectProc").is_empty(), "{unit}");
             assert_eq!(set(&unit, "ProcSubset"), ["ProcSubset=pid"], "{unit}");
             assert!(!holds(&unit, "PrivatePIDs=yes"), "{unit}");
-            // Before the network is set up; what asks it for a secret orders
-            // itself after it -- NetworkManager is not named.
+            // Ordered before nothing of the network's: the network comes up
+            // while a person has yet to type the passphrase -- nobody may be
+            // at the console (Q-499, the coordinator's ruling of 2026-12-24
+            // on finding 6) -- and what asks it a secret asks once it runs.
+            // Nothing halts the machine where it fails.
             // The TPM's opens the seal itself in the one moment the image's
             // signed policy opens it, before sysinit.target, after every unit
             // of systemd's that measures into a PCR before then, without
@@ -557,18 +649,17 @@ mod tests {
             // (decision 0258 as amended 2026-12-23).
             let (before, after) = match way {
                 Unlock::Tpm => (
-                    "Before=sysinit.target shutdown.target network-pre.target",
+                    vec!["Before=sysinit.target shutdown.target"],
                     vec![
                         "After=tpm2.target systemd-tpm2-setup-early.service \
                          systemd-tpm2-setup.service systemd-pcrmachine.service \
                          systemd-pcrfs-root.service",
                     ],
                 ),
-                Unlock::Hypervisor | Unlock::Passphrase => {
-                    ("Before=network-pre.target", Vec::new())
-                }
+                Unlock::Hypervisor | Unlock::Passphrase => (Vec::new(), Vec::new()),
             };
-            assert_eq!(set(&unit, "Before"), [before], "{unit}");
+            assert_eq!(set(&unit, "Before"), before, "{unit}");
+            assert!(set(&unit, "FailureAction").is_empty(), "{unit}");
             assert_eq!(set(&unit, "After"), after, "{unit}");
             assert_eq!(
                 holds(&unit, "DefaultDependencies=no"),
@@ -702,11 +793,13 @@ mod tests {
                 // before the unit that loads the key it gives.
                 "DefaultDependencies=no".to_owned(),
                 "Requires=atomos-pool-import-data.service".to_owned(),
-                // Ready once the key is open, and a key that does not open
-                // stops the machine, the reason on its console.
+                // Ready once the key is open; a key that does not open ends
+                // the unit, the cause on its console, and nothing else -- with
+                // the status declared its success where the machine's
+                // measured state keeps it shut (Q-499).
                 "Type=notify".to_owned(),
                 "Restart=no".to_owned(),
-                "FailureAction=halt".to_owned(),
+                "SuccessExitStatus=69".to_owned(),
                 "StandardError=journal+console".to_owned(),
                 "RuntimeDirectory=atomos-early".to_owned(),
                 "RuntimeDirectoryMode=0700".to_owned(),
@@ -796,26 +889,88 @@ mod tests {
             );
             // Pulled in by what needs it, never started for nothing.
             assert!(!unit.contains("[Install]"), "{unit}");
+            assert!(set(&unit, "FailureAction").is_empty(), "{unit}");
+        }
+    }
+
+    /// Requirement: Q-499, roadmap M7.34 and the coordinator's ruling of
+    /// 2026-12-24 -- one unit stands for the vault at this start: it looks
+    /// once the keyring started, stays active where the vault opened, ends
+    /// with the status declared its success where the machine's measured
+    /// state keeps it shut, and fails otherwise, once a boot; a keyring
+    /// stopped takes it nowhere; and the one link to it is
+    /// `multi-user.target`'s. Technique: equivalence partitioning over the
+    /// ways a vault opens, the unit and every link to it read back from the
+    /// image the step wrote. Oracle: systemd.service(5) (`Type=oneshot`,
+    /// `RemainAfterExit=`, `SuccessExitStatus=`), systemd.unit(5) (`Wants=`,
+    /// `After=`, `StartLimitBurst=`, a `.wants/` or `.requires/` link is a
+    /// dependency on the unit it names).
+    #[test]
+    fn the_vault_s_gate_looks_once_the_keyring_started_and_declares_the_machine_s_cause() {
+        let gate = atomos_config::schema::vault::OPENED_UNIT;
+        assert_eq!(atomos_config::schema::vault::MEASURED_STATE_CHANGED, 69);
+        for way in AT_BOOT {
+            let step = units_step(&configured(way, Pool::None)).expect("the units step");
+            let image = ran(&step);
+            let unit = unit(&image, gate);
+            for wanted in [
+                "ExecStart=/usr/lib/atomos/atomos-keyring opened",
+                "Type=oneshot",
+                "RemainAfterExit=yes",
+                "Restart=no",
+                "SuccessExitStatus=69",
+                "Wants=atomos-keyring.service",
+                "After=atomos-keyring.service",
+                "StartLimitIntervalSec=infinity",
+                "StartLimitBurst=1",
+                "WantedBy=multi-user.target",
+                "User=root",
+                "CapabilityBoundingSet=",
+                "PrivateDevices=yes",
+                "PrivateNetwork=yes",
+                "RestrictAddressFamilies=none",
+                "SystemCallFilter=~@privileged",
+                "SystemCallFilter=~@resources",
+                "TimeoutStartSec=10s",
+            ] {
+                assert!(holds(&unit, wanted), "{wanted:?} in:\n{unit}");
+            }
+            let linked: Vec<String> = image
+                .entries()
+                .keys()
+                .map(|path| format!("/{}", path.trim_start_matches('/')))
+                .filter(|path| path.ends_with(&format!("/{gate}")) && path.starts_with(UNITS))
+                .filter(|path| *path != format!("{UNITS}/{gate}"))
+                .collect();
+            assert_eq!(
+                linked,
+                [format!("{UNITS}/multi-user.target.wants/{gate}")],
+                "{way:?}"
+            );
         }
     }
 
     /// Requirement: Q-115 -- where the vault opens with a passphrase, the
     /// serial line asks for it as the console does, where there is a serial
-    /// line and it is not the kernel's console already. Technique:
+    /// line and it is not the kernel's console already; archreview-r21 --
+    /// asked while a question is there, by an agent that answers the ones
+    /// there are and ends, not one watching the whole uptime. Technique:
     /// equivalence partitioning over the ways a vault opens at boot -- the
-    /// agent for the one, none for the other. Oracle: systemd.unit(5)
-    /// (`ConditionKernelCommandLine=`, `ConditionPathExists=`, the
-    /// `.wants/` link `[Install]` makes) and systemd.exec(5) (`DeviceAllow=`).
+    /// agent for the one, none for the other. Oracle: systemd.path(5)
+    /// (`DirectoryNotEmpty=`), systemd.unit(5) (`ConditionKernelCommandLine=`,
+    /// `ConditionPathExists=`, the `.wants/` link `[Install]` makes),
+    /// systemd.exec(5) (`DeviceAllow=`) and systemd-tty-ask-password-agent(1):
+    /// `--query` answers the questions there are and exits, `--watch` keeps
+    /// watching.
     #[test]
-    fn a_passphrase_is_asked_on_the_serial_line_where_the_console_is_not_it() {
+    fn a_passphrase_is_asked_on_the_serial_line_while_a_question_is_there() {
         let agent = "atomos-ask-password-serial.service";
-        let link = format!("{UNITS}/atomos-keyring.service.wants/{agent}");
+        let watcher = "atomos-ask-password-serial.path";
+        let link = format!("{UNITS}/atomos-keyring.service.wants/{watcher}");
         let image = installed(Unlock::Passphrase, false, None);
         let unit = unit(&image, agent);
         for wanted in [
-            "ExecStart=/usr/bin/systemd-tty-ask-password-agent --watch --console=/dev/ttyS0",
-            "ConditionKernelCommandLine=!console=ttyS0",
-            "ConditionPathExists=/dev/ttyS0",
+            "ExecStart=/usr/bin/systemd-tty-ask-password-agent --query --console=/dev/ttyS0",
             "Restart=no",
             "User=root",
             "CapabilityBoundingSet=",
@@ -823,10 +978,12 @@ mod tests {
             "DeviceAllow=/dev/ttyS0 rw",
             "PrivateNetwork=yes",
             "RestrictAddressFamilies=AF_UNIX",
-            "WantedBy=atomos-keyring.service",
         ] {
             assert!(holds(&unit, wanted), "{wanted:?} in:\n{unit}");
         }
+        // Started by its path unit alone, which holds the conditions.
+        assert!(!unit.contains("[Install]"), "{unit}");
+        assert!(set(&unit, "ConditionPathExists").is_empty(), "{unit}");
         assert_eq!(
             set(&unit, "DeviceAllow"),
             ["DeviceAllow=/dev/ttyS0 rw"],
@@ -837,13 +994,25 @@ mod tests {
         assert!(set(&unit, "ProtectProc").is_empty(), "{unit}");
         assert_eq!(set(&unit, "ProcSubset"), ["ProcSubset=pid"], "{unit}");
         assert!(!holds(&unit, "PrivatePIDs=yes"), "{unit}");
+        let path = self::unit(&image, watcher);
+        for wanted in [
+            "ConditionKernelCommandLine=!console=ttyS0",
+            "ConditionPathExists=/dev/ttyS0",
+            "DirectoryNotEmpty=/run/systemd/ask-password",
+            "MakeDirectory=yes",
+            "Unit=atomos-ask-password-serial.service",
+            "WantedBy=atomos-keyring.service",
+        ] {
+            assert!(holds(&path, wanted), "{wanted:?} in:\n{path}");
+        }
         assert_eq!(
             image.entry(&link).map(|entry| &entry.content),
-            Some(&Content::Symlink(format!("../{agent}")))
+            Some(&Content::Symlink(format!("../{watcher}")))
         );
         // A hypervisor hands the passphrase over: nobody is asked.
         let handed = installed(Unlock::Hypervisor, false, None);
         assert!(!handed.exists(&format!("{UNITS}/{agent}")));
+        assert!(!handed.exists(&format!("{UNITS}/{watcher}")));
         assert!(!handed.exists(&link));
     }
 
@@ -1014,14 +1183,15 @@ mod tests {
         whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
     }
 
-    /// Requirement: decision 0031 and section 12 -- the keyring and the
-    /// early key are confined under the same ceiling the booted machine is
-    /// held to (`hardening:confined/atomos-keyring.service`). Technique:
-    /// equivalence partitioning over every way the units are written -- the
-    /// keyring for each way with and without the runtime vault, the early
-    /// unit for each way -- and the serial line's agent under a ceiling of
-    /// its own. Oracle: `systemd-analyze security`, systemd's own exposure
-    /// score, against [`atomos_config::expectations::KEYRING_EXPOSURE`] and
+    /// Requirement: decision 0031 and section 12 -- the keyring, its gate
+    /// and the early key are confined under the same ceiling the booted
+    /// machine is held to (`hardening:confined/atomos-keyring.service`).
+    /// Technique: equivalence partitioning over every way the units are
+    /// written -- the keyring for each way with and without the runtime
+    /// vault, the gate and the early unit for each way -- and the serial
+    /// line's agent under a ceiling of its own. Oracle: `systemd-analyze
+    /// security`, systemd's own exposure score, against
+    /// [`atomos_config::expectations::KEYRING_EXPOSURE`] and
     /// `PASSWORD_AGENT_EXPOSURE`.
     #[test]
     #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
@@ -1031,9 +1201,11 @@ mod tests {
         for way in AT_BOOT {
             for runtime in [false, true] {
                 let image = installed(way, runtime, Some("data"));
-                for file in ["atomos-keyring.service", early] {
-                    if file == early && !runtime {
-                        // The early unit does not change with the runtime vault.
+                let gate = atomos_config::schema::vault::OPENED_UNIT;
+                for file in ["atomos-keyring.service", gate, early] {
+                    if file != "atomos-keyring.service" && !runtime {
+                        // The gate and the early unit do not change with the
+                        // runtime vault.
                         continue;
                     }
                     let score = scored(file, &unit(&image, file));

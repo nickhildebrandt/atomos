@@ -97,9 +97,13 @@ fn the_unit_reads_the_journal_ships_it_and_keeps_its_cursor_beside_it() {
             format!("ReadOnlyPaths={journal}"),
             "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6".to_owned(),
             "Wants=network-online.target".to_owned(),
-            "After=systemd-journal-flush.service network-online.target nss-lookup.target \
-             atomos-keyring.service"
+            "After=systemd-journal-flush.service network-online.target nss-lookup.target"
                 .to_owned(),
+            // Given its certificate's key by the keyring: the vault opened
+            // waited for (Q-499).
+            "Requires=atomos-vault-opened.service".to_owned(),
+            "After=atomos-vault-opened.service".to_owned(),
+            "ConditionPathExists=/run/atomos-keyring/give".to_owned(),
             "ProtectSystem=strict".to_owned(),
             "CapabilityBoundingSet=".to_owned(),
         ] {

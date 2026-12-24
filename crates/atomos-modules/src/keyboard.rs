@@ -221,6 +221,7 @@ fn compiled_once(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
             start: &[CACHED_FONT],
             then: &[],
             credentials: &[],
+            optional_credentials: &[],
             environment: &[],
             groups: &[],
             bound_to: &[],

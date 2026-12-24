@@ -89,7 +89,8 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
 use crate::systemd::{
-    self, Capability, Changed, Daemon, Device, Kind, Mount, Restart, Root, Service, Timer, User,
+    self, Capability, Changed, Daemon, Device, Kind, Mount, Output, Restart, Root, Service, Timer,
+    User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -737,7 +738,6 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
                     pool,
                     what: format!("Load the pool {pool}'s key"),
                     datasets: &keyed,
-                    from: ("atomos-keyring.service", GIVE),
                     early: false,
                 },
             )?;
@@ -1136,7 +1136,6 @@ fn early_loaded(image: &mut Rootfs, pool: &str, early: &str) -> Result<(), Error
             pool,
             what: format!("Load the pool {pool}'s early key"),
             datasets: &early,
-            from: (EARLY_UNIT, EARLY_GIVE),
             early: true,
         },
     )
@@ -1152,11 +1151,9 @@ struct Loading<'a> {
     what: String,
     /// The datasets, as ZFS names them.
     datasets: &'a [String],
-    /// The unit that gives it, and the socket it gives it on.
-    from: (&'a str, &'a str),
-    /// Whether it is the early key (Q-399): loaded before the local
-    /// filesystems are mounted -- two of them need it -- and stopping the
-    /// machine where it does not load, as a vault that does not open does.
+    /// Whether it is the early key (Q-399): given by the early unit, and
+    /// loaded before the local filesystems are mounted -- two of them need
+    /// it -- rather than a key the keyring gives once the vault is open.
     early: bool,
 }
 
@@ -1164,7 +1161,11 @@ struct Loading<'a> {
 /// given as a credential -- by the keyring, an encrypted pool's, or by the
 /// early unit, the early key (Q-399) -- in memory of the unit's own that
 /// systemd takes away as the unit ends, and written nowhere. A oneshot, so
-/// that it does end.
+/// that it does end. Where what gives it opened nothing, it does not start,
+/// and the datasets it opens stay shut; nothing else stops (Q-499): the
+/// early key's waits for the early unit alone -- never for the vault, which
+/// needs the datasets it opens first -- and a key the vault derives for the
+/// vault opened, as every unit the keyring gives a secret does.
 ///
 /// A dataset not there yet -- the machine's first start, or one the
 /// configuration added since (Q-370) -- is made with that key, its own
@@ -1176,7 +1177,7 @@ struct Loading<'a> {
 fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     let script = load(loading);
     let import = import_unit(loading.pool);
-    let (giver, socket) = loading.from;
+    let socket = if loading.early { EARLY_GIVE } else { GIVE };
     let mut service = Service::new(
         loading.unit.trim_end_matches(".service"),
         loading.what.clone(),
@@ -1189,15 +1190,24 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     service.capabilities = vec![Capability::Administer];
     service.devices = vec![Device::Zfs];
     service.credentials = vec![(KEY.to_owned(), socket.to_owned())];
-    service.requires = vec![import.clone(), giver.to_owned()];
-    service.after = vec![import, giver.to_owned()];
-    service.early = loading.early;
-    // A key that does not open stops the machine, the reason on its console,
-    // as the keyring does (decision 0031); interim, until the image runs
-    // without secrets instead (Q-499, roadmap M7.34).
+    service.requires = vec![import.clone()];
+    service.after = vec![import];
     if loading.early {
-        service.failing = systemd::Failing::Halts;
+        service.requires.push(EARLY_UNIT.to_owned());
+        service.after.push(EARLY_UNIT.to_owned());
+        // Not started where the early unit gives nothing: its socket is
+        // there once it is ready, and never where the machine's measured
+        // state kept the vault shut, for which it ends with the status
+        // declared its success (Q-499).
+        service
+            .conditions
+            .push(("ConditionPathExists".to_owned(), EARLY_GIVE.to_owned()));
+        // An early key that opened and does not load is said on the
+        // console too, as one that does not open is: the runtime vault's
+        // and the journal's datasets stay shut (Q-499).
+        service.standard_error = Output::JournalAndConsole;
     }
+    service.early = loading.early;
     service.limits.time = Some(KEY_LIMIT.to_owned());
     systemd::install(image, &service)
 }
@@ -1339,6 +1349,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             start: &["/usr/sbin/zed", "-F", "-p", &pid, "-s", &state],
             then: &[],
             credentials: &[],
+            optional_credentials: &[],
             environment: &[],
             groups: &[],
             bound_to: &[],
@@ -1717,7 +1728,6 @@ esac
                 pool: "data",
                 what: String::new(),
                 datasets,
-                from: ("", ""),
                 early,
             })
         };

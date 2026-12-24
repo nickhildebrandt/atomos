@@ -211,7 +211,7 @@ pub(crate) fn vaulted_built(at: &Path, configuration: &Path) -> (Vec<u8>, String
 pub(crate) const VAULTED_CLAIMS: &[&str] = &[
     "vault:held_open/hypervisor",
     "vault:opened_by/hypervisor",
-    "vault:not_opened_halts/hypervisor",
+    "vault:not_opened_degrades/hypervisor",
     // NetworkManager took the keyring, asked it for the PPPoE password once
     // the provider answered, and was given it (decision 0032) -- and the
     // session is up, which the provider lets happen with that password
@@ -257,6 +257,64 @@ pub(crate) const VAULTED_CLAIMS: &[&str] = &[
     // every boot. What the office's clients are shown is the prober's to
     // ask, from the network, in the vaulted machine's atomos-test.
     "time:nts_given",
+];
+
+/// What the vaulted machine does not do where its vault does not open, each
+/// claim's beginning and why (Q-499, roadmap M7.34): exactly what needs a
+/// secret of the vault -- nothing else stays down. The clock is kept:
+/// chrony's NTS server's certificate is optional to it (the coordinator's
+/// ruling of 2026-12-24).
+pub(crate) const WITHOUT_ITS_VAULT: &[(&str, &str)] = &[
+    (
+        "vault:held_open/",
+        "the keyring is up without the vault, and says so instead",
+    ),
+    (
+        "networks:secret_from_vault/external",
+        "NetworkManager is given no PPPoE password",
+    ),
+    (
+        "networks:pppoe_session/external",
+        "and so no session comes up, though the provider answers",
+    ),
+    (
+        "networks:way_out/external",
+        "and so the machine has no way out",
+    ),
+    (
+        "networks:serves_nothing/external",
+        "nor is the session's link there to be asked whether DHCP serves on it",
+    ),
+    ("networks:up/vpn", "the WireGuard access is given no key"),
+    ("networks:up/lab", "nor the lab's"),
+    (
+        "wireguard:listens/",
+        "nor any tunnel its key, so none is there",
+    ),
+    ("wireguard:keyed/", "with no key of its own"),
+    ("wireguard:peer/", "and no peer"),
+    ("wireguard:routed/", "and no route to one"),
+    ("wireguard:up/office", "the office's tunnel among them"),
+    (
+        "dyndns:reads/",
+        "the program that keeps the domain needs the vault's key, and does not start",
+    ),
+    ("dyndns:learns/", "so it learns no address"),
+    ("dyndns:given", "and is given no key"),
+    (
+        "hardening:running/atomos-dyndns.service",
+        "nor is it running",
+    ),
+    (
+        "time:answers/vpn",
+        "the clock is kept and served, but not on the tunnels, which are not up",
+    ),
+    ("time:answers/lab", "the lab's among them"),
+    (
+        "updates:receiver_",
+        "the receiver of pushed versions is given the vault's key, and does not start: no \
+         version is pushed to the machine until its vault is recovered",
+    ),
 ];
 
 /// The operator's own tests of the vaulted machine's clock (Q-186): the

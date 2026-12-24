@@ -639,8 +639,18 @@ pub struct Changed<'a> {
     pub then: &'a [&'a [&'a str]],
     /// What systemd reads into the unit's own credential directory as it
     /// starts it: the credential's name, and where it is read from — a file,
-    /// or a socket that answers with it.
+    /// or a socket that answers with it. One the keyring gives makes the
+    /// unit wait for the vault, and not start without it (Q-499) -- but
+    /// one among [`Changed::optional_credentials`].
     pub credentials: &'a [(&'a str, &'a str)],
+    /// The names among [`Changed::credentials`] it starts without: each
+    /// given [`super::NOT_GIVEN`] where its source does not answer
+    /// (`SetCredential=`), the unit wanting the vault's gate and after it,
+    /// as [`super::Service::optional_credentials`] -- for a
+    /// package's unit whose own start decides what it does without them:
+    /// chrony, which serves no NTS without its certificate and keeps the
+    /// clock all the same.
+    pub optional_credentials: &'a [&'a str],
     /// What its processes find in their environment beside what systemd sets
     /// for them: a variable's name, and its value -- one word, never a
     /// secret, which a credential is for.
@@ -744,6 +754,16 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
              lower-case letters, digits, `_` and `-`"
         ));
     }
+    if let Some(name) = changed
+        .optional_credentials
+        .iter()
+        .find(|name| !changed.credentials.iter().any(|(given, _)| given == *name))
+    {
+        return Some(format!(
+            "the credential {name:?} is said to be optional, and the drop-in loads none of that \
+             name"
+        ));
+    }
     unloadable(changed.credentials.iter().copied())
 }
 
@@ -828,6 +848,26 @@ pub fn upheld(rootfs: &mut Rootfs, by: &str, unit: &str, because: &str) -> Resul
     )
 }
 
+/// The lines by which a package's unit under `changed` waits for the vault
+/// (Q-499), by the one rule of the units written here: required where it
+/// is given a secret of the vault it cannot start without, or hands the
+/// keyring something to keep; wanted where it starts without one the
+/// keyring gives; none else.
+fn vault_edges(changed: &Changed<'_>) -> Option<fn(&mut String)> {
+    let hands_over = std::iter::once(changed.start)
+        .chain(changed.start_before.iter().copied())
+        .chain(changed.then.iter().copied())
+        .any(super::hands_over);
+    let credentials = || changed.credentials.iter().copied();
+    if super::needs_the_vault(credentials(), changed.optional_credentials, hands_over) {
+        Some(super::vault_opened)
+    } else if super::waits_for_the_vault(credentials(), changed.optional_credentials) {
+        Some(super::vault_looked_at)
+    } else {
+        None
+    }
+}
+
 /// Lay a [`Changed`] over a unit the image already has, in a drop-in of this
 /// project's own.
 ///
@@ -861,12 +901,14 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     for line in changed.because {
         let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
     }
+    let vault = vault_edges(changed);
     if changed.description.is_some()
         || !changed.requires.is_empty()
         || !changed.after.is_empty()
         || !changed.bound_to.is_empty()
         || !changed.wants.is_empty()
         || !changed.part_of.is_empty()
+        || vault.is_some()
     {
         out.push_str("[Unit]\n");
         if let Some(description) = changed.description {
@@ -886,6 +928,12 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         if !changed.after.is_empty() {
             let _ = writeln!(out, "After={}", changed.after.join(" "));
+        }
+        // A package's unit given a secret of the vault, or handing it
+        // something to keep: as every unit written here, it waits for the
+        // vault and does not start without it (Q-499).
+        if let Some(edges) = vault {
+            edges(&mut out);
         }
     }
     if !changed.start.is_empty()
@@ -909,6 +957,9 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         for (name, source) in changed.credentials {
             let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
+        }
+        for name in changed.optional_credentials {
+            let _ = writeln!(out, "SetCredential={name}:{}", super::NOT_GIVEN);
         }
         for (name, value) in changed.environment {
             let _ = writeln!(out, "Environment={name}={value}");

@@ -148,7 +148,14 @@ Decided here and not offered:
   whichever member holds it answers
   ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)) —
   `ntsserverkey` and `ntsservercert` read from chrony's own credential
-  directory, which a drop-in has systemd fill from the keyring. The same
+  directory, which a drop-in has systemd fill from the keyring. Both are
+  optional to chrony (a `SetCredential=` default beside each
+  `LoadCredential=`, the words "not given: the vault did not open at this start"), and
+  chrony wants the vault's gate and starts after it, never requiring it:
+  where the vault opened it is given the keyring's, and where it did not it
+  is given those words, says it could not set its server's credentials,
+  serves no NTS and keeps the clock from its servers as ever (Q-499, the
+  coordinator's ruling of 2026-12-24). The same
   drop-in points chrony's GnuTLS at a file of its own,
   `/etc/chrony/atomos-gnutls.conf`, that refuses `ffdhe2048` -- the one
   group its default takes under 128 bits, which the TLS audit of the port

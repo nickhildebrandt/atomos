@@ -470,6 +470,7 @@ fn tls(build: &mut Build<'_>, name: &str) -> Result<(), Error> {
             start: &[],
             then: &[],
             credentials: &[],
+            optional_credentials: &[],
             environment: &[("OPENSSL_CONF", TLS_POLICY)],
             groups: &[],
             bound_to: &[],

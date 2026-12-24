@@ -30,6 +30,7 @@ use atomos_vault::Vault;
 
 use crate::say;
 use crate::secrets::Table;
+use crate::state::Cause;
 
 /// NetworkManager's name on the bus.
 const NETWORK_MANAGER: &str = "org.freedesktop.NetworkManager";
@@ -102,10 +103,21 @@ impl Refusal {
     }
 }
 
-/// What answers: the open vault, the table of what it may answer, and who
+/// What the agent answers from: the open vault, or the cause it did not
+/// open at this start, which every question is answered with (Q-499,
+/// roadmap M7.34).
+#[derive(Debug, Clone)]
+pub enum Secrets {
+    /// The vault, open.
+    Open(Arc<Vault>),
+    /// None: the vault did not open, for this cause.
+    Shut(Cause),
+}
+
+/// What answers: the secrets, the table of what it may answer, and who
 /// NetworkManager is on the bus now -- nobody, while it is not there.
 struct Agent {
-    vault: Arc<Vault>,
+    secrets: Secrets,
     table: Table,
     network_manager: Option<String>,
 }
@@ -199,7 +211,17 @@ impl Agent {
                     "no {setting_name} secret of this connection is held"
                 ))
             })?;
-        let held = self.vault.get(&secret.entry).map_err(|_| {
+        let vault = match &self.secrets {
+            Secrets::Open(vault) => vault,
+            Secrets::Shut(cause) => {
+                return Err(Refusal::NoSecrets(format!(
+                    "the vault is not open at this start, so the secret of {} is not given: \
+                     {cause}",
+                    secret.network
+                )));
+            }
+        };
+        let held = vault.get(&secret.entry).map_err(|_| {
             Refusal::NoSecrets(format!("the vault holds no entry {}", secret.entry))
         })?;
         // Text, as NetworkManager takes every secret. It passes through the
@@ -292,7 +314,7 @@ impl Agent {
 }
 
 /// Answers NetworkManager on the bus at `address` -- the system bus where
-/// none is named -- for as long as that bus is there: makes the keyring known
+/// none is named -- from `secrets`, for as long as that bus is there: makes the keyring known
 /// to NetworkManager when it is there, and again each time it comes back,
 /// calling `known` each time it was.
 ///
@@ -301,7 +323,7 @@ impl Agent {
 /// What ended it: the bus could not be reached, or it went away.
 pub fn answer(
     address: Option<&str>,
-    vault: Arc<Vault>,
+    secrets: Secrets,
     table: Table,
     known: &dyn Fn(),
 ) -> Result<Infallible, Error> {
@@ -317,7 +339,7 @@ pub fn answer(
         .argument(0, NETWORK_MANAGER)?;
     connection.add_match(&changes, PATIENCE)?;
     let mut agent = Agent {
-        vault,
+        secrets,
         table,
         // Nobody, where the bus does not say in time: NetworkManager's
         // arrival is the bus's signal then.

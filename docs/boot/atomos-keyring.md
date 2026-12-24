@@ -7,9 +7,9 @@ unlock key its TPM keeps, which it opens itself from the seal on the ESP
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
 as amended 2026-12-23), a passphrase asked through systemd's password agents,
 or the credential a virtual machine's hypervisor passes (Q-123) — and tells
-systemd it is ready only then. A vault that does not open is never worked around: a wrong
-passphrase is asked again, anything else halts the machine with the reason on
-its console.
+systemd it is ready only then. A vault that does not open is never worked
+around -- a wrong passphrase is asked again -- and never takes the machine down
+(Q-499): see [a vault that does not open](#a-vault-that-does-not-open).
 
 Once it is open, the keyring opens the machine's runtime vault on the first pool
 — or makes it, on a first boot — and answers: NetworkManager for the secrets
@@ -120,10 +120,95 @@ cannot be kept is said at warning, as an older one is given where a later
 one cannot be issued. On a pool the runtime vault keeps them across a
 boot; kept in memory, on a machine without one, for that boot alone. The
 runtime vault opens with a key derived from the vault, so nothing is kept
-or given where the vault does not open; that machine still halts (decision
-0031) until roadmap M7.34, which the coordinator decided on 2026-12-20
-(Q6 of the review of decision 0128): on a machine that serves networks, a
-vault that fails stops only what needs it, with a loud alarm.
+or given where the vault does not open: that machine runs without its
+secrets ([below](#a-vault-that-does-not-open)), and the member's Kea, given
+its credentials empty, decides as above.
+
+## A vault that does not open
+
+Q-499 (the owner, 2026-12-16; roadmap M7.34): failure is local. Where the
+vault does not open -- no seal that reads, a seal refused, another TPM or
+Secure Boot state, a credential that does not open it, nobody to ask -- the
+keyring's outcome is `Degraded` with its cause (`atomos_keyring::state`),
+never a halt:
+
+- **The alarm.** It says the operational finding
+  [`vault-not-opened`](../warnings/vault-not-opened.md) at the critical
+  priority, on the console and in the journal, with the cause and the way
+  back its cause has -- atomos Setup's `atomos machine recover-vault`
+  (M8.24) where the TPM opened nothing, as the vault is never asked for on
+  such a machine (Q-484), or where what keeps the vault is damaged; the
+  right passphrase at the next start where it was missing or wrong -- at
+  every start until it opens. Its status says the same.
+- **Up, and typed.** It tells systemd it is ready, and answers every
+  question with "not opened": a hand-over to keep is refused, saying why;
+  NetworkManager is answered `NoSecrets`, with the cause, for every network
+  the table names -- so exactly the networks that need a secret stay down.
+  It makes no socket that gives a credential (`/run/atomos-keyring/give`):
+  systemd gives a credential a unit starts without its default -- the
+  words "not given: the vault did not open at this start", as systemd 257
+  takes no empty one -- as a router pair member's Kea and chrony are given
+  them (decision 0128).
+- **The gate.** `atomos-vault-opened.service` runs `atomos-keyring opened`
+  once the keyring is ready. It ends well where the keyring made its socket
+  that gives secrets -- there exactly where the vault opened. Where the
+  machine's measured state keeps the vault shut -- the one cause that is
+  never the version's -- the keyring leaves an empty mark,
+  `/run/atomos-keyring/measured-state-changed`, before it is ready, and the
+  gate ends with 69 (`EX_UNAVAILABLE`), which its unit declares its success
+  (`SuccessExitStatus=69`). For every other cause it fails. It wants the
+  keyring, never requires it, and gives its verdict once a boot. Every unit
+  given a credential by the keyring that it cannot start without --
+  WireGuard's and PPPoE's are NetworkManager's, above; an encrypted pool's
+  key, the updater's receiver, the backups', `atomos-dyndns`, the SSH host
+  key's agent, the journal's shipper -- and every unit that hands it
+  something to keep -- the SSH host key's maker -- requires the gate, starts
+  after it and only where the giving socket is there
+  (`ConditionPathExists=/run/atomos-keyring/give`), by the unit module's one
+  rule, never by a module naming it: such a unit does not start -- a
+  dependency failed where the gate failed, a condition unmet where it ended
+  with 69 -- and everything else -- the LAN, DHCP, DNS, routing, the
+  firewall, the clock -- runs. A credential a unit says it starts without
+  is no such need: chrony keeps the clock from its NTS servers, and serves
+  no NTS of its own while its certificate is not given (the coordinator's
+  ruling of 2026-12-24 on Q-499).
+- **A version on trial** (decision 0067). The gate's failure is a failed
+  unit, which `systemd-boot-check-no-failures` counts, so a version on
+  trial whose vault does not open falls back to the one before -- which may
+  well open it, where the machine is reachable only at its console while
+  the vault is shut. The one exception is the machine's measured state:
+  another PCR 7 is a firmware update or a certificate enrolled, never the
+  version's doing, and with the gate ended as declared and every unit that
+  needs the vault skipped, no unit fails, the trial is marked good, and
+  atomos Setup's `recover-vault` is reached from it (the coordinator's
+  ruling of 2026-12-24 05:35). The keyring tells it apart by the PCR 7 the
+  seal records ([what atomos keeps in the TPM](tpm.md#the-vaults-seal)):
+  only where the seal's policy is this start's worked out under that PCR 7
+  -- the same image's key and reference -- is it the machine's change; a
+  seal made for another image's key, or one whose record is not what its
+  policy was made for, is refused as no seal of this moment, and the trial
+  falls back. Not yet told apart: a version signed under another db
+  certificate than the one the seal was made under, which moves PCR 7 too
+  (open; draft brief `vaultcertificate`).
+- **The early key** (Q-399) has an outcome of its own: one that does not
+  open is said the same way, and its unit ends without giving it, so that
+  the runtime vault's and the journal's datasets stay shut -- the runtime
+  vault kept in memory and the journal in `/run` for that start, the alarm
+  on the console and in that journal -- and nothing else stops. It fails,
+  but for the machine's measured state, where it ends with 69, declared
+  its success; `atomos-early-key.service` starts only where the early
+  unit's socket is there (`ConditionPathExists=/run/atomos-early/give`).
+  Its datasets wait for the early unit alone, never for the gate, which
+  needs them first. Open: their mounts still fail where the early key is
+  not loaded, which fails a trial on an encrypted first pool in that case
+  too (roadmap M7.34).
+
+What fails once the vault is open -- the runtime vault, a table, a socket --
+ends the keyring with its reason at the critical priority. At boot the gate,
+which runs once the keyring started or failed, finds no socket that gives,
+the keyring's runtime directory gone with it, and fails: what needs the
+vault does not start, and nothing else stops. A keyring that ends later
+takes nothing down that already has its secret.
 
 ## The expiry watch
 
@@ -215,8 +300,9 @@ the keyring nothing: each opens the seal in its own process. An unlock key
 handed over that does not open the vault is said and passed over for the
 way's own means: the hypervisor's credential read, or the passphrase asked.
 Each is given once; it ends when both are, or after five minutes, saying
-what was not taken. A vault that does not open halts the machine with the
-reason on its console. Its unit is the keyring's, confined the same way,
+what was not taken. A key that does not open is said as a vault that does
+not open is, and ends its unit without giving it, which keeps shut the
+datasets it opens and nothing else (Q-499). Its unit is the keyring's, confined the same way,
 with no device but the TPM where the TPM opens the vault, held under the
 same ceiling.
 
@@ -247,8 +333,13 @@ dependencies, after `tpm2.target` and systemd's early TPM and PCR units
 group `tss` through the TPM role `VaultOpener`, with decision 0065's barrier.
 The program links the TPM Software Stack on every image (decision 0074 as
 amended 2026-12-23). A passphrase is never asked for on such a machine
-(Q-484): where nothing opens, the keyring stops the machine and says that the
-vault is recovered through atomos Setup.
+(Q-484): where nothing opens, the keyring says that the vault is recovered
+through atomos Setup, and the machine runs without it ([a vault that does not
+open](#a-vault-that-does-not-open)). The seal records the PCR 7 it was made
+for, after its two halves: where its policy is not this start's, the keyring
+works it out again under that PCR 7, and where that is the policy the TPM
+loaded, the seal is this image's, made under another Secure Boot state -- the
+machine's measured state changed -- and said as that.
 
 ## Its unit
 
@@ -266,7 +357,7 @@ credentials systemd keeps — with nothing a root process could otherwise do.
 | `SystemCallFilter=@system-service`, without `@privileged` and `@resources` | |
 | `MemoryDenyWriteExecute=yes`, `LockPersonality=yes`, `RestrictNamespaces=yes`, `RestrictRealtime=yes`, `RestrictSUIDSGID=yes`, the kernel and the clock protected, private devices and `/tmp` | The rest of the baseline every unit of atomos's carries |
 | `UMask=0077`, `LimitCORE=0`, its runtime directory at 0700 | Nothing it writes, and no core of it, is anybody else's to read |
-| `FailureAction=halt`, `TimeoutStartSec=infinity` | No machine runs on without its vault; a person at the console may be a while |
+| `StandardError=journal+console`, `TimeoutStartSec=infinity` | Why a vault does not open leaves the machine as it is said; a person at the console may be a while |
 
 ## Cut to atomos
 
@@ -297,7 +388,8 @@ the unit as each way of opening writes it, offline, in the mechanism stage.
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `vault:held_open/<way>` | L3 | The keyring says the vault is open ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)) |
-| `vault:opened_by/<way>`, `vault:not_opened_halts/<way>` | L2 | Its unit opens it the configured way, and a vault that does not open halts the machine |
+| `vault:opened_by/<way>`, `vault:not_opened_degrades/<way>` | L2 | Its unit opens it the configured way, and a vault that does not open takes nothing down: the keyring's `FailureAction=` is systemd's default, `none` (Q-499); broken by a drop-in that halts |
+| `vault:serves_without/<unit>` | L2 | What needs no secret runs whether the vault opened or not (Q-499): the network's backend and `nftables.service` where the machine has networks, `unbound.service` where it serves one -- `systemctl show --property=Requires --property=After` names no `atomos-vault-opened.service`; broken by a drop-in that puts the unit behind it |
 | `vault:sealed/tpm` | L3 | Where the TPM opens the vault: the ESP the machine started from keeps the vault's seal, not empty (`test -s /efi/EFI/atomos/vault/vault.tpm`), which the keyring opened the vault from ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23). Broken by setting the seal aside |
 | `vault:sealed_moment_closed` | L3 | Where the TPM opens the vault and no sealed SSH host key claims it already: decision 0065's barrier taken by systemd's manager as written |
 | `vault:holds/<entry>` | L1 | The vault the image carries, `/usr/lib/atomos/vault`, holds each entry the configuration refers to: `grep -qP '^<entry>\t'`, the names being in the clear. From the field that refers to it. Broken by taking the entry's line out of the file for a moment |
