@@ -27,6 +27,7 @@ pub mod boot_order;
 pub mod btrfs;
 pub mod disk;
 pub mod elf;
+pub mod event_log;
 pub mod fat;
 pub mod floor;
 pub mod gpt;
