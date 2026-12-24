@@ -968,3 +968,42 @@ fn a_refusal_of_apparmor_in_this_boot_fails_the_claim_on_every_image() {
     let (passed, said) = script_against("", id, &journal("", 1), None);
     assert!(!passed && said.contains("could not be read"), "{said}");
 }
+
+#[test]
+fn every_image_claims_that_no_unit_of_root_s_with_a_local_socket_reaches_the_manager() {
+    // Requirement: decision 0327, the manager's sockets out of reach of
+    // every unit of root's that may open a local socket, on every image.
+    // Technique: the claim's shape, against an empty configuration, the
+    // least an image is. Oracle: the decision -- asked from inside by the
+    // daemon, broken by a unit of root's with a local socket and the
+    // machine's /run, which the daemon asks as it asks any (its own tests).
+    let claim = claims("")
+        .into_iter()
+        .find(|expectation| expectation.id == "hardening:manager_out_of_reach")
+        .expect("every image claims it");
+    assert!(matches!(
+        claim.level,
+        atomos_config::expectations::Level::Three
+    ));
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a command: {:?}", claim.check);
+    };
+    assert_eq!(
+        argv,
+        &["/usr/lib/atomos/atomos-testd", "manager-out-of-reach"]
+    );
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("broken by commands: {:?}", claim.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "printf '[Service]\\nExecStart=/bin/sleep 600\\nRestrictAddressFamilies=AF_UNIX\\n' > \
+         /etc/systemd/system/atomos-broken-manager.service && systemctl daemon-reload && \
+         systemctl start atomos-broken-manager"
+    );
+    assert_eq!(
+        mends,
+        "systemctl stop atomos-broken-manager; rm -f \
+         /etc/systemd/system/atomos-broken-manager.service && systemctl daemon-reload"
+    );
+}

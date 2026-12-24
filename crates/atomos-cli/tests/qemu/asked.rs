@@ -2,8 +2,9 @@
 
 //! The serial line's password agent (Q-115) under the confinement the unit
 //! builder gives it: root's case `PasswordAgent`, no capability, the line its
-//! one device, local sockets alone -- asked a question on a booted machine
-//! and answering it from the serial line.
+//! one device, local sockets alone, a `/run` of its own -- asked a question
+//! on a booted machine and answering it from the serial line; and systemd's
+//! manager out of its reach and the keyring's (decision 0327).
 
 use std::time::Duration;
 
@@ -29,7 +30,9 @@ const ANSWER: &str = "typed-on-the-serial-line";
 /// Requirement: Q-115 and §12b -- where the kernel's console is not the
 /// first serial line, the keyring's passphrase is asked on that line as
 /// well, by systemd's agent in its unit of root's: no capability, the line
-/// its one device, local sockets alone, a read-only system. Technique:
+/// its one device, local sockets alone, a read-only system, and of `/run`
+/// one of its own with the questions and the keyring's answering sockets
+/// in it (decision 0327). Technique:
 /// scenario -- the passphrase machine booted, its passphrase typed, then the
 /// agent alone asked a question through systemd's password protocol and
 /// answered on the line. A test image's console is the serial line, where
@@ -40,7 +43,7 @@ const ANSWER: &str = "typed-on-the-serial-line";
 /// (systemd-ask-password(1)): the asking process is given what was typed,
 /// and the agent's unit is still active, so neither its sandbox nor its
 /// device policy refused the line, the question's socket or the asker's
-/// process.
+/// process. And then the manager asked out of reach of both, below.
 #[test]
 fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     let at = workspace();
@@ -146,4 +149,69 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     );
     let (active, state) = logged_in_as("root", port, &key, &format!("systemctl is-active {AGENT}"));
     assert!(active, "the agent did not stay active: {state}");
+    the_manager_is_out_of_reach_of_the_agent_and_the_keyring(port, &key);
+}
+
+/// Requirement: decision 0327 -- no unit of root's that may open a local
+/// socket reaches systemd's manager, and the bus only where its unit says
+/// why: asked of the running agent and keyring from inside each one's own
+/// confinement, by the claim's own command; and broken by the claim's own
+/// breaker -- a unit of root's with a local socket and the machine's
+/// `/run`, which it names reaching the private socket -- then mended by its
+/// mender. The command, the breaker and the mender are the claim's as the
+/// configuration derives it, never a copy. Technique: scenario with a
+/// breaker. Oracle: systemd 257's own refusal by path -- a socket that is
+/// not there takes no connection -- and its acceptance of any process of
+/// root's that reaches one (`bus_check_peercred`).
+fn the_manager_is_out_of_reach_of_the_agent_and_the_keyring(port: u16, key: &std::path::Path) {
+    let (asked, breaks, mends) = the_claim();
+    let (held, said) = logged_in_as("root", port, key, &asked);
+    assert!(held, "the manager was in reach:\n{said}");
+    for unit in [AGENT, "atomos-keyring.service"] {
+        assert!(said.contains(unit), "{unit} was not asked:\n{said}");
+    }
+    let (broke, why) = logged_in_as("root", port, key, &breaks);
+    assert!(broke, "the breaker was not started:\n{why}");
+    let (held, said) = logged_in_as("root", port, key, &asked);
+    assert!(
+        !held
+            && said.contains(
+                "atomos-broken-manager.service reaches the manager at /run/systemd/private \
+                 (by its path)"
+            ),
+        "a unit of root's with the machine's /run was not found reaching the manager:\n{said}"
+    );
+    let (mended, why) = logged_in_as("root", port, key, &mends);
+    assert!(mended, "the breaker was not taken away:\n{why}");
+    let (held, said) = logged_in_as("root", port, key, &asked);
+    assert!(held, "the manager was in reach once mended:\n{said}");
+}
+
+/// The claim `hardening:manager_out_of_reach` as the configuration derives
+/// it for every image: its command, as the machine's daemon runs it, its
+/// breaker and its mender.
+fn the_claim() -> (String, String, String) {
+    use atomos_config::expectations::{Breaker, Check, derive};
+
+    let source = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
+                  - name: wan\n    internet: exposed\nmachines:\n  - name: gw\n    instances: one\n";
+    let machine = "networks:\n  - network: wan\n    pppoe:\n      \
+                   username: ISP-user\n      password: vault:isp\nvault:\n  unlock: passphrase\n";
+    let gw = atomos_config::recommended::machine(source, "gw", machine).expect("assembled");
+    let claim = derive(&gw)
+        .into_iter()
+        .find(|claim| claim.id == "hardening:manager_out_of_reach")
+        .expect("every image claims it");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("{}: {:?}", claim.id, claim.check);
+    };
+    let Breaker::Commands { breaks, mends } = claim.breaker else {
+        panic!("{}: {:?}", claim.id, claim.breaker);
+    };
+    let asked = argv
+        .iter()
+        .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
+        .collect::<Vec<_>>()
+        .join(" ");
+    (asked, breaks, mends)
 }
