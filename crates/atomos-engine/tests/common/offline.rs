@@ -27,7 +27,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
-use atomos_modulekit::packages::Chosen;
+use atomos_modulekit::packages::{Chosen, Variant};
 use atomos_modulekit::sandbox::{Dpkg, Refusal};
 use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Archive, Release, Upstream};
@@ -144,29 +144,14 @@ impl Installs {
     /// The root: the essential packages' files laid, an empty database, and
     /// dpkg over them and the rest.
     fn lay(&self, build: &mut Build<'_>) -> Result<(), Error> {
-        lay(build, self.reference)
+        lay(build, Variant::Required, self.reference)
     }
 
     /// `names`, and what they need, into the root.
     fn install(&self, build: &mut Build<'_>) -> Result<(), Error> {
-        let refused = |refusal| Error::sandboxed(INSTALLS, "installing the package", refusal);
-        let packages = build
-            .sandbox
-            .packages()
-            .ok_or_else(|| refused(Refusal("no extractor".to_owned())))?;
         let names: Vec<String> = self.names.iter().map(|name| (*name).to_owned()).collect();
-        let batches = packages.resolve(build.image, &names).map_err(refused)?;
-        let files: Vec<_> = batches
-            .iter()
-            .flatten()
-            .map(|chosen| chosen.file.clone())
-            .collect();
-        build.sandbox.fetch(&files).map_err(refused)?;
-        let commands: Vec<Dpkg> = batches.iter().map(|batch| dpkg(false, batch)).collect();
-        build
-            .sandbox
-            .dpkg(build.image, &commands, &environment())
-            .map_err(refused)?;
+        install(build, &names)?;
+        let refused = |refusal| Error::sandboxed(INSTALLS, "installing the package", refusal);
         if let Ok(mut seen) = self.seen.lock() {
             *seen = Some(build.image.entries().clone());
         }
@@ -185,18 +170,41 @@ impl Installs {
     }
 }
 
-/// Lay the test archive's root into the tree `build` holds, as
+/// Install `names`, and what they need, into the tree `build` holds, as
+/// `atomos_modules::apt::install` installs Debian's: chosen and fetched by
+/// the extractor, and installed by dpkg in the sandbox, a batch a run.
+pub(crate) fn install(build: &mut Build<'_>, names: &[String]) -> Result<(), Error> {
+    let refused = |refusal| Error::sandboxed(INSTALLS, "installing the package", refusal);
+    let packages = build
+        .sandbox
+        .packages()
+        .ok_or_else(|| refused(Refusal("no extractor".to_owned())))?;
+    let batches = packages.resolve(build.image, names).map_err(refused)?;
+    let files: Vec<_> = batches
+        .iter()
+        .flatten()
+        .map(|chosen| chosen.file.clone())
+        .collect();
+    build.sandbox.fetch(&files).map_err(refused)?;
+    let commands: Vec<Dpkg> = batches.iter().map(|batch| dpkg(false, batch)).collect();
+    build
+        .sandbox
+        .dpkg(build.image, &commands, &environment())
+        .map_err(refused)
+}
+
+/// Lay the test archive's root of `variant` into the tree `build` holds, as
 /// `atomos_modules::apt::lay` lays Debian's: the essential packages' files
 /// laid, an empty database, and dpkg over them and the rest -- one package a
 /// run, in the same order, where `reference` asks for the differential
 /// test's reference.
-pub(crate) fn lay(build: &mut Build<'_>, reference: bool) -> Result<(), Error> {
+pub(crate) fn lay(build: &mut Build<'_>, variant: Variant, reference: bool) -> Result<(), Error> {
     let refused = |refusal| Error::sandboxed(INSTALLS, "laying the root", refusal);
     let packages = build
         .sandbox
         .packages()
         .ok_or_else(|| refused(Refusal("no extractor".to_owned())))?;
-    let root = packages.root().map_err(refused)?;
+    let root = packages.root(variant).map_err(refused)?;
     let files: Vec<_> = root.all().map(|chosen| chosen.file.clone()).collect();
     build.sandbox.fetch(&files).map_err(refused)?;
     packages
@@ -273,5 +281,14 @@ impl Module for Installs {
         } else {
             self.install(build)
         }
+    }
+}
+
+/// A lock list kept, as a first build makes one, for the image `image`.
+pub(crate) fn kept(lock: atomos_engine::lock::Lock, image: &str) -> atomos_engine::lock::Locking {
+    atomos_engine::lock::Locking {
+        lock,
+        image: image.to_owned(),
+        mode: atomos_engine::lock::Mode::Kept,
     }
 }

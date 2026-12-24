@@ -419,6 +419,54 @@ module that runs it. It is read from the tree, so a step from the cache says
 it too; `atomos validate` does not say it, as what a package ships is known
 only from the package, which validate never reads.
 
+### A Debian environment: the root as a function of its inputs
+
+The same root, laid outside an image, is a **Debian environment**
+(`atomos_engine::environment`; the owner's order of 2026-12-24,
+D-20261224-0205): what atomos's own image programs are compiled in, the
+build environment the base's GNU part is built in (Debian stable), and the
+start of a person's development environment. It is one function of three
+inputs -- **a variant, the packages named, and the lock list's state of the
+archive** -- and gives the root and the key it is kept under:
+
+| Variant | Starts from | As mmdebstrap's |
+| --- | --- | --- |
+| `essential` | every package `Essential: yes` names, and what it needs | `--variant=essential` |
+| `required` | the same, and every package `Priority: required` names, and what they need: every image's root | `--variant=required` (debootstrap's `minbase`) |
+
+The names are installed into it with what they need, as a step installs
+them. mmdebstrap's `buildd` is the essential variant with `apt` and
+`build-essential` named.
+
+- **One way.** The release verified, the indexes read, the packages chosen,
+  fetched and held to their hashes, laid by the extractor and installed by
+  dpkg -- every one of them the code an image's root is laid by -- and kept
+  through the one place every result of the store passes
+  (`atomos_engine::facility::recipe`). Nothing of it is a second path. A
+  recipe of the build facility (OpenZFS, the XDP ingress program) takes its
+  environment the same way (`Facility::kept_environment`), at the state the
+  image's build verified; an image's own root is still laid by the package
+  step in the image, until the images leave it (M24.3).
+- **Kept by what it holds.** Its key is the laying module's epoch, the
+  variant, the date of the archive's state -- what every program run in it
+  stamps as `SOURCE_DATE_EPOCH`, `/etc/shadow`'s days among them (Q-277) --
+  and every package of it by name, version, architecture and SHA-256: not
+  the archive's whole state, so that an update of a package the
+  environment does not hold lays nothing again while the lock list's state
+  stays. A second environment
+  with the same packages is taken from the store, the one every recipe's
+  result is kept in (D-20261224-0138-5); a root that holds a package its
+  list does not name is refused before it is kept.
+- **Nothing half.** It is kept aside and renamed into place, so that a run
+  cut off leaves nothing under the key, and its key is held while it is
+  laid, so that two builds at once lay it once.
+- **Against mmdebstrap** -- the same order, no apt, no sync, a store --
+  faster cold and warm, the same packages laid: medians of nine rounds,
+  cold 6.1 s against 7.1 s for the essential set and 10.4 s against
+  12.6 s for buildd's; warm 0.73 s and 0.76 s against 7.2 s and 11.8 s,
+  the root kept against mmdebstrap's kept packages, which it lays again
+  ([measurement 0330](../measurements/0330-a-debian-environment-against-mmdebstrap.md)).
+
 ## 6. The package tooling taken out
 
 **A finished image carries no package tooling** (Q-402, [decision

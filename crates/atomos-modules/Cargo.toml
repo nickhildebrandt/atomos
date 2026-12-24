@@ -44,6 +44,14 @@ name = "zfs_built"
 required-features = ["network"]
 
 [[test]]
+# Both halves in one binary, as the apt test: a Debian environment laid for
+# real, held to Debian's dpkg and to mmdebstrap's set, and timed against
+# mmdebstrap (measurement 0330).
+harness = false
+name = "environment_laid"
+required-features = ["network"]
+
+[[test]]
 # Both halves in one binary, as the apt test: the image programs built for
 # real in an environment of Debian's, with Rust's own toolchain (decision
 # 0045).

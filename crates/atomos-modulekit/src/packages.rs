@@ -49,6 +49,40 @@ pub struct Root {
     pub rest: Vec<Vec<Chosen>>,
 }
 
+/// Which of Debian's packages a root starts from, before any is named:
+/// mmdebstrap's variants of the same names, as Debian's own fields choose
+/// them -- `Essential: yes` and `Priority: required` -- and nothing of apt's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Variant {
+    /// Every package `Essential: yes` names, and what it needs: the least
+    /// dpkg installs a package into, and what a build environment starts
+    /// from, its tools named on top.
+    Essential,
+    /// [`Variant::Essential`], and every package `Priority: required` names
+    /// and what it needs: debootstrap's `minbase`, what Debian's container
+    /// images hold, and what every image starts from.
+    Required,
+}
+
+impl Variant {
+    /// Its name, as mmdebstrap's `--variant` takes it, and as a message and
+    /// a key say it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Essential => "essential",
+            Self::Required => "required",
+        }
+    }
+
+    /// Whether a package of `essential` and `priority`, as its index names
+    /// them, is one the variant starts from.
+    #[must_use]
+    pub fn starts_from(self, essential: bool, priority: &str) -> bool {
+        essential || (self == Self::Required && priority == "required")
+    }
+}
+
 impl Root {
     /// Every package of it, the essential first.
     pub fn all(&self) -> impl Iterator<Item = &Chosen> {
@@ -61,14 +95,14 @@ impl Root {
 ///
 /// [decision 0055]: ../../../docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md
 pub trait Packages: Sync {
-    /// The packages of a root filesystem: Debian's essential and required
-    /// packages, as the lock list's state of the archive names them, and
-    /// what they need.
+    /// The packages of a root filesystem of `variant`: Debian's packages
+    /// it starts from, as the lock list's state of the archive names them,
+    /// and what they need.
     ///
     /// # Errors
     ///
     /// [`Refusal`], naming a relationship nothing in the indexes satisfies.
-    fn root(&self) -> Result<Root, Refusal>;
+    fn root(&self, variant: Variant) -> Result<Root, Refusal>;
 
     /// What installing `names` into `held` installs: each package not
     /// there yet, or there at an older version than the indexes name, with
@@ -114,4 +148,35 @@ pub struct Built {
     /// The address of the source it was built from, which the module that
     /// built it pins by its digest.
     pub source: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Variant;
+
+    /// Partition of a package by its two fields: essential or not, and each
+    /// priority Debian writes, the boundary being `required` against the
+    /// next one down, `important`.
+    #[test]
+    fn a_variant_starts_from_what_its_fields_name_and_nothing_below_them() {
+        for priority in ["required", "important", "standard", "optional", "extra", ""] {
+            assert!(Variant::Essential.starts_from(true, priority), "{priority}");
+            assert!(Variant::Required.starts_from(true, priority), "{priority}");
+            assert!(
+                !Variant::Essential.starts_from(false, priority),
+                "{priority}"
+            );
+            assert_eq!(
+                Variant::Required.starts_from(false, priority),
+                priority == "required",
+                "{priority}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_variant_is_named_as_mmdebstrap_names_it() {
+        assert_eq!(Variant::Essential.word(), "essential");
+        assert_eq!(Variant::Required.word(), "required");
+    }
 }
