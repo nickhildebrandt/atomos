@@ -451,11 +451,12 @@ mod tests {
         DoneMessage, ErrorMessage, NLM_F_ACK, NetlinkHeader, NetlinkMessage, NetlinkPayload,
     };
     use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags};
-    use netlink_packet_route::link::LinkFlags;
+    use netlink_packet_route::link::{LinkFlags, LinkMessage};
     use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
     use super::{
-        Error, ROOT_SERVERS, Resolver, acknowledged, answer, entered, on_the_loopback, taken, up,
+        Error, ROOT_SERVERS, Resolver, Rtnetlink, acknowledged, answer, entered, on_the_loopback,
+        taken, up,
     };
 
     /// A query for `name`'s records of `kind`, with recursion desired.
@@ -628,6 +629,27 @@ mod tests {
             dumped.to_string(),
             "the end of a dump, where an acknowledgement was asked for"
         );
+    }
+
+    #[test]
+    fn what_the_kernel_answers_before_its_acknowledgement_is_waited_past() {
+        // A request the kernel answers with a message of its own and then,
+        // as NLM_F_ACK asks, its acknowledgement: the loopback's link, asked
+        // of the namespace the test runs in, where the loopback is always
+        // the first interface (rtnetlink(7)).
+        let mut kernel = Rtnetlink::new().expect("a route netlink socket");
+        let loopback = || {
+            let mut asked = LinkMessage::default();
+            asked.header.index = 1;
+            RouteNetlinkMessage::GetLink(asked)
+        };
+        kernel
+            .requested(loopback(), 0, "the loopback's link")
+            .expect("acknowledged after the link");
+        // Nothing of the first answer is left for the next request's.
+        kernel
+            .requested(loopback(), 0, "the loopback's link")
+            .expect("acknowledged again");
     }
 
     #[test]
