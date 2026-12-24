@@ -20,7 +20,7 @@
 //! | **The toolchain**: `rustc`, `cargo` and `rust-std`, the release `rust-toolchain.toml` names, where rustup lays one | The Rust project's release key, carried and pinned by the SHA-256 of its key packet (Q-283), over the release's manifest, which names each component's SHA-256 ([`toolchain`]) |
 //! | **The crates**: every one `Cargo.lock` pins, as a directory source where cargo unpacks crates.io's | Each `.crate` to the checksum `Cargo.lock` names, the lock file read strictly ([`vendored`]) |
 //! | **The source**: the workspace's manifest, lock file and crates, and the revision the tooling states it is (`ATOMOS_COMMIT`, `ATOMOS_COMMIT_DATE`) | A revision stated clean, or uncommitted changes allowed; the digest of what was read, and the revision, recorded and said by every program ([`workspace`]) |
-//! | **The compile's settings**: what of `.cargo/config.toml` chooses the processor | Read strictly, and written into cargo's home, the one configuration cargo reads ([`atomos_cargo_configuration`]) |
+//! | **The compile's settings**: what of `.cargo/config.toml` chooses the processor | Read strictly, and written into cargo's home, the one configuration cargo reads ([`atomos_cargo::configuration`]) |
 //!
 //! ## How it runs
 //!
@@ -74,7 +74,7 @@ use std::time::SystemTime;
 
 // Every string the readers beneath read, read as the Cargo configuration's
 // are: one reading of TOML's basic string.
-use atomos_cargo_configuration::basic_string;
+use atomos_cargo::configuration::basic_string;
 use atomos_config::warnings::Warning;
 use atomos_modulekit::facility::Facility;
 use atomos_modulekit::limit::Limit;
@@ -317,7 +317,7 @@ pub enum Error {
     /// The workspace's `.cargo/config.toml` says what does not reach the
     /// compile.
     #[error(".cargo/config.toml: {0}")]
-    Configured(atomos_cargo_configuration::Malformed),
+    Configured(atomos_cargo::configuration::Malformed),
     /// The build runs as the machine's root.
     #[error(
         "atomos runs as root: the programs are compiled as root of a user namespace of their \
@@ -515,7 +515,7 @@ fn read(
         workspace::Workspace,
         String,
         Vec<vendored::Locked>,
-        atomos_cargo_configuration::Settings,
+        atomos_cargo::configuration::Settings,
     ),
     Error,
 > {
@@ -526,9 +526,9 @@ fn read(
         .map_err(Error::Named)?;
     let locked = vendored::read(workspace.text(at, "Cargo.lock")?).map_err(Error::Locked)?;
     // Held to the baseline, which the compile builds for (decision 0301).
-    let settings = atomos_cargo_configuration::read(
+    let settings = atomos_cargo::configuration::read(
         workspace.text(at, ".cargo/config.toml")?,
-        atomos_cargo_configuration::Processor::Baseline(atomos_hardware::level::BASELINE.word()),
+        atomos_cargo::configuration::Processor::Baseline(atomos_hardware::level::BASELINE.word()),
     )
     .map_err(Error::Configured)?;
     means
@@ -1568,7 +1568,7 @@ mod tests {
         assert!(
             matches!(
                 configured,
-                Error::Configured(atomos_cargo_configuration::Malformed::Unpassed { line: 1, .. })
+                Error::Configured(atomos_cargo::configuration::Malformed::Unpassed { line: 1, .. })
             ),
             "{}",
             atomos_error::said(&configured)

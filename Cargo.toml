@@ -192,7 +192,6 @@ members = [
     "crates/atomos-hardware-harness",
     "crates/atomos-qr",
     "crates/atomos-microphones",
-    "crates/atomos-cargo-configuration",
     "crates/atomos-reflect",
     "crates/atomos-greeter-model",
     "crates/atomos-greeter",
@@ -565,7 +564,6 @@ atomos-qemu = { path = "crates/atomos-qemu", version = "0.1.0" }
 atomos-qr = { path = "crates/atomos-qr", version = "0.1.0" }
 atomos-recovery = { path = "crates/atomos-recovery", version = "0.1.0" }
 atomos-microphones = { path = "crates/atomos-microphones", version = "0.1.0" }
-atomos-cargo-configuration = { path = "crates/atomos-cargo-configuration", version = "0.1.0" }
 atomos-realtime = { path = "crates/atomos-realtime", version = "0.1.0" }
 atomos-toolchain-file = { path = "crates/atomos-toolchain-file", version = "0.1.0" }
 atomos-attestation = { path = "crates/atomos-attestation", version = "0.1.0" }

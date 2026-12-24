@@ -6,18 +6,24 @@
 //! from its manifest as Cargo finds them ([`members`]); the features cargo
 //! resolves in each build root, as the CI's driver writes them down and the
 //! cache epochs read them ([`resolved`]), and what `cargo tree` answers they
-//! are read from ([`tree`]); and FNV-1a ([`fnv`]).
+//! are read from ([`tree`]); Cargo's configuration, `.cargo/config.toml`, the
+//! keys the repository's configuration may hold each read strictly and every
+//! other line refused ([`configuration`]); and FNV-1a ([`fnv`]).
 //!
 //! A leaf, depending on nothing of this project (the architecture review's
 //! R9-4): the cache epochs' crate, `atomos-epoch`, reads the workspace with
 //! it beneath its closures on `atomos-graph`, and the CI's driver -- a fold
-//! of two locks, the resolved features' generator -- links it and no crate
-//! of the product, as decisions 0059 and 0200 have the driver build while
-//! the product does not. One reader of each file, one writer of the
-//! resolved features and one hash, for both (§5d rule 28).
+//! of two locks, the resolved features' generator, the deps stage's hold
+//! on every configuration of Cargo's -- links it and no crate of the
+//! product, as decisions 0059 and 0200 have the driver build while the
+//! product does not; the image programs' build reads the configuration
+//! with it too, and hands it the processor baseline rather than have it
+//! link the baseline's crate. One reader of each file, one writer of the
+//! resolved features and one hash, for all of them (§5d rule 28).
 
 #![forbid(unsafe_code)]
 
+pub mod configuration;
 pub mod fnv;
 pub mod lock;
 pub mod manifest;

@@ -14,14 +14,12 @@ domain = "tools"
 [dependencies]
 # Cargo's files and the hash read with them, a leaf (R9-4): the workspace's
 # one reader of a Cargo lock, each side of a lock a fold merges read with
-# it (decision 0252), and the resolved features' writer and inputs, which
-# `cargo xtask features` writes the cache epochs' file with.
+# it (decision 0252), the resolved features' writer and inputs, which
+# `cargo xtask features` writes the cache epochs' file with, and the one
+# reader of Cargo's configuration, which the deps stage holds every
+# configuration of Cargo's the index holds to -- the image programs' build
+# reads the workspace's with it (decision 0149).
 atomos-cargo = { workspace = true }
-# Every configuration of Cargo's the index holds, held by the deps stage
-# to the keys the repository uses, by the one reader of Cargo's
-# configuration -- the image programs' build reads the workspace's with it
-# (decision 0149).
-atomos-cargo-configuration = { workspace = true }
 # The repository's rules, read from the index the run gates (decision
 # 0200).
 atomos-conformance = { workspace = true }

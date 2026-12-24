@@ -317,8 +317,8 @@ at the rates that measurement assumes.
 | crates/atomos-camera/src/settings.rs | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
 | crates/atomos-camera/src/sound.rs | minor | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | the shutter's sound |
 | crates/atomos-camera/src/window/ | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
-| crates/atomos-cargo-configuration/ | major | [0200](../decisions/0200-the-ci-in-rust.md) | the one reader of Cargo's configuration, every unknown line refused; a fault refuses a build, visibly |
-| crates/atomos-cargo/ | major | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md) | Cargo's files and FNV-1a, the leaf the cache epochs and the CI's driver read with |
+| crates/atomos-cargo/ | major | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md) | Cargo's files and FNV-1a, the leaf the cache epochs, the CI's driver and the image programs' build read with |
+| crates/atomos-cargo/src/configuration.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md) | the one reader of Cargo's configuration, every unknown line refused; a fault refuses a build, visibly |
 | crates/atomos-cargo/src/fnv.rs | critical | CONTRIBUTING §13 | FNV-1a, the hash every cache epoch is made of; a fault keeps a stale step served |
 | crates/atomos-cargo/src/lib.rs | major | CONTRIBUTING §13 | the crate's surface |
 | crates/atomos-cargo/src/lock.rs | critical | CONTRIBUTING §13 | the versions Cargo.lock pins for the crates a build links; a crate missed leaves its change out of the epoch |

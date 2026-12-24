@@ -226,9 +226,9 @@ fn configured(tree: &Tree) -> Vec<(&str, String)> {
                     // is the build's to hold, whose baseline the driver does
                     // not link (decision 0200).
                     atomos_error::said(
-                        &atomos_cargo_configuration::read(
+                        &atomos_cargo::configuration::read(
                             text,
-                            atomos_cargo_configuration::Processor::Any,
+                            atomos_cargo::configuration::Processor::Any,
                         )
                         .err()?
                     )

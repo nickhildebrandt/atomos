@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The workspace's `.cargo/config.toml`, as the one reader of Cargo's
-//! configuration reads it -- for the CI's deps stage, which holds every such
-//! file of the tree to it, and for the build of the image programs, which
-//! passes what of it reaches the compile (§7: every parser boundary): the
-//! target's rustflags and the C compiler's flags for it, the repository's
-//! `[alias] xtask`, as it is written, and nothing else.
+//! configuration, `atomos-cargo`'s `configuration`, reads it -- for the
+//! CI's deps stage, which holds every such file of the tree to it, and for
+//! the build of the image programs, which passes what of it reaches the
+//! compile (§7: every parser boundary): the target's rustflags and the C
+//! compiler's flags for it, the repository's `[alias] xtask`, as it is
+//! written, and nothing else.
 //!
 //! The reader answers or refuses, never panics, and stops. Held to the
 //! baseline, as the build reads, what it answers chooses the processor and
@@ -16,14 +17,16 @@
 //! alone, as the deps stage reads, it reads all the build reads, alike, and
 //! refuses nothing the build reads. A seed is the workspace's own file.
 
+use atomos_cargo::configuration::{self, Processor};
+
 fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {
         return;
     };
     let baseline = atomos_hardware::level::BASELINE.word();
-    let held = atomos_cargo_configuration::Processor::Baseline(baseline);
-    let keys = atomos_cargo_configuration::read(text, atomos_cargo_configuration::Processor::Any);
-    let Ok(settings) = atomos_cargo_configuration::read(text, held) else {
+    let held = Processor::Baseline(baseline);
+    let keys = configuration::read(text, Processor::Any);
+    let Ok(settings) = configuration::read(text, held) else {
         return;
     };
     assert_eq!(
@@ -62,7 +65,7 @@ fn exercise(data: &[u8]) {
         .collect::<Vec<_>>()
         .join("\n");
     assert_eq!(
-        atomos_cargo_configuration::read(&tables, held).ok(),
+        configuration::read(&tables, held).ok(),
         Some(settings),
         "what is written for cargo reads back as another setting"
     );
@@ -82,7 +85,7 @@ fn main() {
     use std::io::Read as _;
     let mut data = Vec::new();
     if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_cargo_config: could not read the input from stdin");
+        eprintln!("read_cargo_configuration: could not read the input from stdin");
         std::process::exit(3);
     }
     exercise(&data);
