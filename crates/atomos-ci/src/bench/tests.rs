@@ -91,6 +91,14 @@ impl Planted {
             ),
             0o755,
         );
+        // The repository's own table of budgets, every scenario's
+        // shift, which the candidate is judged by.
+        std::fs::create_dir_all(root.join("ci")).expect("made");
+        std::fs::copy(
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/budgets.tsv"),
+            root.join(atomos_conformance::budgets::LIST),
+        )
+        .expect("the repository's table of budgets copied");
         let project = root.join("examples/lobby");
         std::fs::create_dir_all(&project).expect("made");
         std::fs::write(project.join("atomos.project.yaml"), "name: lobby\n").expect("written");
@@ -103,14 +111,10 @@ impl Planted {
 /// The bench run as a person runs it: its status, and the files it
 /// wrote, by name.
 fn benched(asked: &Asked) -> (u8, impl Fn(&str) -> String + use<>) {
-    let accepted = asked.accepted.iter().flat_map(|(list, base)| {
-        [
-            "--accepted".to_owned(),
-            list.display().to_string(),
-            "--base".to_owned(),
-            base.clone(),
-        ]
-    });
+    let base = asked
+        .base
+        .iter()
+        .flat_map(|base| ["--base".to_owned(), base.clone()]);
     let arguments: Vec<String> = [
         "--before",
         &asked.before.display().to_string(),
@@ -133,7 +137,7 @@ fn benched(asked: &Asked) -> (u8, impl Fn(&str) -> String + use<>) {
             .iter()
             .flat_map(|name| ["--scenario".to_owned(), name.clone()]),
     )
-    .chain(accepted)
+    .chain(base)
     .collect();
     let into = asked.into.clone();
     (status(super::main(&arguments)), move |name: &str| {
@@ -158,7 +162,7 @@ fn asked(root: &Path, (before, candidate): (&Path, &Path), scenarios: &[&str]) -
         rounds: 6,
         warm_rounds: 6,
         scenarios: scenarios.iter().map(|name| (*name).to_owned()).collect(),
-        accepted: None,
+        base: None,
         seed_room: 0,
     }
 }
@@ -295,11 +299,11 @@ fn laid_out_and_seeded_once(root: &Path, measured: usize) {
 #[test]
 fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
     // Technique: state transition -- a candidate slow in its first six
-    // measured runs alone -- and a decision table over the accepted
-    // list: a factor beyond the slowdown, one below it, one spent.
-    // Oracle: the rerun's rule (slower only where both are) and
-    // ci/bench-accepted.tsv's (accepted up to its factor, for its
-    // release before alone), and the CI's statuses.
+    // measured runs alone -- and a decision table over the shift the
+    // candidate's table of budgets accepts: one beyond the slowdown,
+    // one below it, one spent. Oracle: the rerun's rule (slower only
+    // where both are) and C-BUDGETS-2's (a shift accepted up to its
+    // bound, for its release before alone), and the CI's statuses.
     let root = tempfile::tempdir().expect("a directory");
     // Both versions count their runs the same way, so that their
     // programs differ in the loop's turns alone: a counter in one of
@@ -334,23 +338,25 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
             .any(|line| line.contains("\tagain\tcpu\t") && line.ends_with("\theld")),
         "{verdicts}"
     );
-    let slow = Planted::new("0", 0)
-        .busy(400_000)
-        .checkout(&root.path().join("slow"));
     let base = "0123456789abcdef0123456789abcdef01234567";
-    for (name, factor, written, expected) in [
-        ("b", "100", base, 0),
-        ("c", "1.5", base, 1),
-        ("d", "100", "ffffffffffffffffffffffffffffffffffffffff", 1),
+    for (name, shift, written, expected) in [
+        ("b", "+10000 %", base, 0),
+        ("c", "+50 %", base, 1),
+        (
+            "d",
+            "+10000 %",
+            "ffffffffffffffffffffffffffffffffffffffff",
+            1,
+        ),
     ] {
-        let list = root.path().join(format!("{name}.tsv"));
-        std::fs::write(
-            &list,
-            format!("# accepted\nlobby-cold\t{factor}\t{written}\tthe kiosk grows\tM15.70\n"),
-        )
-        .expect("written");
+        // The candidate's table accepts the lobby's cold build `shift`
+        // slower for the release before `written`, by the owner's grant.
+        let slow = Planted::new("0", 0)
+            .busy(400_000)
+            .checkout(&root.path().join(format!("{name}-slow")));
+        accepting(&slow, "lobby-cold", shift, written);
         let mut asked = asked(&root.path().join(name), (&before, &slow), &["lobby-cold"]);
-        asked.accepted = Some((list, base.to_owned()));
+        asked.base = Some(base.to_owned());
         let (status, file) = benched(&asked);
         assert_eq!(status, expected, "{name}");
         if name == "b" {
@@ -370,10 +376,57 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
             assert_eq!(
                 file("runs.tsv"),
                 "",
-                "a spent line stops the bench before it runs"
+                "a spent row stops the bench before it runs"
             );
         }
     }
+    // A candidate no slower than the row's own shift is held by it, and
+    // said as held: the acceptance was not needed.
+    let even = Planted::new("0", 0)
+        .then(&counted(50_000, 50_000))
+        .checkout(&root.path().join("e-even"));
+    accepting(&even, "lobby-cold", "+10000 %", base);
+    let mut asked_even = asked(&root.path().join("e"), (&before, &even), &["lobby-cold"]);
+    asked_even.base = Some(base.to_owned());
+    let (status, file) = benched(&asked_even);
+    assert_eq!(status, 0, "{}", file("verdicts.tsv"));
+    assert!(
+        file("verdicts.tsv")
+            .lines()
+            .any(|line| line.contains("\tfirst\tcpu\t") && line.ends_with("\theld")),
+        "{}",
+        file("verdicts.tsv")
+    );
+}
+
+/// The table of budgets of the checkout at `checkout` made to accept
+/// `scenario` `shift` slower for the release before `base`, by the
+/// owner's grant Q-900, beside its row's own shift, the rest as the
+/// repository's.
+fn accepting(checkout: &Path, scenario: &str, shift: &str, base: &str) {
+    let table = checkout.join(atomos_conformance::budgets::LIST);
+    let text = std::fs::read_to_string(&table).expect("the table");
+    let id = format!("bench-{scenario}\t");
+    let mut found = false;
+    let rows: Vec<String> = text
+        .lines()
+        .map(|line| {
+            if !line.starts_with(&id) {
+                return line.to_owned();
+            }
+            found = true;
+            let mut columns: Vec<String> = line.split('\t').map(str::to_owned).collect();
+            let why = columns.pop().expect("its why");
+            columns.extend([
+                format!("accepted: {shift} for {base}"),
+                "granted: Q-900".to_owned(),
+                why,
+            ]);
+            columns.join("\t")
+        })
+        .collect();
+    assert!(found, "{id}is a row of the repository's table");
+    std::fs::write(&table, rows.join("\n") + "\n").expect("written");
 }
 
 #[test]
@@ -1306,10 +1359,116 @@ fn every_place_is_made_whole_against_the_bench_s_own_directory() {
 }
 
 #[test]
+fn the_synthetic_project_is_written_where_asked_and_never_over_a_directory() {
+    // Technique: example-based, and a boundary: the directory there
+    // already. Oracle: USAGE -- a directory not there yet -- and the
+    // CI's statuses, 0 written, 1 refused.
+    let root = tempfile::tempdir().expect("a directory");
+    let into = root.path().join("synthetic");
+    let asked = [
+        "--synthetic".to_owned(),
+        "1".to_owned(),
+        "--into".to_owned(),
+        into.display().to_string(),
+    ];
+    assert_eq!(super::main(&asked), std::process::ExitCode::SUCCESS);
+    assert!(into.join("atomos.project.yaml").is_file());
+    assert_eq!(
+        super::main(&asked),
+        std::process::ExitCode::FAILURE,
+        "written over"
+    );
+}
+
+#[test]
+fn a_scenario_measured_without_its_row_of_the_candidate_s_table_is_refused() {
+    // Technique: fault injection, the candidate's row taken out.
+    // Oracle: C-BUDGETS-1 -- every scenario has its row -- and the
+    // bench's refusal, before anything is laid out; a scenario that
+    // waits for a row of the roadmap needs none.
+    let root = tempfile::tempdir().expect("a directory");
+    let version = Planted::new("0", 0).checkout(&root.path().join("version"));
+    let table = version.join(atomos_conformance::budgets::LIST);
+    let text = std::fs::read_to_string(&table).expect("the table");
+    let kept: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.starts_with("bench-lobby-cold\t"))
+        .collect();
+    std::fs::write(&table, kept.join("\n") + "\n").expect("written");
+    let asked = asked(
+        &root.path().join("a"),
+        (&version, &version),
+        &["lobby-cold"],
+    );
+    let lobby = super::scenario::named("lobby-cold").expect("named");
+    let refused = super::planned(&[lobby], &asked)
+        .err()
+        .map(|error| atomos_error::said(&error));
+    assert!(
+        refused
+            .as_deref()
+            .is_some_and(|said| said.contains("lobby-cold")),
+        "{refused:?}"
+    );
+    let waiting = super::scenario::ALL
+        .iter()
+        .find(|scenario| scenario.outstanding.is_some())
+        .expect("a scenario waits for a row");
+    assert!(matches!(
+        super::planned(&[waiting], &asked).as_deref(),
+        Ok([super::Planned::Waiting(..)])
+    ));
+}
+
+#[test]
+fn the_synthetic_project_is_asked_by_its_scale_and_its_directory_alone() {
+    // Technique: boundary values of the scale, 0, 1 to 64 and 65, and
+    // equivalence classes of the options beside it. Oracle: USAGE --
+    // a scale from 1 to 64, --into alone beside it.
+    let words =
+        |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
+    assert_eq!(
+        read(&words("--synthetic 8 --into /s")),
+        Ok(Command::Synthetic {
+            scale: 8,
+            into: PathBuf::from("/s")
+        })
+    );
+    assert_eq!(
+        read(&words("--synthetic 0 --into /s")),
+        Err(Misused::Scale("0".into()))
+    );
+    assert_eq!(
+        read(&words("--synthetic 65 --into /s")),
+        Err(Misused::Scale("65".into()))
+    );
+    assert_eq!(read(&words("--synthetic 1")), Err(Misused::Synthetic));
+    assert_eq!(
+        read(&words("--measure-synthetic /a --into /m --rounds 8")),
+        Ok(Command::Measure {
+            atomos: PathBuf::from("/a"),
+            into: PathBuf::from("/m"),
+            rounds: 8
+        })
+    );
+    for refused in [
+        "--measure-synthetic /a",
+        "--measure-synthetic /a --into /m --synthetic 1",
+        "--measure-synthetic /a --into /m --candidate /c",
+    ] {
+        assert_eq!(read(&words(refused)), Err(Misused::Synthetic), "{refused}");
+    }
+    assert_eq!(
+        read(&words("--synthetic 1 --into /s --before /b")),
+        Err(Misused::Synthetic)
+    );
+}
+
+#[test]
 fn the_command_line_reads_as_its_usage_says() {
     // Technique: equivalence classes of the grammar, and boundary
     // values of the counts, odd and even. Oracle: USAGE -- an even
-    // count from 6 to 50, the accepted list with its base -- and its
+    // count from 6 to 50, the release before's commit -- and its
     // statuses: 0 for help and the list, 3 for a usage error.
     let words =
         |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
@@ -1317,7 +1476,7 @@ fn the_command_line_reads_as_its_usage_says() {
     assert_eq!(read(&words("help")), Ok(Command::Help));
     let Ok(Command::Run(asked)) = read(&words(
         "--before /b --candidate /c --into /i --rounds 50 --warm-rounds 6 --scenario office-cold \
-             --accepted /l --base abc",
+         --base abc",
     )) else {
         panic!("a run");
     };
@@ -1325,15 +1484,12 @@ fn the_command_line_reads_as_its_usage_says() {
     assert_eq!(asked.scenarios, ["office-cold"]);
     assert_eq!(asked.before, Path::new("/b"));
     assert_eq!(asked.deadline, super::DEADLINE);
-    assert_eq!(
-        asked.accepted,
-        Some((PathBuf::from("/l"), "abc".to_owned()))
-    );
+    assert_eq!(asked.base.as_deref(), Some("abc"));
     let Ok(Command::Run(defaults)) = read(&words("--before /b --candidate /c --into /i")) else {
         panic!("a run");
     };
     assert_eq!(
-        (defaults.rounds, defaults.warm_rounds, defaults.accepted),
+        (defaults.rounds, defaults.warm_rounds, defaults.base),
         (6, 12, None),
         "even counts, each version first as often"
     );
@@ -1359,15 +1515,11 @@ fn the_command_line_reads_as_its_usage_says() {
             "{given}"
         );
     }
-    for unpaired in ["--accepted /l", "--base abc"] {
-        assert_eq!(
-            read(&words(&format!(
-                "--before /b --candidate /c --into /i {unpaired}"
-            ))),
-            Err(Misused::Unpaired),
-            "{unpaired}"
-        );
-    }
+    assert_eq!(
+        read(&words("--before /b --candidate /c --into /i --accepted /l")),
+        Err(Misused::Option("--accepted".to_owned())),
+        "the table of budgets is the candidate's own: no list is named"
+    );
     assert_eq!(read(&words("--before /b")), Err(Misused::Unnamed));
     assert_eq!(
         read(&words("--before")),
