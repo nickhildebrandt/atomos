@@ -256,8 +256,52 @@ pub(crate) fn every_claim_it_makes_about_itself(
 /// start (Q-091); and each network's Kea that is there, which starts and
 /// serves it.
 pub(crate) fn nothing_failed_to_start(said: &str) {
-    let failures: Vec<&str> = said
+    nothing_failed_to_start_but(said, &[]);
+}
+
+/// [`nothing_failed_to_start`], on a machine whose test declared the claims
+/// `declared` untrue there, each with why: the transient instance one of
+/// them started to be asked in -- recognised by the claim's own drop-in,
+/// [`ASKED_DROP_IN`], named in its verdict of the same boot, never by the
+/// unit's name alone -- fails as the claim's report, which is asserted
+/// where the claims are, as the daemon's own unit's is. An instance whose
+/// claim gave no verdict, or one the test did not declare, is a unit that
+/// failed.
+pub(crate) fn nothing_failed_to_start_but(said: &str, declared: &[(&str, &str)]) {
+    let failures = failed_to_start(said, declared);
+    assert!(
+        failures.is_empty(),
+        "something failed to start: {failures:?}"
+    );
+    no_generator_failed(said);
+}
+
+/// The drop-in a claim asked in a transient instance of a unit writes for
+/// it (atomos-config's `updates::pushed`), beside the instance's
+/// `.d` directory under `/run/systemd/system`.
+const ASKED_DROP_IN: &str = "atomos-asked.conf";
+
+/// The lines of `said` that say a unit failed to start, but the
+/// daemon's own and the instances of the claims `declared`
+/// ([`nothing_failed_to_start_but`]).
+fn failed_to_start<'a>(said: &'a str, declared: &[(&str, &str)]) -> Vec<&'a str> {
+    let instances = declared_instances(said, declared);
+    // Each instance as systemd's journal says it failed, whole -- its name
+    // and its description -- which the console's own line shortens in the
+    // middle.
+    let whole: Vec<&str> = said
         .lines()
+        .filter_map(|line| {
+            line.split_once("systemd[1]: Failed to start ")
+                .map(|(_, what)| what)
+        })
+        .filter(|what| {
+            instances
+                .iter()
+                .any(|instance| what.starts_with(&format!("{instance} - ")))
+        })
+        .collect();
+    said.lines()
         .filter(|line| {
             line.contains("Failed to start")
                 // A mount's failure as the journal says it, whole: the
@@ -280,12 +324,92 @@ pub(crate) fn nothing_failed_to_start(said: &str) {
             !line.contains("Dependency failed for atomos-ingress@")
                 && !line.contains("Dependency failed for atomos-kea@")
         })
-        .collect();
-    assert!(
-        failures.is_empty(),
-        "something failed to start: {failures:?}"
+        // A declared claim's own instance, whole or shortened.
+        .filter(|line| {
+            let Some((_, what)) = line.split_once("Failed to start ") else {
+                return true;
+            };
+            let what = what.trim();
+            !whole.iter().any(|instance| {
+                *instance == what
+                    || what.split_once('\u{2026}').is_some_and(|(before, after)| {
+                        instance.starts_with(before) && instance.ends_with(after)
+                    })
+            })
+        })
+        .collect()
+}
+
+/// A boot's lines of a claim asked in a transient instance of the writer
+/// that failed, as the journal and the console say them, and the claim's
+/// verdict naming its drop-in -- `verdict` false for a boot that gave none.
+fn an_instance_failed(verdict: bool) -> String {
+    let unit = "atomos-update-push-a@clock.service";
+    let failed = format!(
+        "[  435.30] systemd[1]: Failed to start {unit} - Write a version an administrator \
+         pushes into slot a.\n[FAILED] Failed to start atomos-update-push\u{2026}n administrator \
+         pushes into slot a.\n"
     );
-    no_generator_failed(said);
+    let answered = format!(
+        "[  435.74] atomos-testd[1102]: TESTD failed updates:writer_clock [o:1]\ttimeout 270 \
+         bash -c mkdir -p '/run/systemd/system/{unit}.d' && printf %s x > \
+         '/run/systemd/system/{unit}.d'/atomos-asked.conf && systemctl start {unit}\n"
+    );
+    if verdict { failed + &answered } else { failed }
+}
+
+#[test]
+fn a_declared_claim_s_own_instance_failing_is_its_report_and_no_other_unit_is() {
+    // Requirement: a unit that fails is a failed boot, but for the
+    // transient instance a claim the test declared untrue was asked in,
+    // recognised by the claim's drop-in in its verdict of the same boot.
+    // Technique: decision table over the verdict and the declaration.
+    // Oracle: the lines systemd 257 and the daemon say.
+    let declared = [("updates:writer_clock", "no network bound")];
+    assert_eq!(
+        failed_to_start(&an_instance_failed(true), &declared),
+        Vec::<&str>::new()
+    );
+    // An instance whose claim gave no verdict: a unit that failed, both
+    // of its lines.
+    let unanswered = an_instance_failed(false);
+    assert_eq!(failed_to_start(&unanswered, &declared).len(), 2);
+    // A verdict the test did not declare: the same.
+    let undeclared = an_instance_failed(true);
+    assert_eq!(failed_to_start(&undeclared, &[]).len(), 2);
+    // The daemon's own unit failing is its report; a unit beside it is not.
+    let beside = "[  9.1] systemd[1]: Failed to start atomos-testd.service - The test daemon.\n\
+                  [  9.2] systemd[1]: Failed to start unbound.service - Unbound.\n";
+    assert_eq!(
+        failed_to_start(beside, &declared),
+        ["[  9.2] systemd[1]: Failed to start unbound.service - Unbound."]
+    );
+}
+
+/// The units whose transient instances the claims `declared` were asked
+/// in, as their verdicts in `said` name them: `'/run/systemd/system/<unit>.d'`
+/// before [`ASKED_DROP_IN`].
+fn declared_instances(said: &str, declared: &[(&str, &str)]) -> Vec<String> {
+    reported(said)
+        .into_iter()
+        .filter_map(|line| line.strip_prefix("TESTD failed "))
+        .filter(|verdict| {
+            declared
+                .iter()
+                .any(|(claim, _)| verdict.starts_with(&format!("{claim} ")))
+        })
+        .flat_map(|verdict| {
+            verdict
+                .split("'/run/systemd/system/")
+                .skip(1)
+                .filter_map(|rest| {
+                    rest.split_once(".d'/")
+                        .filter(|(_, after)| after.starts_with(ASKED_DROP_IN))
+                        .map(|(unit, _)| unit.to_owned())
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 /// How systemd 257 says that a program it waited for did not succeed

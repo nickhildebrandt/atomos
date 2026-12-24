@@ -171,7 +171,8 @@ use acceptance::atomos_test::{
 };
 use acceptance::booted::{
     beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by, it_handed_over,
-    nothing_failed_to_start, pool_disks, pool_listed, reported, tail, the_system_came_up,
+    nothing_failed_to_start, nothing_failed_to_start_but, pool_disks, pool_listed, reported, tail,
+    the_system_came_up,
 };
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, after_staging, around, build_for_with_its_compositor,
@@ -257,7 +258,11 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
     let description = machine::Machine {
         processor,
         disks: beside_its_own(&disk, &members),
-        credentials: vec![flagship_staged(at)],
+        credentials: std::iter::once(flagship_staged(at))
+            .chain(atomos_testkit::qemu::failing(
+                &UNSET_WITHOUT_ITS_NETWORKS.map(|(claim, _)| claim),
+            ))
+            .collect(),
         ..described(at)
     };
     let machine = Machine::start(&enrolled_firmware(&at.join("keys"), at), at, &description);
@@ -327,9 +332,38 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
     }
     // Nothing failed to start at either start: the one the stand-in staged
     // in, whose reboot may come while the pool is created, and the one
-    // after.
-    nothing_failed_to_start(&started);
+    // after -- but the instances its untrue claims were asked in, which
+    // fail as their report.
+    for (claim, why) in UNSET_WITHOUT_ITS_NETWORKS {
+        assert!(
+            reported(said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD failed {claim} "))),
+            "{claim} is not untrue, where {why}:\n{}",
+            tail(said)
+        );
+    }
+    nothing_failed_to_start_but(&started, &UNSET_WITHOUT_ITS_NETWORKS);
 }
+
+/// What the gateway built without its settings claims untrue: no network
+/// of it bound, it reaches no time server, so its clock is never set --
+/// the service says so, the updater's units wait for it in vain, and its
+/// writer hears so of the kernel.
+const UNSET_WITHOUT_ITS_NETWORKS: [(&str, &str); 3] = [
+    (
+        "time:synchronised",
+        "no network of it is bound, and it reaches no time server",
+    ),
+    (
+        "updates:units",
+        "the updater's units wait for a clock no server it reaches sets",
+    ),
+    (
+        "updates:writer_clock",
+        "its writer hears that the clock is not set",
+    ),
+];
 
 // --- a kiosk ------------------------------------------------------------------
 
