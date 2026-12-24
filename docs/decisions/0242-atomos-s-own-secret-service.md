@@ -8,7 +8,7 @@ SE-34 · decisions [0032](0032-networkmanager-asks-the-keyring.md),
 [0228](0228-the-d-bus-broker-s-core.md) · **Amended by:** [0316](0316-a-person-s-credentials.md)
 
 > **Amended 2026-12-24** by [decision 0316](0316-a-person-s-credentials.md)
-> (proposed; the design of the study personalsecrets, following the
+> (accepted; the design of the study personalsecrets, following the
 > owner's orders D-20261224-0120-3, D-20261224-0120-4 and
 > D-20261224-0138 of 01:20 and 01:38): the Secret Service becomes one
 > front end of the person's store, which keeps every secret of a person.
@@ -20,9 +20,11 @@ SE-34 · decisions [0032](0032-networkmanager-asks-the-keyring.md),
 > - **Point 3:** no project grant reaches a person's secrets, in any form:
 >   0274's `secrets` resource is the person's consent alone on every
 >   machine, and the project's table holds no line naming it (C1; 0316
->   point 2). Each hand-over of an asked item asking anew, with no "Allow
->   always", is recommended and the owner's answer open; until he answers,
->   nothing that builds on it offers "always".
+>   point 2). An asked item's grant to another program is the person's, given
+>   once in the protected dialog and lasting for that item and that app's
+>   identity until withdrawn, "only this time" beside it; it falls when the
+>   app's identity changes, and used, owner and never items are never granted
+>   (0316 point 2, D-20261224-0557-2).
 > - **Point 4:** the store's format is the chain of 0316 (points 3 and 6), the
 >   same for synchronised and bound items; an item carries its kind, its
 >   owner and its release class.
