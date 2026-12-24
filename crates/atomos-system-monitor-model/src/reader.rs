@@ -413,6 +413,37 @@ fn found(directory: BorrowedFd<'_>, extras: Extras) -> Found {
     }
 }
 
+/// The numbers of the descriptors `descriptors` -- a process's `fd`
+/// directory -- lists, the lowest [`DESCRIPTORS`] of them, in order.
+fn listed_descriptors(descriptors: BorrowedFd<'_>) -> Result<Vec<u32>, Errno> {
+    let mut numbers = Vec::new();
+    for entry in Dir::read_from(descriptors)? {
+        if let Some(number) = proc::number::<u32>(entry?.file_name().to_bytes()) {
+            numbers.push(number);
+        }
+    }
+    numbers.sort_unstable();
+    numbers.truncate(DESCRIPTORS);
+    Ok(numbers)
+}
+
+/// The links of the descriptors `numbers` in `descriptors`, read after
+/// they were listed, each with its number: a descriptor the process closed
+/// since is left out.
+fn descriptor_links(
+    descriptors: BorrowedFd<'_>,
+    numbers: Vec<u32>,
+) -> Result<Vec<(u32, Vec<u8>)>, Errno> {
+    let mut links = Vec::with_capacity(numbers.len());
+    for number in numbers {
+        let link = atomos_syscall::fs::readlinkat(descriptors, number.to_string());
+        if let Some(link) = still_open(link)? {
+            links.push((number, link));
+        }
+    }
+    Ok(links)
+}
+
 /// A descriptor's link as `readlinkat` read it: none where the descriptor
 /// was closed since its directory was listed.
 fn still_open(link: Result<PathBuf, Errno>) -> Result<Option<Vec<u8>>, Errno> {
@@ -531,23 +562,8 @@ impl ProcessFiles for ProcessDirectories {
         let refused = |errno| self.refusal(pid, "fd", errno);
         let descriptors = atomos_syscall::fs::openat(&directory, "fd", DIRECTORY, Mode::empty())
             .map_err(refused)?;
-        let mut numbers = Vec::new();
-        for entry in Dir::read_from(&descriptors).map_err(refused)? {
-            if let Some(number) =
-                proc::number::<u32>(entry.map_err(refused)?.file_name().to_bytes())
-            {
-                numbers.push(number);
-            }
-        }
-        numbers.sort_unstable();
-        numbers.truncate(DESCRIPTORS);
-        let mut links = Vec::with_capacity(numbers.len());
-        for number in numbers {
-            let link = atomos_syscall::fs::readlinkat(&descriptors, number.to_string());
-            if let Some(link) = still_open(link).map_err(refused)? {
-                links.push((number, link));
-            }
-        }
+        let numbers = listed_descriptors(descriptors.as_fd()).map_err(refused)?;
+        let links = descriptor_links(descriptors.as_fd(), numbers).map_err(refused)?;
         let sockets = links.iter().any(|(_, link)| link.starts_with(b"socket:["));
         let (inet, local) = if sockets {
             let mut inet = Vec::new();
@@ -637,11 +653,14 @@ impl FileSystems for Mounted {
 
 #[cfg(test)]
 mod tests {
+    use std::os::fd::AsFd as _;
+    use std::os::unix::fs::symlink;
     use std::path::PathBuf;
 
+    use atomos_syscall::fs::Mode;
     use atomos_syscall_process::Errno;
 
-    use super::still_open;
+    use super::{DIRECTORY, descriptor_links, listed_descriptors, still_open};
 
     #[test]
     fn a_descriptor_closed_since_the_listing_is_passed_over() {
@@ -651,5 +670,30 @@ mod tests {
         );
         assert_eq!(still_open(Err(Errno::NOENT)), Ok(None));
         assert_eq!(still_open(Err(Errno::INVAL)), Err(Errno::INVAL));
+    }
+
+    #[test]
+    fn a_descriptor_closed_between_the_listing_and_the_reading_is_left_out() {
+        // A process's `fd` directory, laid out: each descriptor a link to
+        // what it is open on, as the kernel shows it.
+        let process = tempfile::tempdir().expect("a directory");
+        for (number, link) in [
+            ("0", "/dev/pts/1"),
+            ("3", "socket:[23456]"),
+            ("4", "pipe:[9]"),
+        ] {
+            symlink(link, process.path().join(number)).expect("a descriptor");
+        }
+        let descriptors = atomos_syscall::fs::open(process.path(), DIRECTORY, Mode::empty())
+            .expect("the descriptors");
+        let listed = listed_descriptors(descriptors.as_fd()).expect("the listing");
+        assert_eq!(listed, [0, 3, 4]);
+        // The process closes its descriptor 3 after the listing: its link
+        // is gone, and reading it fails with `ENOENT`.
+        std::fs::remove_file(process.path().join("3")).expect("the descriptor closed");
+        assert_eq!(
+            descriptor_links(descriptors.as_fd(), listed),
+            Ok(vec![(0, b"/dev/pts/1".to_vec()), (4, b"pipe:[9]".to_vec())])
+        );
     }
 }

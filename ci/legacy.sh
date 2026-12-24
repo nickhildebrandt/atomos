@@ -6747,7 +6747,7 @@ coverage_measure() {
             mkdir -- "$run/debug/$count" && ln -s -- "$program" "$run/debug/$count/" || exit
         done <"$run/programs"
         # `%m`, the program's module signature, tells a torn profile's
-        # program (coverage_set_apart).
+        # program (coverage_settle).
         export LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw"
         bounded_test_run "$step" "$run/tests.log" cargo test --workspace --tests -- "$@"
         status=$?
@@ -6770,39 +6770,32 @@ coverage_report() {
     )
 }
 
-# The processes of the run in the directory $2 -- a measurement of the
-# workspace at $1 -- that ended inside a call, set apart before the run is
-# reported (`cargo xtask conservation`, atomos_ci::conservation, measurement
-# 0180): each profile evaluated alone by the program its binary ID names; one
-# with a region below zero moved to `$2.apart/`, which the report does not
-# read, and the lines it counted written to $3, an lcov export ci/coverage.py
-# joins to the report's as one that marks lines reached and measures none.
-# Each run makes `$2.apart/` anew, and leaves it, as it leaves `$2`, for
-# whoever reads it. A profile a process's end tore in the runtime's first
-# write -- refused as empty or as shorter than its header states, and
-# shorter than its program's whole profiles, told by the module signature
-# (`%m`) in the name coverage_measure gives it -- is moved there too and
-# said; any other refused, or more than three torn, fail the stage
-# (measurement 0180, §7).
-#
-# The counters' expressions hold for a process whose every call returned,
-# and the report adds every process's counters before it evaluates them: one
-# that ended inside a call -- killed by a test, ended by `exit` in a callee,
-# a thread still waiting -- counts a line it never left below zero, and that
-# cancels another process's count of the same line, which then reads as never
-# run (atomos-dbus's `connection.rs:497`, 2026-12-22). The counters
+# The profiles of the run in the directory $1 settled before the run is
+# reported (`cargo xtask conservation`, atomos_ci::conservation,
+# measurements 0180 and 0243): each read as its process's alone, each
+# function's regions counted from that process's counters by its program's
+# mapping, and a function with a region below zero -- one the process never
+# left: killed by a test, ended by `exit` in a callee, a thread still
+# waiting -- has its counters in that profile set to zero, in place. The
+# counters' expressions hold for a process whose every call returned, and
+# the report adds every process's counters before it evaluates them: such a
+# process's minus one cancels another's count of the same line, which then
+# reads as never run (atomos-dbus's `connection.rs:497`, 2026-12-22), and
+# its plus one on a line it never ran reads as reached. What was set aside
+# is the run's settled.tsv. Every profile must name a program of the run by
+# its binary IDs. A profile a process's end tore in the runtime's first
+# write -- empty, or its header whole and the file shorter than it states,
+# and shorter than its program's whole profiles, told by the module
+# signature (`%m`) in the name coverage_measure gives it -- is moved to
+# `$1.apart/`, made anew each run, and said; any other unreadable, or more
+# than three torn, fail the stage (measurement 0180, §7). The counters
 # themselves lose no increment: rustc updates them atomically. The check is
-# the driver's, in Rust (decision 0200); its breaker, a planted fall in a
-# counter, is its own test.
-coverage_set_apart() {
-    local tools said line
-    if ! tools="$(cd -- "$1" && printf '%s/lib/rustlib/%s/bin' "$(rustc --print sysroot)" "$(rustc --print host-tuple)")" \
-        || [ ! -x "$tools/llvm-cov" ]; then
-        fail "the coverage run's processes could not be evaluated apart: LLVM's tools are not in the toolchain's llvm-tools-preview (§7)"
-        return 1
-    fi
-    if ! said="$("$ATOMOS_CI_DRIVER" conservation "$2" "$3" "$tools" 2>&1)"; then
-        fail "the coverage run's processes could not be evaluated apart: ${said:-the driver said nothing} (§7)"
+# the driver's, in Rust (decision 0200), and reads the profiles and the
+# programs itself; its breakers are its own tests.
+coverage_settle() {
+    local said line
+    if ! said="$("$ATOMOS_CI_DRIVER" conservation "$1" 2>&1)"; then
+        fail "the coverage run's profiles could not be settled: ${said:-the driver said nothing} (§7)"
         return 1
     fi
     while IFS= read -r line; do
@@ -7183,7 +7176,7 @@ coverage_machines() {
 # named for its share, and the shares removed (`cargo xtask shares`,
 # atomos_ci::shares): each read whole, of the length its share states, one
 # of no bytes too, which a process ended before its runtime's first write
-# leaves, for coverage_set_apart to judge (measurement 0180, §7).
+# leaves, for coverage_settle to judge (measurement 0180, §7).
 coverage_shares_read() {
     local said
     if ! said="$("$ATOMOS_CI_DRIVER" shares "$1" "$2" 2>&1)"; then
@@ -7255,33 +7248,32 @@ stage_coverage() {
     # machine), the machines of the tests ci/coverage-machines.tsv names are
     # measured too: their programs and their counters in a run of their own,
     # reported apart and joined to the host's line by line (coverage_machines,
-    # ci/coverage.py). Each run's processes that ended inside a call are set
-    # apart first, and joined to its report as what they counted
-    # (coverage_set_apart).
+    # ci/coverage.py). Each run's profiles are settled first: a function a
+    # process never left set aside in it (coverage_settle).
     local ran=host reports
-    if ! coverage_set_apart "$REPO_ROOT" "$run" "$lcov.apart"; then
-        rm -f "$measured" "$lcov" "$lcov.apart"
+    if ! coverage_settle "$run"; then
+        rm -f "$measured" "$lcov"
         return
     fi
     if ! coverage_report "$REPO_ROOT" "$run" "$lcov" "$build" >>"$measured" 2>&1; then
         coverage_run_failed "$measured" "coverage run failed"
-        rm -f "$measured" "$lcov" "$lcov.apart"
+        rm -f "$measured" "$lcov"
         return
     fi
-    reports="$lcov:$lcov.apart"
+    reports="$lcov"
     if [ "$TIER" = release ]; then
         local machines_lcov="$lcov.machines"
-        coverage_machines "$build" "$build/machines" || { rm -f "$measured" "$lcov" "$lcov.apart"; return; }
-        if ! coverage_set_apart "$REPO_ROOT" "$build/machines" "$machines_lcov.apart"; then
-            rm -f "$measured" "$lcov" "$lcov.apart" "$machines_lcov.apart"
+        coverage_machines "$build" "$build/machines" || { rm -f "$measured" "$lcov"; return; }
+        if ! coverage_settle "$build/machines"; then
+            rm -f "$measured" "$lcov"
             return
         fi
         if ! coverage_report "$REPO_ROOT" "$build/machines" "$machines_lcov" "$build" >>"$measured" 2>&1; then
             coverage_run_failed "$measured" "the machines' coverage could not be reported"
-            rm -f "$measured" "$lcov" "$lcov.apart" "$machines_lcov" "$machines_lcov.apart"
+            rm -f "$measured" "$lcov" "$machines_lcov"
             return
         fi
-        reports+=":$machines_lcov:$machines_lcov.apart"
+        reports+=":$machines_lcov"
         ran=machines
     fi
     rm -f "$measured"
@@ -7292,7 +7284,7 @@ stage_coverage() {
         if [[ "$program" != "$build"/* ]]; then
             fail "the coverage build's test program $program lies outside $(rel "$build"): its CARGO_TARGET_TMPDIR was not held to the build's depth (§5d rule 31)"
             action "cargo took its build directory from somewhere other than CARGO_TARGET_DIR in coverage_measure"
-            rm -f "$lcov" "$lcov.apart" "$lcov.machines" "$lcov.machines.apart"
+            rm -f "$lcov" "$lcov.machines"
             return
         fi
     done <"$run/programs"
@@ -7312,7 +7304,7 @@ stage_coverage() {
         # A judging that ended by an error judged nothing, whatever it said.
         fail "ci/coverage.py ended by an error, and the coverage was not judged (§7)"
     fi
-    rm -f "$lcov" "$lcov.apart" "$lcov.machines" "$lcov.machines.apart"
+    rm -f "$lcov" "$lcov.machines"
     local kind text
     while IFS=$'\t' read -r kind text; do
         case "$kind" in

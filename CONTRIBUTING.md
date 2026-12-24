@@ -3863,24 +3863,35 @@ Two rules govern them, and the second is the one that gets forgotten:
   count the lines of code that is gone as uncovered. A breaker runs first and
   plants such a program; a measurement that reads it is not taken. The
   build's own processes, build scripts, count where no report reads them.
-  Each profile is evaluated alone before the profiles are summed: a process
-  that ended inside a call counts a region below zero, which summed would
-  cancel another test's count of its line, so such a profile is set apart
-  and joins the report only by the lines it counted, and a summed count
-  below zero fails the stage (`cargo xtask conservation`,
-  `atomos_ci::conservation`, measurement 0180); its breaker, atomos-ci's
-  `tests/conservation.rs`, plants a fall in a counter -- a process that
-  ends inside a call -- and holds racing threads' counts exact. A profile
-  LLVM's tools refuse is torn where a process ended while the profiling
-  runtime wrote it, before `main`: refused as empty or as shorter than its
-  header states, and shorter than the run's whole profiles of its program,
-  which its name's module signature (`%m`) tells. It counted nothing, and
-  is set apart and said by its program and its length; any other refused
-  profile, and more torn ones in a run than chance leaves (three), fail
-  the stage (measurement 0180, §7); a measured machine's records are read
-  off its share whole, one of no bytes too (`cargo xtask shares`). The
-  same test kills a program as the runtime writes, plants a damaged
-  profile, and reads an empty record off a share. The core -- planner, cache-key derivation, composer
+  And a line counts as reached only where one process's own counts reach
+  it: LLVM derives most counts from others by flow conservation, which
+  holds only for a process that left each function it entered, so a
+  process ended inside one -- killed outright, ended by a signal, or ended
+  with a thread still running -- can count a region below zero, cancelling
+  another's reaching of the line in the sum, or above what it ran. Before
+  the report, each profile is settled on its own (`cargo xtask
+  conservation`, `atomos_ci::conservation`, measurements 0180 and 0243): a
+  function a process counts below zero anywhere is that process's proof
+  that it never left it, and its counters there are set to zero, written
+  to the run's `settled.tsv`; a summed count below zero fails the stage.
+  Only that function: the frames below it -- a caller that counts the
+  regions after the call it never returned from -- and a process ended
+  inside a function without a count below zero are beyond what any profile
+  can tell, and may still read a line as reached (0243, section 2). Every
+  profile names a program of the run by its binary IDs. A profile the
+  settlement cannot read is torn where a process ended while the profiling
+  runtime wrote it, before `main`: empty, or its header whole and shorter
+  than the header states, and shorter than the run's whole profiles of its
+  program, which its name's module signature (`%m`) tells. It counted
+  nothing, and is set apart and said by its program and its length; any
+  other unreadable profile, and more torn ones in a run than chance leaves
+  (three), fail the stage (measurement 0180, §7); a measured machine's
+  records are read off its share whole, one of no bytes too (`cargo xtask
+  shares`). The breakers, atomos-ci's `tests/conservation.rs`, plant a
+  fall in a counter and a reaper killed in its loop -- each way a killed
+  process skews the sum, settled -- hold racing threads' counts exact,
+  kill a program as the runtime writes, plant a damaged profile, and read
+  an empty record off a share. The core -- planner, cache-key derivation, composer
   expansion, configuration validation, unit rendering, UKI section layout --
   is on no list. Generated code is not measured:
   `crates/atomos-wayland-protocols/src/generated/` holds only a generator's
@@ -5169,7 +5180,7 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask ci --plan [...]` | the jobs a run would start, in order, each with what it needs of the machine and why it runs, and the stages it leaves out and why -- nothing started |
 | `cargo xtask judge` | the judge of times below, on a run's results; `--replay` over a history |
 | `cargo xtask adopted check .` | adopted code's record held to itself, as the `deps` stage asks it (§5d rule 47, decision 0125); `lock` and `advisories` are the stage's other two questions |
-| `cargo xtask conservation <run> <lcov> <tools>` | a coverage run's processes that ended inside a call, each profile evaluated alone and set apart (§7); the coverage stage starts it |
+| `cargo xtask conservation <run>` | a coverage run's profiles settled: in each, every function its process ended inside, counted below zero, set aside; torn profiles set apart and named (§7); the coverage stage starts it |
 | `cargo xtask shares <shares> <run>` | the measured machines' records read off their shares into a coverage run, each whole, an empty one too (§7); the coverage stage's machines start it |
 | `cargo xtask setup [--check]` | what this machine lacks of `ci/tools.tsv`, installed (§2) |
 | `cargo xtask fold rows\|locks\|numbers <path>...` | a path a pick left in conflict, merged three ways from the versions the index holds (§9, decision 0252) |

@@ -268,6 +268,9 @@ The fix, interim: the three runs that kill a reaper outright point
 inherits the variable, so its profile goes too. That can only lose
 coverage, never claim it. The coverage stage's merge that no killed
 process can skew is the lane 00-coveragemerge's, which removes this.
+Removed on 2026-12-23: the coverage stage settles each process's counts
+before it reports them, and the three runs are measured again
+([measurement 0243](0243-a-killed-process-s-coverage-counts.md)).
 
 Forced before and after on atomos-build3, measured as the coverage stage
 measures. Each round ran the orphan test and the two tests that kill a

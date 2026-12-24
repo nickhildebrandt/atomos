@@ -548,3 +548,35 @@ and said, and the run goes on.
     program or as of none, and ended 0. The merge of what stayed passed.
   - The same whole profile with its version changed failed the run (exit
     1, a refusal no kill leaves). Four torn failed it on the bound.
+
+## 8. The evaluation replaced by the settlement (2026-12-24)
+
+Sections 4 and 5 describe an evaluation of each profile by LLVM's tools,
+one `llvm-profdata merge` and two `llvm-cov export`s a profile, and a
+profile with a region below zero set apart whole and joined by the lines
+it counted. That joining kept the false green this measurement names
+among what stays: a process cut off inside a function counts the regions
+after its open call once more than they ran, and those lines were joined
+as reached. Measurement 0243 replaces the evaluation, in the same module
+and the same task (`atomos_ci::conservation`, `cargo xtask conservation
+<run>`, the coordinator's ruling of 2026-12-23 22:42):
+
+- each profile and each program is read in Rust, once -- the raw profile
+  and the program's `__llvm_covfun` section, the binary IDs and the GNU
+  build ID -- and no tool is run;
+- only the function with a region below zero is set aside, its counters
+  set to zero in its profile in place; every profile stays in the run, and
+  nothing is joined;
+- every profile still names a program of the run, and a torn profile is
+  set apart and named as section 7 says, judged by this reader: empty, or
+  its header whole and the file shorter than it states, and shorter than
+  its program's whole profiles; any other unreadable profile, or more than
+  three torn, fails the run;
+- the settlement of a whole run of 3,840 profiles took 13 s, where
+  this measurement's evaluation of the same profiles took 35 s (0243,
+  section 9).
+
+Sections 1 to 3 and 7 stand: the counters are atomic, the cause is a
+process that ends inside a call, and what a kill tears is what section 7
+proves. One stored set of profiles judged both ways is 0243's section 9.
+

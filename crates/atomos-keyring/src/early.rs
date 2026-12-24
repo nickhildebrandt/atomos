@@ -222,6 +222,18 @@ impl Giving {
     pub fn is_done(&self) -> bool {
         self.key.is_none() && self.sealed.is_none() && self.passphrase.is_none()
     }
+
+    /// What it still holds, the first of what it gives, as it is said: the
+    /// early key, then the early key sealed, then the passphrase.
+    fn first_held(&self) -> &'static str {
+        if self.key.is_some() {
+            "the early key"
+        } else if self.sealed.is_some() {
+            "the early key sealed"
+        } else {
+            "the passphrase"
+        }
+    }
 }
 
 /// Answers whoever connects to `listener` until everything `giving` holds
@@ -272,13 +284,7 @@ fn serve_from(
             say!(
                 Priority::Warning,
                 "{} was not asked for within {} seconds, and is given to nobody now",
-                if giving.key.is_some() {
-                    "the early key"
-                } else if giving.sealed.is_some() {
-                    "the early key sealed"
-                } else {
-                    "the passphrase"
-                },
+                giving.first_held(),
                 PATIENCE.as_secs()
             );
             return Ok(());
@@ -581,6 +587,37 @@ mod tests {
             None,
             "every one asked"
         );
+    }
+
+    #[test]
+    fn what_is_given_to_nobody_once_the_patience_is_spent_is_named_first_held_first() {
+        // Each of what it gives alone, then all at once: the one said is
+        // the first held, and the time past ends the unit without asking
+        // for a connection or waiting.
+        let giving = |key: bool, sealed: bool, passphrase: bool| Giving {
+            key: key.then(|| atomos_vault::EarlyKey::create().expect("a key")),
+            sealed: sealed.then(|| "$sealed$".to_owned()),
+            passphrase: passphrase.then(|| SecretBox::new("right".into())),
+            user: u32::MAX,
+            processes: std::path::PathBuf::from("/nonexistent"),
+        };
+        for (held, named) in [
+            ((true, false, false), "the early key"),
+            ((false, true, false), "the early key sealed"),
+            ((false, false, true), "the passphrase"),
+            ((true, true, true), "the early key"),
+            ((false, true, true), "the early key sealed"),
+        ] {
+            let giving = giving(held.0, held.1, held.2);
+            assert_eq!(giving.first_held(), named);
+            let ended = serve_from(
+                |_| panic!("no connection is asked for once the time is past"),
+                giving,
+                std::time::Instant::now(),
+                |_| panic!("nothing is waited out once the time is past"),
+            );
+            assert!(ended.is_ok(), "{named}");
+        }
     }
 
     #[test]

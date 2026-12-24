@@ -53,6 +53,10 @@ struct Hostile {
     /// `memory.pressure`, what of a request's time is the machine's, and
     /// the stalls so far.
     stalling: Option<Stalling>,
+    /// Where the scheduler moves the dispatching thread at a region's
+    /// `subtract`: the processor it moves to, and what the hypervisor kept
+    /// that processor stopped meanwhile.
+    moving: Option<Moving>,
     /// How a region's destruction fails.
     destroy: Failure,
     /// How an output's `release` fails.
@@ -144,6 +148,67 @@ impl Stalling {
                     "some avg10=0.00 avg60=0.00 avg300=0.00 total={}\n\
                      full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n",
                     total.as_micros()
+                ),
+            ),
+        ] {
+            let written = path.with_extension("new");
+            std::fs::write(&written, text).expect("written");
+            std::fs::rename(&written, path).expect("replaced");
+        }
+    }
+}
+
+/// A machine whose processors' steal and dispatching thread are files of
+/// the test's: the thread said on processor 0, no processor stolen from,
+/// until a handler moves it to processor 1, which the hypervisor then
+/// kept stopped for [`Moving::STOLEN`].
+struct Moving {
+    /// The processors' steal, as `/proc/stat` says it.
+    processors: PathBuf,
+    /// The dispatching thread's `stat`.
+    task: PathBuf,
+}
+
+impl Moving {
+    /// What the hypervisor kept processor 1 stopped once the thread moved
+    /// there: five ticks of `/proc/stat`.
+    const STOLEN: Duration = Duration::from_millis(50);
+
+    /// A machine whose processors and dispatching thread -- the calling
+    /// one -- are in `directory`, the thread on processor 0.
+    fn new(directory: &Path) -> (Machine, Self) {
+        let tasks = directory.join("task");
+        let task = tasks.join(thread::gettid().expect("own").as_raw_nonzero().to_string());
+        std::fs::create_dir_all(&task).expect("made");
+        let moving = Self {
+            processors: directory.join("stat"),
+            task: task.join("stat"),
+        };
+        moving.say(0, 0);
+        let machine = Machine::at(moving.processors.clone(), tasks, None);
+        (machine, moving)
+    }
+
+    /// The thread moved to processor 1, and that processor's steal past.
+    fn moved(&self) {
+        let ticks = Self::STOLEN.as_millis() / 10;
+        self.say(1, ticks);
+    }
+
+    /// Says the thread is on `processor`, and processor 1 was stolen from
+    /// for `ticks`, as the kernel writes them: each file replaced whole.
+    fn say(&self, processor: usize, ticks: u128) {
+        let fields = |count: usize| vec!["0"; count].join(" ");
+        for (path, text) in [
+            (
+                &self.task,
+                format!("1 (compositor) R {} {processor} 0 0\n", fields(35)),
+            ),
+            (
+                &self.processors,
+                format!(
+                    "cpu  0 0 0 0 0 0 0 {ticks} 0 0\ncpu0 0 0 0 0 0 0 0 0 0 0\n\
+                     cpu1 0 0 0 0 0 0 0 {ticks} 0 0\n"
                 ),
             ),
         ] {
@@ -263,8 +328,14 @@ impl Dispatch<WlRegion, ()> for Hostile {
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        if let wl_region::Request::Add { .. } = request {
-            state.busy(state.add);
+        match request {
+            wl_region::Request::Add { .. } => state.busy(state.add),
+            wl_region::Request::Subtract { .. } => {
+                if let Some(moving) = &state.moving {
+                    moving.moved();
+                }
+            }
+            wl_region::Request::Destroy => {}
         }
     }
 
@@ -1278,4 +1349,56 @@ fn a_client_whose_window_fell_back_is_measured_anew_once_it_nears_the_budget_aga
         "{judged:?}"
     );
     assert_eq!(judged.own, judged.measured);
+}
+
+/// `wl_region.subtract`: a request that makes no object.
+const SUBTRACT: u16 = 2;
+
+#[test]
+fn a_processor_the_thread_moved_to_within_a_watched_dispatch_has_its_steal_left_out() {
+    // A burst of 150 ms makes the client watched; in the next, the
+    // scheduler moves the dispatching thread from processor 0, where the
+    // dispatch's first sample saw it, to processor 1, which the hypervisor
+    // then keeps stopped for 50 ms. The last sample sees it there: that
+    // processor is one the thread was seen on from then on, and its steal
+    // is the machine's, left out of what the window ends the client for.
+    let directory = tempfile::tempdir().expect("a directory");
+    let (machine, moving) = Moving::new(directory.path());
+    let mut served = Served::on(
+        Hostile {
+            add: COSTLY,
+            moving: Some(moving),
+            ..Hostile::default()
+        },
+        machine,
+    );
+    let mut hostile = served.connect();
+    hostile
+        .write_all(&bind(COMPOSITOR, "wl_compositor", 6))
+        .expect("written");
+    hostile
+        .write_all(&wire::message(BOUND, CREATE_REGION, &[FIRST]))
+        .expect("written");
+    served.turn().expect("a turn");
+    let burst = additions(FIRST, 1500).concat();
+    hostile.write_all(&burst).expect("written");
+    served.turn().expect("a turn");
+    assert_eq!(served.clients.take_dropped(), []);
+    hostile.write_all(&burst).expect("written");
+    hostile
+        .write_all(&wire::message(FIRST, SUBTRACT, &[0, 0, 1, 1]))
+        .expect("written");
+    served.turn().expect("a turn");
+    let dropped = served.clients.take_dropped();
+    let [Dropped::Hogged { judged, .. }] = dropped.as_slice() else {
+        panic!("{dropped:?}");
+    };
+    // The second burst measured, and of it exactly processor 1's steal the
+    // machine's: processor 0, where the dispatch began, lost nothing.
+    assert!(judged.used > quota::DISPATCH_TIME, "{judged:?}");
+    assert_eq!(
+        judged.measured.checked_sub(judged.own),
+        Some(Moving::STOLEN),
+        "{judged:?}"
+    );
 }

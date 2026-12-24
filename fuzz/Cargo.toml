@@ -47,7 +47,8 @@ atomos-cache = { path = "../crates/atomos-cache" }
 # deps stage reads (`read_deps_inputs`), the router's continuous
 # testing's results and the tables its finds are returned in
 # (`read_mutation_results`, `read_continuous_tables`), and the bench's
-# timelines (`read_bench_timeline`).
+# timelines (`read_bench_timeline`), and what the coverage stage's
+# settlement reads (`read_coverage`, measurement 0243).
 atomos-ci = { path = "../crates/atomos-ci" }
 # `recommended`: the documented test-only helper that writes every choice a
 # file leaves out as recommended, so that `check_machine` reaches past
@@ -1423,6 +1424,10 @@ path = "targets/read_ci_command.rs"
 [[bin]]
 name = "read_ci_host"
 path = "targets/read_ci_host.rs"
+
+[[bin]]
+name = "read_coverage"
+path = "targets/read_coverage.rs"
 
 [[bin]]
 name = "read_release_statements"
