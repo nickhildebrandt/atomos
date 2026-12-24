@@ -32,7 +32,6 @@
 )]
 
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use atomos_image::squashfs::{Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs};
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
@@ -287,30 +286,32 @@ fn starting(at: &Path, disk: &Path, act: &str, setup: bool) -> Machine {
     machine
 }
 
+/// Setup's entry, as systemd-boot's menu names it.
+const SETUP_ENTRY: &str = "atomos Setup";
+
 /// atomos Setup chosen at the menu systemd-boot shows on `machine`'s
-/// serial line: once its entry is listed, one key down from the system's
-/// and the key that starts it.
+/// serial line: once its entry is listed, one key down from the system's,
+/// and once the menu has drawn that entry again -- highlighted, the old
+/// one drawn plain before it -- the key that starts it.
 fn chosen_at_the_menu(machine: &Machine) {
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    while !plain(&machine.said()).contains("atomos Setup") {
-        assert!(
-            Instant::now() < deadline,
-            "systemd-boot showed no menu listing atomos Setup:\n{}",
-            plain(&machine.said())
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): systemd-boot's menu on the serial line, read again every 200 ms; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-        )]
-        std::thread::sleep(Duration::from_millis(200));
-    }
+    drawn(machine, 1, "a menu listing atomos Setup");
+    let drawn_before = plain(&machine.said()).matches(SETUP_ENTRY).count();
     machine.press(&["down"]).expect("a key pressed");
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the menu's move to the entry below, given 500 ms before the key that starts it; the event it should wait on instead: the menu redrawn with that entry highlighted, on the serial line"
-    )]
-    std::thread::sleep(Duration::from_millis(500));
+    drawn(machine, drawn_before + 1, "the menu's move to atomos Setup");
     machine.press(&["ret"]).expect("a key pressed");
+}
+
+/// Waits until systemd-boot has drawn [`SETUP_ENTRY`] `times` times on
+/// `machine`'s serial line -- a menu's lines are drawn in place, never
+/// ended, so the line left open is counted too ([`Machine::until_said`])
+/// -- within the boot's bound; and fails saying `what` was waited for.
+fn drawn(machine: &Machine, times: usize, what: &str) {
+    if let Err(unheard) = machine.try_until_said(SETUP_ENTRY, times, Timeout::Boot.duration()) {
+        panic!(
+            "systemd-boot drew no {what}: {}",
+            unheard.told(&format!("{SETUP_ENTRY:?} {times} times"))
+        );
+    }
 }
 
 /// The UKIs the probe found on the ESP, as it listed them.

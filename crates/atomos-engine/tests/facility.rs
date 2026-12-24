@@ -469,18 +469,14 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
             .spawn()
             .expect("started")
     };
-    let deadline =
-        || std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-    let until = |what: &str, holds: &dyn Fn() -> bool| {
-        let by = deadline();
-        while !holds() {
-            assert!(std::time::Instant::now() < by, "{what}");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the builders' state read every 5 ms until it holds; the event it should wait on instead: the build's files and locks changed, watched by inotify"
-            )]
-            std::thread::sleep(Duration::from_millis(5));
-        }
+    let patience = atomos_testkit::timeout::Timeout::Start.duration();
+    // A builder began building once it has made its file: the file's
+    // making, as inotify says it in the directory.
+    let began = |name: &str| {
+        assert!(
+            atomos_testkit::watched::made(&at.join(format!("building-{name}")), patience),
+            "the {name} began building within {patience:?}"
+        );
     };
     // Blocked on a lock, as the kernel lists it: `<n>: -> FLOCK ... <pid> ...`.
     let blocked = |pid: u32| {
@@ -494,16 +490,30 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
             })
         })
     };
+    let waits = |name: &str, pid: u32| {
+        let by = std::time::Instant::now() + patience;
+        while !blocked(pid) {
+            assert!(
+                std::time::Instant::now() < by,
+                "the {name} waits for the key within {patience:?}"
+            );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "no event says a process waits on a lock: the kernel only lists the \
+                          waiter in /proc/locks (flock(2), proc_locks(5)), read every 5 ms until \
+                          it does, as atomos-cache's arriving tests read it"
+            )]
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
     let said = |name: &str| std::fs::read_to_string(at.join(format!("made-{name}"))).ok();
     let builds = || std::fs::read_to_string(at.join("builds")).unwrap_or_default();
 
     // Killed while it builds: the one that waited for it builds the recipe.
     let mut first = builder("first", 1, std::process::Stdio::piped());
-    until("the first began building", &|| {
-        at.join("building-first").exists()
-    });
+    began("first");
     let second = builder("second", 1, std::process::Stdio::null());
-    until("the second waits for the key", &|| blocked(second.id()));
+    waits("second", second.id());
     assert!(
         !at.join("building-second").exists(),
         "nor builds while it waits"
@@ -518,11 +528,9 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
 
     // Two at once: the one that holds the key builds, the other finds it kept.
     let mut third = builder("third", 2, std::process::Stdio::piped());
-    until("the third began building", &|| {
-        at.join("building-third").exists()
-    });
+    began("third");
     let fourth = builder("fourth", 2, std::process::Stdio::null());
-    until("the fourth waits for the key", &|| blocked(fourth.id()));
+    waits("fourth", fourth.id());
     drop(third.stdin.take());
     assert!(third.wait().expect("ended").success(), "the third built");
     let ended = fourth.wait_with_output().expect("ended");
@@ -542,31 +550,43 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
 /// What a recipe was heard doing, in order: the `recipe` span entered and
 /// left, the build run, and the lines the facility said -- the wait for
 /// another build's key, the result found or built.
+/// Each word heard wakes whoever waits for one ([`Heard::awaited`]).
 #[derive(Default)]
-struct Heard(std::sync::Mutex<Vec<&'static str>>);
+struct Heard {
+    words: std::sync::Mutex<Vec<&'static str>>,
+    said: std::sync::Condvar,
+}
 
 impl Heard {
     fn push(&self, what: &'static str) {
-        self.0
+        self.words
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(what);
+        self.said.notify_all();
     }
 
     fn taken(&self) -> Vec<&'static str> {
         std::mem::take(
             &mut *self
-                .0
+                .words
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         )
     }
 
-    fn has(&self, what: &str) -> bool {
-        self.0
+    /// Whether `what` is heard within `within`: looked for at once, and
+    /// again as each word is heard.
+    fn awaited(&self, what: &str, within: Duration) -> bool {
+        let words = self
+            .words
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .contains(&what)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (words, _) = self
+            .said
+            .wait_timeout_while(words, within, |words| !words.contains(&what))
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        words.contains(&what)
     }
 }
 
@@ -714,15 +734,12 @@ fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_
                 )
             })
         });
-        let by = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        while !heard.has("waits") {
-            assert!(std::time::Instant::now() < by, "the asking build waits");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the heard words read every 5 ms until the asking build waits; the event it should wait on instead: a Condvar the listener notifies on each word"
-            )]
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        let patience = atomos_testkit::timeout::Timeout::Start.duration();
+        assert!(
+            heard.awaited("waits", patience),
+            "the asking build waits within {patience:?}: {:?}",
+            heard.taken()
+        );
         assert_eq!(heard.taken(), ["waits"], "nothing timed while it waits");
         facility::keep(&cache, &[6; 32], &result());
         drop(held);

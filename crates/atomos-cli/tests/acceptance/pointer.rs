@@ -206,13 +206,13 @@ pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: 
 
     // The statistics of the compositor stopped here: an earlier one of the
     // boot -- stopped as a claim killed the workload -- said its own.
-    let before = plain(&machine.said()).len();
+    let before = machine.said().len();
     stopped(port, key);
     let statistics = said_after(
         machine,
         before,
         |line| line.contains("frames: ") && line.contains(" differing;"),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     println!("{statistics}");
     let console = plain(&machine.said());

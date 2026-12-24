@@ -191,7 +191,7 @@ fn timestamp(now: SystemTime) -> String {
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
-    use std::time::{Duration, Instant, SystemTime};
+    use std::time::SystemTime;
 
     use atomos_report_oracles::stream::{Ended, read};
     use atomos_testkit::timeout::Timeout;
@@ -510,14 +510,18 @@ mod tests {
             directory.path(),
         )
         .expect("started");
-        let deadline = Instant::now() + Timeout::Start.duration();
-        while !directory.path().join("begun").exists() {
-            assert!(Instant::now() < deadline, "the run recorded nothing");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the run's begun file looked for every 10 ms; the event it should wait on instead: the file made, watched by inotify as atomos_testkit::run::watched waits"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
+        // Its word that it began: the file's making in its directory
+        // (`inotify(7)`), after every line of its round was written; or its
+        // end before it (its pidfd).
+        let begun = directory.path().join("begun");
+        let deadline = std::time::Instant::now() + Timeout::Start.duration();
+        let mut beginning = atomos_testkit::watched::Growth::watched(&begun, Some(child.id()));
+        while !begun.exists() {
+            assert!(
+                beginning.awaited(deadline),
+                "the run recorded nothing within {:?}, or ended first",
+                Timeout::Start
+            );
         }
         let pid = atomos_syscall_process::process::Pid::from_child(child.id()).expect("a process");
         atomos_syscall_process::process::kill_process(

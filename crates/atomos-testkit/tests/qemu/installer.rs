@@ -54,7 +54,8 @@ fn a_disk_with_something_stale(at: &Path) {
 /// the test rather than passing it for the wrong reason. Under `--yes` with
 /// another disk's name first: refused, nothing written. The device links
 /// udev would make under `/dev/block` made by hand, as nothing else here
-/// would.
+/// would. The disks are there once `insmod` of their driver returns, as
+/// the guest of `tests/qemu.rs` says.
 fn medium_guest() -> String {
     r#"#!/bin/busybox sh
 B=/bin/busybox
@@ -62,8 +63,6 @@ $B mount -t proc proc /proc
 $B mount -t sysfs sys /sys
 $B mount -t devtmpfs dev /dev
 $B insmod /modules/virtio_blk.ko.xz
-n=0
-while { [ ! -b /dev/vdb ] || [ ! -b /dev/vdc ]; } && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
 $B mkdir -p /dev/block /cache
 for device in /sys/class/block/*; do
     $B ln -s ../$($B basename $device) /dev/block/$($B cat $device/dev)
@@ -384,8 +383,6 @@ $B mount -t devtmpfs dev /dev
 for module in virtio_blk fat vfat nls_cp437 nls_ascii nls_utf8 efivarfs; do
     $B insmod /modules/$module.ko.xz
 done
-n=0
-while [ ! -b /dev/vdb2 ] && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
 $B mkdir -p /dev/block /esp /cache
 for device in /sys/class/block/*; do
     $B ln -s ../$($B basename $device) /dev/block/$($B cat $device/dev)
