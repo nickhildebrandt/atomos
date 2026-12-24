@@ -41,6 +41,10 @@ const ECHO_REQUEST: [u8; 10] = [0xc0, 0x21, 0x09, 0x01, 0x00, 0x08, 0, 0, 0, 0];
 
 /// What a step gave, said as its line: `ok`, and what it gave where it
 /// gave something worth saying, or the error number.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn told<T>(step: &str, came: Result<T, Errno>, gave: impl FnOnce(&T) -> String) -> Option<T> {
     match came {
         Ok(value) => {
@@ -82,6 +86,10 @@ fn heard(socket: impl AsFd) -> Result<Vec<u8>, Errno> {
 
 /// `attach-ppp <card>`: the steps, each said; a failure where the arguments
 /// are wrong or a step that every later one needs failed.
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn attach_ppp(arguments: &[String]) -> ExitCode {
     let [card] = arguments else {
         eprintln!("attach-ppp <card>: the card a PPPoE session is connected on, up");
