@@ -443,6 +443,18 @@ impl ToplevelSurface {
         locked(&self.role.inner).configure_sent
     }
 
+    /// Whether its client bound a version of the protocol that knows
+    /// `state`: one it does not is never told it.
+    #[must_use]
+    pub fn knows(&self, state: xdg_toplevel::State) -> bool {
+        self.with_state(|toplevel| {
+            toplevel
+                .resource
+                .as_ref()
+                .is_some_and(|resource| resource.version() >= state_since(state))
+        }) == Some(true)
+    }
+
     /// Whether it shows a buffer.
     #[must_use]
     pub fn is_mapped(&self) -> bool {
@@ -765,6 +777,7 @@ mod tests {
         };
         assert_eq!(toplevel.send_configure(), None);
         assert_eq!(toplevel.title(), None);
+        assert!(!toplevel.knows(xdg_toplevel::State::Activated));
         assert!(!toplevel.is_alive());
         // A shell object of no client's is pinged to no one, and holds no
         // ping to answer.

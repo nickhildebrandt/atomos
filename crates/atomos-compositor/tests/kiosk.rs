@@ -15,7 +15,7 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::time::Instant;
 
-use atomos_compositor::desktop::Desktop;
+use atomos_compositor::desktop::{Desktop, Suspension};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::paint::View;
@@ -29,12 +29,16 @@ use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_server::Resource as _;
 
 use common::clock::Stepped;
+use common::desktop::{held as record, server_id};
 use common::keyboard::us;
 use common::logind::{Bus, FakeLogind, Keeping, seat, system_bus};
 use common::world::{
-    FULLSCREEN, HEIGHT, WIDTH, Window, World, heard, id, keys, last_configure, pressed_together,
-    states_of, stepped_headless,
+    FULLSCREEN, HEIGHT, Told, WIDTH, Window, World, heard, id, keys, last_configure,
+    pressed_together, states_of, stepped_headless,
 };
+
+/// `xdg_toplevel`'s state `suspended`.
+const SUSPENDED: u32 = 9;
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -394,6 +398,117 @@ fn said_until<S: Screen>(world: &mut World<S>, wanted: &str) -> Vec<(Priority, S
     said
 }
 
+/// A kiosk whose screen goes off after a second without input, its
+/// program's window shown, and the window.
+fn dark_kiosk() -> (World, Window) {
+    let mut world = kiosk(Kiosk {
+        administrator_key: None,
+        blank_after_us: Some(1_000_000),
+    });
+    let window = world.window();
+    let (width, height, _) = last_configure(&world);
+    world.show(&window.surface, width, height, GREY);
+    (world, window)
+}
+
+/// Whether the window's last configure says it is suspended.
+fn told_suspended(told: &Told) -> bool {
+    told.toplevel
+        .last()
+        .is_some_and(|(_, _, states)| states_of(states).contains(&SUSPENDED))
+}
+
+/// The screen off, nobody at the seat: the window in view is hidden and,
+/// after Mutter's delay, told it is suspended, its waiting frame answered
+/// with it for its toolkit to apply the state; input that wakes the screen
+/// tells it it is not before the first frame.
+#[test]
+fn a_window_in_view_is_suspended_while_the_screen_is_off_and_woken_with_it() {
+    let (mut world, window) = dark_kiosk();
+    let _seat = world.seat();
+    let id = server_id(&world, &window);
+    assert!(world.session.desktop().is_exposed(&id));
+    world.until_session(Session::is_blanked, "the screen off");
+    world.until_session(
+        |session| !session.desktop().is_exposed(&id),
+        "nothing seen in the dark",
+    );
+    let done = world.told.done.len();
+    let _frame = window.surface.frame(&world.handle(), ());
+    window.surface.commit();
+    world.until(told_suspended, "the window suspended in the dark");
+    assert_eq!(record(&world, &window).suspension, Suspension::Suspended);
+    world.until(
+        |told| told.done.len() > done,
+        "its frame answered with the suspension",
+    );
+    assert!(world.session.is_blanked());
+    // Woken, it is told before the frame that shows it.
+    let frames = world.session.statistics().drawn();
+    world.tap(KEY_A);
+    world.until_session(
+        |session| session.statistics().drawn() > frames,
+        "the first frame on again",
+    );
+    assert_eq!(record(&world, &window).suspension, Suspension::Active);
+    world.until(|told| !told_suspended(told), "the window told it is not");
+}
+
+/// Suspended is a hint, no more: a client that plays on in the dark --
+/// its buffers committed without frames, as a player's video does, its
+/// round trips -- is served as before, only its frames held.
+#[test]
+fn a_client_playing_without_frames_in_the_dark_is_not_stopped() {
+    let (mut world, window) = dark_kiosk();
+    world.until(told_suspended, "the window suspended in the dark");
+    let (width, height, _) = last_configure(&world);
+    for frame in 0..10_u32 {
+        let buffer = world.buffer(width, height, 0xff00_0000 | frame);
+        window.surface.attach(Some(&buffer), 0, 0);
+        window.surface.damage_buffer(0, 0, width, height);
+        window.surface.commit();
+        let done = world.told.done.len();
+        let _sync = world.connection.display().sync(&world.handle(), ());
+        world.until(|told| told.done.len() > done, "the round trip");
+    }
+    assert!(!world.told.ended);
+    assert!(world.session.is_blanked());
+    assert_eq!(record(&world, &window).suspension, Suspension::Suspended);
+}
+
+/// Nothing is drawn while `world`'s screen is off. `window`, its only
+/// window, hidden since it went off, is due to be told it is suspended at
+/// the time the wait for the word reached: a frame it asks for now is
+/// answered by that, at once, there being no frame to answer it (the module
+/// `desktop::occlusion`, Dark), and none is drawn. Off, and the window
+/// suspended, the session names no time of its own. The frames answered
+/// before that one are returned.
+fn no_frame_while_off<S: Screen>(world: &mut World<S>, window: &Window) -> usize {
+    let drawn = world.session.statistics().drawn();
+    let answered = world.told.done.len();
+    let _frame = window.surface.frame(&world.handle(), ());
+    window.surface.commit();
+    for _ in 0..20 {
+        world.pump();
+    }
+    assert_eq!(
+        world.session.statistics().drawn(),
+        drawn,
+        "no frame while off"
+    );
+    assert_eq!(
+        world.session.desktop().windows()[0].suspension,
+        Suspension::Suspended
+    );
+    assert_eq!(
+        world.told.done.len(),
+        answered + 1,
+        "answered by the suspension"
+    );
+    assert_eq!(world.session.deadline(), None);
+    answered
+}
+
 #[test]
 fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_reaches_nobody() {
     let (inner, clock) = screen_of_the_tests_size();
@@ -434,18 +549,7 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
         ))
     );
     assert!(world.session.is_blanked() && world.session.screen().inner.is_blanked());
-    // Nothing is drawn while it is off: a frame asked for waits.
-    let frames = world.told.done.len();
-    let _frame = window.surface.frame(&world.handle(), ());
-    window.surface.commit();
-    // Off, it names no time of its own: no time it could tell passes,
-    // pumped.
-    for _ in 0..20 {
-        world.pump();
-        world.rest();
-    }
-    assert_eq!(world.told.done.len(), frames, "no frame while off");
-    assert_eq!(world.session.deadline(), None);
+    let answered = no_frame_while_off(&mut world, &window);
     // The key that wakes it reaches nobody, its release neither.
     world.tap(KEY_A);
     assert_eq!(keys(&mut world), Vec::<String>::new());
@@ -457,7 +561,12 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
         )]
     );
     assert!(!world.session.is_blanked());
-    world.until(|told| told.done.len() > frames, "the frame once on again");
+    let _frame = window.surface.frame(&world.handle(), ());
+    window.surface.commit();
+    world.until(
+        |told| told.done.len() > answered + 1,
+        "the frame once on again",
+    );
     // The next key is the client's.
     world.tap(KEY_A);
     assert_eq!(keys(&mut world), heard(&[KEY_A]));

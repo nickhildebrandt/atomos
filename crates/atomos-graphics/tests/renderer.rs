@@ -357,6 +357,65 @@ fn a_texture_is_scaled_and_blended_with_its_alpha() {
 }
 
 #[test]
+fn a_texture_drawn_as_opaque_replaces_what_is_there() {
+    let mut renderer = renderer();
+    let size = Size {
+        width: 4,
+        height: 1,
+    };
+    // Half-transparent green, premultiplied: what a client's shadow holds.
+    let texture = renderer
+        .upload(
+            Format::Abgr8888,
+            Size {
+                width: 1,
+                height: 1,
+            },
+            4,
+            &[0, 128, 0, 128],
+        )
+        .expect("the texture");
+    let red = renderer
+        .upload(
+            Format::Abgr8888,
+            Size {
+                width: 1,
+                height: 1,
+            },
+            4,
+            &[255, 0, 0, 255],
+        )
+        .expect("the texture");
+    let mut output = output(&mut renderer, size);
+    let mut frame = renderer.frame(&mut output).expect("a frame");
+    let one = Rect {
+        x: 0,
+        y: 0,
+        width: 1,
+        height: 1,
+    };
+    frame.draw(&red, one, Rect::of(size), 1.0, &[Rect::of(size)]);
+    let left = Rect {
+        x: 0,
+        y: 0,
+        width: 2,
+        height: 1,
+    };
+    let right = Rect { x: 2, ..left };
+    // Blended on the left, over the red; drawn as opaque on the right.
+    frame.draw(&texture, one, left, 1.0, &[left]);
+    frame.draw_opaque(&texture, one, right, &[right]);
+    frame.finish().expect("the frame");
+    let pixels = renderer.read(&output, Rect::of(size)).expect("the pixels");
+    let blended = pixel(&pixels, 4, 0, 0);
+    assert!(
+        (126..=128).contains(&blended[0]) && blended[1] == 128 && blended[3] == 255,
+        "{blended:?}"
+    );
+    assert_eq!(pixel(&pixels, 4, 3, 0), [0, 128, 0, 255]);
+}
+
+#[test]
 fn what_does_not_fit_an_upload_is_refused_before_gl_is_called() {
     let mut renderer = renderer();
     let size = Size {

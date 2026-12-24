@@ -27,7 +27,9 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_seat};
 
 use common::desktop::{active, held};
-use common::world::{Guest, World, background, drawn, heard_by, id, near, surface_location};
+use common::world::{
+    Guest, World, background, drawn, heard_by, id, near, passed, surface_location,
+};
 
 const KEY_ESC: u32 = 1;
 const KEY_TAB: u32 = 15;
@@ -96,9 +98,11 @@ fn a_lock_hides_every_window_and_only_its_surface_shows_and_takes_input() {
     world.told.take_heard();
     let mut locker = lock_client(&mut world);
     // Locked before a lock surface shows: the background alone, the
-    // window neither drawn nor told of the pointer or the keyboard.
+    // window neither drawn nor told of the pointer or the keyboard, nor
+    // answered its frame callback: nobody sees it.
     // Away from the pointer, whose image is drawn over everything.
-    drawn(&mut world, &window.surface);
+    passed(&mut world, &window.surface);
+    assert_eq!(world.session.desktop().unexposed_callbacks(), 1);
     assert!(near(world.pixel(120, 90), background()));
     let heard = world.told.take_heard();
     assert!(
@@ -166,7 +170,7 @@ fn a_lock_whose_client_dies_leaves_the_session_locked_until_another_lock_unlocks
     // Gone: the session stays locked, nothing shown but the background.
     let started = std::time::Instant::now();
     loop {
-        drawn(&mut world, &window.surface);
+        passed(&mut world, &window.surface);
         if near(world.pixel(160, 120), background()) {
             break;
         }
@@ -604,7 +608,8 @@ fn a_compositor_that_comes_back_to_a_locked_session_draws_and_tells_no_client_un
     let _seat = world.seat();
     world.told.take_heard();
     let window = world.shown(100, 80, RED);
-    drawn(&mut world, &window.surface);
+    // Not seen while locked: its frame passes unanswered.
+    passed(&mut world, &window.surface);
     assert!(near(world.pixel(160, 120), background()));
     world.tap(KEY_A);
     world.pump();

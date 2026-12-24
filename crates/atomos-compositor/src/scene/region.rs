@@ -122,6 +122,22 @@ impl Region {
         true
     }
 
+    /// `hole` taken out: each rectangle it reaches becomes the pieces of it
+    /// around the hole. Past [`MOST_RECTANGLES`] the pieces that do not fit
+    /// are left out, so that, as [`Region::add_exact`] keeps it, a region
+    /// of what hides never holds more than it should.
+    pub fn subtract(&mut self, hole: Rect) {
+        if is_empty(hole) {
+            return;
+        }
+        self.next.clear();
+        for kept in &self.rectangles {
+            subtract(*kept, hole, &mut self.next);
+        }
+        self.next.truncate(MOST_RECTANGLES);
+        std::mem::swap(&mut self.rectangles, &mut self.next);
+    }
+
     /// The region cut to `bounds`.
     pub fn clip(&mut self, bounds: Rect) {
         self.rectangles
@@ -365,6 +381,29 @@ mod tests {
     }
 
     #[test]
+    fn a_hole_leaves_the_pieces_around_it_and_never_more_than_fit() {
+        let mut region = Region::new();
+        assert!(region.add_exact(rect(0, 0, 10, 10)));
+        region.subtract(rect(4, 4, 2, 2));
+        assert_eq!(region.area(), 100 - 4);
+        assert!(!overlapping(&region));
+        // An empty hole, or one beside the region, takes nothing.
+        region.subtract(rect(5, 5, 0, 3));
+        region.subtract(rect(20, 20, 4, 4));
+        assert_eq!(region.area(), 100 - 4);
+        // Holes that would cut it into more pieces than a region holds
+        // leave out what does not fit: less, never more.
+        let mut striped = Region::new();
+        assert!(striped.add_exact(rect(0, 0, 200, 1)));
+        for index in 0..=MOST_RECTANGLES {
+            let at = i32::try_from(index).expect("a small index") * 3 + 1;
+            striped.subtract(rect(at, 0, 1, 1));
+        }
+        assert_eq!(striped.rectangles().len(), MOST_RECTANGLES);
+        assert!(striped.area() < 200 - u64::try_from(MOST_RECTANGLES).expect("a count"));
+    }
+
+    #[test]
     fn clipping_keeps_only_what_lies_inside() {
         let mut region = Region::new();
         region.add(rect(-5, -5, 10, 10));
@@ -410,6 +449,34 @@ mod tests {
                 let wanted = added.iter().any(|rect| holds(*rect, point));
                 let covered = region.rectangles().iter().any(|rect| holds(*rect, point));
                 prop_assert_eq!(covered, wanted, "{:?} of {:?}", point, added);
+            }
+        }
+
+        #[test]
+        fn a_region_of_what_hides_built_and_cut_holds_nothing_outside_its_rectangles(
+            operations in proptest::collection::vec((proptest::bool::ANY, small()), 0..10),
+            probes in proptest::collection::vec((0_i64..64, 0_i64..64), 32),
+        ) {
+            let mut hidden = Region::new();
+            for (added, rect) in &operations {
+                if *added {
+                    hidden.add_exact(*rect);
+                } else {
+                    hidden.subtract(*rect);
+                }
+            }
+            prop_assert!(!overlapping(&hidden));
+            prop_assert!(hidden.rectangles().len() <= MOST_RECTANGLES);
+            for point in probes {
+                // The last operation that holds a point decides it, as
+                // `wl_region` has it.
+                let wanted = operations
+                    .iter()
+                    .rev()
+                    .find(|(_, rect)| holds(*rect, point))
+                    .is_some_and(|(added, _)| *added);
+                let covered = hidden.rectangles().iter().any(|rect| holds(*rect, point));
+                prop_assert!(!covered || wanted, "{:?} of {:?}", point, operations);
             }
         }
 
