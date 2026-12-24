@@ -426,3 +426,105 @@ proptest! {
         prop_assert_eq!(read.text, text);
     }
 }
+
+/// polkit's DTD, as its actions' files declare it.
+const POLKIT: &str = "<!DOCTYPE policyconfig PUBLIC \"-//freedesktop//DTD PolicyKit Policy \
+                      Configuration 1.0//EN\" \
+                      \"http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd\">";
+
+fn declared(text: &str, taken: &str) -> Result<Element<Space>, Error> {
+    atomos_xml::read_declared(text.as_bytes(), &LARGE, taken)
+}
+
+/// Room for a declaration's external identifier.
+const LARGE: Bounds = Bounds {
+    bytes: 4096,
+    ..BOUNDS
+};
+
+// Requirement: a format whose files declare their type by convention is read
+// with no entity of its own reaching the reader. Technique: partition of the
+// declarations -- none, the type taken by an external identifier (PUBLIC,
+// SYSTEM, none), another type, an internal subset, a second one, one after the
+// root -- against the root element's name. Oracle: XML 1.0 section 2.8 (the
+// document type declaration, the root element type) and the reader's rule
+// that no entity of the document's own is read.
+#[test]
+fn a_document_type_is_read_by_its_external_identifier_alone_and_only_the_one_taken() {
+    let taken =
+        |declaration: &str| declared(&format!("{declaration}<policyconfig/>"), "policyconfig");
+    for declaration in [
+        POLKIT,
+        "<!DOCTYPE policyconfig SYSTEM \"policyconfig.dtd\">",
+        "<!DOCTYPE policyconfig>",
+        "<!DOCTYPE\tpolicyconfig\nPUBLIC \"a\" \"b\">",
+        "",
+    ] {
+        let root = taken(declaration)
+            .unwrap_or_else(|error| panic!("{declaration}: {}", atomos_error::said(&error)));
+        assert!(root.is(Space::None, "policyconfig"), "{declaration}");
+    }
+    let with_xml = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{POLKIT}\n<policyconfig/>");
+    assert!(declared(&with_xml, "policyconfig").is_ok());
+    // An internal subset declares entities: refused whatever its type.
+    for subset in [
+        "<!DOCTYPE policyconfig [<!ENTITY x \"y\">]>",
+        "<!DOCTYPE policyconfig PUBLIC \"a\" \"b\" []>",
+    ] {
+        assert!(matches!(taken(subset), Err(Error::Declared)), "{subset}");
+    }
+    // Another type.
+    assert!(matches!(
+        taken("<!DOCTYPE busconfig PUBLIC \"a\" \"b\">"),
+        Err(Error::Typed { taken, found }) if taken == "policyconfig" && found == "busconfig"
+    ));
+    // The type declared, and another root element.
+    assert!(matches!(
+        declared(&format!("{POLKIT}<busconfig/>"), "policyconfig"),
+        Err(Error::Rooted { declared, found }) if declared == "policyconfig" && found == "busconfig"
+    ));
+    // No declaration names no type: any root element reads.
+    assert!(declared("<busconfig/>", "policyconfig").is_ok());
+    // Twice, and after the root element.
+    assert!(matches!(
+        declared(&format!("{POLKIT}{POLKIT}<policyconfig/>"), "policyconfig"),
+        Err(Error::Declared | Error::Syntax { .. })
+    ));
+    assert!(matches!(
+        declared(
+            &format!("<policyconfig>{POLKIT}</policyconfig>"),
+            "policyconfig"
+        ),
+        Err(Error::Declared | Error::Syntax { .. })
+    ));
+    assert!(matches!(
+        declared(&format!("<policyconfig/>{POLKIT}"), "policyconfig"),
+        Err(Error::Declared | Error::Syntax { .. })
+    ));
+    // The reader that takes none refuses the declaration it would take.
+    assert!(matches!(
+        read::<Space>(format!("{POLKIT}<policyconfig/>").as_bytes(), &LARGE),
+        Err(Error::Declared)
+    ));
+    // An entity of its own is still refused below a declaration taken.
+    assert!(matches!(
+        declared(&format!("{POLKIT}<policyconfig>&x;</policyconfig>"), "policyconfig"),
+        Err(Error::Entity(name)) if name == "x"
+    ));
+    assert_eq!(
+        Error::Typed {
+            taken: "a".to_owned(),
+            found: "b".to_owned()
+        }
+        .to_string(),
+        "the document declares the document type `b`, where `a` is read"
+    );
+    assert_eq!(
+        Error::Rooted {
+            declared: "a".to_owned(),
+            found: "b".to_owned()
+        }
+        .to_string(),
+        "the document declares the document type `a` and its root element is `b`"
+    );
+}
