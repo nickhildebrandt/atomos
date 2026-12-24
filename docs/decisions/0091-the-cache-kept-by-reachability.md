@@ -80,7 +80,7 @@ with its root. A step served from the cache brings the references it had
 when it ran, kept beside its result, so a build of nothing but hits still
 reaches what it is made of: Nix's references, without scanning the bytes for
 them. A record kept is a build that can be made again
-([`--from-record`](../cli.md#built-from-a-record)); what was let go of it is
+([`--from-record`](../../manual/src/concepts/building-from-a-record.md)); what was let go of it is
 fetched from snapshot.debian.org again.
 
 **A record is known by its bytes.** A root lives while a file of the
