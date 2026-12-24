@@ -787,11 +787,18 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
         Check::CommandOutputContains { needle, .. } if needle == "1"
     ));
 
-    // EAP and MS-CHAPv1 refused, negotiated or chosen, after the profile's
-    // name; broken by letting EAP in again, and mended.
+    // EAP, MS-CHAPv1 and MS-CHAPv2 refused, whatever is written, after the
+    // profile's name; broken by letting EAP in again, and mended.
     let weak = by_id("networks:pppoe_weak_methods_refused/wan");
-    assert!(decides(&weak.check, "nmcli", "wan\nyes\nyes"));
-    for unrefused in ["wan\nno\nyes", "wan\nyes\nno", "wan", "", "wan\nyes\nyes\n"] {
+    assert!(decides(&weak.check, "nmcli", "wan\nyes\nyes\nyes"));
+    for unrefused in [
+        "wan\nno\nyes\nyes",
+        "wan\nyes\nno\nyes",
+        "wan\nyes\nyes\nno",
+        "wan",
+        "",
+        "wan\nyes\nyes\nyes\n",
+    ] {
         assert!(!decides(&weak.check, "nmcli", unrefused), "{unrefused:?}");
     }
     assert_eq!(weak.origin.field, "networks.address");
@@ -801,25 +808,85 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
     assert!(breaks.ends_with("'wan' ppp.refuse-eap no"), "{breaks}");
     assert!(mends.contains("nmcli connection load"), "{mends}");
 
-    // Nothing chosen refuses none of the other three, which is what
-    // negotiating is: the profile's `[ppp]` -- which asks whether the line is
-    // there -- refusing none of them, and `nmcli -g` saying so after the
-    // profile's name. A profile
-    // that is not there says nothing at all, and an empty line after the
-    // answer is not the answer.
-    let negotiated = by_id("networks:pppoe_authentication/wan");
-    assert_eq!(negotiated.origin.line, None, "it came from a default");
-    assert!(decides(&negotiated.check, "nmcli", "wan\nno\nno\nno"));
-    assert!(!decides(&negotiated.check, "nmcli", "wan"));
-    assert!(!decides(&negotiated.check, "nmcli", ""));
-    assert!(!decides(&negotiated.check, "nmcli", "wan\nno\nyes\nyes"));
-    assert!(!decides(&negotiated.check, "nmcli", "wan\nno\nno\nno\n"));
+    // Nothing written is CHAP alone, the standard (A-7): PAP refused and
+    // CHAP not, after the profile's name. A profile that is not there says
+    // nothing at all, and an empty line after the answer is not the answer.
+    let standard = by_id("networks:pppoe_authentication/wan");
+    assert_eq!(standard.origin.line, None, "it came from a default");
+    assert!(decides(&standard.check, "nmcli", "wan\nyes\nno"));
+    assert!(!decides(&standard.check, "nmcli", "wan"));
+    assert!(!decides(&standard.check, "nmcli", ""));
+    assert!(!decides(&standard.check, "nmcli", "wan\nno\nno"));
+    assert!(!decides(&standard.check, "nmcli", "wan\nyes\nno\n"));
 
     // And the line asked whether it is there, given up when it is not, and
     // dialled again for ever.
     let kept = by_id("networks:pppoe_keepalive/wan");
     assert!(decides(&kept.check, "nmcli", "10\n3\n0"));
     assert!(!decides(&kept.check, "nmcli", "0\n0\n-1"));
+}
+
+/// REQ: A-7, M4.29, Q-547's answer -- the claim holds a session's profile
+/// to the methods its set admits: PAP refused unless `pap` is written, CHAP
+/// never, and EAP, MS-CHAPv1 and MS-CHAPv2 always; each claim's breaker
+/// flips what it holds. Technique: partition over the field (left out,
+/// `pap`). Oracle: the decisions, as `nmcli -g` prints a profile's values.
+#[test]
+fn a_session_s_claims_hold_the_methods_its_set_admits_and_their_breakers_flip_pap() {
+    for (written, line, admitted, refused, flipped) in [
+        ("", None, "wan\nyes\nno", "wan\nno\nno", "ppp.refuse-pap no"),
+        (
+            "      authentication: pap\n",
+            Some(6),
+            "wan\nno\nno",
+            "wan\nyes\nno",
+            "ppp.refuse-pap yes",
+        ),
+    ] {
+        let claims = claims_on(
+            "networks:\n  - name: wan\n    internet: none\n",
+            &format!(
+                "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      \
+                 password: vault:isp\n{written}vault:\n  unlock: passphrase\n"
+            ),
+        );
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == "networks:pppoe_authentication/wan")
+            .expect("derived");
+        assert_eq!(
+            (claim.origin.field.as_str(), claim.origin.line),
+            ("networks.pppoe.authentication", line),
+            "{written:?}: the line it is written on, or the standard"
+        );
+        assert!(
+            decides(&claim.check, "nmcli", admitted),
+            "{written:?}: {:?}",
+            claim.check
+        );
+        assert!(
+            !decides(&claim.check, "nmcli", refused),
+            "{written:?}: the other set is not this one"
+        );
+        let Breaker::Commands { breaks, .. } = &claim.breaker else {
+            panic!("{:?}", claim.breaker);
+        };
+        assert!(breaks.ends_with(flipped), "{written:?}: {breaks}");
+        // The methods no set admits, refused whatever is written.
+        let weak = claims
+            .iter()
+            .find(|claim| claim.id == "networks:pppoe_weak_methods_refused/wan")
+            .expect("derived");
+        assert!(
+            decides(&weak.check, "nmcli", "wan\nyes\nyes\nyes"),
+            "{written:?}: {:?}",
+            weak.check
+        );
+        assert!(
+            !decides(&weak.check, "nmcli", "wan\nyes\nyes\nno"),
+            "{written:?}: MS-CHAPv2 let in"
+        );
+    }
 }
 
 #[test]

@@ -156,9 +156,18 @@ Clients notice a short interruption, never nothing.
   as a PPPoE session or a public address. atomos derives its firewall and
   its routes from that.
 - A network with a `pppoe` block dials its address with the account the
-  vault holds. atomos refuses MS-CHAPv1 and EAP-MD5. A PPPoE client of
-  atomos's own, which renews a session at the best moment instead of
-  waiting for the provider's disconnection, is planned.
+  vault holds, and proves it by CHAP alone. PAP is admitted beside it only
+  where the network writes `authentication: pap` and the configuration
+  acknowledges the warning `pppoe-password-in-the-clear` for it.
+  MS-CHAPv1, EAP-MD5 and MS-CHAPv2 are refused always. A PPPoE
+  client of atomos's own, which renews a session at the best moment
+  instead of waiting for the provider's disconnection, is planned.
+- With PAP admitted, the two PPPoE clients answer a concentrator that asks
+  for PAP first differently. NetworkManager's pppd, which dials every
+  session today, agrees to PAP at once. atomos's own client declines PAP
+  once and suggests CHAP, and agrees to PAP only when the concentrator asks
+  for it again, so that a concentrator that takes either gets CHAP. The
+  difference ends when atomos's own client replaces pppd.
 - atomos speaks IPv4 alone, inside and outside: on the networks it
   provides and on its uplinks. A DS-Lite tunnel runs over IPv6, so an
   atomos machine cannot be the tunnel's end itself; on such a line it is

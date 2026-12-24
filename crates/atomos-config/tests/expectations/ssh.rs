@@ -327,44 +327,6 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
     );
 }
 
-#[test]
-fn a_chosen_authentication_method_refuses_the_others() {
-    // Writing one down is a statement that somebody found out what the
-    // provider insists on -- so what is claimed is that the rest are refused.
-    for (chosen, expected) in [
-        ("pap", "wan\nno\nyes\nyes"),
-        ("chap", "wan\nyes\nno\nyes"),
-        ("ms_chap_v2", "wan\nyes\nyes\nno"),
-    ] {
-        let claims = claims_on(
-            "networks:\n  - name: wan\n    internet: none\n",
-            &format!(
-                "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      \
-                 password: vault:isp\n      authentication: {chosen}\nvault:\n  unlock: \
-                 passphrase\n"
-            ),
-        );
-        let claim = claims
-            .iter()
-            .find(|claim| claim.id == "networks:pppoe_authentication/wan")
-            .expect("derived");
-        assert_eq!(
-            claim.origin.line,
-            Some(6),
-            "a declared method points at the line it was written on"
-        );
-        assert!(
-            decides(&claim.check, "nmcli", expected),
-            "for {chosen}: {:?}",
-            claim.check
-        );
-        assert!(
-            !decides(&claim.check, "nmcli", "wan"),
-            "for {chosen}: negotiating is not choosing"
-        );
-    }
-}
-
 /// The check a claim makes, by its id.
 /// Where `claim` is said: its file -- empty for the machine's own -- its
 /// field and its line.

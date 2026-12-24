@@ -128,9 +128,10 @@ networks:
       username: ISP-user-12345
       # Its password, a vault reference. Required.
       password: vault:fibre-login
-      # `pap`, `chap` or `ms_chap_v2`, where the provider insists. Default:
-      # negotiated.
-      authentication: chap
+      # `pap`: PAP beside CHAP, where the provider's concentrator takes
+      # nothing else -- the password in the clear, acknowledged as
+      # pppoe-password-in-the-clear. Default: CHAP alone, never written.
+      authentication: pap
     socket: pci-0000:01:00.0
     tagged: true
     # Its place among several ways out, from 1. Default: none, and refused
@@ -569,5 +570,9 @@ acknowledge:
   - warning: backups-held-once
     digest: 72e2bccd49b7cc40990732ba229f4dda80af5dbabd4618ead5654147d4706fc0
     because: the archive pool keeps a second copy, and leaves the building for the night
+  - warning: pppoe-password-in-the-clear
+    subject: fibre
+    digest: 1064f2d310109cb70d50fd4d5c1e729bbe59464b56b2eca61a27a45b5b59a049
+    because: the fibre provider's concentrator takes PAP alone, and its line is its own
 
 updates: { reachable_from: [lan, vpn] }  # the networks a pushed version may arrive on; [] for versions by stick alone
