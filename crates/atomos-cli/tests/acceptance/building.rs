@@ -13,7 +13,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::shared_with_every_test;
 use super::record::{
-    every_file_is_the_one_the_record_names, the_build_said_what_it_built,
+    Steps, every_file_is_the_one_the_record_names, the_build_said_what_it_built,
     the_record_is_of_this_build, the_rescue_shell_runs, the_sbom_is_the_records,
 };
 use crate::common::released;
@@ -115,9 +115,8 @@ const FILES_BY_STICK: &[crate::common::administrator::Acknowledged] =
 /// image's own vault from the project's, and asks the project's passphrase
 /// for it. Answers its machine's file, which a build is given. A build
 /// writes beside the project it reads -- its lock list, its keys, its
-/// machine's vault -- and a test never writes into the source tree (stage 3
-/// at 28ae9d3e found `examples/office/atomos.project.lock` left behind by a
-/// test that built the example where it is).
+/// machine's vault -- and a test writes nothing into the checkout
+/// (CONTRIBUTING §7, "A test writes nothing into the checkout").
 pub(crate) fn flagship_in(at: &Path) -> PathBuf {
     the_flagship_is_as_checked_out();
     let project = Path::new(env!("CARGO_MANIFEST_DIR")).join(FLAGSHIP);
@@ -175,7 +174,7 @@ pub(crate) fn flagship_staged(at: &Path) -> atomos_qemu::machine::Credential {
     atomos_qemu::machine::Credential::kept(
         &at.join("setup.credential"),
         atomos_test_image::fitting::SETUP_CREDENTIAL,
-        &super::kept::vault_secret(&at.join("office"), "passphrase_gw01"),
+        &super::kept::vault_secret(&at.join("office"), "machines/gw01/passphrase"),
     )
     .unwrap_or_else(|why| panic!("the stand-in's credential: {why}"))
 }
@@ -443,7 +442,16 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     let record = std::fs::read_to_string(at.join("image.manifest.json"))
         .expect("the record is beside the image");
     every_file_is_the_one_the_record_names(&record, at, &said);
-    the_record_is_of_this_build(&record, &said);
+    // A cache of the build's own runs every step; the cache an earlier build
+    // of the same system left, linked in where this one's would be, gives
+    // every step ([`atomos_build`]).
+    let warm = std::fs::symlink_metadata(at.join("cache"))
+        .is_ok_and(|cache| cache.file_type().is_symlink());
+    the_record_is_of_this_build(
+        &record,
+        &said,
+        if warm { Steps::Cached } else { Steps::Run },
+    );
     let sbom = std::fs::read_to_string(at.join("image.cdx.json"))
         .expect("the bill of materials is beside the image");
     the_sbom_is_the_records(&sbom, &record, at);
@@ -462,7 +470,12 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     if !test {
         return bytes;
     }
-    let fitted = fitted_for_a_test(at, &source, &bytes, &[]);
+    let fitted = fitted_for_a_test(
+        at,
+        &source,
+        &bytes,
+        (&[], atomos_test_image::fitting::Usb::AsShipped),
+    );
     if let Some(disk) = disk {
         around(
             &started_from(at),
@@ -474,16 +487,42 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     fitted
 }
 
+/// The virtual machine built in `at` of the configuration at
+/// `configuration` ([`built`]), its disk to start from laid anew around
+/// its UKI fitted for a test that holds every new USB device, as an image
+/// whose build carries the switch does (decision 0310, item 8): the
+/// switch on no image yet, a test makes the machine that has it.
+pub(crate) fn holding_new_usb_devices(at: &Path, configuration: &Path) {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
+    let bytes = std::fs::read(output(at, "efi")).expect("the build's UKI");
+    let disk = its_raw_disk(at);
+    around(
+        &started_from(at),
+        &fitted_for_a_test(
+            at,
+            &source,
+            &bytes,
+            (&[], atomos_test_image::fitting::Usb::Held),
+        ),
+        &listed_on(&disk),
+        Starting::Disk(&disk),
+    );
+}
+
 /// The test image made from the UKI `bytes` the build in `at` wrote of the
 /// configuration at `source`, signed as the build was: the daemon, and --
 /// where its TPM opens its vault -- the stand-in for atomos Setup, as
-/// `atomos test` makes it (decision 0258); and `laid` laid over its root at
-/// boot ([`atomos_test_image::fitting::Fitting::Laid`]).
+/// `atomos test` makes it (decision 0258); `laid` laid over its root at
+/// boot ([`atomos_test_image::fitting::Fitting::Laid`]); and every new USB
+/// device held where `usb` says (decision 0310).
 fn fitted_for_a_test(
     at: &Path,
     source: &Path,
     bytes: &[u8],
-    laid: &[atomos_test_image::fitting::Laid],
+    (laid, usb): (
+        &[atomos_test_image::fitting::Laid],
+        atomos_test_image::fitting::Usb,
+    ),
 ) -> Vec<u8> {
     signed_as_built(
         at,
@@ -492,6 +531,7 @@ fn fitted_for_a_test(
             &atomos_test_image::fitting::TestFitting {
                 setup: atomos_test_image::fitting::stands_in_for_setup(its_vault_opens(source)),
                 laid,
+                usb,
                 ..atomos_test_image::fitting::TestFitting::alone(
                     &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
                 )
@@ -508,7 +548,12 @@ fn fitted_for_a_test(
 /// test that sets a part of the image aside for itself starts from.
 pub(crate) fn laying(at: &Path, configuration: &Path, laid: &[atomos_test_image::fitting::Laid]) {
     let bytes = std::fs::read(output(at, "efi")).expect("the UKI the build wrote");
-    let fitted = fitted_for_a_test(at, configuration, &bytes, laid);
+    let fitted = fitted_for_a_test(
+        at,
+        configuration,
+        &bytes,
+        (laid, atomos_test_image::fitting::Usb::AsShipped),
+    );
     let disk = its_raw_disk(at);
     std::fs::remove_file(started_from(at)).expect("the build's own overlay removed");
     around(
@@ -575,7 +620,7 @@ pub(crate) fn tampered_copy(image: &Path, copy: &Path, (from, to): (&[u8], &[u8]
     let found = found.expect("the claim is in the image, as the UKI carries it");
     target.write_all_at(to, found).expect("written");
     target.sync_all().expect("synced");
-    std::fs::copy(
+    atomos_testkit::mode::copied(
         image.with_extension("manifest.json"),
         copy.with_extension("manifest.json"),
     )
@@ -867,10 +912,12 @@ pub(crate) fn created_on_its_member(said: &str, pool: &str, disk: &Path, device:
     // The table alone, as far as a table of 4096-byte sectors reaches -- 48
     // sectors of 512 bytes -- read through QEMU's own reader.
     let table = disk.with_extension("table");
+    // QEMU's reader opening the whole disk: longer than an answer.
     let read = atomos_testkit::run::command("qemu-img")
         .args(["dd", "-O", "raw", "bs=512", "count=48"])
         .arg(format!("if={}", disk.display()))
         .arg(format!("of={}", table.display()))
+        .timeout(Timeout::Start)
         .output()
         .expect("qemu-img runs");
     assert!(
@@ -1037,8 +1084,11 @@ fn laid_around(
 ///
 /// Into a cache of its own, so every step runs and the root is laid again:
 /// a build from nothing but its downloads, rather than from whatever the
-/// last one left behind. The downloads are shared across runs and tests,
-/// under `target/` -- Debian's packages (Q-081), linked into that cache.
+/// last one left behind -- unless the test linked the cache of an earlier
+/// build of the same system in at `cache` first, which gives this one every
+/// step ([`super::slots::Updated::published_again`]). The downloads are
+/// shared across runs and tests, under `target/` -- Debian's packages
+/// (Q-081), linked into that cache.
 /// Nothing in it can be stale -- a package is checked against the signed
 /// index -- and fetching them is proved by the network tests of the package
 /// module, not here.
@@ -1140,7 +1190,7 @@ pub(crate) fn its_lock_list(project: &Path) -> atomos_engine::lock::Lock {
 /// enrols it in -- and a PCR policy key (decision 0065); each unless one is
 /// there already.
 pub(crate) fn signing_keys(keys: &Path) {
-    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+    use std::os::unix::fs::DirBuilderExt as _;
 
     let policy = keys.join("pcr-policy.key");
     let key = keys.join("secure-boot-db.key");
@@ -1160,7 +1210,7 @@ pub(crate) fn signing_keys(keys: &Path) {
                 .as_bytes(),
         )
         .expect("the policy key");
-        std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
+        atomos_testkit::mode::set(&policy, 0o600).expect("its own");
     }
     if key.exists() {
         return;
@@ -1172,9 +1222,9 @@ pub(crate) fn signing_keys(keys: &Path) {
         .mode(0o700)
         .create(keys)
         .expect("a keys directory");
-    std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
+    atomos_testkit::mode::set(keys, 0o700).expect("its own");
     std::fs::write(&key, private.expose_secret().as_bytes()).expect("the key");
-    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
+    atomos_testkit::mode::set(&key, 0o600).expect("its own");
     std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
 }
 
@@ -1203,7 +1253,8 @@ pub(crate) fn the_project_keys_of(first: &Path, second: &Path) {
         .expect("a keys directory");
     for name in PROJECT_KEYS {
         // A copy keeps the file's mode: the key stays the builder's alone.
-        std::fs::copy(first.join("keys").join(name), keys.join(name)).expect("the project's key");
+        atomos_testkit::mode::copied(first.join("keys").join(name), keys.join(name))
+            .expect("the project's key");
     }
 }
 
@@ -1212,10 +1263,9 @@ pub(crate) fn the_project_keys_of(first: &Path, second: &Path) {
 /// every file of it, each its own. What a build reads there is an input of
 /// the image's bytes. Two builds of one machine sign with one db key and one
 /// PCR policy key -- what a build signs is part of its bytes (the UKI, the
-/// loader, the modules it builds) -- and carry one vault of the machine's
-/// own, `vault`, from whose master key the key of the machine's state on its
-/// pool is derived, and which a build seals again only where what it holds
-/// changed: two keys, or two vaults, are two images.
+/// loader, the modules it builds): two keys are two images. The vault of the
+/// machine's own the image carries is its project's vault's, in the
+/// machine's compartment (Q-489), which two builds of one project share.
 pub(crate) fn the_keys_of(first: &Path, second: &Path) {
     crate::common::copied(&first.join("keys"), &second.join("keys"));
 }

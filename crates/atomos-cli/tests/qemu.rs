@@ -136,11 +136,19 @@ mod protection;
 // JSON answer, its certificate's horizon and its journal (roadmap M3.150).
 #[path = "qemu/applied.rs"]
 mod applied;
+// A person's own suite, run by a machine of the test world alone, its report
+// imported case by case (roadmap M3.153).
+#[path = "qemu/suited.rs"]
+mod suited;
 
 // Two machines of one project, one build of everything they share
 // (decision 0318).
 #[path = "qemu/carried.rs"]
 mod carried;
+// Every program a release ships, linked as its crate declares (decisions
+// 0039, 0318).
+#[path = "qemu/linked.rs"]
+mod linked;
 
 // A router that serves its network in a world the test serves.
 #[path = "qemu/routed.rs"]
@@ -205,6 +213,15 @@ mod from_outside;
 // to atomos's sandbox and to no code a person brings into it (REQ-SEC-11).
 #[path = "qemu/ubuntu.rs"]
 mod ubuntu;
+// New hardware at a locked desktop: a keyboard and sticks plugged in
+// before power-on, while locked and once unlocked, the admission service's
+// confinement broken from inside its unit, and its end (decision 0310).
+#[path = "qemu/admitted.rs"]
+mod admitted;
+// The accounts a running machine's programs find, asked of systemd's user
+// database as `userdbctl` asks it (decision 0317).
+#[path = "qemu/user_database.rs"]
+mod user_database;
 
 use std::path::Path;
 
@@ -231,7 +248,7 @@ use acceptance::atomos_test::{
 use acceptance::booted::{
     beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by, it_handed_over,
     left_out_of, nothing_failed_to_start, nothing_failed_to_start_but, pool_disks, pool_listed,
-    reported, tail, the_system_came_up,
+    reported, reported_at, tail, the_system_came_up,
 };
 use acceptance::building::{
     PinnedDownload, SIGNED_CONFIGURATION, Starting, after_staging, around,
@@ -239,9 +256,7 @@ use acceptance::building::{
     enrolled_firmware, flagship_bound, flagship_staged, listed_on, on_what_it_needs, output,
     pinned_in_its_project, shipped, signed_as_built, signing_keys, started_from, wire,
 };
-use acceptance::kept::{
-    host_keys_at, kept_in_its_project, said_times, vault_secret, with_ssh_forwarded,
-};
+use acceptance::kept::{host_keys_at, kept_in_its_project, vault_secret, with_ssh_forwarded};
 use acceptance::kiosk::{
     ELSEWHERE, IN_ITS_LANGUAGE, ON_ITS_KEYBOARD, PAGE, REFUSED_A_DEVICE, SECURE, Secure,
     it_goes_only_where_it_may, kiosk_configuration, nothing_of_it_is_an_x_server, on_the_screen,
@@ -266,7 +281,7 @@ use acceptance::rights::{
     RETIRED_PRINCIPAL, admitted_to_diagnose, refused_by_key, refused_through_a_relay,
 };
 use acceptance::shares::{every_part_held_within_its_share, its_uki};
-use acceptance::slots::on_the_esp;
+use acceptance::slots::{on_the_esp, said_whole};
 use acceptance::threats::refused_and_let_through;
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_stored, atomos_typed};
@@ -458,6 +473,8 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
                 &UNSET_WITHOUT_ITS_NETWORKS.map(|(claim, _)| claim),
             ))
             .collect(),
+        // Its daemon's line, which its answers come back on.
+        ports: vec![qemu::asked(at)],
         ..described(at)
     };
     let machine = Machine::start(&enrolled_firmware(&at.join("keys"), at), at, &description);
@@ -468,23 +485,29 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     //
     // Without the terminal's own half of it: a boot is coloured, and a test
     // asserting on a sentence with escape sequences in the middle of it is a
-    // test about a terminal.
-    let started = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration() * 2,
-    ));
-    let said = after_staging(&started);
-    // The round of the start after the staging ended: what the claims
-    // below are read from is the daemon's whole answer, never a part of it
-    // -- the wait above fails where no summary came at all, and the
-    // summary it found may be the first start's (2026-12-24: the round of
-    // a machine whose clock nothing sets ran past the patience, and the
-    // claims asked by then held all the same).
-    assert!(
-        said.contains("TESTD summary"),
-        "the start after the staging said no summary of its round:\n{}",
-        tail(said)
+    // test about a terminal. Its daemon's answers on its own line: the
+    // start after the one the stand-in staged in is its daemon's first,
+    // by index -- the stand-in runs before `sysinit.target` and its success
+    // starts the reboot, which ends every start still queued behind it,
+    // the daemon's among them (it starts after `multi-user.target`), so the
+    // staged start's daemon never begins, and nothing it could have said is
+    // read as the start after's.
+    said_whole(
+        &machine,
+        atomos_test_image::fitting::SETUP_STAGED,
+        Timeout::Boot,
     );
+    let answered = &reported_at(&machine, 0, Timeout::Scenario);
+    let _ = machine.waiting_for("the start after the staging", Timeout::Boot, |said| {
+        after_staging(&plain(said)).contains("Reached target multi-user.target")
+    });
+    let every_answer = machine.answered();
+    let started = plain(&machine.said());
+    let said = after_staging(&started);
+    // The claims below are read from the daemon's own line alone, its
+    // first start's round whole to its summary (`reported_at`), never from
+    // the console, where its journal is said among the kernel's and
+    // systemd's lines.
 
     it_handed_over(said);
     the_system_came_up(said);
@@ -500,7 +523,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     // Handed its own passphrase as a file's path alone, and built with the
     // project's typed: neither, nor the ISP's password, said on its
     // console.
-    let own = vault_secret(&at.join("office"), "passphrase_gw01");
+    let own = vault_secret(&at.join("office"), "machines/gw01/passphrase");
     assert!(
         ![own.as_str(), PASSPHRASE, "the ISP's password"]
             .iter()
@@ -509,19 +532,19 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     );
     for claim in BUILT_WITHOUT_ITS_SETTINGS {
         assert!(
-            reported(said)
+            reported(answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(said)
+            tail(answered)
         );
     }
     // Every claim asked holds but the three told failing -- more than half
     // of them answered `ok`, the rest those only the prober or the
     // installer answers -- and none left out was asked: the credential
     // reached the daemon, which otherwise waits 195 s for what cannot hold.
-    every_claim_it_makes_about_itself(said, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
-    let unasked: Vec<String> = said
+    every_claim_it_makes_about_itself(answered, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
+    let unasked: Vec<String> = answered
         .lines()
         .filter_map(atomos_test_world::answer::Answer::read)
         .filter(|answer| {
@@ -538,31 +561,32 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     // Nothing failed to start at either start: the one the stand-in staged
     // in, whose reboot may come while the pool is created, and the one
     // after -- but the instances its untrue claims were asked in, which
-    // fail as their report.
+    // fail as their report, at whichever start its daemon answered them.
     for (claim, why) in UNSET_WITHOUT_ITS_NETWORKS {
         assert!(
-            reported(said)
+            reported(answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD failed {claim} "))),
             "{claim} is not untrue, where {why}:\n{}",
-            tail(said)
+            tail(answered)
         );
     }
-    nothing_failed_to_start_but(&started, &UNSET_WITHOUT_ITS_NETWORKS);
+    nothing_failed_to_start_but(&started, &every_answer, &UNSET_WITHOUT_ITS_NETWORKS);
     the_raise_the_clock_holds_back_is_said(&machine);
-    // Its writer's claim asks the kernel first whether the clock is set,
-    // and fails at once where it is not, the writer never started: it would
-    // hear the same, and its start waits behind the raise's five minutes
-    // for the clock (roadmap M9.95, asked by the coordinator on
-    // 2026-12-26). That a writer refuses a push while the clock is not set
+    // Its writer's claim asks the time service first, over its interface,
+    // whether the clock is synchronised, and fails at once where it does not
+    // say so, the writer never started: it would hear the same, and its
+    // start waits behind the raise's five minutes for the clock (roadmap
+    // M9.95, asked by the coordinator on 2026-12-26). That a writer refuses a push while the clock is not set
     // is `atomos-update/tests/pushed.rs`'s (`UNSET_CLOCK`).
-    let writer_clock = reported(said)
+    let writer_clock = reported(answered)
         .into_iter()
         .find(|line| line.starts_with("TESTD failed updates:writer_clock "))
-        .unwrap_or_else(|| panic!("updates:writer_clock not answered:\n{}", tail(said)));
+        .unwrap_or_else(|| panic!("updates:writer_clock not answered:\n{}", tail(answered)));
     assert!(
         writer_clock.contains(
-            "the kernel does not say that the clock is set, so the writer, which starts after"
+            "the time service does not say that the clock is synchronised, so the writer, which \
+             starts after"
         ),
         "{writer_clock}"
     );
@@ -602,7 +626,7 @@ fn the_raise_the_clock_holds_back_is_said(machine: &Machine) {
     // the clock; the daemon's round may end before it does.
     let said = plain(&machine.waiting_for(
         &format!("{unraised:?} after the staging"),
-        Timeout::Scenario.duration(),
+        Timeout::Scenario,
         |said| after_staging(&plain(said)).contains(&unraised),
     ));
     let later = after_staging(&said);
@@ -622,8 +646,9 @@ fn the_raise_the_clock_holds_back_is_said(machine: &Machine) {
 /// What the gateway built without its settings claims untrue: no network
 /// of it bound, it reaches no time server, so its clock is never set --
 /// the service says so, the updater's units wait for it in vain, and its
-/// writer hears so of the kernel; and no mark of the clock synchronised
-/// reaches the target that would start the raise of the minimum.
+/// writer hears so of the kernel; and the waiter of the target that would
+/// start the raise of the minimum never ends well, so the target is never
+/// reached.
 const UNSET_WITHOUT_ITS_NETWORKS: [(&str, &str); 4] = [
     (
         "time:synchronised",
@@ -631,7 +656,7 @@ const UNSET_WITHOUT_ITS_NETWORKS: [(&str, &str); 4] = [
     ),
     (
         "time:synchronised_target",
-        "no server sets the clock, so no mark of it reaches the target",
+        "no server sets the clock, so the waiter that reaches the target never ends well",
     ),
     (
         "updates:units",
@@ -715,10 +740,10 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
         Display::for_screen(true),
         user_network(),
     );
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    // Its one start's, every answer its summary counts read; systemd reached
+    // its target before the daemon, which starts after it, answered.
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
 
     it_handed_over(&said);
     // systemd greets with the system's name, atomos's (M24.56); the
@@ -739,7 +764,7 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
         failures.is_empty(),
         "something failed to start: {failures:?}"
     );
-    every_claim_it_makes_about_itself(&said, &[], 40);
+    every_claim_it_makes_about_itself(&answered, &[], 40);
 
     // The page on the screen, in the machine's language.
     on_the_screen(&machine, IN_ITS_LANGUAGE, "the page, in German", &said);
@@ -804,7 +829,7 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     let (kernel, power) = first_frame(&kiosk);
     println!(
         "the program's first frame: {kernel:?} after the kernel started, {power:?} after \
-         power-on"
+       power-on"
     );
     reachable(&kiosk);
     it_came_up(&kiosk);
@@ -843,13 +868,8 @@ fn a_kiosk_s_page_holds_what_its_seat_session_may_and_meets_its_bound() {
     };
     let workspace = workspace();
     let mut page = a_kiosk_of_a_heavy_page(&workspace);
-    let said = plain(
-        &page
-            .kiosk
-            .machine
-            .until(&["TESTD summary"], Timeout::Boot.duration()),
-    );
-    it_handed_over(&said);
+    let answered = reported_at(&page.kiosk.machine, 0, Timeout::Boot);
+    it_handed_over(&plain(&page.kiosk.machine.said()));
     for claim in [
         "memory:logins/bounded",
         "memory:logins/swap",
@@ -859,18 +879,18 @@ fn a_kiosk_s_page_holds_what_its_seat_session_may_and_meets_its_bound() {
         "memory:seat/kiosk",
     ] {
         assert!(
-            reported(&said)
+            reported(&answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answered)
         );
     }
-    every_claim_it_makes_about_itself(&said, &[], 40);
+    every_claim_it_makes_about_itself(&answered, &[], 40);
     the_page_runs_in_its_account_s_slice(&page);
     the_page_holds_more_than_a_quarter_and_answers(&page);
     a_page_that_grows_without_end_meets_the_seat_session_s_bound(&page);
-    let again = plain(&page.kiosk.machine.ask_again(Timeout::Scenario.duration()));
+    let again = page.kiosk.machine.ask_again(Timeout::Scenario);
     every_claim_it_makes_about_itself(&again, &[], 40);
     it_sent_to_its_page_and_the_host_alone(&page);
 }
@@ -967,7 +987,7 @@ fn a_login_is_greeted_by_the_message_of_the_day_the_image_holds_and_by_nothing_b
     assert!(
         greeting.starts_with(&motd),
         "ada's login on a terminal did not begin with /etc/motd:\n--- /etc/motd\n{motd}\n--- \
-         shown\n{greeting}"
+       shown\n{greeting}"
     );
     // The trace pam_motd's shell leaves, after logins of root and ada:
     // Debian's patch writes /run/motd.dynamic.new and renames it to
@@ -981,7 +1001,7 @@ fn a_login_is_greeted_by_the_message_of_the_day_the_image_holds_and_by_nothing_b
         port,
         &root,
         "for path in /etc/update-motd.d /run/motd.dynamic /run/motd.dynamic.new; do \
-         [ -e \"$path\" ] && echo \"$path\"; done; true",
+       [ -e \"$path\" ] && echo \"$path\"; done; true",
     );
     assert!(
         asked && traces.trim().is_empty(),
@@ -994,7 +1014,7 @@ fn a_login_is_greeted_by_the_message_of_the_day_the_image_holds_and_by_nothing_b
         port,
         &root,
         "grep -h '^session.*pam_motd' /etc/pam.d/sshd; echo --; \
-         grep -h '^session.*pam_motd' /etc/pam.d/login",
+       grep -h '^session.*pam_motd' /etc/pam.d/login",
     );
     // Each line's words, whatever the space between them.
     let words = |stack: &str| -> Vec<Vec<String>> {
@@ -1133,7 +1153,7 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
         port,
         &key,
         "for d in /tmp /var/tmp /dev/shm; do head -c 200M /dev/urandom > $d/fill; done; \
-         echo survived",
+       echo survived",
     );
     assert!(!filled.contains("survived"), "{filled}");
     let killed = plain(&machine.said());
@@ -1170,7 +1190,7 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
         after.split_whitespace().all(|used| used == "0"),
         "what the login that was killed wrote is still there: {after}"
     );
-    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    let again = machine.ask_again(Timeout::Scenario);
     every_claim_it_makes_about_itself(&again, &[], 20);
     drop(machine);
 }
@@ -1386,11 +1406,11 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
         let_in_past_the_refusals(&machine, port, &ada, &read, &before, 1 + declared.len());
     eprintln!("{penalties}");
     // sshd's journal of this boot: that connection, by its source port,
-    // was for a user the machine does not have. Its lines are read by the
-    // name its process says them under, not by `ssh.service`: the process
-    // of a refused connection lives a few milliseconds, and journald,
-    // which looks a line's unit up from the process's control group once
-    // it reads the line, finds it gone and files the line under no unit.
+    // was for a user the machine does not have. Read by the identifiers
+    // sshd's programs give their lines, which each record carries itself:
+    // journald takes the unit from the sender's cgroup as it receives a
+    // line, and a refused connection's `sshd-session` can end before then
+    // (11 ms, in a look effect under load), its lines left without one.
     // And read once journald has written what it was sent: the process
     // sends its line before it closes the connection the client saw
     // refused, and journald takes it from its socket whenever it next
@@ -1402,9 +1422,21 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
         "root",
         port,
         &root,
-        "journalctl --sync && journalctl -b -q --no-pager -o cat SYSLOG_IDENTIFIER=sshd-session",
+        "journalctl --sync && journalctl -b -q --no-pager -o cat -t sshd -t sshd-session -t sshd-auth",
     );
     assert!(ended, "root could not read sshd's journal: {journal}");
+    // Each key refused by the one file alone: no program was asked for
+    // keys, nor one named that could not be run (OpenSSH runs even
+    // `AuthorizedKeysCommand none`).
+    let asked: Vec<&str> = journal
+        .lines()
+        .filter(|line| line.contains("AuthorizedKeysCommand"))
+        .collect();
+    assert_eq!(
+        asked,
+        Vec::<&str>::new(),
+        "sshd asked for a program for keys"
+    );
     let connection: Vec<&str> = journal
         .lines()
         .filter(|line| line.contains(&format!(" port {source}")))
@@ -1466,13 +1498,13 @@ fn let_in_past_the_refusals(
     assert!(
         refusals * failed <= refused_above,
         "{refusals} refusals of {failed} seconds each are more than the {refused_above} \
-         seconds above which sshd refuses their address: {penalties}"
+       seconds above which sshd refuses their address: {penalties}"
     );
     // sshd's words, as it opens a penalty of the address for a failed
     // authentication, and as it starts to refuse the address.
     let opened = format!(
         "srclimit_penalise: ipv4: new 10.0.2.2/32 deferred penalty of {failed} seconds \
-         for penalty: failed authentication"
+       for penalty: failed authentication"
     );
     let activated = "srclimit_penalise: 10.0.2.2/32: activating ipv4 penalty of";
     let anew = |said: &str| {
@@ -1480,13 +1512,13 @@ fn let_in_past_the_refusals(
     };
     let said = machine.waiting_for(
         &format!("{opened:?} after the refusals"),
-        Timeout::Start.duration(),
+        Timeout::Start,
         anew,
     );
     assert!(
         anew(&said),
         "sshd opened no penalty of 10.0.2.2 anew as it refused the keys: {opened:?} is not \
-         said after the refusals\n{}",
+       said after the refusals\n{}",
         tail(&plain(&said))
     );
     let (ended, said) = logged_in_as("ada", port, ada, "id -un");
@@ -1590,6 +1622,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
                 file,
             })
             .collect(),
+            ports: vec![qemu::asked(&prober_at)],
             ..described(&prober_at)
         },
     );
@@ -1599,7 +1632,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         .enumerate()
         .map(|(index, (_, mac, slot, _))| card(mac, Some(*slot), wire(&prober_at, index, false)))
         .collect();
-    let own = vault_secret(&gateway_at, "passphrase_gateway");
+    let own = vault_secret(&gateway_at, "machines/gateway/passphrase");
     let mut gateway = Machine::start(
         &enrolled_firmware(&gateway_at.join("keys"), &gateway_at),
         &gateway_at,
@@ -1620,8 +1653,8 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             },
         ),
     );
-    let gateway_said = gateway.until(&["TESTD summary"], Timeout::Boot.duration());
-    let prober_said = prober.until(&["TESTD probed summary"], Timeout::Scenario.duration());
+    let gateway_said = reported_at(&gateway, 0, Timeout::Boot);
+    let prober_said = prober.until_answered(&["TESTD probed summary"], Timeout::Scenario);
 
     every_claim_it_makes_about_itself(&gateway_said, &[], 40);
     every_claim_it_makes_about_itself(&prober_said, &[], 10);
@@ -1670,10 +1703,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
             ..described(&shipped_at)
         },
     );
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     assert!(
         said.contains("Secure boot enabled") && said.contains("Reached target multi-user.target"),
         "the signed image did not come up with Secure Boot on:\n{}",
@@ -1710,16 +1740,18 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         &machine::Machine {
             memory: atomos_qemu::machine::mebibytes(2048),
             disks: vec![booted_from(&started_from(&at))],
+            ports: vec![qemu::asked(&tested_at)],
             ..described(&tested_at)
         },
     );
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.said());
     assert!(
         said.contains("Secure boot enabled"),
         "the kernel did not find Secure Boot on:\n{}",
         tail(&said)
     );
-    every_claim_it_makes_about_itself(&said, &[], 10);
+    every_claim_it_makes_about_itself(&answered, &[], 10);
     drop(machine);
 
     // The UKI on its own, one byte of its initramfs at its end changed: the
@@ -1745,10 +1777,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
             ..described(&changed_at)
         },
     );
-    let said = plain(&machine.until_any(
-        &["Linux version", "Access Denied"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until_any(&["Linux version", "Access Denied"], Timeout::Boot));
     assert!(
         said.contains("Access Denied") && !said.contains("Linux version"),
         "a changed UKI was not refused:\n{}",
@@ -1798,6 +1827,9 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
         ],
         &[PASSPHRASE],
     );
+    // Every verdict as `atomos test` said it, for the run's log to quote
+    // (shown where the test's output is not captured).
+    println!("{said}");
     assert!(passed, "the claims did not all hold:\n{said}");
     // Not asked: the content and the mode of the file the gateway copies
     // into /etc/motd, exactly. What it was copied from is in the project on
@@ -1814,7 +1846,7 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
                 .eq(["files:content/etc/motd", "files:mode/etc/motd"])
             && unasked.values().all(|row| row.contains(
                 "what the file was copied from is on the machine that built the image, which \
-                     this is not, and the prober did not ask it"
+                   this is not, and the prober did not ask it"
             )),
         "not asked: {unasked:?}\n{said}"
     );
@@ -1833,8 +1865,9 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     assert!(without.is_empty(), "claims without a breaker: {without:?}");
     the_prober_held_its_own_claims(&said);
     // Left unbroken: the scans of every port of each network alone, which
-    // the gateway fixture's test breaks (measurement 0073) -- every one of
-    // them, and nothing else, so that the list cannot grow unseen.
+    // the threat feed's router test breaks on its gateway (measurements 0073
+    // and 0342) -- every one of them, and nothing else, so that the list
+    // cannot grow unseen.
     let unbroken = left_unbroken(&said);
     let scans: std::collections::BTreeSet<&str> = said
         .lines()
@@ -1964,7 +1997,7 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     with_a_test_of_its_own(
         &project,
         "  - name: resolver-answers-soon\n    on: router\n    latency: tcp/53\n    within: \
-         100ms\n    from: lan\n",
+       100ms\n    from: lan\n",
     );
     // The router on a pool (decision 0094): its disturbing round resets and
     // reboots it while the prober and the desk hold the leases they took of
@@ -2140,7 +2173,8 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         "router.atomos.yaml",
         "desk.atomos.yaml",
     ] {
-        std::fs::copy(Path::new(BEHIND).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(BEHIND).join(file), project.join(file))
+            .expect("the fixture");
     }
     // The router's clock is served over NTS from the instance's CA (Q-263),
     // whose root the build makes into the vault.
@@ -2215,7 +2249,8 @@ fn a_desk_trusts_the_instance_s_root_until_its_member_and_link_are_set_aside() {
         "router.atomos.yaml",
         "desk.atomos.yaml",
     ] {
-        std::fs::copy(Path::new(BEHIND).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(BEHIND).join(file), project.join(file))
+            .expect("the fixture");
     }
     // The root is the instance's CA's, which the build makes into the vault.
     let vault = project.as_os_str();
@@ -2262,7 +2297,7 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
     if !release_tier() {
         println!(
             "\nskipped: the long run is the release tier's: over an hour, the machine's \
-             processor emulated"
+           processor emulated"
         );
         return;
     }
@@ -2274,7 +2309,8 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
         "router.atomos.yaml",
         "desk.atomos.yaml",
     ] {
-        std::fs::copy(Path::new(BEHIND).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(BEHIND).join(file), project.join(file))
+            .expect("the fixture");
     }
     // The keyring's start says the periods it keeps (REQ-VAULT-147): asked
     // of the router's journal, by the catalogue's identifier, at the
@@ -2344,7 +2380,8 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
         "gw-berlin.atomos.yaml",
         "gw-hamburg.atomos.yaml",
     ] {
-        std::fs::copy(Path::new(LINKED).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(LINKED).join(file), project.join(file))
+            .expect("the fixture");
     }
     let vault = project.as_os_str();
     admitted(vault);
