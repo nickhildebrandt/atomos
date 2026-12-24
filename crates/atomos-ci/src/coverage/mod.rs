@@ -757,6 +757,9 @@ pub enum Error {
     /// The repository could not be read.
     #[error("the repository could not be read")]
     Repository(#[from] repository::Error),
+    /// The change has no base to compare its lines with.
+    #[error(transparent)]
+    Baseless(#[from] crate::base::Baseless),
 }
 
 /// The scope asked, before the change's lines are read.
@@ -902,8 +905,12 @@ fn judged_here(
     let scope = match asked {
         Asked::Whole => Scope::Whole,
         Asked::Change => {
-            let base = repository::base(&root, variable(repository::BASE).as_deref())?;
-            Scope::Change(repository::changed_lines(&root, &base)?)
+            let base = crate::base::resolved(&root, variable(crate::base::VARIABLE).as_deref())?;
+            // Nothing before the change: every line is the change's own.
+            match base.commit() {
+                Some(commit) => Scope::Change(repository::changed_lines(&root, commit)?),
+                None => Scope::Whole,
+            }
         }
     };
     said.extend(judged(&measured, &lists, &wrong, &root, ran, &scope));
