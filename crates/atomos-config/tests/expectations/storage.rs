@@ -393,15 +393,24 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
     assert!(
         matches!(&hostid.breaker, Breaker::Commands { breaks, .. } if breaks.contains("/etc/hostid"))
     );
-    // The ARC's share as the module was loaded with it, worked out as the
-    // load works it out.
-    let Check::CommandSucceeds { argv } = &claim(&pooled, "storage:arc").check else {
-        panic!("a yes or no");
+    // The ARC's share as the cache took it, read from its own statistics:
+    // the file cache's share, which the daemon works out as the load works
+    // it out; broken by a most a page above it, which OpenZFS takes, and
+    // mended by the one derived.
+    let arc = claim(&pooled, "storage:arc");
+    assert_eq!(arc.check, Check::ArcLimits { share: 50 });
+    let Breaker::Commands { breaks, mends } = &arc.breaker else {
+        panic!("broken by commands: {:?}", arc.breaker);
     };
-    assert!(argv[2].contains("* 1024 * 50 / 100"), "{argv:?}");
-    assert!(
-        argv[2].contains("/sys/module/zfs/parameters/zfs_arc_max"),
-        "{argv:?}"
+    let wanted = "$(( $(sed -n 's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) * 1024 * \
+                  50 / 100 ))";
+    assert_eq!(
+        breaks,
+        &format!("echo $(( {wanted} + 4096 )) > /sys/module/zfs/parameters/zfs_arc_max")
+    );
+    assert_eq!(
+        mends,
+        &format!("echo {wanted} > /sys/module/zfs/parameters/zfs_arc_max")
     );
     let Check::CommandOutputContains { argv, needle } = &claim(&pooled, "storage:zed_said").check
     else {
@@ -442,6 +451,27 @@ fn openzfs_s_manual_feature_sets_and_disk_scripts_are_claimed_once() {
             "{id}"
         );
     }
+    // The feature set asked for is the one every pool is created with, so
+    // that a change of series moves both (M19.24).
+    let compatibility = claim(&pooled, "storage:compatibility");
+    let Check::CommandSucceeds { argv } = &compatibility.check else {
+        panic!("a yes or no");
+    };
+    assert!(atomos_config::schema::storage::POOL_PROPERTIES.contains(&(
+        "compatibility",
+        atomos_config::schema::storage::COMPATIBILITY
+    )));
+    let made = &argv[2];
+    assert!(
+        made.contains(&format!(
+            "zpool create -o compatibility={} ",
+            atomos_config::schema::storage::COMPATIBILITY
+        )) && made.ends_with(&format!(
+            "= {} ]",
+            atomos_config::schema::storage::COMPATIBILITY
+        )),
+        "{made}"
+    );
     let scripts = claim(&pooled, "storage:status_scripts");
     let Check::CommandSucceeds { argv } = &scripts.check else {
         panic!("a yes or no");
