@@ -7,43 +7,41 @@
 //! a real provider and the program's own client too; its TLS is
 //! `atomos-https`'s, on the machine's trust store, tested there.
 
-use std::io::{Read as _, Write as _};
 use std::net::{Ipv4Addr, TcpListener};
-use std::thread::JoinHandle;
 use std::time::Duration;
 
-use atomos_cryptography::tls::Uninterrupted;
 use atomos_dyndns::address;
 use atomos_dyndns::dyndns2::{self, LATER, Outcome};
+use atomos_http::{Request, Version};
+use atomos_testkit::http::{Answer, Asked, Origin, Server, Settings};
 use atomos_testkit::timeout::Timeout;
 
 const DOMAIN: &str = "office.example.com";
 const ADDRESS: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
 
-/// A server that answers one request with `status` and `body`, and hands
-/// back the request's head.
-fn serve_http(status: &'static str, body: &'static str) -> (String, JoinHandle<String>) {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-    let port = listener.local_addr().expect("its address").port();
-    let handle = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().expect("a client");
-        let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
-        let mut head = Vec::new();
-        let mut byte = [0u8; 1];
-        while !head.ends_with(b"\r\n\r\n") {
-            stream.read_exact(&mut byte).expect("the request");
-            head.push(byte[0]);
-        }
-        write!(
-            stream,
-            "HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\
-             Connection: close\r\n\r\n{body}",
-            body.len()
-        )
-        .expect("answered");
-        String::from_utf8(head).expect("text")
-    });
-    (format!("http://{}:{port}", Ipv4Addr::LOCALHOST), handle)
+/// A server on the loopback that answers every request with `status` and
+/// `body`, as a provider does: its base address, and the server, which
+/// keeps what it heard.
+fn serve_http(status: u16, body: &str) -> (String, Server<impl Origin>) {
+    let body = body.as_bytes().to_vec();
+    let server = Server::start(
+        move |_: &Asked<'_>| {
+            Answer::new(status)
+                .with("Content-Type", "text/plain")
+                .with_body(body.clone())
+        },
+        Settings::closing("the provider"),
+    );
+    (format!("http://{}", server.address()), server)
+}
+
+/// The one request `server` heard, its head read by the one reader of
+/// HTTP/1.1's heads.
+fn heard(server: &Server<impl Origin>) -> Request {
+    server.record(|record| {
+        assert_eq!(record.exchanges.len(), 1, "{record:?}");
+        record.exchanges[0].request.clone()
+    })
 }
 
 fn agent() -> ureq::Agent {
@@ -54,7 +52,7 @@ fn agent() -> ureq::Agent {
 
 #[test]
 fn the_update_carries_the_domain_the_address_and_the_account() {
-    let (base, served) = serve_http("200 OK", "good 203.0.113.7\n");
+    let (base, served) = serve_http(200, "good 203.0.113.7\n");
     let outcome = dyndns2::send(
         &agent(),
         &format!("{base}/nic/update"),
@@ -62,24 +60,24 @@ fn the_update_carries_the_domain_the_address_and_the_account() {
         DOMAIN,
         ADDRESS,
     );
-    let head = served.join().expect("served");
+    let request = heard(&served);
     assert_eq!(
         outcome.map_err(|error| error.to_string()),
         Ok(Outcome::Kept)
     );
-    let lines: Vec<&str> = head.lines().collect();
     assert_eq!(
-        lines[0],
-        "GET /nic/update?hostname=office.example.com&myip=203.0.113.7 HTTP/1.1"
+        (request.method(), request.target(), request.version()),
+        (
+            "GET",
+            "/nic/update?hostname=office.example.com&myip=203.0.113.7",
+            Version::Http11
+        )
     );
     let header = |name: &str| {
-        lines
-            .iter()
-            .find_map(|line| {
-                let (said, value) = line.split_once(": ")?;
-                said.eq_ignore_ascii_case(name).then_some(value)
-            })
-            .unwrap_or_else(|| panic!("no {name} in {head}"))
+        request
+            .fields()
+            .text(name)
+            .unwrap_or_else(|| panic!("no {name} in {request:?}"))
     };
     // "office:pass:word": Basic splits at the first colon, so a colon in the
     // password is the password's.
@@ -91,31 +89,31 @@ fn the_update_carries_the_domain_the_address_and_the_account() {
 #[test]
 fn each_answer_of_the_provider_is_read_as_it_means() {
     for (status, body, expected) in [
-        ("200 OK", "nochg 203.0.113.7", Outcome::Unchanged),
+        (200, "nochg 203.0.113.7", Outcome::Unchanged),
         (
-            "200 OK",
+            200,
             "badauth",
             Outcome::Stop("badauth: the account and password are not one the provider knows"),
         ),
         (
-            "401 Unauthorized",
+            401,
             "",
             Outcome::Stop("HTTP 401: the account and password are not one the provider knows"),
         ),
         (
-            "200 OK",
+            200,
             "911",
             Outcome::Later(LATER, "911: the provider has a problem of its own"),
         ),
         (
-            "429 Too Many Requests",
+            429,
             "",
             Outcome::Later(LATER, "HTTP 429: the provider asks to be asked less often"),
         ),
     ] {
         let (base, served) = serve_http(status, body);
         let outcome = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
-        served.join().expect("served");
+        heard(&served);
         assert_eq!(
             outcome.map_err(|error| error.to_string()),
             Ok(expected),
@@ -126,9 +124,9 @@ fn each_answer_of_the_provider_is_read_as_it_means() {
 
 #[test]
 fn a_provider_that_fails_is_asked_again_rather_than_obeyed() {
-    let (base, served) = serve_http("503 Service Unavailable", "busy");
+    let (base, served) = serve_http(503, "busy");
     let outcome = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
-    served.join().expect("served");
+    heard(&served);
     let why = outcome
         .expect_err("an error, which is asked again a minute later")
         .to_string();
@@ -137,20 +135,24 @@ fn a_provider_that_fails_is_asked_again_rather_than_obeyed() {
 
 #[test]
 fn the_address_is_the_body_alone_and_nothing_else() {
-    let (base, served) = serve_http("200 OK", "203.0.113.7\n");
+    let (base, served) = serve_http(200, "203.0.113.7\n");
     assert_eq!(
         address::asked(&agent(), &base).map_err(|error| error.to_string()),
         Ok(ADDRESS)
     );
-    let head = served.join().expect("served");
-    assert!(head.contains(atomos_dyndns::USER_AGENT), "{head}");
+    let request = heard(&served);
+    assert_eq!(
+        request.fields().text("User-Agent"),
+        Some(atomos_dyndns::USER_AGENT),
+        "{request:?}"
+    );
 
     for body in ["<html>203.0.113.7</html>", "2001:db8::1", ""] {
-        let (base, served) = serve_http("200 OK", body);
+        let (base, served) = serve_http(200, body);
         let why = address::asked(&agent(), &base)
             .expect_err("no address")
             .to_string();
-        served.join().expect("served");
+        heard(&served);
         assert!(why.contains("no IPv4 address"), "{body:?}: {why}");
     }
 }
@@ -159,21 +161,21 @@ fn the_address_is_the_body_alone_and_nothing_else() {
 fn an_answer_longer_than_any_is_refused_and_where_it_came_from_said() {
     // Read to a bound, as an answer is a line: one past it is no answer of
     // a provider's, nor an address.
-    let long: &'static str = "x".repeat(8192).leak();
-    let (base, served) = serve_http("200 OK", long);
+    let long = "x".repeat(8192);
+    let (base, served) = serve_http(200, &long);
     let why = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS)
         .expect_err("too long")
         .to_string();
-    served.join().expect("served");
+    heard(&served);
     assert!(
         why.starts_with(&format!("reading what {base} answered: ")),
         "{why}"
     );
-    let (base, served) = serve_http("200 OK", long);
+    let (base, served) = serve_http(200, &long);
     let why = address::asked(&agent(), &base)
         .expect_err("too long")
         .to_string();
-    served.join().expect("served");
+    heard(&served);
     assert!(
         why.starts_with(&format!("reading what {base} answered: ")),
         "{why}"
