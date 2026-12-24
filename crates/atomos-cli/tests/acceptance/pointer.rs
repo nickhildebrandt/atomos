@@ -24,7 +24,7 @@
 )]
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::{Machine, plain};
@@ -32,7 +32,9 @@ use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{SCREEN, as_ada, every_app_stopped, served, settled, the_session_s_apps_run};
+use super::desktop::{
+    SCREEN, as_ada, every_app_stopped, first_screen_that, served, settled, the_session_s_apps_run,
+};
 use super::frames::{COMMAND, said};
 
 /// Where the pointer is moved to, one after another: a grid over the
@@ -198,23 +200,18 @@ pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: 
         &format!("systemctl --user start {unit}"),
         &format!("{unit} could not be started"),
     );
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    let drawn = loop {
-        let shown = settled(machine, unit);
-        if shown.share_of(BACKGROUND, 2) < 0.95 {
-            break shown;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "{unit} drew no window\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the screen read every second until the app's window is drawn on it; the event it should wait on instead: the compositor's line of the window's first frame, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
-    };
+    // The window waited for as every app's is, by the screen that first
+    // shows it; the points are read from the screen once it is still, the
+    // window drawn whole.
+    first_screen_that(machine, &format!("{unit}'s window"), |shown| {
+        shown.share_of(BACKGROUND, 2) < 0.95
+    });
+    let drawn = settled(machine, unit);
+    assert!(
+        drawn.share_of(BACKGROUND, 2) < 0.95,
+        "{unit}'s window is gone from the still screen\n{}",
+        tail(&plain(&machine.said()))
+    );
     let over_it = POINTS
         .iter()
         .filter(|point| !bare_around(&drawn, **point))
