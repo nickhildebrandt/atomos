@@ -135,7 +135,7 @@ build: `ci/run-all.sh` before its first stage, exporting the two for every
 cargo it starts; `ci/release-flags.sh`'s `release_build_config`, which
 every release build takes its arguments from -- the effect stage's,
 `ci/release-package.sh`'s, the reproducibility check's second checkout's,
-the second builder's (decision 0115) -- as `--config env.ATOMOS_COMMIT` and
+a rebuild's (decision 0115) -- as `--config env.ATOMOS_COMMIT` and
 `--config env.ATOMOS_COMMIT_DATE`; the coordination's `vm-qemu.sh`, which
 states the worktree's revision for the build machine and runs no test where
 the release `atomos` built there does not say it; and the changelog's
@@ -154,8 +154,9 @@ form of 2026-12-13, in which the build script read the repository and
 "stating vouched for nothing": code in a tree cannot vouch for its own tree
 -- whoever can write a clone's configuration can write its sources, and
 `cargo build` runs them -- and what holds a release is decision 0115's:
-two independent builders, each computing the statement from its own
-checkout of the commit the provenance names, and a signer who compares.
+the release's one build, computing the statement from the checkout of the
+commit the provenance names and stage 3 tested, and a signer who checks it
+(as amended 2026-12-24, D-20261224-0010: a release is built once).
 
 **What the build script says to Cargo is safe to say.** The values it
 compiles `atomos-version` with -- the line, the commit, the day -- come

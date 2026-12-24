@@ -1,27 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the release's signer and its lane read (decision 0115), the first
-//! byte choosing: a builder's list of sums, two of them compared -- the
-//! input's halves -- a builder's statement, the epoch generator's file the
-//! precondition reads, the command line of `cargo xtask release`, a word a
-//! line, and two statements, split at the first NUL, that `CHECKS.txt` is
-//! written from. Whatever they are, a list read is written back to the very
-//! bytes it was read from, two lists agree exactly where they are the same
-//! bytes and a refusal names the artefact or the list, a statement read is
-//! read back from what it writes, a command line is a command or a usage
-//! error, and `CHECKS.txt` is the same bytes whichever statement comes
-//! first, names both, and is written exactly where the two are one tested
-//! package and one rebuild.
+//! What the release's signer and its lane read (decision 0115 as amended
+//! on 2026-12-24, D-20261224-0010), the first byte choosing: a build's list
+//! of sums, two of them compared -- the input's halves -- a build's
+//! statement, the epoch generator's file the precondition reads, the
+//! command line of `cargo xtask release`, a word a line, and the one
+//! statement of a release, the rest of the input, checked against a fixed
+//! list and its own commit and `CHECKS.txt` written from it. Whatever they
+//! are, a list read is written back to the very bytes it was read from, two
+//! lists agree exactly where they are the same bytes and a refusal names
+//! the artefact or the list, a statement read is read back from what it
+//! writes, a command line is a command or a usage error, and a statement
+//! is released only where it is of the reference surroundings, names a
+//! stage-3 run as a file is named, and attests exactly the list for the
+//! commit it names, once -- and then its release's files are the same
+//! bytes each time they are written, the list, `CHECKS.txt` naming the
+//! statement's file, the commit and the run, and the statement as it
+//! writes itself; the release is held to the version and lock list it names
+//! and to no other version; the same statement of the changed surroundings,
+//! or naming no run, is refused.
 
-use atomos_ci::release::checks::{published, statement_name};
+use atomos_ci::release::checks::{CHECKS, published, statement_name};
 use atomos_ci::release::compare::compare;
 use atomos_ci::release::held::rooted;
-use atomos_ci::release::provenance::{Statement, Unattested, roles};
+use atomos_ci::release::provenance::{Side, Source, Statement, Unattested, released};
 use atomos_ci::release::read_command;
-use atomos_ci::release::sums::{Digest, Sums};
+use atomos_ci::release::sign::SUMS;
+use atomos_ci::release::sums::{Digest, Sums, valid_name};
 
-/// The list both builders wrote, for the `CHECKS.txt` reader.
-const AGREED: &[u8] =
+/// The list the release's statement is checked against.
+const LISTED: &[u8] =
     b"1111111111111111111111111111111111111111111111111111111111111111  atomos.deb\n";
 
 /// A stand-in for a file's SHA-256: its length, as 64 hexadecimal digits.
@@ -30,6 +38,144 @@ fn length(bytes: &[u8]) -> Digest {
         panic!("64 hexadecimal digits are a digest");
     };
     digest
+}
+
+/// The fixed list, read.
+fn listed() -> Sums {
+    let Ok(sums) = Sums::read(LISTED) else {
+        panic!("the fixed list is read");
+    };
+    sums
+}
+
+/// The release of `statement`, of the commit it names, checked against
+/// the fixed list: where it is released, what it must say and what its
+/// files are; where the same statement says the changed surroundings or no
+/// run, refused.
+fn release(statement: &Statement) {
+    let commit = statement.commit().to_owned();
+    let Ok(release) = released(listed(), statement.clone(), &commit) else {
+        return;
+    };
+    let definition = &statement.predicate.build_definition;
+    assert_eq!(
+        definition.internal_parameters.environment, "reference",
+        "a release is of the reference surroundings"
+    );
+    assert!(
+        statement.tested_by().is_some_and(valid_name),
+        "a release names its stage-3 run as a file is named"
+    );
+    let subjects: Vec<(&str, &str)> = statement
+        .subject
+        .iter()
+        .map(|subject| (subject.name.as_str(), subject.digest.sha256.as_str()))
+        .collect();
+    let entries = listed();
+    let entries: Vec<(&str, &str)> = entries
+        .entries()
+        .iter()
+        .map(|entry| (entry.name.as_str(), entry.digest.as_str()))
+        .collect();
+    assert_eq!(subjects, entries, "a release attests exactly its list");
+    let recorded: Vec<&str> = definition
+        .resolved_dependencies
+        .iter()
+        .filter_map(|dependency| dependency.digest.git_commit.as_deref())
+        .collect();
+    assert_eq!(
+        recorded,
+        [commit.as_str()],
+        "a release names its commit once"
+    );
+
+    let sum = |bytes: &[u8]| Ok::<_, Unattested>(length(bytes));
+    let (Ok(files), Ok(again)) = (published(&release, sum), published(&release, sum)) else {
+        panic!("a sum that is had publishes the release");
+    };
+    assert_eq!(
+        files, again,
+        "a release's files are the same bytes each time"
+    );
+    let name = statement_name(statement);
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [SUMS, CHECKS, name.as_str()],
+        "three files, in order"
+    );
+    assert_eq!(files[0].1, LISTED, "the list published is the list checked");
+    assert_eq!(
+        files[2].1,
+        statement.written().into_bytes(),
+        "the statement published is the one checked"
+    );
+    let checks = String::from_utf8_lossy(&files[1].1);
+    for said in [
+        name.as_str(),
+        commit.as_str(),
+        statement.tested_by().unwrap_or_default(),
+    ] {
+        assert!(checks.contains(said), "CHECKS.txt names {said:?}");
+    }
+
+    let mut changed = statement.clone();
+    "changed".clone_into(
+        &mut changed
+            .predicate
+            .build_definition
+            .internal_parameters
+            .environment,
+    );
+    assert_eq!(
+        released(listed(), changed, &commit),
+        Err(Unattested::Surroundings {
+            side: Side::Release,
+            said: "changed".to_owned()
+        }),
+        "a release of the changed surroundings is refused"
+    );
+    let mut untested = statement.clone();
+    untested
+        .predicate
+        .build_definition
+        .internal_parameters
+        .tested_by = None;
+    assert_eq!(
+        released(listed(), untested, &commit),
+        Err(Unattested::Untested {
+            side: Side::Release
+        }),
+        "a release that names no run is refused"
+    );
+
+    let Some(lock) = statement.lock().and_then(Digest::of_text) else {
+        panic!("a release names its lock list's SHA-256");
+    };
+    let own = Source {
+        version: statement.version().to_owned(),
+        lock,
+    };
+    assert_eq!(
+        release.sourced(&own),
+        Ok(()),
+        "a release is held to the version and lock list it names"
+    );
+    let other = Source {
+        version: format!("{}-other", statement.version()),
+        ..own
+    };
+    assert!(
+        matches!(
+            release.sourced(&other),
+            Err(Unattested::Source {
+                side: Side::Release,
+                what: "the version",
+                ..
+            })
+        ),
+        "a release of another version than its commit makes is refused"
+    );
 }
 
 /// One run: the first byte picks the reader, the rest is its input.
@@ -78,37 +224,8 @@ fn exercise(data: &[u8]) {
             let _ = read_command(&words);
         }
         _ => {
-            let at = rest
-                .iter()
-                .position(|byte| *byte == 0)
-                .unwrap_or(rest.len());
-            let (first, second) = (&rest[..at], rest.get(at + 1..).unwrap_or_default());
-            let (Ok(first), Ok(second)) = (
-                Statement::read(&String::from_utf8_lossy(first)),
-                Statement::read(&String::from_utf8_lossy(second)),
-            ) else {
-                return;
-            };
-            let Ok(agreed) = compare(AGREED, AGREED) else {
-                panic!("the fixed list is read");
-            };
-            let sum = |bytes: &[u8]| Ok::<_, Unattested>(length(bytes));
-            let one = published(&agreed, &first, &second, sum).ok();
-            let other = published(&agreed, &second, &first, sum).ok();
-            assert_eq!(one, other, "CHECKS.txt is the same whichever comes first");
-            assert_eq!(
-                one.is_some(),
-                roles(&first, &second).is_ok(),
-                "written exactly for one tested package and one rebuild"
-            );
-            if let Some(files) = one {
-                let checks = String::from_utf8_lossy(&files[1].1);
-                for statement in [&first, &second] {
-                    assert!(
-                        checks.contains(&statement_name(statement)),
-                        "CHECKS.txt names each statement"
-                    );
-                }
+            if let Ok(statement) = Statement::read(&String::from_utf8_lossy(rest)) {
+                release(&statement);
             }
         }
     }

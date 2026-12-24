@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask release` end to end (decision 0115, roadmap M2.8, M2.10,
-//! M2.14): the program run on repositories of the tests' own, whose
-//! `ci/release-package.sh` is a script of the test's that makes a release's
-//! files as the test asks -- the same bytes whatever the surroundings, or
-//! the surroundings it was built in, or a failure -- and on builders'
-//! directories the builds left. A build is the commit's alone and attested;
-//! the changed surroundings reach the build, each of them; two builds are
-//! compared byte for byte and a difference is named with `diffoscope`'s
-//! report kept; a release whose builders agree is held while its commit's
-//! release set is no root of the epoch generator; and the signer refuses to
-//! run but as its unit.
+//! `cargo xtask release` end to end (decision 0115 as amended on
+//! 2026-12-24, D-20261224-0010; roadmap M2.8, M2.10, M2.14): the program
+//! run on repositories of the tests' own, whose `ci/release-package.sh` is
+//! a script of the test's that makes a release's files as the test asks --
+//! the same bytes whatever the surroundings, or the surroundings it was
+//! built in, or a failure -- and on the build directories it left. A
+//! release is built once: the release VM's build, in the reference
+//! surroundings and naming the stage-3 run that tested it, is the commit's
+//! alone and attested, and it is what the lane hands the signer and the
+//! signer signs, held while its commit's release set is no root of the
+//! epoch generator; the signer refuses to run but as its unit. A rebuild in
+//! the changed surroundings, which reach it each of them, is compared with
+//! another build byte for byte -- a test of repeatability, wherever the two
+//! ran -- and a difference is named with `diffoscope`'s report kept.
 
 use std::ffi::OsStr;
 use std::fs;
@@ -175,7 +178,7 @@ impl Project {
     }
 }
 
-/// A builder's statement, read.
+/// A build's statement, read.
 fn statement(directory: &Path) -> Statement {
     Statement::read(&fs::read_to_string(directory.join("provenance.json")).expect("read"))
         .expect("a statement")
@@ -194,14 +197,6 @@ fn readable_as_released(directory: &Path) {
             entry.file_name().display()
         );
     }
-}
-
-/// The statement of `directory` said to be another builder's: one machine
-/// stands in for two.
-fn another_builder(directory: &Path) {
-    let mut said = statement(directory);
-    "urn:atomos:builder:the-second-machine".clone_into(&mut said.predicate.run_details.builder.id);
-    fs::write(directory.join("provenance.json"), said.written()).expect("written");
 }
 
 #[test]
@@ -353,14 +348,18 @@ fn the_changed_surroundings_reach_the_build_each_of_them_and_its_difference_is_n
     assert_eq!(said.status, Some(1));
     assert!(
         said.errors
-            .contains("surroundings.txt differs: the first builder made SHA-256 "),
+            .contains("surroundings.txt differs: the first build made SHA-256 "),
         "{}",
         said.errors
     );
 }
 
 #[test]
-fn two_builds_of_the_same_bytes_by_two_builders_agree_and_one_builder_twice_does_not() {
+fn two_builds_of_the_same_bytes_agree_wherever_they_ran() {
+    // Equivalence class of a repeatable build (D-20261224-0010): the
+    // release VM's package and a rebuild in the changed surroundings, both
+    // made by this one machine, agree in either order -- a comparison is a
+    // test of repeatability, and the same machine may run both builds.
     let fixture = Project::new("same");
     let commit = fixture.git(&["rev-parse", "HEAD"]);
     let (first, second) = (fixture.path("first"), fixture.path("second"));
@@ -368,31 +367,21 @@ fn two_builds_of_the_same_bytes_by_two_builders_agree_and_one_builder_twice_does
         assert_eq!(fixture.build(environment, builds).status, Some(0));
     }
     let (first, second) = (first.join(&commit), second.join(&commit));
-    let compare = || {
-        fixture.release(
-            &[OsStr::new("compare"), first.as_os_str(), second.as_os_str()],
+    assert_eq!(statement(&first).builder(), statement(&second).builder());
+    for (one, other) in [(&first, &second), (&second, &first)] {
+        let said = fixture.release(
+            &[OsStr::new("compare"), one.as_os_str(), other.as_os_str()],
             &[],
-        )
-    };
-    // One machine built both: no independent rebuild.
-    let said = compare();
-    assert_eq!(said.status, Some(1));
-    assert!(
-        said.errors
-            .contains("a build compared with itself is no independent rebuild"),
-        "{}",
-        said.errors
-    );
-    another_builder(&second);
-    let said = compare();
-    assert_eq!(said.status, Some(0), "{}", said.errors);
-    assert!(
-        said.errors.contains(&format!(
-            "the two builders agree on 1 artefact(s) of {commit}"
-        )),
-        "{}",
-        said.errors
-    );
+        );
+        assert_eq!(said.status, Some(0), "{}", said.errors);
+        assert!(
+            said.errors.contains(&format!(
+                "the two builds agree on 1 artefact(s) of {commit}"
+            )),
+            "{}",
+            said.errors
+        );
+    }
 }
 
 #[test]
@@ -584,7 +573,7 @@ fn diffoscope_s_report_on_the_first_difference_is_kept_or_its_absence_said() {
 }
 
 #[test]
-fn an_artefact_one_builder_alone_made_is_refused_and_no_diffoscope_is_asked() {
+fn an_artefact_one_build_alone_made_is_refused_and_no_diffoscope_is_asked() {
     // diffoscope's third answer: the artefact is not there on one side,
     // so there is nothing to compare -- said, and diffoscope not started,
     // where no diffoscope could be (PATH empty).
@@ -618,7 +607,7 @@ fn an_artefact_one_builder_alone_made_is_refused_and_no_diffoscope_is_asked() {
     assert_eq!(said.status, Some(1));
     assert!(
         said.errors.contains(&format!(
-            "surroundings.txt was made by the first builder alone: it is not reproduced, and nothing is signed; {} is not there, so diffoscope has nothing to compare",
+            "surroundings.txt was made by the first build alone: it is not reproduced; {} is not there, so diffoscope has nothing to compare",
             second.join("surroundings.txt").display()
         )),
         "{}",
@@ -629,28 +618,30 @@ fn an_artefact_one_builder_alone_made_is_refused_and_no_diffoscope_is_asked() {
 }
 
 #[test]
-fn a_lane_that_cannot_sum_the_statements_writes_no_checks_and_hands_nothing_over() {
-    // CHECKS.txt names each statement by its SHA-256: where openssl, which
-    // sums them, cannot be started, the lane refuses before any request is
-    // made. Git stays on the path: the commit and its root are read first.
+fn a_lane_that_cannot_sum_the_statement_writes_no_checks_and_hands_nothing_over() {
+    // CHECKS.txt names the build's statement by its SHA-256: where openssl,
+    // which sums it, cannot be started, the lane refuses before any request
+    // is made. Git and sha256sum stay on the path: the commit, its root
+    // and the SHA-256 of its lock list are read first.
     let fixture = Project::new("same");
     rooted(&fixture);
-    let (first, second) = two_builds(&fixture);
+    let build = release_build(&fixture);
     let tools = fixture.path("git-alone");
     fs::create_dir_all(&tools).expect("made");
     let path = std::env::var_os("PATH").expect("a PATH");
-    let git = std::env::split_paths(&path)
-        .map(|directory| directory.join("git"))
-        .find(|candidate| candidate.is_file())
-        .expect("git on the PATH");
-    std::os::unix::fs::symlink(git, tools.join("git")).expect("linked");
+    for program in ["git", "sha256sum"] {
+        let found = std::env::split_paths(&path)
+            .map(|directory| directory.join(program))
+            .find(|candidate| candidate.is_file())
+            .expect("on the PATH");
+        std::os::unix::fs::symlink(found, tools.join(program)).expect("linked");
+    }
     let exchange = fixture.path("exchange");
     let said = fixture.release(
         &[
             OsStr::new("request"),
             OsStr::new("main"),
-            first.as_os_str(),
-            second.as_os_str(),
+            build.as_os_str(),
             exchange.as_os_str(),
         ],
         &[("PATH", tools.as_os_str())],
@@ -668,23 +659,19 @@ fn a_lane_that_cannot_sum_the_statements_writes_no_checks_and_hands_nothing_over
 }
 
 #[test]
-fn a_release_both_builders_agree_on_is_held_while_its_release_set_is_no_root() {
-    // The publication's precondition, end to end: status 2, and why.
+fn an_attested_release_build_is_held_while_its_release_set_is_no_root() {
+    // The publication's precondition, end to end: status 2, and why; and a
+    // build directory that is not there is refused as unread.
     let fixture = Project::new("same");
     let commit = fixture.git(&["rev-parse", "HEAD"]);
-    let (first, second) = (fixture.path("first"), fixture.path("second"));
-    for (environment, builds) in [("reference", &first), ("changed", &second)] {
-        assert_eq!(fixture.build(environment, builds).status, Some(0));
-    }
-    another_builder(&second.join(&commit));
+    let build = release_build(&fixture);
     let said = fixture.release(
         &[
             OsStr::new("request"),
             OsStr::new("--keys"),
             fixture.path("keys").as_os_str(),
             OsStr::new("main"),
-            first.join(&commit).as_os_str(),
-            second.join(&commit).as_os_str(),
+            build.as_os_str(),
             fixture.path("exchange").as_os_str(),
         ],
         &[],
@@ -692,7 +679,7 @@ fn a_release_both_builders_agree_on_is_held_while_its_release_set_is_no_root() {
     assert_eq!(said.status, Some(2), "{}", said.errors);
     assert!(
         said.errors.contains(&format!(
-            "the builders agree, and nothing is signed: {commit} holds no crates/atomos-epoch/data/resolved-features.tsv"
+            "the build is attested, and nothing is signed: {commit} holds no crates/atomos-epoch/data/resolved-features.tsv"
         )),
         "{}",
         said.errors
@@ -701,7 +688,6 @@ fn a_release_both_builders_agree_on_is_held_while_its_release_set_is_no_root() {
         &[
             OsStr::new("request"),
             OsStr::new("main"),
-            first.join(&commit).as_os_str(),
             fixture.path("nowhere").as_os_str(),
             fixture.path("exchange").as_os_str(),
         ],
@@ -796,16 +782,15 @@ fn key(fixture: &Project) -> (PathBuf, PathBuf) {
     (credentials, public)
 }
 
-/// Two builders' builds of the fixture's `main`, the second said to be
-/// another machine's.
-fn two_builds(fixture: &Project) -> (PathBuf, PathBuf) {
+/// The release VM's build of the fixture's `main` -- in the reference
+/// surroundings, naming the stage-3 run [`RUN`] -- the one build a release
+/// is signed as: its directory.
+fn release_build(fixture: &Project) -> PathBuf {
     let commit = fixture.git(&["rev-parse", "HEAD"]);
-    let (first, second) = (fixture.path("first"), fixture.path("second"));
-    for (environment, builds) in [("reference", &first), ("changed", &second)] {
-        assert_eq!(fixture.build(environment, builds).status, Some(0));
-    }
-    another_builder(&second.join(&commit));
-    (first.join(&commit), second.join(&commit))
+    let builds = fixture.path("builds");
+    let said = fixture.build("reference", &builds);
+    assert_eq!(said.status, Some(0), "{}", said.errors);
+    builds.join(commit)
 }
 
 /// The fixture's commit given the epoch generator's file with the release
@@ -883,12 +868,13 @@ fn awaited(path: &Path) {
 }
 
 #[test]
-fn a_release_both_builders_agree_on_is_signed_by_the_signer_and_verified_by_the_lane() {
-    // End to end, as the laptop runs it: the lane's request in its own
-    // process, the signer in another, the exchange between them.
+fn an_attested_release_build_is_signed_by_the_signer_and_verified_by_the_lane() {
+    // End to end, as the signing machine runs it: the lane's request of the
+    // one build in its own process, the signer in another, the exchange
+    // between them.
     let fixture = Project::new("same");
     rooted(&fixture);
-    let (first, second) = two_builds(&fixture);
+    let build = release_build(&fixture);
     let (credentials, keys) = key(&fixture);
     let exchange = fixture.path("exchange");
     fs::create_dir_all(&exchange).expect("made");
@@ -900,8 +886,7 @@ fn a_release_both_builders_agree_on_is_signed_by_the_signer_and_verified_by_the_
             OsStr::new("--keys"),
             keys.as_os_str(),
             OsStr::new("main"),
-            first.as_os_str(),
-            second.as_os_str(),
+            build.as_os_str(),
             exchange.as_os_str(),
         ],
     );
@@ -915,15 +900,12 @@ fn a_release_both_builders_agree_on_is_signed_by_the_signer_and_verified_by_the_
     let (status, errors) = finished(lane);
     assert_eq!(status, Some(0), "{errors}");
     assert!(
-        errors.contains(&format!(
-            "signed where both builders agree: {}",
-            exchange.join("answer").display()
-        )),
+        errors.contains(&format!("signed: {}", exchange.join("answer").display())),
         "{errors}"
     );
     assert_eq!(
         fs::read(exchange.join("answer/SHA256SUMS")).expect("read"),
-        fs::read(first.join("SHA256SUMS")).expect("read")
+        fs::read(build.join("SHA256SUMS")).expect("read")
     );
 }
 
@@ -931,21 +913,18 @@ fn a_release_both_builders_agree_on_is_signed_by_the_signer_and_verified_by_the_
 fn a_signer_that_cannot_start_openssl_refuses_and_says_so() {
     let fixture = Project::new("same");
     rooted(&fixture);
-    let (first, second) = two_builds(&fixture);
+    let build = release_build(&fixture);
     let (credentials, _) = key(&fixture);
     let exchange = fixture.path("exchange");
     let request = exchange.join("request");
-    fs::create_dir_all(&request).expect("made");
+    fs::create_dir_all(request.join("build")).expect("made");
     fs::write(
         request.join("commit"),
         format!("{}\n", fixture.git(&["rev-parse", "HEAD"])),
     )
     .expect("written");
-    for (side, built) in [("first", &first), ("second", &second)] {
-        fs::create_dir_all(request.join(side)).expect("made");
-        for name in ["SHA256SUMS", "provenance.json"] {
-            fs::copy(built.join(name), request.join(side).join(name)).expect("copied");
-        }
+    for name in ["SHA256SUMS", "provenance.json"] {
+        fs::copy(build.join(name), request.join("build").join(name)).expect("copied");
     }
     let nothing = fixture.path("nothing");
     fs::create_dir_all(&nothing).expect("made");
@@ -979,7 +958,7 @@ fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
     fs::create_dir_all(&elsewhere).expect("made");
     for arguments in [
         vec!["build", "--tested-by", RUN, "main", "builds"],
-        vec!["request", "main", "first", "second", "exchange"],
+        vec!["request", "main", "build", "exchange"],
     ] {
         let said = Run::new(PROGRAM)
             .args(std::iter::once("release").chain(arguments.iter().copied()))
@@ -1007,13 +986,12 @@ fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
     );
 
     rooted(&fixture);
-    let (first, second) = two_builds(&fixture);
+    let build = release_build(&fixture);
     let said = fixture.release(
         &[
             OsStr::new("request"),
             OsStr::new("main"),
-            first.as_os_str(),
-            second.as_os_str(),
+            build.as_os_str(),
             file.as_os_str(),
         ],
         &[],
@@ -1052,20 +1030,21 @@ fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
     let said = lockless.build("reference", &lockless.path("builds"));
     assert_eq!(said.status, Some(1));
     assert!(
-        said.errors.contains(
-            "sha256sum -- Cargo.lock failed: sha256sum: Cargo.lock: No such file or directory"
-        ),
+        said.errors.contains(&format!(
+            "git show {}:Cargo.lock failed: fatal: path 'Cargo.lock' does not exist in",
+            lockless.git(&["rev-parse", "HEAD"])
+        )),
         "{}",
         said.errors
     );
 
-    // A builder's directory that is not there is refused as unread.
+    // A build's directory that is not there is refused as unread.
     let missing = fixture.path("no-such-build");
     let said = fixture.release(
         &[
             OsStr::new("compare"),
             missing.as_os_str(),
-            second.as_os_str(),
+            build.as_os_str(),
         ],
         &[],
     );

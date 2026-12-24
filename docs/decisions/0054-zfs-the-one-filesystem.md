@@ -56,10 +56,12 @@ machine has an ESP of its own · **Paragraphs:** §3, §12a, §12c, §13, §15
 > no platform keyring.** The plan (0300, point 7): each release's signer issues an ephemeral module
 > key whose certificate is built into that release's kernel
 > (`CONFIG_SYSTEM_TRUSTED_KEYS`, with `CONFIG_MODULE_SIG_KEY` blank and
-> `CONFIG_MODULE_SIG_ALL` off). The two builders of
-> [0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
-> compare the unsigned kernel and modules; once they agree, the signer
-> attaches detached signatures to every module, OpenZFS's included, as the
+> `CONFIG_MODULE_SIG_ALL` off). The release builds the unsigned kernel
+> and modules once
+> ([0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
+> as amended 2026-12-24, D-20261224-0010); once they passed their tests,
+> the signer attaches detached signatures to every module, OpenZFS's
+> included, as the
 > kernel's documentation describes for reproducible builds, and destroys
 > the key, so no key that could load code into a running atomos kernel
 > outlives its release. The kernel loads the modules under

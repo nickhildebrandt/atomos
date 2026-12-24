@@ -16,7 +16,8 @@
 # 0. The programs are the effect stage's: their hashes are taken before the
 #    package is made, the package holds those very bytes, and cargo, asked
 #    for them again, compiles nothing (ci/release-package.sh refuses to).
-# 1. Reproducible: a second package is made in a second checkout -- the
+# 1. Reproducible, atomos's repeatability test (decision 0115, section 6):
+#    a second package is made in a second checkout on the same machine -- the
 #    same revision (ci/revision.py witness), at another path -- compiled anew into another target directory, on half
 #    the cores, under a file mask that shuts everybody else out and in
 #    another time zone and locale (which ci/release-package.sh is held to
