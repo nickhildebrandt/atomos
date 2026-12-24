@@ -35,6 +35,7 @@ crates/atomos-s3/src/operation/enumerations.rs	cargo xtask generate s3	crates/at
 
 # Written by a test through `cargo xtask bless`; the test holds the file whenever it is not blessing.
 crates/atomos-confinement/tests/golden/probe/system-calls	cargo xtask bless atomos-confinement confinement	crates/atomos-confinement/tests/	the system calls of the probe, from its trace (decision 0139)
+crates/atomos-modules/data/example-installs.tab	cargo xtask bless atomos-modules installs the_list_of_what_each_example_machine_installs_is_its_plan_s	examples/, the modules' steps and the engine's plan (crates/atomos-modules/src/, crates/atomos-engine/src/plan.rs)	what each machine of the examples installs by name, from its plan: the program behaviour catalogue's selection (M3.165)
 crates/atomos-s3-generator/tests/golden/	cargo xtask bless atomos-s3-generator generate	crates/atomos-s3-generator/tests/fixtures/	the generator's code of a small model of every construct it reads, which tests/generate.rs holds it to (M23.1)
 crates/atomos-files-thumbnailer/data/system-calls	cargo xtask bless atomos-files-thumbnailer confined	crates/atomos-files-thumbnailer/src/	the system calls the confined helper makes, from its trace (decision 0139)
 crates/atomos-programs/src/table.rs	cargo xtask bless atomos-programs table	Cargo.toml and every member's manifest	the programs an image may carry as the library's constants, from what each crate declares (decision 0264)
