@@ -274,8 +274,7 @@ fn serve(
                 };
                 watched.push(PollFd::new(stream, flags));
             }
-            atomos_syscall::io::retry_on_intr(|| atomos_syscall::event::poll(&mut watched, None))
-                .expect("the server's wait");
+            atomos_syscall::event::poll(&mut watched, None).expect("the server's wait");
             let ready = |at: usize, wanted: PollFlags| {
                 watched
                     .get(at)

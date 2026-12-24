@@ -400,12 +400,9 @@ impl Helper {
             if left.is_some_and(|left| left.is_zero()) {
                 return Ok(None);
             }
-            let left = left.map(|left| Timespec {
-                tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-                tv_nsec: i64::from(left.subsec_nanos()),
-            });
+            let left = left.map(Timespec::from);
             let mut ready = [PollFd::new(&self.process, PollFlags::IN)];
-            retry_on_intr(|| poll(&mut ready, left.as_ref())).map_err(Error::Wait)?;
+            poll(&mut ready, left.as_ref()).map_err(Error::Wait)?;
         }
     }
 
