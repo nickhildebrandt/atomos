@@ -789,9 +789,10 @@ fn no_early_key_is_claimed_for_a_plain_first_pool_and_one_is_however_the_vault_o
 #[test]
 fn the_journal_the_runtime_vault_and_each_kept_place_are_claimed_to_keep_room_of_their_own() {
     // Q-287: the journal, sized from the pool, a tenth of it, at most
-    // 4 GiB -- 64 MiB for the runtime vault, 32 MiB for Kea's leases and
-    // 16 MiB each for the clock's saved time and the timers' records
-    // (decision 0094), each its dataset's reservation.
+    // 4 GiB -- the least room a place keeps for the runtime vault, Kea's
+    // leases, the clock's saved time and the timers' records (decision
+    // 0094), each its dataset's reservation.
+    use atomos_config::state::LEAST_ROOM as ROOM;
     let sized = leased(EARLY);
     let reserved = claim(&sized, "storage:reserved/data");
     let check = inside(&reserved.check);
@@ -802,24 +803,20 @@ fn the_journal_the_runtime_vault_and_each_kept_place_are_claimed_to_keep_room_of
         format!(
             "case \"$*\" in *atomos-journal) echo {journal} ;; *atomos-keyring) echo {keyring} ;; \
              *atomos-kea) echo {state} ;; *atomos-timesync) echo {clock} ;; *atomos-timers) \
-             echo {} ;; *) exit 2 ;; esac",
-            16 << 20
+             echo {ROOM} ;; *) exit 2 ;; esac"
         )
     };
     let ten = pool(10 << 30);
     assert!(holds_with(
         check,
-        &[
-            ("zpool", &ten),
-            ("zfs", &zfs(1 << 30, 64 << 20, 32 << 20, 16 << 20))
-        ],
+        &[("zpool", &ten), ("zfs", &zfs(1 << 30, ROOM, ROOM, ROOM))],
         ""
     ));
     for (journal, keyring, state, clock) in [
-        ((1 << 30) - 1, 64 << 20, 32 << 20, 16 << 20),
-        (1 << 30, 0, 32 << 20, 16 << 20),
-        (1 << 30, 64 << 20, (32 << 20) - 1, 16 << 20),
-        (1 << 30, 64 << 20, 32 << 20, (16 << 20) - 1),
+        ((1 << 30) - 1, ROOM, ROOM, ROOM),
+        (1 << 30, 0, ROOM, ROOM),
+        (1 << 30, ROOM, ROOM - 1, ROOM),
+        (1 << 30, ROOM, ROOM, ROOM - 1),
         (0, 0, 0, 0),
     ] {
         assert!(
@@ -850,17 +847,17 @@ fn the_journal_the_runtime_vault_and_each_kept_place_are_claimed_to_keep_room_of
     );
     // Sized by the machine: a tenth of what `zpool get size` says, at most
     // 4 GiB -- the rule stated, so that a byte short of it fails -- beside
-    // the clock's saved time's and the timers' records' 16 MiB each, which
-    // every machine with a pool keeps.
+    // the least room each of the clock's saved time and the timers' records
+    // keeps, which every machine with a pool keeps.
     let machine = claims(MIRRORED);
     let check = inside(&claim(&machine, "storage:reserved/data").check).clone();
     let journal_beside_the_clock = |bytes: u64| {
         format!(
-            "case \"$*\" in *atomos-timesync|*atomos-timers) echo {} ;; *) echo {bytes} ;; esac",
-            16 << 20
+            "case \"$*\" in *atomos-timesync|*atomos-timers) echo {ROOM} ;; *) echo {bytes} ;; esac"
         )
     };
-    for (size, tenth) in [(10 << 30, 1 << 30), (100 << 30, 4 << 30), (479, 47)] {
+    // A pool whose tenth is under the least room keeps the least room.
+    for (size, tenth) in [(10 << 30, 1 << 30), (100 << 30, 4 << 30), (479, ROOM)] {
         assert!(
             holds_with(
                 &check,
