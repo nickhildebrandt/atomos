@@ -66,6 +66,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-clipboard-history | yes | yes | yes | no -- it reads the compositor's events, which wayland-client reads and the compositor's side of which `drive_clipboard_history` and `drive_data_control` fuzz, and a copy's bytes, which it only counts against its bound and asks std whether they are UTF-8; any order of those events, and any bytes of a copy, are held by its property tests, and the bound by its unit tests |
 | atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-clocks-model |
 | atomos-clocks-model | yes | yes | yes | yes |
+| atomos-operations | yes | yes | yes | yes |
 | atomos-places | yes | yes | yes | yes |
 | atomos-sysroot | yes | yes | yes | yes |
 | atomos-sysroot-check | no -- its `main` is the whole program, a call of `atomos-sysroot`'s check and answer, run end to end by its integration test | yes | no -- it reads no input of its own but its one argument, whose three cases its integration test runs; the pins it holds the sysroot to are `atomos-sysroot`'s, held by that crate's property tests | no -- it reads no input of its own; the pins are read by `atomos-sysroot`, fuzzed as `read_sysroot_pin` |
