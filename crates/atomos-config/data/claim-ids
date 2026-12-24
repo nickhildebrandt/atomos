@@ -281,11 +281,14 @@ networks:lease_name_never_given/{on}
 networks:lease_name_reserved/{on}/{}
 networks:lease_names_reloaded/{on}
 networks:linkdown_ignored/{name}
+networks:model_socket
 networks:named/{on}
 networks:neighbour_apart/{link}
 networks:neighbour_heard/{link}
 networks:on_port/{own}
+networks:one_subsystem
 networks:peers_counted/{name}
+networks:plan_held
 networks:pppoe_authentication/{name}
 networks:pppoe_dials_with_its_password/
 networks:pppoe_keepalive/{name}

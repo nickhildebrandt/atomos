@@ -38,7 +38,13 @@
     },
     {
       "name": "office",
-      "kind": "wireless",
+      "kind": {
+        "wireless": {
+          "card": {
+            "permanent_address": "a4:bb:6d:00:1f:09"
+          }
+        }
+      },
       "master": null
     },
     {
@@ -52,12 +58,24 @@
     },
     {
       "name": "private_0",
-      "kind": "ethernet",
+      "kind": {
+        "ethernet": {
+          "card": {
+            "permanent_address": "a4:bb:6d:00:1f:02"
+          }
+        }
+      },
       "master": "private"
     },
     {
       "name": "private_1",
-      "kind": "ethernet",
+      "kind": {
+        "ethernet": {
+          "card": {
+            "permanent_address": "a4:bb:6d:00:1f:03"
+          }
+        }
+      },
       "master": "private"
     }
   ],

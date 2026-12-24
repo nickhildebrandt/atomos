@@ -12,7 +12,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
     AddressFamily, BASELINE, Capability, ClockAccess, Device, Exception, Group, GroupAccess,
-    Helpers, Kind, Mounting, Network, PersonBus, PersonsOwn, ProgramManifest, RENDER_NODES, Restart, Root, Screen, Session, SessionEnvironment, SystemCalls, User, facts,
+    Helpers, Kind, Mounting, Network, PersonBus, PersonsOwn, ProgramManifest, RENDER_NODES,
+    Restart, Root, Screen, Session, SessionEnvironment, SystemCalls, User, facts,
 };
 
 /// A program that asks for nothing.
@@ -178,6 +179,7 @@ fn each_network_opens_its_own_families_and_its_namespace_and_addresses_follow() 
         (Network::Internet, "AF_UNIX AF_INET AF_INET6", false, false),
         (Network::Interfaces, "none", false, true),
         (Network::Kernel, "AF_NETLINK", false, true),
+        (Network::Links, "AF_UNIX AF_NETLINK", false, true),
         (Network::Link, "AF_UNIX AF_INET AF_PACKET", false, false),
         (Network::Ipv4, "AF_UNIX AF_INET", false, false),
         (Network::KernelAndUnix, "AF_UNIX AF_NETLINK", true, true),
