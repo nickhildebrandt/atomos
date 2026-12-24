@@ -269,8 +269,12 @@ fn fields_carried() {
     setup.set_fields(0, 0, 30);
     settled();
     assert!(start.is_sensitive());
-    seconds.grab_focus();
+    assert!(seconds.grab_focus(), "the seconds take the focus");
     settled();
+    assert!(
+        seconds.delegate().is_some_and(|text| text.is_focus()),
+        "the seconds keep the focus"
+    );
     seconds.set_text("");
     settled();
     assert!(!start.is_sensitive(), "an emptied field leaves no duration");

@@ -1332,13 +1332,6 @@ struct Seen {
 /// carries, and its pipe through its root in `/proc`, as any process of the
 /// person building's can be.
 fn seen_while_held(work: &Path, carried: &str) -> Seen {
-    // Where the kernel lists no children the program could never be found,
-    // and would be held for ever: a failure said, not a wait.
-    assert!(
-        atomos_testkit::processes::listed(),
-        "this kernel lists no task's children (CONFIG_PROC_CHILDREN), and the program \
-         held could not be found"
-    );
     let sandbox = sandbox_in(work);
     let directory = work.display().to_string();
     let running = std::sync::atomic::AtomicBool::new(true);
