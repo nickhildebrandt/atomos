@@ -561,6 +561,62 @@ each) and the firmware's monthly ones (650 MiB) make most of it -- some 20
 to 40 GiB a year, Chromium's releases besides. A build VM's work disk has
 3.5 TB, 2.0 TB of it free on build5 that day.
 
+## The base laid from the recipes
+
+An image of the line is laid from what its recipes built, as data
+(`atomos_engine::base::lay`, roadmap M24.3; [decision
+0300](../decisions/0300-the-exit-from-debian.md)): no package, no
+maintainer script and no package database. Each recipe's destination,
+read back from its build, is held to the recipe's outputs -- every
+declared output there as declared, a link to the target declared, and
+nothing there that is not declared (a directory above a declared output
+excepted) -- and its runtime part is laid: a file with the mode the recipe
+gives it, whatever the release's install left; a directory installed whole
+with what the build put in it, its directories `0755`, its files `0644` or
+`0755` as installed (any other mode is declared as a file of its own). The
+development part is held and never laid. Recipes are laid in the order of
+their names, and a path laid by two of them, or by one and the line, is
+refused naming both: the same inputs lay the same tree, bit for bit. It is
+laid into an empty image alone: never over another base.
+
+**The accounts are sysusers.d(5) declarations.** The line's fixed accounts
+are one table, `crates/atomos-recipe/data/accounts.conf`
+(`atomos_recipe::line::ACCOUNTS`), laid as
+`/usr/lib/sysusers.d/basic.conf`: systemd's own `basic.conf` at v263 with
+every group's id written in (root 0, nobody 65534, the groups base-passwd
+has at the ids it gave them, users 100 among them, and the seven it has
+not -- wheel, empower, clock, input, kvm, render, sgx -- at numbers below
+100 it gives to no group). A recipe whose
+release installs a sysusers.d(5) file declares it among its outputs, and
+its accounts join the table's. From all of them, read in the order of
+their names, the base's `/etc/passwd`, `/etc/group`, `/etc/shadow` and
+`/etc/gshadow` are written byte for byte as `systemd-sysusers --root`
+writes them into an empty tree, `SOURCE_DATE_EPOCH` the image's date
+(`atomos_accounts::sysusers`; an oracle test holds it), so that a boot
+with an empty `/etc` makes the same accounts again. An output's owner names an
+account of these declarations; any other name is refused. Every id is
+fixed: an id sysusers would allocate (`-`), take from a path or draw from a
+range depends on what a tree holds, and is refused; so is what sysusers
+would do silently -- take another id where the written one is taken, make
+a group a membership names, ignore a second, different declaration -- and a
+sysusers.d(5) file anywhere but `/usr/lib/sysusers.d/`, where another would
+override it. A recipe that declares a path twice, or one below a directory
+it installs whole, is refused, as is an extended attribute or a hard link
+its build made, and an owner given to a link: none can be declared.
+
+**Not yet, each with its carrier:** an image project's switch to this
+base, the router's QEMU boot from recipes alone and two builds of that
+image bit-identical (02-systembase, M24.19; the lay's own determinism is
+tested here); the generators as keyed actions over a hermetic view of the
+laid tree (05-imagecaches: `ldconfig`'s cache, hwdb, the journal catalog,
+the font and icon caches, `depmod` and `glib-compile-schemas`; 03-trustbundle:
+the CA bundle; 04-actiongraph: the keying); persons as systemd user records
+and the account module rendering through `Accounts::databases`
+(05-personrecords, M24.71, and M3.140; REQ-PERM-1 as amended 2026-12-24).
+The line's systemd recipe sets `default-user-shell` to `/bin/sh` and
+`nologin-path` to `/usr/sbin/nologin`, the defaults the databases are
+written with.
+
 ## Caveats
 
 - The engine epoch's `digest::framed` will replace the recipe's own

@@ -14,6 +14,9 @@ stays the source, and its kernel), Q-490 (Debian's systemd); at stage B5,
 for the base, [0055](0055-packages-extracted-and-installed-by-dpkg.md)
 (packages installed by dpkg) and [0064](0064-the-package-free-image.md)
 (the package-free image) · **Amends:**
+[0026](0026-the-accounts-debian-makes.md) (2026-12-24, M24.3: an image
+laid from the recipes takes its fixed accounts from the line's
+sysusers.d(5) table),
 [0039](0039-linked-against-debian.md),
 [0054](0054-zfs-the-one-filesystem.md),
 [0056](0056-the-build-sandbox-a-central-facility.md),

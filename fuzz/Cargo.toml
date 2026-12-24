@@ -1795,6 +1795,10 @@ name = "read_accounts_line"
 path = "targets/read_accounts_line.rs"
 
 [[bin]]
+name = "read_sysusers"
+path = "targets/read_sysusers.rs"
+
+[[bin]]
 name = "read_gitignore"
 path = "targets/read_gitignore.rs"
 

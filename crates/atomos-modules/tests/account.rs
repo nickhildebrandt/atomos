@@ -722,3 +722,99 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         atomos_error::said(&error)
     );
 }
+
+// --- over the base laid from the recipes (REQ-PERM-1 as amended 2026-12-24)
+
+/// Requirement: REQ-PERM-1 as amended 2026-12-24 -- an account layer zero
+/// laid from the sysusers declarations is taken by name and id: the account
+/// module never rewrites or drops it, gives no new account its name or id,
+/// and joins it only by adding members. Technique: state transition over
+/// the line's own base (the groups base-passwd has no id for -- wheel,
+/// empower, clock, input, kvm, render, sgx -- and 65534, which is `nobody`
+/// there and `nogroup` in base-passwd). Oracle: the base's lines, read back
+/// field by field, before and after.
+#[test]
+fn an_account_layer_zero_laid_is_taken_by_name_and_id_and_never_rewritten() {
+    let mut rootfs = Rootfs::new();
+    atomos_engine::base::lay(&mut rootfs, &[], 1_766_000_000)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let before = |path: &str| text(&rootfs, path);
+    let (passwd, group, shadow, gshadow) = (
+        before("/etc/passwd"),
+        before("/etc/group"),
+        before("/etc/shadow"),
+        before("/etc/gshadow"),
+    );
+    for (name, gid) in [
+        ("wheel", "11"),
+        ("empower", "14"),
+        ("clock", "16"),
+        ("input", "17"),
+        ("kvm", "18"),
+        ("render", "19"),
+        ("sgx", "23"),
+        ("nobody", "65534"),
+    ] {
+        assert_eq!(line(&rootfs, "/etc/group", name)[2], gid, "{name}");
+    }
+
+    let ada = install(
+        &mut rootfs,
+        &Account::person("ada").in_groups(["kvm".to_owned(), "render".to_owned()]),
+    );
+    // A service that wants users' id: the user id is free, the group id is
+    // users', so its own group takes the next.
+    let service = install(&mut rootfs, &Account::service("svc").wanting(100));
+    assert_eq!(service.uid, 100);
+    assert_ne!(service.gid, 100);
+
+    // Every line the base laid is there, in its place, as it was -- but the
+    // members the account joined.
+    let after_group = text(&rootfs, "/etc/group");
+    for (before, after) in group.lines().zip(after_group.lines()) {
+        let (Ok(before), Ok(after)) = (
+            atomos_accounts::group::read(before),
+            atomos_accounts::group::read(after),
+        ) else {
+            panic!("a line of the base's group is no entry");
+        };
+        assert_eq!((before.name, before.gid), (after.name, after.gid));
+        let joined = if ["kvm", "render"].contains(&before.name) {
+            "ada"
+        } else {
+            ""
+        };
+        assert_eq!(after.member_list, joined, "{}", before.name);
+    }
+    assert!(text(&rootfs, "/etc/passwd").starts_with(&passwd));
+    assert!(text(&rootfs, "/etc/shadow").starts_with(&shadow));
+    let after_gshadow = text(&rootfs, "/etc/gshadow");
+    for (before, after) in gshadow.lines().zip(after_gshadow.lines()) {
+        let name = before.split(':').next().unwrap_or_default();
+        let expected = if ["kvm", "render"].contains(&name) {
+            format!("{before}ada")
+        } else {
+            before.to_owned()
+        };
+        assert_eq!(after, expected);
+    }
+    assert_eq!(line(&rootfs, "/etc/passwd", "ada")[2], ada.uid.to_string());
+    // The shadow files keep the mode layer zero gave them: root's alone.
+    assert_eq!(rootfs.entry("/etc/shadow").map(|entry| entry.mode), Some(0));
+    assert_eq!(
+        rootfs.entry("/etc/gshadow").map(|entry| entry.mode),
+        Some(0)
+    );
+
+    // An account of a laid name is refused, never merged into or replaced.
+    for name in ["kvm", "nobody", "root"] {
+        let refused =
+            account::install(&mut rootfs, &Account::service(name)).expect_err("a laid name");
+        assert!(
+            atomos_error::said(&refused).contains("already has"),
+            "{name}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+    assert_eq!(line(&rootfs, "/etc/group", "kvm")[2], "18");
+}

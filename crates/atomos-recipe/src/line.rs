@@ -4,7 +4,8 @@
 //! name, and the one value of each thing every recipe shares ([`BASE`]).
 //!
 //! The files are in this crate's `data/` -- `recipes/<name>.yaml`,
-//! `keys/<file>`, `tags/<file>` -- and compiled in, so that the line a
+//! `keys/<file>`, `tags/<file>`, and the line's fixed accounts,
+//! `accounts.conf` ([`ACCOUNTS`]) -- and compiled in, so that the line a
 //! release builds is the line its atomos carries, keyed with its code.
 
 use atomos_hardware::level::BASELINE;
@@ -24,6 +25,28 @@ pub const BASE: Line = Line {
         runtime: "/run",
     },
 };
+
+/// The line's fixed accounts: the one table of the base's accounts and
+/// groups (roadmap M24.3), a sysusers.d(5) file laid into every image of
+/// the line at [`Accounts::path`], where `systemd-sysusers` reads it. What a
+/// recipe's output names as its owner is an account of it, or of a
+/// sysusers.d(5) file a recipe installs. The engine reads it, by the one
+/// reader of the account formats (`atomos_accounts::sysusers`), when it lays
+/// the base: this crate holds the line's data and reads no account format.
+pub const ACCOUNTS: Accounts = Accounts {
+    path: "/usr/lib/sysusers.d/basic.conf",
+    text: include_str!("../data/accounts.conf"),
+};
+
+/// The line's fixed accounts, as a file of the image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Accounts {
+    /// Where the image holds it: the path systemd's own `basic.conf`
+    /// installs to, which the line's systemd recipe takes over.
+    pub path: &'static str,
+    /// Its text.
+    pub text: &'static str,
+}
 
 /// Every recipe's file, by its name.
 const RECIPES: [(&str, &str); 13] = [
