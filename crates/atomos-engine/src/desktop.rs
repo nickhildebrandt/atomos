@@ -989,6 +989,7 @@ pub(crate) mod tests {
         carried: true,
         tested_on_machines: false,
         plane: false,
+        preview: None,
         profile: "release",
     };
 
