@@ -658,19 +658,6 @@ fn agent_unit() -> String {
 fn host_key(config: &Config) -> Vec<Expectation> {
     let agent = agent_unit();
     let restarted = format!("systemctl restart {SSH_UNIT}");
-    let (ed25519_id, ed25519_argv) = Scripted::SshHostKeyEd25519.claim(
-        "",
-        vec![
-            "sh".to_owned(),
-            "-c".to_owned(),
-            format!(
-                "sshd -T | awk '$1 == \"hostkey\" {{ n++; k = $2 }} \
-                 $1 == \"hostkeyagent\" {{ a = $2 }} \
-                 END {{ exit !(n == 1 && k == \"{SSH_HOST_KEY}\" && \
-                 a == \"{SSH_HOST_KEY_AGENT_SOCKET}\") }}'"
-            ),
-        ],
-    );
     let (agent_id, agent_argv) = Scripted::SshHostKeyAgent.claim(
         "",
         vec!["sh".to_owned(), "-c".to_owned(), signed_by_the_agent()],
@@ -683,10 +670,19 @@ fn host_key(config: &Config) -> Vec<Expectation> {
         Expectation {
             // A second host key, which sshd answers with as well.
             breaker: first_said("HostKey /etc/ssh/ssh_host_rsa_key\n"),
-            id: ed25519_id,
+            id: "ssh:host_key_ed25519".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
-            check: Check::CommandSucceeds { argv: ed25519_argv },
+            // One host key, named to sshd with the agent that holds it.
+            check: Check::SshdReads {
+                read: vec![
+                    ("hostkey".to_owned(), SSH_HOST_KEY.to_owned()),
+                    (
+                        "hostkeyagent".to_owned(),
+                        SSH_HOST_KEY_AGENT_SOCKET.to_owned(),
+                    ),
+                ],
+            },
         },
         Expectation {
             // The agent stopped alone, sshd left running: it has nothing to

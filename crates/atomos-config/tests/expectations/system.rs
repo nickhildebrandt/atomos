@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Argv, Breaker, Check, Level, derive};
+use atomos_config::expectations::{Argv, Breaker, Check, Level, MachineName, derive};
 use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
@@ -152,10 +152,14 @@ fn the_host_name_is_claimed_at_the_line_of_the_project_file_that_names_the_machi
         ("atomos.project.yaml: ".to_owned(), "machines.name", Some(4)),
         "a failure must be able to point at the declaration"
     );
-    let Check::CommandSucceeds { argv } = &hostname.check else {
-        panic!("{:?}", hostname.check);
-    };
-    assert_eq!(*argv, ["sh", "-c", "test \"$(hostname)\" = 'gw01'"]);
+    // The name the running kernel has, whole: `gw01`, as uname(2) says it.
+    assert_eq!(
+        hostname.check,
+        Check::FileEquals {
+            path: "/proc/sys/kernel/hostname".to_owned(),
+            content: "gw01".to_owned(),
+        }
+    );
 }
 
 #[test]
@@ -574,10 +578,12 @@ fn the_domain_is_claimed_to_be_the_machines_own_name() {
         .expect("the domain claim");
     assert_eq!(claim.level, Level::Three, "asking a file is not enough");
     assert_eq!(claim.origin.field(), "domain");
-    assert!(
-        matches!(&claim.check, Check::CommandSucceeds { argv } if argv.last().is_some_and(|script| script.contains("'gw.office.example.com'"))),
-        "{:?}",
-        claim.check
+    assert_eq!(
+        claim.check,
+        Check::FullyNamed {
+            name: MachineName::Host("gw".to_owned()),
+            domain: "office.example.com".to_owned(),
+        }
     );
     assert!(
         !expectations
@@ -596,17 +602,14 @@ fn a_domain_makes_the_fully_qualified_name_a_claim_of_its_own() {
         .into_iter()
         .find(|expectation| expectation.id == "system:fqdn")
         .expect("fqdn claim");
-    // The whole name, compared whole: a part of it is in longer names.
-    let Check::CommandSucceeds { argv } = &fqdn.check else {
-        panic!("{:?}", fqdn.check);
-    };
+    // The whole name, compared whole by the daemon: a part of it is in
+    // longer names.
     assert_eq!(
-        *argv,
-        [
-            "sh",
-            "-c",
-            "test \"$(hostname -f)\" = 'gw01.office.example.com'",
-        ]
+        fqdn.check,
+        Check::FullyNamed {
+            name: MachineName::Host("gw01".to_owned()),
+            domain: "office.example.com".to_owned(),
+        }
     );
     assert!(fqdn.level >= Level::Three, "asking the file would not do");
 }
@@ -626,13 +629,12 @@ fn the_fully_qualified_name_uses_the_build_name_when_no_hostname_is_declared() {
         .into_iter()
         .find(|expectation| expectation.id == "system:fqdn")
         .expect("fqdn claim");
-    let Check::CommandSucceeds { argv } = &fqdn.check else {
-        panic!("a yes or no: {:?}", fqdn.check);
-    };
-    assert!(
-        argv.last()
-            .is_some_and(|script| script.ends_with("= 'gw.office.example.com'")),
-        "{argv:?}"
+    assert_eq!(
+        fqdn.check,
+        Check::FullyNamed {
+            name: MachineName::Host("gw".to_owned()),
+            domain: "office.example.com".to_owned(),
+        }
     );
 }
 

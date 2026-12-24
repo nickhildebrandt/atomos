@@ -1268,7 +1268,7 @@ fn a_granted_device_is_asked_through_what_makes_systemd_apply_its_groups_again()
         "held() { opened || { note \"the grant was lost after $1\"; echo \"the grant was lost after $1\"; exit 1; }; note \"held after $1\"; }; ",
         "run() { said=$(\"$@\" 2>&1) || { echo \"failed: $*: $said\"; exit 1; }; }; ",
         // runc's own update of the container's resources.
-        "run $R --root /run/containerd/runc/atomos-claims update --resources \"$at/resources.json\" \"$id\"; held 'its resources updated by runc'; ",
+        "run /var/lib/rancher/k3s/data/current/bin/runc --root /run/containerd/runc/atomos-claims update --resources \"$at/resources.json\" \"$id\"; held 'its resources updated by runc'; ",
         "*'\"cgroupDriver\":\"cgroupfs\"'*) driver=; group=\"$root/kubepods/besteffort/$id\" ;;",
         "*'\"cgroupDriver\":\"systemd\"'*) driver=--runc-systemd-cgroup;",
         "-kubepods-besteffort.slice:atomos-claims:$id\"",
@@ -1276,7 +1276,7 @@ fn a_granted_device_is_asked_through_what_makes_systemd_apply_its_groups_again()
         "run c run -d $driver --cgroup \"$group\" --rootfs \"$at/root\" \"$id\" /usr/bin/sleep infinity",
         "run mknod \"/proc/$pid/root/dev/volume\" b \"$1\" \"$2\"",
         "opened && { echo 'the volume was opened before it was granted'; exit 1; }",
-        "run $T grant-device \"$pid\" \"$volume\"",
+        "run /usr/lib/atomos/atomos-testd grant-device \"$pid\" \"$volume\"",
         "run systemctl daemon-reload; held 'a reload of systemd'",
         "*.scope) run systemctl set-property --runtime \"$unit\" CPUWeight=100; held",
         "held \"a property of $slice set again\"",

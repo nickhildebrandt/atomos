@@ -498,12 +498,6 @@ pub(crate) enum Scripted {
     /// `memory:services/survivors`: each running survivor's protected memory is its guarantee.
     /// 03-claimsrunner3 types it.
     MemoryServicesSurvivors,
-    /// `memory:upper`: the root's writable layer is its share of the memory. 03-claimsrunner2 types
-    /// it: it calls `bash` or `awk`.
-    MemoryUpper,
-    /// `memory:zram/half`: the compressed swap is half the memory. 03-claimsrunner2 types it: it
-    /// calls `bash` or `awk`.
-    MemoryZramHalf,
     /// `memory:zram/swap`: the kernel swaps to the compressed device. 03-claimsrunner3 types it.
     MemoryZramSwap,
     /// `networks:aggregated/{}`: the aggregator holds every port and a partner. 06-resourceexpect
@@ -527,12 +521,6 @@ pub(crate) enum Scripted {
     /// `networks:pppoe_keepalive/{}`: the session is asked after every ten seconds and dialled
     /// again for ever. 10-netaround types it: it asks `nmcli`.
     NetworksPppoeKeepalive,
-    /// `networks:pppoe_runs_over/{}`: the device the session runs over is up with no address.
-    /// 03-claimsrunner3 types it.
-    NetworksPppoeRunsOver,
-    /// `networks:pppoe_session/{}`: a point-to-point link holds a global address. 03-claimsrunner3
-    /// types it.
-    NetworksPppoeSession,
     /// `networks:pppoe_user/{}`: the profile's user name is the written one, whole. 10-netaround
     /// types it: it asks `nmcli`.
     NetworksPppoeUser,
@@ -542,12 +530,6 @@ pub(crate) enum Scripted {
     /// `networks:root_only`: NetworkManager grants nobody but root. 10-netaround types it: it asks
     /// `nmcli`.
     NetworksRootOnly,
-    /// `networks:serves_nothing/{}`: Kea holds no socket on a network the machine only joins.
-    /// 03-claimsrunner2 types it: it calls `bash` or `awk`.
-    NetworksServesNothing,
-    /// `networks:up/{}`: a network's link carries its carrier and its address. 03-claimsrunner3
-    /// types it.
-    NetworksUp,
     /// `networks:wifi/{}`: the profile's network name is the written one, whole. 10-netaround types
     /// it: it asks `nmcli`.
     NetworksWifi,
@@ -627,9 +609,6 @@ pub(crate) enum Scripted {
     /// `ssh:host_key_agent`: sshd signs with the key the agent holds. 03-claimsrunner2 types it: it
     /// calls `bash` or `awk`.
     SshHostKeyAgent,
-    /// `ssh:host_key_ed25519`: sshd has one host key, an Ed25519 one, and the agent's socket.
-    /// 03-claimsrunner2 types it: it calls `bash` or `awk`.
-    SshHostKeyEd25519,
     /// `ssh:host_key_kept`: the agent's credential is there and no host key is left under `/run`.
     /// 06-resourceexpect types it, a resource's kind.
     SshHostKeyKept,
@@ -722,8 +701,6 @@ pub(crate) enum Scripted {
     /// `system:caches/not_remade_at_start`: no unit remade a cache at the start. 06-resourceexpect
     /// types it, a resource's kind.
     SystemCachesNotRemadeAtStart,
-    /// `system:fqdn`: the machine's full name is its name in its domain. 03-claimsrunner3 types it.
-    SystemFqdn,
     /// `system:hostname/file`: the name file holds the class's name and the machine's digits.
     /// 03-claimsrunner3 types it.
     SystemHostnameFile,
@@ -755,15 +732,6 @@ pub(crate) enum Scripted {
     TimeHypervisorClock,
     /// `time:kept`: the time service answers. 03-claimsrunner3 types it.
     TimeKept,
-    /// `time:router_reached/{}`: the router's clock is a source that answers. 03-claimsrunner2
-    /// types it: it calls `bash` or `awk`.
-    TimeRouterReached,
-    /// `time:server_unprivileged`: the time server holds no capability. 03-claimsrunner2 types it:
-    /// it calls `bash` or `awk`.
-    TimeServerUnprivileged,
-    /// `time:steerer_alone`: the steerer holds the one capability to set the clock.
-    /// 03-claimsrunner2 types it: it calls `bash` or `awk`.
-    TimeSteererAlone,
     /// `time:sync_target`: the synchronisation's target is reached after its waiter.
     /// 06-resourceexpect types it, a resource's kind.
     TimeSyncTarget,
@@ -772,9 +740,6 @@ pub(crate) enum Scripted {
     /// `time:synchronised_target`: the synchronised target is active and its path unit running.
     /// 06-resourceexpect types it, a resource's kind.
     TimeSynchronisedTarget,
-    /// `time:synchroniser_unprivileged`: the synchroniser holds no capability. 03-claimsrunner2
-    /// types it: it calls `bash` or `awk`.
-    TimeSynchroniserUnprivileged,
     /// `updates:blessed`: the booted version is marked good and its entry and image are on the
     /// system partition. 03-claimsrunner2 types it: it calls `bash` or `awk`.
     UpdatesBlessed,
@@ -921,9 +886,6 @@ pub(crate) enum Scripted {
     /// `vault:sealed_moment_closed`: the barrier after the seal halts, and the register the seal is
     /// bound to is measured past it. 03-claimsrunner3 types it.
     VaultSealedMomentClosed,
-    /// `wireguard:up/{}`: a tunnel's link is up with the machine's address alone. 03-claimsrunner3
-    /// types it.
-    WireguardUp,
 }
 
 impl Scripted {
@@ -997,7 +959,7 @@ impl Scripted {
     /// claims, and what may stand in its variable part.
     #[expect(
         clippy::too_many_lines,
-        reason = "a table of the 251 families, one arm each, which only shrinks"
+        reason = "a table of the 238 families, one arm each, which only shrinks"
     )]
     fn row(self) -> (&'static str, Carrier, Variable) {
         match self {
@@ -1442,8 +1404,6 @@ impl Scripted {
                 Carrier::ClaimsRunner3,
                 Variable::None,
             ),
-            Self::MemoryUpper => ("memory:upper", Carrier::ClaimsRunner2, Variable::None),
-            Self::MemoryZramHalf => ("memory:zram/half", Carrier::ClaimsRunner2, Variable::None),
             Self::MemoryZramSwap => ("memory:zram/swap", Carrier::ClaimsRunner3, Variable::None),
             Self::NetworksAggregated => (
                 "networks:aggregated/{}",
@@ -1476,16 +1436,6 @@ impl Scripted {
                 Carrier::NetAround,
                 Variable::Given,
             ),
-            Self::NetworksPppoeRunsOver => (
-                "networks:pppoe_runs_over/{}",
-                Carrier::ClaimsRunner3,
-                Variable::Given,
-            ),
-            Self::NetworksPppoeSession => (
-                "networks:pppoe_session/{}",
-                Carrier::ClaimsRunner3,
-                Variable::Given,
-            ),
             Self::NetworksPppoeUser => (
                 "networks:pppoe_user/{}",
                 Carrier::NetAround,
@@ -1497,12 +1447,6 @@ impl Scripted {
                 Variable::Given,
             ),
             Self::NetworksRootOnly => ("networks:root_only", Carrier::NetAround, Variable::None),
-            Self::NetworksServesNothing => (
-                "networks:serves_nothing/{}",
-                Carrier::ClaimsRunner2,
-                Variable::Given,
-            ),
-            Self::NetworksUp => ("networks:up/{}", Carrier::ClaimsRunner3, Variable::Given),
             Self::NetworksWifi => ("networks:wifi/{}", Carrier::NetAround, Variable::Given),
             Self::NetworksWifiSae => ("networks:wifi_sae/{}", Carrier::NetAround, Variable::Given),
             Self::NetworksWifiSaeAgreed => (
@@ -1569,11 +1513,6 @@ impl Scripted {
                 ("ssh:host_certified", Carrier::ClaimsRunner3, Variable::None)
             }
             Self::SshHostKeyAgent => ("ssh:host_key_agent", Carrier::ClaimsRunner2, Variable::None),
-            Self::SshHostKeyEd25519 => (
-                "ssh:host_key_ed25519",
-                Carrier::ClaimsRunner2,
-                Variable::None,
-            ),
             Self::SshHostKeyKept => ("ssh:host_key_kept", Carrier::ResourceExpect, Variable::None),
             Self::SshHostKeySealed => (
                 "ssh:host_key_sealed",
@@ -1695,7 +1634,6 @@ impl Scripted {
                 Carrier::ResourceExpect,
                 Variable::None,
             ),
-            Self::SystemFqdn => ("system:fqdn", Carrier::ClaimsRunner3, Variable::None),
             Self::SystemHostnameFile => (
                 "system:hostname/file",
                 Carrier::ClaimsRunner3,
@@ -1736,29 +1674,11 @@ impl Scripted {
                 Variable::None,
             ),
             Self::TimeKept => ("time:kept", Carrier::ClaimsRunner3, Variable::None),
-            Self::TimeRouterReached => (
-                "time:router_reached/{}",
-                Carrier::ClaimsRunner2,
-                Variable::Given,
-            ),
-            Self::TimeServerUnprivileged => (
-                "time:server_unprivileged",
-                Carrier::ClaimsRunner2,
-                Variable::None,
-            ),
-            Self::TimeSteererAlone => {
-                ("time:steerer_alone", Carrier::ClaimsRunner2, Variable::None)
-            }
             Self::TimeSyncTarget => ("time:sync_target", Carrier::ResourceExpect, Variable::None),
             Self::TimeSynchronised => ("time:synchronised", Carrier::ClaimsRunner3, Variable::None),
             Self::TimeSynchronisedTarget => (
                 "time:synchronised_target",
                 Carrier::ResourceExpect,
-                Variable::None,
-            ),
-            Self::TimeSynchroniserUnprivileged => (
-                "time:synchroniser_unprivileged",
-                Carrier::ClaimsRunner2,
                 Variable::None,
             ),
             Self::UpdatesBlessed => ("updates:blessed", Carrier::ClaimsRunner2, Variable::None),
@@ -1918,7 +1838,6 @@ impl Scripted {
                 Carrier::ClaimsRunner3,
                 Variable::None,
             ),
-            Self::WireguardUp => ("wireguard:up/{}", Carrier::ClaimsRunner3, Variable::Given),
         }
     }
 }
@@ -1935,7 +1854,7 @@ mod tests {
     /// it that are breaches of it (D-20270101-1950-2, D-20270102-0310-2);
     /// laid on cut 10's top. It only falls: a block that types a family's
     /// claims removes its member and lowers it.
-    const MEMBERS: usize = 251;
+    const MEMBERS: usize = 238;
 
     /// Every member, in the order the enum declares them.
     const ALL: [Scripted; MEMBERS] = [
@@ -2060,8 +1979,6 @@ mod tests {
         Scripted::MemorySeat,
         Scripted::MemoryServicesGuaranteed,
         Scripted::MemoryServicesSurvivors,
-        Scripted::MemoryUpper,
-        Scripted::MemoryZramHalf,
         Scripted::MemoryZramSwap,
         Scripted::NetworksAggregated,
         Scripted::NetworksAsksAgain,
@@ -2070,13 +1987,9 @@ mod tests {
         Scripted::NetworksPppoeAuthentication,
         Scripted::NetworksPppoeDialsWithItsPassword,
         Scripted::NetworksPppoeKeepalive,
-        Scripted::NetworksPppoeRunsOver,
-        Scripted::NetworksPppoeSession,
         Scripted::NetworksPppoeUser,
         Scripted::NetworksPppoeWeakMethodsRefused,
         Scripted::NetworksRootOnly,
-        Scripted::NetworksServesNothing,
-        Scripted::NetworksUp,
         Scripted::NetworksWifi,
         Scripted::NetworksWifiSae,
         Scripted::NetworksWifiSaeAgreed,
@@ -2095,7 +2008,6 @@ mod tests {
         Scripted::SshDenied,
         Scripted::SshHostCertified,
         Scripted::SshHostKeyAgent,
-        Scripted::SshHostKeyEd25519,
         Scripted::SshHostKeyKept,
         Scripted::SshHostKeySealed,
         Scripted::SshHostKeyWithheld,
@@ -2129,7 +2041,6 @@ mod tests {
         Scripted::SystemCachesAccountsMade,
         Scripted::SystemCachesLinker,
         Scripted::SystemCachesNotRemadeAtStart,
-        Scripted::SystemFqdn,
         Scripted::SystemHostnameFile,
         Scripted::SystemHostnameLive,
         Scripted::SystemKeyboardCompiledOnce,
@@ -2141,13 +2052,9 @@ mod tests {
         Scripted::TestsAsked,
         Scripted::TimeHypervisorClock,
         Scripted::TimeKept,
-        Scripted::TimeRouterReached,
-        Scripted::TimeServerUnprivileged,
-        Scripted::TimeSteererAlone,
         Scripted::TimeSyncTarget,
         Scripted::TimeSynchronised,
         Scripted::TimeSynchronisedTarget,
-        Scripted::TimeSynchroniserUnprivileged,
         Scripted::UpdatesBlessed,
         Scripted::UpdatesByStickAlone,
         Scripted::UpdatesChecksFallBack,
@@ -2189,7 +2096,6 @@ mod tests {
         Scripted::VaultNotOpenedFallsBack,
         Scripted::VaultNotOpenedStopsItself,
         Scripted::VaultSealedMomentClosed,
-        Scripted::WireguardUp,
     ];
 
     /// Each member's place in [`ALL`], matched with no wildcard: a member
@@ -2324,136 +2230,123 @@ mod tests {
             Scripted::MemorySeat => 118,
             Scripted::MemoryServicesGuaranteed => 119,
             Scripted::MemoryServicesSurvivors => 120,
-            Scripted::MemoryUpper => 121,
-            Scripted::MemoryZramHalf => 122,
-            Scripted::MemoryZramSwap => 123,
-            Scripted::NetworksAggregated => 124,
-            Scripted::NetworksAsksAgain => 125,
-            Scripted::NetworksBonded => 126,
-            Scripted::NetworksNamed => 127,
-            Scripted::NetworksPppoeAuthentication => 128,
-            Scripted::NetworksPppoeDialsWithItsPassword => 129,
-            Scripted::NetworksPppoeKeepalive => 130,
-            Scripted::NetworksPppoeRunsOver => 131,
-            Scripted::NetworksPppoeSession => 132,
-            Scripted::NetworksPppoeUser => 133,
-            Scripted::NetworksPppoeWeakMethodsRefused => 134,
-            Scripted::NetworksRootOnly => 135,
-            Scripted::NetworksServesNothing => 136,
-            Scripted::NetworksUp => 137,
-            Scripted::NetworksWifi => 138,
-            Scripted::NetworksWifiSae => 139,
-            Scripted::NetworksWifiSaeAgreed => 140,
-            Scripted::NetworksWifiSecretNotInImage => 141,
-            Scripted::OperatorsTests => 142,
-            Scripted::PackagesToolingAbsent => 143,
-            Scripted::ServicesCapabilities => 144,
-            Scripted::ServicesConfined => 145,
-            Scripted::ServicesEnabled => 146,
-            Scripted::ServicesExecutes => 147,
-            Scripted::ServicesFamily => 148,
-            Scripted::ServicesKeptIn => 149,
-            Scripted::ServicesReads => 150,
-            Scripted::ServicesRequires => 151,
-            Scripted::SshAllowed => 152,
-            Scripted::SshDenied => 153,
-            Scripted::SshHostCertified => 154,
-            Scripted::SshHostKeyAgent => 155,
-            Scripted::SshHostKeyEd25519 => 156,
-            Scripted::SshHostKeyKept => 157,
-            Scripted::SshHostKeySealed => 158,
-            Scripted::SshHostKeyWithheld => 159,
-            Scripted::SshHostUncertifiedRefused => 160,
-            Scripted::SshHostsRevoked => 161,
-            Scripted::SshPolicy => 162,
-            Scripted::SshRootByKeyOnly => 163,
-            Scripted::SshRootRefused => 164,
-            Scripted::SshSealedMomentClosed => 165,
-            Scripted::SshSecurityKey => 166,
-            Scripted::StateInMemory => 167,
-            Scripted::StateOutlived => 168,
-            Scripted::StorageAligned => 169,
-            Scripted::StorageBlockCloningOff => 170,
-            Scripted::StorageCarried => 171,
-            Scripted::StorageCompatibility => 172,
-            Scripted::StorageDataset => 173,
-            Scripted::StorageDirectIoOff => 174,
-            Scripted::StorageDisks => 175,
-            Scripted::StorageEarlyEncrypted => 176,
-            Scripted::StorageEarlyKeyPrompted => 177,
-            Scripted::StorageEarlyOrder => 178,
-            Scripted::StorageEncrypted => 179,
-            Scripted::StorageHostid => 180,
-            Scripted::StorageImported => 181,
-            Scripted::StorageKeyNotOnDisk => 182,
-            Scripted::StorageMounted => 183,
-            Scripted::StorageOwned => 184,
-            Scripted::StorageStatusScripts => 185,
-            Scripted::StorageZedRuntime => 186,
-            Scripted::SystemCachesAccountsMade => 187,
-            Scripted::SystemCachesLinker => 188,
-            Scripted::SystemCachesNotRemadeAtStart => 189,
-            Scripted::SystemFqdn => 190,
-            Scripted::SystemHostnameFile => 191,
-            Scripted::SystemHostnameLive => 192,
-            Scripted::SystemKeyboardCompiledOnce => 193,
-            Scripted::SystemLocaleLive => 194,
-            Scripted::SystemOpensslPolicy => 195,
-            Scripted::SystemServicesNoStartPolicy => 196,
-            Scripted::TargetRoot => 197,
-            Scripted::TargetVmPartition => 198,
-            Scripted::TestsAsked => 199,
-            Scripted::TimeHypervisorClock => 200,
-            Scripted::TimeKept => 201,
-            Scripted::TimeRouterReached => 202,
-            Scripted::TimeServerUnprivileged => 203,
-            Scripted::TimeSteererAlone => 204,
-            Scripted::TimeSyncTarget => 205,
-            Scripted::TimeSynchronised => 206,
-            Scripted::TimeSynchronisedTarget => 207,
-            Scripted::TimeSynchroniserUnprivileged => 208,
-            Scripted::UpdatesBlessed => 209,
-            Scripted::UpdatesByStickAlone => 210,
-            Scripted::UpdatesChecksFallBack => 211,
-            Scripted::UpdatesChecksOrdered => 212,
-            Scripted::UpdatesClockWaitUnprivileged => 213,
-            Scripted::UpdatesFloor => 214,
-            Scripted::UpdatesFloorPassed => 215,
-            Scripted::UpdatesHardwareConfined => 216,
-            Scripted::UpdatesQuorumUncredentialed => 217,
-            Scripted::UpdatesRaiseProvesMarked => 218,
-            Scripted::UpdatesReceiveReached => 219,
-            Scripted::UpdatesReceiver => 220,
-            Scripted::UpdatesReceiverPowerless => 221,
-            Scripted::UpdatesReceiverSeesItsSockets => 222,
-            Scripted::UpdatesReceiverUnixAlone => 223,
-            Scripted::UpdatesReceiverUnnetworked => 224,
-            Scripted::UpdatesRecorded => 225,
-            Scripted::UpdatesSlot => 226,
-            Scripted::UpdatesTrialRestartsByItsReason => 227,
-            Scripted::UpdatesUnits => 228,
-            Scripted::UpdatesUnpinned => 229,
-            Scripted::UpdatesWriter => 230,
-            Scripted::UpdatesWriterAlone => 231,
-            Scripted::UpdatesWriterClock => 232,
-            Scripted::UpdatesWriterDevReadOnly => 233,
-            Scripted::UpdatesWriterUnreached => 234,
-            Scripted::UsersDisksRefused => 235,
-            Scripted::UsersGroup => 236,
-            Scripted::UsersId => 237,
-            Scripted::UsersMask => 238,
-            Scripted::UsersRunsAs => 239,
-            Scripted::UsersServiceId => 240,
-            Scripted::VaultAskedOnTheSerialLine => 241,
-            Scripted::VaultClosedBeforeThePools => 242,
-            Scripted::VaultDeviceVaultDataset => 243,
-            Scripted::VaultDeviceVaultOnPool => 244,
-            Scripted::VaultHoldsOnly => 245,
-            Scripted::VaultNetworkNeverWaits => 246,
-            Scripted::VaultNotOpenedFallsBack => 247,
-            Scripted::VaultNotOpenedStopsItself => 248,
-            Scripted::VaultSealedMomentClosed => 249,
-            Scripted::WireguardUp => 250,
+            Scripted::MemoryZramSwap => 121,
+            Scripted::NetworksAggregated => 122,
+            Scripted::NetworksAsksAgain => 123,
+            Scripted::NetworksBonded => 124,
+            Scripted::NetworksNamed => 125,
+            Scripted::NetworksPppoeAuthentication => 126,
+            Scripted::NetworksPppoeDialsWithItsPassword => 127,
+            Scripted::NetworksPppoeKeepalive => 128,
+            Scripted::NetworksPppoeUser => 129,
+            Scripted::NetworksPppoeWeakMethodsRefused => 130,
+            Scripted::NetworksRootOnly => 131,
+            Scripted::NetworksWifi => 132,
+            Scripted::NetworksWifiSae => 133,
+            Scripted::NetworksWifiSaeAgreed => 134,
+            Scripted::NetworksWifiSecretNotInImage => 135,
+            Scripted::OperatorsTests => 136,
+            Scripted::PackagesToolingAbsent => 137,
+            Scripted::ServicesCapabilities => 138,
+            Scripted::ServicesConfined => 139,
+            Scripted::ServicesEnabled => 140,
+            Scripted::ServicesExecutes => 141,
+            Scripted::ServicesFamily => 142,
+            Scripted::ServicesKeptIn => 143,
+            Scripted::ServicesReads => 144,
+            Scripted::ServicesRequires => 145,
+            Scripted::SshAllowed => 146,
+            Scripted::SshDenied => 147,
+            Scripted::SshHostCertified => 148,
+            Scripted::SshHostKeyAgent => 149,
+            Scripted::SshHostKeyKept => 150,
+            Scripted::SshHostKeySealed => 151,
+            Scripted::SshHostKeyWithheld => 152,
+            Scripted::SshHostUncertifiedRefused => 153,
+            Scripted::SshHostsRevoked => 154,
+            Scripted::SshPolicy => 155,
+            Scripted::SshRootByKeyOnly => 156,
+            Scripted::SshRootRefused => 157,
+            Scripted::SshSealedMomentClosed => 158,
+            Scripted::SshSecurityKey => 159,
+            Scripted::StateInMemory => 160,
+            Scripted::StateOutlived => 161,
+            Scripted::StorageAligned => 162,
+            Scripted::StorageBlockCloningOff => 163,
+            Scripted::StorageCarried => 164,
+            Scripted::StorageCompatibility => 165,
+            Scripted::StorageDataset => 166,
+            Scripted::StorageDirectIoOff => 167,
+            Scripted::StorageDisks => 168,
+            Scripted::StorageEarlyEncrypted => 169,
+            Scripted::StorageEarlyKeyPrompted => 170,
+            Scripted::StorageEarlyOrder => 171,
+            Scripted::StorageEncrypted => 172,
+            Scripted::StorageHostid => 173,
+            Scripted::StorageImported => 174,
+            Scripted::StorageKeyNotOnDisk => 175,
+            Scripted::StorageMounted => 176,
+            Scripted::StorageOwned => 177,
+            Scripted::StorageStatusScripts => 178,
+            Scripted::StorageZedRuntime => 179,
+            Scripted::SystemCachesAccountsMade => 180,
+            Scripted::SystemCachesLinker => 181,
+            Scripted::SystemCachesNotRemadeAtStart => 182,
+            Scripted::SystemHostnameFile => 183,
+            Scripted::SystemHostnameLive => 184,
+            Scripted::SystemKeyboardCompiledOnce => 185,
+            Scripted::SystemLocaleLive => 186,
+            Scripted::SystemOpensslPolicy => 187,
+            Scripted::SystemServicesNoStartPolicy => 188,
+            Scripted::TargetRoot => 189,
+            Scripted::TargetVmPartition => 190,
+            Scripted::TestsAsked => 191,
+            Scripted::TimeHypervisorClock => 192,
+            Scripted::TimeKept => 193,
+            Scripted::TimeSyncTarget => 194,
+            Scripted::TimeSynchronised => 195,
+            Scripted::TimeSynchronisedTarget => 196,
+            Scripted::UpdatesBlessed => 197,
+            Scripted::UpdatesByStickAlone => 198,
+            Scripted::UpdatesChecksFallBack => 199,
+            Scripted::UpdatesChecksOrdered => 200,
+            Scripted::UpdatesClockWaitUnprivileged => 201,
+            Scripted::UpdatesFloor => 202,
+            Scripted::UpdatesFloorPassed => 203,
+            Scripted::UpdatesHardwareConfined => 204,
+            Scripted::UpdatesQuorumUncredentialed => 205,
+            Scripted::UpdatesRaiseProvesMarked => 206,
+            Scripted::UpdatesReceiveReached => 207,
+            Scripted::UpdatesReceiver => 208,
+            Scripted::UpdatesReceiverPowerless => 209,
+            Scripted::UpdatesReceiverSeesItsSockets => 210,
+            Scripted::UpdatesReceiverUnixAlone => 211,
+            Scripted::UpdatesReceiverUnnetworked => 212,
+            Scripted::UpdatesRecorded => 213,
+            Scripted::UpdatesSlot => 214,
+            Scripted::UpdatesTrialRestartsByItsReason => 215,
+            Scripted::UpdatesUnits => 216,
+            Scripted::UpdatesUnpinned => 217,
+            Scripted::UpdatesWriter => 218,
+            Scripted::UpdatesWriterAlone => 219,
+            Scripted::UpdatesWriterClock => 220,
+            Scripted::UpdatesWriterDevReadOnly => 221,
+            Scripted::UpdatesWriterUnreached => 222,
+            Scripted::UsersDisksRefused => 223,
+            Scripted::UsersGroup => 224,
+            Scripted::UsersId => 225,
+            Scripted::UsersMask => 226,
+            Scripted::UsersRunsAs => 227,
+            Scripted::UsersServiceId => 228,
+            Scripted::VaultAskedOnTheSerialLine => 229,
+            Scripted::VaultClosedBeforeThePools => 230,
+            Scripted::VaultDeviceVaultDataset => 231,
+            Scripted::VaultDeviceVaultOnPool => 232,
+            Scripted::VaultHoldsOnly => 233,
+            Scripted::VaultNetworkNeverWaits => 234,
+            Scripted::VaultNotOpenedFallsBack => 235,
+            Scripted::VaultNotOpenedStopsItself => 236,
+            Scripted::VaultSealedMomentClosed => 237,
         }
     }
 
