@@ -78,11 +78,12 @@ minutes the hard bound. It compiles nothing.
 owner's "one minute"; [decision
 0279](0279-the-rules-and-checks-of-the-test-strategy.md), sections 4 and 5;
 CONTRIBUTING §5d rule 45; roadmap M0.212): the bound is the processor's, not
-the clock's -- stage 1's jobs spend at most the bound of `ci/stage-one.tsv`
-of the processor together, a bound that fails it, and what the clock took is
+the clock's -- stage 1's jobs spend at most their bound (since 2026-12-24
+the row `stage-one` of `ci/budgets.tsv`, decision 0279's amendment of that
+day) of the processor together, a bound that fails it, and what the clock took is
 said beside it, for a loaded machine stretches the clock and not the work.
 The minute aimed at and the three minutes above are superseded. The bound
-only ever lowers; it was set at the level stage 1 was measured at on the
+rises only by the owner's grant (C-BUDGETS-2); it was set at the level stage 1 was measured at on the
 build VMs, idle and loaded ([measurement
 0220](../measurements/0220-the-processor-time-of-stage-1.md)), and roadmap
 M0.213 steps it down to 60 s, the owner's grant of 2026-12-23.

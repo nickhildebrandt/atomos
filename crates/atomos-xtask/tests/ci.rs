@@ -441,6 +441,20 @@ struct Fixture {
     directory: tempfile::TempDir,
 }
 
+/// The table of budgets of a fixture, its one row stage 1's bound of
+/// `seconds` of the processor: its instrument the fixture's program, its
+/// breaker the one test a conformant fixture holds ([`CONFORMANT`]).
+fn budgets(seconds: &str) -> String {
+    format!(
+        "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
+         instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n\
+         stage-one\tprocessor time of the commit tier\tprocessor-seconds\tstage:commit\t\
+         cpu-gate\t<= {seconds}\tthe fixture's\tcrates/atomos-xtask/src/main.rs::main\t0220\t\
+         STD-BUILD-09\tcrates/atomos-modules/tests/golden.rs::each_module_writes_its_cases\t\
+         the fixture's\n"
+    )
+}
+
 impl Fixture {
     /// A repository whose list of tools is `tools`, its files staged: with
     /// the workspace and fuzz targets' project the deps fixture writes, which
@@ -452,11 +466,7 @@ impl Fixture {
             ("ci/legacy.sh", LEGACY),
             ("ci/revision.py", &format!("{TOLD}{REVISION}")),
             ("ci/tools.tsv", tools),
-            (
-                "ci/stage-one.tsv",
-                "# stage 1's bound\n# kind: data\n# columns:\tbound\tstep\twhy\n\
-                 900\tM0.213\tthe fixture's\n",
-            ),
+            ("ci/budgets.tsv", budgets("900").as_str()),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
             // The records the rules read (§8), each at its least.
             ("CONTRIBUTING.md", "# Contributing\n"),
@@ -464,10 +474,14 @@ impl Fixture {
             ("ci/oracles/packages.lock", "# The oracles' lock list.\n"),
             ("docs/planning/roadmap.md", "# Roadmap\n"),
             ("docs/decisions/README.md", DECISIONS),
-            ("docs/measurements/README.md", "# Measurements\n"),
             (
-                "ci/bench-accepted.tsv",
-                "# No slowdown accepted.\n# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n",
+                "docs/measurements/README.md",
+                "# Measurements\n\n[0220](0220-the-fixture-s-bound.md)\n",
+            ),
+            // The measurement stage 1's bound stands on (C-BUDGETS-1).
+            (
+                "docs/measurements/0220-the-fixture-s-bound.md",
+                "# 0220 -- The fixture's bound\n",
             ),
             // What the repository's rules ask of every tree besides: the
             // registry of generated files, naming the two locks the deps
@@ -995,14 +1009,10 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
         all.contains("every page of the manual reads in its style"),
         "{all}"
     );
+    // The rules over the change against its base, the budgets' among
+    // them, which hold stage 1's bound (C-BUDGETS-2).
     assert!(
-        all.contains(
-            "file(s) of the index, and stage 1's bound against the change's base's: 0 finding(s)"
-        ),
-        "{all}"
-    );
-    assert!(
-        all.contains("stage 1's bound 900 s, at most the change's base's 900 s"),
+        all.contains("rule(s) over the change: ") && all.contains("C-BUDGETS-2 (B): "),
         "{all}"
     );
     let kept = fixture.kept();
@@ -1038,10 +1048,7 @@ fn a_whole_commit_tier_above_its_bound_fails_and_one_without_a_bound_never_start
     let fixture = Fixture::new(TOOLS);
     let [path, cargo_home] = fixture.passing();
     let environment = [("PATH", path.as_str()), ("CARGO_HOME", cargo_home.as_str())];
-    fixture.write(
-        "ci/stage-one.tsv",
-        "# kind: data\n# columns:\tbound\tstep\twhy\n0\tM0.213\tone any run is above\n",
-    );
+    fixture.write("ci/budgets.tsv", &budgets("0"));
     fixture.git(&["add", "."]);
     let said = fixture.xtask(&["ci"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
@@ -1056,12 +1063,12 @@ fn a_whole_commit_tier_above_its_bound_fails_and_one_without_a_bound_never_start
         Some(&row("commit", "slow", "the commit tier"))
     );
     // No bound in the index: refused before any job runs.
-    fixture.git(&["rm", "-q", "--cached", "ci/stage-one.tsv"]);
+    fixture.git(&["rm", "-q", "--cached", "ci/budgets.tsv"]);
     let said = fixture.xtask(&["ci"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(
-        all.contains("stage 1's bound, ci/stage-one.tsv, is not in the index"),
+        all.contains("stage 1's bound, the row stage-one of ci/budgets.tsv, is not in the index"),
         "{all}"
     );
     assert!(!all.contains("format/rustfmt"), "{all}");
