@@ -1024,7 +1024,7 @@ fn in_the_session_s_loop_a_capture_is_answered_at_the_turn_its_read_back_brings(
     event_loop
         .handle()
         .insert_source(
-            Generic::new(socket),
+            Generic::<_, std::convert::Infallible>::new(socket),
             move |(), _: &mut Session<Headless>| {
                 let taken = answered(&mut client, serial);
                 let done = taken.is_some();
@@ -1126,7 +1126,7 @@ fn a_bus_that_ends_while_a_capture_is_read_back_leaves_nothing_of_the_interfaces
         .expect("a copy");
     handle
         .insert_source(
-            Generic::new(readbacks),
+            Generic::<_, std::convert::Infallible>::new(readbacks),
             move |(), _: &mut Session<Headless>| {
                 telling.set(true);
                 Ok(PostAction::Remove)
@@ -1696,7 +1696,7 @@ fn manager_in_the_loop(
     let asked = Rc::clone(manager);
     handle
         .insert_source(
-            Generic::new(socket),
+            Generic::<_, std::convert::Infallible>::new(socket),
             move |(), _: &mut Session<Headless>| {
                 asked.borrow_mut().serve();
                 Ok(PostAction::Continue)

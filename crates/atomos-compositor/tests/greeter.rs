@@ -7,6 +7,12 @@
 //! in for the greeter (roadmap M22.17, `docs/desktop/login.md`); and the
 //! greeter's window, suspended in the dark, shown again only as it draws
 //! after its return.
+//!
+//! A greeter's session blocks its stop signals, which a process of one
+//! thread alone may (atomos-event-loop's `Signals`), and libtest runs every
+//! test on a thread of its own: so this target is `harness = false`, and
+//! its `main` runs each case on the program's one thread
+//! (`libtest-mimic`, decision 0104).
 
 mod common;
 
@@ -101,7 +107,6 @@ fn until_stopping(session: &mut Session<Headless>, event_loop: &mut EventLoop<Se
     }
 }
 
-#[test]
 fn the_greeter_is_the_session_s_one_client_and_the_session_stops_with_its_status() {
     // State transitions: started -- served, the only client -- ended, the
     // session stopping with the greeter's own exit status.
@@ -135,7 +140,6 @@ fn the_greeter_is_the_session_s_one_client_and_the_session_stops_with_its_status
     );
 }
 
-#[test]
 fn a_greeter_that_cannot_be_started_stops_the_session_as_a_failure() {
     let directory = tempfile::tempdir().expect("a directory");
     let missing = directory.path().join("nothing");
@@ -150,7 +154,6 @@ fn a_greeter_that_cannot_be_started_stops_the_session_as_a_failure() {
     assert_eq!(session.client_count(), 0);
 }
 
-#[test]
 fn a_greeter_ended_by_the_session_s_stop_is_gone_and_the_session_succeeds() {
     let directory = tempfile::tempdir().expect("a directory");
     let program = greeter(directory.path(), "echo \"$$\" >&3\nexec sleep 600");
@@ -169,7 +172,6 @@ fn a_greeter_ended_by_the_session_s_stop_is_gone_and_the_session_succeeds() {
     assert_eq!(session.greeter_ended(), None);
 }
 
-#[test]
 fn a_greeter_started_by_hand_is_handed_both_sockets_at_their_numbers() {
     let directory = tempfile::tempdir().expect("a directory");
     let program = greeter(
@@ -194,7 +196,6 @@ fn a_greeter_started_by_hand_is_handed_both_sockets_at_their_numbers() {
     assert_eq!(greeter.ended(), Some(Ended(ChildStatus::Exited(3))));
 }
 
-#[test]
 fn a_greeter_is_told_the_runtime_directory_and_bus_its_compositor_was_told() {
     // Its environment written whole (`shell::greeter`): the locations the
     // compositor's unit named, never the variables PAM left in its own environment.
@@ -261,7 +262,6 @@ fn a_greeter_s_world() -> (World, LogindStandIn, Bus) {
     (World::greeter(session, clock), fake, bus)
 }
 
-#[test]
 fn a_greeter_is_shown_no_global_a_public_client_is_not() {
     // The greeter's role holds no privilege (`atomos_wayland::access`): the
     // prompt that reads a password is shown nothing a public client is
@@ -272,7 +272,6 @@ fn a_greeter_is_shown_no_global_a_public_client_is_not() {
     assert_eq!(interfaces(&world.told), interfaces(&public.told));
 }
 
-#[test]
 fn a_greeter_keeps_the_virtual_terminals_keys_alone_and_every_other_key_reaches_it() {
     // The breaker of the greeter's keys: no switcher, no overview, no
     // window moved, closed or maximised by the compositor's keys -- each
@@ -333,7 +332,6 @@ fn a_greeter_keeps_the_virtual_terminals_keys_alone_and_every_other_key_reaches_
 /// Verifies: R22.29. Technique: state-transition. Oracle: specification --
 /// the greeter's old picture, a password half typed in it, is never shown
 /// on a return (`desktop::occlusion`, "Drawn anew").
-#[test]
 fn a_greeter_suspended_in_the_dark_is_shown_again_only_as_it_draws_after_its_return() {
     // State transitions: shown -- dark, hidden, told it is suspended --
     // lit, told it is not, withheld: its place the background from the
@@ -353,7 +351,6 @@ fn a_greeter_suspended_in_the_dark_is_shown_again_only_as_it_draws_after_its_ret
 /// it draws (`desktop::occlusion`, "Drawn anew"). Found by the greeter's
 /// own suspension test, its window mapped a few milliseconds before the
 /// dark: it stayed suspended, its buffer never read, so never seen.
-#[test]
 fn a_greeter_darkened_before_a_frame_drew_it_is_told_on_its_return_that_it_is_not_suspended() {
     // State transitions: configured -- mapped, unread -- dark at once,
     // before the frame its buffer asks for -- told it is suspended -- lit,
@@ -419,7 +416,6 @@ fn a_greeter_darkened_before_a_frame_drew_it_is_told_on_its_return_that_it_is_no
 /// a window withheld on its return is withheld whole: its popup with it,
 /// and no picture of it in the overview (`desktop::occlusion`, "Drawn
 /// anew").
-#[test]
 fn a_greeter_withheld_on_its_return_hides_its_popup_and_is_no_picture_in_the_overview() {
     // State transitions: shown with a popup -- dark, told it is suspended
     // -- lit, withheld: the popup's place the background too, and the
@@ -478,4 +474,32 @@ fn a_greeter_withheld_on_its_return_hides_its_popup_and_is_no_picture_in_the_ove
     world.show(&window.surface, width, height, GREEN);
     assert_eq!(world.pixel(160, 120), GREEN_READ);
     assert_eq!(world.pixel(30, 30), BLUE_READ);
+}
+
+fn main() {
+    let mut arguments = libtest_mimic::Arguments::from_args();
+    // Every case on this, the program's one thread (the module's reason).
+    arguments.test_threads = Some(1);
+    let cases: [(&'static str, fn()); 10] = [
+        ("the_greeter_is_the_session_s_one_client_and_the_session_stops_with_its_status", the_greeter_is_the_session_s_one_client_and_the_session_stops_with_its_status),
+        ("a_greeter_that_cannot_be_started_stops_the_session_as_a_failure", a_greeter_that_cannot_be_started_stops_the_session_as_a_failure),
+        ("a_greeter_ended_by_the_session_s_stop_is_gone_and_the_session_succeeds", a_greeter_ended_by_the_session_s_stop_is_gone_and_the_session_succeeds),
+        ("a_greeter_started_by_hand_is_handed_both_sockets_at_their_numbers", a_greeter_started_by_hand_is_handed_both_sockets_at_their_numbers),
+        ("a_greeter_is_told_the_runtime_directory_and_bus_its_compositor_was_told", a_greeter_is_told_the_runtime_directory_and_bus_its_compositor_was_told),
+        ("a_greeter_is_shown_no_global_a_public_client_is_not", a_greeter_is_shown_no_global_a_public_client_is_not),
+        ("a_greeter_keeps_the_virtual_terminals_keys_alone_and_every_other_key_reaches_it", a_greeter_keeps_the_virtual_terminals_keys_alone_and_every_other_key_reaches_it),
+        ("a_greeter_suspended_in_the_dark_is_shown_again_only_as_it_draws_after_its_return", a_greeter_suspended_in_the_dark_is_shown_again_only_as_it_draws_after_its_return),
+        ("a_greeter_darkened_before_a_frame_drew_it_is_told_on_its_return_that_it_is_not_suspended", a_greeter_darkened_before_a_frame_drew_it_is_told_on_its_return_that_it_is_not_suspended),
+        ("a_greeter_withheld_on_its_return_hides_its_popup_and_is_no_picture_in_the_overview", a_greeter_withheld_on_its_return_hides_its_popup_and_is_no_picture_in_the_overview),
+    ];
+    let trials = cases
+        .into_iter()
+        .map(|(name, case)| {
+            libtest_mimic::Trial::test(name, move || {
+                case();
+                Ok(())
+            })
+        })
+        .collect();
+    libtest_mimic::run(&arguments, trials).exit();
 }

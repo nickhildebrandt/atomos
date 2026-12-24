@@ -61,7 +61,7 @@ struct End(Arc<File>);
 /// The source a [`Ping`] wakes: its callback is handed `()`.
 #[derive(Debug)]
 pub struct PingSource {
-    counter: Generic<Arc<File>>,
+    counter: Generic<Arc<File>, io::Error>,
 }
 
 impl Ping {
@@ -86,6 +86,8 @@ impl Drop for End {
 impl EventSource for PingSource {
     type Event = ();
     type Ret = ();
+    /// The counter's read, which fails only where the kernel refuses it.
+    type Error = io::Error;
 
     fn process_events<C>(&mut self, token: Token, mut callback: C) -> Result<PostAction, io::Error>
     where

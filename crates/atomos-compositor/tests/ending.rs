@@ -12,6 +12,9 @@
 //! Each test runs again in a child process of its own, given a runtime
 //! directory of its own, in which the session binds its socket: the
 //! environment is the process's whole, and no test sets it in another's.
+//! The program is one thread, libtest's arguments read by `libtest-mimic`:
+//! the session's stop signals are blocked only in a process of one thread,
+//! before the test's logind and the screen start threads of their own.
 
 mod common;
 
@@ -31,6 +34,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_wayland::output::Scale;
 use atomos_wayland::socket::ListeningSocketSource;
 use atomos_wayland_protocols::role::ShellRole;
+use libtest_mimic::{Arguments, Trial};
 
 use common::keyboard::us;
 use common::logind::{Bus, Keeping, LogindStandIn, seat, system_bus};
@@ -38,6 +42,40 @@ use common::manager::{Asked, manager};
 
 /// Set in the test's own process started again.
 const CHILD: &str = "ATOMOS_COMPOSITOR_ENDING_CHILD";
+
+fn main() {
+    let mut arguments = Arguments::from_args();
+    // Every case on this, the program's one thread (the module's reason).
+    arguments.test_threads = Some(1);
+    let cases: [(&'static str, fn()); 4] = [
+        (
+            "its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_waits_for_its_clients",
+            its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_waits_for_its_clients,
+        ),
+        (
+            "a_client_that_stays_ends_with_the_display_server_at_the_bound",
+            a_client_that_stays_ends_with_the_display_server_at_the_bound,
+        ),
+        (
+            "without_a_manager_the_display_server_s_clients_end_with_it_at_once",
+            without_a_manager_the_display_server_s_clients_end_with_it_at_once,
+        ),
+        (
+            "a_component_of_the_shell_is_not_waited_for_and_the_app_is",
+            a_component_of_the_shell_is_not_waited_for_and_the_app_is,
+        ),
+    ];
+    let trials = cases
+        .into_iter()
+        .map(|(name, case)| {
+            Trial::test(name, move || {
+                case();
+                Ok(())
+            })
+        })
+        .collect();
+    libtest_mimic::run(&arguments, trials).exit();
+}
 
 /// Whether this is the test `name` run again in its child process; where
 /// it is not, runs it so, with a runtime directory of its own, and fails
@@ -76,8 +114,10 @@ struct Serving {
 }
 
 /// The display server of the session the test's logind keeps: its seat
-/// taken through logind, its socket bound in the runtime directory.
+/// taken through logind, its socket bound in the runtime directory. Its
+/// stop signals blocked first, while the process is one thread.
 fn a_display_server() -> Serving {
+    let signals = session::signals().expect("the signals");
     let system = system_bus();
     let logind = LogindStandIn::start(&system, Keeping::default());
     let screen = Headless::new(
@@ -96,7 +136,6 @@ fn a_display_server() -> Serving {
         PathBuf::from(std::env::var_os("RUNTIME_DIRECTORY").expect("a runtime directory"));
     let socket = ListeningSocketSource::bind_free(&runtime).expect("the socket bound");
     let path = runtime.join(socket.name());
-    let signals = session::signals().expect("the signals");
     let event_loop = session::event_loop(&mut session, signals).expect("its loop");
     let listening = session::listen(&event_loop.handle(), socket).expect("its socket listened on");
     Serving {
@@ -148,7 +187,9 @@ fn first_asked(asked: &mpsc::Receiver<Asked>) -> Asked {
         .expect("the manager was asked")
 }
 
-#[test]
+/// Verifies: roadmap M0.200 (the session ended by its display server).
+/// Technique: scenario. Oracle: observation, the call the test's service
+/// manager was asked and what the compositor said.
 fn its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_waits_for_its_clients()
 {
     if !in_its_child(
@@ -200,7 +241,8 @@ fn its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_wai
     );
 }
 
-#[test]
+/// Verifies: roadmap M0.200. Technique: boundary, a client that never
+/// leaves. Oracle: specification, `ending::ENDING`.
 fn a_client_that_stays_ends_with_the_display_server_at_the_bound() {
     if !in_its_child("a_client_that_stays_ends_with_the_display_server_at_the_bound") {
         return;
@@ -222,7 +264,8 @@ fn a_client_that_stays_ends_with_the_display_server_at_the_bound() {
     );
 }
 
-#[test]
+/// Verifies: roadmap M0.200. Technique: fault-injection, no service
+/// manager on the bus. Oracle: observation, what the compositor said.
 fn without_a_manager_the_display_server_s_clients_end_with_it_at_once() {
     if !in_its_child("without_a_manager_the_display_server_s_clients_end_with_it_at_once") {
         return;
@@ -251,7 +294,6 @@ fn without_a_manager_the_display_server_s_clients_end_with_it_at_once() {
 /// D-20261222-2030, the coordinator's ruling of 2026-12-23 22:15). Technique:
 /// a component that never leaves beside an app the manager stops. Oracle:
 /// the end's own line, counting the app alone, within the bound.
-#[test]
 fn a_component_of_the_shell_is_not_waited_for_and_the_app_is() {
     if !in_its_child("a_component_of_the_shell_is_not_waited_for_and_the_app_is") {
         return;

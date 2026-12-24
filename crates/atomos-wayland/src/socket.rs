@@ -15,6 +15,7 @@
 //! doubling to a second while failures last, said at each doubling -- and
 //! the clients already connected never notice.
 
+use std::convert::Infallible;
 use std::io;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -96,7 +97,7 @@ impl Listener for UnixListener {
 pub(crate) struct Accepting<L: Listener> {
     /// What the journal calls the socket.
     name: String,
-    socket: Generic<L>,
+    socket: Generic<L, Infallible>,
     pause: Option<Timer>,
     backoff: Backoff,
     /// Whether the socket's last readiness held nothing to accept.
@@ -174,11 +175,13 @@ impl<L: Listener> Accepting<L> {
     /// is watched level-triggered: where a connection does wait, it is
     /// ready again at once, and the next readiness's first `accept(2)`
     /// fails for it and is counted.
+    ///
+    /// It cannot fail: a failure to accept pauses the socket instead.
     pub(crate) fn process_events(
         &mut self,
         token: Token,
         mut callback: impl FnMut(Accepted),
-    ) -> Result<PostAction, io::Error> {
+    ) -> Result<PostAction, Infallible> {
         if let Some(pause) = self.pause.as_mut() {
             let mut elapsed = false;
             pause.process_events(token, |_| {
@@ -214,32 +217,19 @@ impl<L: Listener> Accepting<L> {
         }
     }
 
-    /// Registers the socket, and the pause where one runs, with the event
-    /// loop: what the event source that holds this socket does when it is
-    /// inserted.
+    /// Registers the socket with its interest of now -- none while a pause
+    /// runs -- and the pause anew, whether they were registered before or
+    /// not: what the holding event source does when it is inserted, and
+    /// whenever the loop asks it to register again. One way for both, so
+    /// that a source made of this one may register it at any time.
     pub(crate) fn register(
-        &mut self,
-        poll: &mut Poll,
-        token_factory: &mut TokenFactory,
-    ) -> Result<(), atomos_event_loop::Error> {
-        self.socket.register(poll, token_factory)?;
-        if let Some(pause) = self.pause.as_mut() {
-            pause.register(poll, token_factory)?;
-        }
-        Ok(())
-    }
-
-    /// Registers the socket again with its interest of now -- none while a
-    /// pause runs -- and the pause anew: what the holding event source does
-    /// when the loop asks it to.
-    pub(crate) fn reregister(
         &mut self,
         poll: &mut Poll,
         token_factory: &mut TokenFactory,
     ) -> Result<(), atomos_event_loop::Error> {
         self.socket.reregister(poll, token_factory)?;
         if let Some(pause) = self.pause.as_mut() {
-            pause.unregister(poll)?;
+            // A timer registered again leaves its earlier place first.
             pause.register(poll, token_factory)?;
         }
         Ok(())
@@ -358,8 +348,10 @@ impl ListeningSocketSource {
 impl EventSource for ListeningSocketSource {
     type Event = Accepted;
     type Ret = ();
+    /// A failure to accept pauses the socket, and fails nothing.
+    type Error = Infallible;
 
-    fn process_events<F>(&mut self, token: Token, callback: F) -> Result<PostAction, io::Error>
+    fn process_events<F>(&mut self, token: Token, callback: F) -> Result<PostAction, Infallible>
     where
         F: FnMut(Accepted),
     {
@@ -379,7 +371,7 @@ impl EventSource for ListeningSocketSource {
         poll: &mut Poll,
         token_factory: &mut TokenFactory,
     ) -> Result<(), atomos_event_loop::Error> {
-        self.accepting.reregister(poll, token_factory)
+        self.accepting.register(poll, token_factory)
     }
 
     fn unregister(&mut self, poll: &mut Poll) -> Result<(), atomos_event_loop::Error> {

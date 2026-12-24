@@ -148,9 +148,10 @@ impl Screen for Refusing {
 
     fn register<T: Screen + 'static>(&self, handle: &LoopHandle<Session<T>>) -> Result<(), Error> {
         let file = OwnedFd::from(File::open("/proc/self/stat")?);
-        handle.insert_source(Generic::new(file), |(), _: &mut Session<T>| {
-            Ok(PostAction::Continue)
-        })?;
+        handle.insert_source(
+            Generic::<_, std::convert::Infallible>::new(file),
+            |(), _: &mut Session<T>| Ok(PostAction::Continue),
+        )?;
         Ok(())
     }
 }

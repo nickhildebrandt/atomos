@@ -442,6 +442,13 @@ crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(1500)	how fa
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(200)	how long the process is held stopped while a timer is pending
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(2000)	how long the process is held stopped, past the wait's timeout, which the wait must last
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(1000)	a wait's timeout, which the stop must come within and last past
+crates/atomos-event-loop/tests/cost.rs	Duration::from_millis(1)	the period of measurement 0137's timer, whose firings are counted and timed
+crates/atomos-event-loop/tests/cost.rs	Duration::from_secs(3600)	a wait's end and a timer's deadline that a count never reaches, the one moved at every dispatch and the other never
+crates/atomos-event-loop/tests/cost.rs	Duration::from_millis(5)	the timeout of each of measurement 0137's ready dispatches, which a ready descriptor ends at once
+crates/atomos-event-loop/tests/upstream.rs	Duration::from_millis(100)	a timer's deadline, which it is held never to fire before and to fire once reached
+crates/atomos-event-loop/tests/upstream.rs	Duration::from_micros(10_200)	calloop's short wait of high_precision_timer, which never makes the timer fire before its deadline
+crates/atomos-event-loop/tests/upstream.rs	Duration::from_millis(200)	a wait past the deadline of a timer removed before it, which must not fire in it
+crates/atomos-event-loop/tests/upstream.rs	Duration::from_millis(50)	a timer's deadline, and a wait after it beside a timer that never fires
 crates/atomos-syscall/src/event/epoll.rs	Duration::from_micros(300)	the timeout asked, which the wait must last
 crates/atomos-syscall/src/event/epoll.rs	Duration::from_millis(1)	the whole millisecond epoll_wait(2) would round the timeout to, which the shortest wait must stay below
 crates/atomos-syscall/src/event/epoll.rs	Duration::from_millis(40)	the timeout under test, which a wait that signals interrupt must last, and in a storm of them not outlast four times over

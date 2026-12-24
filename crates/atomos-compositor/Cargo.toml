@@ -18,6 +18,19 @@ needs = ["atomos-realtime"]
 profile = "release-compositor"
 role = "service"
 
+# The session's stop signals are blocked only in a process of one thread
+# (atomos-event-loop's `Signals`), and libtest runs every test on a thread
+# of its own: these run on the one thread of their own program.
+[[test]]
+harness = false
+name = "ending"
+
+# A greeter's session blocks its stop signals too: its cases run on the
+# one thread of their own program, as the ending's do.
+[[test]]
+harness = false
+name = "greeter"
+
 [dependencies]
 # logind over the system bus, atomos's own client (decision 0150): the
 # session's control, its devices taken and given back, and a switch of the
@@ -102,6 +115,9 @@ atomos-wayland-protocols = { features = ["client"], workspace = true }
 # A GTK 4 window, shown on the compositor by a client process the test
 # starts (decision 0104's toolkit).
 gtk = { workspace = true }
+# The tests the `harness = false` target lists and runs, with libtest's
+# arguments and output, on the one thread they need (decision 0104).
+libtest-mimic = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 wayland-client = { workspace = true }

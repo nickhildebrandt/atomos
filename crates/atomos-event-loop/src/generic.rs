@@ -8,7 +8,7 @@
 //! A descriptor as a source: its readiness to be read handed to the
 //! callback.
 
-use std::io;
+use std::marker::PhantomData;
 use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
 
@@ -18,7 +18,14 @@ use crate::{Error, EventSource, Poll, PostAction};
 
 /// A descriptor waited for until it has something to read, level-triggered:
 /// the callback is handed `()` at every dispatch while it has, or while it
-/// hung up or failed, and reads it from where it holds it.
+/// hung up or failed, and reads it from where it holds it. The callback
+/// fails with `E`, the source's error, which the loop's dispatch returns.
+///
+/// What it waits for is a descriptor open as long as the source: `F` holds
+/// one, which I/O safety keeps open until `F` is dropped, so a closed
+/// descriptor cannot be inserted. Two sources over one open descriptor --
+/// two clones of one `Rc<OwnedFd>` -- are one too many: the kernel refuses
+/// the second's registration (`EEXIST`), and the first stays as it was.
 ///
 /// Made by [`Generic::hang_up`], it is waited for until it hangs up or
 /// fails alone: what it has to read does not make it ready -- a descriptor
@@ -29,13 +36,15 @@ use crate::{Error, EventSource, Poll, PostAction};
 /// A pause or a resumption takes effect at the source's next registration:
 /// a source made of it returns [`PostAction::Reregister`].
 #[derive(Debug)]
-pub struct Generic<F: AsFd> {
+pub struct Generic<F: AsFd, E> {
     file: F,
     /// What it is watched for.
     watch: Watch,
     paused: bool,
     /// The loop it is registered with, while it is.
     registration: Option<Registration>,
+    /// What its callback fails with: no value, so no bound of `E`'s.
+    error: PhantomData<fn() -> E>,
 }
 
 /// Where a descriptor is registered.
@@ -48,7 +57,7 @@ struct Registration {
     watched: bool,
 }
 
-impl<F: AsFd> Generic<F> {
+impl<F: AsFd, E> Generic<F, E> {
     /// `file` as a source, watched once it is registered.
     pub const fn new(file: F) -> Self {
         Self {
@@ -56,6 +65,7 @@ impl<F: AsFd> Generic<F> {
             watch: Watch::Read,
             paused: false,
             registration: None,
+            error: PhantomData,
         }
     }
 
@@ -67,6 +77,7 @@ impl<F: AsFd> Generic<F> {
             watch: Watch::HangUp,
             paused: false,
             registration: None,
+            error: PhantomData,
         }
     }
 
@@ -93,13 +104,18 @@ impl<F: AsFd> Generic<F> {
     }
 }
 
-impl<F: AsFd> EventSource for Generic<F> {
+impl<F, E> EventSource for Generic<F, E>
+where
+    F: AsFd,
+    E: std::error::Error + Send + Sync + 'static,
+{
     type Event = ();
-    type Ret = io::Result<PostAction>;
+    type Ret = Result<PostAction, E>;
+    type Error = E;
 
-    fn process_events<C>(&mut self, token: Token, mut callback: C) -> Result<PostAction, io::Error>
+    fn process_events<C>(&mut self, token: Token, mut callback: C) -> Result<PostAction, E>
     where
-        C: FnMut(()) -> Result<PostAction, io::Error>,
+        C: FnMut(()) -> Result<PostAction, E>,
     {
         let ours = self
             .registration
@@ -152,7 +168,7 @@ impl<F: AsFd> EventSource for Generic<F> {
     }
 }
 
-impl<F: AsFd> Drop for Generic<F> {
+impl<F: AsFd, E> Drop for Generic<F, E> {
     /// Leaves the epoll set, where it is still in it: the descriptor may
     /// be one of several open of its file, and epoll keeps watching a file
     /// until its last descriptor closes -- a level-triggered one would wake
@@ -178,6 +194,9 @@ mod tests {
     use crate::token::Token;
     use crate::{Error, EventSource as _, Poll, PostAction, TokenFactory};
 
+    /// A descriptor whose callback fails as a reader does.
+    type Readable<F> = Generic<F, std::io::Error>;
+
     /// The tokens of the registration of place `slot`.
     fn tokens(slot: u32) -> TokenFactory {
         TokenFactory::new(Token::first(slot, 0).registration())
@@ -194,7 +213,7 @@ mod tests {
     fn a_descriptor_watched_for_its_hang_up_is_ready_only_once_it_hangs_up() {
         let mut poll = Poll::new().expect("a poll");
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
-        let mut source = Generic::hang_up(OwnedFd::from(reader));
+        let mut source = Readable::hang_up(OwnedFd::from(reader));
         source
             .register(&mut poll, &mut tokens(1))
             .expect("registered");
@@ -216,7 +235,7 @@ mod tests {
     fn a_readable_descriptor_is_handed_to_the_callback_for_its_own_token() {
         let mut poll = Poll::new().expect("a poll");
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
-        let mut source = Generic::new(OwnedFd::from(reader));
+        let mut source = Readable::new(OwnedFd::from(reader));
         assert!(format!("{source:?}").starts_with("Generic"));
         // Not registered: no event is its own.
         let handed = source.process_events(Token::first(1, 0), |()| Ok(PostAction::Remove));
@@ -238,7 +257,7 @@ mod tests {
     fn a_paused_descriptor_leaves_the_set_hang_up_and_all_until_resumed() {
         let mut poll = Poll::new().expect("a poll");
         let (reader, writer) = std::io::pipe().expect("a pipe");
-        let mut source = Generic::new(reader);
+        let mut source = Readable::new(reader);
         source
             .register(&mut poll, &mut tokens(1))
             .expect("registered");
@@ -285,7 +304,7 @@ mod tests {
         let mut poll = Poll::new().expect("a poll");
         let (reader, writer) = std::io::pipe().expect("a pipe");
         let other = reader.try_clone().expect("a second descriptor of the file");
-        let mut source = Generic::new(reader);
+        let mut source = Readable::new(reader);
         source
             .register(&mut poll, &mut tokens(1))
             .expect("registered");
@@ -297,7 +316,7 @@ mod tests {
         drop(other);
         // Dropped paused or never registered, it asks the kernel nothing.
         let (reader, _writer) = std::io::pipe().expect("a pipe");
-        let mut paused = Generic::new(reader);
+        let mut paused = Readable::new(reader);
         paused.pause();
         paused
             .register(&mut poll, &mut tokens(2))
@@ -311,7 +330,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let file = std::fs::File::create(directory.path().join("file")).expect("a file");
         // epoll watches no regular file.
-        let mut source = Generic::new(file);
+        let mut source = Readable::new(file);
         let refused = source.register(&mut poll, &mut tokens(1));
         assert!(matches!(
             refused,
@@ -324,7 +343,7 @@ mod tests {
         assert!(matches!(refused, Err(Error::Kernel { .. })));
         // Watched by another loop's instance alone: this one knows it not.
         let (reader, _writer) = std::io::pipe().expect("a pipe");
-        let mut source = Generic::new(reader);
+        let mut source = Readable::new(reader);
         let mut other = Poll::new().expect("a poll");
         source
             .register(&mut other, &mut tokens(1))

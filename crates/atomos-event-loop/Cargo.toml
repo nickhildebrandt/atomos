@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop)"
+description = "atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications' and atomos-reflect's: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop)"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -23,6 +23,12 @@ name = "signals"
 [[test]]
 harness = false
 name = "interrupted"
+
+# The process's table of descriptors, whose numbers libtest's other tests
+# would take and free between two lines of a case: a program of its own.
+[[test]]
+harness = false
+name = "descriptors"
 
 [dependencies]
 # epoll(7), signalfd(2) and the thread's signal mask, safe to call
