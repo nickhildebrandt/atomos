@@ -238,6 +238,9 @@ fn supplicant_policy(drivers: &[RadioDriver]) -> String {
 /// machine with two virtual controllers (measurement 0161).
 pub(crate) const BLUEZ: systemd::Daemon<'static> = systemd::Daemon {
     unit: "bluetooth.service",
+    // A person's devices, no part of the base: the workload's, as every
+    // unit decision 0152's table does not place.
+    layer: Layer::Workload,
     because: &[
         "bluetoothd drives the machine's Bluetooth controllers for the people at it.",
         "It manages them over the kernel's management channel (CAP_NET_ADMIN, AF_BLUETOOTH),",
