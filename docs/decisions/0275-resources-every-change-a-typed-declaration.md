@@ -14,7 +14,10 @@ apart (point 5); 0049 -- its WIT interface exchanges resources; 0022 and
 an interface only (points 1 and 2); [0311](0311-no-plugins-and-no-webassembly.md)
 (2026-12-23) -- no plugins and no foreign installation program (below);
 [0326](0326-a-project-s-build-time-commands.md) (2026-12-23) -- no
-`network` grant for a command (point 8 and F2) · builds on 0010, 0022, 0049, 0056, 0091,
+`network` grant for a command (point 8 and F2);
+[0276](0276-conflicts-one-judgement-over-claimed-objects.md) (2026-12-22) --
+its table of namespaces refined by 0276 point 1 (`listen:` and `dbus:`
+scoped, `control:` added; the table's edit 02-conflictdocs's) · builds on 0010, 0022, 0049, 0056, 0091,
 0154, 0159
 
 **Narrowed 2026-12-23** (the owner, 08:03; [decision
