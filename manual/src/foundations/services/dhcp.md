@@ -100,7 +100,7 @@ another network.
 
 The timers make DHCP tolerant of a short outage: a server that is away for
 less than half a lease costs its clients nothing. They also explain why a
-server must keep its leases across a restart (RFC 2131, section 4.2). A
+server must keep its leases across a restart (RFC 2131, section 4). A
 server that forgot them would hand a running client's address to another.
 
 ## Options
