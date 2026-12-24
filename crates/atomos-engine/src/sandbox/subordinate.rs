@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The range of subordinate ids the sandbox maps, and whether this machine
-//! can map it.
+//! The range of subordinate ids the package path's sandbox maps, and
+//! whether this machine can map it: dpkg's alone, which leaves with it at the
+//! exit's stage B5 (roadmap M24.29); a recipe maps the builder's own id
+//! ([`super::own`]).
 //!
 //! Decision 0055 and §15's fourth exception: the sandbox's user namespace
 //! maps the person building to root and the range `/etc/subuid` and

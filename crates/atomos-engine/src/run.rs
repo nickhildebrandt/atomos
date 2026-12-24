@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Download as Downloading, Downloads};
 use atomos_modulekit::effects::Places;
-use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
+use atomos_modulekit::facility::{Facility, Made, Package, Pinned, Recipe};
 use atomos_modulekit::packages::{Built, Chosen, Packages, Root};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Looked, Rootfs};
@@ -405,6 +405,10 @@ impl Sandbox for Unadmitted<'_> {
         self.supplied().fetch(wanted)
     }
 
+    fn build(&self, recipe: &Recipe<'_>) -> Result<Rootfs, Refusal> {
+        self.supplied().build(recipe)
+    }
+
     fn running(&self, with: &mut dyn FnMut(&[u32])) {
         self.sandbox.running(with);
     }
@@ -481,6 +485,14 @@ impl Facility for Watched<'_> {
         self.environment
             .as_ref()
             .map_or(supplied, |environment| environment)
+    }
+
+    /// Built by the sandbox the environment is laid in. No program of it
+    /// touches the image -- its root is the environment, read-only, and only
+    /// its output comes back, for the step to place -- so the step is held
+    /// to what it writes, as one that ran no program is.
+    fn build(&self, recipe: &Recipe<'_>) -> Result<Rootfs, Refusal> {
+        self.environment().build(recipe)
     }
 }
 
@@ -599,6 +611,16 @@ impl Sandbox for Supplied<'_> {
     ) -> Result<Vec<u8>, Refusal> {
         self.sandbox
             .ask(image, command, &stamped(environment, self.epoch()))
+    }
+
+    /// The recipe built by the sandbox, its programs stamping the build's
+    /// moment where the recipe names none, as a run's do.
+    fn build(&self, recipe: &Recipe<'_>) -> Result<Rootfs, Refusal> {
+        let variables = stamped(recipe.variables, self.epoch());
+        self.sandbox.build(&Recipe {
+            variables: &variables,
+            ..*recipe
+        })
     }
 
     /// The sandbox's own, which holds the pool [`Supplied::fetch`] keeps
@@ -1254,10 +1276,11 @@ mod tests {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
 
+    use atomos_modulekit::facility::{Facility, Recipe};
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
 
-    use super::{SOURCE_DATE_EPOCH, Supplied, Supplies, Watched, unquoted};
+    use super::{SOURCE_DATE_EPOCH, Supplied, Supplies, Unadmitted, Watched, unquoted};
     use crate::index::Catalogue;
     use crate::manifest::digest;
 
@@ -1298,9 +1321,95 @@ mod tests {
                 .push(environment.clone());
             Ok(format!("asked {}", command.join(" ")).into_bytes())
         }
+        /// The recipe's commands kept as a run's, and its variables as
+        /// given: nothing built.
+        fn build(&self, recipe: &Recipe<'_>) -> Result<Rootfs, Refusal> {
+            self.ran
+                .lock()
+                .expect("held by nobody")
+                .extend(recipe.commands.iter().cloned());
+            self.given
+                .lock()
+                .expect("held by nobody")
+                .push(recipe.variables.clone());
+            Ok(Rootfs::new())
+        }
         fn running(&self, with: &mut dyn FnMut(&[u32])) {
             with(&[41, 42]);
         }
+    }
+
+    /// A recipe a step builds reaches the sandbox the environment is laid
+    /// in, its programs stamping the archive's moment as a run's do, and
+    /// leaves the step unmarked: its programs wrote nothing of the image,
+    /// so the step is held to what it declares it writes (requirement
+    /// M24.6, a recipe built through the facility; Q-277, Q-106; technique:
+    /// one path per wrapper -- the facility, the environment's sandbox, the
+    /// build's; oracle: what the sandbox was given, and the step's mark).
+    #[test]
+    fn a_recipe_reaches_the_sandbox_stamped_and_leaves_the_step_unmarked() {
+        let answering = Answering::default();
+        let fetch =
+            |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(Vec::new()) };
+        let catalogue = catalogue();
+        let usage = atomos_cache::usage::Usage::new();
+        let universe = crate::resolve::Universe::of(&catalogue);
+        let dated = || Supplies {
+            catalogue: &catalogue,
+            universe: &universe,
+            fetch: &fetch,
+            epoch: Some(1_796_774_400),
+            admitted: None,
+            recipes: None,
+            downloads: None,
+            usage: &usage,
+        };
+        let watched = Watched {
+            supplied: Supplied {
+                sandbox: &answering,
+                supplies: None,
+            },
+            used: AtomicBool::new(false),
+            environment: Some(Unadmitted {
+                sandbox: &answering,
+                supplies: dated(),
+            }),
+            downloads: &[],
+        };
+        let commands = [vec!["make".to_owned()]];
+        let its = BTreeMap::from([(SOURCE_DATE_EPOCH.to_owned(), "0".to_owned())]);
+        let (root, none) = (Rootfs::new(), BTreeMap::new());
+        let recipe = Recipe {
+            root: &root,
+            sources: &[],
+            commands: &commands,
+            variables: &none,
+            declared: &BTreeMap::new(),
+        };
+        assert!(!watched.used.load(Ordering::Relaxed));
+        let built = Facility::build(&watched, &recipe).expect("built");
+        assert!(built.entries().is_empty());
+        assert!(
+            !watched.used.load(Ordering::Relaxed),
+            "no program of the step's ran over the image"
+        );
+        // A recipe's own moment stands, as a step's does.
+        let own = Recipe {
+            variables: &its,
+            ..recipe
+        };
+        Facility::build(&watched, &own).expect("built");
+        assert_eq!(
+            answering.ran.lock().expect("held by nobody").as_slice(),
+            [vec!["make".to_owned()], vec!["make".to_owned()]]
+        );
+        assert_eq!(
+            answering.given.lock().expect("held by nobody").as_slice(),
+            [
+                BTreeMap::from([(SOURCE_DATE_EPOCH.to_owned(), "1796774400".to_owned())]),
+                its.clone(),
+            ]
+        );
     }
 
     #[test]
