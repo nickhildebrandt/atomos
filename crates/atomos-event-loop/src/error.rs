@@ -23,10 +23,12 @@ pub enum Error {
         #[source]
         errno: Errno,
     },
-    /// A source failed while it processed its events: its callback, or what
-    /// it read.
+    /// A source failed while it processed its events, its callback or
+    /// what it read: the source's own error
+    /// ([`EventSource::Error`](crate::EventSource::Error)) is the cause, of
+    /// its own type, for a caller to inspect by `downcast_ref`.
     #[error("an event source failed")]
-    Source(#[source] io::Error),
+    Source(#[source] Box<dyn std::error::Error + Send + Sync + 'static>),
     /// Every token is taken: the loop holds as many sources as a token can
     /// number, or a source has asked for as many tokens in one
     /// registration.
@@ -39,17 +41,48 @@ pub enum Error {
     /// removed, and its place may hold another.
     #[error("the event loop holds no source of this registration token")]
     Stale,
-    /// The source is processing its events: a callback asked the loop to
-    /// take out or put back its own source, which only the
+    /// The source is processing its events: its own callback asked the
+    /// loop to take it out, which only the
     /// [`PostAction`](crate::PostAction) it returns can.
     #[error("the source is processing its events")]
     Busy,
+    /// The loop has ended: a dispatch of it failed or was abandoned by a
+    /// panic -- after which the timers that were due in it are lost -- or
+    /// the loop itself is gone, and this is one of its handles.
+    #[error("the event loop has ended")]
+    Ended,
+    /// Signals were to be blocked while the process runs more than its one
+    /// thread: a signal sent to the process would go to a thread that does
+    /// not block it, and take its default action there.
+    #[error(
+        "the signals cannot be blocked in every thread: the process runs {running} threads, and \
+         a source of signals is made before any other thread starts"
+    )]
+    Threads {
+        /// How many threads the process runs, its own counted.
+        running: usize,
+    },
+    /// The process's threads could not be counted, so whether a source of
+    /// signals may be made is not known.
+    #[error("the process's threads could not be counted in {path}")]
+    Uncounted {
+        /// The directory of the process's threads that was read.
+        path: &'static str,
+        /// Why it could not be read.
+        #[source]
+        error: io::Error,
+    },
 }
 
 impl Error {
     /// The error of `call`, refused with `errno`: for `map_err`.
     pub(crate) fn kernel(call: &'static str) -> impl FnOnce(Errno) -> Self {
         move |errno| Self::Kernel { call, errno }
+    }
+
+    /// The error of a source that failed with `error`: for `map_err`.
+    pub(crate) fn source<E: std::error::Error + Send + Sync + 'static>(error: E) -> Self {
+        Self::Source(Box::new(error))
     }
 }
 
@@ -61,14 +94,23 @@ mod tests {
 
     use super::Error;
 
+    /// Verifies: decision 0149 §4 ("every failure is returned").
+    /// Technique: partition, one representative of each kind. Oracle:
+    /// specification, CONTRIBUTING §6 (a cause is said once, as `source()`).
     #[test]
-    fn each_error_says_what_failed() {
+    fn each_error_says_what_failed_and_a_source_s_own_error_is_its_cause() {
         let said = [
             Error::kernel("epoll_ctl")(Errno::PERM),
-            Error::Source(io::Error::other("unreadable")),
+            Error::source(io::Error::other("unreadable")),
             Error::Exhausted { what: "source" },
             Error::Stale,
             Error::Busy,
+            Error::Ended,
+            Error::Threads { running: 2 },
+            Error::Uncounted {
+                path: "/proc/self/task",
+                error: io::Error::from(io::ErrorKind::NotFound),
+            },
         ]
         .map(|error| error.to_string());
         assert_eq!(
@@ -79,10 +121,20 @@ mod tests {
                 "the event loop has no token left for another source",
                 "the event loop holds no source of this registration token",
                 "the source is processing its events",
+                "the event loop has ended",
+                "the signals cannot be blocked in every thread: the process runs 2 threads, and a \
+                 source of signals is made before any other thread starts",
+                "the process's threads could not be counted in /proc/self/task",
             ]
         );
         let error = Error::kernel("epoll_ctl")(Errno::PERM);
         let cause = std::error::Error::source(&error).map(ToString::to_string);
         assert_eq!(cause, Some(Errno::PERM.to_string()));
+        // A source's own error is the cause, of its own type.
+        let error = Error::source(Errno::INVAL);
+        let cause = std::error::Error::source(&error)
+            .and_then(|cause| cause.downcast_ref::<Errno>())
+            .copied();
+        assert_eq!(cause, Some(Errno::INVAL));
     }
 }

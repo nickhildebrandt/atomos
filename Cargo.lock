@@ -864,6 +864,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-terminal-text",
+ "atomos-test-harness",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
