@@ -21,6 +21,7 @@ pub const ARCHIVE_MANAGER: Program = Program {
     opens: &["application/epub+zip", "application/vnd.android.package-archive", "application/x-bzip", "application/x-bzip-compressed-tar", "application/x-cbz", "application/x-compressed-tar", "application/x-ear", "application/x-gzip", "application/x-java-archive", "application/x-lzma", "application/x-lzma-compressed-tar", "application/x-tar", "application/x-war", "application/x-xz", "application/x-xz-compressed-tar", "application/x-zstd-compressed-tar", "application/zip", "application/zstd"],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -40,6 +41,7 @@ pub const ARCHIVE_READER: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -59,6 +61,7 @@ pub const BUS: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -78,6 +81,7 @@ pub const BUS_LAUNCH: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -97,6 +101,7 @@ pub const CALCULATOR: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -116,6 +121,7 @@ pub const CALCULATOR_ANSWERS: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -135,6 +141,7 @@ pub const CAMERA: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -154,6 +161,7 @@ pub const CLIPBOARD_HISTORY: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -173,6 +181,7 @@ pub const CLOCKS: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -192,6 +201,7 @@ pub const CLOCKS_ALARMS: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -211,6 +221,7 @@ pub const COMPOSITOR: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release-compositor",
     undumpable: true,
 };
@@ -230,6 +241,7 @@ pub const CONNECTION_TABLE: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -249,6 +261,7 @@ pub const CONSOLE: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -268,6 +281,7 @@ pub const CONSOLE_HOST: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -287,6 +301,7 @@ pub const DEVICE_SIGNER: Program = Program {
     opens: &[],
     reach: Reach::TestedOnMachines,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -306,6 +321,7 @@ pub const DISK_SELF_TEST: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -325,6 +341,7 @@ pub const DOCUMENT_SCANNER: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -344,6 +361,7 @@ pub const DOCUMENT_STORE: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -363,6 +381,7 @@ pub const DYNDNS: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -382,6 +401,7 @@ pub const EXCHANGE_RATES: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -401,6 +421,7 @@ pub const FEEDS: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -420,6 +441,7 @@ pub const FILES: Program = Program {
     opens: &["inode/directory"],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -439,6 +461,7 @@ pub const FILES_THUMBNAILER: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -458,6 +481,7 @@ pub const FORECASTS: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -477,6 +501,7 @@ pub const GREETER: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -496,6 +521,7 @@ pub const HOTPLUG: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -515,6 +541,7 @@ pub const INGRESS: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -534,6 +561,7 @@ pub const INIT: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -553,6 +581,7 @@ pub const INSTANCE_LISTENER: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -572,6 +601,7 @@ pub const KEYRING: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -591,6 +621,7 @@ pub const LEASE_NAMES: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -611,6 +642,7 @@ pub const LAYERS_GENERATOR: Program = Program {
     carried: true,
     tested_on_machines: false,
     plane: false,
+    preview: None,
     profile: "release",
 };
 
@@ -629,6 +661,7 @@ pub const LOCATION: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -648,6 +681,7 @@ pub const LOGIN: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -665,8 +699,9 @@ pub const NETWORK_MANAGER: Program = Program {
     needs: &[],
     packages: &[],
     opens: &[],
-    reach: Reach::BuiltOnly,
+    reach: Reach::Carried,
     plane: false,
+    preview: Some("M21.27"),
     profile: "release",
     undumpable: false,
 };
@@ -686,6 +721,7 @@ pub const NODE: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -705,6 +741,7 @@ pub const NODE_HEALTH: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -724,6 +761,7 @@ pub const NOTIFICATIONS: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -743,6 +781,7 @@ pub const OPERATIONS: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -762,6 +801,7 @@ pub const PICTURE_LOADER: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -781,6 +821,7 @@ pub const POLKIT_AGENT: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -800,6 +841,7 @@ pub const POOLS: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -819,6 +861,7 @@ pub const PORTAL: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -838,6 +881,7 @@ pub const POWER: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -857,6 +901,7 @@ pub const PRINTD: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -876,6 +921,7 @@ pub const REALTIME: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -895,6 +941,7 @@ pub const REFLECT: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -914,6 +961,7 @@ pub const SCAND: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -933,6 +981,7 @@ pub const SEARCH: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -952,6 +1001,7 @@ pub const SEARCH_FEED: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -971,6 +1021,7 @@ pub const SECRET_SERVICE: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -990,6 +1041,7 @@ pub const SESSION_MANAGER: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1009,6 +1061,7 @@ pub const SETTINGSD: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1028,6 +1081,7 @@ pub const SETUP: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1047,6 +1101,7 @@ pub const SHELL: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1066,6 +1121,7 @@ pub const SOUND_RECORDER: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1085,6 +1141,7 @@ pub const SYSTEM_MONITOR: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1104,6 +1161,7 @@ pub const SYSTEM_SETTINGS: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1123,6 +1181,7 @@ pub const TEST_SETUP: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1142,6 +1201,7 @@ pub const TESTD: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1161,6 +1221,7 @@ pub const TEXT_EDITOR: Program = Program {
     opens: &["text/plain", "application/x-zerosize"],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1180,6 +1241,7 @@ pub const TIME: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1199,6 +1261,7 @@ pub const TRIAL_GENERATOR: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1218,6 +1281,7 @@ pub const UNBOUND_RELOAD: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1237,6 +1301,7 @@ pub const UPDATE: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1256,6 +1321,7 @@ pub const WAKE: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
@@ -1275,6 +1341,7 @@ pub const WEATHER: Program = Program {
     opens: &[],
     reach: Reach::BuiltOnly,
     plane: false,
+    preview: None,
     profile: "release",
     undumpable: false,
 };
