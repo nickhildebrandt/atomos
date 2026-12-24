@@ -194,24 +194,28 @@ pub(crate) fn pin(
     let (catalogue, _) = atomos_engine::index::read(&heard.indexes, &Cache::none(), &fetch)
         .map_err(Error::Indexes)?;
     let universe = atomos_engine::resolve::Universe::of(&catalogue);
-    let pinned = atomos_engine::resolve::environment(&universe, &names)
-        .map_err(Error::Unresolved)?
-        .into_iter()
-        .filter_map(|chosen| {
-            // The resolver chooses from the catalogue alone, so every
-            // package it chose is one the catalogue names.
-            let entry = catalogue.entry(&chosen.name, &chosen.version, &chosen.architecture)?;
-            Some(Pinned {
-                sha256: entry.sha256.clone(),
-                size: entry.size,
-                url: entry.url.clone(),
-                name: chosen.name,
-                version: chosen.version,
-                architecture: chosen.architecture,
-                images: [IMAGE.to_owned()].into(),
-            })
+    let pinned = atomos_engine::resolve::environment(
+        &universe,
+        atomos_modulekit::packages::Variant::Required,
+        &names,
+    )
+    .map_err(Error::Unresolved)?
+    .into_iter()
+    .filter_map(|chosen| {
+        // The resolver chooses from the catalogue alone, so every
+        // package it chose is one the catalogue names.
+        let entry = catalogue.entry(&chosen.name, &chosen.version, &chosen.architecture)?;
+        Some(Pinned {
+            sha256: entry.sha256.clone(),
+            size: entry.size,
+            url: entry.url.clone(),
+            name: chosen.name,
+            version: chosen.version,
+            architecture: chosen.architecture,
+            images: [IMAGE.to_owned()].into(),
         })
-        .collect();
+    })
+    .collect();
     let lock = Lock::of(releases, pinned);
     let written = workspace.join(LOCK);
     std::fs::write(&written, lock.text()).map_err(file("writing", &written))?;
