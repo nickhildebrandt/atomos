@@ -30,7 +30,10 @@ const NEW: &str = "22222222-2222-4222-8222-222222222222";
 /// the archive a capture wrote, `exit`,
 /// the status its program ended with, and a status file per step that is
 /// to fail (`remove`, set, the connection lost as a capture's archive is
-/// taken away); `record.<claim>`, where there is one, is what that claim wrote.
+/// taken away); `record.<claim>`, where there is one, is what that claim
+/// wrote; `journal`, the session unit's lines of the boot asked for, none
+/// where there is no such file, and `journal.status` the status that look
+/// ends with.
 const SSH: &str = r#"#!/bin/sh
 for command; do :; done
 printf '%s\n' "ssh $*" >> "$FAKE_DIR/log"
@@ -95,6 +98,9 @@ case "$command" in
     echo "install: read-only file system" >&2
     exit "$(status write)" ;;
   "systemctl daemon-reload"|"systemctl restart "*) ;;
+  "journalctl --quiet --boot="*" --unit=atomos-desktop.service --output=cat")
+    cat "$FAKE_DIR/journal" 2>/dev/null
+    exit "$(status journal.status)" ;;
   "systemctl reboot")
     echo "Connection to 192.0.2.7 closed by remote host." >&2; exit 255 ;;
   *) echo "unexpected: $command" >&2; exit 99 ;;
@@ -265,6 +271,8 @@ fn a_claim_is_asked_as_a_unit_of_the_machine_and_its_record_kept_in_the_trend() 
             "root@192.0.2.7 systemctl reset-failed atomos-hardware-harness-suspend",
             "root@192.0.2.7 rm -f -- /run/atomos-hardware-harness/suspend.out \
              /run/atomos-hardware-harness/suspend.err",
+            "root@192.0.2.7 journalctl --quiet --boot=11111111-1111-4111-8111-111111111111 \
+             --unit=atomos-desktop.service --output=cat",
         ]
     );
     assert!(
@@ -282,6 +290,8 @@ fn a_claim_is_asked_as_a_unit_of_the_machine_and_its_record_kept_in_the_trend() 
     assert_eq!(rows[0]["harness"], "atomos-hardware-harness 0.1.0 (test)");
     assert_eq!(rows[0]["record"]["verdict"], "held");
     assert_eq!(rows[0]["status"], 0);
+    // The session's journal names no renderer: said so, never guessed.
+    assert_eq!(rows[0]["renderer"], "unknown");
     assert_eq!(
         std::fs::read_to_string(case.path("copied")).expect("copied"),
         "the harness"
@@ -589,6 +599,109 @@ fn a_claim_whose_unit_does_not_end_as_it_should_fails_or_is_run_again() {
     assert_eq!(case.rows()[0]["status"], 1);
 }
 
+/// A record the latency claim `claim` writes, of `verdict`.
+fn latency_record(claim: &str, verdict: &str) -> String {
+    format!(
+        "{{\"claim\":\"{claim}\",\"requirements\":[\"FL-8\",\"0289\"],\
+         \"verdict\":\"{verdict}\",\"measures\":[{{\"name\":\"p95\",\"value\":17210,\
+         \"unit\":\"microseconds\"}}],\"evidence\":[\"300 motions\"]}}\n"
+    )
+}
+
+/// Verifies: decision 0289's figures are a GPU's. Technique: decision
+/// table -- what the session's journal last said of its renderer (a GPU's
+/// driver, a software rasteriser, a line of another form, nothing, a
+/// journal that cannot be read) against a claim that judges a GPU and one
+/// that does not; oracle: the row's renderer, the record's verdict and the
+/// run's status, and the harness's own status still held to the verdict it
+/// wrote.
+#[test]
+fn a_latency_claim_is_judged_by_what_drew_the_frames() {
+    let gpu = "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU";
+    let software =
+        "draws with softpipe on /dev/dri/card1, in software: every frame costs the processor";
+    for (claim, journal, failing, renderer, verdict, expected) in [
+        (
+            "pointer-latency",
+            Some(format!("serving wayland-1\n{gpu}\n")),
+            false,
+            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU",
+            "held",
+            0,
+        ),
+        (
+            "touchpad-latency",
+            Some(format!("{gpu}\n{software}\n")),
+            false,
+            "softpipe on /dev/dri/card1, in software",
+            "failed",
+            1,
+        ),
+        (
+            "pointer-latency",
+            Some(format!("{gpu}\ndraws with something new\n")),
+            false,
+            "unknown",
+            "invalid",
+            75,
+        ),
+        ("pointer-latency", None, false, "unknown", "invalid", 75),
+        (
+            "pointer-latency",
+            Some(gpu.to_owned()),
+            true,
+            "unknown",
+            "invalid",
+            75,
+        ),
+        (
+            "camera",
+            Some(format!("{software}\n")),
+            false,
+            "softpipe on /dev/dri/card1, in software",
+            "held",
+            0,
+        ),
+    ] {
+        let case = Case::new("old");
+        case.set("record", &latency_record(claim, "held"));
+        if let Some(journal) = &journal {
+            case.set("journal", journal);
+        }
+        if failing {
+            case.set("journal.status", "1");
+        }
+        let program = case.path("program");
+        let (status, _, errors) = case.run(&[
+            "run",
+            "--machine",
+            "root@192.0.2.7",
+            "--program",
+            program.to_str().expect("text"),
+            claim,
+        ]);
+        let what = format!("{claim} with {journal:?}, failing {failing}: {errors}");
+        assert_eq!(status, Some(expected), "{what}");
+        let rows = case.rows();
+        assert_eq!(rows[0]["renderer"], renderer, "{what}");
+        assert_eq!(rows[0]["record"]["verdict"], verdict, "{what}");
+        assert_eq!(rows[0]["status"], 0, "{what}");
+        assert!(
+            !errors.contains("the harness ended with status"),
+            "the harness's status is held to its own verdict: {what}"
+        );
+        let evidence = rows[0]["record"]["evidence"].to_string();
+        match verdict {
+            "failed" => assert!(
+                evidence.contains("drawn with softpipe on /dev/dri/card1, in software"),
+                "{evidence}"
+            ),
+            "invalid" => assert!(evidence.contains("named no renderer"), "{evidence}"),
+            _ => assert_eq!(evidence, "[\"300 motions\"]"),
+        }
+    }
+}
+
 /// `reboot` of the case's machine, given `more`.
 fn reboot(case: &Case, more: &[&str]) -> (Option<i32>, String, String) {
     let mut arguments = vec![
@@ -644,6 +757,8 @@ fn a_reboot_comes_back_with_its_key_and_image_and_its_runtime_files_written_back
             &format!("root@192.0.2.7 install -D -m 0644 /dev/stdin {second}"),
             "root@192.0.2.7 systemctl daemon-reload",
             "root@192.0.2.7 systemctl restart atomos-desktop.service",
+            "root@192.0.2.7 journalctl --quiet --boot=22222222-2222-4222-8222-222222222222 \
+             --unit=atomos-desktop.service --output=cat",
         ]
     );
     assert_eq!(

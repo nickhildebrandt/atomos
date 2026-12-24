@@ -255,9 +255,7 @@ impl FrameClock {
             refresh_millihertz
         };
         self.refresh_millihertz = refresh_millihertz;
-        // (0.5 + 1e6 / rate), with the rate in hertz.
-        self.refresh_interval_us =
-            divide_rounded(MICROSECONDS * 1000, i64::from(refresh_millihertz)).max(1);
+        self.refresh_interval_us = interval_of(refresh_millihertz);
     }
 
     /// Schedules an update at the time the estimate gives, or at once after
@@ -660,6 +658,20 @@ struct NextUpdate {
     deadline_us: i64,
 }
 
+/// The refresh interval of an output refreshing at `refresh_millihertz`,
+/// in microseconds -- (0.5 + 1e6 / rate), with the rate in hertz --, and of
+/// one that reports no rate, [`FALLBACK_REFRESH_MILLIHERTZ`]'s; never
+/// nought.
+#[must_use]
+pub fn interval_of(refresh_millihertz: u32) -> i64 {
+    let refresh_millihertz = if refresh_millihertz == 0 {
+        FALLBACK_REFRESH_MILLIHERTZ
+    } else {
+        refresh_millihertz
+    };
+    divide_rounded(MICROSECONDS * 1000, i64::from(refresh_millihertz)).max(1)
+}
+
 /// The first of `boundary_us + k * interval_us` (for `k >= 0`) that is not
 /// before `reference_us`: Mutter's `mtk_extrapolate_next_interval_boundary`.
 #[must_use]
@@ -689,7 +701,7 @@ mod tests {
 
     use super::{
         FrameClock, MARGIN_CONSTANT_US, Presentation, State, Target, divide_rounded,
-        extrapolate_next_interval_boundary,
+        extrapolate_next_interval_boundary, interval_of,
     };
 
     const SIXTY: u32 = 60_000;
@@ -819,6 +831,12 @@ mod tests {
         let unknown = FrameClock::new(0, 0);
         assert_eq!(unknown.refresh_millihertz(), SIXTY);
         assert_eq!(unknown.refresh_interval_us(), INTERVAL);
+        // The same arithmetic, asked without a clock: a cursor plane's
+        // commits are timed by it.
+        assert_eq!(interval_of(SIXTY), INTERVAL);
+        assert_eq!(interval_of(60_038), 16_656);
+        assert_eq!(interval_of(0), INTERVAL);
+        assert_eq!(interval_of(u32::MAX), 1, "never nought");
     }
 
     #[test]

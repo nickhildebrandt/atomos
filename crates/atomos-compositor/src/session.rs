@@ -274,9 +274,10 @@ pub trait Screen: Debug {
 
     /// The screen locks: the frames from now on are drawn into buffers
     /// that never held the session's picture, and the ones that did are let
-    /// go as the frames drawn locked replace them (decision 0293, rule 4).
-    /// A screen whose buffers no other process can reach has nothing to
-    /// renew.
+    /// go as the frames drawn locked replace them (decision 0293, rule 4),
+    /// the pointer's buffers on its cursor planes among them, which keep
+    /// where the pointer is. A screen whose buffers no other process can
+    /// reach has nothing to renew.
     fn renew(&mut self) {}
 
     /// Draws every head whole at its next frame: what their buffers hold is
@@ -330,6 +331,47 @@ pub trait Screen: Debug {
 
     /// Every monitor turned on again: the next frames draw them whole.
     fn unblank(&mut self);
+    /// Shows the pointer's image of `desktop` on the cursor planes of the
+    /// heads showing `areas` (in the order of [`Screen::heads`]), moved by
+    /// an input at `input_us` where one moved it: whether the planes show
+    /// it, so that no frame draws it. A screen without them shows it in
+    /// the frames.
+    fn place_cursor(
+        &mut self,
+        desktop: &mut Desktop,
+        areas: &[Rectangle<Logical>],
+        input_us: Option<i64>,
+    ) -> bool {
+        let _ = (desktop, areas, input_us);
+        false
+    }
+
+    /// When a cursor plane is next to be committed alone, in microseconds:
+    /// a move waiting for its point before the blank that latches it.
+    fn cursor_deadline(&self) -> Option<i64> {
+        None
+    }
+
+    /// Commits the cursor planes whose moves' time has come at `now_us`,
+    /// leaving each to its head's next frame where that is ready at
+    /// `frames` -- by the head's place -- before the blank that latches
+    /// the move: whether the planes still show the pointer, which a device
+    /// that refused them no longer does.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Away`] when the device is another session's now.
+    fn commit_cursors(&mut self, now_us: i64, frames: &[Option<i64>]) -> Result<bool, Error> {
+        let _ = (now_us, frames);
+        Ok(false)
+    }
+
+    /// The pointer's moves shown on its plane since the last call, each
+    /// from its input to its commit and to the screen -- the first pixel
+    /// after the blank that latched it --, in microseconds.
+    fn take_cursor_measures(&mut self) -> Vec<(i64, i64)> {
+        Vec::new()
+    }
 
     /// Whether the screen gave up heads of its own since the last call --
     /// a configuration the device refused, shown without them -- and the
@@ -1171,6 +1213,7 @@ impl<S: Screen> Session<S> {
         }
         self.kiosk_client_left();
         self.desktop.repick_if_stale(milliseconds(now_us));
+        self.place_cursor(None);
         self.want_frames(now_us);
         self.flush();
         Ok(())
@@ -1193,9 +1236,14 @@ impl<S: Screen> Session<S> {
                 }
             }
         }
+        let moved_us = match &event {
+            Event::Motion { time_us, .. } | Event::Position { time_us, .. } => Some(*time_us),
+            _ => None,
+        };
         if let Some(request) = self.input.handle(event, &mut self.desktop) {
             self.request(request, now_us);
         }
+        self.place_cursor(moved_us);
         let leds = self.input.leds();
         if leds != self.leds {
             self.leds = leds;
@@ -1205,6 +1253,22 @@ impl<S: Screen> Session<S> {
         }
         self.want_frames(now_us);
         self.flush();
+    }
+
+    /// The pointer put where it shows, where it moved -- by an input at
+    /// `input_us`, where one moved it -- or its image changed: on the
+    /// screen's cursor planes where they take it, drawn into the frames
+    /// otherwise; a change between the two redraws where it was.
+    fn place_cursor(&mut self, input_us: Option<i64>) {
+        if !self.desktop.take_cursor_changed() {
+            return;
+        }
+        let areas: Vec<Rectangle<Logical>> = self.heads.iter().map(|head| head.area).collect();
+        let on_planes = self
+            .screen
+            .place_cursor(&mut self.desktop, &areas, input_us);
+        self.desktop.set_cursor_on_planes(on_planes);
+        self.said.append(&mut self.screen.take_said());
     }
 
     /// Schedules the frames what changed asks for: every head's where the
@@ -1517,6 +1581,7 @@ impl<S: Screen> Session<S> {
                 [presentation, frame, overdue]
             })
             .flatten()
+            .chain(self.screen.cursor_deadline())
             .chain(self.desktop.retired_deadline())
             .chain(self.desktop.deadline())
             .chain(restart)
@@ -1661,6 +1726,7 @@ impl<S: Screen> Session<S> {
                 break;
             }
         }
+        self.commit_cursors(now_us);
         if let Some(shell) = &mut self.shell {
             if mem::take(&mut self.component_ended) {
                 shell.reap(now_us);
@@ -1672,6 +1738,44 @@ impl<S: Screen> Session<S> {
         self.blank_when_due(now_us);
         self.flush();
         Ok(())
+    }
+
+    /// Commits the cursor planes whose moves' time has come -- after the
+    /// frames, which carry the pointer where one is committed --, counts
+    /// the moves shown, and where the screen gave its planes up, draws the
+    /// pointer into the frames; where the device is another session's,
+    /// draws nothing until it is back.
+    fn commit_cursors(&mut self, now_us: i64) {
+        // When each head's next frame is to be ready, by its dispatch and
+        // the estimate of its drawing, the GPU's included (D-7): a frame
+        // ready after the blank leaves the move to the plane; before the
+        // first estimate, no frame carries one.
+        let frames: Vec<Option<i64>> = self
+            .heads
+            .iter()
+            .map(|head| {
+                let clock = &head.clock;
+                Some(
+                    clock
+                        .ready_time()?
+                        .saturating_add(clock.max_update_time_estimate_us()?),
+                )
+            })
+            .collect();
+        match self.screen.commit_cursors(now_us, &frames) {
+            Ok(on_planes) => {
+                if !on_planes && self.desktop.is_cursor_on_planes() {
+                    self.desktop.set_cursor_on_planes(false);
+                    self.want_frames(now_us);
+                }
+            }
+            Err(Error::Away) => self.screen.set_active(false),
+            Err(error) => self.say_failure("the pointer could not be moved", &error),
+        }
+        for (to_commit_us, to_screen_us) in self.screen.take_cursor_measures() {
+            self.statistics.record_pointer(to_commit_us, to_screen_us);
+        }
+        self.said.append(&mut self.screen.take_said());
     }
 
     /// Reads the page flips the device completed, and presents them.
@@ -1805,6 +1909,9 @@ impl<S: Screen> Session<S> {
         }
         self.desktop
             .set_outputs(&self.display.handle(), outputs, now_us);
+        // The pointer is placed on the heads as they are now.
+        self.desktop.mark_cursor_changed();
+        self.place_cursor(None);
         let names: Vec<String> = self.desktop.output_names();
         self.said.push((
             Priority::Notice,
