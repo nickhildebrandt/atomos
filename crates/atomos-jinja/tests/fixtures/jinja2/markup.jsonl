@@ -1,0 +1,31 @@
+{"t": "{% set s = '<b>'|safe %}{% set a = '<a>' %}{{ s + a }}|{{ a + s }}|{{ s + s }}|{{ a + a }}", "out": "<b>&lt;a&gt;|&lt;a&gt;<b>|<b><b>|<a><a>"}
+{"t": "{% set s = '<b>'|safe %}{% set a = '<a>' %}{{ s + a }}|{{ a + s }}|{{ s + s }}|{{ a + a }}", "out": "<b>&lt;a&gt;|&lt;a&gt;<b>|<b><b>|&lt;a&gt;&lt;a&gt;", "html": true}
+{"t": "{% set s = '<b>'|safe %}{% autoescape true %}{{ s + '&' }}|{{ '\"' + s }}{% endautoescape %}", "out": "<b>&amp;|&#34;<b>"}
+{"t": "{% set s = '<b>'|safe %}{{ s * 2 }}|{{ 2 * s }}|{{ s * 0 }}|{{ '<a>' * 2 }}", "out": "<b><b>|<b><b>||&lt;a&gt;&lt;a&gt;", "html": true}
+{"t": "{% set s = '<b>'|safe %}{% autoescape true %}{{ s * 3 }}{% endautoescape %}", "out": "<b><b><b>"}
+{"t": "{% set s = '<b>'|safe %}{{ s ~ '<' }}|{{ '<' ~ s }}|{{ s ~ s }}|{{ '<' ~ '>' }}", "out": "<b>&lt;|&lt;<b>|<b><b>|&lt;&gt;", "html": true}
+{"t": "{% set s = '<b>'|safe %}{% autoescape true %}{{ s ~ '<' }}|{{ '\\'' ~ s }}{% endautoescape %}", "out": "<b>&lt;|&#39;<b>"}
+{"t": "{% set s = '<b>'|safe %}{{ s ~ '<' }}|{{ '<' ~ s }}", "out": "<b><|<<b>"}
+{"t": "{% set s = '<b>'|safe %}{% autoescape false %}{{ s ~ '<' }}{% endautoescape %}", "out": "<b><", "html": true}
+{"t": "{% set s = '<b>'|safe %}{{ s ~ 42 }}|{{ 42 ~ s }}|{{ s ~ none }}|{{ s ~ ['<x>'] }}|{{ s ~ true }}", "out": "<b>42|42<b>|<b>None|<b>[&#39;&lt;x&gt;&#39;]|<b>True", "html": true}
+{"t": "{% set s = '<b>'|safe %}{% set x = s ~ '<' %}{{ x }}|{{ x|length }}|{{ (s ~ '<')|escape }}", "out": "<b>&lt;|7|<b>&lt;", "html": true}
+{"t": "{% set s = '<b>'|safe %}{{ s[0:2] }}|{{ s[1:] }}|{{ s[::-1] }}|{{ s[0] }}|{{ s[-1] }}", "out": "<b|b>|>b<|<|>", "html": true}
+{"t": "{% set s = '<b>'|safe %}{% autoescape true %}{{ s[0:2] }}|{{ s[0] }}{% endautoescape %}", "out": "<b|<"}
+{"t": "{% set s = '<b>'|safe %}{{ (s[0:2]) is escaped }}|{{ (s[0]) is escaped }}|{{ (s * 2) is escaped }}|{{ (s + 'x') is escaped }}", "out": "True|True|True|True"}
+{"t": "{{ (('<b>'|safe) + '<') is escaped }}|{{ ('<' + '<') is escaped }}|{{ (('<b>'|safe)[1:]) is escaped }}", "out": "True|False|True"}
+{"t": "{{ ('<b>'|safe) + '<' }}", "out": "<b>&lt;"}
+{"t": "{{ ('<b>'|safe) + '<' }}", "out": "<b>&lt;", "html": true}
+{"t": "{{ ('<b>'|safe) * 2 }}", "out": "<b><b>", "html": true}
+{"t": "{{ ('<b>'|safe)[0:2] }}", "out": "<b", "html": true}
+{"t": "{{ ('<b>'|safe) ~ '<' }}", "out": "<b>&lt;", "j2": "&lt;b&gt;&lt;", "why": "jinja2-mistake", "html": true}
+{"t": "{% autoescape true %}{{ ('<b>'|safe) ~ '<' }}{% endautoescape %}", "out": "<b>&lt;", "j2": "&lt;b&gt;&lt;", "why": "jinja2-mistake"}
+{"t": "{{ ('<'|escape) ~ 'a' }}", "out": "&lt;a", "j2": "&amp;lt;a", "why": "jinja2-mistake", "html": true}
+{"t": "{% set s = '<b>'|safe %}{{ ('&' * 3) + s }}", "out": "&amp;&amp;&amp;<b>", "html": true}
+{"t": "{% set s = '<b>'|safe %}{% set c %}{{ s }}<{% endset %}{{ c }}|{{ c + '<' }}", "out": "<b><|<b><&lt;", "html": true}
+{"t": "{% set s = '<b>'|safe %}{% filter upper %}{{ s + '<' }}{% endfilter %}", "out": "<B>&LT;", "html": true}
+{"t": "{% set s = '<b>'|safe %}{{ [s, '<']|join }}|{{ ['<', s]|join('&') }}", "out": "<b>&lt;|&lt;&amp;<b>", "html": true}
+{"t": "{% set s = '<b>'|safe %}{{ s + 1 }}", "err": "invalid operation: tried to use + operator on unsupported types string and number (in case:1)"}
+{"t": "{% set s = '<b>'|safe %}{{ s * 'x' }}", "err": "invalid operation: strings can only be multiplied with integers (in case:1)"}
+{"t": "{% set s = '<b>'|safe %}{{ s * 1.5 }}", "err": "invalid operation: strings can only be multiplied with integers (in case:1)"}
+{"t": "{% set e = true %}{% set m = '<b>'|safe %}{% autoescape e %}{{ m ~ '<' }}{% endautoescape %}", "out": "<b>&lt;", "j2": "&lt;b&gt;&lt;", "why": "jinja2-mistake"}
+{"t": "{% set e = false %}{% set m = '<b>'|safe %}{% autoescape e %}{{ m ~ '<' }}{% endautoescape %}", "out": "<b><"}

@@ -2435,8 +2435,8 @@
 {"t": "{{ true|replace('a', 'b') }}", "out": "True"}
 {"t": "{{ true|replace('', '-') }}", "out": "-T-r-u-e-"}
 {"t": "{{ true|replace('a', 'b', 1) }}", "out": "True"}
-{"t": "{{ true|round }}", "out": "1.0", "j2": "1", "why": "table-order"}
-{"t": "{{ true|round(1) }}", "out": "1.0", "j2": "1", "why": "table-order"}
+{"t": "{{ true|round }}", "out": "1"}
+{"t": "{{ true|round(1) }}", "out": "1"}
 {"t": "{{ true|round(1, 'floor') }}", "out": "1.0"}
 {"t": "{{ true|round(1, 'ceil') }}", "out": "1.0"}
 {"t": "{{ true|round(0, 'x') }}", "err": "invalid operation: method must be common, ceil or floor (in case:1)"}
@@ -2595,8 +2595,8 @@
 {"t": "{{ false|replace('a', 'b') }}", "out": "Fblse"}
 {"t": "{{ false|replace('', '-') }}", "out": "-F-a-l-s-e-"}
 {"t": "{{ false|replace('a', 'b', 1) }}", "out": "Fblse"}
-{"t": "{{ false|round }}", "out": "0.0", "j2": "0", "why": "table-order"}
-{"t": "{{ false|round(1) }}", "out": "0.0", "j2": "0", "why": "table-order"}
+{"t": "{{ false|round }}", "out": "0"}
+{"t": "{{ false|round(1) }}", "out": "0"}
 {"t": "{{ false|round(1, 'floor') }}", "out": "0.0"}
 {"t": "{{ false|round(1, 'ceil') }}", "out": "0.0"}
 {"t": "{{ false|round(0, 'x') }}", "err": "invalid operation: method must be common, ceil or floor (in case:1)"}
@@ -4634,7 +4634,7 @@
 {"t": "{{ range(3)[::-1] }}", "out": "[2, 1, 0]", "j2": "range(2, -1, -1)", "why": "range-is-list"}
 {"t": "{{ range(3).a }}", "err": "undefined value (in case:1)"}
 {"t": "{{ range(3)['a'] }}", "err": "undefined value (in case:1)"}
-{"t": "{{ -range(3) }}", "err": "invalid operation: tried to use - operator on unsupported type plain object (in case:1)"}
+{"t": "{{ -range(3) }}", "err": "invalid operation: tried to use - operator on unsupported type sequence (in case:1)"}
 {"t": "{{ not range(3) }}", "out": "False"}
 {"t": "{% for i in range(3) %}{{ i }},{% else %}empty{% endfor %}", "out": "0,1,2,"}
 {"t": "{% if range(3) %}y{% else %}n{% endif %}", "out": "y"}

@@ -221,9 +221,7 @@ mod builtins {
     ///
     /// By default aliased to `equalto` and `==`.
     pub(crate) fn is_eq(value: &Value, other: &Value) -> Result<bool, Error> {
-        ok!(crate::undefined::assert_defined(value));
-        ok!(crate::undefined::assert_defined(other));
-        Ok(*value == *other)
+        crate::value::equal(value, other)
     }
 
     /// Test version of `!=`.

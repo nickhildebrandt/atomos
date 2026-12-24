@@ -331,3 +331,116 @@
 {"t": "{{ 1 }}\n", "out": "1\n"}
 {"t": "{{ 1 }}\n\n", "out": "1\n\n"}
 {"t": "\n", "out": "\n"}
+{"t": "{% set port = 80 %}{% filter upper %}{% set port = 8080 %}x{% endfilter %}{{ port }}", "out": "X80"}
+{"t": "{% set port = 80 %}{% set c %}{% set port = 8080 %}x{% endset %}{{ port }}", "out": "80"}
+{"t": "{% set port = 80 %}{% autoescape false %}{% set port = 8080 %}{% endautoescape %}{{ port }}", "out": "80"}
+{"t": "{% filter upper %}{% set fresh = 1 %}{% endfilter %}{{ fresh }}", "err": "undefined value (in case:1)"}
+{"t": "{% set c %}{% set fresh = 1 %}{% endset %}{{ fresh }}", "err": "undefined value (in case:1)"}
+{"t": "{% autoescape true %}{% set fresh = 1 %}{% endautoescape %}{{ fresh }}", "err": "undefined value (in case:1)"}
+{"t": "{% set port = 80 %}{% filter upper %}{{ port }}{% set port = 8080 %}{{ port }}{% endfilter %}{{ port }}", "out": "80808080"}
+{"t": "{% set port = 80 %}{% set c %}{% set port = port + 1 %}{{ port }}{% endset %}{{ c }}|{{ port }}", "out": "81|80"}
+{"t": "{% set ns = namespace(x=1) %}{% filter upper %}{% set ns.x = 2 %}{% endfilter %}{{ ns.x }}", "out": "2"}
+{"t": "{% set ns = namespace(x=1) %}{% set c %}{% set ns.x = 2 %}{% endset %}{{ ns.x }}", "out": "2"}
+{"t": "{% set ns = namespace(x=1) %}{% autoescape false %}{% set ns.x = 2 %}{% endautoescape %}{{ ns.x }}", "out": "2"}
+{"t": "{% set c %}{% set c = 'inner' %}{{ c }}{% endset %}{{ c }}", "out": "inner"}
+{"t": "{% for i in [1, 2] %}{% filter upper %}{% set y = i %}{{ y }}{% endfilter %}{% endfor %}{{ y is defined }}", "out": "12False"}
+{"t": "{% for i in [1, 2] %}{% set c %}{{ loop.index }}{% endset %}{{ c }}{% endfor %}", "out": "12"}
+{"t": "{% with a = 1 %}{% filter upper %}{% set a = 2 %}{% endfilter %}{{ a }}{% endwith %}", "out": "1"}
+{"t": "{% filter upper %}{% filter lower %}{% set z = 1 %}{% endfilter %}{{ z is defined }}{% endfilter %}", "out": "FALSE"}
+{"t": "{% set d = {'n': 3} %}{{ -d.n }}|{{ -d['n'] }}|{{ -[1, 2][0] }}", "out": "-3|-3|-1"}
+{"t": "{% set ns = namespace(n=3) %}{{ -ns.n }}|{{ +ns.n }}|{{ - -ns.n }}|{{ -ns.n|abs }}", "out": "-3|3|3|3"}
+{"t": "{% for i in [1, 2] %}{{ -loop.index }}{% endfor %}", "out": "-1-2"}
+{"t": "{{ -2 ** 2 }}|{{ -[2][0] ** 2 }}|{{ 2 ** -[2][0] }}", "out": "4|4|0.25"}
+{"t": "{{ -range(3)|length }}", "err": "invalid operation: tried to use - operator on unsupported type sequence (in case:1)"}
+{"t": "{{ -[3][0] * 3 }}|{{ 1 - -[3][0] }}|{{ [-[1][0], -1] }}", "out": "-9|4|[-1, -1]"}
+{"t": "{{ -'a' }}", "err": "invalid operation: tried to use - operator on unsupported type string (in case:1)"}
+{"t": "{{ -[1][0]() }}", "err": "invalid operation: value of type number is not callable (in case:1)"}
+{"t": "{{ ('ab'|chain([1, 2]))[1:] }}", "out": "['b', 1, 2]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ ('ab'|chain([1, 2]))[:-1] }}|{{ ('ab'|chain([1, 2]))[-2:] }}|{{ ('ab'|chain([1, 2]))[::2] }}", "out": "['a', 'b', 1]|[1, 2]|['a', 1]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ ([1, 2]|zip([3, 4]|chain('ab')))[1:] }}", "out": "[[2, 4]]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ ('ab'|chain([1, 2]))[1:3] }}|{{ ('ab'|chain([1, 2]))[::-1] }}", "out": "['b', 1]|[2, 1, 'b', 'a']", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{% if 0 %}a{% elif 0 %}b{% elif 1 %}c{% elif 1 %}d{% else %}e{% endif %}", "out": "c"}
+{"t": "{% if 0 %}a{% elif 0 %}b{% else %}e{% endif %}|{% if 0 %}a{% elif 0 %}b{% endif %}|{% if 1 %}a{% elif x %}b{% endif %}", "out": "e||a"}
+{"t": "{% if 0 %}a{% elif x %}b{% endif %}", "err": "undefined value (in case:1)"}
+{"t": "{% if 0 %}{% elif 1 %}{% set v = 1 %}{% endif %}{{ v }}", "out": "1"}
+{"t": "{{ 'a' if 0 else 'b' if 0 else 'c' if 1 else 'd' }}|{{ 1 if 1 if 0 else 0 }}|{{ (1 if 0) is defined }}", "out": "c|0|False"}
+{"t": "{{ '\u03a3\u03af\u03c3\u03c5\u03c6\u03bf\u03c2 \u03bf\u03b4\u03bf\u03c2. \u03c3\u03b1\u03c2-\u03c3\u03b1\u03c2 (\u03b1\u03c3) \u03a3 \u03b1\u03c3'|title }}|{{ '\u03a3\u0391\u03a3 \u03a3\u0391\u03a3'|title }}|{{ '\u0391\u03a3'|title }}", "out": "\u03a3\u03af\u03c3\u03c5\u03c6\u03bf\u03c2 \u039f\u03b4\u03bf\u03c2. \u03a3\u03b1\u03c2-\u03a3\u03b1\u03c2 (\u0391\u03c3) \u03a3 \u0391\u03c3|\u03a3\u03b1\u03c2 \u03a3\u03b1\u03c2|\u0391\u03c3"}
+{"t": "{{ [{'a': 'B'}, {'a': 'a'}]|sort(attribute='a,a') }}|{{ [{'a': 'B'}, {'a': 'a'}]|sort(attribute='a') }}", "out": "[{'a': 'a'}, {'a': 'B'}]|[{'a': 'a'}, {'a': 'B'}]"}
+{"t": "{{ [{'a': 'B', 'b': 1}, {'a': 'a', 'b': 2}]|sort(attribute='a,b', case_sensitive=true) }}", "out": "[{'a': 'B', 'b': 1}, {'a': 'a', 'b': 2}]"}
+{"t": "{{ [x]|join('|') }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ['a', x]|join }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [1, 2]|join(x) }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [1 if 0]|join('|') }}", "out": ""}
+{"t": "{{ [x] == [0] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [x] != [0] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [x] == [0, 1] }}", "out": "False"}
+{"t": "{{ [0, x] == [1, 0] }}", "out": "False"}
+{"t": "{{ 0 in [0, x] }}", "out": "True"}
+{"t": "{{ 0 in [x, 0] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [x] in [[0]] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ {'a': x} == {'a': 0} }}", "err": "undefined value (in case:1)"}
+{"t": "{{ {'a': x} == {'b': 0} }}", "out": "False"}
+{"t": "{{ [[x]] == [[0]] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [x] is eq [0] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 0 is in [x] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [[x]]|select('eq', [0])|list }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 0 in [0[0]] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 1 if [x] == [0] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [1, 2, 3][0:0] < [] }}", "out": "False"}
+{"t": "{{ [1, 2, 3][1:] == [2, 3] }}", "out": "True"}
+{"t": "{{ [1, 2, 3][::-1] > [2] }}", "out": "True"}
+{"t": "{{ [1, 2, 3][1:] + [4] }}", "out": "[2, 3, 4]"}
+{"t": "{{ true|round }}", "out": "1"}
+{"t": "{{ false|round(2) }}", "out": "0"}
+{"t": "{{ [true|round] }}", "out": "[1]"}
+{"t": "{{ true|round(method='floor') }}", "out": "1.0"}
+{"t": "{{ [[1]]|unique|list }}", "out": "[[1]]", "j2err": "TypeError", "why": "tuple-is-list"}
+{"t": "{{ ([1] + [2]) < [3] }}", "out": "True"}
+{"t": "{% set l = [1, 2] %}{{ (l + l) < [] }}", "out": "False"}
+{"t": "{{ ([1] * 2) < [3] }}", "out": "True"}
+{"t": "{{ [1, 2] * 2 }}", "out": "[1, 2, 1, 2]"}
+{"t": "{{ 2 * [1] }}", "out": "[1, 1]"}
+{"t": "{{ [] * 5 }}", "out": "[]"}
+{"t": "{{ 0[0] in [] }}", "err": "undefined value (in case:1)", "j2": "False", "why": "refused-strictly"}
+{"t": "{{ x in [] }}", "err": "undefined value (in case:1)", "j2": "False", "why": "refused-strictly"}
+{"t": "{{ x is in [] }}", "err": "undefined value (in case:1)", "j2": "False", "why": "refused-strictly"}
+{"t": "{{ [] in x }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x in [1] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x in {} }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x in 'a' }}", "err": "undefined value (in case:1)"}
+{"t": "{% if false %}{{ l[] }}{% endif %}", "err": "syntax error: unexpected `]` (in case:1)", "j2": "", "why": "refused-strictly"}
+{"t": "{% set a = [1] + [2] %}{{ a > a }}", "out": "False"}
+{"t": "{% set a = [1] + [2] %}{{ [3] > a }}", "out": "True"}
+{"t": "{% set a = [1] + [2] %}{{ [a] < [[3]] }}", "out": "True"}
+{"t": "{{ [x] < [0] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [0, x] < [1, x] }}", "out": "True"}
+{"t": "{{ ([1] + [x]) < [1, 2] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [1, 2] * true }}", "out": "[1, 2]"}
+{"t": "{{ [1] * -1 }}", "out": "[]"}
+{"t": "{{ (l * 0) < [] }}", "err": "invalid operation: tried to use * operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ ([1] + [2])|sort }}", "out": "[1, 2]"}
+{"t": "{{ [[1] + [2], [0]]|sort }}", "out": "[[0], [1, 2]]"}
+{"t": "{{ [[1] + [2], [0]]|max }}", "out": "[1, 2]"}
+{"t": "{% set y = 1 %}{% filter replace('a', y) %}a{% set y = 2 %}{% endfilter %}", "out": "2"}
+{"t": "{% filter replace('a', y) %}a{% set y = 2 %}{% endfilter %}", "out": "2"}
+{"t": "{% set y = 1 %}{% set x | replace('a', y) %}a{% set y = 2 %}{% endset %}{{ x }}|{{ y }}", "out": "2|1"}
+{"t": "{% set x | replace('a', y) %}a{% set y = 2 %}{% endset %}{{ x }}", "out": "2"}
+{"t": "{% set y = 1 %}{% filter replace('a', y) %}a{% set y = 2 %}{% endfilter %}{{ y }}", "out": "21"}
+{"t": "{{ 6 is divisibleby -3 }}", "err": "missing argument (in case:1)"}
+{"t": "{{ 6 is divisibleby(-3) }}", "out": "True"}
+{"t": "{{ -1 is sameas -1 }}", "err": "missing argument (in case:1)"}
+{"t": "{{ 6 is divisibleby +3 }}", "err": "missing argument (in case:1)"}
+{"t": "{% set s = 1 %}{% for x in [] %}{% else %}{% set s = 0 %}{{ s }}{% endfor %}|{{ s }}", "out": "0|1"}
+{"t": "{% for x in [] %}{% else %}{% set t = 0 %}{% endfor %}{{ t is defined }}", "out": "False"}
+{"t": "{% set ns = namespace(x=1) %}{% for x in [] %}{% else %}{% set ns.x = 2 %}{% endfor %}{{ ns.x }}", "out": "2"}
+{"t": "{% set s = 1 %}{% for x in [1] %}{% set s = 0 %}{% endfor %}{{ s }}", "out": "1"}
+{"t": "{% for x in [] %}{% else %}{{ loop is defined }}{% endfor %}", "out": "False"}
+{"t": "{% for x in [1, 2] recursive %}{% for y in [] %}{% else %}{% set z = x %}{{ z }}{% endfor %}{% endfor %}{{ z is defined }}", "out": "12False"}
+{"t": "{{ [x]|sort|length }}", "err": "undefined value (in case:1)", "j2": "1", "why": "refused-strictly"}
+{"t": "{{ [x, 1]|sort|length }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [{'a': 1}]|sort(attribute='b')|length }}", "err": "undefined value (in case:1)", "j2": "1", "why": "refused-strictly"}
+{"t": "{{ [{'a': 1}, {'a': 2}]|sort(attribute='b')|length }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [{'a': 1}]|sort(attribute='a,b')|length }}", "out": "1"}
+{"t": "{{ [x]|max is defined }}", "out": "False"}
+{"t": "{{ [x]|min is defined }}", "out": "False"}
+{"t": "{{ (\u0027ab\u0027|chain(\u0027c\u0027)) == [\u0027a\u0027, \u0027b\u0027] }}", "out": "False", "j2err": "TemplateAssertionError", "why": "extra-here"}

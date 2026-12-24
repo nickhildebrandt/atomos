@@ -1,1 +1,1 @@
-{{ 'a b-c<b>&amp;</b>'|wordwrap(3|striptags|and not %}{
+P{{ 'a b-c<b>&amp;</b>'|wordwrap(3|striptags|and not %}{

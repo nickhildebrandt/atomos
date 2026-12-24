@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error as _;
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::io;
 use std::sync::Arc;
 
@@ -1475,6 +1475,85 @@ fn a_chain_of_table_merges_stays_flat() {
     assert_eq!(rendered(template, Value::from(())), "500|499");
 }
 
+/// Safe text joined to plain text is held to the bound on text as it is
+/// joined, the plain part counted as it is escaped: four bytes an `<` past
+/// 16 MiB is refused, as long a text that is all safe made.
+///
+/// Verifies: REQ-TEMPLATE-5. Technique: boundary. Oracle: specification.
+#[test]
+fn safe_text_joined_is_held_to_the_bound_on_text() {
+    let joined = |plain: &str| {
+        format!("{{% set m = ('a' * 8388608)|safe %}}{{{{ (m + '{plain}' * 2097152)|length }}}}")
+    };
+    // 8 MiB safe, and 2 Mi plain `<`, escaped to 8 MiB: the bound itself.
+    assert_eq!(rendered(&joined("<"), Value::from(())), "16777216");
+    let error = refused(&joined("<a"), Value::from(()));
+    assert!(
+        error.to_string().contains("MiB"),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
+/// An item that failed to be made, looked for in a list, is refused even
+/// where the list is empty and nothing is compared to it, and so is one
+/// compared: the error it holds is said, never answered as not found or
+/// unequal.
+///
+/// Verifies: REQ-TEMPLATE-8. Technique: partition. Oracle: specification.
+#[test]
+fn a_failed_item_looked_for_is_refused() {
+    for template in [
+        "{{ (1|chain([1]))|first in [] }}",
+        "{{ (1|chain([1]))|first is in [] }}",
+        "{{ (1|chain([1]))|first == 1 }}",
+    ] {
+        let error = refused(template, Value::from(()));
+        assert!(!error.to_string().is_empty(), "{template}");
+    }
+}
+
+/// A literal list or table of one item past the bound is refused, and one
+/// at the bound made -- of constants, which the parser folds, and with a
+/// name among them, which the render builds.
+///
+/// Verifies: REQ-TEMPLATE-9. Technique: boundary. Oracle: specification.
+#[test]
+fn a_literal_is_held_to_the_bound_on_a_list_s_items() {
+    let list = |first: &str, items: usize| {
+        format!("{{{{ [{first}{}]|length }}}}", ", 0".repeat(items - 1))
+    };
+    let table = |first: &str, pairs: usize| {
+        let rest = (1..pairs).fold(String::new(), |mut rest, key| {
+            write!(rest, ", {key}: 0").expect("a string takes what is written");
+            rest
+        });
+        format!("{{{{ {{{first}: 0{rest}}}|length }}}}")
+    };
+    for first in ["0", "n"] {
+        assert_eq!(
+            rendered(&list(first, 100_000), context(&[("n", Value::from(0))])),
+            "100000"
+        );
+        let error = refused(&list(first, 100_001), context(&[("n", Value::from(0))]));
+        assert!(
+            error.to_string().contains("100000 items"),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(
+            rendered(&table(first, 100_000), context(&[("n", Value::from(-1))])),
+            "100000"
+        );
+        let error = refused(&table(first, 100_001), context(&[("n", Value::from(-1))]));
+        assert!(
+            error.to_string().contains("100000 items"),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+}
+
 #[test]
 fn what_is_reversed_is_gathered_within_the_bound_on_a_list() {
     // What gives its items one after another is gathered before it is
@@ -1499,5 +1578,170 @@ fn what_is_reversed_is_gathered_within_the_bound_on_a_list() {
             "{template}: {}",
             atomos_error::said(&error)
         );
+    }
+}
+
+// --- what a template's shape costs: depth, folding, lines -------------------
+
+/// The stack a template is compiled and rendered on in these tests and in
+/// the fuzz target: more than twice what the deepest template the parser's
+/// bounds allow needs -- at most 448 KiB, 148 nested calls, in the tests',
+/// the release, AFL's and coverage's builds alike ([measurement 0247] on a
+/// build VM, 2026-12-24) -- and half of what a thread of Rust's has.
+///
+/// [measurement 0247]: ../../../docs/measurements/0247-the-template-engine-s-stack-by-build.md
+const SMALL_STACK: usize = 1 << 20;
+
+/// `work` on a thread of its own with [`SMALL_STACK`] bytes of stack, its
+/// panic the test's: a stack that overflows aborts the whole process, so the
+/// test passes only where nothing ran out.
+fn on_a_small_stack(work: impl FnOnce() + Send) {
+    std::thread::scope(|scope| {
+        let run = std::thread::Builder::new()
+            .stack_size(SMALL_STACK)
+            .spawn_scoped(scope, work)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        if let Err(panic) = run.join() {
+            std::panic::resume_unwind(panic);
+        }
+    });
+}
+
+/// A chain of `elif` of any length nests nothing: a hundred thousand
+/// branches -- 1.7 MB of template, where a chain nested in `else`s aborted a
+/// main thread's 8 MiB (archreview r30) -- compile and render on a small
+/// stack, the branch taken the first whose test is true.
+///
+/// Verifies: REQ-TEMPLATE-6. Technique: boundary. Oracle: specification.
+#[test]
+fn an_elif_chain_of_any_length_compiles_and_renders_on_a_small_stack() {
+    on_a_small_stack(|| {
+        let branches = (1..100_000).fold(String::new(), |mut branches, branch| {
+            write!(branches, "{{% elif n == {branch} %}}{branch}")
+                .expect("a string takes what is written");
+            branches
+        });
+        let source = format!("{{% if n == 0 %}}0{branches}{{% else %}}none{{% endif %}}");
+        for (n, taken) in [(0, "0"), (1, "1"), (99_999, "99999"), (100_000, "none")] {
+            assert_eq!(rendered(&source, context(&[("n", Value::from(n))])), taken);
+        }
+    });
+}
+
+/// A chain of `if` expressions -- each `else` holding the next, or each
+/// tested again -- is held to the bound every chain is: a thousand levels,
+/// the expression's own and its last operand's among them, so 998 `if`s,
+/// which compile and render on a small stack; one more is refused with a
+/// syntax error, never a stack that overflows.
+///
+/// Verifies: REQ-TEMPLATE-6. Technique: boundary. Oracle: specification.
+#[test]
+fn a_chain_of_if_expressions_is_held_to_the_bound_of_links() {
+    on_a_small_stack(|| {
+        let values = context(&[("z", Value::from(false)), ("t", Value::from(true))]);
+        let nested = |links: usize| format!("{{{{ {}1 }}}}", "0 if z else ".repeat(links));
+        let chained = |links: usize| format!("{{{{ 1{} }}}}", " if t".repeat(links));
+        for (form, chain) in [
+            ("nested", &nested as &dyn Fn(usize) -> String),
+            ("chained", &chained),
+        ] {
+            assert_eq!(rendered(&chain(998), values.clone()), "1", "{form}");
+            let error = refused(&chain(999), values.clone());
+            assert_eq!(error.kind(), ErrorKind::SyntaxError, "{form}");
+            assert!(
+                error.to_string().contains("maximum recursion limits"),
+                "{form}: {}",
+                atomos_error::said(&error)
+            );
+        }
+    });
+}
+
+/// The deepest template of each kind the parser's bounds allow compiles,
+/// renders and is dropped on a small stack: brackets, lists, calls and a
+/// filter's arguments nested as deep as they may be, statements and loops
+/// as deep, and chains of operators, filters and lookups as long.
+///
+/// Verifies: REQ-TEMPLATE-6. Technique: boundary. Oracle: invariant.
+#[test]
+fn the_deepest_template_the_bounds_allow_runs_on_a_small_stack() {
+    on_a_small_stack(|| {
+        let values = context(&[("t", Value::from(true))]);
+        // Calls nested as deep as they may be compile; the innermost is
+        // then the render's first refusal, a function nobody gave.
+        let calls = format!("{{{{ {}1{} }}}}", "f(".repeat(148), ")".repeat(148));
+        assert_eq!(
+            refused(&calls, values.clone()).kind(),
+            ErrorKind::UnknownFunction
+        );
+        for (template, answer) in [
+            (
+                format!("{{{{ {}1{} }}}}", "(".repeat(74), ")".repeat(74)),
+                "1",
+            ),
+            (
+                format!("{{{{ {}1{} }}}}", "1|default(".repeat(148), ")".repeat(148)),
+                "1",
+            ),
+            (
+                format!("{{{{ ({}1{})|length }}}}", "[".repeat(73), "]".repeat(73)),
+                "1",
+            ),
+            (
+                format!("{}x{}", "{% if t %}".repeat(149), "{% endif %}".repeat(149)),
+                "x",
+            ),
+            (
+                format!(
+                    "{}x{}",
+                    "{% for i in [1] %}".repeat(140),
+                    "{% endfor %}".repeat(140)
+                ),
+                "x",
+            ),
+            (format!("{{{{ 1{} }}}}", " + 0".repeat(998)), "1"),
+            (format!("{{{{ -1{} }}}}", "|abs".repeat(998)), "1"),
+        ] {
+            assert_eq!(
+                rendered(&template, values.clone()),
+                answer,
+                "{template:.60}"
+            );
+        }
+    });
+}
+
+/// What constant folding leaves to the render, the render works out as
+/// folding would have: a thousand and ninety-nine values of a kibibyte,
+/// past the mebibyte a template's folding makes.
+///
+/// Verifies: REQ-TEMPLATE-2. Technique: boundary. Oracle: specification.
+#[test]
+fn what_folding_leaves_to_the_render_renders_alike() {
+    let output = rendered(&"{{ 'a' * 1024 }}".repeat(1100), Value::from(()));
+    assert_eq!(output, "a".repeat(1100 * 1024));
+}
+
+/// An error names the line it is on, past the 65,535 lines a count of 16
+/// bits holds, which a template of 16 MiB has room for many times over:
+/// at that count, one past it, and further on -- an undefined name and a
+/// syntax error alike.
+///
+/// Verifies: REQ-TEMPLATE-7. Technique: boundary. Oracle: specification.
+#[test]
+fn an_error_names_its_line_past_sixty_five_thousand_lines() {
+    for line in [65_535, 65_536, 70_001] {
+        let above = "\n".repeat(line - 1);
+        for (template, kind) in [
+            (
+                format!("{above}{{{{ nobody }}}}"),
+                ErrorKind::UndefinedError,
+            ),
+            (format!("{above}{{{{ 1 + }}}}"), ErrorKind::SyntaxError),
+        ] {
+            let error = refused(&template, Value::from(()));
+            assert_eq!(error.kind(), kind);
+            assert_eq!(error.line(), Some(line), "{kind:?} on line {line}");
+        }
     }
 }

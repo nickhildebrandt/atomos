@@ -72,7 +72,7 @@ crates/atomos-jinja/src/value/merge_object.rs	7
 crates/atomos-jinja/src/value/mod.rs	18
 crates/atomos-jinja/src/value/namespace_object.rs	1
 crates/atomos-jinja/src/value/object.rs	8
-crates/atomos-jinja/src/value/ops.rs	14
+crates/atomos-jinja/src/value/ops.rs	4
 crates/atomos-jinja/src/vm/context.rs	6
 crates/atomos-jinja/src/vm/loop_object.rs	8
 crates/atomos-jinja/src/vm/mod.rs	5
