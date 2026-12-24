@@ -143,6 +143,10 @@ mod host_key;
 // test stands for, booted by itself and by `atomos test` (Q-157).
 #[path = "qemu/atomos_test.rs"]
 mod atomos_test;
+// systemd's credentials a hypervisor or the firmware hands a machine, none
+// of them taken (decision 0337).
+#[path = "qemu/from_outside.rs"]
+mod from_outside;
 
 use std::path::Path;
 use std::time::Duration;

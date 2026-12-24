@@ -52,7 +52,10 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{UDISKS_MOUNT_OPTIONS, udisks_mount_options};
+use atomos_config::expectations::{
+    CREDENTIAL_IMPORTS, GENERATORS, MASKED_GENERATORS, MASKED_UNITS, UDISKS_MOUNT_OPTIONS,
+    VARLINK_FOR_ROOT, udisks_mount_options,
+};
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -60,6 +63,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
+use crate::systemd;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -69,29 +73,8 @@ pub const ID: &str = "hardening";
 /// which is where a system's own answer belongs.
 const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
 
-/// Where systemd looks for a generator of the administrator's, before its
-/// own under `/usr/lib/systemd/system-generators`: a link here to
-/// `/dev/null` by a generator's name keeps that one from running, as
-/// `systemd.generator(7)` says a generator is disabled.
-const GENERATORS: &str = "/etc/systemd/system-generators";
-
 /// What a masked generator's link points at.
 const MASKED: &str = "/dev/null";
-
-/// systemd's generators no atomos machine runs, each with why.
-///
-/// `systemd-ssh-generator` binds `sshd` -- wherever a configuration's `ssh`
-/// block, or a package, installed it -- to sockets of its own: `AF_VSOCK`
-/// port 22 in a virtual machine, `/run/ssh-unix-local/socket` always, and
-/// whatever `systemd.ssh_listen=` or the `ssh.listen` credential names. Each
-/// is a way in by SSH that the `ssh` block did not declare, past the
-/// firewall's rules for `reachable_from`; and in a virtual machine without
-/// vsock it fails at every boot (`Failed to query local AF_VSOCK CID`). atomos
-/// uses none of them: SSH is the `ssh` block's, on the networks it names.
-pub const MASKED_GENERATORS: &[(&str, &str)] = &[(
-    "systemd-ssh-generator",
-    "binds sshd to vsock and local sockets the ssh block does not declare",
-)];
 
 /// What every image gets, whatever it is for.
 ///
@@ -220,11 +203,18 @@ impl Module for Hardening {
         .reads_nothing()
         .writes(Place::path(SYSCTL))
         .writes(Place::path(UDISKS_MOUNT_OPTIONS));
-        Ok(vec![
-            masked()
-                .fold(step, |step, (link, _)| step.writes(Place::path(link)))
-                .with("forwards", routes.to_string()),
-        ])
+        let step = masked()
+            .fold(step, |step, (link, _)| step.writes(Place::path(link)))
+            .with("forwards", routes.to_string());
+        let step = MASKED_UNITS
+            .iter()
+            .fold(step, |step, (unit, _)| step.writes(systemd::masking(unit)));
+        let step = CREDENTIAL_IMPORTS.iter().fold(step, |step, import| {
+            step.writes(systemd::importing_none(import.unit))
+        });
+        Ok(vec![VARLINK_FOR_ROOT.iter().fold(step, |step, socket| {
+            step.writes(systemd::for_root_at(socket.unit))
+        })])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -275,6 +265,30 @@ impl Module for Hardening {
             image.link(&link, MASKED).map_err(|source| {
                 Error::tree(ID, format!("masking {link}, which {why}"), source)
             })?;
+        }
+        // What the machine takes from outside its image (decision 0337).
+        for (unit, _) in MASKED_UNITS {
+            systemd::mask(image, unit)?;
+        }
+        for import in CREDENTIAL_IMPORTS {
+            systemd::import_none(
+                image,
+                import.unit,
+                &[
+                    "Imports no credential the machine was handed at boot (decision 0337):",
+                    import.takes,
+                ],
+            )?;
+        }
+        for socket in VARLINK_FOR_ROOT {
+            systemd::for_root(
+                image,
+                socket.unit,
+                &[
+                    "Root's alone until systemd 261 (GHSA-5rm9-cc37-35gq, decision 0337);",
+                    socket.given_up,
+                ],
+            )?;
         }
         Ok(())
     }

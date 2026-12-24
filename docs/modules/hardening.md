@@ -125,7 +125,7 @@ is refused alike, and no program runs for it. kmod's
 refusal (`modprobe.d(5)`) and stopped nothing that did not ask `modprobe`.
 
 Every module that depends on a blocked one is named in its own right, so each
-is refused by its own name. The word is some 580 bytes of the line; the whole
+is refused by its own name. The word is some 690 bytes of the line; the whole
 line, a test image's longest and atomos Setup's profile included, stays under
 the 2,047 bytes an x86-64 kernel takes (`COMMAND_LINE_SIZE`,
 `arch/x86/include/asm/setup.h`, held by `deliver`'s tests).
@@ -143,6 +143,7 @@ M4.144).
 | FireWire | `firewire-core` and everything built on it: `firewire-ohci`, `-sbp2`, `-net`, `sbp_target`, `firedtv`, and the FireWire sound drivers |
 | Old and exotic filesystems | `cramfs`, `freevxfs`, `jffs2`, `hfs`, `hfsplus`, `gfs2`, and `adfs`, `affs`, `befs`, `bfs`, `efs`, `hpfs`, `minix`, `nilfs2`, `omfs`, `qnx4`, `qnx6`, `romfs`, `sysv`, `ufs` |
 | A test driver | `vivid`, a virtual video device that has been the way in for more than one privilege escalation |
+| The iSCSI initiator | `scsi_transport_iscsi`, `libiscsi`, `libiscsi_tcp`, `iscsi_tcp`, and the adapters that offload it: `libcxgbi`, `cxgb3i`, `cxgb4i`, `bnx2i`, `qedi`, `be2iscsi`, `qla4xxx`, `ib_iser`. No atomos machine attaches iSCSI storage, and a disk an iSCSI target announces hands udev words that systemd before 261 passes on unchecked to start units as root -- the workaround of GHSA-m8q3-73v4-wvg7 ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)) |
 
 The names are the Debian kernel's own. The full list is
 `atomos_config::expectations::blocklist::BLOCKED`, in the crate
@@ -240,22 +241,86 @@ about optical discs and ISO files alone.
 
 ### The generators no atomos machine runs
 
-One of systemd's own generators is masked on every image, by a link to
+Three of systemd's own generators are masked on every image, by a link to
 `/dev/null` at `/etc/systemd/system-generators/<name>`, the way
 [`systemd.generator(7)`](https://www.freedesktop.org/software/systemd/man/257/systemd.generator.html)
-disables one. The list is `atomos_modules::hardening::MASKED_GENERATORS`,
-each with its reason.
+disables one. The list is `atomos_config::expectations::MASKED_GENERATORS`,
+each with its reason; the claims `hardening:generator_masked/<name>` hold the
+running machine to it.
 
 | Generator | Why it does not run |
 | --- | --- |
 | `systemd-ssh-generator` | Wherever `sshd` is installed -- by the [`ssh`](ssh.md) block or by a package -- it binds it to sockets of its own: `AF_VSOCK` port 22 in a virtual machine, `/run/ssh-unix-local/socket` always, and whatever `systemd.ssh_listen=` on the kernel's command line or the `ssh.listen` credential names. Each is a way in by SSH the `ssh` block did not declare, past the firewall's rules for `reachable_from`. atomos uses none of them: SSH is the `ssh` block's, on the networks it names. And in a virtual machine without vsock the generator fails at every boot (`Failed to query local AF_VSOCK CID: Cannot assign requested address`, the desktop demonstration of 2026-12-21) |
+| `systemd-debug-generator` | It writes any unit, and any drop-in over one, that a `systemd.extra-unit.*` or `systemd.unit-dropin.*` credential carries -- a unit of the credential's, run as root at the next boot of a signed image whose sealed secrets open -- and masks and starts units by `systemd.mask=`, `systemd.wants=` and `systemd.debug_shell` on the command line ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)) |
+| `systemd-fstab-generator` | It mounts whatever the `fstab.extra` credential names, wherever it says, and an atomos machine has no `/etc/fstab` of its own for it to read (master prompt D-30): its mounts are units of the unit builder's ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)) |
 
-Masked on every image rather than on those with `sshd`: the generator does
-nothing where there is no `sshd`, and one way on every image is one fewer
-case to reason about. A boot of every QEMU acceptance test fails where any
-generator says it failed (`no_generator_failed`, beside the check that
+The ssh generator is masked on every image rather than on those with
+`sshd`: it does nothing where there is no `sshd`, and one way on every image
+is one fewer case to reason about. A boot of every QEMU acceptance test
+fails where any generator says it failed (`no_generator_failed`, beside the check that
 nothing failed to start): what a failed generator would have made is missing
 without any unit failing, so its line is its only trace.
+
+### What the machine takes from outside its image
+
+systemd 257 imports credentials at boot from the firmware's SMBIOS table
+(type 11) and from QEMU's firmware configuration device -- what a hypervisor
+sets, or what is written into a physical machine's firmware -- and from the
+kernel's command line, and its units and generators act on them as root
+before anything of atomos's runs. An atomos machine takes one of them,
+`atomos.vault`, for the keyring alone ([keyring](keyring.md)); every other is
+closed on every image ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)):
+
+- **The generators** above.
+- **The services that import them**, each of systemd 257's units that says
+  `ImportCredential=` (`atomos_config::expectations::CREDENTIAL_IMPORTS`):
+  a drop-in of the image's, `15-atomos-credentials.conf`, resets it, so the
+  service imports none. The gettys (`agetty.autologin`, `login.noauth`: a
+  root shell at the console unasked), tmpfiles (`tmpfiles.extra`: any file;
+  `ssh.authorized_keys.root`), sysusers and firstboot (`passwd.*`: root's
+  password), sysctl (`sysctl.extra`: every kernel setting), udev's loader
+  (`udev.rules.*`: a rule whose `RUN` runs as root), journald
+  (`journal.forward_to_socket`), and networkd and its generator
+  (`network.*`). The claims `hardening:credentials_refused/<unit>` ask
+  systemd what each imports, and that it loaded the unit at all.
+- **The debug shell**, `debug-shell.service`, masked: a root shell on
+  `tty9` without a password, which nothing of atomos's starts and which a
+  crafted storage device could start through udev before systemd 261
+  (GHSA-m8q3-73v4-wvg7). `hardening:unit_masked/debug-shell.service`.
+- **The command line** is the image's own: `atomos-init` stops a boot whose
+  line differs ([decision 0102](../decisions/0102-the-image-s-own-command-line.md)),
+  so `systemd.set_credential=`, `systemd.mask=`, `systemd.wants=`,
+  `systemd.run=` and the rest of systemd's words never reach systemd from
+  outside the signed image.
+- **The boot partition's `*.cred` files**, which systemd's stub hands an
+  initramfs under `/.extra/credentials`, reach no systemd: the initramfs is
+  `atomos-init`'s, which reads none of them, and systemd starts in the root
+  alone.
+
+What PID 1 reads itself stays as systemd reads it, from the hypervisor or the
+firmware alone: `system.machine_id` (the machine's ID is `atomos-init`'s, from
+the ESP, and systemd reuses it), `system.hostname` (the configuration's
+`/etc/hostname` comes first) and `vmm.notify_socket` (systemd's boot progress
+said to the hypervisor). None runs anything.
+
+### systemd's advisories, until systemd 261
+
+Three of systemd's advisories of 2026-08-10 are open in systemd 257.13,
+Debian's for trixie: no 257 release and no trixie suite fixes them, and the
+fixed releases are 258.8, 259.6, 260.2 and 261 on. Each is mitigated as its
+own workaround says until the image takes systemd 261 or later (the
+recipe's v263, roadmap M24.19), when the mitigation goes. The lists were
+read at systemd 257.13 (`atomos_config::expectations::SYSTEMD_READ_AT`); a
+test holds the program behaviour catalogue's `systemd` and `udev` to that
+version (`the_ways_in_from_outside_were_read_at_the_systemd_the_image_takes`),
+and the catalogue's first systemd of another version fails it, naming the
+lists to read again and these mitigations to drop:
+
+| Advisory | Mitigation | Claim |
+| --- | --- | --- |
+| GHSA-m8q3-73v4-wvg7 (udev: a storage device's words reach `SYSTEMD_WANTS`; medium) | The iSCSI initiator and its adapters on [the blocklist](#the-blocklist), the advisory's workaround; the debug shell masked, the unit it names | `hardening:not_shipped/iscsi`, `hardening:modules/blocked`, `hardening:unit_masked/debug-shell.service` |
+| GHSA-5rm9-cc37-35gq (sd-json: a Varlink message of any depth; low) | `io.systemd.Credentials` and `io.systemd.Hostname` root's alone (`SocketMode=0600`, `15-atomos-varlink.conf`), the advisory's workaround. Open: PID 1's `io.systemd.ManagedOOM` and `userdb/io.systemd.DynamicUser`, which every account's name lookups ask | `hardening:varlink_for_root/<socket>` |
+| GHSA-3jgj-3phh-hx5j (PID 1 stalled by one call with 500,000 names; low) | None: the workaround, no unprivileged access to PID 1's interfaces, takes `systemctl status` from every account | -- |
 
 ## Prerequisites
 
@@ -432,11 +497,15 @@ Not taken, each with its reason:
 | `hardening:kernel/kfence` | L2 | `/sys/module/kfence/parameters/sample_interval` is `100` | KFENCE samples. The one word a running machine can change, so the one with a breaker: sampling stopped, and started again |
 | `hardening:kernel/kfence_deferrable` | L2 | `/sys/module/kfence/parameters/deferrable` is `Y` | KFENCE takes its sample while the processor is awake anyway, and wakes no idle one for it. Set at boot alone, so not broken on a running machine |
 | `hardening:modules/blocked` | L2 | `/sys/module/kernel/parameters/module_blacklist` (root's alone to read) is the whole list, each name as Kbuild spells it | The kernel refuses every blocked module by its name. Set as it boots alone, so not broken on a running machine; the testkit's guest boots without the word and loads the module (below) |
-| `hardening:not_shipped/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | No file of `dccp`, `firewire-core`, `hfsplus` or `vivid` in the running kernel's tree, and `modprobe --config=/dev/null --show-depends` says each is not found | Each category is not shipped ([kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)) |
+| `hardening:not_shipped/protocols`, `/firewire`, `/filesystems`, `/test_drivers`, `/iscsi` | L2 | No file of `dccp`, `firewire-core`, `hfsplus`, `vivid` or `iscsi_tcp` in the running kernel's tree, and `modprobe --config=/dev/null --show-depends` says each is not found | Each category is not shipped ([kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)) |
 | `hardening:modules/needs_met` | L2 | Every module of the running kernel's tree finds each module its `.modinfo` names, in the tree or built in | Leaving the blocked modules out broke nothing |
 | `hardening:filesystems/udf_read_only` | L3 | The daemon writes an image laid out as Windows' installation media are -- UDF 1.02 behind an ISO 9660 bridge, its partition read-only, `autorun.inf` and a `sources/install.wim` of 5 GiB less 8 KiB, sparse -- to the directory the claim names, `/run`, and `mount --read-write -t udf -o loop` it: refused as write-protected. `mount --read-only`: mounted as `udf`, `ro` in `mountinfo`, the ISO 9660 note not shown, `autorun.inf` as written, `install.wim` of its size, nought at its start and its last block past 4 GiB as written. Unmounted -- every mount left there undone, the kernel's table read for it -- and the files taken away. Broken by a `blacklist udf` line in `modprobe.d`, which the mount's request for the alias `fs-udf` meets with no module and no program run, and the driver taken out | The kernel loads UDF, mounts it read-only and refuses a read-only medium read and written |
 | `hardening:filesystems/udisks_udf_read_only` | L2 | `/etc/udisks2/mount_options.conf` is the module's text, whole -- `[defaults]` without `rw`, UDF's `ro`, UDF's lists under every other signature, the writable lists -- so a line allowing `rw` again anywhere in it fails the claim | udisks is told to mount UDF read-only and to refuse `rw`, on every machine; what udisks does with it is measurement 0153's and the module's test's |
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs` -- none of a package's: the kernel's own list leaves it out, as `hardening:modules/blocked` holds. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
+| `hardening:generator_masked/systemd-ssh-generator`, `/systemd-debug-generator`, `/systemd-fstab-generator` | L2 | `/etc/systemd/system-generators/<name>` is a link to `/dev/null` | systemd runs none of the three ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)). Broken by the link pointed elsewhere |
+| `hardening:unit_masked/debug-shell.service` | L2 | `systemctl show --property=LoadState` says `LoadState=masked` | Nothing starts the debug shell, a device's `SYSTEMD_WANTS` among them. Broken by `systemctl unmask`, mended by `systemctl mask` |
+| `hardening:credentials_refused/<unit>`, each of systemd 257's units that imports credentials | L2 | `systemctl show --property=ImportCredential --property=LoadState` of the unit -- of `getty@tty1.service` for the template `getty@.service` -- says `ImportCredential=` with nothing after it and `LoadState=loaded`: a name systemd has no unit of answers `not-found`, and holds nothing | The unit imports none of the credentials the machine was handed. Broken by a runtime drop-in that imports one glob again |
+| `hardening:varlink_for_root/systemd-creds.socket`, `/systemd-hostnamed.socket` | L2 | The socket's file is mode `0600` | Only root opens the two Varlink sockets until systemd 261 (GHSA-5rm9-cc37-35gq). Broken by its mode flipped |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | systemd knows no such unit (`systemctl show -P LoadState` says `not-found`) -- it went with the package tooling (Q-402) -- or `systemctl is-enabled <unit>` says `disabled`, where the image keeps its tooling. Broken by the timer enabled: the package's, or one put in `/etc/systemd/system` where there is none | Nothing periodic tries to administer a machine that is updated by being replaced |
 | `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for chrony on every machine, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
 | `hardening:running/<unit>` | L3 | `systemctl show --property=ActiveState <unit>` says `ActiveState=active` | It runs, confined: a measure of a unit nothing started says nothing |

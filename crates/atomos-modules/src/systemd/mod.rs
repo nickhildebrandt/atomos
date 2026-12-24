@@ -73,7 +73,8 @@ pub use commands::{Command, Outside};
 pub use drop_ins::{
     Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
     Protection, UPHOLDS, alias, boot_critical, boot_verdict, bound, carried, change, condition,
-    disable, enable, harden, made_a_boot_check, take_back, upheld, upholding,
+    disable, enable, for_root, for_root_at, harden, import_none, importing_none, made_a_boot_check,
+    mask, masking, take_back, upheld, upholding,
 };
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
