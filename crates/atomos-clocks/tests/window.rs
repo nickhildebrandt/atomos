@@ -166,7 +166,8 @@ fn served() -> Service {
     let service = Service::new(
         interface::NAME,
         Setup {
-            clocks: Clocks::fixed(SERVICE_BOOT, wall, BOOT, zone),
+            clocks: Clocks::fixed(SERVICE_BOOT, wall, BOOT, zone)
+                .unwrap_or_else(|error| panic!("{}", said(&error))),
             sink: Sink::Silent,
             wake: None,
             file: None,
