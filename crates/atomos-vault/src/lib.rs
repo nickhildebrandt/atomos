@@ -34,6 +34,7 @@
 
 pub mod administrator;
 pub mod authority;
+pub mod compartment;
 mod early;
 mod format;
 pub mod project;
@@ -328,6 +329,32 @@ impl Vault {
         self.derived(&label, &format!("the key of the pool {pool}"))
     }
 
+    /// What this vault is, said without anything of its secret: the framed
+    /// SHA-256 ([`atomos_cryptography::digest::framed`], domain
+    /// `atomos vault identity`) of 32 bytes derived from its master key with
+    /// HKDF-SHA256 under a label of its own. The same vault -- sealed again,
+    /// or under another passphrase -- has the same identity; another vault,
+    /// another. Its master key is 32 random bytes drawn when the vault was
+    /// made, none of them from its passphrase, so the identity is no check
+    /// of a guessed passphrase: a guess reaches the master key only through
+    /// the vault's own wrapping of it, which whoever holds the vault can
+    /// try guesses against already; and the digest of a derived key gives
+    /// back neither that key, the master key, nor any other key the vault
+    /// derives, each under a label of its own (Q-489; decision 0013,
+    /// amended 2026-12-24).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the derivation refuses, which it does for no
+    /// key of this length.
+    pub fn identity(&self) -> Result<Identity, Error> {
+        let derived = self.derived(IDENTITY_LABEL, "the vault's identity")?;
+        Ok(Identity(atomos_cryptography::digest::framed(
+            IDENTITY_DOMAIN,
+            &[derived.expose_secret()],
+        )))
+    }
+
     /// A key of 32 bytes derived from this vault's master key with
     /// HKDF-SHA256 under `label` -- the runtime vault's and each pool's are
     /// that long -- `what` it is for said where the derivation refuses.
@@ -355,6 +382,24 @@ const POOL_LABEL: &[u8] = b"atomos pool ";
 /// What the runtime vault's key is derived under, so that it is no other key
 /// this vault's master key could give.
 const RUNTIME_LABEL: &[u8] = b"atomos runtime vault";
+
+/// What the value a vault's identity is the digest of is derived under, so
+/// that it is no key this vault's master key gives for a use.
+const IDENTITY_LABEL: &[u8] = b"atomos vault identity";
+
+/// The domain of the digest a vault's identity is.
+const IDENTITY_DOMAIN: &str = "atomos vault identity";
+
+/// What tells one vault from another, its secret aside ([`Vault::identity`]):
+/// said as its digest in lowercase hexadecimal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Identity([u8; atomos_cryptography::digest::SHA256]);
+
+impl std::fmt::Display for Identity {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&hex::encode(self.0))
+    }
+}
 
 /// The key a machine's runtime vault is opened with, as
 /// [`Vault::runtime_key`] gives it: never printed, and wiped when it goes.
@@ -612,6 +657,41 @@ mod tests {
                 if what.contains("wrapped in 72 bytes")),
             "{named:?}"
         );
+    }
+
+    /// Technique: known answer, then state transition. Oracle: HKDF-SHA256
+    /// (RFC 5869, no salt) under `atomos vault identity` and atomos's
+    /// framing (eight bytes of length, least significant first, before
+    /// each field, the domain first), computed by Python's `hmac` and
+    /// `hashlib`, independently of this crate.
+    #[test]
+    fn a_vault_s_identity_is_its_master_key_s_and_no_passphrase_s() {
+        let entry = SecretBox::new(Box::new([7; KEY]));
+        let counting: Vec<u8> = (0..32).collect();
+        let vault =
+            Vault::open(&crafted(&counting, &entry), &phrase("the passphrase")).expect("it opens");
+        let identity = vault.identity().expect("an identity");
+        assert_eq!(
+            identity.to_string(),
+            "d75cdc301d7b4dc211be148729ccbc89be0ffa17300d8789f68b57cbab74738d"
+        );
+        let other = Vault::open(&crafted(&[0xff; KEY], &entry), &phrase("the passphrase"))
+            .expect("it opens");
+        assert_eq!(
+            other.identity().expect("an identity").to_string(),
+            "dd6d53eb18a563c004afdc5c18b85920a6b8b34d128478907829d1c20b88832a"
+        );
+        // Sealed again, and under another passphrase: the same vault.
+        let again = Vault::open(
+            &vault.written().expect("written"),
+            &phrase("the passphrase"),
+        )
+        .expect("it opens");
+        assert_eq!(again.identity().expect("an identity"), identity);
+        let moved = vault
+            .under(&phrase("another passphrase"))
+            .expect("sealed under another");
+        assert_eq!(moved.identity().expect("an identity"), identity);
     }
 
     #[test]

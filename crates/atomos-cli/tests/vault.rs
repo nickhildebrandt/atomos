@@ -937,8 +937,8 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
     .expect("a project with a WLAN");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - network: wan\n  - network: shop\n    socket: 3c:22:fb:5a:10:01\n\
-         hardware: [wifi]\nvault:\n  unlock: passphrase\n",
+        "networks:\n  - network: wan\n    socket: 3c:22:fb:5a:10:00\n    tagged: false\n  - network: shop\n    \
+         socket: 3c:22:fb:5a:10:01\nhardware: [wifi]\nvault:\n  unlock: passphrase\n",
     )
     .expect("a machine on it");
     let (ok, said) = run(
@@ -959,6 +959,26 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
             && said.contains("`atomos vault set ./gw.atomos.yaml shop-wifi`"),
         "{said}"
     );
+
+    // Put in eleven characters, one short of SAE's floor: a build holds it
+    // to the floor where it brings the machine's vault up to date -- the
+    // secret never said, the field named on the project's line -- and keeps
+    // no compartment of the machine.
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "shop-wifi"],
+        &[PHRASE, "eleven char"],
+    );
+    assert!(ok, "{said}");
+    let said = built_until_it_stops(&at, "gw.atomos.yaml");
+    assert!(
+        said.contains("\"shop-wifi\", which atomos.project.yaml: networks.wifi.passphrase, line")
+            && said.contains("shorter than the 12 characters")
+            && !said.contains("eleven char"),
+        "{said}"
+    );
+    let (ok, listed) = run(&at, &["vault", "list"], &[]);
+    assert!(ok && !listed.contains("machines/gw"), "{listed}");
 }
 
 fn a_project_s_vault_is_the_project_s_whichever_of_its_files_is_named() {

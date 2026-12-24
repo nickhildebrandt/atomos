@@ -36,9 +36,9 @@ pub struct Cli {
     /// Nobody is there to ask: every confirmation counts as given, and every
     /// answer comes from an argument, a file or standard input. What a run
     /// without a person would lack is said before the first step. Writing
-    /// over a device a person would confirm by typing its name takes that
-    /// name as the value, `--yes=sdc`: given for another disk, or not given,
-    /// nothing is written.
+    /// over a device, or removing a machine's vault, which a person would
+    /// confirm by typing its name, takes that name as the value,
+    /// `--yes=sdc`: given for another, or not given, nothing is changed.
     #[arg(
         short,
         long,
@@ -59,7 +59,7 @@ impl Cli {
     }
 
     /// The name `--yes` was given, which confirms writing over the device of
-    /// that name.
+    /// that name, or removing the vault of the machine of that name.
     #[must_use]
     pub fn yes_to(&self) -> Option<&str> {
         self.yes.as_ref().and_then(Option::as_deref)
@@ -975,14 +975,21 @@ pub enum Secrets {
     Show {
         /// The project whose secrets these are, or one of its machines' --
         /// left out where the working directory is a project's -- and the entry's
-        /// name, as `vault:<entry>` writes it.
+        /// name, as `vault:<entry>` writes it, or an entry of a compartment
+        /// after the compartment's name: `machines/<machine>/passphrase`.
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
         words: Vec<String>,
         /// Print it.
         #[arg(long)]
         reveal: bool,
     },
-    /// Take an entry out.
+    /// Take an entry out, or a machine's compartment.
+    ///
+    /// `machines/<machine>` takes the machine's own vault and its passphrase
+    /// out, and its witness beside the project: the next build makes them anew,
+    /// for the machine to be installed anew, whose pools and backups made
+    /// before open with the old vault alone. Confirmed by typing the
+    /// machine's name, or with `--yes=<machine>`.
     ///
     /// The project may be left out where the working directory is one's: a
     /// configuration is always a machine of a project (Q-271).
@@ -990,7 +997,8 @@ pub enum Secrets {
     Remove {
         /// The project whose secrets these are, or one of its machines' --
         /// left out where the working directory is a project's -- and the entry's
-        /// name, as `vault:<entry>` writes it.
+        /// name, as `vault:<entry>` writes it, or a compartment's,
+        /// `machines/<machine>`.
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
         words: Vec<String>,
     },
