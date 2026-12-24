@@ -1302,6 +1302,9 @@ dependencies = [
  "atomos-confinement",
  "atomos-error",
  "atomos-files-model",
+ "atomos-metadata",
+ "atomos-picture",
+ "atomos-picture-loader",
  "atomos-png",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1556,6 +1559,8 @@ name = "atomos-image-viewer-model"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-metadata",
+ "atomos-picture",
  "atomos-png",
  "atomos-testkit",
  "flate2",
@@ -1851,6 +1856,15 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-metadata"
+version = "0.1.0"
+dependencies = [
+ "atomos-png",
  "proptest",
  "thiserror",
 ]
@@ -2278,7 +2292,7 @@ name = "atomos-picture"
 version = "0.1.0"
 dependencies = [
  "atomos-confinement",
- "atomos-image-viewer-model",
+ "atomos-metadata",
  "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2294,7 +2308,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-confinement",
  "atomos-error",
- "atomos-image-viewer-model",
+ "atomos-metadata",
  "atomos-picture",
  "atomos-syscall",
  "atomos-syscall-process",

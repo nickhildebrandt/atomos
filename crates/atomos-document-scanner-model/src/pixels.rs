@@ -259,15 +259,29 @@ pub fn decode(media: &str, bytes: &[u8]) -> Result<Pixels, Undecodable> {
 }
 
 /// A PNG's reader, past its header: its palette and bits expanded and its
-/// samples cut to eight bits.
+/// samples cut to eight bits. A palette of other than whole entries is
+/// corrupt: `png` 0.18.1 panics on the one to two bytes left over as it
+/// expands the first row (the decode helper's fuzz target
+/// `decode_picture_png` found it, decision 0247), and a panic ends the app.
+/// A palette of more than 256 entries `png` refuses itself, by its chunk's
+/// length.
 fn png_reader(bytes: &[u8]) -> Result<png::Reader<Cursor<&[u8]>>, Undecodable> {
     let mut decoder = png::Decoder::new(Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     decoder.set_ignore_text_chunk(true);
     decoder.set_ignore_iccp_chunk(true);
-    decoder
+    let reader = decoder
         .read_info()
-        .map_err(|_| Undecodable::Corrupt(Format::Png))
+        .map_err(|_| Undecodable::Corrupt(Format::Png))?;
+    if reader
+        .info()
+        .palette
+        .as_deref()
+        .is_some_and(|palette| palette.len() % 3 != 0)
+    {
+        return Err(Undecodable::Corrupt(Format::Png));
+    }
+    Ok(reader)
 }
 
 /// The samples a PNG of `colour` is kept in: grey for grey, with or
