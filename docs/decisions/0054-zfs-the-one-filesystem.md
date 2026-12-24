@@ -11,7 +11,12 @@ ZFS; the module built in the release and shipped finished);
 [0063](0063-one-machine-type.md) (2026-12-13):
 the early key is sealed by the TPM alone, never under a passphrase or the
 hypervisor's credential, and no machine boots over the network, so every
-machine has an ESP of its own · **Paragraphs:** §3, §12a, §12c, §13, §15
+machine has an ESP of its own; [0061](0061-the-system-on-partitions-of-its-own.md)
+(2026-12-13): the system leaves the UKI for A/B partitions of its own read
+through dm-verity, and is no longer held in memory; Q-660 (W-1, the owner,
+voice 2026-12-17; W-3, the night of 2026-12-18): the build VM rejected
+below is reversed for people's project builds, as that row bounds it ·
+**Paragraphs:** §3, §12a, §12c, §13, §15
 
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 
@@ -162,6 +167,13 @@ a data filesystem. The system itself stays the squashfs in the signed UKI,
 loaded into memory: ZFS holds the pools and never the root, so the
 initramfs needs no ZFS and no key is unlocked early.
 
+> **Amended 2026-12-24** (recordsconform): the system's place said here is
+> overtaken by [decision 0061](0061-the-system-on-partitions-of-its-own.md)
+> of the next day: the system image is on A/B partitions of its own, read
+> through dm-verity, its root hash on the signed UKI's command line, and is
+> no longer carried in the UKI or held in memory. What follows from it here
+> stands: ZFS holds the pools and never the system.
+
 - **The source is upstream OpenZFS**, its current stable release series
   (Q-371), from the project's signed release tarball, whose key atomos
   carries by fingerprint. It is **the named exception to §12c's rule that
@@ -242,7 +254,7 @@ initramfs needs no ZFS and no key is unlocked early.
 | trixie-backports' ZFS or kernel, per target | A new series lags by up to 21 days in backports, and a backports kernel has no security support; rejected for every device (Q-373) |
 | The Proxmox VE kernel, with ZFS built in | Built on Ubuntu's kernel, not Debian's; redistributing its packages in images breaches its subscription agreement; a kernel of another vendor's security cycle |
 | Ubuntu as the source | Its signed ZFS module is its only advantage here; it brings snaps for browsers, systemd-boot and Unbound in universe, and Canonical's trademark rule |
-| A build VM with real root | Needs `/dev/kvm` and a second boot path on every build; rejected with the package question ([0055](0055-packages-extracted-and-installed-by-dpkg.md)) |
+| A build VM with real root | Needs `/dev/kvm` and a second boot path on every build; rejected with the package question ([0055](0055-packages-extracted-and-installed-by-dpkg.md)). **Amended 2026-12-24** (recordsconform): the rejection is reversed for people's project builds by Q-660 (W-1, the owner, voice 2026-12-17; W-3, the night of 2026-12-18): each built once, in a throwaway VM of its own (roadmap M15.42-M15.47); the row says where atomos's own build runs |
 | An own kernel built now, ZFS in its tree | Every kernel security update becomes a kernel build; the platform keyring already solves the signing; postponed to embedded targets |
 | DKMS on the machine | A compiler in every image, and a key on the machine to sign with |
 | A prebuilt module shipped with atomos | A module must match the image's kernel and carry the operator's signature |
