@@ -128,7 +128,8 @@ pub struct Timestamps {
     pub last_modification: Timespec,
 }
 
-/// `open(2)`: a file opened by its name.
+/// `open(2)`: a file opened by its name, closed when the process executes a program, whatever `flags` say
+/// (`O_CLOEXEC`).
 ///
 /// # Errors
 ///
@@ -137,7 +138,9 @@ pub fn open(path: impl Argument, flags: OFlags, mode: Mode) -> Result<OwnedFd, E
     openat(CWD, path, flags, mode)
 }
 
-/// `openat(2)`: a file opened by its name in `directory`.
+/// `openat(2)`: a file opened by its name in `directory`, closed when the process executes a program, whatever `flags` say
+/// (`O_CLOEXEC`): no caller can ask for a descriptor a program the process
+/// starts inherits, which a map of `spawn::pidfd_spawn` hands it alone.
 ///
 /// # Errors
 ///
@@ -149,7 +152,12 @@ pub fn openat(
     mode: Mode,
 ) -> Result<OwnedFd, Errno> {
     path.with_c_str(|path| {
-        raw::fs::openat(directory.raw_directory(), path, flags.bits(), mode.bits())
+        raw::fs::openat(
+            directory.raw_directory(),
+            path,
+            flags.bits() | libc::O_CLOEXEC.cast_unsigned(),
+            mode.bits(),
+        )
     })
 }
 
@@ -383,12 +391,8 @@ mod tests {
     fn the_working_directory_is_at_fdcwd_and_a_descriptor_is_its_number() {
         assert_eq!(CWD.raw_directory(), libc::AT_FDCWD);
         let directory = tempfile::tempdir().expect("a directory");
-        let opened = super::open(
-            directory.path(),
-            OFlags::DIRECTORY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .expect("opened");
+        let opened =
+            super::open(directory.path(), OFlags::DIRECTORY, Mode::empty()).expect("opened");
         assert_eq!((&opened).raw_directory(), opened.as_raw_fd());
         assert_eq!(opened.as_fd().raw_directory(), opened.as_raw_fd());
     }
@@ -398,14 +402,14 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let folder = super::open(
             directory.path(),
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::DIRECTORY,
             Mode::empty(),
         )
         .expect("the directory opened");
         let made = super::openat(
             &folder,
             "made",
-            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC,
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL,
             Mode::RUSR | Mode::WUSR,
         )
         .expect("made");
@@ -417,7 +421,7 @@ mod tests {
             super::openat(
                 &folder,
                 "made",
-                OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC,
+                OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL,
                 Mode::RUSR,
             )
             .map(drop),
@@ -448,7 +452,7 @@ mod tests {
         super::mkdirat(&folder, "inner", Mode::from_raw_mode(0o700)).expect("a directory made");
         assert_eq!(
             super::unlinkat(&folder, "inner", AtFlags::empty()),
-            Err(Errno::from_raw_os_error(libc::EISDIR))
+            Err(Errno::ISDIR)
         );
         super::unlinkat(&folder, "inner", AtFlags::REMOVEDIR).expect("the directory removed");
         assert_eq!(
@@ -499,7 +503,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let folder = super::open(
             directory.path(),
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::DIRECTORY,
             Mode::empty(),
         )
         .expect("the directory opened");
@@ -518,12 +522,39 @@ mod tests {
         assert_eq!(super::readlinkat(&folder, "nothing"), Err(Errno::NOENT));
     }
 
+    /// Technique: partition (a link to a file, a link to a link), ported
+    /// from rustix 1.1.7's `tests/fs/readlinkat.rs` `test_readlinkat`.
+    /// Oracle: specification -- readlink(2) reads the target of the link
+    /// it names and follows none, so a link to a link reads as the name of
+    /// the link it points at.
+    #[test]
+    fn a_link_to_a_link_reads_as_the_link_it_names() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let folder = super::open(
+            directory.path(),
+            OFlags::RDONLY | OFlags::DIRECTORY,
+            Mode::empty(),
+        )
+        .expect("the directory opened");
+        std::fs::write(directory.path().join("file"), b"").expect("written");
+        super::symlinkat("file", &folder, "link").expect("linked");
+        super::symlinkat("link", &folder, "another").expect("linked");
+        assert_eq!(
+            super::readlinkat(&folder, "link"),
+            Ok(std::path::PathBuf::from("file"))
+        );
+        assert_eq!(
+            super::readlinkat(&folder, "another"),
+            Ok(std::path::PathBuf::from("link"))
+        );
+    }
+
     #[test]
     fn a_target_of_the_longest_path_is_read_whole() {
         let directory = tempfile::tempdir().expect("a directory");
         let folder = super::open(
             directory.path(),
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::DIRECTORY,
             Mode::empty(),
         )
         .expect("the directory opened");
@@ -570,14 +601,14 @@ mod tests {
         std::os::unix::fs::symlink("/", directory.path().join("out")).expect("linked");
         let root = super::open(
             directory.path(),
-            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::PATH | OFlags::DIRECTORY,
             Mode::empty(),
         )
         .expect("opened");
         super::openat2(
             &root,
             "inner",
-            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::PATH | OFlags::DIRECTORY,
             Mode::empty(),
             ResolveFlags::BENEATH,
         )
@@ -587,7 +618,7 @@ mod tests {
             super::openat2(
                 &root,
                 "out",
-                OFlags::PATH | OFlags::CLOEXEC,
+                OFlags::PATH,
                 Mode::empty(),
                 ResolveFlags::BENEATH | ResolveFlags::NO_MAGICLINKS,
             )
@@ -598,7 +629,7 @@ mod tests {
             super::openat2(
                 &root,
                 "out",
-                OFlags::PATH | OFlags::CLOEXEC,
+                OFlags::PATH,
                 Mode::empty(),
                 ResolveFlags::NO_SYMLINKS,
             )
@@ -610,7 +641,7 @@ mod tests {
         super::openat2(
             root.as_fd(),
             "inner",
-            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::PATH | OFlags::DIRECTORY,
             Mode::empty(),
             ResolveFlags::BENEATH,
         )
@@ -618,7 +649,7 @@ mod tests {
         super::openat2(
             super::CWD,
             directory.path().join("inner").as_path(),
-            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::PATH | OFlags::DIRECTORY,
             Mode::empty(),
             ResolveFlags::empty(),
         )
@@ -627,7 +658,7 @@ mod tests {
         let inside = super::openat2(
             &root,
             "out",
-            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::PATH | OFlags::DIRECTORY,
             Mode::empty(),
             ResolveFlags::IN_ROOT,
         )

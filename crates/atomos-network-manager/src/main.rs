@@ -21,6 +21,9 @@ use atomos_network_manager::snapshot::{Store, inherited};
     reason = "a program inside an image answers the unit that runs it on its standard streams -- its version -- never a person (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
+    // What systemd handed, first, on the process's one thread, before any
+    // library runs (`take_inherited`): the model a restart kept.
+    let taken = atomos_syscall::io::take_inherited(&[]).map(|mut taken| taken.listening());
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if atomos_version::asked(&arguments) {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
@@ -38,14 +41,7 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(2);
     }
-    // systemd's descriptors first, before the program opens any of its own
-    // (`take_inherited`): the model a restart kept.
-    let handed = inherited(
-        std::env::var("LISTEN_PID").ok().as_deref(),
-        std::env::var("LISTEN_FDS").ok().as_deref(),
-        std::env::var("LISTEN_FDNAMES").ok().as_deref(),
-        std::process::id().try_into().unwrap_or(0),
-    );
+    let handed = inherited(taken, journal);
     let names: Option<Vec<String>> = handed
         .as_ref()
         .map(|handed| handed.iter().map(|(name, _)| name.clone()).collect());

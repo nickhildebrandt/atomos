@@ -803,7 +803,7 @@ mod tests {
             Err(Errno::BADF),
             Ok((card_named(), Some(0))),
         ]);
-        assert_eq!(said, ["Move", "Err(Errno(9))"]);
+        assert_eq!(said, ["Move", "Err(EBADF (9): Bad file descriptor)"]);
         assert_eq!(left, 1);
     }
 

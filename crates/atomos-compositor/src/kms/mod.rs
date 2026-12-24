@@ -80,6 +80,7 @@ use atomos_syscall::drm::{
     self, AtomicRequest, BlobId, Buffer, ClientCapability, Commit, ConnectorId, CrtcId, Flip,
     FramebufferId, Mode, PlaneId, PropertyId,
 };
+use atomos_syscall::malformed::{Malformed, Unreadable};
 use atomos_syscall::{dmabuf, sync_file};
 use atomos_syscall_process::Errno;
 use atomos_wayland::geometry::{Logical, Rectangle};
@@ -115,6 +116,10 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    /// What the device gave to read is no events as the kernel writes
+    /// them.
+    #[error("the DRM device's events are not as the kernel writes them")]
+    Events(#[source] Malformed),
     /// No connector has a display that can be shown.
     #[error("no connected display with a mode, a free CRTC and a primary plane")]
     NoDisplay,
@@ -1057,7 +1062,10 @@ impl Screen for Kms {
     /// microseconds of `CLOCK_MONOTONIC`, as the kernel stamped them, and
     /// its CRTC's retrace counter.
     fn flips(&mut self) -> Result<Vec<(usize, session::Flip)>, session::Error> {
-        let events = Flip::read_from(&self.card).map_err(refused("say what happened"))?;
+        let events = Flip::read_from(&self.card).map_err(|error| match error {
+            Unreadable::Kernel(errno) => refused("say what happened")(errno),
+            Unreadable::Malformed(malformed) => Error::Events(malformed),
+        })?;
         let mut flips = Vec::new();
         for flip in events {
             // Known by its commit's number: an event of a head given up,
