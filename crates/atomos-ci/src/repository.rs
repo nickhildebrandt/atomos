@@ -68,6 +68,55 @@ pub enum Error {
     },
 }
 
+/// Which Git a question is asked of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Git<'a> {
+    /// The caller's: `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` taken
+    /// as its environment sets them -- the index a commit's hook is given
+    /// among them.
+    #[default]
+    Inherited,
+    /// The repository at the directory asked in, and no other: none of
+    /// those variables taken from the environment, and the index at the
+    /// path given where one is -- a reading that a hook's environment
+    /// cannot point elsewhere, and an index of its own to write.
+    Alone(Option<&'a Path>),
+}
+
+/// What Git said, asked in `directory` with `arguments` and `input`, of
+/// `git`, however it ended; and the question, as a person types it.
+///
+/// # Errors
+///
+/// Git could not be started, or ran too long.
+pub(crate) fn said(
+    directory: &Path,
+    arguments: &[&str],
+    input: Option<Vec<u8>>,
+    git: Git<'_>,
+) -> Result<(process::Said, String), Error> {
+    let mut program = git_of(directory, arguments, git);
+    if let Some(input) = input {
+        program = program.input(input);
+    }
+    let said = program.output(WITHIN)?;
+    Ok((said, program.said()))
+}
+
+/// Git, to be asked in `directory` with `arguments`, of `git`.
+fn git_of(directory: &Path, arguments: &[&str], git: Git<'_>) -> Program {
+    let mut program = Program::new("git").args(arguments).current_dir(directory);
+    if let Git::Alone(index) = git {
+        program = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]
+            .into_iter()
+            .fold(program, Program::env_remove);
+        if let Some(index) = index {
+            program = program.env("GIT_INDEX_FILE", index);
+        }
+    }
+    program
+}
+
 /// Git's answer, asked in `directory`, as bytes.
 ///
 /// # Errors
@@ -78,16 +127,26 @@ pub(crate) fn asked(
     arguments: &[&str],
     input: Option<Vec<u8>>,
 ) -> Result<Vec<u8>, Error> {
-    let mut program = Program::new("git").args(arguments).current_dir(directory);
-    if let Some(input) = input {
-        program = program.input(input);
-    }
-    let said = program.output(WITHIN)?;
+    asked_of(directory, arguments, input, Git::Inherited)
+}
+
+/// Git's answer, asked in `directory` of `git`, as bytes.
+///
+/// # Errors
+///
+/// Git could not be asked, or refused.
+pub(crate) fn asked_of(
+    directory: &Path,
+    arguments: &[&str],
+    input: Option<Vec<u8>>,
+    git: Git<'_>,
+) -> Result<Vec<u8>, Error> {
+    let (said, asked) = said(directory, arguments, input, git)?;
     if said.exit.success() {
         Ok(said.output)
     } else {
         Err(Error::Refused {
-            asked: program.said(),
+            asked,
             said: String::from_utf8_lossy(&said.errors).trim().to_owned(),
         })
     }
@@ -99,7 +158,16 @@ pub(crate) fn asked(
 ///
 /// Git could not say: no repository there.
 pub fn root(directory: &Path) -> Result<PathBuf, Error> {
-    let said = asked(directory, &["rev-parse", "--show-toplevel"], None)?;
+    root_of(directory, Git::Inherited)
+}
+
+/// The root of the Git work tree `directory` is in, as `git` says it.
+///
+/// # Errors
+///
+/// Git could not say: no repository there.
+pub(crate) fn root_of(directory: &Path, git: Git<'_>) -> Result<PathBuf, Error> {
+    let said = asked_of(directory, &["rev-parse", "--show-toplevel"], None, git)?;
     Ok(PathBuf::from(
         String::from_utf8_lossy(&said).trim_end_matches('\n'),
     ))
@@ -134,7 +202,7 @@ pub fn committed(root: &Path, revision: &str, places: &[&str]) -> Result<Tree, E
 /// The tree `revision` names, or the index where it names none, under
 /// `places`, a link above any of them refused.
 fn read(root: &Path, revision: Option<&str>, places: &[&str]) -> Result<Tree, Error> {
-    let listed = listed(root, revision, places)?;
+    let listed = listed(root, revision, places, Git::Inherited)?;
     unhidden(root, revision, places, &listed, false)?;
     tree_of(&listed, &|objects| {
         asked(root, &["cat-file", "--batch"], Some(objects.into_bytes()))
@@ -142,21 +210,14 @@ fn read(root: &Path, revision: Option<&str>, places: &[&str]) -> Result<Tree, Er
 }
 
 /// Git asked for the entries of the tree `revision` names, or of the index
-/// where it names none, under `places`, in the form of `ls-files --stage
-/// -z`: a commit's tree in the index's form, so that one reading serves
-/// both. The empty place is the whole tree, which Git is asked for by naming
-/// no place: it takes an empty one for no path at all.
+/// where it names none, under `places`. The empty place is the whole tree,
+/// which Git is asked for by naming no place: it takes an empty one for no
+/// path at all. A commit's tree is asked in Git's own form, which
+/// [`listed`] writes in the index's: a `--format` would quote a path that
+/// holds a byte outside printable ASCII, even where `-z` is given.
 fn arguments<'a>(revision: Option<&'a str>, places: &[&'a str]) -> Vec<&'a str> {
     let mut arguments = match revision {
-        Some(revision) => vec![
-            "ls-tree",
-            "-r",
-            "-z",
-            "--full-tree",
-            "--format=%(objectmode) %(objectname) 0%x09%(path)",
-            revision,
-            "--",
-        ],
+        Some(revision) => vec!["ls-tree", "-r", "-z", "--full-tree", revision, "--"],
         None => vec!["ls-files", "--stage", "-z", "--"],
     };
     if !places.contains(&"") {
@@ -165,9 +226,50 @@ fn arguments<'a>(revision: Option<&'a str>, places: &[&'a str]) -> Vec<&'a str> 
     arguments
 }
 
-/// Git's answer for the entries [`arguments`] asks of.
-fn listed(root: &Path, revision: Option<&str>, places: &[&str]) -> Result<Vec<u8>, Error> {
-    asked(root, &arguments(revision, places), None)
+/// Git's answer for the entries [`arguments`] asks of `git`, in the form of
+/// `ls-files --stage -z`: a commit's tree in the index's form, so that one
+/// reading serves both.
+///
+/// # Errors
+///
+/// Git could not be asked, or refused.
+pub(crate) fn listed(
+    root: &Path,
+    revision: Option<&str>,
+    places: &[&str],
+    git: Git<'_>,
+) -> Result<Vec<u8>, Error> {
+    let said = asked_of(root, &arguments(revision, places), None, git)?;
+    Ok(match revision {
+        Some(_) => staged_form(&said),
+        None => said,
+    })
+}
+
+/// `said`, `ls-tree -z`'s entries -- each a mode, a type and an object
+/// before a tab and the path -- in the form of `ls-files --stage -z`: the
+/// mode, the object and the stage 0.
+fn staged_form(said: &[u8]) -> Vec<u8> {
+    let mut written = Vec::with_capacity(said.len());
+    for entry in said
+        .split(|byte| *byte == 0)
+        .filter(|entry| !entry.is_empty())
+    {
+        let tab = entry
+            .iter()
+            .position(|byte| *byte == b'\t')
+            .unwrap_or(entry.len());
+        let mut head = entry[..tab].split(|byte| *byte == b' ');
+        let mode = head.next().unwrap_or_default();
+        let object = head.nth(1).unwrap_or_default();
+        written.extend_from_slice(mode);
+        written.push(b' ');
+        written.extend_from_slice(object);
+        written.extend_from_slice(b" 0");
+        written.extend_from_slice(&entry[tab..]);
+        written.push(0);
+    }
+    written
 }
 
 /// Whether the symbolic links of the tree `revision` names, or of the index
@@ -196,8 +298,9 @@ fn unhidden(
     // A place that names every path names every link, and hides none.
     if !places.contains(&"") {
         let every = arguments(revision, &[""]);
+        let all = self::listed(root, revision, &[""], Git::Inherited)?;
         refused.extend(
-            links(&asked(root, &every, None)?, &every)?
+            links(&all, &every)?
                 .into_iter()
                 .filter(|link| !shown.contains(link))
                 .filter(|link| places.iter().any(|place| beneath(link, place))),
@@ -307,10 +410,9 @@ fn beneath(link: &str, place: &str) -> bool {
 ///
 /// Git could not be asked, refused, or answered out of its form.
 pub fn files(root: &Path, revision: Option<&str>) -> Result<Vec<(String, String)>, Error> {
-    let arguments = arguments(revision, &[""]);
     listing(
-        &asked(root, &arguments, None)?,
-        &arguments,
+        &listed(root, revision, &[""], Git::Inherited)?,
+        &arguments(revision, &[""]),
         &[REGULAR, EXECUTABLE, LINK],
     )
 }
@@ -369,6 +471,19 @@ fn links(listed: &[u8], arguments: &[&str]) -> Result<Vec<String>, Error> {
 ///
 /// Git could not be asked, refused, or answered out of its form.
 pub fn objects(root: &Path, objects: &[String]) -> Result<Vec<Vec<u8>>, Error> {
+    objects_of(root, objects, Git::Inherited)
+}
+
+/// The bytes of each of `objects`, in order, read by `git`.
+///
+/// # Errors
+///
+/// Git could not be asked, refused, or answered out of its form.
+pub(crate) fn objects_of(
+    root: &Path,
+    objects: &[String],
+    git: Git<'_>,
+) -> Result<Vec<Vec<u8>>, Error> {
     if objects.is_empty() {
         return Ok(Vec::new());
     }
@@ -377,7 +492,12 @@ pub fn objects(root: &Path, objects: &[String]) -> Result<Vec<Vec<u8>>, Error> {
         asked_for.push_str(object);
         asked_for.push('\n');
     }
-    let answered = asked(root, &["cat-file", "--batch"], Some(asked_for.into_bytes()))?;
+    let answered = asked_of(
+        root,
+        &["cat-file", "--batch"],
+        Some(asked_for.into_bytes()),
+        git,
+    )?;
     blobs(&answered, objects.len())
 }
 
@@ -441,7 +561,7 @@ pub fn scratch(variable: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Option<
 /// directory could be made.
 pub fn export(root: &Path, places: &[&str], within: &Path) -> Result<tempfile::TempDir, Error> {
     use std::os::unix::fs::DirBuilderExt as _;
-    let staged = listed(root, None, places)?;
+    let staged = listed(root, None, places, Git::Inherited)?;
     unhidden(root, None, places, &staged, true)?;
     let listed: Vec<u8> = listing(&staged, &arguments(None, places), &[REGULAR, EXECUTABLE])?
         .into_iter()
@@ -614,7 +734,7 @@ pub(crate) fn names(said: &[u8]) -> Vec<String> {
 
 /// Every merged entry of `git ls-files --stage -z`: its mode, object and
 /// path; an entry of a conflict's stages is none of the index's tree.
-fn entries(listed: &[u8]) -> Result<Vec<(String, String, String)>, Malformed> {
+pub(crate) fn entries(listed: &[u8]) -> Result<Vec<(String, String, String)>, Malformed> {
     let mut entries = Vec::new();
     for entry in listed
         .split(|byte| *byte == 0)
@@ -796,7 +916,10 @@ pub fn commit(root: &Path, revision: &str, places: &[&str]) -> Result<Option<Tre
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Error, Malformed, batch, export, linked, scratch, staged, tree_of};
+    use super::{
+        Error, Git, Malformed, asked_of, batch, export, files, linked, listed, scratch, staged,
+        staged_form, tree_of,
+    };
 
     /// Git asked in `directory`, which must agree.
     fn git(directory: &std::path::Path, arguments: &[&str]) {
@@ -806,6 +929,88 @@ mod tests {
             .output(super::WITHIN)
             .expect("git ran");
         assert!(said.exit.success(), "git {arguments:?}: {said:?}");
+    }
+
+    /// Verifies: REQ-CI-624. Technique: equivalence partitioning over a
+    /// path's bytes -- printable ASCII, a letter beyond it, a space -- and
+    /// over the Git asked: the caller's, and the repository alone with an
+    /// index of its own. Oracle: specification -- each path as it is
+    /// written, never quoted, from a commit and from an index alike.
+    #[test]
+    fn a_commit_s_paths_are_read_as_written_and_an_index_of_one_s_own_is_read() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        git(root, &["init", "-q"]);
+        for path in ["plain.md", "docs/caf\u{e9}.md", "docs/a b.md"] {
+            std::fs::create_dir_all(root.join(path).parent().expect("in a directory"))
+                .expect("made");
+            std::fs::write(root.join(path), path).expect("written");
+        }
+        git(root, &["add", "."]);
+        git(
+            root,
+            &[
+                "-c",
+                "user.name=the test",
+                "-c",
+                "user.email=",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "--no-verify",
+                "-m",
+                "chore: three paths",
+            ],
+        );
+        let paths = |listed: Vec<(String, String)>| -> Vec<String> {
+            listed.into_iter().map(|(_, path)| path).collect()
+        };
+        let expected = ["docs/a b.md", "docs/caf\u{e9}.md", "plain.md"];
+        assert_eq!(paths(files(root, Some("HEAD")).expect("read")), expected);
+        assert_eq!(paths(files(root, None).expect("read")), expected);
+        let tree = super::committed(root, "HEAD", &[""]).expect("read");
+        assert_eq!(
+            tree.file("docs/caf\u{e9}.md"),
+            Some("docs/caf\u{e9}.md".as_bytes())
+        );
+        // An index of the repository's alone, made from nothing: what it
+        // holds is its own, and the repository's index stays as it was.
+        let index = root.join("own-index");
+        let alone = Git::Alone(Some(&index));
+        asked_of(root, &["read-tree", "--empty"], None, alone).expect("emptied");
+        assert_eq!(listed(root, None, &[""], alone).expect("listed"), b"");
+        assert_eq!(
+            listed(root, None, &[""], Git::Alone(None)).expect("listed"),
+            listed(root, None, &[""], Git::Inherited).expect("listed")
+        );
+        assert!(index.is_file());
+        assert_eq!(
+            super::root_of(root, Git::Alone(None)).expect("a root"),
+            super::root(root).expect("a root")
+        );
+        // Alone, the caller's variables are not handed on -- as a hook's
+        // GIT_DIR or GIT_INDEX_FILE would be -- and the index given is set.
+        let alone = format!("{:?}", super::git_of(root, &["status"], alone));
+        assert!(
+            alone.contains(r#"removed: ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]"#),
+            "{alone}"
+        );
+        assert!(
+            alone.contains(&format!(
+                r#"set: [("GIT_INDEX_FILE", {:?})]"#,
+                index.as_os_str()
+            )),
+            "{alone}"
+        );
+        let inherited = format!("{:?}", super::git_of(root, &["status"], Git::Inherited));
+        assert!(inherited.contains("removed: [], "), "{inherited}");
+        assert!(inherited.contains("set: [], "), "{inherited}");
+        assert_eq!(
+            staged_form(b"100644 blob aaa\tdocs/\xff x.md\x00120000 blob bbb\tlink\0"),
+            b"100644 aaa 0\tdocs/\xff x.md\x00120000 bbb 0\tlink\0"
+        );
+        assert_eq!(staged_form(b""), b"");
     }
 
     /// Verifies: REQ-DEP-1. Technique: equivalence partitioning over a

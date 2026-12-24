@@ -86,6 +86,11 @@ impl Tree {
         self.entries.insert(path.into(), entry);
     }
 
+    /// The entry at `path` taken out of the tree, where it holds one.
+    pub fn remove(&mut self, path: &str) -> Option<Entry> {
+        self.entries.remove(path)
+    }
+
     /// The entry at `path`.
     #[must_use]
     pub fn get(&self, path: &str) -> Option<&Entry> {
@@ -195,8 +200,10 @@ impl Tree {
 
     /// The directory `root`, which holds `before`, made to hold this tree:
     /// every entry `before` holds and this one does not removed, with the
-    /// directories that leaves empty, and every entry new or changed
-    /// written, a file `0644` or `0755` as its kind says.
+    /// directories that leaves empty and this tree has no entry below, and
+    /// then every entry new or changed written, a file `0644` or `0755` as
+    /// its kind says -- so that a directory may give way to a file of its
+    /// name, and a file to a directory.
     ///
     /// # Errors
     ///
@@ -213,19 +220,19 @@ impl Tree {
                 parent = directory.parent();
             }
         }
+        // The deepest first, so that a directory is empty once its own
+        // emptied directories are gone; one that still holds an entry stays.
+        for directory in emptied.iter().rev() {
+            let at = root.join(directory);
+            if !self.is_directory(&directory.to_string_lossy()) && at.is_dir() {
+                std::fs::remove_dir(&at).map_err(|error| Error::Written(at, error))?;
+            }
+        }
         for (path, entry) in self.iter() {
             if before.get(path) != Some(entry) {
                 let at = root.join(path);
                 let replaced = before.get(path).is_some();
                 placed(&at, entry, replaced).map_err(|error| Error::Written(at, error))?;
-            }
-        }
-        // The deepest first, so that a directory is empty once its own
-        // emptied directories are gone; one that still holds an entry stays.
-        for directory in emptied.iter().rev() {
-            let at = root.join(directory);
-            if !self.is_directory(&directory.to_string_lossy()) && at.exists() {
-                std::fs::remove_dir(&at).map_err(|error| Error::Written(at, error))?;
             }
         }
         Ok(())
@@ -384,6 +391,15 @@ mod tests {
         assert!(!scratch.path().join("gone").exists());
         assert!(!scratch.path().join("a/b").exists());
         assert_eq!(after.conformance().len(), 4);
+        // A directory gives way to a file of its name, and back.
+        let mut file = after.clone();
+        file.remove("a/kept.rs");
+        file.insert("a", Entry::file("a file now"));
+        file.write(scratch.path(), &after).unwrap();
+        assert_eq!(Tree::read(scratch.path()).unwrap(), file);
+        after.write(scratch.path(), &file).unwrap();
+        assert_eq!(Tree::read(scratch.path()).unwrap(), after);
+        assert_eq!(file.remove("nothing"), None);
     }
 
     /// Verifies: REQ-CI-597. Technique: fault-injection. Oracle: specification.

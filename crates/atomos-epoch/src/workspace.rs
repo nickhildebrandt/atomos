@@ -28,6 +28,9 @@ pub struct Workspace {
     root: PathBuf,
     /// The workspace's manifest.
     manifest: Manifest,
+    /// The directories of the workspace's members, as Cargo finds them
+    /// from its manifest ([`atomos_cargo::members`]).
+    members: Vec<PathBuf>,
     /// The lock.
     lock: Lock,
     /// The lock's packages, by their place in it, each to what a build of
@@ -73,10 +76,14 @@ impl Workspace {
             path: lock_path.clone(),
             why,
         })?;
+        let members =
+            atomos_cargo::members::found(root, &manifest).map_err(|why| Error::Members {
+                path: manifest_path.clone(),
+                why,
+            })?;
         let mut watched = vec![manifest_path, lock_path];
         watched.extend(
-            manifest
-                .members
+            members
                 .iter()
                 .map(|member| root.join(member).join("Cargo.toml")),
         );
@@ -129,6 +136,7 @@ impl Workspace {
         Ok(Self {
             root: root.to_path_buf(),
             manifest,
+            members,
             lock,
             graph,
             ours,
@@ -150,11 +158,11 @@ impl Workspace {
         &self.watched
     }
 
-    /// The directories of the workspace's members, as its manifest names
-    /// them.
+    /// The directories of the workspace's members, as Cargo finds them
+    /// from its manifest.
     #[must_use]
     pub fn members(&self) -> &[PathBuf] {
-        &self.manifest.members
+        &self.members
     }
 
     /// The package a name a crate links under is.
