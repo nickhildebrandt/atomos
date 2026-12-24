@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	4a788969d31c71f8
+inputs	c680059953e80de4
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -87,7 +87,6 @@ workspace	atomos-hardware-harness 0.1.0	-
 workspace	atomos-hotplug 0.1.0	-
 workspace	atomos-https 0.1.0	-
 workspace	atomos-image 0.1.0	-
-workspace	atomos-image-names 0.1.0	-
 workspace	atomos-image-viewer-model 0.1.0	-
 workspace	atomos-ingress 0.1.0	-
 workspace	atomos-init 0.1.0	-
@@ -106,7 +105,6 @@ workspace	atomos-login-client 0.1.0	-
 workspace	atomos-manual-build 0.1.0	-
 workspace	atomos-matching 0.1.0	-
 workspace	atomos-mdns 0.1.0	-
-workspace	atomos-metadata 0.1.0	-
 workspace	atomos-microphones 0.1.0	-
 workspace	atomos-modulekit 0.1.0	-
 workspace	atomos-modules 0.1.0	-
@@ -151,7 +149,6 @@ workspace	atomos-qemu 0.1.0	-
 workspace	atomos-qr 0.1.0	-
 workspace	atomos-realtime 0.1.0	-
 workspace	atomos-recipe 0.1.0	-
-workspace	atomos-recovery 0.1.0	-
 workspace	atomos-reflect 0.1.0	-
 workspace	atomos-removal 0.1.0	-
 workspace	atomos-replication 0.1.0	-
@@ -179,7 +176,6 @@ workspace	atomos-system-monitor-model 0.1.0	-
 workspace	atomos-system-settings 0.1.0	-
 workspace	atomos-system-settings-model 0.1.0	-
 workspace	atomos-template 0.1.0	-
-workspace	atomos-test-image 0.1.0	-
 workspace	atomos-test-world 0.1.0	-
 workspace	atomos-testd 0.1.0	-
 workspace	atomos-testkit 0.1.0	-
@@ -562,7 +558,6 @@ workspace-tests	atomos-hardware-harness 0.1.0	-
 workspace-tests	atomos-hotplug 0.1.0	-
 workspace-tests	atomos-https 0.1.0	-
 workspace-tests	atomos-image 0.1.0	-
-workspace-tests	atomos-image-names 0.1.0	-
 workspace-tests	atomos-image-viewer-model 0.1.0	-
 workspace-tests	atomos-ingress 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
@@ -581,7 +576,6 @@ workspace-tests	atomos-login-client 0.1.0	-
 workspace-tests	atomos-manual-build 0.1.0	-
 workspace-tests	atomos-matching 0.1.0	-
 workspace-tests	atomos-mdns 0.1.0	-
-workspace-tests	atomos-metadata 0.1.0	-
 workspace-tests	atomos-microphones 0.1.0	-
 workspace-tests	atomos-modulekit 0.1.0	-
 workspace-tests	atomos-modules 0.1.0	-
@@ -626,7 +620,6 @@ workspace-tests	atomos-qemu 0.1.0	-
 workspace-tests	atomos-qr 0.1.0	-
 workspace-tests	atomos-realtime 0.1.0	-
 workspace-tests	atomos-recipe 0.1.0	-
-workspace-tests	atomos-recovery 0.1.0	-
 workspace-tests	atomos-reflect 0.1.0	-
 workspace-tests	atomos-removal 0.1.0	-
 workspace-tests	atomos-replication 0.1.0	-
@@ -654,7 +647,6 @@ workspace-tests	atomos-system-monitor-model 0.1.0	-
 workspace-tests	atomos-system-settings 0.1.0	-
 workspace-tests	atomos-system-settings-model 0.1.0	-
 workspace-tests	atomos-template 0.1.0	-
-workspace-tests	atomos-test-image 0.1.0	-
 workspace-tests	atomos-test-world 0.1.0	-
 workspace-tests	atomos-testd 0.1.0	-
 workspace-tests	atomos-testkit 0.1.0	-
@@ -983,7 +975,6 @@ atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
 atomos-cli	atomos-https 0.1.0	-
 atomos-cli	atomos-image 0.1.0	-
-atomos-cli	atomos-image-names 0.1.0	-
 atomos-cli	atomos-ingress 0.1.0	-
 atomos-cli	atomos-init 0.1.0	-
 atomos-cli	atomos-jinja 0.1.0	-
@@ -1015,7 +1006,6 @@ atomos-cli	atomos-publicsuffix 0.1.0	-
 atomos-cli	atomos-qemu 0.1.0	-
 atomos-cli	atomos-realtime 0.1.0	-
 atomos-cli	atomos-recipe 0.1.0	-
-atomos-cli	atomos-recovery 0.1.0	-
 atomos-cli	atomos-reflect 0.1.0	-
 atomos-cli	atomos-removal 0.1.0	-
 atomos-cli	atomos-revision 0.1.0	-
@@ -1026,7 +1016,6 @@ atomos-cli	atomos-settings 0.1.0	-
 atomos-cli	atomos-syscall 0.1.0	-
 atomos-cli	atomos-syscall-process 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
-atomos-cli	atomos-test-image 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
 atomos-cli	atomos-time-record 0.1.0	-
@@ -1144,7 +1133,6 @@ atomos-manual-build	atomos-graph 0.1.0	-
 atomos-manual-build	atomos-hardware 0.1.0	-
 atomos-manual-build	atomos-https 0.1.0	-
 atomos-manual-build	atomos-image 0.1.0	-
-atomos-manual-build	atomos-image-names 0.1.0	-
 atomos-manual-build	atomos-ingress 0.1.0	-
 atomos-manual-build	atomos-init 0.1.0	-
 atomos-manual-build	atomos-jinja 0.1.0	-
@@ -1178,7 +1166,6 @@ atomos-manual-build	atomos-publicsuffix 0.1.0	-
 atomos-manual-build	atomos-qemu 0.1.0	-
 atomos-manual-build	atomos-realtime 0.1.0	-
 atomos-manual-build	atomos-recipe 0.1.0	-
-atomos-manual-build	atomos-recovery 0.1.0	-
 atomos-manual-build	atomos-reflect 0.1.0	-
 atomos-manual-build	atomos-removal 0.1.0	-
 atomos-manual-build	atomos-revision 0.1.0	-
@@ -1189,7 +1176,6 @@ atomos-manual-build	atomos-settings 0.1.0	-
 atomos-manual-build	atomos-syscall 0.1.0	-
 atomos-manual-build	atomos-syscall-process 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
-atomos-manual-build	atomos-test-image 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-
 atomos-manual-build	atomos-time-record 0.1.0	-
