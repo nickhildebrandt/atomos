@@ -1713,6 +1713,33 @@ mod tests {
     }
 
     #[test]
+    fn a_lease_and_clients_kept_apart_are_asked_on_the_network_their_claims_name() {
+        // Technique: equivalence partitioning of the DHCP claims that name
+        // a network -- a lease within a range, none, and the clients kept
+        // apart -- each asked on the network named, where no wire is.
+        // Oracle: the claim catalogue as atomos-config writes it; not asked.
+        let prober = standing(Vec::new());
+        for (kind, fields) in [
+            ("leased", &["lan", "192.168.10.100-192.168.10.200"][..]),
+            ("not-leased", &["lan", "192.168.10.100-192.168.10.200"][..]),
+            ("apart", &["lan"][..]),
+        ] {
+            let claim = crate::claim::Claim {
+                id: kind.to_owned(),
+                live: true,
+                origin: "-".to_owned(),
+                kind: kind.to_owned(),
+                fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+            };
+            assert_eq!(
+                prober.answered(&claim, false),
+                Some(Answer::Failed("not asked: no wire is on lan".to_owned())),
+                "{kind}"
+            );
+        }
+    }
+
+    #[test]
     fn a_flood_is_asked_in_the_manner_its_claim_writes_and_no_other() {
         // Asked on a network where no wire is, a flood in a manner it knows
         // is not asked for want of the wire; one in a manner it does not know

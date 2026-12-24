@@ -710,8 +710,8 @@ mod tests {
     use atomos_dns::tsig::{self, BADKEY, BADSIG, BADTIME, Signature};
 
     use super::{
-        RECORD, Served, TERMS, Terms, Update, answer, conversing, https, mac, record, serve,
-        serve_request,
+        RECORD, Served, TERMS, Terms, Update, answer, conversation, conversing, https, mac, record,
+        serve, serve_request,
     };
 
     /// The secret of the key `atomos test` hands the provider in these
@@ -1196,6 +1196,73 @@ mod tests {
         // What a TLS server says to what is no handshake is an alert, if
         // anything (RFC 8446 section 6): never a DNS message's length.
         assert!(back.is_empty() || back.first() == Some(&21), "{back:?}");
+    }
+
+    #[test]
+    fn a_conversation_ends_where_its_client_closes_or_asks_what_has_no_answer() {
+        use std::io::{Read as _, Write as _};
+
+        use atomos_cryptography::tls::Uninterrupted;
+        use atomos_testkit::timeout::Timeout;
+
+        // Requirement: the zone server answers each message of a client in
+        // turn, and its conversation ends without an error where the client
+        // closes its TLS after its question, or sends what is shorter than a
+        // header and so has no answer (RFC 1035 section 4.1.1). Technique:
+        // equivalence classes of a conversation's end, one connection each;
+        // oracle: the answer to the question, and each conversation's end.
+        let temporary = workspace("conversation");
+        let at = temporary.path().to_owned();
+        let terms = handed(&at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        let server = atomos_cryptography::tls::Server::self_certified("ns1.example.net")
+            .expect("a certificate");
+        let certificate = server.certificate().to_owned();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let address = listener.local_addr().expect("its address");
+        let conversed = std::thread::spawn(move || {
+            let kept = std::sync::Mutex::new(());
+            [(); 2].map(|()| {
+                let (accepted, _) = listener.accept().expect("the client's connection");
+                conversation(accepted, &server, &terms, &at, &kept)
+                    .map_err(|error| atomos_error::said(&error))
+            })
+        });
+        let client = || {
+            atomos_cryptography::tls::Client::trusting_only(certificate.as_bytes())
+                .expect("a client")
+                .connect(
+                    "ns1.example.net",
+                    Uninterrupted::new(
+                        std::net::TcpStream::connect(address).expect("connected"),
+                        Timeout::Answer.duration(),
+                    ),
+                )
+                .expect("the zone server's TLS")
+        };
+        let mut asking = client();
+        let asked = question("example.com", TYPE_SOA);
+        let length = u16::try_from(asked.len()).expect("short");
+        asking
+            .write_all(&[&length.to_be_bytes()[..], &asked].concat())
+            .expect("asked");
+        let mut length = [0_u8; 2];
+        asking.read_exact(&mut length).expect("the answer's length");
+        let mut reply = vec![0_u8; usize::from(u16::from_be_bytes(length))];
+        asking.read_exact(&mut reply).expect("the answer");
+        assert_eq!(said(&reply).0, RCODE_NOERROR, "the zone's SOA, answered");
+        asking.close();
+        // Eleven octets, one short of a header: nothing to answer.
+        let mut cut = client();
+        cut.write_all(&[&11_u16.to_be_bytes()[..], &asked[..11]].concat())
+            .expect("sent");
+        let mut back = Vec::new();
+        let _ = cut.read_to_end(&mut back);
+        assert_eq!(back, Vec::<u8>::new(), "not a byte of an answer");
+        assert_eq!(
+            conversed.join().expect("conversed"),
+            [Ok(()), Ok(())],
+            "each conversation's end"
+        );
     }
 
     #[test]
