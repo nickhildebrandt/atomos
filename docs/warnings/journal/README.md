@@ -543,6 +543,14 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`notifications-record-not-written`](#notifications-record-not-written) | `atomos-notifications` | The notification daemon could not write its record |
 | [`notifications-record-written-again`](#notifications-record-written-again) | `atomos-notifications` | The notification daemon writes its record again |
 | [`notification-refused`](#notification-refused) | `atomos-notifications` | A notification was refused for its caller |
+| [`operations-ended`](#operations-ended) | `atomos-operations` | The person's operations service could not serve |
+| [`operations-stopping`](#operations-stopping) | `atomos-operations` | The operations service stops, as it was asked |
+| [`operations-stopped`](#operations-stopped) | `atomos-operations` | The operations service stopped in order |
+| [`operations-work-found`](#operations-work-found) | `atomos-operations` | The operations service found a piece of work at its start |
+| [`operations-journal-fault`](#operations-journal-fault) | `atomos-operations` | A journal of the operations service could not be kept |
+| [`operations-folders-unkept`](#operations-folders-unkept) | `atomos-operations` | The service manager did not keep a work's folders |
+| [`operations-caller-refused`](#operations-caller-refused) | `atomos-operations` | The operations service refused a caller |
+| [`operations-run-broken`](#operations-run-broken) | `atomos-operations` | A run of the operations service broke |
 | [`polkit-agent-registered`](#polkit-agent-registered) | `atomos-polkit-agent` | The polkit agent is registered for its session |
 | [`polkit-agent-ended`](#polkit-agent-ended) | `atomos-polkit-agent` | The polkit agent could not serve its session and ended |
 | [`polkit-agent-not-unregistered`](#polkit-agent-not-unregistered) | `atomos-polkit-agent` | The polkit agent ended without unregistering |
@@ -7425,6 +7433,102 @@ A program asked the notification daemon to show a notification, and the daemon c
 ### What to do
 
 Nothing, where the caller had ended. Where a program of the person's is refused again and again, the entry's cause names what failed: a bus that does not answer, or a process the daemon cannot read under /proc.
+
+## operations-ended
+
+**The person's operations service could not serve.** · Said by `atomos-operations` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=03dc40ee91e540d4b8a31f21d9126b5b`
+
+### What it says
+
+The service that runs every app's long work of the person's -- a copy, a move, an extraction -- ended otherwise than its stop asked, or did not start: it was given arguments it does not take, the session names no bus or no place for its journals, another program holds its name on the session bus, or the bus or its loop failed. Work it ran is kept in its journals and found again at its next start. The entry says why.
+
+### What to do
+
+Mend what the entry names and start it again: an app that hands it work starts it by its name on the session bus, and the next login starts it where work waits.
+
+## operations-stopping
+
+**The operations service stops, as it was asked.** · Said by `atomos-operations` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=345ffd303286483d8c496c0fcd8e44de`
+
+### What it says
+
+The service was sent the signal the entry names -- systemd's stop, at the end of the session -- and stops every run in order: each is recorded interrupted in its journal, to be offered again at the next start.
+
+### What to do
+
+Nothing.
+
+## operations-stopped
+
+**The operations service stopped in order.** · Said by `atomos-operations` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9c8567fd147f4aa2bb8fe2aafa8fd182`
+
+### What it says
+
+Every run stopped and recorded where it was; the service ended as the signal the entry names asked.
+
+### What to do
+
+Nothing.
+
+## operations-work-found
+
+**The operations service found a piece of work at its start.** · Said by `atomos-operations` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=25f02d21ede74fd295e4afd4be8e198c`
+
+### What it says
+
+A journal of a piece of work was left by the service's last run, by its crash or by the machine's restart. The entry names the work and what follows: it goes on by itself, it waits for the person, who is asked whether it goes on -- with the cause of its interruption -- or it had ended and is shown so.
+
+### What to do
+
+Nothing; the person answers the question the app shows.
+
+## operations-journal-fault
+
+**A journal of the operations service could not be kept.** · Said by `atomos-operations` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7b7bfc50bfc54105baa5630ee5be52a0`
+
+### What it says
+
+The service keeps each piece of work's journal in the person's state directory. The entry names the journal and what failed: its folder or the journal could not be read, its torn end could not be cut, it could not be removed, or it records no work and was removed. A journal that could not be read is offered nothing, and its work is not found again.
+
+### What to do
+
+Mend what the entry names -- a full or read-only home, a journal that is no longer the person's -- and start the service again.
+
+## operations-folders-unkept
+
+**The service manager did not keep a work's folders.** · Said by `atomos-operations` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dc145ae6471444f785d38d13da8dc142`
+
+### What it says
+
+The service hands the folders a piece of work was given to the service manager's store, so that after its own crash it has them again; the store refused them, or was not told to let them go once the work was gone. The work runs on; after a crash of the service it waits for the app to hand its folders again. The entry names the work and why.
+
+### What to do
+
+Nothing for the work. Where it repeats, read the person's service manager's entries, which say why its store refused.
+
+## operations-caller-refused
+
+**The operations service refused a caller.** · Said by `atomos-operations` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=13a12e8a7d1c44439368e6e05352e97f`
+
+### What it says
+
+The service serves the person's own programs -- those of a login's session and the shells a terminal starts -- and the apps whose program needs it, each told by the unit its process runs in. No app confined by a view of the files is served until that view is laid on the work's helper. The entry names the caller and why it was refused; its further calls are refused without an entry.
+
+### What to do
+
+Nothing, where the caller is not to hand the service work. An app of atomos's own that is to hand it work declares that its program needs the service.
+
+## operations-run-broken
+
+**A run of the operations service broke.** · Said by `atomos-operations` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=46251a206a534e549a47d1a17aedb11a`
+
+### What it says
+
+The helper a piece of work ran in ended before it told its end, what it wrote could not be removed, or its end could not be recorded in its journal. The entry names the work and why; the work is shown failed, and what it wrote may be left under hidden names in its destination until it is discarded.
+
+### What to do
+
+Read why; discard the work from the app that started it, which removes what it left, and start it again.
 
 ## polkit-agent-registered
 
