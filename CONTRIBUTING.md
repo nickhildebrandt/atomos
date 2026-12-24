@@ -5474,29 +5474,101 @@ Two rules govern them, and the second is the one that gets forgotten:
   named `harness` that no program enables (`atomos-wayland`, M22.5); a
   pure check inside the state machine still gets its own `read_*` or
   `check_*` target.
-- **A format that carries checksums is fuzzed past them** (learned from
-  structure-aware fuzzing as Google's fuzzing guide teaches it, whose PNG
-  mutator writes each chunk's CRC anew). A fuzz target of such a format -- a
-  CRC32 over a header, a checksum in each record, FAT's long-name checksum
-  -- recomputes the checksums over the input it is given before it hands the
-  input to the reader, in the target and never in the product's code, so
-  that the fuzzer reaches the code behind them; and it keeps one path that
-  hands the input on unchanged, so that the checks themselves stay fuzzed. A
-  partition table's entry whose end overflowed stood behind two CRC32s that
-  no fuzzed input passed (archreview-r28 R28-8). Each target says so in a
-  paragraph of its `//!`, beside what it says it reads: `Checksums: none.`
-  (`none: <why>.` where a reader checks none on purpose, or a dependency
-  none in a fuzzing build), or which and ``recomputed by `<function>`.``, or
-  which alone, a debt of `ci/fuzz-checksums.tsv`: on 2026-12-25 28 of 354
-  targets read a format whose checksums their reader holds, and none
-  recomputed them. **Enforcement:** the `lint` stage's rule C-CHECKSUMS-1, §7
-  checksummed formats (`atomos-conformance`, decision 0279's class T), holds
-  every target `fuzz/Cargo.toml` builds to its one record, a named
-  recomputation to a function the target defines and calls, and an
-  unrecomputed checksum to its row of the list, whose debts end with the
-  partition table's and the ESP's readers (00-gptbound, roadmap M0.226)
-  and the rest (roadmap M0.398); that `none` is true of a format, and that
-  the target keeps its unchanged path, are the review's.
+- **A reader behind an outer layer is fuzzed past it** (C-CHECKSUMS-1;
+  learned from structure-aware fuzzing as Google's fuzzing guide teaches
+  it, whose PNG mutator writes each chunk's CRC anew, and from ntpd-rs and
+  rqrr, archreview-r41 and r42). Where the product checks a layer before
+  it reads -- a CRC32 over a header, a checksum in each record, FAT's
+  long-name checksum, an error-correcting code, a MAC or an AEAD's tag, a
+  signature -- a mutated input is turned away before its reader sees it,
+  so the target passes the layer in one of two ways: it applies the layer
+  to the fuzzer's bytes itself, computing the code or under a key of its
+  own, in the target and never in the product's code, so that a mutation
+  reaches the reader as what a disk whose checksums hold, or a peer
+  holding a valid key, can send -- and it keeps one path that hands the
+  input on unchanged, so that the check itself stays fuzzed; or, where the
+  product's reader behind the layer is a function of its own, it calls
+  that reader with the fuzzer's bytes directly, and the layer's check,
+  where it reads anything, is a target of its own. Never through a switch
+  that skips the check in a library: one build is fuzzed, replayed and
+  shipped. A partition table's entry whose end overflowed stood behind two
+  CRC32s that no fuzzed input passed (archreview-r28 R28-8). Each target
+  says which, in a paragraph of its `//!`, beside what it says it reads:
+  `Checksums: none.` -- no such layer (`none: <why>.` where a reader checks
+  none on purpose, or a dependency none in a fuzzing build) --, or the
+  layer and ``recomputed by `<function>`.`` or ``applied by `<function>`
+  `` under the target's own key, or the layer and ``the reader behind it
+  called directly, `<function>`.``, or the layer alone, a debt of
+  `ci/fuzz-checksums.tsv`: on 2026-12-25 28 of 354 targets read a format
+  whose checksums their reader holds, and none recomputed them. The
+  target's row in `fuzz/README.md` names the layer and the way too.
+  **Enforcement:** the `lint` stage's rule C-CHECKSUMS-1, §7 outer layers
+  (`atomos-conformance`, decision 0279's class T), holds every target
+  `fuzz/Cargo.toml` builds to its one record, an applied layer to a
+  function the target defines and calls, a reader called directly to the
+  target's call of it, and a layer not yet passed to its row of the list,
+  whose debts end with the partition table's and the ESP's readers
+  (00-gptbound, roadmap M0.226) and the rest (roadmap M0.398); that `none`
+  is true of a format, and that the target keeps its unchanged path, are
+  the review's.
+- **Every fuzz target runs its input on one fixed small stack** (C-FUZZ-1;
+  learned from Jinja2, archreview-r30 and r39). A target's `main` is one
+  call of the fuzz workspace's harness, `atomos_fuzz::run(exercise)` --
+  `run_with` where something is made once before AFL's loop -- which lowers
+  the process's own `RLIMIT_STACK` to `atomos_fuzz::STACK_BYTES`, 512 KiB,
+  before anything else and runs every input on the main thread within it,
+  whoever runs the target: AFL in its loop, whose fork server's children
+  inherit the limit; the `replay` stage; AFL's minimisation; a person
+  reproducing a crash from standard input. A recursion a reader does not
+  count is then a crash the fuzzer saves and every runner reproduces
+  (`SIGSEGV`), never a pass: on a main thread whose stack is whatever its
+  runner's limit allows (8 MiB on the gate VMs), a template of 10,000
+  chained `elif` passed every fuzzer -- AFL's input ends at 1 MB -- and
+  ended a program's worker thread of 2 MiB. The main thread, not a thread of
+  the harness's own: a second thread allocates from a heap arena of the C
+  library's own, which cost a reader that allocates much up to half of AFL's
+  executions. The size is measured (measurement 0249): the smallest of the
+  usual sizes on which every committed input of every target, and every
+  reader's input at its depth bound, passes in both builds the targets run
+  in -- the instrumented one, and the replay's, which the fuzz workspace
+  builds at the optimisation level 1 so that its frames are near the
+  instrumented build's: at the readers' bounds AFL's build needs from a
+  third less stack than the replay's (`read_yaml`, 88 against 132 KiB) to a
+  quarter more (`read_json_schema`, 60 against 48), and every one of them
+  half the fixed stack or less. An input at the margin may therefore cross
+  the limit in one build and not the other: a crash AFL saves that the
+  replay passes is reproduced with AFL's own build, its instrumented program
+  run with the crash on standard input. The calculator alone runs on more,
+  until M0.291's item ends it: its evaluation's bounds need about 1 MiB, and
+  its program evaluates on a thread of
+  `atomos_calculator_model::budget::STACK_BYTES`, so its two targets run on
+  that size and no more (`atomos_fuzz::run_on`, granted by the owner table
+  to those two files alone; a third caller fails the clippy stage). No other
+  reader is given more: one whose recursion needs more inside its bound
+  lowers the bound. AFL's loop is the harness's alone: the owner table
+  refuses `afl::fuzz` and AFL's macros of the loop anywhere else (§7a rule
+  17), and the fuzz workspace's Clippy lints the configuration AFL builds,
+  where the loop is compiled. The harness's own target,
+  `hold_the_fixed_stack`, reads the limit its input runs under, so that the
+  replay fails a harness that sets none, and the owner table's rule holds
+  every target's `main` to one call of the harness, so that none runs its
+  input without it.
+- **Every reader counts its recursion against a named bound** (C-DEPTH-1;
+  learned from Jinja2, which refuses with one limit what would exhaust its
+  stack). Every reader of untrusted or person-written input passes each
+  recursive step -- a nested value, a parenthesis, an `elif`, a statement
+  held in another -- through a depth bound: one constant a reader, named,
+  its value and why stated beside it, the reader's other bounds derived
+  from it in code rather than mirrored by a comment. Past it the reader
+  refuses with an error of its own, and its tests take the depth at the
+  bound and one past it. A bound a caller may set has a ceiling checked
+  where the limits are made, or it is not public: a nesting bound set to
+  `usize::MAX` let a 10,000-deep array end a process (archreview-r40). A
+  walk over data that may nest as deep as its input is long -- a chain of
+  the kernel's soft dependencies -- takes its steps from a stack of its
+  own, never from the thread's. Each reader at its bound fits the fixed
+  stack above: its target's corpus holds an input at the bound
+  (`at-the-depth-bound-*`), which the replay runs on that stack.
 - **atomos's own distributed protocol logic is tested by deterministic
   simulation** (decision 0259, roadmap M0.139; FoundationDB's simulation,
   TigerBeetle's VOPR). The logic is a state machine that reads no clock and

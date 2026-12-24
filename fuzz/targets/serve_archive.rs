@@ -5,9 +5,10 @@
 //! CONTRIBUTING.md 7: every parser boundary): the file identified by its
 //! bytes, its tar, ZIP or single compressed stream listed, every entry
 //! listed read decoded, then checked, and a ZIP archive's entries as they
-//! are stored -- the reader's own work, run here in a thread of this
-//! process over a channel of its own, unconfined, so that the fuzzer sees
-//! every branch it takes.
+//! are stored -- the reader's own work, run here on this process's main
+//! thread, the one fixed stack (C-FUZZ-1), over a channel of its own to a
+//! client on a thread beside it, unconfined, so that the fuzzer sees every
+//! branch it takes.
 //!
 //! What is checked, and nothing more: the reader answers or refuses,
 //! never panics, and ends each request; every message it writes reads as
@@ -262,11 +263,20 @@ fn exercise(data: &[u8]) {
     let length = u64::try_from(data.len()).unwrap_or(u64::MAX);
     let (ours, theirs) =
         socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a channel");
-    let serving = std::thread::spawn(move || {
-        atomos_archive_reader::serve(&file, length, &theirs);
-    });
+    // The reader serves on the main thread, the one fixed stack (C-FUZZ-1);
+    // its client, the harness's own, asks from a thread beside it.
+    let asking = std::thread::spawn(move || ask(&ours, length));
+    atomos_archive_reader::serve(&file, length, &theirs);
+    drop(theirs);
+    asking.join().expect("the client ended without a panic");
+}
+
+/// What a person's Archive Manager asks of an archive `length` bytes long:
+/// its list, then the first entries read in every mode, each answer held
+/// to what was asked.
+fn ask(ours: &OwnedFd, length: u64) {
     let listed = answered(
-        &ours,
+        ours,
         &Request::List {
             entries: 4096,
             named: None,
@@ -282,7 +292,7 @@ fn exercise(data: &[u8]) {
         if !positions.is_empty() {
             for mode in modes {
                 let _ = sendmsg(
-                    &ours,
+                    ours,
                     &Request::Choose {
                         positions: positions.clone(),
                     }
@@ -290,31 +300,14 @@ fn exercise(data: &[u8]) {
                     &[],
                     SendFlags::NOSIGNAL,
                 );
-                let read = answered(&ours, &Request::Read { mode, format });
+                let read = answered(ours, &Request::Read { mode, format });
                 check_read(&answers(&read), mode, &chosen, length);
             }
         }
     }
-    drop(ours);
-    serving.join().expect("the reader ended without a panic");
 }
 
-/// Under AFL — `cargo afl build` sets this — the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("serve_archive: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

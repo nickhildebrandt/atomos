@@ -8,7 +8,9 @@
 //! The reader answers or refuses, never panics, and stops. A seed is a
 //! release file as Debian writes one, shortened, and one cut short.
 //!
-//! Checksums: none.
+//! Checksums: the suite's OpenPGP signature, which the archive's key
+//! checks before the release file is read; the reader behind it called
+//! directly, `read`.
 
 use atomos_debian::release;
 
@@ -27,22 +29,7 @@ fn exercise(data: &[u8]) {
     }
 }
 
-/// Under AFL — `cargo afl build` sets this — the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_release_file: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

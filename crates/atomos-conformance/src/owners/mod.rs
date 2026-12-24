@@ -58,6 +58,11 @@
 //! too; the rule holds every path dependency of the repository's manifests
 //! to a crate of the workspace (`owners::dependencies`, §4).
 //!
+//! AFL's loop is refused but in the fuzz workspace's harness; a fuzz
+//! target that runs no loop of AFL's at all would pass that refusal, so
+//! the rule holds every target's `main` to one call of the harness
+//! (`owners::harness`, CONTRIBUTING.md \u{a7}7, C-FUZZ-1).
+//!
 //! What it cannot see, said: a function of a crate the table names no row
 //! for -- Clippy refuses what the table says; which functions start a
 //! program or hold a lock is the table's, and its review's -- and a build
@@ -73,6 +78,7 @@ use crate::syntax::{self, is_rust};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 mod dependencies;
+mod harness;
 mod lifted;
 
 /// The rule's id (decision 0279).
@@ -662,6 +668,7 @@ fn absent(path: &str) -> Finding {
 fn check(tree: &Tree) -> Vec<Finding> {
     let mut findings = configurations(tree);
     findings.extend(dependencies::outside(tree));
+    findings.extend(harness::unharnessed(tree));
     let Some(bytes) = tree.file(TABLE) else {
         findings.push(absent(TABLE));
         return findings;
@@ -1128,6 +1135,14 @@ const ALPHA_MANIFEST: &str = "[package]\nname = \"atomos-alpha\"\n\n[lib]\npath 
 /// target's path no dependency.
 const FUZZ_MANIFEST: &str = "[dependencies]\natomos-alpha = { path = \"../crates/atomos-alpha\" }\n\n[[bin]]\nname = \"read\"\npath = \"targets/read.rs\"\n";
 
+/// A fuzz target whose `main` reads its input itself, with no loop of
+/// AFL's: on the stack its runner left.
+const UNHARNESSED: &str = "fn exercise(_: &[u8]) {}\nfn main() {\n    let mut data = Vec::new();\n    let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut data);\n    exercise(&data);\n}\n";
+
+/// A fuzz target whose `main` is one call of the harness.
+const HARNESSED: &str =
+    "fn exercise(_: &[u8]) {}\nfn main() {\n    atomos_fuzz::run(exercise);\n}\n";
+
 /// The granted file, which lifts the lint where it starts its program.
 const GRANTED: &str =
     "#[expect(clippy::disallowed_methods, reason = \"the one way\")]\nfn run() {}\n";
@@ -1156,8 +1171,8 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: "\u{a7}7a rule 17",
     holds: "clippy.toml's and deny.toml's refusals are what ci/owners.tsv generates, every lift \
             of a refusal stands in a file the table grants and names what the table grants it \
-            alone, every granted file lifts one, and every path dependency is a crate of the \
-            workspace",
+            alone, every granted file lifts one, every path dependency is a crate of the \
+            workspace, and every fuzz target's main is one call of the fuzz harness",
     // A construction (decision 0279): the refusals by resolved path and over
     // the dependency graph make the wrong call impossible; this holds them
     // to the one table, and the table's grants to the code.
@@ -1166,6 +1181,46 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     check,
     breakers: &[
+        Case {
+            name: "a fuzz target whose main reads its input itself, with no loop of AFL's",
+            files: &[
+                (TABLE, PASSING_TABLE),
+                (CLIPPY, PASSING_CLIPPY),
+                (DENY, PASSING_DENY),
+                ("crates/atomos-alpha/src/run.rs", GRANTED),
+                ("fuzz/targets/read.rs", UNHARNESSED),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a fuzz target whose main calls the harness and does more",
+            files: &[
+                (TABLE, PASSING_TABLE),
+                (CLIPPY, PASSING_CLIPPY),
+                (DENY, PASSING_DENY),
+                ("crates/atomos-alpha/src/run.rs", GRANTED),
+                (
+                    "fuzz/targets/read.rs",
+                    "fn exercise(_: &[u8]) {}\nfn main() {\n    let _ = 1;\n    atomos_fuzz::run(exercise);\n}\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a fuzz target with no main, and one calling the harness by another name",
+            files: &[
+                (TABLE, PASSING_TABLE),
+                (CLIPPY, PASSING_CLIPPY),
+                (DENY, PASSING_DENY),
+                ("crates/atomos-alpha/src/run.rs", GRANTED),
+                ("fuzz/targets/read.rs", "fn exercise(_: &[u8]) {}\n"),
+                (
+                    "fuzz/targets/write.rs",
+                    "use atomos_fuzz::run;\nfn exercise(_: &[u8]) {}\nfn main() {\n    run(exercise);\n}\n",
+                ),
+            ],
+            links: &[],
+        },
         Case {
             name: "an entry written into clippy.toml by hand",
             files: &[
@@ -1480,6 +1535,11 @@ pub(crate) const RULE: Rule = Rule {
                 (dependencies::ROOT, ROOT_MANIFEST),
                 ("crates/atomos-alpha/Cargo.toml", ALPHA_MANIFEST),
                 ("fuzz/Cargo.toml", FUZZ_MANIFEST),
+                ("fuzz/targets/read.rs", HARNESSED),
+                (
+                    "fuzz/targets/read_with.rs",
+                    "fn key() -> u8 { 1 }\nfn exercise(_: &u8, _: &[u8]) {}\n/// One call.\nfn main() {\n    atomos_fuzz::run_with(key, exercise)\n}\n",
+                ),
             ],
             links: &[],
         },
@@ -1539,11 +1599,11 @@ mod tests {
     use super::dependencies::ROOT;
     use super::{
         ALPHA_MANIFEST, BEGIN, CLIPPY, DENY, END, EVASIONS, FUZZ_MANIFEST, Fixed, GRANTED,
-        GROUP_LIFTS, Kind, LAUNCHER, LAUNCHER_SHELL, LAUNCHER_STARTS, LEDGER, LEDGER_CLIPPY,
-        LEDGER_TABLE, MACHINE, MACHINE_SHELL, MACHINE_STARTS, PASSING_CLIPPY, PASSING_DENY,
-        PASSING_TABLE, PAUSES, ROOT_MANIFEST, RULE, STARTING_CLIPPY, STARTING_TABLE, SUPERVISOR,
-        SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, WAITING, clippy_entries, deny_entries, fixed,
-        read, written,
+        GROUP_LIFTS, HARNESSED, Kind, LAUNCHER, LAUNCHER_SHELL, LAUNCHER_STARTS, LEDGER,
+        LEDGER_CLIPPY, LEDGER_TABLE, MACHINE, MACHINE_SHELL, MACHINE_STARTS, PASSING_CLIPPY,
+        PASSING_DENY, PASSING_TABLE, PAUSES, ROOT_MANIFEST, RULE, STARTING_CLIPPY, STARTING_TABLE,
+        SUPERVISOR, SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, UNHARNESSED, WAITING,
+        clippy_entries, deny_entries, fixed, read, written,
     };
     use crate::Tree;
 
@@ -2382,6 +2442,90 @@ mod tests {
                     "{outside} may depend on {binding}"
                 );
             }
+        }
+    }
+    /// Verifies: REQ-CI-609, C-FUZZ-1. Technique: equivalence classes of a
+    /// target's `main`. Oracle: the rule -- a main that is one call of
+    /// `atomos_fuzz::run`, `run_with` or `run_on` passes; one that reads its
+    /// input itself, does more, names the harness by an import or is not
+    /// there is found at its line, and a file below a target's directory
+    /// is no target.
+    #[test]
+    fn a_fuzz_target_whose_main_is_not_one_call_of_the_harness_is_found() {
+        let base = [
+            (TABLE, PASSING_TABLE),
+            (CLIPPY, PASSING_CLIPPY),
+            (DENY, PASSING_DENY),
+            ("crates/atomos-alpha/src/run.rs", GRANTED),
+        ];
+        let with = |path: &'static str, text: &'static str| {
+            let mut files = base.to_vec();
+            files.push((path, text));
+            said(&files)
+        };
+        assert_eq!(
+            with("fuzz/targets/read.rs", HARNESSED),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            with(
+                "fuzz/targets/read.rs",
+                "fn exercise(_: &[u8]) {}\nfn main() {\n    atomos_fuzz::run_on(1 << 24, exercise)\n}\n",
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            with("fuzz/targets/common/shared.rs", "pub fn shared() {}\n"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            with("fuzz/targets/seeds.txt", "fn main() {}\n"),
+            Vec::<String>::new()
+        );
+        // Found once: a target that does not parse, and one that does not
+        // even lex, which the reading of every file's lifts finds.
+        for text in ["fn main() { let }\n", "fn main( {\n"] {
+            let unread = with("fuzz/targets/read.rs", text);
+            assert_eq!(unread.len(), 1, "{unread:?}");
+            assert!(
+                unread[0].starts_with("fuzz/targets/read.rs:0: is no Rust the rule can read"),
+                "{unread:?}"
+            );
+        }
+        let message = "is a fuzz target whose main is not one call of the harness: \
+                       atomos_fuzz::run(exercise), run_with or run_on, so that its input runs \
+                       on the one fixed stack whoever runs it (CONTRIBUTING.md \u{a7}7, C-FUZZ-1)";
+        for (text, line) in [
+            (UNHARNESSED, 2),
+            (
+                "fn exercise(_: &[u8]) {}\nfn main() {\n    let _ = 1;\n    atomos_fuzz::run(exercise);\n}\n",
+                2,
+            ),
+            (
+                "use atomos_fuzz::run;\nfn exercise(_: &[u8]) {}\nfn main() {\n    run(exercise);\n}\n",
+                3,
+            ),
+            (
+                "fn exercise(_: &[u8]) {}\nfn main() {\n    other::run(exercise);\n}\n",
+                2,
+            ),
+            (
+                "fn exercise(_: &[u8]) {}\nfn main() {\n    ::atomos_fuzz::run(exercise);\n}\n",
+                2,
+            ),
+            ("fn exercise(_: &[u8]) {}\n", 1),
+            ("fn main() {}\n", 1),
+            ("fn main() {\n    let _ = 1;\n}\n", 1),
+            (
+                "fn exercise(_: &[u8]) {}\nfn main() {\n    (atomos_fuzz::run)(exercise);\n}\n",
+                2,
+            ),
+        ] {
+            assert_eq!(
+                with("fuzz/targets/read.rs", text),
+                [format!("fuzz/targets/read.rs:{line}: {message}")],
+                "{text}"
+            );
         }
     }
 }

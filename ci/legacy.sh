@@ -2049,10 +2049,12 @@ stage_clippy() {
     # fuzz/ is no member of the workspace, and its targets are held to the
     # owner table's refusals alone (§3, §7a rule 17), the workspace's other
     # lints being the crates' they exercise; a grant that lifts nothing any
-    # more fails as in the workspace.
+    # more fails as in the workspace. It lints the configuration AFL builds
+    # (`--cfg fuzzing`, as `cargo afl build` sets it), where AFL's loop is
+    # compiled: the owner table refuses it outside the harness (C-FUZZ-1).
     if [ -f "$REPO_ROOT/fuzz/Cargo.toml" ]; then
         cargo_step "cargo clippy (fuzz)" cargo \
-            cargo clippy --locked --manifest-path "$REPO_ROOT/fuzz/Cargo.toml" --all-targets \
+            env RUSTFLAGS="--cfg fuzzing" cargo clippy --locked --manifest-path "$REPO_ROOT/fuzz/Cargo.toml" --all-targets \
             -- -A clippy::all -A clippy::pedantic "${refusals[@]}" \
             -D unfulfilled_lint_expectations
     fi

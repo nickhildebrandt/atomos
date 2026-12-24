@@ -304,7 +304,11 @@ pub fn listed() -> impl Iterator<Item = &'static str> {
 /// more is no licence of a crate's.
 pub const ALTERNATIVES: usize = 256;
 
-/// How deep an expression's parentheses may nest.
+/// How deep an expression's parentheses may nest: the reader's one depth
+/// bound (CONTRIBUTING.md §7, C-DEPTH-1), each parenthesis a step of its
+/// recursion. No licence of either lock nests deeper than two; the bound
+/// leaves room, and holds the reader on the fuzz workspace's fixed stack
+/// (measurement 0249).
 pub const DEPTH: usize = 16;
 
 /// The words of an expression that are its operators, never a licence.
@@ -1094,8 +1098,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ATOMOS, BOTH, Class, Computed, DESKTOP, Held, LICENCES, Policy, Unread, alternatives,
-        chosen, classed, conveyed, held, listed,
+        ATOMOS, BOTH, Class, Computed, DEPTH, DESKTOP, Held, LICENCES, Policy, Unread,
+        alternatives, chosen, classed, conveyed, held, listed,
     };
     use crate::deps::metadata::{
         Declared, Edge, Facts, Metadata, Node, Package, Resolve, Target, Tools,
@@ -1641,6 +1645,25 @@ mod tests {
             [
                 "case: app is licensed GPL-3.0-or-later and has no ATTRIBUTION.md beside its manifest naming what it ports (decision 0103)"
             ]
+        );
+    }
+
+    /// Verifies: C-DEPTH-1. Technique: boundary value analysis of the
+    /// nesting. Oracle: the rule -- parentheses as deep as the bound are
+    /// read, one more is refused with the reader's own error, before the
+    /// recursion goes deeper.
+    #[test]
+    fn parentheses_nest_as_deep_as_the_bound_and_no_deeper() {
+        let nested = |depth: usize| format!("{}MIT{}", "(".repeat(depth), ")".repeat(depth));
+        assert!(alternatives(&nested(DEPTH)).is_ok());
+        let deeper = nested(DEPTH + 1);
+        assert!(matches!(
+            alternatives(&deeper),
+            Err(Unread::Deep(refused)) if refused == deeper
+        ));
+        assert_eq!(
+            Unread::Deep("((MIT))".to_owned()).to_string(),
+            "\"((MIT))\" nests its parentheses deeper than 16"
         );
     }
 

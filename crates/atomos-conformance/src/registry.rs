@@ -42,9 +42,13 @@ use crate::{CHANGE_RULES, RULES};
 /// its table, which `atomos-composition` holds by construction; two of
 /// CONTRIBUTING §8's, which `atomos-cli`'s tests hold -- every command its
 /// examples, run as the pages show them (C-DOCS-2), and every build ending
-/// with what its image needs (C-DOCS-4); and the watch over the CI's
+/// with what its image needs (C-DOCS-4); the watch over the CI's
 /// long-running jobs, which `atomos-ci`'s `continuous watch` holds
-/// (C-CONTINUOUS-1).
+/// (C-CONTINUOUS-1); and two of §7's over the fuzz targets: every input on
+/// one fixed stack, which the owner table's refusals, its rule over each
+/// target's `main` and the replay of `hold_the_fixed_stack` hold
+/// (C-FUZZ-1), and every reader's recursion counted against a named bound,
+/// which each reader's tests at its bound and one past it hold (C-DEPTH-1).
 pub(crate) const STATED: &[&str] = &[
     "C-COMPOSITION-1",
     "C-COMPOSITION-2",
@@ -59,6 +63,8 @@ pub(crate) const STATED: &[&str] = &[
     "C-CONTINUOUS-1",
     "C-DOCS-2",
     "C-DOCS-4",
+    "C-FUZZ-1",
+    "C-DEPTH-1",
 ];
 
 /// The ids of the registry: the rules over one tree, the rules over a

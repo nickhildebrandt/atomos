@@ -69,10 +69,11 @@ pub const CORPUS: &str = "fuzz/corpus/";
 /// The processor time a target may take on one input, in seconds: the
 /// longest AFL lets an execution run before it counts a hang (1 s,
 /// `EXEC_TIMEOUT`), times 19, the widest ratio `ci/fuzz-seeds.py` measured
-/// between the program AFL runs and this one -- unoptimised, not
-/// instrumented -- on one seed, rounded up. The slowest of the 965 inputs
-/// of 2026-12-22 took 56 ms; a target past the bound is in a loop no input
-/// AFL kept could have driven it into.
+/// between the program AFL runs and this one when it was unoptimised and
+/// not instrumented -- on one seed, rounded up; built at the optimisation
+/// level 1 since (measurement 0249), it is faster, and the bound wider. The
+/// slowest of the 965 inputs of 2026-12-22 took 56 ms; a target past the
+/// bound is in a loop no input AFL kept could have driven it into.
 pub const PROCESSOR: u64 = 20;
 
 /// The address space a target may take on one input, in bytes: 4 GiB, half

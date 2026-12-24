@@ -4,7 +4,7 @@
 # fuzzing; archreview-r28 R28-8). Each line: the target, then its debt's
 # last day and the roadmap row whose work ends it, then why. The target's
 # //! says which checksums in its paragraph `Checksums:`; the lint stage's
-# rule §7 checksummed formats (atomos-conformance) fails a target whose
+# rule §7 outer layers (atomos-conformance) fails a target whose
 # record names checksums it does not recompute and is not here, and a row
 # whose target recomputes them, carries none or is gone: the list only
 # shrinks (C-LISTS-2).

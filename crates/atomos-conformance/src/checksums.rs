@@ -1,23 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! §7, a format that carries checksums is fuzzed past them: every fuzz
-//! target says, in its `//!`, whether the format it reads carries
-//! checksums, and a target of such a format recomputes them over its input
-//! before it hands the input on (learned from structure-aware fuzzing as
-//! Google's fuzzing guide teaches it, whose PNG mutator writes each
-//! chunk's CRC anew; archreview-r28 R28-8: a partition table's entry whose
-//! end overflowed stood behind two CRC32s no fuzzed input passed).
+//! §7, a reader behind an outer layer is fuzzed past it: every fuzz
+//! target says, in its `//!`, whether the product checks a layer before
+//! the reader it fuzzes reads -- a checksum, an error-correcting code, a
+//! MAC or an AEAD's tag, a signature -- and how a mutated input passes it
+//! (learned from structure-aware fuzzing as Google's fuzzing guide teaches
+//! it, whose PNG mutator writes each chunk's CRC anew, and from ntpd-rs and
+//! rqrr; archreview-r28 R28-8: a partition table's entry whose end
+//! overflowed stood behind two CRC32s no fuzzed input passed).
 //!
 //! The record is one paragraph of the target's `//!`, beside what it says
-//! it reads, in one of three forms:
+//! it reads, opened by `Checksums:` -- the rule's first words, kept for
+//! every layer -- in one of four forms:
 //!
-//! - `Checksums: none.` -- the format as read carries none the reader
-//!   checks -- or `Checksums: none: <why>.` where a reader of such a
-//!   format checks none on purpose, or a dependency none in a fuzzing
-//!   build;
-//! - ``Checksums: <which>, recomputed by `<function>`.`` -- the target
+//! - `Checksums: none.` -- no such layer: the format as read carries none
+//!   the reader checks -- or `Checksums: none: <why>.` where a reader of
+//!   such a format checks none on purpose, or a dependency none in a
+//!   fuzzing build;
+//! - ``Checksums: <which>, recomputed by `<function>`.``, or ``applied by
+//!   `<function>` `` where the layer is a key's -- the target applies the
+//!   layer itself, computing the code or under a key of its own; it
 //!   defines the function and calls it, and the rule reads both;
-//! - `Checksums: <which>.` -- not yet recomputed, a debt that stands in
+//! - ``Checksums: <which>; the reader behind it called directly,
+//!   `<function>`.`` -- the product's reader behind the layer is a
+//!   function of its own, which the target calls with the fuzzer's bytes:
+//!   the rule reads the call, by the function's last name;
+//! - `Checksums: <which>.` -- not yet past it, a debt that stands in
 //!   `ci/fuzz-checksums.tsv` with its last day and the roadmap row whose
 //!   work ends it (C-LISTS-1 holds both).
 //!
@@ -40,7 +48,7 @@ use crate::syntax;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The paragraph the rule holds.
-const PARAGRAPH: &str = "\u{a7}7 checksummed formats";
+const PARAGRAPH: &str = "\u{a7}7 outer layers";
 
 /// The fuzz targets' manifest, whose `[[bin]]` tables are the targets.
 const MANIFEST: &str = "fuzz/Cargo.toml";
@@ -55,14 +63,22 @@ const OPENING: &str = "Checksums:";
 /// colon of its why.
 const NONE: &str = "none";
 
-/// The words that name the recomputing function, before it in backticks.
-const RECOMPUTED: &str = "recomputed by `";
+/// The words that name the function that applies the layer, before it in
+/// backticks: one that computes the code, or one that applies a key's
+/// layer under the target's own key.
+const APPLIED: [&str; 2] = ["recomputed by `", "applied by `"];
+
+/// The words that name the reader behind the layer the target calls
+/// directly, before it in backticks.
+const DIRECTLY: &str = "the reader behind it called directly, `";
 
 /// What a target without its record is told.
 const UNSAID: &str = "says in no paragraph of its //! whether the format it reads carries \
                       checksums: write `Checksums: none.`, or `Checksums: <which>, recomputed \
                       by `<function>`.` naming the function that takes them anew over the input \
-                      before it is read (\u{a7}7)";
+                      before it is read, or `applied by `<function>`` for a key's layer, or \
+                      `Checksums: <which>; the reader behind it called directly, `<function>`.` \
+                      (\u{a7}7)";
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-CHECKSUMS-1";
@@ -71,8 +87,9 @@ const ID: &str = "C-CHECKSUMS-1";
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: PARAGRAPH,
-    holds: "every fuzz target says whether its format carries checksums, and one whose format \
-            does recomputes them by a function it calls, or stands as a debt",
+    holds: "every fuzz target says whether the product checks an outer layer -- a checksum, a \
+            code, a tag, a signature -- before its reader, and one that does applies the layer \
+            by a function it calls, calls the reader behind it directly, or stands as a debt",
     // A property of the inventory of the tests (decision 0279's class T,
     // CONTRIBUTING §7): each target's record, and the debts' list, held to
     // the targets the manifest builds.
@@ -134,6 +151,19 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     "fuzz/targets/read_a.rs",
                     "//! A reader.\n//!\n//! Checksums: a CRC32 of each record.\nfn main() {}\n",
+                ),
+                EMPTY,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a reader behind its layer named and never called",
+            files: &[
+                MANIFEST_A,
+                (
+                    "fuzz/targets/read_a.rs",
+                    "//! A reader.\n//!\n//! Checksums: a signature; the reader behind it called \
+                     directly, `read`.\nfn main() {}\n",
                 ),
                 EMPTY,
             ],
@@ -257,6 +287,30 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a sealed store's reader called directly, and a tag applied under a key",
+            files: &[
+                (
+                    MANIFEST,
+                    "[package]\nname = \"f\"\n\n[[bin]]\nname = \"read_a\"\npath = \"targets/read_a.rs\"\n\n\
+                     [[bin]]\nname = \"read_b\"\npath = \"targets/read_b.rs\"\n",
+                ),
+                (
+                    "fuzz/targets/read_a.rs",
+                    "//! A store.\n//!\n//! Checksums: its seal, an AEAD's tag; the reader behind \
+                     it called directly, `read`.\n\
+                     fn main() { let _ = store::Store::read(&[]); }\n",
+                ),
+                (
+                    "fuzz/targets/read_b.rs",
+                    "//! A packet.\n//!\n//! Checksums: its MAC, applied by `signed` under the \
+                     target's own key.\nfn signed(data: &[u8]) -> Vec<u8> { data.to_vec() }\n\
+                     fn main() { let _ = signed(&[]); }\n",
+                ),
+                EMPTY,
+            ],
+            links: &[],
+        },
+        Case {
             name: "a recomputation called as a method's argument, in a closure",
             files: &[
                 MANIFEST_A,
@@ -288,8 +342,11 @@ const EMPTY: (&str, &str) = (DEBTS, "# kind: exceptions\n# columns:\ttarget\twhy
 enum Said {
     /// None the reader checks.
     None,
-    /// Some, taken anew by the function it names.
+    /// Some, taken anew by the function it names, or applied by it under
+    /// the target's own key.
     Recomputed,
+    /// Some, before a reader the target calls directly.
+    Direct,
     /// Some, not yet taken anew: a debt.
     Owed,
 }
@@ -305,6 +362,76 @@ fn said(path: &str, bytes: &[u8]) -> Result<Said, Finding> {
         rule: ID,
         message,
     };
+    let paragraphs = paragraphs(&file);
+    let records: Vec<&(String, usize)> = paragraphs
+        .iter()
+        .filter(|(text, _)| text.starts_with(OPENING))
+        .collect();
+    let [(record, line)] = records.as_slice() else {
+        return Err(if records.is_empty() {
+            unsaid(UNSAID.to_owned())
+        } else {
+            unsaid(format!(
+                "says {} times whether its format carries checksums: keep one paragraph `{OPENING}`",
+                records.len()
+            ))
+        });
+    };
+    let record = record.strip_prefix(OPENING).unwrap_or(record).trim();
+    if record
+        .strip_prefix(NONE)
+        .is_some_and(|rest| rest == "." || rest.starts_with(": "))
+    {
+        return Ok(Said::None);
+    }
+    let named = |after: &str| -> String { after.chars().take_while(|each| *each != '`').collect() };
+    let mut found = Functions::default();
+    found.visit_file(&file);
+    if let Some((_, after)) = record.split_once(DIRECTLY) {
+        let name = named(after);
+        if !found.called.contains(&name) {
+            return Err(Finding {
+                line: *line,
+                ..unsaid(format!(
+                    "says the reader behind its layer, `{name}`, is called directly, and calls it \
+                     not: hand it the fuzzer's bytes, or name the function it calls"
+                ))
+            });
+        }
+        return Ok(Said::Direct);
+    }
+    let Some(after) = APPLIED
+        .iter()
+        .find_map(|words| record.split_once(words).map(|(_, after)| after))
+    else {
+        return Ok(Said::Owed);
+    };
+    let name = named(after);
+    if !found.defined.contains(&name) {
+        return Err(Finding {
+            line: *line,
+            ..unsaid(format!(
+                "says its checksums are recomputed by `{name}`, which it defines not: define the \
+                 function that takes them anew over the input, or name the one that does"
+            ))
+        });
+    }
+    if !found.called.contains(&name) {
+        return Err(Finding {
+            line: *line,
+            ..unsaid(format!(
+                "says its checksums are recomputed by `{name}`, which it never calls: hand the \
+                 reader the input as `{name}` returns it, and keep one path that hands it on \
+                 unchanged"
+            ))
+        });
+    }
+    Ok(Said::Recomputed)
+}
+
+/// The paragraphs of `file`'s `//!`, each its words joined by spaces and
+/// the line it begins on.
+fn paragraphs(file: &syn::File) -> Vec<(String, usize)> {
     let mut lines: Vec<(String, usize)> = Vec::new();
     // A file's attributes are its inner ones, `//!` among them.
     for attribute in &file.attrs {
@@ -339,53 +466,7 @@ fn said(path: &str, bytes: &[u8]) -> Result<Said, Finding> {
             open = true;
         }
     }
-    let records: Vec<&(String, usize)> = paragraphs
-        .iter()
-        .filter(|(text, _)| text.starts_with(OPENING))
-        .collect();
-    let [(record, line)] = records.as_slice() else {
-        return Err(if records.is_empty() {
-            unsaid(UNSAID.to_owned())
-        } else {
-            unsaid(format!(
-                "says {} times whether its format carries checksums: keep one paragraph `{OPENING}`",
-                records.len()
-            ))
-        });
-    };
-    let record = record.strip_prefix(OPENING).unwrap_or(record).trim();
-    if record
-        .strip_prefix(NONE)
-        .is_some_and(|rest| rest == "." || rest.starts_with(": "))
-    {
-        return Ok(Said::None);
-    }
-    let Some((_, after)) = record.split_once(RECOMPUTED) else {
-        return Ok(Said::Owed);
-    };
-    let name: String = after.chars().take_while(|each| *each != '`').collect();
-    let mut found = Functions::default();
-    found.visit_file(&file);
-    if !found.defined.contains(&name) {
-        return Err(Finding {
-            line: *line,
-            ..unsaid(format!(
-                "says its checksums are recomputed by `{name}`, which it defines not: define the \
-                 function that takes them anew over the input, or name the one that does"
-            ))
-        });
-    }
-    if !found.called.contains(&name) {
-        return Err(Finding {
-            line: *line,
-            ..unsaid(format!(
-                "says its checksums are recomputed by `{name}`, which it never calls: hand the \
-                 reader the input as `{name}` returns it, and keep one path that hands it on \
-                 unchanged"
-            ))
-        });
-    }
-    Ok(Said::Recomputed)
+    paragraphs
 }
 
 /// The functions a file defines and those it calls, by their last name.
@@ -502,7 +583,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             Ok(Said::Owed) => {
                 owed.insert(name.to_owned());
             }
-            Ok(Said::None | Said::Recomputed) => {}
+            Ok(Said::None | Said::Recomputed | Said::Direct) => {}
             Err(wrong) => findings.push(wrong),
         }
     }
@@ -536,8 +617,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 DEBTS,
                 row.line,
                 format!(
-                    "names {target}, whose //! says its checksums are recomputed, or that it \
-                     carries none: take the row off"
+                    "names {target}, whose //! says its layer is passed -- applied, or its \
+                     reader called directly -- or that it carries none: take the row off"
                 ),
             ));
         }
@@ -574,12 +655,14 @@ fn finding(path: &str, line: usize, message: String) -> Finding {
 mod tests {
     use super::{Said, said};
 
-    /// Verifies: REQ-CI-669. Technique: partition over the record's three
-    /// forms and its wrong ones -- none, recomputed by a function defined
-    /// and called, owed, absent, twice, a function undefined, uncalled.
+    /// Verifies: REQ-CI-669. Technique: partition over the record's four
+    /// forms and its wrong ones -- none, recomputed or applied by a function
+    /// defined and called, the reader behind the layer called directly,
+    /// owed, absent, twice, a function undefined, uncalled, a reader
+    /// named and not called.
     /// Oracle: specification (CONTRIBUTING §7's grammar of the record).
     #[test]
-    fn a_target_s_record_is_read_in_its_three_forms() {
+    fn a_target_s_record_is_read_in_its_four_forms() {
         let read = |text: &str| said("fuzz/targets/read_a.rs", text.as_bytes());
         assert_eq!(
             read("//! A reader.\n//!\n//! Checksums: none.\nfn main() {}\n"),
@@ -617,6 +700,22 @@ mod tests {
             Ok(Said::Recomputed)
         );
         assert_eq!(
+            read(
+                "//! Checksums: a MAC, applied by `signed` under the target's own key.\n\
+                 fn signed(data: &[u8]) -> Vec<u8> { data.to_vec() }\n\
+                 fn main() { let _ = signed(&[]); }\n"
+            ),
+            Ok(Said::Recomputed)
+        );
+        // The reader behind the layer, called by its path's last name.
+        assert_eq!(
+            read(
+                "//! Checksums: a signature; the reader behind it called directly,\n//! `read`.\n\
+                 fn main() { let _ = release::read(\"\"); }\n"
+            ),
+            Ok(Said::Direct)
+        );
+        assert_eq!(
             read("//! A reader.\n//!\n//! Checksums: a CRC32 of each record.\nfn main() {}\n"),
             Ok(Said::Owed)
         );
@@ -634,6 +733,11 @@ mod tests {
             (
                 "//! Checksums: a CRC32, recomputed by `sealed`.\nfn main() {}\n",
                 "which it defines not",
+            ),
+            (
+                "//! Checksums: a tag; the reader behind it called directly, `read`.\n\
+                 fn read() {}\nfn main() {}\n",
+                "and calls it not",
             ),
             (
                 "//! Checksums: a CRC32, recomputed by `sealed`.\nfn sealed() {}\nfn main() {}\n",

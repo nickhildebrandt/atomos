@@ -3015,10 +3015,12 @@ dependencies = [
 name = "atomos-syscall"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-syscall-process",
  "atomos-testkit",
  "bitflags",
  "libc",
+ "libtest-mimic",
  "linux-raw-sys",
  "proptest",
  "tempfile",
