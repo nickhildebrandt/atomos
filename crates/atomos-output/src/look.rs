@@ -132,52 +132,33 @@ pub fn size(bytes: u64) -> String {
     format!("{}.{} {}", tenths / 10, tenths % 10, UNITS[unit])
 }
 
-/// How wide a text is on a terminal, colour codes not counted.
+/// How wide a text is on a terminal, its own colour codes not counted.
 ///
-/// What atomos shows is its own words, names and paths, its symbols, and now
-/// and then a name somebody wrote in another script: a character is one
-/// column, a combining mark none, and the East Asian wide and full-width
-/// characters and the emoji two, as `wcwidth(3)` counts them. A text is never
-/// measured narrower than a terminal draws it, which would wrap a line drawn
-/// to fit.
+/// A text here is escaped already, and the escape sequences in it are the
+/// display's own: `ESC [`, its parameters and its final character, or ESC
+/// and one character, none of it drawn. The rest is measured by the one
+/// width table (`atomos_terminal_text::width`) as one text, as the terminal
+/// draws it -- a variation selector after a colour code still widens the
+/// emoji before it -- which never measures a text narrower than a terminal
+/// draws it, so that a line drawn to fit is never wrapped.
 pub(crate) fn width(text: &str) -> usize {
-    let mut width = 0;
-    let mut characters = text.chars();
-    while let Some(character) = characters.next() {
-        if character == '\u{1b}' {
-            // An escape sequence: `ESC [`, its parameters, and its final
-            // character, which ends it -- none of it drawn.
-            if characters.next() == Some('[') {
-                for inside in characters.by_ref() {
-                    if ('\u{40}'..='\u{7e}').contains(&inside) {
-                        break;
-                    }
-                }
+    let mut drawn = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('\u{1b}') {
+        drawn.push_str(&rest[..at]);
+        let mut sequence = rest[at + 1..].chars();
+        rest = match sequence.next() {
+            Some('[') => {
+                let inside = sequence.as_str();
+                inside
+                    .find(|character| ('\u{40}'..='\u{7e}').contains(&character))
+                    .map_or("", |end| &inside[end + 1..])
             }
-            continue;
-        }
-        width += columns(character);
+            _ => sequence.as_str(),
+        };
     }
-    width
-}
-
-/// How many columns a character takes.
-pub(crate) fn columns(character: char) -> usize {
-    let code = u32::from(character);
-    let zero = matches!(code, 0x0300..=0x036f | 0x1ab0..=0x1aff | 0x1dc0..=0x1dff
-        | 0x200b..=0x200f | 0x20d0..=0x20ff | 0xfe00..=0xfe0f | 0xfe20..=0xfe2f)
-        || character.is_control();
-    let wide = matches!(code, 0x1100..=0x115f | 0x2e80..=0x303e | 0x3041..=0x33ff
-        | 0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xa000..=0xa4cf | 0xac00..=0xd7a3
-        | 0xf900..=0xfaff | 0xfe30..=0xfe4f | 0xff00..=0xff60 | 0xffe0..=0xffe6
-        | 0x1f300..=0x1f64f | 0x1f900..=0x1f9ff | 0x20000..=0x2fffd | 0x30000..=0x3fffd);
-    if zero {
-        0
-    } else if wide {
-        2
-    } else {
-        1
-    }
+    drawn.push_str(rest);
+    atomos_terminal_text::width(&drawn)
 }
 
 /// `text` cut to at most `width` columns, with `\u{2026}` where it was cut.
@@ -188,8 +169,7 @@ pub(crate) fn cut(text: &str, width: usize) -> String {
     }
     let mut out = String::new();
     let mut used = 0;
-    for character in text.chars() {
-        let next = columns(character);
+    for (character, next) in atomos_terminal_text::advances(text) {
         if used + next + 1 > width {
             break;
         }
@@ -288,6 +268,10 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-OUT-4. Technique: partition (plain text, colour, box
+    /// drawing, combining marks, wide characters, emoji, escapes of one
+    /// character and at the end, a colour code inside an emoji sequence).
+    /// Oracle: specification (the columns a terminal draws).
     #[test]
     fn a_text_is_as_wide_as_the_terminal_draws_it() {
         assert_eq!(width("plain"), 5);
@@ -306,6 +290,11 @@ mod tests {
             "a two-character escape draws nothing"
         );
         assert_eq!(width("end\u{1b}"), 3, "nor does an escape the text ends in");
+        assert_eq!(
+            width("\u{2764}\u{1b}[0m\u{fe0f}"),
+            2,
+            "a variation selector after a colour code widens the emoji before it"
+        );
     }
 
     #[test]

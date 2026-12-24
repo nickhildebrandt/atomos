@@ -47,6 +47,10 @@
 //! - **§8 index ids**, an index's id names one row: no two rows of the questions,
 //!   the decisions' and the measurements' indices or the roadmap's
 //!   milestones begin with one id ([`ids`](self));
+//! - **§6b**, the columns a terminal draws a character in: the width table
+//!   of `atomos-terminal-text` is what the Unicode Character Database's
+//!   files beside it make, byte for byte; [`character_database::generated`]
+//!   makes it ([`character_database`]).
 //! - **§9**, no commit holds a conflict's marker: no line of any file is
 //!   one Git or a fold leaves where it could not resolve
 //!   ([`markers`](self));
@@ -82,6 +86,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod character_database;
 pub mod commits;
 pub mod documents;
 mod gtk;
@@ -301,6 +306,7 @@ pub const RULES: &[Rule] = &[
     secrets::PRINTED,
     motion::RULE,
     markers::RULE,
+    character_database::RULE,
     ids::RULE,
     unsafety::RULE,
     gtk::RULE,
@@ -405,6 +411,7 @@ mod tests {
                 "\u{a7}5d.48",
                 "\u{a7}5d.49",
                 "\u{a7}9",
+                "\u{a7}6b",
                 "\u{a7}8 index ids"
             ]
         );

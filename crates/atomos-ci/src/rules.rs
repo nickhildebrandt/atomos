@@ -227,6 +227,9 @@ mod tests {
                  in the index",
                 "  FAIL  the rule of \u{a7}5d.48 read no file: none of crates/ is in the index",
                 "  FAIL  the rule of \u{a7}5d.49 read no file: none of crates/ is in the index",
+                "  FAIL  the rule of \u{a7}6b read no file: none of \
+                 crates/atomos-terminal-text/data/character-database/, \
+                 crates/atomos-terminal-text/src/columns/table.rs is in the index",
                 "  FAIL  the rule of \u{a7}8 index ids read no file: none of docs/QUESTIONS.md, \
                  docs/decisions/README.md, docs/measurements/README.md, \
                  docs/planning/roadmap.md is in the index",
@@ -246,6 +249,28 @@ mod tests {
         git(root, &["init", "-q"]);
         staged(root, "crates/atomos-ci/src/plan.rs", "fn f() {}\n");
         staged(root, "docs/QUESTIONS.md", "| Q-1 | a question |\n");
+        // A character database of no line, and the width table it makes.
+        let database = atomos_conformance::character_database::FILES.map(|file| {
+            let version = if file == "emoji-data.txt" {
+                "# emoji-data.txt\n# Version: 18.0\n".to_owned()
+            } else {
+                format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt"))
+            };
+            staged(
+                root,
+                &format!(
+                    "{}{file}",
+                    atomos_conformance::character_database::DIRECTORY
+                ),
+                &version,
+            );
+            version
+        });
+        let table = atomos_conformance::character_database::generated(
+            database.each_ref().map(String::as_str),
+        )
+        .expect("a table");
+        staged(root, atomos_conformance::character_database::TABLE, &table);
         let log = root.join("clean.log");
         assert_eq!(
             run(
@@ -258,7 +283,7 @@ mod tests {
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
-            said.contains("7 rule(s) over 2 file(s) of the index: 0 finding(s)"),
+            said.contains("8 rule(s) over 8 file(s) of the index: 0 finding(s)"),
             "{said}"
         );
         assert!(said.contains("        \u{a7}5d rule 24 (P): "), "{said}");

@@ -275,6 +275,7 @@ dependencies = [
  "pulldown-cmark",
  "regex",
  "syn 3.0.10",
+ "thiserror",
  "toml",
  "unicode-normalization",
 ]
@@ -402,6 +403,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-template",
+ "atomos-terminal-text",
  "atomos-test-world",
  "atomos-yaml",
  "flate2",
@@ -618,6 +620,7 @@ dependencies = [
  "atomos-system-monitor-model",
  "atomos-system-settings-model",
  "atomos-template",
+ "atomos-terminal-text",
  "atomos-test-world",
  "atomos-testd",
  "atomos-testkit",
@@ -1010,6 +1013,7 @@ name = "atomos-output"
 version = "0.1.0"
 dependencies = [
  "atomos-syscall-process",
+ "atomos-terminal-text",
  "tracing",
  "tracing-subscriber",
 ]
@@ -1409,6 +1413,10 @@ dependencies = [
  "atomos-yaml",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-terminal-text"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-test-world"

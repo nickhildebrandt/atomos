@@ -1,0 +1,5 @@
+# EastAsianWidth-17.0.0.txt
+# @missing: 0000..10FFFF; N
+0020 ; Na # Zs SPACE
+4E00..9FFF ; W
+1F600 ; W ; extra

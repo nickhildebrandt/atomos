@@ -87,3 +87,4 @@ pub mod snapshot;
 pub mod style;
 pub mod task;
 pub mod tools;
+pub mod unicode;
