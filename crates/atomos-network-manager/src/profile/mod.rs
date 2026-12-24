@@ -27,6 +27,7 @@
 //! place -- and the file's bytes are read and written in a box that is
 //! wiped when it goes.
 
+pub mod layer;
 pub mod store;
 
 use atomos_cryptography::secret;
@@ -113,6 +114,18 @@ pub enum Refusal {
         /// The link.
         link: String,
     },
+    /// A tunnel's address in a network the plan declares an address of,
+    /// or a route to -- one it is on, serves or reaches.
+    #[error(
+        "the tunnel's address {address} overlaps {declared}, which the plan declares: what is in \
+         it is the plan's"
+    )]
+    DeclaredPrefix {
+        /// The tunnel's address.
+        address: Prefix,
+        /// The plan's network it overlaps.
+        declared: Prefix,
+    },
 }
 
 /// Whose a profile is.
@@ -165,6 +178,11 @@ pub struct Wlan {
     /// person's secret is locked away -- and that it takes SAE, SAE alone
     /// from then on.
     pub proven: Proven,
+    /// The frequencies it was last joined on, in MHz, the latest first:
+    /// scanned first when it is joined again. Learnt by joining it, as
+    /// [`Wlan::proven`] is, and kept with it across restarts
+    /// ([`layer::Layer::learn`]).
+    pub frequencies: Vec<u32>,
     /// Its passphrase, in a profile for everyone alone.
     pub passphrase: Option<Passphrase>,
 }
@@ -209,7 +227,7 @@ impl Wlan {
             declared: false,
             proven: self.proven,
             passphrase: self.passphrase.clone().or(given),
-            frequencies: Vec::new(),
+            frequencies: self.frequencies.clone(),
         }
     }
 }
@@ -276,6 +294,12 @@ pub fn read(input: &[u8]) -> Result<Profile, Error> {
             let ssid = unhex(&wlan.ssid).unwrap_or_default();
             if ssid.is_empty() || ssid.len() > LONGEST_SSID {
                 return unbounded("ssid", "is 1 to 32 bytes, in lowercase hexadecimal");
+            }
+            if !is_frequencies(&wlan.frequencies) {
+                return unbounded(
+                    "frequencies",
+                    "are at most 4 frequencies in MHz, each heard on a channel and each once",
+                );
             }
             if let Some(passphrase) = &wlan.passphrase {
                 if personal {
@@ -345,15 +369,55 @@ pub fn admit(profile: &Profile, plan: &Plan) -> Result<(), Refusal> {
                 });
             }
         }
-        Kind::Wired(Wired { card: link }) | Kind::Wireguard(Wireguard { link, .. }) => {
+        Kind::Wired(Wired { card: link }) => {
             if declared(link) {
                 return Err(Refusal::DeclaredLink {
                     link: link.word().to_owned(),
                 });
             }
         }
+        Kind::Wireguard(Wireguard {
+            link, addresses, ..
+        }) => {
+            if declared(link) {
+                return Err(Refusal::DeclaredLink {
+                    link: link.word().to_owned(),
+                });
+            }
+            // The networks the plan declares: each address's, and each
+            // route's destination but the default, which every address is
+            // in and a tunnel's routes leave by their own link.
+            let networks = plan.addresses.iter().map(|address| address.local).chain(
+                plan.routes
+                    .iter()
+                    .map(|route| route.destination)
+                    .filter(|destination| destination.length() > 0),
+            );
+            for declared in networks {
+                if let Some(address) = addresses
+                    .iter()
+                    .find(|address| overlaps(**address, declared))
+                {
+                    return Err(Refusal::DeclaredPrefix {
+                        address: *address,
+                        declared: declared.network(),
+                    });
+                }
+            }
+        }
     }
     Ok(())
+}
+
+/// Whether the networks of `one` and `other` share an address: the wider
+/// holds the narrower's network.
+fn overlaps(one: Prefix, other: Prefix) -> bool {
+    let (wider, narrower) = if one.length() <= other.length() {
+        (one, other)
+    } else {
+        (other, one)
+    };
+    wider.contains(narrower.network().address())
 }
 
 /// A box for a profile's file, with room for the longest: wiped when it
@@ -426,6 +490,27 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
     hex::decode(text)
         .ok()
         .filter(|bytes| hex::encode(bytes) == text)
+}
+
+/// Whether `frequency`, in MHz, is one a station hears on a channel: above
+/// nought -- a station that did not hear one says nought --, within 16 bits.
+pub(crate) fn heard_on_a_channel(frequency: u32) -> bool {
+    (1..=u32::from(u16::MAX)).contains(&frequency)
+}
+
+/// Whether `frequencies` are what a station remembers: at most
+/// [`station::REMEMBERED_FREQUENCIES`], each one a channel is heard on --
+/// above nought and within the 16 bits a scan reports it in -- and each
+/// once.
+fn is_frequencies(frequencies: &[u32]) -> bool {
+    frequencies.len() <= station::REMEMBERED_FREQUENCIES
+        && frequencies
+            .iter()
+            .all(|frequency| heard_on_a_channel(*frequency))
+        && frequencies
+            .iter()
+            .enumerate()
+            .all(|(at, frequency)| !frequencies[..at].contains(frequency))
 }
 
 /// Whether `text` is a `WireGuard` key as `wg` prints one: 32 bytes in
