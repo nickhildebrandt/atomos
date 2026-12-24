@@ -346,6 +346,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "OIS <mistresssilvara@hotmail.com>, 2022"
 
+msgid "Print version information and exit"
+msgstr "Monstrar li information del version, poy surtir"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Rapid-tastes"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cluder li document"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surtir"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -567,9 +602,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Monstrar li information del version, poy surtir"
-
 msgid "Reset Zoom"
 msgstr ""
 
@@ -697,10 +729,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Cluder li document"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Copiar omnicos al Paperiere"
 
@@ -763,10 +791,6 @@ msgstr "Trovar un document secun su nómine"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Trovar e substituer"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -845,10 +869,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Refar li precedent comande"
 
@@ -895,18 +915,6 @@ msgstr "Selecter li actual linea"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Selectiones"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

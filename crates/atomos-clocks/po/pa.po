@@ -534,6 +534,41 @@ msgstr ""
 "ਅਮਨਪਰੀਤ ਸਿੰਘ ਆਲਮ\n"
 "ਪੰਜਾਬੀ ਓਪਨਸੋਰਸ ਟੀਮ (POST) - www.punlinux.org"
 
+msgid "Print version information and exit"
+msgstr "ਵਰਜ਼ਨ ਜਾਣਕਾਰੀ ਛਾਪੋ ਅਤੇ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ਆਮ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ਕੀ-ਬੋਰਡ ਸ਼ਾਰਟਕੱਟ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ਮਦਦ ਨੂੰ ਵੇਖੋ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ਮੇਨੂ ਨੂੰ ਖੋਲ੍ਹੋ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ਟੈਬ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ਬਾਹਰ"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -642,9 +677,6 @@ msgstr "ਸੰਸਾਰ ਸਮਾਂ, ਅਲਾਰਮ, ਸਟਾਪਵਾਚ ਅ
 
 msgid "_About Clocks"
 msgstr "ਘੜੀਆਂ ਬਾਰੇ(_A)"
-
-msgid "Print version information and exit"
-msgstr "ਵਰਜ਼ਨ ਜਾਣਕਾਰੀ ਛਾਪੋ ਅਤੇ ਬੰਦ ਕਰੋ"
 
 msgid "Edit Timer"
 msgstr ""
@@ -794,30 +826,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ਆਮ"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "ਮਦਦ ਨੂੰ ਵੇਖੋ"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "ਮੇਨੂ ਨੂੰ ਖੋਲ੍ਹੋ"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "ਕੀ-ਬੋਰਡ ਸ਼ਾਰਟਕੱਟ"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "ਬਾਹਰ"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

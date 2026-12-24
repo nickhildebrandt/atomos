@@ -28,8 +28,6 @@ pub const DOCUMENT_SCANNER: Message = Message::new("Document Scanner");
 pub const SUMMARY: Message = Message::new("Make a digital copy of your photos and documents");
 /// The primary menu's item that shows the about dialog.
 pub const ABOUT: Message = Message::new("_About Document Scanner");
-/// The option `--version` (upstream's `--version`).
-pub const OPTION_VERSION: Message = Message::new("Show release version");
 
 /// The status while the scanners are looked for.
 pub const SEARCHING: Message = Message::new("Searching for Scanners…");
@@ -123,24 +121,12 @@ pub const CONFIRM_BODY: Message = Message::new(
 /// Its button.
 pub const CONFIRM: Message = Message::new("C_onfirm");
 
-/// The shortcuts dialog's section of the app.
-pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
-/// Its section of scanning.
+/// The shortcuts dialog's section of scanning, after the kit's common rows.
 pub const SECTION_SCANNING: Message = Message::in_context(SHORTCUTS, "Scanning");
 /// Its section of the pages.
 pub const SECTION_MODIFICATION: Message = Message::in_context(SHORTCUTS, "Document Modification");
 /// Its section of the document.
 pub const SECTION_MANAGEMENT: Message = Message::in_context(SHORTCUTS, "Document Management");
-/// `app.help`.
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show Help");
-/// F10, the main menu.
-pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Open Menu");
-/// The shortcuts dialog's title of Preferences.
-pub const SHORTCUT_PREFERENCES: Message = Message::in_context(SHORTCUTS, "Show Preferences");
-/// `app.shortcuts`.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard Shortcuts");
-/// `app.quit`.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
 /// `win.scan::single`.
 pub const SHORTCUT_SCAN: Message = Message::in_context(SHORTCUTS, "Scan a Single Page");
 /// `win.scan::adf`.
@@ -167,9 +153,6 @@ pub const SHORTCUT_DELETE: Message = Message::in_context(SHORTCUTS, "Delete Page
 pub const SHORTCUT_NEW: Message = Message::in_context(SHORTCUTS, "Start new Document");
 /// `win.save`.
 pub const SHORTCUT_SAVE: Message = Message::in_context(SHORTCUTS, "Save Scanned Document");
-/// `window.close` (new in the port: every app of the desktop closes its
-/// window so, R7.1).
-pub const SHORTCUT_CLOSE_WINDOW: Message = Message::in_context(SHORTCUTS, "Close Window");
 
 /// Every message of the program's own code, in the order the template
 /// lists them.
@@ -179,7 +162,6 @@ pub fn all() -> Vec<Message> {
         DOCUMENT_SCANNER,
         SUMMARY,
         ABOUT,
-        OPTION_VERSION,
         SEARCHING,
         READY,
         NO_SCANNERS,
@@ -219,15 +201,9 @@ pub fn all() -> Vec<Message> {
         CONFIRM_HEADING,
         CONFIRM_BODY,
         CONFIRM,
-        SECTION_GENERAL,
         SECTION_SCANNING,
         SECTION_MODIFICATION,
         SECTION_MANAGEMENT,
-        SHORTCUT_HELP,
-        SHORTCUT_MENU,
-        SHORTCUT_PREFERENCES,
-        SHORTCUT_SHORTCUTS,
-        SHORTCUT_QUIT,
         SHORTCUT_SCAN,
         SHORTCUT_SCAN_ALL,
         SHORTCUT_SCAN_BATCH,
@@ -239,7 +215,6 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_DELETE,
         SHORTCUT_NEW,
         SHORTCUT_SAVE,
-        SHORTCUT_CLOSE_WINDOW,
     ]
 }
 

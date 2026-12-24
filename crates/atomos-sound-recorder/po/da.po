@@ -204,6 +204,41 @@ msgstr ""
 "Websted\n"
 "E-mail"
 
+msgid "Print version information and exit"
+msgstr "Vis versionsoplysninger og afslut"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastaturgenveje"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjælp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Åbn menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis indstillinger"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Luk vindue"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Luk faneblad"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afslut"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -357,13 +392,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generelt"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Optag"
@@ -379,30 +407,6 @@ msgstr "Afspil/Paus/Genoptag"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Slet"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Åbn menu"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Tastaturgenveje"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Afslut"
 
 msgctxt "shortcut window"
 msgid "Recording"

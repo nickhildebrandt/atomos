@@ -535,6 +535,41 @@ msgstr ""
 "Hemish\n"
 "Scrambled777"
 
+msgid "Print version information and exit"
+msgstr "संस्करण सूचना दिखाएं और निकास करें"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "साधारण"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कुंजीपट शॉर्टकट"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "सहायता दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मेनू खोलें"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "टैब बंद करें"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "बंद करें"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -643,9 +678,6 @@ msgstr "विश्व के भिन्न-भिन्न समय, सा
 
 msgid "_About Clocks"
 msgstr "'घड़ियां' का परिचय (_A)"
-
-msgid "Print version information and exit"
-msgstr "संस्करण सूचना दिखाएं और निकास करें"
 
 msgid "Edit Timer"
 msgstr ""
@@ -795,30 +827,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "साधारण"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "सहायता दिखाएं"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "मेनू खोलें"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "कुंजीपट शॉर्टकट"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "बंद करें"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

@@ -155,6 +155,41 @@ msgstr ""
 "Carmen Bianca BAKKER\n"
 "Tirifto"
 
+msgid "Print version information and exit"
+msgstr "Montri la version de la programo."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ĝenerala"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavkombinoj"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Montri helpon"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ĉefa menuo"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Montri agordojn"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermi fenestron aŭ langeton"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermi langeton"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ĉesi"
+
 msgid "_Preferences"
 msgstr "_Agordoj"
 
@@ -260,9 +295,6 @@ msgstr "Atingi kaj organizi dosierojn"
 
 msgid "_About Files"
 msgstr "_Pri Dosieroj"
-
-msgid "Show the version of the program."
-msgstr "Montri la version de la programo."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -469,10 +501,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Apliko"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Agoj"
 
@@ -595,26 +623,6 @@ msgstr "Serĉi en aktuala dosierujo"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nova fenestro"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Fermi fenestron aŭ langeton"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Klavkombinoj"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Montri helpon"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Ĉesi"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Dosiernomoj ne povas enhavi “/”"

@@ -13,7 +13,7 @@ use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, picture, translations};
-use atomos_weather::application::{self, PROGRAM};
+use atomos_weather::application::PROGRAM;
 use atomos_weather::day_row::DayRow;
 use atomos_weather::hourly_graph::HourlyGraph;
 use atomos_weather::place_row::{PlaceRow, remove_name};
@@ -514,7 +514,7 @@ fn german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    PROGRAM.translate_from(compiled.path());
     let mut seen = Vec::new();
     for (topic, made) in VIEWS {
         let window = made();
@@ -526,7 +526,7 @@ fn german() {
         ));
         window.destroy();
     }
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     for (topic, drawn, tree, unnamed) in seen {
         assert_eq!(unnamed, Vec::<String>::new(), "german-{topic}");
         let drawn = drawn.unwrap_or_else(|error| panic!("{}", said(&error)));

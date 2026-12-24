@@ -382,6 +382,41 @@ msgstr ""
 "Hugo Carvalho <hugokarvalho@hotmail.com>\n"
 "Cátia Silva <catias89@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Imprimir informação de versão e sair"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Teclas de atalho"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fechar janela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fechar separador"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sair"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -495,27 +530,9 @@ msgstr "_Acerca do Meteorologia"
 msgid "Weather;Forecast;"
 msgstr "Tempo;Previsão;"
 
-msgid "Print version information and exit"
-msgstr ""
-
 #. Translators: shown in the about dialog's legal notices; %s is the address of the licence's text on the computer. Keep the link's markup.
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr ""
-
-msgid "General"
-msgstr ""
-
-msgid "Show Help"
-msgstr ""
-
-msgid "Open Menu"
-msgstr ""
-
-msgid "Close Window"
-msgstr ""
-
-msgid "Quit"
-msgstr "Sair"
 
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr ""

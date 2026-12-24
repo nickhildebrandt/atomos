@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Quentin PAGÈS"
 
+msgid "Print version information and exit"
+msgstr "Afichar las informacions de version e quitar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Acorchis de clavièr"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afichar l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afichar las preferéncias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tampar la fenèstra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tampar onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
+
 msgid "_Preferences"
 msgstr "_Preferéncias"
 
@@ -303,9 +338,6 @@ msgstr "Cap de polissa pas definida"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Definís lo repertòri de trabalh"
 
@@ -342,18 +374,6 @@ msgid "New Window"
 msgstr "Novèla fenèstra"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -388,10 +408,6 @@ msgstr "Onglets"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Novèl onglet"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Tampar onglet"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

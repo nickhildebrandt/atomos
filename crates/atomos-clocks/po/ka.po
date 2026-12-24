@@ -532,6 +532,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "თემური დოღონაძე"
 
+msgid "Print version information and exit"
+msgstr "ვერსიის ჩვენება და გასვლა"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "მთავარი"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "კლავიატურის მალსახმობები"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "დახმარების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "მენიუს გახსნა"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "პარამეტრების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ფანჯრის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ჩანართის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "გამოსვლა"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -640,9 +675,6 @@ msgstr "საათი მსოფლიოს დროისთვის, �
 
 msgid "_About Clocks"
 msgstr "საათების _შესახებ"
-
-msgid "Print version information and exit"
-msgstr "ვერსიის ჩვენება და გასვლა"
 
 msgid "Edit Timer"
 msgstr ""
@@ -792,30 +824,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "მთავარი"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "დახმარების ჩვენება"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "მენიუს გახსნა"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "კლავიატურის მალსახმობები"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "გამოსვლა"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

@@ -532,6 +532,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Roy-Magne Mo"
 
+msgid "Print version information and exit"
+msgstr "Skriv ut versjonsinformasjon og avslutt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatursnarvegar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Opna meny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis innstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindauget"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -640,9 +675,6 @@ msgstr "Klokker for verdstid, med alarmar, stoppeklokke og nedteljing"
 
 msgid "_About Clocks"
 msgstr "_Om Klokke"
-
-msgid "Print version information and exit"
-msgstr "Skriv ut versjonsinformasjon og avslutt"
 
 msgid "Edit Timer"
 msgstr ""
@@ -792,30 +824,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Vis hjelp"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Opna meny"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Tastatursnarvegar"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Avslutt"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

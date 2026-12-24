@@ -150,6 +150,41 @@ msgstr ""
 "  Heimasíða: https://umset.fo\n"
 "  T-postur: <samband@umset.fo@umset.fo>"
 
+msgid "Print version information and exit"
+msgstr "Vís útgavuna av forritinum."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Knappaborðssnarvegir"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Høvuðsvalmynd"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
 msgid "_Preferences"
 msgstr "_Stillingar"
 
@@ -255,9 +290,6 @@ msgstr "Far til og skipa fílur"
 
 msgid "_About Files"
 msgstr "_Um Fílur"
-
-msgid "Show the version of the program."
-msgstr "Vís útgavuna av forritinum."
 
 msgid "[URI…]"
 msgstr "[URI …]"
@@ -464,10 +496,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr ""
 
@@ -589,26 +617,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

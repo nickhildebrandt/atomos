@@ -230,6 +230,41 @@ msgstr ""
 "  Sebastien Bacher\n"
 "  susinho"
 
+msgid "Print version information and exit"
+msgstr "Mostrar versión"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Xeral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atallos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar axuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar as preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pechar xanela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Pechar lapela"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Saír"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -368,9 +403,6 @@ msgstr "Crear o cartafol de destino sen pedir confirmación"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Usar o sistema de notificacións para notificar o completado da operación"
-
-msgid "Show version"
-msgstr "Mostrar versión"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -675,26 +707,6 @@ msgstr "_Abrir o arquivo"
 
 msgid "Archive not found"
 msgstr "Non foi posíbel atopar o arquivo"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Xeral"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Mostrar axuda"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Atallos de teclado"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Pechar xanela"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Saír"
 
 msgctxt "shortcut window"
 msgid "Archive"

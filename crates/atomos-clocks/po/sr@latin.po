@@ -545,6 +545,41 @@ msgstr ""
 "Marko M. Kostić\n"
 "https://gnom.srb — prevod Gnoma na srpski jezik"
 
+msgid "Print version information and exit"
+msgstr "Ispisuje podatke o izdanju i izlazi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Opšte"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečice tastature"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži pomoć"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otvori meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Prikaži postavke"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvori prozor"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori jezičak"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Izađi"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -661,9 +696,6 @@ msgstr "Satovi za svetska vremena, budilnici, štoperica i odbrojavač"
 
 msgid "_About Clocks"
 msgstr "_O Satovima"
-
-msgid "Print version information and exit"
-msgstr "Ispisuje podatke o izdanju i izlazi"
 
 msgid "Edit Timer"
 msgstr ""
@@ -825,30 +857,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Opšte"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Prikaži pomoć"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Otvori meni"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Prečice tastature"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Izađi"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

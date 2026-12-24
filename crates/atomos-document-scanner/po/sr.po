@@ -298,6 +298,41 @@ msgstr ""
 "  aceydot <aceydot@proton.me>\n"
 "  https://гном.срб - превод Гнома на српски језик."
 
+msgid "Print version information and exit"
+msgstr "Прикажи издање"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Опште"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пречице на тастатури"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Прикажи помоћ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Отвори мени"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Прикажи поставке"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затвори прозор"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затвори језичак"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Изађи"
+
 msgid "_Preferences"
 msgstr "_Поставке"
 
@@ -414,9 +449,6 @@ msgstr "Направите дигитални примерак ваших фот
 
 msgid "_About Document Scanner"
 msgstr "О Скенеру докумен_ата"
-
-msgid "Show release version"
-msgstr "Прикажи издање"
 
 msgid "Searching for Scanners…"
 msgstr "Тражење скенера…"
@@ -548,10 +580,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Опште"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Скенирање"
 
@@ -562,26 +590,6 @@ msgstr "Измена документа"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Управљање документима"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Прикажи помоћ"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Отвори мени"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Прикажи поставке"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Пречице на тастатури"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Изађи"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -626,10 +634,6 @@ msgstr "Започни нови документ"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Сачувај скенирани документ"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

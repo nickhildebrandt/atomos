@@ -214,6 +214,41 @@ msgstr ""
 "Alexey Rubtsov, 2021\n"
 "Aleksandr Melman, 2022"
 
+msgid "Print version information and exit"
+msgstr "Показать версию"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общие"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Комбинации клавиш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показать справку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Главное меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показать параметры"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыть окно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыть вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Выйти"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -356,9 +391,6 @@ msgstr "Создавать целевую папку, не требуя подт
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Использовать уведомления об окончании действий"
-
-msgid "Show version"
-msgstr "Показать версию"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -665,26 +697,6 @@ msgstr "О_ткрыть архив"
 
 msgid "Archive not found"
 msgstr "Архив не найден"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Общие"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Показать справку"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Комбинации клавиш"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Закрыть окно"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Выйти"
 
 msgctxt "shortcut window"
 msgid "Archive"

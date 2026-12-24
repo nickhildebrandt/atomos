@@ -103,19 +103,6 @@ pub fn ended_by_signal() -> impl Future<Output = ()> {
     })
 }
 
-/// Binds the agent's messages to the catalogues under `directory`. Where
-/// the binding is refused, the journal says so and the messages stay
-/// English.
-pub fn translate_from(directory: &Path) {
-    if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
-            Priority::Warning,
-            "the translations could not be bound",
-            &error,
-        );
-    }
-}
-
 /// Runs the agent of process `pid`'s session, running as `uid`, with
 /// `settings`, on the bus `bus` connects to, until `until` is ready.
 pub fn serve(
@@ -129,7 +116,7 @@ pub fn serve(
         journal::failed(Priority::Critical, "GTK could not start", &error);
         return ExitCode::from(SOFTWARE);
     }
-    translate_from(Path::new(program::LOCALE_DIRECTORY));
+    translation::bind_or_warn(DOMAIN, Path::new(program::LOCALE_DIRECTORY));
     let session = match Session::of(&settings.places, uid, pid) {
         Ok(session) => session,
         Err(error) => {

@@ -372,6 +372,41 @@ msgstr "კლავიატურის მალსახმობები"
 msgid "translator-credits"
 msgstr "ეკატერინე პაპავა"
 
+msgid "Print version information and exit"
+msgstr "ვერსიის ინფორმაციის ჩვენება"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ზოგადი"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "კლავიატურის მალსახმობები"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "დახმარების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "მთავარი მენიუ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "პარამეტრების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ფანჯრის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ჩანართის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "გასვლა"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -478,9 +513,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "პარამეტრების შეს_ახებ"
 
-msgid "Display version number"
-msgstr "ვერსიის ინფორმაციის ჩვენება"
-
 msgid "List possible panel names and exit"
 msgstr "შესაძლო პანელების სიის გამოტანა და გასვლა"
 
@@ -498,10 +530,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "ზოგადი"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "პანელები"
 
@@ -510,28 +538,12 @@ msgid "Search"
 msgstr "ძებნა"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "გასვლა"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "დახმარების ჩვენება"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "კლავიატურის მალსახმობები"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "წინა პანელზე დაბრუნება"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "ძებნის გაუქმება"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

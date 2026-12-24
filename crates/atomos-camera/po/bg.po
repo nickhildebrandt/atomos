@@ -153,6 +153,41 @@ msgstr ""
 "Научете повече за нас на <a href='https://fsa-bg.org/project/gtp'>уеб сайта</a> ни.\n"
 "Докладвайте за грешки в превода в <a href='https://fsa-bg.org/project/gtp/newticket'>съответния раздел</a>."
 
+msgid "Print version information and exit"
+msgstr "Извеждане на информация за версията и изход"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общи"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Показване на клавишните комбинации"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Извеждане на помощта"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Основно меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Отваряне на настройките"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затваряне на прозореца"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затваряне на подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Спиране на програмата"
+
 msgid "_Preferences"
 msgstr "_Настройки"
 
@@ -319,37 +354,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Общи"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Показване на клавишните комбинации"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Основно меню"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Отваряне на настройките"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Затваряне на прозореца"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Спиране на програмата"
 
 msgctxt "shortcut window"
 msgid "Camera"

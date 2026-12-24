@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Omsetjing"
 
+msgid "Print version information and exit"
+msgstr "Skriv ut versjonsinformasjon og avslutt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatursnarvegar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovudmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis innstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindauget"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
 msgid "_Preferences"
 msgstr "_Innstillingar"
 
@@ -303,9 +338,6 @@ msgstr "Ikkje valt nokon skrifttype"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Set arbeidskatalog"
 
@@ -342,18 +374,6 @@ msgid "New Window"
 msgstr "Nytt vindauge"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -388,10 +408,6 @@ msgstr "Faner"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Ny fane"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Lukk fane"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

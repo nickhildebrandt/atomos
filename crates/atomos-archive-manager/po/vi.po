@@ -210,6 +210,41 @@ msgstr "Phím tắt bàn phím"
 msgid "translator-credits"
 msgstr "Nhóm Việt hóa GNOME"
 
+msgid "Print version information and exit"
+msgstr "Hiện phiên bản"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Chung"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Phím tắt bàn phím"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hiện trợ giúp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Trình đơn chính"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Đóng cửa sổ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Đóng thanh"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Thoát"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -344,9 +379,6 @@ msgstr "Tạo thư mục đích, không yêu cầu phải xác nhận"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Dùng hệ thống thông báo để thông báo hoàn tất tác vụ"
-
-msgid "Show version"
-msgstr "Hiện phiên bản"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -649,26 +681,6 @@ msgstr "Mở kh_o"
 
 msgid "Archive not found"
 msgstr "Không tìm thấy kho"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Chung"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Hiện trợ giúp"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Phím tắt bàn phím"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Đóng cửa sổ"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Thoát"
 
 msgctxt "shortcut window"
 msgid "Archive"

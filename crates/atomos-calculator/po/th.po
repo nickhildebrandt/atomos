@@ -1978,6 +1978,41 @@ msgstr ""
 "Akom Chotiphantawanon\n"
 "Aefgh Threenine"
 
+msgid "Print version information and exit"
+msgstr "แสดงรุ่นของโปรแกรม"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ปุ่มลัดแป้นพิมพ์"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "เปิดเมนู"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "แสดงค่าปรับแต่ง"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ปิดแท็บ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ออกจากแอปพลิเคชัน"
+
 msgid "_Preferences"
 msgstr "ป_รับแต่ง"
 
@@ -2123,9 +2158,6 @@ msgstr "แก้สมการที่กำหนด"
 msgid "Start with given equation"
 msgstr "เริ่มด้วยสมการที่กำหนด"
 
-msgid "Show release version"
-msgstr "แสดงรุ่นของโปรแกรม"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "หน่วยมุม: %s"
@@ -2202,19 +2234,11 @@ msgid "Defined Variables"
 msgstr "ตัวแปรที่กำหนด"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "ทั่วไป"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "เปิดหน้าต่างใหม่"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2228,26 +2252,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "ออกจากแอปพลิเคชัน"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "แสดงวิธีใช้"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "เปิดเมนู"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "แสดงค่าปรับแต่ง"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "ปุ่มลัดแป้นพิมพ์"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

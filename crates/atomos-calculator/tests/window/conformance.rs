@@ -10,8 +10,7 @@
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_calculator::application::{self, PROGRAM};
-use atomos_calculator::keys;
+use atomos_calculator::application::PROGRAM;
 use atomos_calculator::preferences::without_access_key;
 use atomos_calculator::settings::{self, NumberFormat, View, keys as setting};
 use atomos_desktop_kit::{help, program};
@@ -99,12 +98,6 @@ pub(crate) fn conforms() {
             "the application runs apart: it registers no name on the bus, and no launcher \
              reaches it"
         ]
-    );
-    assert!(
-        keys::TABLE
-            .iter()
-            .any(|row| row.action.is_none() && row.keys == ["F10"]),
-        "the table lists the primary menu's key"
     );
     assert_eq!(
         help::page(Path::new(help::DIRECTORY), &PROGRAM),
@@ -252,7 +245,7 @@ pub(crate) fn result_format_german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    PROGRAM.translate_from(compiled.path());
     let window = window(View::Basic);
     window.show_preferences();
     drained();
@@ -273,7 +266,7 @@ pub(crate) fn result_format_german() {
     dialog.close();
     drained();
     window.destroy();
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     assert_eq!(title, "Ergebnisformat");
     assert_eq!(
         formats,

@@ -14,6 +14,7 @@
 //! command line's way to an answer.
 
 use atomos_calculator_model::equation::Settings;
+use atomos_desktop_kit::program;
 use gio::prelude::*;
 
 use crate::engine::{Editor, Options};
@@ -40,11 +41,11 @@ pub fn answered(expression: &str, settings: &gio::Settings) -> glib::ExitCode {
     let _ = gtk::init();
     match answer(expression, settings) {
         Ok(answer) => {
-            glib::g_print!("{answer}\n");
+            program::print_literal(&format!("{answer}\n"));
             glib::ExitCode::SUCCESS
         }
         Err(failure) => {
-            glib::g_printerr!("{}\n", failure.said);
+            program::printerr_literal(&format!("{}\n", failure.said));
             glib::ExitCode::FAILURE
         }
     }

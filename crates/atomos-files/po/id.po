@@ -159,6 +159,41 @@ msgstr ""
 "  Rahman Yusri Aftian https://launchpad.net/~aftian\n"
 "  Wisnu Manupraba https://launchpad.net/~inoex135"
 
+msgid "Print version information and exit"
+msgstr "Menampilkan versi program."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Tampilkan Bantuan"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu Utama"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tampilkan Preferensi"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tutup Jendela atau Tab"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tutup Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
+
 msgid "_Preferences"
 msgstr "_Preferensi"
 
@@ -260,9 +295,6 @@ msgstr "Mengakses dan mengelola berkas"
 
 msgid "_About Files"
 msgstr "Tent_ang Berkas"
-
-msgid "Show the version of the program."
-msgstr "Menampilkan versi program."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -461,10 +493,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplikasi"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Aksi"
 
@@ -587,26 +615,6 @@ msgstr "Cari di Folder Saat Ini"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Jendela Baru"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Tutup Jendela atau Tab"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Pintasan"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Tampilkan Bantuan"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Keluar"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Nama berkas tidak boleh mengandung \"/\""

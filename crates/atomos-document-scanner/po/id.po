@@ -305,6 +305,41 @@ msgstr ""
 "  idham khaidir https://launchpad.net/~kenzoabeta\n"
 "  jemmy surya https://launchpad.net/~jemmy"
 
+msgid "Print version information and exit"
+msgstr "Tampilkan versi rilis"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan Papan Tik"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Tampilkan Bantuan"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Buka Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tampilkan Preferensi"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tutup Jendela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tutup Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
+
 msgid "_Preferences"
 msgstr "_Preferensi"
 
@@ -409,9 +444,6 @@ msgstr "Buat salinan digital dari foto dan dokumen Anda"
 
 msgid "_About Document Scanner"
 msgstr "Tent_ang Pemindai Dokumen"
-
-msgid "Show release version"
-msgstr "Tampilkan versi rilis"
 
 msgid "Searching for Scanners…"
 msgstr "Mencari Pemindai…"
@@ -543,10 +575,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Umum"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Memindai"
 
@@ -557,26 +585,6 @@ msgstr "Modifikasi Dokumen"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Pengelolaan Dokumen"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Tampilkan Bantuan"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Buka Menu"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Tampilkan Preferensi"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Pintasan Papan Tik"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Keluar"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -621,10 +629,6 @@ msgstr "Mulai Dokumen baru"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Simpan Dokumen Pindaian"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

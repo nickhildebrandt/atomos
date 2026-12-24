@@ -49,7 +49,12 @@ fn main() -> ExitCode {
     tests.extend(dialog_tests::dialog_tests());
     tests.extend(program_tests::program_tests());
     Harness::new(tests)
-        .language(atomos_polkit_agent::program::translate_from)
+        .language(|directory| {
+            atomos_desktop_kit::translation::bind_or_warn(
+                atomos_polkit_agent::messages::DOMAIN,
+                directory,
+            );
+        })
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         // Watched as well: the breakers read what the agent sent.
         .system_bus(

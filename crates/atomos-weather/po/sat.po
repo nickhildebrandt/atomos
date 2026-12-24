@@ -380,6 +380,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "ᱛᱚᱨᱡᱚᱢᱟᱭ-ᱠᱨᱮᱰᱤᱴᱥ"
 
+msgid "Print version information and exit"
+msgstr "ᱵᱷᱟᱨᱥᱚᱱ ᱵᱤᱵᱨᱚᱬ ᱪᱷᱟᱯᱟᱭ ᱢᱮ ᱟᱨ ᱚᱰᱚᱠᱚᱜ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ᱥᱟᱫᱷᱟᱨᱚᱬ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ᱜᱚᱲᱚ ᱫᱮᱠᱷᱟᱣᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ᱢᱩᱬᱩᱛ ᱢᱮᱱᱩ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "ᱠᱩᱥᱤᱠᱚ ᱩᱫᱩᱜ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ᱵᱟᱹᱜᱤ ᱢᱮ"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -497,26 +532,8 @@ msgstr "_ᱦᱚᱭ ᱦᱤᱥᱤᱫ ᱵᱟᱨᱮᱛᱮ"
 msgid "Weather;Forecast;"
 msgstr "ᱦᱚᱭ ᱦᱤᱥᱤᱫ; ᱢᱟᱲᱟᱝ ᱠᱷᱚᱱ ᱵᱟᱰᱟᱭᱢᱮ;"
 
-msgid "Print version information and exit"
-msgstr ""
-
 #. Translators: shown in the about dialog's legal notices; %s is the address of the licence's text on the computer. Keep the link's markup.
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
-msgstr ""
-
-msgid "General"
-msgstr ""
-
-msgid "Show Help"
-msgstr ""
-
-msgid "Open Menu"
-msgstr ""
-
-msgid "Close Window"
-msgstr ""
-
-msgid "Quit"
 msgstr ""
 
 msgid "The forecast service is not running, and no forecast can be shown"

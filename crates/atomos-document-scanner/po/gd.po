@@ -290,6 +290,41 @@ msgstr ""
 "  GunChleoc https://launchpad.net/~gunchleoc\n"
 "  alasdair caimbeul https://launchpad.net/~alexd-deactivatedaccount"
 
+msgid "Print version information and exit"
+msgstr "Seall tionndadh an sgaoilidh"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Coitcheann"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Ath-ghoiridean a’ mheur-chlàir"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Fàg an-seo"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -406,9 +441,6 @@ msgstr ""
 
 msgid "_About Document Scanner"
 msgstr ""
-
-msgid "Show release version"
-msgstr "Seall tionndadh an sgaoilidh"
 
 msgid "Searching for Scanners…"
 msgstr "A' lorg sganairean…"
@@ -540,10 +572,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Sganadh"
 
@@ -554,26 +582,6 @@ msgstr "Atharrachadh sgrìobhainne"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Stiùireadh nan sgrìobhainnean"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -617,10 +625,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

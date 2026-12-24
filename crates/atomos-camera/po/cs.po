@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Vojtěch Perník"
 
+msgid "Print version information and exit"
+msgstr "Vypsat informace o verzi a skončit"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Obecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Zobrazit zkratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobrazit nápovědu"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hlavní nabídka"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Otevřít předvolby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zavřít okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zavřít kartu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončit"
+
 msgid "_Preferences"
 msgstr "_Předvolby"
 
@@ -318,37 +353,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Obecné"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Zobrazit zkratky"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Hlavní nabídka"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Otevřít předvolby"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Zavřít okno"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ukončit"
 
 msgctxt "shortcut window"
 msgid "Camera"

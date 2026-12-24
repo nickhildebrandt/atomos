@@ -11,14 +11,14 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_activation::Request;
-use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::{activation, window_state};
 use atomos_files::application;
 use atomos_files::messages;
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
 
-use super::{AtHome, drained, names, registered, until};
+use super::{AtHome, drained, fresh_settings, history, machine, names, registered, until};
 
 /// The test of the application before any command line is read, which
 /// runs before every other test of the process.
@@ -37,10 +37,36 @@ pub(crate) fn application_tests() -> Vec<Test> {
             folders_given,
         ),
         Test::new(
+            "application_s_main_window_opens_at_the_size_the_last_one_closed_at",
+            reopened,
+        ),
+        Test::new(
             "application_refused_translations_leave_the_messages",
             translations,
         ),
     ]
+}
+
+/// A window closed at a size leaves it in the settings, and the window
+/// opened next opens at it (the rulebook, R23.13): the kit's, through
+/// Files's own window, which kept no size before the kit did.
+fn reopened() {
+    let application = registered();
+    let settings = fresh_settings();
+    assert_eq!(
+        window_state::reopened(&application, &settings, || {
+            Window::new(
+                &application,
+                &settings,
+                &history(),
+                &machine(),
+                Location::Folder(glib::home_dir()),
+            )
+            .upcast()
+        }),
+        Vec::<String>::new()
+    );
+    fresh_settings();
 }
 
 /// The windows of the application.
@@ -255,6 +281,6 @@ fn closed_all(application: &adw::Application) {
 
 /// A directory the C library cannot take leaves the messages as written.
 fn translations() {
-    application::translate_from(Path::new("in\0valid"));
+    application::PROGRAM.translate_from(Path::new("in\0valid"));
     assert_eq!(messages::translated(messages::HOME), "Home");
 }

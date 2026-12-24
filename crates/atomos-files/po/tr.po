@@ -144,6 +144,41 @@ msgstr ""
 "Emin Tufan Çetin <etcetin@gmail.com>\n"
 "Muhammet Kara <muhammetk@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Programın sürümünü göster."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Genel"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Kısayollar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yardımı Göster"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ana Menü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tercihleri Göster"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pencereyi ya da Sekmeyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sekmeyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çık"
+
 msgid "_Preferences"
 msgstr "_Tercihler"
 
@@ -245,9 +280,6 @@ msgstr "Dosyalara eriş ve düzenle"
 
 msgid "_About Files"
 msgstr "Dosyalar _Hakkında"
-
-msgid "Show the version of the program."
-msgstr "Programın sürümünü göster."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -446,10 +478,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Uygulama"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Eylemler"
 
@@ -572,26 +600,6 @@ msgstr "Geçerli Klasörde Ara"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Yeni Pencere"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Pencereyi ya da Sekmeyi Kapat"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Kısayollar"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Yardımı Göster"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Çık"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Dosya adları “/” içeremez"

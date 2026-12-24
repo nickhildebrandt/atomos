@@ -1969,6 +1969,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "ຜູ້​ແປ: [ປ້ອນຊື່ຂອງທ່ານໃສ່ບ່ອນນີ້]"
 
+msgid "Print version information and exit"
+msgstr "ສະແດງເວີຊັນທີ່ປ່ອຍ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ທົ່ວໄປ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ທາງລັດແປ້ນພິມ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ສະແດງການຊ່ວຍເຫຼືອ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ເປີດເມນູ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "ສະແດງການຕັ້ງຄ່າ"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ປິດແຖບ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ອອກຈາກແອັບພລິເຄຊັນ"
+
 msgid "_Preferences"
 msgstr "_ການຕັ້ງຄ່າ"
 
@@ -2114,9 +2149,6 @@ msgstr "ແກ້ສະມະການທີ່ໃຫ້ມາ"
 msgid "Start with given equation"
 msgstr "ເລີ່ມດ້ວຍສະມະການທີ່ໃຫ້ມາ"
 
-msgid "Show release version"
-msgstr "ສະແດງເວີຊັນທີ່ປ່ອຍ"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "ຫົວໜ່ວຍມຸມ: %s"
@@ -2193,19 +2225,11 @@ msgid "Defined Variables"
 msgstr "ຕົວປ່ຽນທີ່ນິຍາມໄວ້"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "ທົ່ວໄປ"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "ເປີດໜ້າຕ່າງໃໝ່"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2219,26 +2243,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "ອອກຈາກແອັບພລິເຄຊັນ"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "ສະແດງການຊ່ວຍເຫຼືອ"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "ເປີດເມນູ"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "ສະແດງການຕັ້ງຄ່າ"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "ທາງລັດແປ້ນພິມ"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

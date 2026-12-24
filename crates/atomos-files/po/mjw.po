@@ -142,6 +142,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Jor Teron <jor.teron@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Keyboard Shortcuts"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Help Paklang"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Main Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Ason-amung paklang"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Close Window or Tab"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kanghap"
+
 msgid "_Preferences"
 msgstr "_Preferences"
 
@@ -247,9 +282,6 @@ msgstr ""
 
 msgid "_About Files"
 msgstr "Files _Athe"
-
-msgid "Show the version of the program."
-msgstr ""
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -456,10 +488,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "App"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Actions"
 
@@ -582,26 +610,6 @@ msgstr "Search Current Folder"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Window Kimi"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Close Window or Tab"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Help Paklang"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Kanghap"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr ""

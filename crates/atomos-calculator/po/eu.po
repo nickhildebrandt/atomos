@@ -1971,6 +1971,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Asier Saratsua Garmendia"
 
+msgid "Print version information and exit"
+msgstr "Erakutsi argitaratze-bertsioa"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Orokorra"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Laster-teklak"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Erakutsi laguntza"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ireki menua"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Erakutsi hobespenak"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Itxi leihoa"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Itxi fitxa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Irten aplikaziotik"
+
 msgid "_Preferences"
 msgstr "_Hobespenak"
 
@@ -2120,9 +2155,6 @@ msgstr "Ebatzi emandako ekuazioa"
 msgid "Start with given equation"
 msgstr "Hasi emandako ekuazioarekin"
 
-msgid "Show release version"
-msgstr "Erakutsi argitaratze-bertsioa"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Angelu-unitatea: %s"
@@ -2200,19 +2232,11 @@ msgid "Defined Variables"
 msgstr "Definitutako aldagaiak"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Orokorra"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Ireki leiho berria"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2226,26 +2250,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Irten aplikaziotik"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Erakutsi laguntza"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Ireki menua"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Erakutsi hobespenak"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Laster-teklak"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

@@ -537,6 +537,41 @@ msgstr ""
 "Dick Groskamp\n"
 "Meer info over GNOME-NL https://nl.gnome.org"
 
+msgid "Print version information and exit"
+msgstr "Versieinformatie tonen en afsluiten"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sneltoetsen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hulp tonen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu openen"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Voorkeuren tonen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Venster sluiten"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabblad sluiten"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afsluiten"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -645,9 +680,6 @@ msgstr "Wereldklok, wekker, stopwatch en timer"
 
 msgid "_About Clocks"
 msgstr "_Over Klok"
-
-msgid "Print version information and exit"
-msgstr "Versieinformatie tonen en afsluiten"
 
 msgid "Edit Timer"
 msgstr ""
@@ -797,30 +829,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Algemeen"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Hulp tonen"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Menu openen"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Sneltoetsen"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Afsluiten"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"
