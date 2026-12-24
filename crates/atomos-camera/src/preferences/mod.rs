@@ -4,25 +4,27 @@
 //! `src/widgets/preferences_window.rs`): the shutter's sound, the
 //! composition guidelines, the viewfinder's mirror, the resolution and
 //! frame rate of the camera shown, the picture format, and a video's
-//! sound, microphone and format.
+//! sound and microphone.
 //!
 //! Every choice is what the machine and the camera offer, asked of them
 //! as the dialog opens -- the owner's "by capability negotiation"
 //! (2026-12-22): the camera's sizes and rates from its device's caps
-//! ([`atomos_camera_model::mode::sizes`]), the video formats whose encoder
-//! `GStreamer` has ([`VideoFormat::available`]), and the microphones the
+//! ([`atomos_camera_model::mode::sizes`]), and the microphones the
 //! sound server lists, followed while the dialog is open
 //! ([`crate::window::Window::microphones`], the apps' shared follower,
 //! [`atomos_microphones::Microphones`]). A choice is written to the settings
-//! at once; the window follows them -- the camera shown opens again in a
-//! new mode, and the next capture takes the new formats.
+//! at once, a camera's mode to the window, which holds it while it is
+//! open ([`Window::want`]); the camera shown opens again in a new mode,
+//! and the next capture takes the new format. A video's encoder is no
+//! choice: the machine's best is taken by itself
+//! ([`atomos_camera_model::profile::encoder`]).
 
 mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_camera_model::mode::{self, Rate, Wanted};
-use atomos_camera_model::profile::{PictureFormat, VideoFormat};
+use atomos_camera_model::profile::PictureFormat;
 use atomos_microphones::Microphones;
 use gstreamer::prelude::DeviceExt as _;
 
@@ -68,23 +70,25 @@ impl Preferences {
             .sync_create()
             .build();
         preferences.fill_picture_format();
-        preferences.fill_video_formats();
         preferences.fill_camera(window);
         preferences.follow_microphones(&window.microphones());
-        preferences.follow();
+        preferences.follow(window);
         preferences
     }
 
-    /// Writes what the person chose in the combo rows to the settings.
-    fn follow(&self) {
+    /// Writes what the person chose in the combo rows to the settings, and
+    /// a camera's mode to `window`.
+    fn follow(&self, window: &Window) {
         let imp = self.imp();
-        let followed = |row: &adw::ComboRow, then: fn(&Self)| {
+        let followed = |row: &adw::ComboRow, then: fn(&Self, &Window)| {
             row.connect_selected_notify(glib::clone!(
                 #[weak(rename_to = preferences)]
                 self,
+                #[weak]
+                window,
                 move |_| {
                     if !preferences.imp().filling.get() {
-                        then(&preferences);
+                        then(&preferences, &window);
                     }
                 }
             ));
@@ -95,7 +99,7 @@ impl Preferences {
     }
 
     /// Writes the word of the item `row` selects, one of `words`, to the
-    /// settings' `key` as the person chooses it: the formats' rows. A row
+    /// settings' `key` as the person chooses it: the picture format's row. A row
     /// always selects an item (its selection selects one by itself).
     fn follow_words(&self, row: &adw::ComboRow, key: &'static str, words: Vec<&'static str>) {
         row.connect_selected_notify(glib::clone!(
@@ -138,33 +142,6 @@ impl Preferences {
             keys::PICTURE_FORMAT,
             words.collect(),
         );
-    }
-
-    /// The video formats the machine encodes, the one the settings choose
-    /// selected -- the default where it encodes not that one -- and the
-    /// one the person chooses written.
-    fn fill_video_formats(&self) {
-        let imp = self.imp();
-        let present = |encoder: &str| gstreamer::ElementFactory::find(encoder).is_some();
-        let formats = VideoFormat::available(present);
-        let chosen = VideoFormat::of(&self.settings().string(keys::VIDEO_FORMAT)).usable(present);
-        self.filled_by(|| {
-            for format in &formats {
-                imp.video_formats.append(match format {
-                    VideoFormat::Vp9 => "VP9",
-                    VideoFormat::Av1 => "AV1",
-                });
-            }
-            let place = formats.iter().position(|format| *format == chosen);
-            imp.video_format.set_selected(
-                place
-                    .and_then(|place| u32::try_from(place).ok())
-                    .unwrap_or_default(),
-            );
-        });
-        imp.video_format.set_sensitive(formats.len() > 1);
-        let words = formats.iter().map(|format| format.word());
-        self.follow_words(&imp.video_format, keys::VIDEO_FORMAT, words.collect());
     }
 
     /// Lists the microphones `microphones` offer, and follows them while
@@ -213,7 +190,7 @@ impl Preferences {
 
     /// The person chose a microphone: the default, or one by its name and
     /// description.
-    fn microphone_chosen(&self) {
+    fn microphone_chosen(&self, _: &Window) {
         let imp = self.imp();
         let place = usize::try_from(imp.microphone.selected()).unwrap_or_default();
         let (name, description) = imp
@@ -244,7 +221,7 @@ impl Preferences {
             .caps()
             .map_or_default(|caps| modes::offers(&caps));
         let sizes = mode::sizes(&offers);
-        let wanted = modes::wanted(&self.settings(), &listed.camera.key);
+        let wanted = window.wanted(&listed.camera.key);
         self.filled_by(|| {
             imp.resolutions.append(&translated(messages::AUTOMATIC));
             for (width, height) in &sizes {
@@ -305,20 +282,20 @@ impl Preferences {
 
     /// The person chose a resolution: the automatic mode, or the size at
     /// its fastest rate.
-    fn resolution_chosen(&self) {
+    fn resolution_chosen(&self, window: &Window) {
         let offers = self.imp().offers.borrow().clone();
         self.fill_rates(&offers, None);
-        self.keep_mode();
+        self.keep_mode(window);
     }
 
     /// The person chose a frame rate.
-    fn rate_chosen(&self) {
-        self.keep_mode();
+    fn rate_chosen(&self, window: &Window) {
+        self.keep_mode(window);
     }
 
-    /// Keeps the size and rate the rows select as the camera's mode, or the
-    /// automatic mode.
-    fn keep_mode(&self) {
+    /// Holds `window`'s camera to the size and rate the rows select, or to
+    /// the automatic mode.
+    fn keep_mode(&self, window: &Window) {
         let imp = self.imp();
         let rate = usize::try_from(imp.rate.selected())
             .ok()
@@ -332,7 +309,7 @@ impl Preferences {
                 rate,
             });
         let camera = imp.camera.borrow().clone();
-        written(modes::want(&self.settings(), &camera, wanted.as_ref()));
+        window.want(&camera, wanted);
     }
 }
 

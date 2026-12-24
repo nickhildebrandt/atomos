@@ -12,71 +12,8 @@
 //! the model takes ([`MAXIMUM_RATE`]): a camera of 5 to 60 frames a second,
 //! as `PipeWire` lists libcamera's, runs at 30, not at 5. A structure without a fixed width and
 //! height, or of another media type, offers nothing the model chooses.
-//!
-//! The mode a person chose for a camera is kept in the settings' map of
-//! camera modes, by the camera's `node.name` ([`wanted`], [`want`]).
 
-use std::collections::BTreeMap;
-
-use atomos_camera_model::mode::{Choice, Encoding, MAXIMUM_RATE, Offer, Rate, Wanted};
-use gio::prelude::*;
-
-use crate::settings::keys;
-
-/// The settings' map of camera modes: a camera's key to its width,
-/// height, and rate's numerator and denominator.
-type Modes = BTreeMap<String, (u32, u32, u32, u32)>;
-
-/// The settings' map of camera modes; empty where it cannot be read.
-fn modes(settings: &gio::Settings) -> Modes {
-    settings
-        .value(keys::CAMERA_MODES)
-        .get::<Modes>()
-        .unwrap_or_default()
-}
-
-/// The mode the person chose for the camera of `key`; none where they
-/// chose the automatic one, or chose a rate of no frames.
-#[must_use]
-pub fn wanted(settings: &gio::Settings, key: &str) -> Option<Wanted> {
-    let (width, height, numerator, denominator) = *modes(settings).get(key)?;
-    Some(Wanted {
-        width,
-        height,
-        rate: Rate::new(numerator, denominator)?,
-    })
-}
-
-/// Keeps `wanted` as the mode of the camera of `key`, or the automatic
-/// mode where it is none.
-///
-/// # Errors
-///
-/// Where the settings refuse the value.
-pub fn want(
-    settings: &gio::Settings,
-    key: &str,
-    wanted: Option<&Wanted>,
-) -> Result<(), glib::BoolError> {
-    let mut chosen = modes(settings);
-    match wanted {
-        Some(wanted) => {
-            chosen.insert(
-                key.to_owned(),
-                (
-                    wanted.width,
-                    wanted.height,
-                    wanted.rate.numerator,
-                    wanted.rate.denominator,
-                ),
-            );
-        }
-        None => {
-            chosen.remove(key);
-        }
-    }
-    settings.set_value(keys::CAMERA_MODES, &chosen.to_variant())
-}
+use atomos_camera_model::mode::{Choice, Encoding, MAXIMUM_RATE, Offer, Rate};
 
 /// The offers of a device's `caps`.
 #[must_use]

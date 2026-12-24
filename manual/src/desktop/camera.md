@@ -52,12 +52,30 @@ button; press it again to stop. The video is saved in the folder
 **Camera** of your videos folder, usually `~/Videos/Camera`. The file's
 name is also the video's title.
 
-Videos are WebM files of VP9 video and Opus sound, formats free of patent
-fees that every common player plays. Where the system has an AV1 encoder,
-AV1 can be chosen in the preferences; it is newer, but on a computer's
-processor it costs two to two and a half times the work of VP9 for no
-smaller file, so VP9 is the default. H.264 is not offered: it is subject
-to patent fees.
+Camera records a video with the best encoder your computer has, and on
+the graphics processor wherever it can, which spends far less power than
+the processor:
+
+- Where your system takes formats under patent fees -- the choice of
+  whoever builds it, shown as `proprietary: true` in its project -- and
+  the graphics processor encodes H.264, videos are MP4 files of H.264
+  video and AAC sound, which every phone, computer and television plays.
+- Where your system takes them and the graphics processor encodes no
+  H.264 but encodes AV1 or VP9, videos are WebM files of that video and
+  Opus sound, encoded by the graphics processor.
+- Otherwise, videos are WebM files of VP9 video and Opus sound, formats
+  free of patent fees, encoded by the processor. A system without those
+  formats has no encoder on the graphics processor at all, since its
+  drivers come with them.
+
+Camera chooses only a format your computer can also play, where it can
+record one. A system that takes nothing under patent fees records VP9,
+and has no player for it yet: copy such a video to another device to
+watch it. There is no setting for the format: the choice depends on the
+computer, not on taste, and the system's log names it as each video
+starts, for example `a video: H.264 and AAC in MP4, encoded by
+vah264lpenc on the graphics processor`. Read it with
+`journalctl --user -b | grep "a video:"`.
 
 The sound comes from the system's default microphone, or the one chosen in
 the preferences; turn **Record Audio** off there for videos without sound.
@@ -113,12 +131,12 @@ Open the preferences from the main menu, or with Ctrl+,.
 - **Mirror Viewfinder**: a camera facing you is shown as a mirror shows
   you, which makes moving in front of it natural. Pictures and videos are
   always saved as the camera sees, as others see you.
-- **Resolution** and **Frame Rate**: what the camera offers, remembered for
-  each camera. **Automatic** chooses the largest picture the camera
-  delivers smoothly. A choice the camera no longer offers falls back to
-  Automatic.
-- **Picture Format**, **Record Audio**, **Microphone** and **Video
-  Format**: as described in the preceding sections.
+- **Resolution** and **Frame Rate**: every mode the camera offers, for
+  each camera, until the window is closed. **Automatic**, where Camera starts,
+  chooses the largest picture the camera delivers smoothly. A choice the
+  camera no longer offers falls back to Automatic.
+- **Picture Format**, **Record Audio** and **Microphone**: as described in
+  the preceding sections.
 
 ## How the picture reaches the screen
 

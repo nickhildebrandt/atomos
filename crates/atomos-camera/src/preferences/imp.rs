@@ -51,12 +51,6 @@ pub struct Preferences {
     /// Its items.
     #[template_child]
     pub(super) microphones: TemplateChild<gtk::StringList>,
-    /// The video format.
-    #[template_child]
-    pub(super) video_format: TemplateChild<adw::ComboRow>,
-    /// Its items.
-    #[template_child]
-    pub(super) video_formats: TemplateChild<gtk::StringList>,
     /// The window's settings.
     #[property(get, construct_only)]
     pub(super) settings: OnceCell<gio::Settings>,

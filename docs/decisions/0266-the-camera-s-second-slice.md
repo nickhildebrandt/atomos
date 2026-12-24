@@ -1,12 +1,13 @@
 # 0266 -- The Camera's second slice: capture settings by capability negotiation, the countdown, QR codes, the gallery in the desktop's apps
 
-**Date:** 2026-12-22 · **Status:** accepted (the lane's, within the owner's
+**Date:** 2026-12-22 · **Status:** amended; accepted (the lane's, within the owner's
 wishes of 2026-12-22 for the Camera, roadmap M22.91, and decision 0223) ·
 **Paragraphs:** §3, §4, §12 · [the port's specification](../desktop/ports/camera.md) ·
 [decision 0223](0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) ·
 [decision 0265](0265-qr-codes-read-by-atomos-qr-adopted-from-rqrr.md) ·
 [decision 0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) ·
-[measurement 0185](../measurements/0185-the-camera-s-av1-encoder.md)
+[measurement 0185](../measurements/0185-the-camera-s-av1-encoder.md) ·
+**Amended by:** [0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md)
 
 > **Amended 2026-12-22** (Nick, voice, 23:43 and 23:46, D-20261222-2343,
 > D-20261222-2346): a video is recorded on the graphics processor where it
@@ -15,6 +16,16 @@ wishes of 2026-12-22 for the Camera, roadmap M22.91, and decision 0223) ·
 > fully adjustable by the project's setting and the machine. The formats
 > below (VP9 by default, AV1 where present, never H.264) are interim until
 > the block cameraencode.
+>
+> **Superseded in part 2026-12-23 by
+> [decision 0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md)**
+> (block cameraencode): item 2's video formats -- a video is recorded by
+> the first encoder of one table the machine has and plays, the graphics
+> processor's first -- and the settings `video-format` and `camera-modes`,
+> removed by the coordinator's ruling on archreview-r31 (R31-5) under the
+> owner's rule of 2026-12-23 02:51 (D-20261223-0251-3): no format setting,
+> and a camera's mode chosen in the preferences holds while the window is
+> open.
 
 ## Context
 
