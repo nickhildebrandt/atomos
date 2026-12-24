@@ -27,8 +27,8 @@ use super::{PLACES, Source, every_file};
 use crate::syntax::is_punct;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-pub(super) const PARAGRAPH: &str = "\u{a7}5d rule 25";
+/// The rule's id (decision 0279).
+pub(super) const ID: &str = "C-FORM-4";
 
 /// The four groups, in their order, as a finding names them.
 const GROUPS: [&str; 4] = [
@@ -49,7 +49,8 @@ const DECLARING: [&str; 6] = ["mod", "enum", "struct", "trait", "type", "union"]
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 25",
     holds: "a scope's imports are one run of four groups -- std; external and workspace crates; \
             crate, super and what the file declares; re-exports -- a blank line between two \
             groups and none within one",
@@ -449,14 +450,14 @@ fn finding(path: &str, source: &Source<'_>, import: &Import, message: String) ->
         path: path.to_owned(),
         line,
         column,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     }
 }
 
 /// Every departure from the groups in every Rust file of `tree`.
 fn check(tree: &Tree) -> Vec<Finding> {
-    every_file(tree, PARAGRAPH, |path, source| {
+    every_file(tree, ID, |path, source| {
         every_scope(source)
             .iter()
             .flat_map(|scope| departures(source, scope))

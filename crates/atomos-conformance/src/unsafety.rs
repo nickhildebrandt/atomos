@@ -46,8 +46,8 @@ use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}3";
+/// The rule's id (decision 0279).
+const ID: &str = "C-UNSAFE-1";
 
 /// Where the repository's Rust is: the workspace's crates, and the fuzz
 /// project's targets, every file its manifest builds.
@@ -146,7 +146,8 @@ const LINKED: &str = "is a symbolic link, which the compiler follows and the rul
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}3",
     holds: "unsafe only in the six exceptions' raw modules, each use under a // SAFETY: \
             comment, the lint lifted exactly once on each, every other crate root forbidding it \
             and the exceptions' denying it",
@@ -545,7 +546,7 @@ fn finding(path: &str, (line, column): (usize, usize), message: &str) -> Finding
         path: path.to_owned(),
         line,
         column,
-        rule: PARAGRAPH,
+        rule: ID,
         message: message.to_owned(),
     }
 }
@@ -632,14 +633,14 @@ pub(crate) fn links(tree: &Tree, places: &[&str], rule: &'static str) -> Vec<Fin
 /// below the crates' and the fuzz targets' sources, or one of those places
 /// itself or above it.
 pub(crate) fn linked(tree: &Tree) -> Vec<Finding> {
-    links(tree, PLACES, PARAGRAPH)
+    links(tree, PLACES, ID)
 }
 
 /// Every place in `tree` that breaks the rule: each file by itself, and the
 /// tree's uses against its lifts.
 fn check(tree: &Tree) -> Vec<Finding> {
     let mut findings = linked(tree);
-    findings.extend(unread(tree, PARAGRAPH));
+    findings.extend(unread(tree, ID));
     // The first use and the first lift of the tree, by path and place.
     let mut first_use = None;
     let mut first_lift = None;
@@ -647,7 +648,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         if !is_rust(path) {
             continue;
         }
-        let (text, tokens) = match lexed(path, bytes, PARAGRAPH) {
+        let (text, tokens) = match lexed(path, bytes, ID) {
             Ok(lexed) => lexed,
             Err(unread) => {
                 findings.push(unread);
@@ -681,8 +682,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ALLOWLIST, DENY_ROOTS, LIFTED_ELSEWHERE, LINKED, OUTSIDE, PARAGRAPH, RULE, UNDENIED,
-        UNFORBIDDEN, UNJUSTIFIED, UNLIFTED, UNUSED, check, counted, is_allow_site, is_allowlisted,
+        ALLOWLIST, DENY_ROOTS, ID, LIFTED_ELSEWHERE, LINKED, OUTSIDE, RULE, UNDENIED, UNFORBIDDEN,
+        UNJUSTIFIED, UNLIFTED, UNUSED, check, counted, is_allow_site, is_allowlisted,
         is_crate_root, is_justified, lexed,
     };
     use crate::Tree;
@@ -746,7 +747,7 @@ mod tests {
         assert_eq!(
             found,
             ["crates", "crates/atomos-a/src/sys", "fuzz", "fuzz/targets"]
-                .map(|link| (link.to_owned(), PARAGRAPH))
+                .map(|link| (link.to_owned(), ID))
         );
     }
 

@@ -36,8 +36,8 @@ use super::{
 };
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "§7a.1";
+/// The rule's id (decision 0279).
+const ID: &str = "C-SPEC-1";
 
 /// Rule 1's header.
 pub(crate) const HEADER: [&str; 7] = [
@@ -243,7 +243,7 @@ impl Reading<'_, '_> {
             path: self.path.to_owned(),
             line: self.row.line,
             column: cell.column,
-            rule: PARAGRAPH,
+            rule: ID,
             message,
         });
     }
@@ -314,7 +314,7 @@ fn codes(areas: &BTreeMap<String, Area>) -> BTreeMap<&str, &str> {
 
 /// Every place in the book that breaks rule 1.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let (areas, mut findings) = areas(tree, PARAGRAPH);
+    let (areas, mut findings) = areas(tree, ID);
     let codes = codes(&areas);
     let pages: Vec<(&str, String)> = tree
         .under(&[DIRECTORY])
@@ -336,7 +336,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path: CONTRIBUTING.to_owned(),
             line: 0,
             column: 0,
-            rule: PARAGRAPH,
+            rule: ID,
             message: "holds no table of §7a rule 13's quality keys or of rule 6's techniques, \
                       which the specification's cells are read against"
                 .to_owned(),
@@ -349,7 +349,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path: (*path).to_owned(),
             line,
             column: 1,
-            rule: PARAGRAPH,
+            rule: ID,
             message,
         };
         if code.is_none() {
@@ -488,7 +488,8 @@ macro_rules! sound {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "§7a.1",
     holds: "every requirement is a row of its area's page in rule 1's form, its id given once",
     class: Class::Positive,
     set: Set::Lint,

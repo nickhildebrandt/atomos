@@ -2816,7 +2816,7 @@ mod tests {
                     .iter()
                     .map(|finding| (finding.path.as_str(), finding.rule))
                     .collect::<Vec<_>>(),
-                [(format!("crates/a/src/{link}").as_str(), "\u{a7}3")]
+                [(format!("crates/a/src/{link}").as_str(), "C-UNSAFE-1")]
             );
         }
     }
