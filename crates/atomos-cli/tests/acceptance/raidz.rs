@@ -39,7 +39,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, pool_disks, pool_listed, tail};
 use super::building::{Starting, around, built_answering, output, signing_keys};
-use super::kept::vault_secret;
+use super::kept::{machine_vault, vault_secret};
 use super::mirrored::{ABSENT, CONFIGURATION, POOL, Start, off, started, stopped_once_it_says};
 use super::pooled::refusing;
 use super::stop_ends::UnitStop;
@@ -111,7 +111,10 @@ fn waits() -> String {
 /// names the kill and then the unit's end ([`UnitStop::ended`]). Either way
 /// the next start finds nothing written ([`short_of_a_disk`]) and the
 /// start with every disk creates the pool ([`created_whole`]).
-fn stopped_while_it_waits(machine: (&Path, &Path, &str, u32), members: &[std::path::PathBuf]) {
+fn stopped_while_it_waits(
+    machine: (&Path, &Path, (&str, &str), u32),
+    members: &[std::path::PathBuf],
+) {
     let stopped = stopped_once_it_says(
         machine,
         members,
@@ -221,7 +224,8 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(at, "passphrase_mirrored");
+    let own = vault_secret(at, "machines/mirrored/passphrase");
+    let vault = machine_vault(at, "mirrored");
     let members = pool_disks(at, POOL, MEMBERS);
     let disk = at.join("raidz.qcow2");
     around(
@@ -230,7 +234,7 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
         pool_listed(POOL, MEMBERS).as_bytes(),
         Starting::Built(&output(at, "efi")),
     );
-    let machine = (at, disk.as_path(), own.as_str(), PHYSICAL);
+    let machine = (at, disk.as_path(), (vault.as_str(), own.as_str()), PHYSICAL);
 
     stopped_while_it_waits(machine, &members[..3]);
 

@@ -951,6 +951,63 @@ fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
     assert!(unreached.contains("Build complete"), "{unreached}");
 }
 
+/// A build whose image carries the machine's own vault hands it on, with
+/// its passphrase, to the test that follows, and says so after the
+/// summary; one that carries the vault beside its configuration, or none,
+/// hands nothing on and says nothing of it (Q-115). Technique: partition
+/// -- no vault carried; the one beside; the machine's own. Oracle:
+/// `Made::carrying`'s documentation; `MachineVault::said`.
+#[test]
+fn a_build_hands_on_the_machine_s_own_vault_it_carried_and_says_so() {
+    let made = || Made {
+        measured: crate::testing::measuring::Measured::default(),
+        uki: std::path::PathBuf::new(),
+        warnings: Vec::new(),
+        vault: None,
+        class: None,
+        lock: None,
+        record: std::path::PathBuf::new(),
+        cached: std::collections::BTreeSet::new(),
+        sources: Vec::new(),
+    };
+    let beside = || super::Carried {
+        vault: "the vault beside the configuration".to_owned(),
+        own: None,
+    };
+    for carried in [None, Some(beside())] {
+        let (output, kept) = atomos_output::Output::kept(false);
+        let handed = made().carrying(carried, &output);
+        assert!(handed.vault.is_none(), "nothing of its own to hand on");
+        assert_eq!(kept.status(), "", "nothing said of a vault not its own");
+    }
+    let own = crate::vault::MachineVault {
+        compartment: atomos_vault::compartment::Compartment::machine("gw").expect("a name"),
+        written: "the machine's own vault".to_owned(),
+        passphrase: atomos_secret::SecretBox::new(Box::from("its passphrase")),
+        holds: vec![("dns-key".to_owned(), vec!["dns.key".to_owned()])],
+        kept: crate::vault::Kept::Made,
+    };
+    let said = own.said();
+    let (output, kept) = atomos_output::Output::kept(false);
+    let handed = made().carrying(
+        Some(super::Carried {
+            own: Some(own),
+            ..beside()
+        }),
+        &output,
+    );
+    let Some((written, passphrase)) = handed.vault else {
+        panic!("the machine's own vault, handed on");
+    };
+    assert_eq!(written, "the machine's own vault");
+    assert_eq!(passphrase.expose_secret(), "its passphrase");
+    let status = kept.status();
+    assert!(
+        status.starts_with("note: ") && status.contains(&said),
+        "{status}"
+    );
+}
+
 #[test]
 fn a_build_counts_a_settings_file_s_bond_card_by_card_where_the_ingress_program_judges() {
     // Requirement: a bond only the settings file declares, which

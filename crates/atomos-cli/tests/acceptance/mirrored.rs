@@ -45,7 +45,7 @@ use super::booted::{
 use super::building::{
     Starting, around, built_answering, enrolled_firmware, output, setup_credential, signing_keys,
 };
-use super::kept::{said_times, vault_secret, with_ssh_forwarded};
+use super::kept::{machine_vault, said_times, vault_secret, with_ssh_forwarded};
 use super::pooled::{RESTARTING, as_root, started_between};
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::{changed_in_its_project, root_logs_in};
@@ -147,7 +147,7 @@ impl Start {
 ///
 /// Where its console never says `said`, or the reboot is not done.
 pub(crate) fn stopped_once_it_says(
-    (at, disk, own, physical): (&Path, &Path, &str, u32),
+    (at, disk, (vault, own), physical): (&Path, &Path, (&str, &str), u32),
     members: &[PathBuf],
     name: &str,
     said: &str,
@@ -165,7 +165,7 @@ pub(crate) fn stopped_once_it_says(
                 // The image's key, which the stand-in for atomos Setup
                 // installs its vault with where this start is the disk's
                 // first (D-20261224-0120).
-                credentials: vec![setup_credential(at, own)],
+                credentials: vec![setup_credential(at, vault, own)],
                 ports: vec![asked(&workspace)],
                 ..atomos_testkit::qemu::described(&workspace)
             },
@@ -193,7 +193,7 @@ pub(crate) fn stopped_once_it_says(
 /// typed its own passphrase, `own`, at its console once it asks; every
 /// claim answered once; root logged in.
 pub(crate) fn started(
-    (at, disk, own, physical): (&Path, &Path, &str, u32),
+    (at, disk, (vault, own), physical): (&Path, &Path, (&str, &str), u32),
     members: &[PathBuf],
     name: &str,
     failing_here: &[&str],
@@ -212,7 +212,7 @@ pub(crate) fn started(
                 // image's key alone, which the stand-in for atomos Setup
                 // installs its vault with at the disk's first start
                 // (D-20261224-0120).
-                credentials: std::iter::once(setup_credential(at, own))
+                credentials: std::iter::once(setup_credential(at, vault, own))
                     .chain(failing(failing_here))
                     .collect(),
                 ports: vec![asked(&workspace)],
@@ -265,7 +265,8 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(at, "passphrase_mirrored");
+    let own = vault_secret(at, "machines/mirrored/passphrase");
+    let vault = machine_vault(at, "mirrored");
     let members = pool_disks(at, POOL, 2);
     let disk = at.join("mirrored.qcow2");
     around(
@@ -274,7 +275,12 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
         pool_listed(POOL, 2).as_bytes(),
         Starting::Built(&output(at, "efi")),
     );
-    let machine = (at, disk.as_path(), own.as_str(), machine::BLOCK);
+    let machine = (
+        at,
+        disk.as_path(),
+        (vault.as_str(), own.as_str()),
+        machine::BLOCK,
+    );
 
     let mut whole = started(machine, &members, "whole", &[]);
     whole.evidence("created");
