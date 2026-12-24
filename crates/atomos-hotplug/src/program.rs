@@ -414,14 +414,9 @@ fn wait(
     if let Some(logind) = logind {
         watched.push(PollFd::new(logind, PollFlags::IN));
     }
-    let timeout = (seated && logind.is_none()).then_some(Timespec {
-        tv_sec: i64::try_from(AGAIN.as_secs()).unwrap_or(i64::MAX),
-        tv_nsec: 0,
-    });
-    let ready = atomos_syscall::io::retry_on_intr(|| {
-        atomos_syscall::event::poll(&mut watched, timeout.as_ref())
-    })
-    .map_err(kernel::Error::Read)?;
+    let timeout = (seated && logind.is_none()).then(|| Timespec::from(AGAIN));
+    let ready =
+        atomos_syscall::event::poll(&mut watched, timeout.as_ref()).map_err(kernel::Error::Read)?;
     let spoke = watched
         .get(1)
         .is_some_and(|logind| !logind.revents().is_empty());

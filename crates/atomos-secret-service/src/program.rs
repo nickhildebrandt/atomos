@@ -451,15 +451,9 @@ impl Serving<'_> {
                 .iter()
                 .map(|(_, peer, _)| PollFd::new(peer, wanted)),
         );
-        let idle = Timespec {
-            tv_sec: i64::try_from(IDLE.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: 0,
-        };
-        atomos_syscall::io::retry_on_intr(|| {
-            atomos_syscall::event::poll(&mut watched, Some(&idle))
-        })
-        .map_err(std::io::Error::from)
-        .map_err(Error::Unwaited)?;
+        atomos_syscall::event::poll(&mut watched, Some(&Timespec::from(IDLE)))
+            .map_err(std::io::Error::from)
+            .map_err(Error::Unwaited)?;
         let ready: Vec<bool> = watched.iter().map(|fd| !fd.revents().is_empty()).collect();
         let peers = self
             .peers

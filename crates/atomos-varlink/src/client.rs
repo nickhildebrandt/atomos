@@ -14,7 +14,6 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
@@ -44,15 +43,9 @@ fn ready(
     events: PollFlags,
     (deadline, within): (Instant, Duration),
 ) -> Result<(), Error> {
-    let ready = retry_on_intr(|| {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let timeout = Timespec {
-            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(left.subsec_nanos()),
-        };
-        atomos_syscall::event::poll(&mut [PollFd::new(connection, events)], Some(&timeout))
-    })
-    .map_err(Error::Socket)?;
+    let timeout = Timespec::from(deadline.saturating_duration_since(Instant::now()));
+    let ready = atomos_syscall::event::poll(&mut [PollFd::new(connection, events)], Some(&timeout))
+        .map_err(Error::Socket)?;
     if ready == 0 {
         return Err(Error::TimedOut(within));
     }
