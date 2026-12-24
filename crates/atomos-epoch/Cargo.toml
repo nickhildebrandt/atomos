@@ -21,6 +21,9 @@ atomos-error = { workspace = true }
 # What reaches what -- a crate's modules, the lock's packages -- closed over
 # by the one dependency model's engine (decision 0159).
 atomos-graph = { workspace = true }
+# The reverse domain of atomos's namespace, spelled once: what an include
+# of a Varlink interface's file names (decision 0319).
+atomos-namespace = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
