@@ -104,6 +104,10 @@ mod devices;
 // installer write` and `atomos install --beside` (decision 0133).
 #[path = "qemu/installer.rs"]
 mod installer;
+// The hardware harness's boot-authority claim judged of what OVMF measured
+// (research ms-own-keys L2, roadmap M9.67): a seam of its own.
+#[path = "qemu/firmware.rs"]
+mod firmware_claims;
 
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -789,6 +793,17 @@ fn firmware(workspace: &Path) -> Firmware {
 /// so that what these tests boot is the encoding that ships, not a variant
 /// of it -- and signed, as a build signs it, with [`signer`]'s key.
 fn uki_of(parts: &Parts, archive: &Initramfs, os_release: &[u8], cmdline: &[u8]) -> Vec<u8> {
+    uki_signed_by(parts, archive, os_release, cmdline, signer())
+}
+
+/// [`uki_of`]'s UKI, signed by `by`.
+fn uki_signed_by(
+    parts: &Parts,
+    archive: &Initramfs,
+    os_release: &[u8],
+    cmdline: &[u8],
+    by: &atomos_engine::secure_boot::Signer,
+) -> Vec<u8> {
     let (mut image, open) = uki::open(
         &parts.stub,
         &[
@@ -814,7 +829,8 @@ fn uki_of(parts: &Parts, archive: &Initramfs, os_release: &[u8], cmdline: &[u8])
     )
     .expect("a usable stub");
     archive.write(&mut image).expect("a writable archive");
-    signed(open.close(image).expect("an image that ends"))
+    by.sign(open.close(image).expect("an image that ends"))
+        .expect("a PE image a signature covers")
 }
 
 /// The version the system in a disk's slot A is named for (Q-325).
