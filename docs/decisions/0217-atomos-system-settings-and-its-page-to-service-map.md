@@ -7,7 +7,7 @@ slice with rows M22.75 to M22.78, Sound and Displays next; amended by
 [decision 0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md)
 for Sound, Users, the clock's synchronisation and the layouts' names; amended
 2026-12-24 by [decision 0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md):
-the pages are 0340's list, the keyboard layouts the person's) · roadmap
+the pages are 0340's list, the keyboard layouts the person's); in the owner's register D-20261220-2252 (the owner, 2026-12-20 22:52) · roadmap
 M22.18, M22.20, M22.75, M22.76, M22.77, M22.78, M22.124, M22.125,
 M22.128, M22.129, M21.35 · Q-043 · port record: [`docs/desktop/ports/settings.md`](../desktop/ports/settings.md) ·
 **Amended by:** [0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md),

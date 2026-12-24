@@ -12,7 +12,7 @@ amendment of 2026-12-23 below; and the coordinator's of 2026-12-24 on
 elfedges' review, the dlopen feature's entries, below); amended 2026-12-24
 (roadmap M15.108: the record's first query, `met`, and the image's
 accounts held to it, C-COMPOSITION-11, below); the vocabulary and the record
-built (roadmap M15.60, with M3.108), the rest planned in M15.61-M15.72 ·
+built (roadmap M15.60, with M3.108), the rest planned in M15.61-M15.72; in the owner's register D-20261222-0500-2 (the owner, 2026-12-22 05:00) ·
 **Paragraphs:** §5, §12, §13, §15.5 · **Amended by:** decision 0275
 (accepted 2026-12-22, its build row roadmap M3.136), point 5 --
 an owned object beside the interfaces, one table of

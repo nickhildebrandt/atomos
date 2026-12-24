@@ -1,7 +1,7 @@
 # 0232 -- The compositor draws the overview; the shell is told, never shown, the windows
 
 **Date:** 2026-12-21 · **Status:** amended; accepted 2026-12-21 by the
-owner's voice (about 04:00: the shell and the compositor stay separate
+owner's voice (03:52, D-20261221-0352 in the owner's register: the shell and the compositor stay separate
 processes, and the overview's window layout is drawn by the compositor),
 recorded by the window-management block (M22.7); amended 2026-12-23 by the
 owner's voice (02:51, D-20261223-0251-2: no layer shell), recorded by the
