@@ -292,7 +292,7 @@ entered by the block that adds it.
 | Q-054 | amended by [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | in force in part; superseded in part by Q-122, [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | owed: CONFIG, INSTALL |
 | Q-055 | amended 2026-12-20 | in force in part; superseded in part by [0105](../decisions/0105-the-message-catalogues-are-ours.md) | owed: IMAGE, BUILD |
 | Q-056 | - | in force | owed: TEST |
-| Q-057 | - | in force | owed: IMAGE, SEC |
+| Q-057 | - | in force | REQ-SEC-16; owed: IMAGE |
 | Q-058 | - | in force | REQ-PERM-11; owed: CONFIG |
 | Q-059 | - | in force | owed: TEST, CONFIG, INSTALL |
 | Q-060 | - | in force | owed: NET, CONFIG, INSTALL |
@@ -336,7 +336,7 @@ entered by the block that adds it.
 | Q-084 | - | in force | REQ-SIGN-27, REQ-SIGN-28 |
 | Q-085 | amended 2026-12-20 | in force in part; superseded in part by [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md), Q-324, Q-427 | REQ-PERM-63; owed: IMAGE, INSTALL, VM |
 | Q-086 | - | in force | owed: CONFIG, BUILD |
-| Q-087 | - | in force | REQ-LOGIN-99; owed: CRYPTO |
+| Q-087 | - | in force | REQ-LOGIN-99, REQ-SEC-15; owed: CRYPTO |
 | Q-088 | - | in force | owed: CONFIG, MODULE |
 | Q-089 | - | in force | REQ-FIREWALL-65; owed: CONFIG |
 | Q-090 | - | in force | REQ-PERM-2, REQ-PERM-3; owed: BUILD, CONFIG |

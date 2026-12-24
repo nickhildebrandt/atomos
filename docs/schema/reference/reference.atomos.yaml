@@ -230,7 +230,8 @@ ssh:
   users:
     # The account, one `users` declares or root. Required.
     - user: ada
-      # Its public keys, or `generate` for a pair the build makes. Required.
+      # Its public keys -- Ed25519, on a security key or not, alone -- or
+      # `generate` for a pair the build makes. Required.
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@workstation
         - generate

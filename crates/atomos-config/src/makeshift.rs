@@ -405,8 +405,7 @@ pub enum Makeshift {
     /// A router pair member's Kea, started by a shell line that picks its configuration by
     /// whether the keyring gave its certificate (F13); pairs are refused at build until M5.5.
     KeaPair,
-    /// OpenSSH's session clean-up, a shell script its unit runs at a session's end, and the SFTP
-    /// subsystem Debian's `sshd_config` starts through the account's shell.
+    /// OpenSSH's session clean-up, a shell script its unit runs at a session's end.
     OpenSsh,
     /// The example scripts of nftables', shadow's, util-linux's and adduser's documentation,
     /// executable as shipped.
@@ -914,16 +913,15 @@ const KEA_PAIR: Record = Record {
 
 /// The record of [`Makeshift::OpenSsh`].
 ///
-/// `etc/ssh/sshd_config` is no new grant but an old start the audit sees
-/// from the day it reads sshd's `Subsystem`: Debian's file starts
-/// `sftp-server` through the account's shell. It completes the first list
-/// by the coordinator's ruling of 2026-12-23. Its simplest end needs no
-/// OpenSSH of atomos's own: atomos writes `sshd_config` whole, with
-/// `internal-sftp`, or without SFTP where nobody needs it.
+/// Its SFTP half, Debian's `sshd_config` starting `sftp-server` through the
+/// account's shell, ended on 2026-12-24 (rsaout, M4.172): the ssh module
+/// writes `sshd_config` whole wherever OpenSSH's server is, with sshd's own
+/// `internal-sftp` for the accounts `ssh.users` names, and closed where the
+/// backup's endpoint alone brings the package.
 const OPEN_SSH: Record = Record {
-    places: &["usr/lib/openssh/ssh-session-cleanup", "etc/ssh/sshd_config"],
-    kinds: &[Kind::Script, Kind::Interpreted],
-    what: "OpenSSH's session clean-up script, and the SFTP subsystem Debian's sshd_config starts through the account's shell",
+    places: &["usr/lib/openssh/ssh-session-cleanup"],
+    kinds: &[Kind::Script],
+    what: "OpenSSH's session clean-up script",
     until: "2027-01-15",
     carriers: &["M24.19"],
 };

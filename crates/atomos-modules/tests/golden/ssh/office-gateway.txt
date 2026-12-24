@@ -3,9 +3,13 @@
 # keeps, which the unit that makes it may hand over, once (Q-128).
 give	atomos-ssh-host-key-agent.service	ssh_host_ed25519_key	ssh_host_ed25519_key
 keep	sshd-keygen.service	ssh_host_ed25519_key
-== /etc/ssh/sshd_config.d/10-atomos.conf  file, 0644, 0:0
-# Written by atomos: ssh.users, and the configuration from master prompt section 20.
+== /etc/ssh/sshd_config  file, 0644, 0:0
+# Written by atomos: ssh.users, and the configuration from master prompt section 20, written whole.
 # Changes here are replaced on the next build; change the configuration instead.
+# What is in OpenSSH's own directory is read first: the build refuses an
+# image with a file there, and sshd -T says whether what it read is the policy.
+Include /etc/ssh/sshd_config.d/*.conf
+
 PubkeyAuthentication yes
 AuthenticationMethods publickey
 PasswordAuthentication no
@@ -15,7 +19,6 @@ GSSAPIAuthentication no
 HostbasedAuthentication no
 IgnoreRhosts yes
 UsePAM yes
-RequiredRSASize 3072
 AuthorizedKeysFile /etc/atomos/ssh/%u
 DisableForwarding yes
 AllowTcpForwarding no
@@ -28,11 +31,13 @@ PermitUserEnvironment no
 KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com
 Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com
 MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com
-HostKeyAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com
+HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com,ssh-ed25519
 RekeyLimit 1G 1h
 Compression no
-PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256
+PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com
+CASignatureAlgorithms ssh-ed25519
 PubkeyAuthOptions touch-required
+Subsystem sftp internal-sftp -p none
 MaxAuthTries 3
 LoginGraceTime 20
 MaxSessions 4
@@ -42,6 +47,7 @@ LogLevel VERBOSE
 ClientAliveInterval 300
 ClientAliveCountMax 2
 PermitRootLogin no
+PrintMotd no
 
 # Who may log in. Every account that is not named here is refused, whatever
 # keys it has: access is declared, never inherited from a file on an account.
@@ -52,6 +58,13 @@ AllowUsers nick
 # it never holds the private half.
 HostKey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key
 HostKeyAgent /run/atomos-ssh-host-key-agent/socket
+
+# SFTP, sshd's own, whole for the accounts allowed above alone: a transfer
+# runs inside sshd, never a program through the account's shell, and
+# every other request is refused. A Match block ends at the next, or at
+# the end of the file.
+Match User nick
+    Subsystem sftp internal-sftp
 == /etc/systemd/system/atomos-ssh-host-key-agent.service  file, 0644, 0:0
 # Written by atomos: the atomos-ssh-host-key-agent service.
 # Changes here are replaced on the next build; change the configuration instead.

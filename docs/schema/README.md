@@ -1042,7 +1042,10 @@ names them, and the keys they log in with are written there and nowhere else:
 no key sits on an account the block does not name.
 
 **The keys are written, never guessed.** `keys:` lists the public keys the
-account logs in with, each as its `.pub` file holds it, and `generate` among
+account logs in with, each as its `.pub` file holds it -- an Ed25519 key, or
+a FIDO2 security key's (`sk-ssh-ed25519`), and no other type: an RSA or
+ECDSA key is refused at its line, saying how to make one that signs in
+(the owner, 2026-12-24; [ssh](../modules/ssh.md#pitfalls)) -- and `generate` among
 them makes a pair at build time — and the private half **never enters the image and never enters the vault**. It is
 written into the machine's key directory, `atomos.project.keys/<machine>/`, at 0600, and
 that is the only copy: a private key inside the image would mean every machine
@@ -1066,11 +1069,12 @@ Three things follow from the block that nothing in it asks for:
   obscurity, and the firewall already decides who may reach it —
   `reachable_from` is a firewall statement and is written into the ruleset,
   with the reason beside it.
-- **SFTP is on, and there is no field for it.** It could only have been turned
-  off by deleting the program behind it — a second `Subsystem` line makes `sshd`
-  refuse to start — and nothing a package ships is deleted (§12a, Q-057). A file
-  transfer over a connection already authenticated by key, on a machine whose
-  port the firewall decides, is not a gap worth breaking that rule for.
+- **SFTP is on, and there is no field for it**, for the accounts the block
+  names: `sshd`'s own, which never starts a program through the account's
+  shell, in a configuration atomos writes whole (Q-057 as amended
+  2026-12-24). A file transfer over a connection already authenticated by
+  key, on a machine whose port the firewall decides, is a person's own
+  access.
 - **The host keys made while building do not ship.** They were generated
   inside the build sandbox, so every machine built from one configuration
   would have the same ones; they are removed, and this machine makes its own —

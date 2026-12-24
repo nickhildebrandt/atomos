@@ -73,7 +73,7 @@ each field:
 | `locale` | [locale](locale.md) | `/etc/locale.conf`, `/etc/default/locale` (a link), and `/etc/locale.gen` for any locale but `C.UTF-8` |
 | `hardware: [wifi]`, `country` | [drivers](drivers.md) | `/etc/modprobe.d/90-atomos-wireless.conf` |
 | `networks`, `dns` | [networks](networks.md), [unbound](unbound.md), [kea](kea.md), [networkmanager](networkmanager.md) | `/etc/resolv.conf` on a machine that runs a network, `/etc/unbound/unbound.conf` and `/etc/unbound/atomos.d/*.conf`, `/etc/kea/kea-dhcp4-<network>.conf` and its parts, `/etc/NetworkManager/conf.d/90-atomos.conf`, `/etc/modprobe.d/90-atomos-bonding.conf` |
-| `ssh` | [ssh](ssh.md), [systemd-unit](systemd-unit.md) | `/etc/ssh/sshd_config.d/10-atomos.conf`, and a drop-in for `sshd-keygen.service` |
+| `ssh` | [ssh](ssh.md), [systemd-unit](systemd-unit.md) | `/etc/ssh/sshd_config`, written whole -- Debian's defines what no fragment takes back, the SFTP subsystem started through the account's shell -- and a drop-in for `sshd-keygen.service` |
 | `firewall`, and every image | [firewall](firewall.md) | `/etc/nftables.conf` |
 | every image, at each package install | [apt](apt.md) | `/etc/apt/sources.list.d/debian.sources`, `/etc/dpkg/dpkg.cfg.d/99-atomos`, `/etc/apt/apt.conf.d/99-atomos.conf` |
 | every image | [hardening](hardening.md), [time](time.md) | `/etc/sysctl.d/90-atomos.conf`, `/etc/udev/rules.d/72-atomos-graphics-device.rules`, `/etc/atomos/time.yaml`, and on a virtual machine `/etc/udev/rules.d/70-atomos-ptp-kvm.rules` |
@@ -114,7 +114,9 @@ What it deliberately does not do:
 - **It does not look up which package owns a path.** The convention that a
   configuration file is not written on top of a file a package owns is kept by
   the callers, which write fragments into the directories programs read
-  (`sshd_config.d`, `unbound/atomos.d`, `sysctl.d`, `conf.d`), and by the package
+  (`unbound/atomos.d`, `sysctl.d`, `conf.d`) or rewrite a configuration file
+  whole where a fragment cannot take back what it says (`sshd_config`,
+  `chrony.conf`), and by the package
   module, which stops the build when a package replaces a file this project
   wrote ([§12](../../CONTRIBUTING.md#the-build-notices-when-foreign-software-takes-one-of-our-files)).
 

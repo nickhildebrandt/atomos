@@ -50,6 +50,47 @@ pub(crate) fn ssh_as(user: &str, port: u16, key: &Path, script: &str) -> Command
     ssh
 }
 
+/// What every client here connects to `port` with: the machine's host key
+/// taken unseen, nothing asked, and the one key given alone.
+pub(crate) fn client_options(port: u16) -> Vec<String> {
+    [
+        "-o",
+        "StrictHostKeyChecking=no",
+        "-o",
+        "UserKnownHostsFile=/dev/null",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "IdentitiesOnly=yes",
+    ]
+    .iter()
+    .map(|word| (*word).to_owned())
+    .chain([format!("-oPort={port}")])
+    .collect()
+}
+
+/// SFTP, as `user` through `port` with `key`, running the commands of the
+/// file `batch`.
+pub(crate) fn moved_by_sftp(
+    user: &str,
+    port: u16,
+    key: &Path,
+    batch: &Path,
+) -> std::process::Output {
+    atomos_testkit::run::command("sftp")
+        .arg("-i")
+        .arg(key)
+        .args(client_options(port))
+        .arg("-b")
+        .arg(batch)
+        .arg(format!("{user}@127.0.0.1"))
+        .stdin(Stdio::null())
+        .output()
+        .expect("sftp runs; the effect stage checks that it is installed")
+}
+
 /// [`logged_in`], as `user`.
 pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (bool, String) {
     let out = ssh_as(user, port, key, script)
@@ -176,18 +217,7 @@ pub(crate) fn greeted(user: &str, port: u16, key: &Path, shown: &str) -> String 
 /// destination and what to run are the caller's.
 fn ssh_command(port: u16, key: &Path) -> Command {
     let mut ssh = atomos_testkit::run::command("ssh");
-    ssh.args(["-q", "-i"]).arg(key).args([
-        "-o",
-        "StrictHostKeyChecking=no",
-        "-o",
-        "UserKnownHostsFile=/dev/null",
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "ConnectTimeout=10",
-        "-p",
-        &port.to_string(),
-    ]);
+    ssh.args(["-q", "-i"]).arg(key).args(client_options(port));
     ssh
 }
 

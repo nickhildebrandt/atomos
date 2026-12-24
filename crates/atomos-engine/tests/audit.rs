@@ -2022,3 +2022,99 @@ fn the_unit_of_a_place_it_never_waits_for_reaches_it_by_a_path_it_may_write() {
         assert_eq!(written, "atomos-time:atomos-time 0755");
     }
 }
+
+/// Verifies: REQ-SEC-22. Technique: partition. Oracle: specification.
+///
+/// OpenSSH's own directory of `sshd`'s configuration, which atomos's whole
+/// `sshd_config` includes first: a file a package drops there is refused,
+/// the package named; a file no package lists and a link there too; the
+/// directory empty, the file atomos writes and the client's own directory
+/// are not.
+#[test]
+fn a_part_of_sshd_s_configuration_atomos_did_not_write_is_refused() {
+    let image = |files: &[(&str, &str)]| {
+        let mut entries = std::collections::BTreeMap::new();
+        for directory in [
+            "etc",
+            "etc/ssh",
+            "etc/ssh/sshd_config.d",
+            "etc/ssh/ssh_config.d",
+        ] {
+            entries.insert(directory.to_owned(), Entry::directory(0o755));
+        }
+        for directory in ["var", "var/lib", "var/lib/dpkg", "var/lib/dpkg/info"] {
+            entries.insert(directory.to_owned(), Entry::directory(0o755));
+        }
+        for (path, contents) in files {
+            entries.insert((*path).to_owned(), Entry::file(*contents, 0o644));
+        }
+        Rootfs::seeded(entries).expect("a tree the image can hold")
+    };
+    // The breaker: a package that drops one. Beside its list, what else
+    // dpkg keeps there and is no list of files -- a package's sums, which
+    // name the path too, and a link where a list would be -- names nobody,
+    // and a list naming a longer name is not the package.
+    let dropped = "etc/ssh/sshd_config.d/50-cloud.conf";
+    let mut broken = image(&[
+        (
+            "var/lib/dpkg/info/aaa.list",
+            "/.\n/etc\n/etc/ssh/sshd_config.d/50-cloudy.conf\n",
+        ),
+        (
+            "var/lib/dpkg/info/before.md5sums",
+            "/etc/ssh/sshd_config.d/50-cloud.conf\n",
+        ),
+        (
+            "var/lib/dpkg/info/cloud-ssh.list",
+            "/.\n/etc/ssh/sshd_config.d\n/etc/ssh/sshd_config.d/50-cloud.conf\n",
+        ),
+        (dropped, "PasswordAuthentication yes\n"),
+    ]);
+    broken
+        .link("/var/lib/dpkg/info/before.list", "cloud-ssh.list")
+        .expect("a link");
+    let Err(carries) = audit::fit_to_ship(&broken) else {
+        panic!("a package's file in sshd_config.d");
+    };
+    let said = atomos_error::said(&carries);
+    assert!(
+        said.starts_with(
+            "\"/etc/ssh/sshd_config.d/50-cloud.conf\" in the finished image is a part of sshd's \
+             configuration atomos did not write (shipped by cloud-ssh)"
+        ) && said.contains("sshd takes the first value it reads"),
+        "{said}"
+    );
+    // One nobody lists.
+    let Err(carries) = audit::fit_to_ship(&image(&[(
+        "etc/ssh/sshd_config.d/00-mine.conf",
+        "PubkeyAcceptedAlgorithms +rsa-sha2-512\n",
+    )])) else {
+        panic!("a copy in sshd_config.d");
+    };
+    let said = atomos_error::said(&carries);
+    assert!(said.contains("(no package ships it)"), "{said}");
+    // A link there is as much a file sshd reads.
+    let mut linked = image(&[]);
+    linked
+        .link("/etc/ssh/sshd_config.d/10-there.conf", "/srv/there.conf")
+        .expect("a link");
+    assert!(
+        matches!(
+            audit::fit_to_ship(&linked),
+            Err(audit::Carries::OverSshd { ref path, .. }) if path == "/etc/ssh/sshd_config.d/10-there.conf"
+        ),
+        "a link"
+    );
+    // What is fit: the directory empty, as Debian ships it, the file atomos
+    // writes, and the client's own directory, which sshd does not read.
+    assert!(
+        audit::fit_to_ship(&image(&[
+            ("etc/ssh/sshd_config", "DenyUsers *\n"),
+            (
+                "etc/ssh/ssh_config.d/20-systemd-ssh-proxy.conf",
+                "Host .host\n"
+            ),
+        ]))
+        .is_ok()
+    );
+}
