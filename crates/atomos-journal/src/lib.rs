@@ -20,6 +20,10 @@
 //! A serving loop's failures to accept are said the same way in every
 //! program that serves a socket, and waited out the same way: [`accepting`].
 //!
+//! An entry is written in journald's native protocol by one writer,
+//! [`native`]: a program's structured entries -- the hardware harness's
+//! records, every mediator's access record -- are its datagrams.
+//!
 //! The journal's files are read by one reader of their format, [`file`](mod@file):
 //! the shipper of a machine's journal reads one journald is still writing,
 //! an object at a time, held to the checks systemd makes before it trusts a
@@ -29,6 +33,7 @@
 
 pub mod accepting;
 pub mod file;
+pub mod native;
 pub mod notify;
 
 /// How much a line matters, as syslog and the journal count it: the prefix

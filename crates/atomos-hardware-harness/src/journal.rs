@@ -30,7 +30,7 @@ use crate::record::{Record, Verdict};
 pub const MESSAGE_ID: &str = "7d7c86db3e4546c5a5ce95cbb7efa89f";
 
 /// Where journald reads its native protocol.
-pub const SOCKET: &str = "/run/systemd/journal/socket";
+pub const SOCKET: &str = atomos_journal::native::SOCKET;
 
 /// The program's name in the journal.
 pub const IDENTIFIER: &str = "atomos-hardware-harness";
@@ -63,18 +63,9 @@ pub fn measure_field(name: &str) -> String {
 }
 
 /// `name` and `value` appended to `entry` as the native protocol writes a
-/// field: plain where the value has no line end, by its length where it
-/// has.
+/// field ([`atomos_journal::native::field`]).
 fn field(entry: &mut Vec<u8>, name: &str, value: &str) {
-    entry.extend_from_slice(name.as_bytes());
-    if value.contains('\n') {
-        entry.push(b'\n');
-        entry.extend_from_slice(&(value.len() as u64).to_le_bytes());
-    } else {
-        entry.push(b'=');
-    }
-    entry.extend_from_slice(value.as_bytes());
-    entry.push(b'\n');
+    atomos_journal::native::field(entry, name, value.as_bytes());
 }
 
 /// The record's sentence: its claim, its verdict and its measures.
