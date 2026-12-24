@@ -1,0 +1,16 @@
+# The lists data/common, data/extensive and data/extensive-standard are built from (decision 0270,
+# roadmap M6.28 and M6.30), each as downloaded from where it was published, held to its SHA-256; the
+# real passwords held out of them, by which their false matches are measured; and each list built:
+# its file, the fewest characters of a password on it, its sources, its SHA-256 and its count. Each
+# list holds its sources' passwords of that many to 120 characters in their normal form (NFKC), each
+# once, as a 48-bit fingerprint. Made by the test the_shipped_lists_are_built_from_their_sources of
+# tests/shipped.rs, which ATOMOS_BLESS=1 makes write the lists and this record. The lists are
+# SecLists' (MIT); ATTRIBUTION.md beside the manifest credits them and their origins.
+# kind	name	sha256	where (a source, the held-out list) / kind	file	shortest	sources	sha256	count (a list built)
+source	xato-net-10-million-passwords-1000000.txt	424a3e03a17df0a2bc2b3ca749d81b04e79d59cb7aeec8876a5a3f308d0caf51	https://raw.githubusercontent.com/danielmiessler/SecLists/d3d6b5508b08e469e2e59560e6251b9f0fbf10f3/Passwords/Common-Credentials/xato-net-10-million-passwords-1000000.txt
+source	100k-most-used-passwords-NCSC.txt	c2e5696882c603b76bb67a47ee970897e5a76fc4c3f5547abe3d0ca340c576e0	https://raw.githubusercontent.com/danielmiessler/SecLists/d3d6b5508b08e469e2e59560e6251b9f0fbf10f3/Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt
+source	Pwdb_top-10000000.txt	18dc49ca32b62455a61e3398f4ab9f93eb700ff142fa0d4b9fd11a727f3b80e4	https://raw.githubusercontent.com/danielmiessler/SecLists/d3d6b5508b08e469e2e59560e6251b9f0fbf10f3/Passwords/Common-Credentials/Pwdb_top-10000000.txt
+held-out	xato-net-10-million-passwords.txt	c95989fecfae9c91aa9f5c730344d5cabd6335bb094c9c60aba16bf1742a72fe	https://raw.githubusercontent.com/danielmiessler/SecLists/d3d6b5508b08e469e2e59560e6251b9f0fbf10f3/Passwords/Common-Credentials/xato-net-10-million-passwords.txt
+built	common	8	xato-net-10-million-passwords-1000000.txt,100k-most-used-passwords-NCSC.txt	b3cbc72c330d56a3e4d5a05a305940b89883fdf111924ffade013da1b099f78e	500463
+built	extensive	8	Pwdb_top-10000000.txt,xato-net-10-million-passwords-1000000.txt,100k-most-used-passwords-NCSC.txt	279f47650a5a0c87df7bb8d93e76f4ffc8799e3d092ec0d3fe25f0d0aebfae90	7177785
+built	extensive-standard	15	Pwdb_top-10000000.txt,xato-net-10-million-passwords-1000000.txt,100k-most-used-passwords-NCSC.txt	652785dcb56ef531d22006fb9004e62c20a4e85e5f2ad60895aa23367e976610	133836
