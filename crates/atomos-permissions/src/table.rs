@@ -105,6 +105,14 @@ pub struct Key {
     object: Option<String>,
 }
 
+/// A key whose resource has an approximate form ([`Resource::coarsens`]):
+/// the location's. A narrowing to approximate takes one
+/// ([`crate::decision::Narrowing::Approximate`]), and so does what makes a
+/// grant approximate in a table and in "only this time", so that none can
+/// be written of a resource given whole or not at all.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Coarsenable(Key);
+
 /// A grant's key or answer that cannot be.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refused {
@@ -361,6 +369,37 @@ impl Key {
     }
 }
 
+impl Coarsenable {
+    /// `key`, if its resource has an approximate form.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::Answer`] for a resource given whole or not at all, which
+    /// is never approximate.
+    pub fn new(key: Key) -> Result<Self, Refused> {
+        if Answer::Approximate.fits(key.resource) {
+            Ok(Self(key))
+        } else {
+            Err(Refused::Answer {
+                resource: key.resource,
+                answer: Answer::Approximate,
+            })
+        }
+    }
+
+    /// The key.
+    #[must_use]
+    pub fn key(&self) -> &Key {
+        &self.0
+    }
+
+    /// The key, given back.
+    #[must_use]
+    pub fn into_key(self) -> Key {
+        self.0
+    }
+}
+
 impl fmt::Display for Key {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.object {
@@ -484,6 +523,25 @@ impl Table {
         self.grants.remove(key)
     }
 
+    /// Makes a precise grant of `key` approximate: the person narrowed the
+    /// location. Any other answer stays as it is, and none is added.
+    pub(crate) fn coarsen(&mut self, key: &Coarsenable) {
+        if let Some(answer) = self.grants.get_mut(key.key())
+            && *answer == Answer::Precise
+        {
+            *answer = Answer::Approximate;
+        }
+    }
+
+    /// Holds a denial of `key`, in place of any answer before: the person
+    /// narrowed it to never. Its one caller, [`crate::decision::narrowed`],
+    /// has found the table a person's and the subject one it takes and
+    /// remembers, and a denial fits every resource, so that nothing
+    /// [`Table::set`] refuses can be held by it.
+    pub(crate) fn deny(&mut self, key: Key) {
+        self.grants.insert(key, Answer::Denied);
+    }
+
     /// Forgets every answer for `subject` -- an app taken off the machine
     /// --; how many it held.
     pub fn forget(&mut self, subject: &Subject) -> usize {
@@ -569,7 +627,7 @@ fn is_object(resource: Resource, name: &str) -> bool {
 mod tests {
     use std::str::FromStr as _;
 
-    use super::{Answer, Error, Key, Machine, Origin, Refused, SIZE, Table};
+    use super::{Answer, Coarsenable, Error, Key, Machine, Origin, Refused, SIZE, Table};
     use crate::resource::{Access, Resource};
     use crate::subject::Subject;
 
@@ -980,6 +1038,77 @@ mod tests {
         assert_eq!(
             secrets.to_string(),
             "app:org.example.Mail secrets of app:org.example.Wallet"
+        );
+    }
+
+    /// Requirement: "approximate" is said only of a resource that has an
+    /// approximate form (narrowinghole). Technique: every resource, each
+    /// key offered. Oracle: [`crate::resource::Resource::coarsens`].
+    #[test]
+    fn a_key_is_coarsenable_exactly_where_its_resource_coarsens() {
+        for resource in Resource::ALL {
+            let object = resource
+                .per_object()
+                .then(|| "app:org.example.Wallet".to_owned());
+            let key = Key::new(subject("app:org.gnome.Maps"), resource, object).unwrap();
+            match Coarsenable::new(key.clone()) {
+                Ok(coarsenable) => {
+                    assert!(resource.coarsens(), "{resource}");
+                    assert_eq!(coarsenable.key(), &key);
+                    assert_eq!(coarsenable.into_key(), key);
+                }
+                Err(refused) => {
+                    assert!(!resource.coarsens(), "{resource}");
+                    assert_eq!(
+                        refused,
+                        Refused::Answer {
+                            resource,
+                            answer: Answer::Approximate
+                        }
+                    );
+                    assert_eq!(
+                        refused.to_string(),
+                        format!("{resource} is never approximate")
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_precise_grant_coarsened_is_approximate_and_nothing_else_changes() {
+        let mut table = Table::new(Origin::Person);
+        let maps = key("app:org.gnome.Maps", Resource::Location);
+        let chat = key("app:org.example.Chat", Resource::Location);
+        let snapshot = key("app:org.gnome.Snapshot", Resource::Location);
+        let absent = key("app:org.example.Absent", Resource::Location);
+        table.set(maps.clone(), Answer::Precise).unwrap();
+        table.set(chat.clone(), Answer::Approximate).unwrap();
+        table.set(snapshot.clone(), Answer::Denied).unwrap();
+        for held in [&maps, &chat, &snapshot, &absent] {
+            table.coarsen(&Coarsenable::new(held.clone()).unwrap());
+        }
+        assert_eq!(table.answer(&maps), Some(Answer::Approximate));
+        assert_eq!(table.answer(&chat), Some(Answer::Approximate));
+        assert_eq!(table.answer(&snapshot), Some(Answer::Denied));
+        assert_eq!(table.answer(&absent), None);
+        assert_eq!(table.len(), 3);
+    }
+
+    #[test]
+    fn a_denial_held_replaces_the_answer_before_and_adds_one_where_none_was() {
+        let mut table = Table::new(Origin::Person);
+        let maps = key("app:org.gnome.Maps", Resource::Location);
+        let snapshot = key("app:org.gnome.Snapshot", Resource::Camera);
+        table.set(maps.clone(), Answer::Precise).unwrap();
+        table.deny(maps.clone());
+        table.deny(snapshot.clone());
+        assert_eq!(table.answer(&maps), Some(Answer::Denied));
+        assert_eq!(table.answer(&snapshot), Some(Answer::Denied));
+        assert_eq!(table.len(), 2);
+        assert_eq!(
+            Table::read(table.written().as_bytes(), Origin::Person),
+            Ok(table)
         );
     }
 

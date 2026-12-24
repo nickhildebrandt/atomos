@@ -7,13 +7,13 @@
 //! prompt for a service, and the person's word kept as said.
 
 use atomos_permissions::decision::{
-    Narrowing, Reply, Source, Tables, Verdict, decide, narrowed, replied,
+    Narrowing, Outcome, Reply, Source, Tables, Verdict, decide, narrowed, replied,
 };
 use atomos_permissions::history::{History, RECORDS, Record, WINDOW};
 use atomos_permissions::once::Once;
 use atomos_permissions::resource::{Access, Resource};
 use atomos_permissions::subject::{Kind, Subject};
-use atomos_permissions::table::{Answer, Key, Machine, Origin, Table};
+use atomos_permissions::table::{Answer, Coarsenable, Key, Machine, Origin, Refused, Table};
 use proptest::prelude::{Just, Strategy, prop_assert, prop_assert_eq, prop_oneof, proptest};
 
 fn any_machine() -> impl Strategy<Value = Machine> {
@@ -151,8 +151,9 @@ proptest! {
         let project = table_of(Origin::Project(machine), project);
         let person = table_of(Origin::Person, person);
         let mut held = Once::new();
+        let mut replies = Table::new(Origin::Person);
         for (key, instance, access) in once {
-            held.allow(key, instance, access);
+            let _refused = replied(&mut replies, &mut held, key, instance, Reply::OnlyThisTime(access));
         }
         let tables = Tables::new(&project, &person, &held).expect("tables of their origins");
         let verdict = decide(tables, &key, instance, asked);
@@ -199,7 +200,14 @@ proptest! {
         let mut person = Table::new(Origin::Person);
         let mut once = Once::new();
         let kept = replied(&mut person, &mut once, key.clone(), instance, reply);
+        let said = match reply {
+            Reply::Always(access) | Reply::OnlyThisTime(access) => {
+                access == Access::Whole || key.resource().coarsens()
+            }
+            Reply::Never => true,
+        };
         let keepable = key.subject().asks_the_person()
+            && said
             && (key.subject().remembered() || matches!(reply, Reply::OnlyThisTime(_)));
         prop_assert_eq!(kept.is_ok(), keepable);
         let tables = Tables::new(&project, &person, &once).expect("tables of their origins");
@@ -207,13 +215,8 @@ proptest! {
         let expected = match (kept, reply) {
             (Err(_), _) if key.subject().asks_the_person() => Verdict::Ask,
             (Err(_), _) | (Ok(()), Reply::Never) => Verdict::Denied,
-            (Ok(()), Reply::Always(access)) => {
-                let given = if key.resource().coarsens() { access } else { Access::Whole };
-                Verdict::Granted(given, Source::Person)
-            }
-            (Ok(()), Reply::OnlyThisTime(access)) => {
-                Verdict::Granted(key.resource().given(access), Source::Once)
-            }
+            (Ok(()), Reply::Always(access)) => Verdict::Granted(access, Source::Person),
+            (Ok(()), Reply::OnlyThisTime(access)) => Verdict::Granted(access, Source::Once),
         };
         prop_assert_eq!(verdict, expected);
         if matches!(reply, Reply::OnlyThisTime(_)) && keepable {
@@ -221,35 +224,139 @@ proptest! {
         }
     }
 
+    /// A narrowing is refused exactly where it would widen, undo the
+    /// project's grant or reach a service, and then changes nothing;
+    /// otherwise the key is narrowed as said in the person's table and in
+    /// every instance's "only this time", and nothing else changes -- a
+    /// "never" of a subject nothing names again ending its grants and
+    /// saying so ([`Outcome::Ended`]) --; it
+    /// never widens what any instance is given, nor lifts a denial, nor
+    /// undoes the project's grant; and "approximate" is written only of a
+    /// resource that has an approximate form. The key's own answer, its
+    /// grants to several instances beside other keys', and a project's
+    /// table are drawn, a precise grant of the key in more than half the
+    /// cases, and a resource without an approximate form at least as
+    /// often as the location (narrowinghole).
     #[test]
-    fn narrowing_never_widens_and_never_lifts_a_denial(
+    fn narrowing_holds_or_changes_nothing_and_never_widens(
+        project in proptest::collection::vec((any_key(), any_answer()), 0..6),
+        machine in any_machine(),
         person in proptest::collection::vec((any_key(), any_answer()), 0..12),
-        key in any_key(),
+        key in prop_oneof![
+            any_key(),
+            any_key().prop_filter("a resource without an approximate form", |key| {
+                !key.resource().coarsens()
+            }),
+            any_key().prop_map(|key| {
+                Key::new(key.subject().clone(), Resource::Location, None).expect("a key")
+            }),
+        ],
+        granted in proptest::option::weighted(0.5, any_answer()),
+        answer in prop_oneof![Just(Some(Answer::Precise)), proptest::option::of(any_answer())],
+        only_this_time in proptest::collection::vec(
+            (proptest::bool::ANY, any_key(), 0_u64..3, any_access()),
+            0..6,
+        ),
         to in 0_usize..3,
     ) {
-        let project = Table::new(Origin::Project(Machine::WithPersons));
+        let mut project = table_of(Origin::Project(machine), project);
+        if let Some(granted) = granted {
+            let _refused = project.set(key.clone(), granted);
+        }
         let mut person = table_of(Origin::Person, person);
+        if let Some(answer) = answer {
+            let _refused = person.set(key.clone(), answer);
+        }
         let mut once = Once::new();
-        once.allow(key.clone(), 0, Access::Whole);
-        let before = person.answer(&key);
-        let to = [Narrowing::Ask, Narrowing::Approximate, Narrowing::Never][to];
-        let narrowing = narrowed(&mut person, &mut once, key.clone(), to);
-        let tables = Tables::new(&project, &person, &once).expect("tables of their origins");
-        let verdict = decide(tables, &key, 0, Access::Whole);
-        prop_assert_eq!(once.access(&key, 0), None);
-        match verdict {
-            Verdict::Granted(access, source) => {
-                prop_assert_eq!(to, Narrowing::Approximate);
-                prop_assert_eq!(before, Some(Answer::Precise));
-                prop_assert_eq!((access, source), (Access::Approximate, Source::Person));
+        let mut replies = Table::new(Origin::Person);
+        for (own, other, instance, access) in only_this_time {
+            let held = if own { key.clone() } else { other };
+            let reply = Reply::OnlyThisTime(access);
+            let _refused = replied(&mut replies, &mut once, held, instance, reply);
+        }
+        let (person_before, once_before) = (person.clone(), once.clone());
+        let verdicts = |person: &Table, once: &Once| {
+            let tables = Tables::new(&project, person, once).expect("tables of their origins");
+            (0..3).map(|instance| decide(tables, &key, instance, Access::Whole)).collect::<Vec<_>>()
+        };
+        let before = verdicts(&person, &once);
+        let narrowing = match to {
+            0 => Narrowing::Ask(key.clone()),
+            1 => match Coarsenable::new(key.clone()) {
+                Ok(coarsenable) => Narrowing::Approximate(coarsenable),
+                Err(refused) => {
+                    prop_assert!(!key.resource().coarsens());
+                    prop_assert_eq!(
+                        refused,
+                        Refused::Answer { resource: key.resource(), answer: Answer::Approximate }
+                    );
+                    return Ok(());
+                }
+            },
+            _ => Narrowing::Never(key.clone()),
+        };
+        let held = person_before.answer(&key);
+        let granted_once = once_before.grants().any(|(granted, _, _)| granted == &key);
+        let refused = !key.subject().asks_the_person()
+            || (!key.subject().consent_only() && project.answer(&key).is_some())
+            || match &narrowing {
+                Narrowing::Ask(_) => held == Some(Answer::Denied),
+                Narrowing::Approximate(_) => {
+                    held == Some(Answer::Denied) || (held.is_none() && !granted_once)
+                }
+                Narrowing::Never(_) => false,
+            };
+        let ended = matches!(narrowing, Narrowing::Never(_)) && !key.subject().remembered();
+        let result = narrowed(&project, &mut person, &mut once, narrowing.clone());
+        let after = verdicts(&person, &once);
+        prop_assert_eq!(result.is_err(), refused);
+        if let Ok(outcome) = result {
+            prop_assert_eq!(outcome, if ended { Outcome::Ended } else { Outcome::Kept });
+            let mut expected = person_before.clone();
+            match narrowing {
+                Narrowing::Ask(_) => {
+                    expected.remove(&key);
+                }
+                Narrowing::Approximate(_) => {
+                    if held == Some(Answer::Precise) {
+                        expected.set(key.clone(), Answer::Approximate).expect("a location");
+                    }
+                }
+                Narrowing::Never(_) => {
+                    if key.subject().remembered() {
+                        expected.set(key.clone(), Answer::Denied).expect("a denial kept");
+                    }
+                }
             }
-            Verdict::Denied | Verdict::Ask => {}
+            prop_assert_eq!(&person, &expected);
+            let approximate = matches!(narrowing, Narrowing::Approximate(_));
+            let expected: Vec<(Key, u64, Access)> = once_before
+                .grants()
+                .filter_map(|(granted, instance, access)| match (granted == &key, approximate) {
+                    (false, _) => Some((granted.clone(), instance, access)),
+                    (true, true) => Some((granted.clone(), instance, Access::Approximate)),
+                    (true, false) => None,
+                })
+                .collect();
+            let kept: Vec<(Key, u64, Access)> = once
+                .grants()
+                .map(|(granted, instance, access)| (granted.clone(), instance, access))
+                .collect();
+            prop_assert_eq!(kept, expected);
+            if ended {
+                prop_assert!(after.iter().all(|verdict| *verdict == Verdict::Ask));
+            }
+        } else {
+            prop_assert_eq!(&person, &person_before);
+            prop_assert_eq!(&once, &once_before);
         }
-        if before == Some(Answer::Denied) {
-            prop_assert_eq!(person.answer(&key), Some(Answer::Denied));
-        }
-        if !key.subject().remembered() {
-            prop_assert_eq!(narrowing, Ok(()));
+        for (was, is) in before.into_iter().zip(after) {
+            match (was, is) {
+                (Verdict::Denied, is) => prop_assert_eq!(is, Verdict::Denied),
+                (Verdict::Ask, is) => prop_assert!(!matches!(is, Verdict::Granted(..))),
+                (Verdict::Granted(was, _), Verdict::Granted(is, _)) => prop_assert!(is <= was),
+                (Verdict::Granted(..), Verdict::Denied | Verdict::Ask) => {}
+            }
         }
     }
 
