@@ -29,7 +29,7 @@ for hours, and atomos's real loads -- PostgreSQL, a container's layers, the
 build's store -- on the pooled machine (section 5).
 **Only `zfs_bclone_enabled=0` is a parameter that avoids one of them**
 (#19739, by turning cloning off, which Q-510 rules out: the owner's
-question). For #19643, `icp_gcm_impl=avx` keeps the bulk routine off VAES
+question; amended 2026-12-24: off, roadmap M19.63). For #19643, `icp_gcm_impl=avx` keeps the bulk routine off VAES
 and costs about what `avx2-vaes` costs (section 4). But the reported crash
 site, `gcm_decrypt_final_avx`, is the same function under both names. So
 `avx` is not shown to avoid the defect, and atomos does not set it (the
@@ -227,9 +227,15 @@ Its ticks, writing / reading back, per round:
   rate bound.
 - #19739: `zfs_bclone_enabled=0` avoids it by turning cloning off. Q-510
   keeps cloning on, so this is the owner's question, with the copying
-  load's numbers. The change is ready, not made: one line in atomos-init's
-  module options (`Arc::options`, `/etc/modprobe.d/atomos-zfs.conf`), with
-  the issue and its end named beside it.
+  load's numbers. The change is ready, not made: one module option, with
+  the issue and its end named beside it (where it goes is the amendment's).
+  **Amended 2026-12-24:** the owner turned cloning off (14:24,
+  D-20261224-1424, Q-510 as amended; roadmap M19.63): the image
+  of every machine with ZFS gives the module the option as it loads
+  (`/etc/modprobe.d/atomos-zfs.conf`, made by the storage module). The loads of
+  #19739 with cloning now turn it on for themselves, and the copying load
+  is atomos's own; what a copy costs is [measurement
+  0348](0348-what-a-copy-costs-with-block-cloning-off.md).
 - #19643: `icp_gcm_impl=avx` costs about what `avx2-vaes` costs here, a
   median 14 % more in one of twelve comparisons of the two runs. It is not
   shown to avoid the defect, since the reported crash site is shared, so it
