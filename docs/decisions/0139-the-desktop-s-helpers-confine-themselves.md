@@ -15,7 +15,8 @@ half of a call's second argument),
 (the PDF renderer helper's threads, as the decode helper's); the amendment
 of 2026-12-24 below (roadmap M21.6: a call restricted by its arguments,
 SC-12's loads of any argument, and the Network Manager's engines confined
-by these layers)
+by these layers); the amendment of 2026-12-23 below (the coordinator: coverage
+counted per process, settled; measurement 0243, roadmap M0.225)
 
 ## Context
 
@@ -481,3 +482,46 @@ same program as before. The research's suggestion of `seccompiler` for
 the engines' filter is not taken: decision 0125 makes `atomos-syscall` the
 one way to the kernel, and this crate the one way to confine.
 
+## Amendment (2026-12-23, block coveragemerge, roadmap M0.225): a line counts as reached only where one process's own counts reach it
+
+Continuous mode counts a process however it ends, as the coverage section
+above says, and that stays: a helper ended by `SIGKILL` is measured. But
+LLVM keeps a counter for only some of a function's blocks and derives
+every other region's count from them by flow conservation -- what enters
+a block leaves it -- which holds only for a process that left each
+function it entered. A process ended inside one, by `SIGKILL`, by a
+signal, by `exit` below it, with a thread still running, or by a forked
+child's new program, counts a region it reached below what it ran, even
+below zero, and one it never reached above zero. Summed with the run's
+other processes, the first cancels another's reaching of a line: the
+reaper's orphan arm went red by chance in 45 lanes' stage 2 (measurement
+0210, section 5). The second makes a line no test ran read as covered.
+
+So the coverage stage settles each run before it reports it
+(`cargo xtask conservation`, `atomos_ci::conservation`): every profile is
+read as its process's alone, each function's regions are counted from that
+process's counters alone by the program's own mapping, and a function
+counted below zero anywhere -- the process's own proof that it never left
+it -- has its counts in that process set aside. Every other count stays,
+so killed processes are measured still (this decision, and decision
+0277's machines, whose every program is settled as the host's are); the
+sum llvm-cov then makes is positive on a region exactly where one
+process's own counts are, and a line counts as reached only where one
+process's own counts reach it. What was set aside is the run's
+`settled.tsv`. It replaces measurement 0180's evaluation of each profile
+by LLVM's tools, which set such a process apart whole and joined every
+line it counted above zero -- the false green inside the function it never
+left among them (0180, section 8).
+
+A process ended inside a function without any count below zero -- held in
+the call of an `if`'s condition, so that the `else` reads as reached --
+cannot be told from one that ran the `else` by any count of its profile,
+nor can the frames below the function set aside: a caller of it counts
+the regions after the call as reached. Only that one function is set
+aside; the process's other frames may still read a line as reached that
+it never ran. Measurement 0243 shows both (its section 2), and that no
+profile holds what would tell them. rustc's
+counters cannot be placed without derived counts on the stable toolchain
+(`-Z coverage-options` takes only `block`, `branch` and `condition`, each
+nightly's), so the settlement is the sound part a profile allows (CONTRIBUTING
+§7, roadmap M0.225).
