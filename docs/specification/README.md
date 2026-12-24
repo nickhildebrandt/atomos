@@ -40,7 +40,7 @@ source that owes them named in the inventory.
 | DEP | Dependencies, licences and the supply chain | `REQ-DEP-<n>` | [dependencies.md](dependencies.md) | `atomos-ci` |
 | PERIPHERAL | Devices admitted to their drivers | `REQ-PERIPHERAL-<n>` | [peripherals.md](peripherals.md) | `atomos-init`, `atomos-hotplug` |
 | PDF | The PDF engine | `REQ-PDF-<n>` | [pdf.md](pdf.md) | `atomos-pdf-syntax`, `atomos-budget` |
-| CRYPTO | Cryptography: the policy, the primitives, TLS, randomness | `REQ-CRYPTO-<n>` | -- | `atomos-cryptography`, `atomos-https`, `atomos-secret` |
+| CRYPTO | Cryptography: the policy, the primitives, TLS, randomness | `REQ-CRYPTO-<n>` | [cryptography.md](cryptography.md) | `atomos-cryptography`, `atomos-https`, `atomos-secret` |
 | TPM | The TPM and its signer: the storage parent, the moment's policy, the journal's anchor key, the device signer, its protocol and its unit | `REQ-TPM-<n>` | [tpm.md](tpm.md) | `atomos-tpm`, `atomos-signer`, `atomos-device-signer`; `crates/atomos-cryptography/src/tpm/`, `crates/atomos-modules/src/signer.rs` |
 | SECRETS | A person's Secret Service | `REQ-SECRETS-<n>` | [secrets.md](secrets.md) | `atomos-secret-service` |
 | CONFIG | The configuration language, its schema and validation | `REQ-CONFIG-<n>` | -- | `atomos-config`, `atomos-yaml`, `atomos-template`, `atomos-settings` |
@@ -795,6 +795,7 @@ at the rates that measurement assumes.
 | crates/atomos-cryptography/src/lib.rs | major | [0074](../decisions/0074-the-cryptography-crate.md) | the crate's surface |
 | crates/atomos-cryptography/src/mac.rs | critical | [0074](../decisions/0074-the-cryptography-crate.md) | HMAC for TSIG and the journal's seal; a wrong MAC accepts a forged update or record |
 | crates/atomos-cryptography/src/nts.rs | critical | [0074](../decisions/0074-the-cryptography-crate.md); [0207](../decisions/0207-the-time-service.md) | AES-SIV, the seal of NTS's packets and cookies; a fault accepts a forged time or discloses a cookie's keys |
+| crates/atomos-cryptography/src/object.rs | critical | [0074](../decisions/0074-the-cryptography-crate.md); [0335](../measurements/0335-the-object-seal-s-cipher-and-segment.md); REQ-CRYPTO-2 | an object too large to hold at once sealed in segments under a key of its own and read back in ranges; a fault discloses the object or hands out one changed, cut or reordered as the one sealed |
 | crates/atomos-cryptography/src/password.rs | critical | [0001](../decisions/0001-argon2-parameters.md); [0074](../decisions/0074-the-cryptography-crate.md) | Argon2id with its floor and ceiling; a cost below the floor weakens every passphrase-derived key |
 | crates/atomos-cryptography/src/policy.rs | critical | [0074](../decisions/0074-the-cryptography-crate.md); [0066](../decisions/0066-post-quantum-key-exchange.md); REQ-SIGN-59; REQ-SIGN-84; REQ-SIGN-93; REQ-SIGN-95 | the cryptography standard as data, every algorithm and parameter by purpose; a wrong entry weakens every use of it |
 | crates/atomos-cryptography/src/public_key.rs | critical | [0074](../decisions/0074-the-cryptography-crate.md); REQ-TPM-4 | a TPM key's point and a signature's integers as DER; a fault takes a point off the curve or another key |
