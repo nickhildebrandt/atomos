@@ -326,6 +326,12 @@ entries! {
     /// the machine would take any of it.
     PROPRIETARY_LEFT_OUT = "proprietary-left-out", Security, Held(Medium), Configuration, None,
         "The project takes no microcode, non-free firmware or patent-pool codecs";
+    /// The project's security receiver (`telemetry.security`), which keeps
+    /// the security events it is sent by its own rules: the project's
+    /// `retention` does not reach it, and what it keeps may outlive the
+    /// period of their class (decisions 0160 and 0356).
+    RECEIVER_OUTSIDE_RETENTION = "receiver-outside-retention", Security, Held(Low), Configuration, None,
+        "The security receiver keeps what it is sent beyond the project's retention";
     /// What the machine's services keep that protects somebody -- Kea's
     /// leases, the DNS threat feeds' zones -- in memory, on a machine with
     /// no pool, and lost at every start (decision 0094).
@@ -388,6 +394,22 @@ entries! {
     /// (`backed_up: false`): what it holds is gone with its disks.
     NOT_BACKED_UP = "not-backed-up", Reliability, Held(High), Configuration, Some("entry"),
         "An entry that keeps data is written out of the backup";
+    /// A place -- a room, or a site's machines that name no room -- whose
+    /// machines others depend on draw from one power feed -- through one
+    /// supply, or on a place of one feed, stated or assumed (Q-613, roadmap
+    /// M4.95): one finding for the place, naming each, where the risk
+    /// analysis finds it in proportion ([`crate::single_points`]).
+    SINGLE_POWER_FEED = "single-power-feed", Reliability, Held(Medium), Configuration,
+        Some("place -- a site, `site berlin`, or a room of one, `room berlin/server-room`"),
+        "Machines others depend on draw from one power feed";
+    /// A place whose machines others depend on reach their networks through
+    /// one switch each -- a socket that is no bond, or a bond that states
+    /// no second switch (Q-613, roadmap M4.95): one finding for the place,
+    /// naming each machine and why, where the risk analysis finds it in
+    /// proportion ([`crate::single_points`]).
+    SINGLE_SWITCH = "single-switch", Reliability, Held(Medium), Configuration,
+        Some("place -- a site, `site berlin`, or a room of one, `room berlin/server-room`"),
+        "Machines others depend on reach their networks through one switch";
     /// A workload's metrics read on the port people reach it on past its
     /// login (`forward_auth`): the collector reaches the whole application
     /// there, past the login that guards it (decision 0278 section 1).

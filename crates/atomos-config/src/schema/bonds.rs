@@ -34,7 +34,23 @@ pub struct Bond {
 
     /// The sockets, each by its hardware address or its PCI slot.
     pub sockets: Vec<Spanned<String>>,
+
+    /// How many independent switches its sockets reach: a fact of the
+    /// wiring atomos cannot know ([`SWITCHES`]).
+    #[serde(default)]
+    pub switches: Option<Spanned<u8>>,
 }
+
+/// What a bond's `switches` states (Q-613, roadmap M4.95): how many
+/// independent switches its sockets are plugged into -- two where a switch
+/// lost leaves the bond a socket on the other. A fact of the wiring, which
+/// atomos cannot know (rules.md, the classes): absent, one is assumed, the
+/// assumption that makes the risk analysis stricter (D5). A network on a
+/// socket that is no bond reaches one switch, derived and never asked
+/// (D8); a single switch that machines others depend on reach their
+/// networks through is a finding of the analysis
+/// ([`crate::warnings::SINGLE_SWITCH`]).
+pub const SWITCHES: &str = "how many independent switches the bond's sockets reach";
 
 /// How a bond's sockets share the traffic, under the settings file's words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -143,8 +159,40 @@ pub(super) fn validate(path: &str, bonds: &[Bond]) -> Result<(), Error> {
                 ));
             }
         }
+        if let Some(switches) = &bond.switches {
+            reached(path, bond, switches)?;
+        }
     }
     Ok(())
+}
+
+/// A bond's `switches` against its sockets: one switch at least, and no
+/// more than it has sockets to plug into them.
+fn reached(path: &str, bond: &Bond, switches: &Spanned<u8>) -> Result<(), Error> {
+    let sockets = bond.sockets.len();
+    if switches.value > 0 && usize::from(switches.value) <= sockets {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(switches),
+        field: "bonds.switches".to_owned(),
+        problem: if switches.value == 0 {
+            "a bond that reaches no switch".to_owned()
+        } else {
+            format!(
+                "{} switches reached through {sockets} socket{}",
+                switches.value,
+                if sockets == 1 { "" } else { "s" }
+            )
+        },
+        expected: format!("{SWITCHES}: one at least, and no more than its sockets"),
+        found: switches.value.to_string(),
+        remedy: "count the switches the bond's sockets are plugged into: each socket reaches \
+                 one, and two sockets on two switches are two"
+            .to_owned(),
+    }
+    .at())
 }
 
 fn invalid(
