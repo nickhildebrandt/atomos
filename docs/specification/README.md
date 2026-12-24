@@ -3407,6 +3407,7 @@ not the decision tables or the mutants.
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/faults.rs | minor | Q-315; roadmap M0.23 | the faults a test of an error branch puts in the world, and its three holds: the tree before or after, no secret in any file, no core |
 | crates/atomos-testkit/src/floats.rs | critical | CONTRIBUTING §5d; REQ-CI-757 | a float drawn from a range in a property test, an integer scaled onto it; it implements critical requirements |
+| crates/atomos-testkit/src/followed.rs | minor | CONTRIBUTING §5d | a program a test follows line by line as it says them |
 | crates/atomos-testkit/src/golden.rs | critical | CONTRIBUTING §5d; M0.242 | the one reading of `ATOMOS_BLESS` and the one compare-or-bless of every golden file; a misread or a wrong comparison blesses a golden where a test must compare, and the test passes what it should fail |
 | crates/atomos-testkit/src/heard.rs | major | REQ-OBSERVE-380 | the capture a test hears what its code says through, asked by the catalogue's message; a fault loses a line, or hands a test another's, visibly |
 | crates/atomos-testkit/src/held_journald.rs | minor | CONTRIBUTING §7; [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) | Debian's journald held while a sender ends: the oracle of testd's journal claims, of the retention's record reader and of journald's attribution of a stream and a datagram; code only those oracles reach, measured under them (`COVERAGE_ORACLES`) |

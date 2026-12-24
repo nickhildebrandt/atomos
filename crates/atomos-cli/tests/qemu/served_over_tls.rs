@@ -19,7 +19,6 @@ use crate::acceptance::booted::{
     claim_held, every_failure_read, it_handed_over, not_passed, reported, tail,
 };
 use crate::acceptance::building::{enrolled_firmware, started_from, wire};
-use crate::acceptance::kept::said_times;
 use crate::acceptance::prober::{standing, the_world, the_world_s_wire};
 use crate::acceptance::router::{
     CLIENT_CARDS, CLIENT_SLOTS, DEFERRING, WORLD_CARD, on_wires_alone,
@@ -123,7 +122,7 @@ fn every_name_a_client_asks_resolves_once_the_router_s_vault_is_opened_after_a_c
         &router_described,
     );
     let question = question();
-    let asked_for = said_times(&router, &question, 1, Timeout::Scenario.duration());
+    let asked_for = router.until_said(&question, 1, Timeout::Scenario.duration());
     assert!(
         asked_for.contains(&question),
         "the router did not ask for its passphrase:\n{}",
