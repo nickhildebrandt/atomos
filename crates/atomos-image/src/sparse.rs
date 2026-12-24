@@ -120,7 +120,17 @@ impl Sink for std::fs::File {
 impl Sink for std::io::Cursor<Vec<u8>> {
     fn set_len(&mut self, bytes: u64) -> Result<(), std::io::Error> {
         let bytes = usize::try_from(bytes).map_err(std::io::Error::other)?;
-        self.get_mut().resize(bytes, 0);
+        let disk = self.get_mut();
+        if bytes <= disk.len() {
+            disk.truncate(bytes);
+            return Ok(());
+        }
+        // A disk's length, zeroed as it is allocated and what was written
+        // copied in: `Vec::resize` writes each zero alone, checked one by
+        // one in a build with debug assertions since Rust 1.101.
+        let mut grown = vec![0; bytes];
+        grown[..disk.len()].copy_from_slice(disk);
+        *disk = grown;
         Ok(())
     }
 }
@@ -241,5 +251,29 @@ impl<'a> Disk<'a> {
             let piece = &extent.bytes[at..until];
             buffer[into..into + piece.len()].copy_from_slice(piece);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Cursor, Write as _};
+
+    use super::Sink;
+
+    /// An in-memory disk made longer keeps what was written and reads as
+    /// zeroes past it; made shorter, it keeps what lies before its new end
+    /// (boundary: longer, as long, shorter, empty).
+    #[test]
+    fn an_in_memory_disk_keeps_what_was_written_whatever_its_new_length() {
+        let mut disk = Cursor::new(Vec::new());
+        disk.write_all(b"atomos").expect("written");
+        Sink::set_len(&mut disk, 10).expect("longer");
+        assert_eq!(disk.get_ref().as_slice(), b"atomos\0\0\0\0");
+        Sink::set_len(&mut disk, 10).expect("as long");
+        assert_eq!(disk.get_ref().as_slice(), b"atomos\0\0\0\0");
+        Sink::set_len(&mut disk, 3).expect("shorter");
+        assert_eq!(disk.get_ref().as_slice(), b"ato");
+        Sink::set_len(&mut disk, 0).expect("empty");
+        assert_eq!(disk.get_ref().as_slice(), b"");
     }
 }
