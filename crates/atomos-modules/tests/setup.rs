@@ -24,7 +24,6 @@ pools:
         path: /srv
   - name: carried
     disks: 1
-    mirrored: false
     external: true
     datasets:
       - name: papers
@@ -247,7 +246,7 @@ fn a_vault_its_tpm_opens_is_declared_sealed_and_no_other() {
     // Oracle: the configuration's `vault.unlock`.
     let sealed = common::alone(
         "target: installation\nvault:\n  unlock: tpm\npools:\n  - name: data\n    disks: \
-         1\n    mirrored: false\n    encrypted: true\n    datasets:\n      - name: srv\n        \
+         1\n    encrypted: true\n    datasets:\n      - name: srv\n        \
          path: /srv\n",
     );
     assert!(atomos_modules::setup::declared(&sealed).sealed);

@@ -13,7 +13,6 @@
 //! pools:
 //!   - name: data
 //!     disks: 1
-//!     mirrored: false
 //!     capacity: 8GiB
 //! ```
 //!

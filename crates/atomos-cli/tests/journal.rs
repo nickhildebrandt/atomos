@@ -28,7 +28,7 @@ fn a_machine_s_journal_is_said_not_tamper_evident_with_no_verdict() {
     std::fs::write(
         at.join("gw.atomos.yaml"),
         "target: vm\nnetworks:\n  - network: lab\n    address: 10.9.0.2\npools:\n  - name: \
-         data\n    disks: 1\n    mirrored: false\n    capacity: 8GiB\n    datasets:\n      - \
+         data\n    disks: 1\n    capacity: 8GiB\n    datasets:\n      - \
          name: srv\n        path: /srv\n",
     )
     .expect("a machine");
