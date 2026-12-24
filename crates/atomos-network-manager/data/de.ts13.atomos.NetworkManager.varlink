@@ -21,7 +21,10 @@ type Network (
 )
 
 # A link the kernel has or the plan declares: managed where the plan
-# declares it, foreign where not; its state, as the reconciler compares it.
+# declares it, foreign where not; its state, as the reconciler compares it
+# -- departed where the kernel held it as declared and another changed it
+# or what is on it since, which is never written back --, and each such
+# change, how it is to be and how it is.
 type Link (
   name: string,
   index: ?int,
@@ -29,8 +32,9 @@ type Link (
   managed: bool,
   up: bool,
   master: ?string,
-  state: (held, settling, absent, missing, conflict, foreign),
-  addresses: []string
+  state: (held, settling, absent, missing, conflict, departed, foreign),
+  addresses: []string,
+  departures: []string
 )
 
 # A lease of a learnt network's, as its link's engine holds it: the router

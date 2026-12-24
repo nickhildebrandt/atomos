@@ -18,11 +18,20 @@
 //! could not be written is never brought up on the strength of a plan the
 //! kernel refused.
 //!
-//! Four rules no pass breaks:
+//! Five rules no pass breaks:
 //!
+//! - **What the kernel held as planned is never written back** (the
+//!   owner's decisions D-20261223-0423-2 and D-20261223-0659-5,
+//!   [`crate::departure`]): once an object is held, a difference another
+//!   made is a departure, said and left as it is until the service starts
+//!   again -- written again only as another object, a new intent or a new
+//!   kernel object; and what the kernel takes from a link set down, its
+//!   routes and IPv6 addresses, once the kernel announced the down and a
+//!   pass finds the link up again ([`Reconciler::heard`]), but for what
+//!   had departed before the down.
 //! - **A declared link is never deleted or made again** (O1): one the
-//!   kernel has under its name, of another kind, is a conflict, said and
-//!   left as it is.
+//!   kernel has under its name, of another kind, is a conflict -- a
+//!   departure where the link was held --, said and left as it is.
 //! - **What is not atomos's is never touched** (O6): a route, rule or
 //!   address is taken away only where it carries [`PROTOCOL`], and a link
 //!   the plan does not declare is only read.
@@ -37,7 +46,7 @@
 //! is read again before the pass ends, and one still there after it was
 //! answered so is a refusal: the kernel lists what its delete cannot find.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use atomos_netlink::route::{
@@ -45,6 +54,7 @@ use atomos_netlink::route::{
 };
 use atomos_network_plan::{Family, InterfaceName, LinkKind};
 
+use crate::departure::{Departed, Departure, Ended, Ending, Held, Incarnation, Planned, Waiting};
 use crate::intended::{Intended, IntendedLink, IntendedRoute, IntendedRule};
 use crate::kernel::{Action, Kernel, Made, PROTOCOL, Subject, UNICAST};
 use crate::netlink::Error;
@@ -157,10 +167,18 @@ pub struct Comparison {
     pub actions: Vec<Action>,
     /// The conflicts.
     pub conflicts: Vec<Conflict>,
-    /// What is intended and cannot be written yet, in words: a link on or
-    /// in one the kernel does not have as intended, and what is on such a
-    /// link.
-    pub waiting: Vec<String>,
+    /// What is intended and cannot be written yet: a link on or in one the
+    /// kernel does not have as intended, and what is on such a link.
+    pub waiting: Vec<Waiting>,
+    /// What waits for a link another changed -- or for a link that waits
+    /// for one --, with the departed link it rests on: no wait of the
+    /// reconciler's, but its departure's.
+    pub taken: Vec<(InterfaceName, Waiting)>,
+    /// What the kernel held as planned and another changed since: never
+    /// written.
+    pub departed: Vec<Departed>,
+    /// What the kernel holds as planned, and on which kernel object.
+    pub holds: Vec<(Planned, Incarnation)>,
     /// What is intended and is not there to be written, in words: what is
     /// on a card the hardware has not brought, and a route by a session's
     /// link, which its engine makes (research section 4.13, O2: the plan
@@ -236,6 +254,9 @@ pub enum Holding {
     Settling,
     /// As declared.
     Held,
+    /// Held as declared once, and changed since by another -- or taken
+    /// away -- in this run of the service: left as it is.
+    Departed,
 }
 
 /// The link a write is about.
@@ -246,11 +267,21 @@ fn subject(link: &KernelLink) -> Subject {
     }
 }
 
+/// The object a write is to make as planned, the kernel object it is on
+/// now, and the link it rests on.
+struct Target {
+    planned: Planned,
+    incarnation: Incarnation,
+    on: Option<InterfaceName>,
+}
+
 /// One comparison, being made.
 struct Round<'a> {
     observed: &'a Observed,
     prune: bool,
     contained: bool,
+    /// What the kernel has held as planned in this run of the service.
+    held: &'a Held,
     /// The links the kernel has as intended, by name: what the later
     /// phases may write about.
     usable: BTreeSet<&'a str>,
@@ -259,10 +290,12 @@ struct Round<'a> {
     gone: BTreeSet<String>,
     planned: Vec<(Phase, Action)>,
     conflicts: Vec<Conflict>,
-    waiting: Vec<String>,
+    waiting: Vec<Waiting>,
     absent: Vec<String>,
     missing: Vec<Missing>,
     holdings: Vec<Holding>,
+    departed: Vec<Departed>,
+    holds: Vec<(Planned, Incarnation)>,
 }
 
 impl<'a> Round<'a> {
@@ -273,14 +306,47 @@ impl<'a> Round<'a> {
         }
     }
 
-    /// Where something on `link` that the kernel does not have as intended
-    /// is said: absent, where the link is not there to have; waiting,
-    /// where it is.
-    fn unready(&mut self, link: &InterfaceName, words: String) {
+    /// Whether the kernel held `target`'s object as planned on the kernel
+    /// object it is on now: then what differs, `wanted` and `found`, is
+    /// another's change, recorded as departed in place of a write.
+    fn departs(&mut self, target: &Target, wanted: &str, found: String) -> bool {
+        let Some(held) = self
+            .held
+            .get(&target.planned)
+            .filter(|held| held.holds(target.incarnation))
+        else {
+            return false;
+        };
+        self.departed.push(Departed {
+            planned: target.planned.clone(),
+            incarnation: *held,
+            on: target.on.clone(),
+            wanted: wanted.to_owned(),
+            found,
+        });
+        true
+    }
+
+    /// `conflict`, where `target`'s object was not held as planned before;
+    /// where it was, a departure, the object `found` as another made it.
+    fn conflict(&mut self, conflict: Conflict, target: &Target, found: String) {
+        if !self.departs(target, "there", found) {
+            self.conflicts.push(conflict);
+        }
+    }
+
+    /// Where `planned`, on `link`, which the kernel does not have as
+    /// intended, is said: absent, where the link is not there to have;
+    /// waiting, where it is.
+    fn unready(&mut self, link: &InterfaceName, planned: Planned, words: String) {
         if self.gone.contains(link.word()) {
             self.absent.push(words);
         } else {
-            self.waiting.push(words);
+            self.waiting.push(Waiting {
+                on: link.clone(),
+                planned,
+                words,
+            });
         }
     }
 
@@ -292,68 +358,79 @@ impl<'a> Round<'a> {
     }
 
     /// One link: made where the kernel does not have it, put in its master,
-    /// and brought up or down.
+    /// and brought up or down -- or, where the kernel held it as declared
+    /// and another changed it since, its departure recorded.
     fn link(&mut self, link: &IntendedLink) {
+        let planned = Planned::of_link(link);
+        let on = link.master.clone().or_else(|| link.parent().cloned());
+        let master = link
+            .master
+            .as_ref()
+            .map(|master| (master, self.usable(master)));
+        // The master it is to be in, where the kernel has it: a bond made
+        // anew is another, and its members are written into it.
+        let in_master = master.and_then(|(_, found)| found).map(|found| found.index);
         let Some(found) = self.observed.link(link.name.word()) else {
-            self.holdings.push(match link.kind {
-                LinkKind::Ethernet | LinkKind::Wireless => Holding::Missing,
-                _ => Holding::Absent,
-            });
-            self.made(link);
+            let holding = self.made(link, planned, on, in_master);
+            self.holdings.push(holding);
             return;
         };
         if !same_kind(link, found, self.observed, self.contained) {
-            self.holdings.push(Holding::Conflict);
-            self.conflicts.push(Conflict::Kind {
-                name: found.name.clone(),
-                found: found.kind.clone(),
-            });
+            // One held as declared and made again by another, of another
+            // kind or on another link, is another's change of it.
+            let parent = link
+                .parent()
+                .and_then(|parent| self.usable(parent))
+                .map(|parent| parent.index);
+            let gone = Target {
+                planned,
+                incarnation: Incarnation {
+                    link: None,
+                    parent,
+                    master: in_master,
+                },
+                on,
+            };
+            let made = format!("made again as another ({:?})", found.kind);
+            if self.departs(&gone, "there", made) {
+                self.holdings.push(Holding::Departed);
+            } else {
+                self.holdings.push(Holding::Conflict);
+                self.conflicts.push(Conflict::Kind {
+                    name: found.name.clone(),
+                    found: found.kind.clone(),
+                });
+            }
             return;
         }
-        let before = self.planned.len();
+        let target = Target {
+            planned,
+            incarnation: Incarnation {
+                link: Some(found.index),
+                parent: found.parent,
+                master: in_master,
+            },
+            on,
+        };
+        let (before, departed) = (self.planned.len(), self.departed.len());
         self.usable.insert(found.name.as_str());
         // Removing a subnet's primary IPv4 address promotes the next in its
         // place rather than taking every one of the subnet with it: a lease
         // renewed at another address, a plan's address taken away, keeps
         // the others (`promote_secondaries`, set here, on every link of the
         // plan, and on no file of systemd's).
-        if found.promote_secondaries == Some(false) {
+        if found.promote_secondaries == Some(false)
+            && !self.departs(
+                &target,
+                "told to promote a subnet's next IPv4 address when its primary goes",
+                "told not to".to_owned(),
+            )
+        {
             self.plan(Phase::Protect, Action::Promote(subject(found)));
         }
-        let master = link
-            .master
-            .as_ref()
-            .map(|master| (master, self.usable(master)));
         // Whether the link is where it is to be -- in its master, or in
         // none -- and whether it is to join one now.
-        let (placed, joining) = match master {
-            Some((master, None)) => {
-                self.waiting
-                    .push(format!("{} for its master {master}", link.name));
-                (false, false)
-            }
-            Some((_, Some(master))) if found.master != Some(master.index) => {
-                self.plan(
-                    Phase::Protect,
-                    Action::Enslave {
-                        link: subject(found),
-                        master: Some(subject(master)),
-                    },
-                );
-                (true, true)
-            }
-            None if found.master.is_some() => {
-                self.plan(
-                    Phase::Protect,
-                    Action::Enslave {
-                        link: subject(found),
-                        master: None,
-                    },
-                );
-                (true, false)
-            }
-            Some((_, Some(_))) | None => (true, false),
-        };
+        let (placed, joining) = self.placed(link, found, &target, master);
         // A member is up only in its master: one whose master is not there
         // waits down, and one that joins a master joins it down -- a bond
         // opens its card itself, and refuses one that is up (research
@@ -365,27 +442,108 @@ impl<'a> Round<'a> {
             Some(false)
         };
         if let Some(up) = up.filter(|up| *up != found.up) {
-            self.plan(
-                if up { Phase::Up } else { Phase::Down },
-                Action::SetUp {
-                    link: subject(found),
-                    up,
-                },
-            );
+            let (wanted, was) = match (up, link.master.as_ref()) {
+                (true, _) => ("up".to_owned(), "down"),
+                (false, Some(master)) if !placed => {
+                    (format!("down until its master {master} is there"), "up")
+                }
+                (false, _) => ("down".to_owned(), "up"),
+            };
+            if !self.departs(&target, &wanted, was.to_owned()) {
+                self.plan(
+                    if up { Phase::Up } else { Phase::Down },
+                    Action::SetUp {
+                        link: subject(found),
+                        up,
+                    },
+                );
+            }
         }
-        // As declared where nothing of it is still to be written.
-        self.holdings
-            .push(if placed && self.planned.len() == before {
-                Holding::Held
-            } else {
-                Holding::Settling
-            });
+        // As declared where nothing of it is still to be written; departed
+        // where what is not is another's change.
+        let holding = if self.departed.len() > departed {
+            Holding::Departed
+        } else if placed && self.planned.len() == before {
+            self.holds.push((target.planned, target.incarnation));
+            Holding::Held
+        } else {
+            Holding::Settling
+        };
+        self.holdings.push(holding);
+    }
+
+    /// Whether `link`, which the kernel has as `found`, is where it is to
+    /// be -- in its `master`, where the kernel has that, or in none -- and
+    /// whether it is to join one now: its membership written, or, where the
+    /// kernel held it as declared, another's change of it recorded.
+    fn placed(
+        &mut self,
+        link: &IntendedLink,
+        found: &KernelLink,
+        target: &Target,
+        master: Option<(&InterfaceName, Option<&KernelLink>)>,
+    ) -> (bool, bool) {
+        let member = |index: Option<u32>| {
+            index
+                .and_then(|index| self.observed.indexed(index))
+                .map_or_else(
+                    || "in no master".to_owned(),
+                    |master| format!("a member of {}", master.name),
+                )
+        };
+        let in_master = member(found.master);
+        match master {
+            Some((master, None)) => {
+                self.waiting.push(Waiting {
+                    on: master.clone(),
+                    planned: target.planned.clone(),
+                    words: format!("{} for its master {master}", link.name),
+                });
+                (false, false)
+            }
+            // One another took out of its master is left where it is, and
+            // as it is: it joins nothing, so it is brought down for nothing.
+            Some((_, Some(master))) if found.master != Some(master.index) => {
+                if self.departs(target, &member(Some(master.index)), in_master) {
+                    (true, false)
+                } else {
+                    self.plan(
+                        Phase::Protect,
+                        Action::Enslave {
+                            link: subject(found),
+                            master: Some(subject(master)),
+                        },
+                    );
+                    (true, true)
+                }
+            }
+            None if found.master.is_some() => {
+                if !self.departs(target, "in no master", in_master) {
+                    self.plan(
+                        Phase::Protect,
+                        Action::Enslave {
+                            link: subject(found),
+                            master: None,
+                        },
+                    );
+                }
+                (true, false)
+            }
+            Some((_, Some(_))) | None => (true, false),
+        }
     }
 
     /// A link the kernel does not have: made, down, but for a card, which
-    /// the hardware brings, and a link whose parent is not there as
-    /// intended yet, which waits.
-    fn made(&mut self, link: &IntendedLink) {
+    /// the hardware brings, a link whose parent is not there as intended
+    /// yet, which waits, and one the kernel held as declared before, which
+    /// another took away. How the kernel holds it.
+    fn made(
+        &mut self,
+        link: &IntendedLink,
+        planned: Planned,
+        on: Option<InterfaceName>,
+        master: Option<u32>,
+    ) -> Holding {
         let made = match &link.kind {
             LinkKind::Ethernet | LinkKind::Wireless => {
                 self.gone.insert(link.name.to_string());
@@ -393,12 +551,12 @@ impl<'a> Round<'a> {
                     name: link.name.clone(),
                     served: link.served,
                 });
-                return;
+                return Holding::Missing;
             }
             LinkKind::Bond { mode } => Made::Bond { mode: *mode },
             LinkKind::Vlan { parent, id } => {
                 let Some(parent) = self.parent(link, parent) else {
-                    return;
+                    return Holding::Absent;
                 };
                 Made::Vlan {
                     parent,
@@ -411,7 +569,7 @@ impl<'a> Round<'a> {
             LinkKind::Dummy => Made::Dummy,
             LinkKind::Macvlan { parent, mode } => {
                 let Some(parent) = self.parent(link, parent) else {
-                    return;
+                    return Holding::Absent;
                 };
                 Made::Macvlan {
                     parent,
@@ -420,6 +578,22 @@ impl<'a> Round<'a> {
             }
             LinkKind::Wireguard { .. } => Made::Wireguard,
         };
+        let parent = match made {
+            Made::Vlan { parent, .. } | Made::Macvlan { parent, .. } => Some(parent),
+            Made::Bond { .. } | Made::Bridge { .. } | Made::Dummy | Made::Wireguard => None,
+        };
+        let target = Target {
+            planned,
+            incarnation: Incarnation {
+                link: None,
+                parent,
+                master,
+            },
+            on,
+        };
+        if self.departs(&target, "there", "gone".to_owned()) {
+            return Holding::Departed;
+        }
         self.plan(
             Phase::Create,
             Action::Create {
@@ -427,6 +601,7 @@ impl<'a> Round<'a> {
                 made,
             },
         );
+        Holding::Absent
     }
 
     /// The index of the link `link` is on, where the kernel has it as
@@ -439,6 +614,7 @@ impl<'a> Round<'a> {
             }
             self.unready(
                 parent,
+                Planned::of_link(link),
                 format!("{} for the link {parent} it is on", link.name),
             );
         }
@@ -451,10 +627,15 @@ impl<'a> Round<'a> {
     /// address it holds at another length is atomos's to replace, and
     /// another's to leave.
     fn addresses(&mut self, intended: &Intended) {
+        // What another made of a held address -- atomos's own at another
+        // length -- is its departure, left as it is, never pruned.
+        let mut departed: Vec<KernelAddress> = Vec::new();
         for address in &intended.addresses {
+            let planned = Planned::Address(address.clone());
             let Some(link) = self.usable(&address.link) else {
                 self.unready(
                     &address.link,
+                    planned,
                     format!(
                         "the address {} for its link {}",
                         address.local, address.link
@@ -462,11 +643,22 @@ impl<'a> Round<'a> {
                 );
                 continue;
             };
+            let target = Target {
+                planned,
+                incarnation: Incarnation {
+                    link: Some(link.index),
+                    parent: None,
+                    master: None,
+                },
+                on: Some(address.link.clone()),
+            };
             let on_link = |found: &&KernelAddress| found.link == link.index;
             let mut held = self.observed.addresses.iter().filter(on_link);
             if let Some(found) = held.clone().find(|found| found.local == address.local) {
                 if found.failed {
                     self.conflicts.push(Conflict::Duplicate(*found));
+                } else {
+                    self.holds.push((target.planned, target.incarnation));
                 }
                 continue;
             }
@@ -476,16 +668,32 @@ impl<'a> Round<'a> {
             });
             match other {
                 Some(other) if other.protocol != PROTOCOL => {
-                    self.conflicts.push(Conflict::Address(*other));
+                    self.conflict(
+                        Conflict::Address(*other),
+                        &target,
+                        format!(
+                            "held at the length {} as another added it (protocol {})",
+                            other.local.length(),
+                            other.protocol
+                        ),
+                    );
                     continue;
                 }
-                Some(other) => self.plan(
-                    Phase::Unaddress,
-                    Action::DeleteAddress {
-                        link: subject(link),
-                        local: other.local,
-                    },
-                ),
+                Some(other) => {
+                    let found = format!("held at the length {}", other.local.length());
+                    if self.departs(&target, "there", found) {
+                        departed.push(*other);
+                        continue;
+                    }
+                    self.plan(
+                        Phase::Unaddress,
+                        Action::DeleteAddress {
+                            link: subject(link),
+                            local: other.local,
+                        },
+                    );
+                }
+                None if self.departs(&target, "there", "gone".to_owned()) => continue,
                 None => {}
             }
             self.plan(
@@ -507,7 +715,7 @@ impl<'a> Round<'a> {
                 .addresses
                 .iter()
                 .any(|address| address.link.word() == link.name && address.local == found.local);
-            if found.protocol == PROTOCOL && !intended {
+            if found.protocol == PROTOCOL && !intended && !departed.contains(found) {
                 self.plan(
                     Phase::Unaddress,
                     Action::DeleteAddress {
@@ -526,6 +734,7 @@ impl<'a> Round<'a> {
         let mut kept: Vec<KernelRoute> = Vec::new();
         let mut deferred: Vec<&IntendedRoute> = Vec::new();
         for route in &intended.routes {
+            let planned = Planned::Route(route.clone());
             let Some(declared) = intended.links.iter().find(|link| link.name == route.link) else {
                 // A session's link, which its engine makes.
                 self.absent.push(format!(
@@ -549,12 +758,22 @@ impl<'a> Round<'a> {
             let Some(link) = found.filter(|link| link.up) else {
                 self.unready(
                     &route.link,
+                    planned,
                     format!(
                         "the route to {} for its link {}",
                         route.destination, route.link
                     ),
                 );
                 continue;
+            };
+            let target = Target {
+                planned,
+                incarnation: Incarnation {
+                    link: Some(link.index),
+                    parent: None,
+                    master: None,
+                },
+                on: Some(route.link.clone()),
             };
             if let Some(found) = self
                 .observed
@@ -563,6 +782,7 @@ impl<'a> Round<'a> {
                 .find(|found| is_route(found, route, link))
             {
                 kept.push(*found);
+                self.holds.push((target.planned, target.incarnation));
                 continue;
             }
             let held = self
@@ -571,7 +791,8 @@ impl<'a> Round<'a> {
                 .iter()
                 .find(|found| same_key(found, route));
             if let Some(other) = held.filter(|found| found.protocol != PROTOCOL) {
-                self.conflicts.push(Conflict::Route(*other));
+                let found = format!("made by another (protocol {})", other.protocol);
+                self.conflict(Conflict::Route(*other), &target, found);
                 continue;
             }
             let wanted = KernelRoute {
@@ -588,10 +809,14 @@ impl<'a> Round<'a> {
             // the old route or the new at every moment.
             if let Some(old) = held {
                 kept.push(*old);
-                self.plan(Phase::Route, Action::ReplaceRoute(wanted, subject(link)));
+                if !self.departs(&target, "there", route_words(old, self.observed)) {
+                    self.plan(Phase::Route, Action::ReplaceRoute(wanted, subject(link)));
+                }
                 continue;
             }
-            self.plan(Phase::Route, Action::AddRoute(wanted, subject(link)));
+            if !self.departs(&target, "there", "gone".to_owned()) {
+                self.plan(Phase::Route, Action::AddRoute(wanted, subject(link)));
+            }
         }
         for found in &self.observed.routes {
             if found.protocol != PROTOCOL || kept.contains(found) {
@@ -613,9 +838,20 @@ impl<'a> Round<'a> {
     fn rules(&mut self, intended: &Intended) {
         let observed = self.observed;
         for rule in &intended.rules {
+            let target = Target {
+                planned: Planned::Rule(*rule),
+                incarnation: Incarnation::default(),
+                on: None,
+            };
             match marked(observed).find(|found| is_rule(found, rule)) {
-                Some(found) if found.protocol == PROTOCOL => {}
-                Some(found) => self.conflicts.push(Conflict::Rule(*found)),
+                Some(found) if found.protocol == PROTOCOL => {
+                    self.holds.push((target.planned, target.incarnation));
+                }
+                Some(found) => {
+                    let words = format!("made by another (protocol {})", found.protocol);
+                    self.conflict(Conflict::Rule(*found), &target, words);
+                }
+                None if self.departs(&target, "there", "gone".to_owned()) => {}
                 None => self.plan(
                     Phase::Route,
                     Action::AddRule(KernelRule {
@@ -639,6 +875,21 @@ impl<'a> Round<'a> {
             }
         }
     }
+}
+
+/// A route the kernel has under a planned route's key, in words.
+fn route_words(route: &KernelRoute, observed: &Observed) -> String {
+    let by = route
+        .link
+        .and_then(|link| observed.indexed(link))
+        .map_or_else(|| "no link".to_owned(), |link| link.name.clone());
+    let through = route
+        .gateway
+        .map_or_else(|| "no router".to_owned(), |gateway| gateway.to_string());
+    format!(
+        "replaced by one through {through} by {by} of type {}",
+        route.kind
+    )
 }
 
 /// Whether a route the kernel has is under an intended route's key: the
@@ -679,15 +930,17 @@ fn is_rule(found: &KernelRule, rule: &IntendedRule) -> bool {
 }
 
 /// The writes that bring what the kernel has towards what is intended, in
-/// the order of their phases; what cannot be brought there; and what waits.
-/// `prune` says whether what atomos made and no longer intends is taken
-/// away.
+/// the order of their phases; what cannot be brought there; what waits;
+/// and what another changed of what the kernel `held` as planned, which is
+/// never written. `prune` says whether what atomos made and no longer
+/// intends is taken away.
 #[must_use]
-pub fn compare(intended: &Intended, observed: &Observed, prune: bool) -> Comparison {
+pub fn compare(intended: &Intended, observed: &Observed, prune: bool, held: &Held) -> Comparison {
     let mut round = Round {
         observed,
         prune,
         contained: intended.contained,
+        held,
         usable: BTreeSet::new(),
         gone: BTreeSet::new(),
         planned: Vec::new(),
@@ -696,6 +949,8 @@ pub fn compare(intended: &Intended, observed: &Observed, prune: bool) -> Compari
         absent: Vec::new(),
         missing: Vec::new(),
         holdings: Vec::new(),
+        departed: Vec::new(),
+        holds: Vec::new(),
     };
     // Each link after the links it is on or in: a member's master, a VLAN
     // device's parent, is known usable or not when the member is compared.
@@ -707,6 +962,7 @@ pub fn compare(intended: &Intended, observed: &Observed, prune: bool) -> Compari
     round.rules(intended);
     // A stable sort: within a phase, the order the links were compared in.
     round.planned.sort_by_key(|(phase, _)| *phase);
+    let (waiting, taken) = taken(round.waiting, &round.departed);
     Comparison {
         actions: round
             .planned
@@ -714,10 +970,50 @@ pub fn compare(intended: &Intended, observed: &Observed, prune: bool) -> Compari
             .map(|(_, action)| action)
             .collect(),
         conflicts: round.conflicts,
-        waiting: round.waiting,
+        waiting,
+        taken,
+        departed: round.departed,
+        holds: round.holds,
         absent: round.absent,
         missing: round.missing,
         holdings: round.holdings,
+    }
+}
+
+/// `waiting` parted into what waits for the reconciler and what waits for a
+/// link of `departed` -- or for a link that waits for one, as a VLAN device
+/// waits for a bond taken away --, each with the departed link it rests on.
+fn taken(
+    mut waiting: Vec<Waiting>,
+    departed: &[Departed],
+) -> (Vec<Waiting>, Vec<(InterfaceName, Waiting)>) {
+    let mut resting: BTreeMap<InterfaceName, InterfaceName> = departed
+        .iter()
+        .filter_map(|departed| match &departed.planned {
+            Planned::Link { name, .. } => Some((name.clone(), name.clone())),
+            Planned::Address(_) | Planned::Route(_) | Planned::Rule(_) => None,
+        })
+        .collect();
+    let mut taken = Vec::new();
+    loop {
+        let mut now = Vec::new();
+        let mut rest = Vec::new();
+        for waits in waiting {
+            match resting.get(&waits.on) {
+                Some(root) => now.push((root.clone(), waits)),
+                None => rest.push(waits),
+            }
+        }
+        waiting = rest;
+        if now.is_empty() {
+            return (waiting, taken);
+        }
+        for (root, waits) in now {
+            if let Some(name) = waits.planned.link() {
+                resting.insert(name.clone(), root.clone());
+            }
+            taken.push((root, waits));
+        }
     }
 }
 
@@ -737,14 +1033,21 @@ pub struct Pass {
     /// What cannot be made as intended, at the pass's last look.
     pub conflicts: Vec<Conflict>,
     /// What waits, at the pass's last look.
-    pub waiting: Vec<String>,
+    pub waiting: Vec<Waiting>,
     /// What is not there to be written, at the pass's last look.
     pub absent: Vec<String>,
     /// The cards the hardware has not brought, at the pass's last look.
     pub missing: Vec<Missing>,
+    /// Every departure from the plan by another's hand, at the pass's last
+    /// look.
+    pub departures: Vec<Departure>,
+    /// The departures that began in this pass.
+    pub begun: Vec<Departure>,
+    /// The departures that ended in this pass, and how.
+    pub ended: Vec<Ended>,
     /// Whether the kernel has everything intended that is there to have:
     /// nothing left to write, nothing refused, nothing in conflict, nothing
-    /// waiting.
+    /// waiting -- but for what another changed.
     pub converged: bool,
     /// What the kernel had at the pass's last look.
     pub observed: Observed,
@@ -756,10 +1059,20 @@ pub struct Reconciler {
     /// Whether a pass has converged since the start: only then is what
     /// atomos made and no longer intends taken away.
     adopted: bool,
+    /// What the kernel has held as planned since the start, and on which
+    /// kernel object: what is never written again there.
+    held: Held,
+    /// The departures from the plan by another's hand, at the last pass's
+    /// last look.
+    departures: Vec<Departure>,
+    /// The indices of the links the kernel announced administratively
+    /// down, until a pass finds each up again or gone.
+    down: BTreeSet<u32>,
 }
 
 impl Reconciler {
-    /// A reconciler that has made no pass: it adopts what the kernel has.
+    /// A reconciler that has made no pass: it adopts what the kernel has,
+    /// and writes the whole plan.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -771,30 +1084,67 @@ impl Reconciler {
         self.adopted
     }
 
+    /// What the kernel has held as planned since the start, and on which
+    /// kernel object.
+    #[must_use]
+    pub fn held(&self) -> &Held {
+        &self.held
+    }
+
+    /// The departures from the plan by another's hand, at the last pass's
+    /// last look.
+    #[must_use]
+    pub fn departures(&self) -> &[Departure] {
+        &self.departures
+    }
+
+    /// The links the kernel announced administratively down, by index
+    /// (an `RTM_NEWLINK` without `IFF_UP`): once a pass finds one up again,
+    /// what the kernel took with its down is written again, however short
+    /// the down was -- a down and an up heard before the same pass alike.
+    pub fn heard(&mut self, downs: impl IntoIterator<Item = u32>) {
+        self.down.extend(downs);
+    }
+
     /// One pass: rounds of reading, comparing and writing, until a round
-    /// has nothing to write or writes nothing.
+    /// has nothing to write or writes nothing; then what the kernel holds
+    /// as planned recorded, and what another changed of it said as
+    /// departures.
     ///
     /// # Errors
     ///
-    /// Where the kernel could not be read.
+    /// Where the kernel could not be read: nothing is recorded.
     pub fn pass(&mut self, kernel: &mut dyn Kernel, intended: &Intended) -> Result<Pass, Error> {
         let mut pass = Pass::default();
         let mut blocked: BTreeSet<String> = BTreeSet::new();
         // The writes taking something away the kernel answered were done
         // already: each is looked for again.
         let mut gone: Vec<Action> = Vec::new();
-        for _ in 0..ROUNDS {
+        // What departed is judged at the pass's first look alone: what the
+        // pass's own writes changed after it -- the routes the kernel takes
+        // with a link's last address the pass took away -- is the pass's to
+        // write again, never another's.
+        let mut held = Held::new();
+        for round in 0..ROUNDS {
             let observed = kernel.observe()?;
-            let comparison = compare(intended, &observed, self.adopted);
+            if round == 0 {
+                self.risen(&observed);
+                held.clone_from(&self.held);
+            }
+            let mut comparison = compare(intended, &observed, self.adopted, &held);
+            if round == 0 {
+                held.retain(|planned, _| {
+                    comparison
+                        .departed
+                        .iter()
+                        .any(|departed| departed.planned == *planned)
+                });
+            }
             pass.observed = observed;
             let settled = comparison.settled();
-            pass.conflicts = comparison.conflicts;
-            pass.waiting = comparison.waiting;
-            pass.absent = comparison.absent;
-            pass.missing = comparison.missing;
             let mut wrote = false;
             let mut left = false;
-            for action in comparison.actions {
+            for action in std::mem::take(&mut comparison.actions) {
                 // A write the kernel refused is not asked again in the same
                 // pass, nor any other about its link.
                 let refused = pass.failed.iter().any(|(failed, _)| *failed == action);
@@ -835,11 +1185,196 @@ impl Reconciler {
                 self.adopted = true;
                 continue;
             }
+            self.recorded(intended, comparison, &mut pass);
             return Ok(pass);
         }
         // A kernel that takes every write and never holds what it took: the
         // pass is given up unconverged, and the next one looks again.
         pass.converged = false;
+        let comparison = compare(intended, &pass.observed, self.adopted, &held);
+        self.recorded(intended, comparison, &mut pass);
         Ok(pass)
     }
+
+    /// The records of what the kernel takes from a link set down -- the
+    /// routes by it and its IPv6 addresses -- forgotten for each link the
+    /// kernel announced down and `observed` finds up again, however soon
+    /// after: they are the plan's to write again, as on a link made anew.
+    /// What another changed is the link's state, which is up again; what
+    /// went with it is the kernel's doing, and was never another's to keep
+    /// away. What had departed before the down -- of a departure that is
+    /// not the link's own -- stays a departure.
+    fn risen(&mut self, observed: &Observed) {
+        let risen: BTreeSet<u32> = observed
+            .links
+            .iter()
+            .filter(|link| link.up && self.down.contains(&link.index))
+            .map(|link| link.index)
+            .collect();
+        // Heard down and still down: kept until it is up or gone.
+        self.down
+            .retain(|index| observed.indexed(*index).is_some_and(|link| !link.up));
+        let own = |departure: &Departure| {
+            matches!(departure.root.0, Planned::Link { .. })
+                && departure
+                    .root
+                    .1
+                    .link
+                    .is_some_and(|link| risen.contains(&link))
+        };
+        let before: BTreeSet<Planned> = self
+            .departures
+            .iter()
+            .filter(|departure| !own(departure))
+            .flat_map(|departure| &departure.departed)
+            .map(|departed| departed.planned.clone())
+            .collect();
+        self.held.retain(|planned, incarnation| {
+            let flushed = match planned {
+                Planned::Route(_) => true,
+                Planned::Address(address) => address.local.family() == Family::Ipv6,
+                Planned::Link { .. } | Planned::Rule(_) => false,
+            };
+            !(flushed
+                && incarnation.link.is_some_and(|link| risen.contains(&link))
+                && !before.contains(planned))
+        });
+    }
+
+    /// What the pass's last look found: what the kernel holds as planned
+    /// recorded, what the plan no longer holds forgotten, and what another
+    /// changed gathered into departures, each by the object it began at --
+    /// one already open keeps what departs with it --, those begun and
+    /// those ended named.
+    fn recorded(&mut self, intended: &Intended, last: Comparison, pass: &mut Pass) {
+        for (planned, incarnation) in &last.holds {
+            self.held.insert(planned.clone(), *incarnation);
+        }
+        let every = Planned::every(intended);
+        self.held.retain(|planned, _| every.contains(planned));
+        let previous = std::mem::take(&mut self.departures);
+        let mut departures: Vec<Departure> = Vec::new();
+        for departed in last.departed {
+            let root = root_of(&departed, &previous, &departures);
+            match departures
+                .iter_mut()
+                .find(|departure| departure.root == root)
+            {
+                Some(departure) => departure.departed.push(departed),
+                None => departures.push(Departure {
+                    root,
+                    departed: vec![departed],
+                    taken: Vec::new(),
+                }),
+            }
+        }
+        // What waits for a departed link waits with its departure -- but
+        // one that was a departure of its own stays one, open as it was:
+        // its object still differs, now behind another's change.
+        let (carried, mut taken): (Vec<_>, Vec<_>) = last
+            .taken
+            .into_iter()
+            .partition(|(_, waits)| previous.iter().any(|before| before.root.0 == waits.planned));
+        // Each departed link is of one departure: the first that holds it
+        // takes what waits for it.
+        for departure in &mut departures {
+            let (its, rest): (Vec<_>, Vec<_>) = taken
+                .into_iter()
+                .partition(|(link, _)| departure.includes_link(link, None));
+            departure
+                .taken
+                .extend(its.into_iter().map(|(_, waits)| waits));
+            taken = rest;
+        }
+        let open: Vec<Departure> = previous
+            .iter()
+            .filter(|before| {
+                carried
+                    .iter()
+                    .any(|(_, waits)| before.root.0 == waits.planned)
+            })
+            .filter(|before| {
+                !departures
+                    .iter()
+                    .any(|departure| departure.root == before.root)
+            })
+            .cloned()
+            .collect();
+        departures.extend(open);
+        pass.begun = departures
+            .iter()
+            .filter(|departure| !previous.iter().any(|before| before.root == departure.root))
+            .cloned()
+            .collect();
+        pass.ended = previous
+            .into_iter()
+            .filter(|before| {
+                !departures
+                    .iter()
+                    .any(|departure| departure.root == before.root)
+            })
+            .map(|departure| {
+                let (planned, incarnation) = &departure.root;
+                let ending = if !every.contains(planned) {
+                    Ending::Unplanned
+                } else if last.holds.contains(&(planned.clone(), *incarnation)) {
+                    Ending::Matched
+                } else {
+                    Ending::Gone
+                };
+                Ended { departure, ending }
+            })
+            .collect();
+        pass.conflicts = last.conflicts;
+        pass.waiting = last.waiting;
+        pass.absent = last.absent;
+        pass.missing = last.missing;
+        pass.departures.clone_from(&departures);
+        self.departures = departures;
+    }
+}
+
+/// The departure `departed` is of, by the object it began at: the one it
+/// was of before, or that it waited with before; one that begins in this
+/// pass at what it rests on -- its link, its master, the link it is on, or
+/// for a route an address of its link, whose last the kernel takes its
+/// routes with --; or its own (Q-338). What another changes later of
+/// something already departed is a departure of its own, said as it begins.
+fn root_of(
+    departed: &Departed,
+    previous: &[Departure],
+    departures: &[Departure],
+) -> (Planned, Incarnation) {
+    let open = previous.iter().find(|before| {
+        before.contains(&departed.planned, departed.incarnation)
+            || before
+                .taken
+                .iter()
+                .any(|waits| waits.planned == departed.planned)
+    });
+    let begun = || {
+        // An address's or a route's link is the one it was held on; a
+        // link's master or parent goes by its name.
+        let index = match departed.planned {
+            Planned::Address(_) | Planned::Route(_) => departed.incarnation.link,
+            Planned::Link { .. } | Planned::Rule(_) => None,
+        };
+        departures
+            .iter()
+            .filter(|departure| !previous.iter().any(|before| before.root == departure.root))
+            .find(|departure| {
+                let on_link = departed
+                    .on
+                    .as_ref()
+                    .is_some_and(|on| departure.includes_link(on, index));
+                let with_address = matches!(departed.planned, Planned::Route(_))
+                    && matches!(departure.root.0, Planned::Address(_))
+                    && departure.root.1.link == index;
+                on_link || with_address
+            })
+    };
+    open.or_else(begun).map_or_else(
+        || (departed.planned.clone(), departed.incarnation),
+        |departure| departure.root.clone(),
+    )
 }

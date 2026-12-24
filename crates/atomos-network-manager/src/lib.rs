@@ -15,6 +15,8 @@
 //!   what the machine learnt.
 //! - [`reconciler`]: the comparison of the two, pure, and the passes that
 //!   write the difference in the research's order.
+//! - [`departure`]: what another changed of what the kernel held as
+//!   planned -- said once, and never written back.
 //! - [`model`]: what the service publishes -- every object by its kind and
 //!   key, a generation per transaction -- and why each is as it is.
 //! - [`control`]: the interface `de.ts13.atomos.NetworkManager`, and the one
@@ -46,6 +48,7 @@
 #![forbid(unsafe_code)]
 
 pub mod control;
+pub mod departure;
 pub mod intended;
 pub mod kernel;
 pub mod model;

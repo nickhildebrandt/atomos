@@ -26,8 +26,9 @@ use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_plan::{Addressing, LinkKind, Plan, Prefix};
 use serde::{Deserialize, Serialize};
 
+use crate::departure::Planned;
 use crate::intended::{Facts, Intended, learnt_tables};
-use crate::reconciler::{Holding, compare};
+use crate::reconciler::{Holding, Reconciler, compare};
 
 /// How many transactions the model keeps.
 pub const HISTORY: usize = 1000;
@@ -140,6 +141,11 @@ pub enum LinkState {
     Missing,
     /// Another link under its name, left as it is.
     Conflict,
+    /// Held as declared once, and since then something of it or on it --
+    /// its state, an address, a route -- changed by another, or taken away:
+    /// left as it is until the service starts again (the owner's decisions
+    /// D-20261223-0423-2 and D-20261223-0659-5).
+    Departed,
     /// Not the plan's: only read.
     Foreign,
 }
@@ -165,6 +171,9 @@ pub struct LinkObject {
     pub state: LinkState,
     /// The addresses the kernel holds on it.
     pub addresses: Vec<String>,
+    /// What another changed of it or on it that the kernel held as planned,
+    /// each how it is to be and how it is: empty but where it departed.
+    pub departures: Vec<String>,
 }
 
 /// A learnt network's lease, as its link's engine holds it.
@@ -650,29 +659,55 @@ fn held_on(observed: &Observed, index: Option<u32>) -> Vec<Prefix> {
     held
 }
 
-/// The links: every link the plan declares, with how the kernel holds it,
-/// and every other link the kernel has, foreign; and the names of the
-/// declared links the kernel holds as declared.
+/// What `reconciler`'s departures say another changed of the link `name`
+/// or on it: the link's own state, its addresses, the routes by it.
+fn departures_of(reconciler: &Reconciler, name: &str) -> Vec<String> {
+    reconciler
+        .departures()
+        .iter()
+        .flat_map(|departure| &departure.departed)
+        .filter(|departed| match &departed.planned {
+            Planned::Link { name: link, .. } => link.word() == name,
+            Planned::Address(address) => address.link.word() == name,
+            Planned::Route(route) => route.link.word() == name,
+            Planned::Rule(_) => false,
+        })
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// The links: every link the plan declares, with how the kernel holds it
+/// -- departed where `reconciler` found another changed it or what is on
+/// it --, and every other link the kernel has, foreign; and the names of
+/// the declared links the kernel holds as declared.
 fn links(
-    intended: &Intended,
-    observed: &Observed,
+    (intended, observed, reconciler): (&Intended, &Observed, &Reconciler),
     objects: &mut BTreeMap<Key, Object>,
 ) -> BTreeSet<String> {
     let mut declared = BTreeSet::new();
     let mut usable = BTreeSet::new();
     // The reconciler's own judgement of each link, never a second one.
-    let holdings = compare(intended, observed, false).holdings;
+    let holdings = compare(intended, observed, false, reconciler.held()).holdings;
     for (link, holding) in intended.links.iter().zip(holdings) {
         declared.insert(link.name.word().to_owned());
         let found = observed.link(link.name.word());
+        let departures = departures_of(reconciler, link.name.word());
         let state = match holding {
             Holding::Missing => LinkState::Missing,
             Holding::Absent => LinkState::Absent,
             Holding::Conflict => LinkState::Conflict,
             Holding::Settling => LinkState::Settling,
+            Holding::Departed => LinkState::Departed,
+            // The link itself held as declared: usable, though something on
+            // it -- a route, an address -- departed; a network on it is
+            // configured where its own addresses are there.
             Holding::Held => {
                 usable.insert(link.name.word().to_owned());
-                LinkState::Held
+                if departures.is_empty() {
+                    LinkState::Held
+                } else {
+                    LinkState::Departed
+                }
             }
         };
         let index = found.map(|found| found.index);
@@ -690,6 +725,7 @@ fn links(
                     .iter()
                     .map(ToString::to_string)
                     .collect(),
+                departures,
             }),
         );
     }
@@ -714,6 +750,7 @@ fn links(
                     .iter()
                     .map(ToString::to_string)
                     .collect(),
+                departures: Vec::new(),
             }),
         );
     }
@@ -821,17 +858,17 @@ fn layered(facts: &Facts, enforcement: &Enforcement, objects: &mut BTreeMap<Key,
 }
 
 /// Every object a transaction leaves the model with: the plan's networks
-/// and every link, the leases, the served leases and the enforcement.
+/// and every link, as `reconciler` judges it, the leases, the served leases
+/// and the enforcement.
 #[must_use]
 pub fn objects(
     plan: &Plan,
-    intended: &Intended,
-    observed: &Observed,
+    (intended, observed, reconciler): (&Intended, &Observed, &Reconciler),
     facts: &Facts,
     enforcement: &Enforcement,
 ) -> BTreeMap<Key, Object> {
     let mut objects = BTreeMap::new();
-    let usable = links(intended, observed, &mut objects);
+    let usable = links((intended, observed, reconciler), &mut objects);
     networks((plan, intended, observed, facts), &usable, &mut objects);
     layered(facts, enforcement, &mut objects);
     learnt_routes(plan, observed, &mut objects);

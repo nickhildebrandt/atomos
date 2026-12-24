@@ -9,6 +9,7 @@
 //! nothing, makes links and rules, and takes nothing away.
 
 use atomos_netlink::route::Observed;
+use atomos_network_manager::departure::Held;
 use atomos_network_manager::intended::{Facts, intended};
 use atomos_network_manager::kernel::Action;
 use atomos_network_manager::reconciler::compare;
@@ -26,7 +27,7 @@ fn exercise(data: &[u8]) {
     );
     let wanted = intended(&plan, &Facts::default());
     assert_eq!(wanted.links.len(), plan.links.len());
-    let comparison = compare(&wanted, &Observed::default(), false);
+    let comparison = compare(&wanted, &Observed::default(), false, &Held::new());
     assert!(comparison.conflicts.is_empty());
     for action in &comparison.actions {
         assert!(

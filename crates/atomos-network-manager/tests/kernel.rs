@@ -11,7 +11,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::OwnedFd;
@@ -355,6 +355,158 @@ fn the_gateway_s_plan_is_made_as_ip_reads_it() {
             .collect();
         assert_eq!(after, indices);
     });
+}
+
+#[test]
+fn a_change_by_hand_is_said_never_written_back_and_a_start_writes_the_plan_again() {
+    namespaced(
+        "a_change_by_hand_is_said_never_written_back_and_a_start_writes_the_plan_again",
+        || {
+            cabled();
+            let mut kernel = Rtnetlink::new().expect("route netlink");
+            let wanted = contained();
+            let mut reconciler = Reconciler::new();
+            let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
+            assert!(pass.converged, "{pass:?}");
+            // The announcements, heard as the service hears them: each pass
+            // is told the links announced down since the last.
+            let mut announcements = Socket::announcements(GROUPS).expect("the announcements");
+            let mut heard = |reconciler: &mut Reconciler| {
+                announcements.announced().expect("the announcements read");
+                reconciler.heard(announcements.downs());
+            };
+            heard(&mut reconciler);
+            // Another, by another socket: an address taken away, the bridge
+            // set down -- its route and its IPv6 address go with it --, the
+            // rule taken away.
+            ip(&["address", "del", "10.255.0.1/32", "dev", "loop"]);
+            ip(&["link", "set", "lab", "down"]);
+            ip(&["rule", "del", "priority", "1001"]);
+            for _ in 0..3 {
+                heard(&mut reconciler);
+                let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
+                assert!(pass.converged, "{pass:?}");
+                assert_eq!(pass.applied, Vec::new());
+                let roots: BTreeSet<String> = pass
+                    .departures
+                    .iter()
+                    .map(|departure| departure.root.0.to_string())
+                    .collect();
+                assert_eq!(
+                    roots,
+                    BTreeSet::from([
+                        "the address 10.255.0.1/32 on loop".to_owned(),
+                        "the link lab".to_owned(),
+                        "the IPv4 rule of priority 1001".to_owned(),
+                    ])
+                );
+            }
+            // Left as it is: the bridge down, the kernel's own rules alone.
+            assert_eq!(links()["lab"]["operstate"], "DOWN");
+            let priorities: Vec<u64> = shown(&["rule", "show"])
+                .iter()
+                .filter_map(|rule| rule["priority"].as_u64())
+                .collect();
+            assert_eq!(priorities, [0, 32766, 32767]);
+            // The bridge set up again by hand: what the kernel took with its
+            // down is written again, as on a link made anew, and its
+            // departure ends; the others stay.
+            ip(&["link", "set", "lab", "up"]);
+            heard(&mut reconciler);
+            let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
+            assert!(pass.converged, "{pass:?}");
+            let applied: BTreeSet<String> = pass.applied.iter().map(ToString::to_string).collect();
+            assert_eq!(
+                applied,
+                BTreeSet::from([
+                    "adding the address 2001:db8:5::1/64 to lab".to_owned(),
+                    "adding the route to 2001:db8:9::/48 in table 254 by lab".to_owned(),
+                ])
+            );
+            let ended: Vec<String> = pass
+                .ended
+                .iter()
+                .map(|ended| ended.departure.root.0.to_string())
+                .collect();
+            assert_eq!(ended, ["the link lab"]);
+            assert_eq!(pass.departures.len(), 2);
+            // The service started again: the plan whole, as `ip` reads it.
+            let mut restarted = Reconciler::new();
+            let pass = restarted.pass(&mut kernel, &wanted).expect("a pass");
+            assert!(pass.converged, "{pass:?}");
+            assert_eq!(pass.departures, Vec::new());
+            links_as_planned(&links());
+            addresses_as_planned();
+            routes_and_rule_as_planned();
+            // The lease renewed at another address: the old one taken away
+            // first, the kernel takes the way out's route with the uplink's
+            // last IPv4 address (`fib_disable_ip`), and the pass writes it
+            // again -- its own write's doing, no departure.
+            let mut facts = Facts {
+                contained: true,
+                ..leased()
+            };
+            for lease in facts.leases.values_mut() {
+                lease.local = prefix("203.0.113.11/24");
+            }
+            let pass = restarted
+                .pass(&mut kernel, &intended(&gateway(), &facts))
+                .expect("a pass");
+            assert!(pass.converged, "{pass:?}");
+            assert_eq!(pass.departures, Vec::new());
+            let routes = shown(&["route", "show", "table", "1001"]);
+            assert_eq!(routes.len(), 1, "{routes:?}");
+            assert_eq!(routes[0]["gateway"], "203.0.113.1");
+            assert_eq!(routes[0]["dev"], "uplink");
+        },
+    );
+}
+
+/// Verifies: the coordinator's ruling of 2026-12-24 on departuresaid (a
+/// link's down keyed on the announcements heard). Technique: scenario.
+/// Oracle: reference.
+#[test]
+fn a_link_set_down_and_up_again_before_a_pass_looks_is_heard_and_what_its_down_took_written() {
+    namespaced(
+        "a_link_set_down_and_up_again_before_a_pass_looks_is_heard_and_what_its_down_took_written",
+        || {
+            cabled();
+            let mut kernel = Rtnetlink::new().expect("route netlink");
+            let wanted = contained();
+            let mut reconciler = Reconciler::new();
+            let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
+            assert!(pass.converged, "{pass:?}");
+            let mut announcements = Socket::announcements(GROUPS).expect("the announcements");
+            announcements.announced().expect("the announcements read");
+            assert_eq!(announcements.downs(), BTreeSet::new());
+            // The bridge set down and up again before any pass looks: no
+            // pass finds it down, the kernel took its route and its IPv6
+            // address all the same, and announced the down.
+            ip(&["link", "set", "lab", "down"]);
+            ip(&["link", "set", "lab", "up"]);
+            announcements.announced().expect("the announcements read");
+            let lab = links()["lab"]["ifindex"].as_u64().expect("an index");
+            let downs = announcements.downs();
+            assert_eq!(
+                downs,
+                BTreeSet::from([u32::try_from(lab).expect("an index")])
+            );
+            reconciler.heard(downs);
+            let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
+            assert!(pass.converged, "{pass:?}");
+            assert_eq!(pass.departures, Vec::new());
+            let applied: BTreeSet<String> = pass.applied.iter().map(ToString::to_string).collect();
+            assert_eq!(
+                applied,
+                BTreeSet::from([
+                    "adding the address 2001:db8:5::1/64 to lab".to_owned(),
+                    "adding the route to 2001:db8:9::/48 in table 254 by lab".to_owned(),
+                ])
+            );
+            addresses_as_planned();
+            routes_and_rule_as_planned();
+        },
+    );
 }
 
 /// The addresses `ip` says `link` has, each by its flags.

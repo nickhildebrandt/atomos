@@ -341,3 +341,65 @@ configuration. A-2 puts every system call in `atomos-syscall` ([decision
 - **Facts of other kinds** -- VRRP state (M21.11), carrier for static ways
   out (M21.10), PPP sessions, 802.1X sessions -- come with their engines,
   each a kind added to the closed schema.
+
+## Amendment (2026-12-24, block departuresaid): a change by hand is said, never written back
+
+The owner decided on 2026-12-23 at 04:23 that atomos always detects and
+warns where the machine departs from its plan and never repairs a
+departure by itself (D-20261223-0423-2), and at 06:59 that a change to
+the network by hand needs an administrator's rights, is therefore
+allowed, and lasts until a restart brings the plan back; nothing is
+watched in order to be put back (D-20261223-0659-5). The reconciler put
+back whatever its pass found different; it now does so no more:
+
+- **Written until held, then only said.** Each object of the plan -- a
+  link, an address, a route, a rule -- is written until the kernel holds
+  it as planned, and the reconciler records the kernel object it is held
+  on (the link's index, its parent's, its master's). From then on, in
+  this run of the service and on that kernel object, a difference is a
+  departure: said once at `warning` as it begins and once at `notice` as
+  it ends, with the object, how it is to be and how it is, and never
+  written. A difference is judged as the pass first finds the kernel:
+  what the pass's own writes take with them -- the routes the kernel
+  drops with a link's last IPv4 address, where a lease renewed at
+  another address replaces it -- is written again in that pass. An
+  object is written again only as another object -- a new intent (a
+  lease at another router is another route), a new kernel object (a card
+  plugged in again, a link the kernel or a person made anew, a member's
+  master made anew) -- or at the service's start, which cannot tell a
+  person's change from a transaction half-written before it and writes
+  the whole plan, each write said at `info` as every write is. That a
+  start of the service, by hand or after a crash, is such a restart the
+  coordinator ruled on 2026-12-24 at 14:02 (the owner's question b18),
+  awaiting the owner's confirmation.
+- **What a link's down takes is the kernel's doing** (the coordinator's
+  ruling of 2026-12-24 on the block's review). A link set down takes its
+  routes and its IPv6 addresses with it. Once the kernel announced the
+  down (an `RTM_NEWLINK` without `IFF_UP`, as the service hears it) and
+  a pass finds the link up again, those are written again, as on a link
+  made anew -- however soon the up came, a down and an up before the
+  same pass alike, so that the result never depends on when the pass
+  looked. Another changed the link's state, which is as planned again,
+  never what went with it. What had departed before the down, of a
+  departure that is not the link's own, stays a departure. A down an
+  overrun of the announcements lost is not known, and what it took stays
+  a departure until a start.
+- **One departure per root cause** (Q-338): a link set down takes its
+  routes with it, a bond taken away its VLAN device and its members'
+  membership; that is one departure, of the object the change began at,
+  naming what departs and waits with it, and it stays one while anything
+  of it still differs.
+- **Item 7's states.** A link says `departed` beside `held`, `settling`,
+  `absent`, `missing`, `conflict` and `foreign` where the kernel held it
+  as declared and something of it or on it -- its state, an address, a
+  route -- was changed by another since, and carries each such change in
+  `departures`. A link whose own state is held stays usable: a network
+  on it is configured while its addresses are there, though a route by
+  it departed, and nothing waits on such a departure. A rule's departure
+  is the journal's alone until 02-statusmodel's `Deviation` carries
+  every one.
+- **Item 13's compensation covers the reconciler's own writes alone**: a
+  write the kernel refused, or applied in part, is followed by what the
+  kernel holds and made again, ever later, until the object is held; a
+  departure is never retried, keeps nothing from being ready and makes
+  no pass of its own.
