@@ -131,7 +131,8 @@ missed -- under its own random delay, and one that finds no record writes one
 of the start's own time and waits for its next moment (systemd.timer(5),
 `Persistent=`). Every machine with a pool
 keeps them on it, as a place of the state model: `<pool>/atomos-timers`,
-`root:root 755` as PID 1 makes the directory, 16 MiB of room, so that a
+`root:root 755` as PID 1 makes the directory, 64 MiB of room (the least a
+place keeps, decision 0094, amended 2026-12-24), so that a
 scrub, a trim, a check or a backup missed while the machine was off is made
 up once at its next start. systemd orders and requires every persistent
 timer after the mounts that hold the directory (its implicit
@@ -149,8 +150,8 @@ another place raises it.
 **The clock's saved time is a place nothing waits for** ([decision
 0094](../decisions/0094-one-state-model.md), amended 2026-12-22): on every
 machine with a pool, `<pool>/atomos-timesync`, mounted among the local
-filesystems at `/var/lib/systemd/timesync`, `atomos-time 755`, with 16 MiB
-of its own, where the time service keeps the last time its clock was known
+filesystems at `/var/lib/systemd/timesync`, `atomos-time 755`, with 64 MiB
+of its own (the least a place keeps), where the time service keeps the last time its clock was known
 synchronised ([time](time.md#the-clock-at-start)). Its unit reaches it by
 `ReadWritePaths=-` and no `StateDirectory=`, so it neither waits for the
 mount nor requires it: a pool that did not import leaves the file in
@@ -166,10 +167,11 @@ take: the rest of the pool filled, journald still writes the boot to the kept
 journal, and the keyring still keeps what it is handed. So does the services'
 kept state, 128 MiB: a lease is a line, a zone a few MiB, each written beside
 itself and renamed. The journal's is a
-tenth of the pool at most 4 GiB — journald's own sizing of a journal it is
+tenth of the pool at most 4 GiB and at least 64 MiB — journald's own sizing of a journal it is
 told nothing about, and no field (decision 0100); the runtime
-vault's is 64 MiB, a file of kilobytes rewritten beside itself and ZFS's
-metadata many times over. `atomos-pool-reserve-<pool>` sets them at every boot
+vault's is 64 MiB, a file of kilobytes rewritten beside itself by its one
+writer: what OpenZFS may charge one writer on a full pool (decision 0094,
+amended 2026-12-24). `atomos-pool-reserve-<pool>` sets them at every boot
 once the pool is imported — a oneshot of a minute at most, a user of the
 moment with `CAP_SYS_ADMIN` and `/dev/zfs` — so a pool made without them, or
 one they were taken from, has them again; a reservation the pool has no room
@@ -739,7 +741,7 @@ What was decided:
 | Security | Never `zpool import -f` | A pool another machine imported last is another machine's until somebody says otherwise; forcing it is how two machines write one pool |
 | Security | An encrypted pool's key derived from the vault, given as a credential, written nowhere, `keylocation=prompt` | A key on a disk beside the pool it opens protects nothing; claimed (`storage:key_not_on_disk`) |
 | Security | The runtime vault's and the journal's datasets encrypted with an early key of the machine's own, opened the way the vault is and never by it, sealed in a property of the pool (Q-399) | Nothing of an encrypted pool lies on it in clear, and the keyring and journald need theirs before the vault is open; claimed (`storage:early_encrypted`, `storage:early_key_sealed`, `storage:early_order`) |
-| Stability | The journal's dataset reserves a tenth of the pool at most 4 GiB; the runtime vault's 64 MiB; Kea's leases 32 MiB, the threat zones 128 MiB and the scanners' keys 16 MiB; set at every boot (Q-287) | A pool filled by other data left journald with nowhere to write and the boot's journal lost; sized as journald sizes the journal, so its whole share is there, and the keyring's many times what it holds; claimed (`storage:reserved`, `journal:boot_kept`) |
+| Stability | The journal's dataset reserves a tenth of the pool at most 4 GiB and at least 64 MiB; the runtime vault's 64 MiB; every place at least 64 MiB, what OpenZFS may charge one writer on a full pool (Kea's leases 64 MiB for each network it hands addresses out on, rounded up), and the threat zones 128 MiB; set at every boot (Q-287) | A pool filled by other data left journald with nowhere to write and the boot's journal lost; sized as journald sizes the journal, so its whole share is there, and the keyring's many times what it holds; claimed (`storage:reserved`, `journal:boot_kept`) |
 | Security | What a service keeps that protects somebody -- leases, threat zones, the scanners' keys a person confirmed -- kept on the first pool, each place a dataset of its own at the path its service knows, `noexec`; a service whose place is not mounted does not start (decision 0094) | Lost at every start, a lease is handed to another client and a listed domain answered; a place in memory over the pool's would lose what the pool keeps; claimed (`storage:owned`, `state:outlived`) |
 | Security | `aes-256-gcm`, `keyformat=raw` | ZFS's strongest cipher, authenticated; a key of 32 random bytes rather than a passphrase stretched |
 | Security | Every unit under the baseline; what makes a pool or a dataset as root with `CAP_SYS_ADMIN` alone, the rest as a user of the moment; `zed` confined, 9.4 to 2.0 ([measurement 0088](../measurements/0088-zed-confined.md)) | Root with everything root has is the exposure the baseline exists against; a dataset made by a user of the moment is left to whoever gets its uid next, a defect of ownership and of security at once; claimed (`storage:owned`) |
@@ -831,7 +833,7 @@ drop-in under 2.5 and OpenZFS's unit alone over it.
 | `storage:early_encrypted/<pool>` | an encrypted first pool's journal and runtime vault datasets: `aes-256-gcm`, their key available, `raw`, each its own encryption root | not broken |
 | `storage:early_key_sealed/<pool>` | the property `atomos:early-key` sealed as the early unit writes it, the journal's `keylocation=prompt`, and neither the key unit's credentials nor `/run/atomos-early` left | a `keylocation` of a file, set and taken back |
 | `storage:early_order/<pool>` | the early unit ready, then the early key loaded, then the journal's and the runtime vault's mounts, then the keyring ready, then each pool key unit started, by systemd's own timestamps | not broken: the order is the units' |
-| `storage:reserved/<pool>` | the journal's dataset's `reservation` at least a tenth of what `zpool get size` says, at most 4 GiB, the runtime vault's at least 64 MiB and the kept state's at least 128 MiB | each reservation set to `none`; mended by running `atomos-pool-reserve-<pool>` again |
+| `storage:reserved/<pool>` | the journal's dataset's `reservation` at least a tenth of what `zpool get size` says, at most 4 GiB and at least 64 MiB, the runtime vault's at least 64 MiB and the kept state's at least 128 MiB | each reservation set to `none`; mended by running `atomos-pool-reserve-<pool>` again |
 | `storage:scrubbed_monthly`, `trimmed_weekly`, `errors_watched`, `room_watched` | the timer active | stopping it |
 | `storage:scrubs`, `trims`, `device_errors`, `room` | the service run to its end, where the pool is imported | a drop-in that fails the scrub and the trim; the others not -- `device_errors` shown failing on the mirror started with a member absent, `room` by the disk disturbance, which runs it on the pool held full |
 

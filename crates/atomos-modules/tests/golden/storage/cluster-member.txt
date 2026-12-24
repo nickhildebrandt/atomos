@@ -268,7 +268,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
-ExecStart=/bin/sh -c "failed=0; size=$$(/usr/sbin/zpool get -Hp -o value size data) || exit 1; tenth=$$((size / 10)); [ \"$$tenth\" -le 4294967296 ] || tenth=4294967296; reserve() { /usr/sbin/zfs set reservation=\"$$2\" \"$$1\" || { echo \"<3>$$1 keeps no room of its own: the pool data has not $$2 bytes left for it\"; failed=1; }; }; reserve data/atomos-journal $$tenth; reserve data/atomos-keyring 67108864; reserve data/atomos-timesync 16777216; reserve data/atomos-timers 16777216; reserve data/atomos-k3s 1073741824; exit $$failed"
+ExecStart=/bin/sh -c "failed=0; size=$$(/usr/sbin/zpool get -Hp -o value size data) || exit 1; tenth=$$((size / 10)); [ \"$$tenth\" -le 4294967296 ] || tenth=4294967296; [ \"$$tenth\" -ge 67108864 ] || tenth=67108864; reserve() { /usr/sbin/zfs set reservation=\"$$2\" \"$$1\" || { echo \"<3>$$1 keeps no room of its own: the pool data has not $$2 bytes left for it\"; failed=1; }; }; reserve data/atomos-journal $$tenth; reserve data/atomos-keyring 67108864; reserve data/atomos-timesync 67108864; reserve data/atomos-timers 67108864; reserve data/atomos-k3s 1073741824; exit $$failed"
 Restart=no
 DynamicUser=yes
 X-AtomosLeavesNothing=it sets the room datasets keep, and makes nothing
