@@ -7,9 +7,10 @@
      picture format, under upstream's names; and the last camera, now a camera's PipeWire
      node name, which a restart of PipeWire keeps, where upstream kept a serial it
      renumbers. New in the port (roadmap M22.91, decision 0266): the viewfinder's mirror
-     (upstream #261, #72), the microphone a video records, the video format among the
-     royalty-free ones the machine encodes, and each camera's mode. Upstream's hardware
-     encoding switch waits for the media stack (M22.21). The window's size and maximised
+     (upstream #261, #72) and the microphone a video records. A video's format, upstream's
+     hardware encoding switch and a camera's mode are no settings: the machine's best
+     encoder is taken by itself, and a mode chosen holds while the window is open (the
+     coordinator on archreview-r31, 2026-12-23). The window's size and maximised
      state are the keys every app of the atomos Desktop keeps them in
      (atomos_desktop_kit::window_state; the rulebook, R23.13). -->
 <schemalist>
@@ -26,10 +27,6 @@
   <enum id="de.ts13.atomos.Camera.PictureFormat">
     <value nick="jpeg" value="0"/>
     <value nick="png" value="1"/>
-  </enum>
-  <enum id="de.ts13.atomos.Camera.VideoFormat">
-    <value nick="vp9-webm" value="0"/>
-    <value nick="av1-webm" value="1"/>
   </enum>
   <schema id="de.ts13.atomos.Camera" path="/de/ts13/atomos/Camera/" gettext-domain="atomos-camera">
     <key name="capture-mode" enum="de.ts13.atomos.Camera.CaptureMode">
@@ -76,16 +73,6 @@
       <default>'jpeg'</default>
       <summary>Picture format</summary>
       <description>Whether to save pictures as png or jpeg</description>
-    </key>
-    <key name="video-format" enum="de.ts13.atomos.Camera.VideoFormat">
-      <default>'vp9-webm'</default>
-      <summary>Video format</summary>
-      <description>How videos are encoded: VP9 or AV1, each with Opus sound in WebM.</description>
-    </key>
-    <key name="camera-modes" type="a{s(uuuu)}">
-      <default>{}</default>
-      <summary>Camera modes</summary>
-      <description>The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode.</description>
     </key>
     <key name="window-width" type="i">
       <default>-1</default>

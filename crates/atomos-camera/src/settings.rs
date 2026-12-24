@@ -37,12 +37,6 @@ pub mod keys {
     pub const MICROPHONE: &str = "microphone";
     /// How a picture is encoded: `jpeg` or `png`.
     pub const PICTURE_FORMAT: &str = "picture-format";
-    /// How a video is encoded: `vp9-webm` or `av1-webm`.
-    pub const VIDEO_FORMAT: &str = "video-format";
-    /// Each camera's mode the person chose, by its `PipeWire` node name:
-    /// width, height and the rate's numerator and denominator. A camera
-    /// not named is read in the automatic mode.
-    pub const CAMERA_MODES: &str = "camera-modes";
 }
 
 /// Says in the journal a setting the settings refused to write: the

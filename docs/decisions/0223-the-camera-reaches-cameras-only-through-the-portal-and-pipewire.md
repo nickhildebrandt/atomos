@@ -1,12 +1,13 @@
 # 0223 -- The Camera reaches cameras only through the Camera portal and PipeWire, in a pipeline of its own without `camerabin`
 
-**Date:** 2026-12-21 · **Status:** accepted (the port agent's, within the
+**Date:** 2026-12-21 · **Status:** amended; accepted (the port agent's, within the
 owner's decision that GNOME's apps are ported to Rust, roadmap M22.30, and
 the rulebook's R22.17, R22.20 and R22.22); amended 2026-12-22 by the
 owner's order of the best way for every camera (points 3 and 5, the
 departure; see the amendment at the end) · **Paragraphs:** §3, §4, §12 ·
 [the port's specification](../desktop/ports/camera.md) ·
-[measurement 0164](../measurements/0164-the-camera-s-video-encoder.md)
+[measurement 0164](../measurements/0164-the-camera-s-video-encoder.md) ·
+**Amended by:** [0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md)
 
 > **Amended 2026-12-22** (Nick, voice, 23:43 and 23:46, D-20261222-2343,
 > D-20261222-2346): a video is recorded on the graphics processor where it
@@ -129,6 +130,11 @@ driver, which every atomos image blocks and does not ship (Q-064,
   by 0266:* the change to playing runs on `GStreamer`'s own thread.
 - Hardware encoders wait for the same measurements (ME-4); AV1 in software
   was measured (measurement 0185) and is the person's choice (0266).
+  *Amended 2026-12-23 by
+  [decision 0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md):*
+  the graphics processor's encoders by VA-API come first, by the owner's
+  decision of 2026-12-22; the laptop's measurement of them is roadmap
+  M22.299's, and AV1 is no longer a choice of the person's.
 
 ## Amendment (2026-12-22, block camerapath): the best way for every camera
 

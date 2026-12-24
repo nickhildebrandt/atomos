@@ -13,8 +13,9 @@
 //! ```text
 //! camera ! capsfilter ! [jpegparse ! vajpegdec | jpegdec] ! tee
 //!     tee. ! queue ! atomoscameradmadrm ! converter ! gtk4paintablesink      the viewfinder
-//!     tee. ! queue ! [vapostproc] ! videoconvert ! videoflip ! vp9enc ! webmmux   a video
-//!     microphone ! audioconvert ! opusenc ! webmmux                              its sound, where it records any
+//!     tee. ! queue ! vapostproc ! vah264lpenc ! h264parse ! mp4mux               a video on the graphics processor
+//!     tee. ! queue ! [vapostproc] ! videoconvert ! videoflip ! vp9enc ! webmmux   or on the processor
+//!     microphone ! audioconvert ! avenc_aac or opusenc ! the muxer               its sound, where it records any
 //!     tee. ! valve ! queue ! videorate ! [vapostproc] ! videoconvert ! GRAY8 ! fakesink   QR codes
 //! ```
 //!
@@ -61,8 +62,18 @@
 //!   or VA's own caps, the graphics processor's decoder's.
 //! - **A video** is a branch added to the tee while it records, with the
 //!   microphone's sound where the person records sound, in the model's
-//!   profile: VP9 or AV1 and Opus in `WebM`, royalty-free (the rulebook,
-//!   R22.20; upstream's default was VP8). The
+//!   profile: the first encoder of its one table the machine has and plays
+//!   ([`atomos_camera_model::profile::encoder`], [`plays`]) -- H.264 in MP4
+//!   on the graphics processor where the project consents to patent-pool
+//!   formats, AV1 or VP9 in `WebM` on it with the consent and a card
+//!   without H.264, VP9 by libvpx on the processor without the consent or
+//!   where the card encodes none; VA-API's elements come only with the
+//!   consent. One that fails before its first frame gives way to the next
+//!   of the machine's ([`Happened::Unstarted`]). On the graphics processor the
+//!   frames go to the encoder by VA-API's post-processor, which uploads
+//!   them where they lie in system memory and turns them there; on the
+//!   processor they are brought to system memory and turned by
+//!   `videoflip` ([`captured`]). A `WebM`
 //!   muxer offsets its streams to begin at zero and carries the file's
 //!   name as its title (upstream's videos were titled "Audio", #150). It
 //!   ends by an end of stream through the branch, which the muxer finishes
@@ -103,7 +114,7 @@ use std::time::Duration;
 use atomos_camera_model::mode::{Choice, Encoding};
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_camera_model::path::{self as way, Drawing, Shown, Unit};
-use atomos_camera_model::profile::{self, Picture, Video, VideoFormat};
+use atomos_camera_model::profile::{self, Codec, Picture, Video};
 use atomos_journal::Priority;
 use gstreamer::prelude::*;
 use gstreamer_base::prelude::*;
@@ -175,6 +186,10 @@ pub enum Error {
     /// A video is recorded already.
     #[error("a video is recorded already")]
     Recording,
+    /// The machine has no encoder of the model's table, with the parser,
+    /// the muxer and the post-processor it needs: no video can be recorded.
+    #[error("no encoder of video is installed")]
+    NoEncoder,
     /// An element lacks a part every element of its kind has: a pipeline
     /// its bus, a queue or a file sink its sink pad, a tee a source pad.
     #[error("the {0} lacks a part every one has")]
@@ -196,6 +211,17 @@ pub enum Error {
     /// The recording's branch could not be linked to the camera's tee.
     #[error("the recording's branch could not be linked to the camera")]
     Linked(#[source] gstreamer::PadLinkError),
+    /// An element has no property of a setting it was given, or takes not
+    /// the value given.
+    #[error("{element} takes no {property} of {value}")]
+    Unset {
+        /// The element.
+        element: &'static str,
+        /// The property.
+        property: &'static str,
+        /// The value, as text.
+        value: String,
+    },
 }
 
 impl From<glib::BoolError> for Error {
@@ -228,6 +254,9 @@ pub enum Happened {
     Recorded(Capture),
     /// A video failed, at its path; what was written of it is kept.
     Unrecorded(PathBuf, glib::Error),
+    /// A video failed before anything reached its file, at its path: its
+    /// encoder's way failed, which another encoder's may not.
+    Unstarted(PathBuf, glib::Error),
     /// A QR code was read: its payload.
     Code(Vec<u8>),
     /// The camera's stream failed.
@@ -289,6 +318,9 @@ struct Recording {
     span: Arc<Mutex<Option<Span>>>,
     /// Whether its end of stream is on its way.
     ending: bool,
+    /// Whether a buffer reached its file: a failure before it is
+    /// [`Happened::Unstarted`], which another encoder may not meet.
+    written: Arc<AtomicBool>,
 }
 
 /// The frames a recording took, begun by the first that entered its
@@ -559,6 +591,12 @@ impl Pipeline {
         &self.choice
     }
 
+    /// How the camera's frames are turned for a picture and a video.
+    #[must_use]
+    pub const fn orientation(&self) -> Orientation {
+        self.orientation
+    }
+
     /// The paintable the viewfinder shows.
     #[must_use]
     pub fn paintable(&self) -> gtk::gdk::Paintable {
@@ -680,7 +718,7 @@ impl Pipeline {
             .property("location", path)
             .build()?;
         let mut chain = vec![source.clone()];
-        chain.extend(captured(&caps, self.orientation)?);
+        chain.extend(captured(&caps, self.orientation, Unit::Processor)?);
         chain.extend([encoder, file]);
         still.add_many(&chain)?;
         gstreamer::Element::link_many(&chain)?;
@@ -713,7 +751,8 @@ impl Pipeline {
         Ok(())
     }
 
-    /// Records a video to `path`, a `WebM` file that exists and is empty,
+    /// Records a video to `path`, a file of `video`'s container that exists
+    /// and is empty,
     /// with the sound of `microphone` where there is one, in `video`'s
     /// profile; [`Self::stop_recording`] ends it and [`Happened::Recorded`]
     /// says when it is finished.
@@ -736,11 +775,11 @@ impl Pipeline {
             .static_pad("sink")
             .and_then(|pad| pad.current_caps())
             .ok_or(Error::NoFrame)?;
-        let (bin, ghost) = branch(
+        let (bin, ghost, written) = branch(
             path,
             microphone.as_ref(),
             video,
-            captured(&caps, self.orientation)?,
+            captured(&caps, self.orientation, video.encoder.library.unit())?,
         )?;
         let pad = self
             .tee
@@ -791,9 +830,10 @@ impl Pipeline {
             entry: ghost,
             microphone,
             path: path.to_owned(),
-            media_type: video.format.media_type(),
+            media_type: video.container().media_type(),
             span,
             ending: false,
+            written,
         }));
         Ok(())
     }
@@ -920,9 +960,14 @@ impl Pipeline {
             .borrow()
             .as_ref()
             .filter(|recording| within(&recording.bin))
-            .map(|recording| Capture {
-                path: recording.path.clone(),
-                media_type: recording.media_type,
+            .map(|recording| {
+                (
+                    Capture {
+                        path: recording.path.clone(),
+                        media_type: recording.media_type,
+                    },
+                    recording.written.load(Ordering::SeqCst),
+                )
             });
         let named = |name: &str| {
             message
@@ -940,18 +985,24 @@ impl Pipeline {
                     (self.said)(Happened::Code(payload.to_vec()));
                 }
             }
-            (gstreamer::MessageView::Application(application), Some(written))
+            (gstreamer::MessageView::Application(application), Some((written, _)))
                 if application
                     .structure()
                     .is_some_and(|structure| structure.name() == RECORDED) =>
             {
                 self.finish(&written.path.clone(), Happened::Recorded(written));
             }
-            // An error of the recording's branch ends the recording.
-            (gstreamer::MessageView::Error(error), Some(written)) => {
+            // An error of the recording's branch ends the recording: one
+            // before any buffer reached the file is the encoder's way's.
+            (gstreamer::MessageView::Error(error), Some((written, begun))) => {
+                let path = written.path.clone();
                 self.finish(
-                    &written.path.clone(),
-                    Happened::Unrecorded(written.path, error.error()),
+                    &path,
+                    if begun {
+                        Happened::Unrecorded(written.path, error.error())
+                    } else {
+                        Happened::Unstarted(written.path, error.error())
+                    },
                 );
             }
             // One of the camera's ends the stream, and so does the camera's
@@ -988,7 +1039,7 @@ fn branch(
     microphone: Option<&gstreamer::Element>,
     video: &Video,
     captured: Vec<gstreamer::Element>,
-) -> Result<(gstreamer::Bin, gstreamer::GhostPad), Error> {
+) -> Result<(gstreamer::Bin, gstreamer::GhostPad, Arc<AtomicBool>), Error> {
     let bin = gstreamer::Bin::with_name("recording");
     // A branch that cannot keep up -- an encoder too slow, a microphone
     // that sends nothing -- drops frames of its own, and never holds
@@ -996,14 +1047,24 @@ fn branch(
     let queue = gstreamer::ElementFactory::make("queue")
         .property_from_str("leaky", "downstream")
         .build()?;
-    let encoder = video_encoder(video)?;
+    let encoder = configured(video.encoder.element, &video.settings())?;
+    let parser = video
+        .encoder
+        .codec
+        .parser()
+        .map(|parser| configured(parser, &[]))
+        .transpose()?;
     let buffered = gstreamer::ElementFactory::make("queue").build()?;
     let title = path
         .file_stem()
         .map_or_default(|stem| stem.to_string_lossy().into_owned());
-    let muxer = gstreamer::ElementFactory::make(video.muxer)
-        .property("offset-to-zero", true)
-        .build()?;
+    let container = video.container();
+    let settings: Vec<(&'static str, String)> = container
+        .settings()
+        .iter()
+        .map(|(property, value)| (*property, (*value).to_owned()))
+        .collect();
+    let muxer = configured(container.muxer(), &settings)?;
     let tags = muxer
         .dynamic_cast_ref::<gstreamer::TagSetter>()
         .ok_or(Error::Malformed("recording's muxer"))?;
@@ -1011,27 +1072,46 @@ fn branch(
     list.make_mut()
         .add::<gstreamer::tags::Title>(&title.as_str(), gstreamer::TagMergeMode::Replace);
     tags.merge_tags(&list, gstreamer::TagMergeMode::Replace);
+    // The file takes no part in the pipeline's preroll, as no sink added
+    // to a running camera may: a branch that fails before its first frame
+    // would otherwise hold the whole pipeline paused, the viewfinder and
+    // the next encoder's branch with it, until the branch is taken away.
     let file = gstreamer::ElementFactory::make("filesink")
         .property("location", path)
+        .property("async", false)
+        .build()?;
+    let holding = gstreamer::ElementFactory::make("capsfilter")
+        .property("caps", held(video.encoder.library.unit()))
         .build()?;
     let mut frames = vec![queue.clone()];
     frames.extend(captured);
-    frames.extend([encoder, buffered, muxer.clone(), file.clone()]);
+    frames.extend([holding, encoder]);
+    frames.extend(parser);
+    frames.extend([buffered, muxer.clone(), file.clone()]);
     bin.add_many(&frames)?;
     gstreamer::Element::link_many(&frames)?;
     if let Some(microphone) = microphone {
         let sound = gstreamer::ElementFactory::make("audioconvert").build()?;
         let resample = gstreamer::ElementFactory::make("audioresample").build()?;
-        let opus = gstreamer::ElementFactory::make(video.audio_encoder).build()?;
+        let voiced = configured(video.sound.encoder(), &[])?;
         let sounded = gstreamer::ElementFactory::make("queue").build()?;
-        bin.add_many([microphone, &sound, &resample, &opus, &sounded])?;
-        gstreamer::Element::link_many([microphone, &sound, &resample, &opus, &sounded, &muxer])?;
+        bin.add_many([microphone, &sound, &resample, &voiced, &sounded])?;
+        gstreamer::Element::link_many([microphone, &sound, &resample, &voiced, &sounded, &muxer])?;
     }
     let entry = queue
         .static_pad("sink")
         .ok_or(Error::Malformed("recording's queue"))?;
-    let ghost = gstreamer::GhostPad::with_target(&entry)?;
+    let ghost = shielding(&entry)?;
     bin.add_pad(&ghost)?;
+    // Whether anything reached the file.
+    let written = Arc::new(AtomicBool::new(false));
+    let reaching = Arc::clone(&written);
+    file.static_pad("sink")
+        .ok_or(Error::Malformed("recording's file sink"))?
+        .add_probe(gstreamer::PadProbeType::BUFFER, move |_, _| {
+            reaching.store(true, Ordering::SeqCst);
+            gstreamer::PadProbeReturn::Remove
+        });
     // The file is finished when the end of stream reaches its sink:
     // said on the bus, to the main context.
     let reached = file.clone();
@@ -1051,7 +1131,83 @@ fn branch(
             }
             gstreamer::PadProbeReturn::Ok
         });
-    Ok((bin, ghost))
+    Ok((bin, ghost, written))
+}
+
+/// The caps the frames are held in on their way to a recording's encoder
+/// of `unit`: a processor's encoder is handed its format for the whole
+/// video ([`profile::PROCESSOR_FORMAT`]); the card's post-processor hands
+/// its encoder its own surfaces, held in nothing.
+fn held(unit: Unit) -> gstreamer::Caps {
+    if unit == Unit::Processor {
+        gstreamer::Caps::builder("video/x-raw")
+            .field("format", profile::PROCESSOR_FORMAT)
+            .build()
+    } else {
+        gstreamer::Caps::new_any()
+    }
+}
+
+/// The pad the tee feeds a recording's branch on, whose first element's
+/// pad is `entry`. The tee hears no failure of the branch's: it is the
+/// recording's, said on the bus by the branch once, as it comes, and never
+/// the camera's stream's, which the viewfinder shows on ([`shielded`]).
+fn shielding(entry: &gstreamer::Pad) -> Result<gstreamer::GhostPad, Error> {
+    let told = AtomicBool::new(false);
+    Ok(gstreamer::GhostPad::builder_with_target(entry)?
+        .chain_function(move |pad, parent, buffer| {
+            shielded(
+                gstreamer::ProxyPad::chain_default(pad, parent, buffer),
+                |error| {
+                    let first = !told.swap(true, Ordering::SeqCst);
+                    first.then(|| branch_failed(parent, error));
+                },
+            )
+        })
+        .build())
+}
+
+/// What the tee hears of a buffer a recording's branch took: a failure of
+/// the branch's way -- caps it cannot negotiate, an element's error -- as
+/// taken, so that the camera's stream goes on, the failure handed to
+/// `fail`, which says it on the bus: a queue in the branch says it only
+/// once a later event reaches it, and the camera's source, which would
+/// say it, never hears it. A flushing, an end and a pad not linked are
+/// passed on as they are.
+///
+/// # Errors
+///
+/// The flushing, end or unlinked pad of `result`, passed on.
+pub fn shielded(
+    result: Result<gstreamer::FlowSuccess, gstreamer::FlowError>,
+    fail: impl FnOnce(gstreamer::FlowError),
+) -> Result<gstreamer::FlowSuccess, gstreamer::FlowError> {
+    match result {
+        Err(
+            error @ (gstreamer::FlowError::NotNegotiated
+            | gstreamer::FlowError::Error
+            | gstreamer::FlowError::NotSupported),
+        ) => {
+            fail(error);
+            Ok(gstreamer::FlowSuccess::Ok)
+        }
+        other => other,
+    }
+}
+
+/// Says on the bus that the recording's branch `parent` failed by
+/// `error`, from the branch, which the pipeline's watch takes as the
+/// recording's failure.
+fn branch_failed(parent: Option<&gstreamer::Object>, error: gstreamer::FlowError) {
+    let branch = parent.and_then(|parent| parent.downcast_ref::<gstreamer::Element>());
+    let said = format!(
+        "the recording's branch failed: {}",
+        atomos_error::said(&error)
+    );
+    let message = gstreamer::message::Error::builder(gstreamer::StreamError::Failed, &said)
+        .src_if_some(branch)
+        .build();
+    let _ = branch.map(|branch| branch.post_message(message));
 }
 
 /// The branch that reads QR codes from frames under `fed` ([`fed`]), in
@@ -1172,34 +1328,95 @@ fn picture_encoder(picture: Picture) -> Result<gstreamer::Element, glib::BoolErr
         .build()
 }
 
-/// The encoder of a video's picture as `video` says: VP9 in its real-time
-/// mode (measurement 0164) on the profile's threads, or SVT-AV1 at the
-/// fastest preset its version runs (measurement 0185), at the profile's
-/// bit rate and distance of key frames.
-fn video_encoder(video: &Video) -> Result<gstreamer::Element, glib::BoolError> {
-    let threads = i32::try_from(video.threads).unwrap_or(1);
-    let distance = i32::try_from(video.keyframe_distance).unwrap_or(i32::MAX);
-    let builder = gstreamer::ElementFactory::make(video.format.encoder());
-    match video.format {
-        VideoFormat::Vp9 => builder
-            .property("deadline", 1_i64)
-            .property("cpu-used", 8_i32)
-            .property("row-mt", true)
-            .property("threads", threads)
-            .property(
-                "target-bitrate",
-                i32::try_from(video.bitrate).unwrap_or(i32::MAX),
-            )
-            .property("keyframe-max-dist", distance)
-            .build(),
-        VideoFormat::Av1 => builder
-            .property("preset", profile::AV1_PRESET)
-            // In kilobits, at most the encoder's 100 megabits; its
-            // threads are its own (its `logical-processors` is deprecated).
-            .property("target-bitrate", video.bitrate.div_ceil(1000).min(100_000))
-            .property("intra-period-length", distance)
-            .build(),
+/// The element `name` with `settings`, each a property's name and its
+/// value as `GStreamer` reads it from text (the model's
+/// [`Video::settings`]): one way for every encoder, whichever library it
+/// drives.
+///
+/// # Errors
+///
+/// Where the element is not installed, or has no property of a setting
+/// that can be written once it is made, or takes not its value.
+pub fn configured(
+    name: &'static str,
+    settings: &[(&'static str, String)],
+) -> Result<gstreamer::Element, Error> {
+    use gstreamer::prelude::GstValueExt as _;
+    let element = gstreamer::ElementFactory::make(name).build()?;
+    for (property, value) in settings {
+        let unset = || Error::Unset {
+            element: name,
+            property,
+            value: value.clone(),
+        };
+        let spec = element
+            .find_property(property)
+            .filter(|spec| {
+                let flags = spec.flags();
+                flags.contains(glib::ParamFlags::WRITABLE)
+                    && !flags.contains(glib::ParamFlags::CONSTRUCT_ONLY)
+            })
+            .ok_or_else(unset)?;
+        let read = glib::Value::deserialize_with_pspec(value, &spec).map_err(|_| unset())?;
+        element.set_property_from_value(property, &read);
     }
+    Ok(element)
+}
+
+/// Whether the graphics processor turns frames by `orientation` on the
+/// way to its encoder: always where they need no turn, and otherwise where
+/// VA-API's post-processor turns by it ([`turns_by`]). Where it cannot, a
+/// turned camera's video is recorded on the processor, which turns every
+/// frame.
+#[must_use]
+pub fn turns_on_card(orientation: Orientation) -> bool {
+    orientation == Orientation::default() || turns_by(profile::POST_PROCESSOR, orientation)
+}
+
+/// Whether the element `name` turns frames by `orientation`: `GStreamer`
+/// has it, it has a `video-direction`, and, ready -- VA-API's
+/// post-processor with its driver open --, it keeps the direction it is
+/// set to. VA-API's post-processor puts back a direction its driver does
+/// not turn or mirror by: it is there, and does not turn.
+#[must_use]
+pub fn turns_by(name: &str, orientation: Orientation) -> bool {
+    kept_direction(name, orientation).unwrap_or(false)
+}
+
+/// Whether the element `name`, ready, keeps the `video-direction` of
+/// `orientation`; nothing where it has no such element or property.
+fn kept_direction(name: &str, orientation: Orientation) -> Option<bool> {
+    use gstreamer::prelude::GstValueExt as _;
+    const DIRECTION: &str = "video-direction";
+    let element = gstreamer::ElementFactory::make(name).build().ok()?;
+    let spec = element.find_property(DIRECTION)?;
+    let wanted = glib::Value::deserialize_with_pspec(orientation.word(), &spec).ok()?;
+    let ready = element.set_state(gstreamer::State::Ready).is_ok();
+    element.set_property_from_value(DIRECTION, &wanted);
+    let kept =
+        ready && element.property_value(DIRECTION).serialize().ok() == wanted.serialize().ok();
+    let _ = element.set_state(gstreamer::State::Null);
+    Some(kept)
+}
+
+/// Whether a decoder the machine plays with takes `codec`: a decoder of
+/// video that `GStreamer`'s registry ranks for players to choose, as
+/// `decodebin3` -- which `playbin3` and `GstPlay` decode through -- chooses
+/// one. A decoder the image ranks out of every player's choice (libvpx's,
+/// atomos-modules' `media`, R22.18) plays nothing here, and neither does
+/// one that takes only the codec's streams with an alpha channel
+/// (`vp9alphadecodebin`), which a camera's video never has.
+#[must_use]
+pub fn plays(codec: Codec) -> bool {
+    let caps = gstreamer::Caps::builder(codec.caps())
+        .field("codec-alpha", false)
+        .build();
+    gstreamer::ElementFactory::factories_with_type(
+        gstreamer::ElementFactoryType::DECODER | gstreamer::ElementFactoryType::MEDIA_VIDEO,
+        gstreamer::Rank::MARGINAL,
+    )
+    .iter()
+    .any(|factory| factory.can_sink_any_caps(&caps))
 }
 
 /// The element that downloads frames under `caps` to system memory, where
@@ -1219,10 +1436,12 @@ pub fn downloader(caps: &gstreamer::CapsRef) -> Option<&'static str> {
     foreign.then_some("vapostproc")
 }
 
-/// The elements that bring a capture's frames, under `caps`, to system
-/// memory and turn them by `orientation`: [`downloader`]'s step where one
-/// is needed, a conversion where the encoder takes another format, and the
-/// turn.
+/// The elements that bring a capture's frames, under `caps`, to the
+/// encoder of `unit` and turn them by `orientation`: for the graphics
+/// processor's, VA-API's post-processor, which takes frames of every
+/// memory, hands the encoder its own and turns them on the card; for the
+/// processor's, [`downloader`]'s step where one is needed, a conversion
+/// where the encoder takes another format, and the turn.
 ///
 /// # Errors
 ///
@@ -1231,7 +1450,16 @@ pub fn downloader(caps: &gstreamer::CapsRef) -> Option<&'static str> {
 pub fn captured(
     caps: &gstreamer::CapsRef,
     orientation: Orientation,
+    unit: Unit,
 ) -> Result<Vec<gstreamer::Element>, Error> {
+    if unit == Unit::Graphics {
+        let direction = if orientation == Orientation::default() {
+            Vec::new()
+        } else {
+            vec![("video-direction", orientation.word().to_owned())]
+        };
+        return Ok(vec![configured(profile::POST_PROCESSOR, &direction)?]);
+    }
     let mut elements = Vec::new();
     if let Some(name) = downloader(caps) {
         elements.push(gstreamer::ElementFactory::make(name).build()?);
@@ -1617,12 +1845,14 @@ mod tests {
     use atomos_camera_model::mode::{Choice, Encoding, Rate};
     use atomos_camera_model::orientation::{Orientation, Rotation};
     use atomos_camera_model::path::{self as way, CONVERTERS, Drawing, Memory, Shown, Unit};
+    use atomos_camera_model::profile::Codec;
     use atomos_journal::Priority;
     use gstreamer::prelude::*;
 
     use super::{
-        Error, Kept, Span, captured, codes_branch, conversion, decoder, downloader, drawn, linked,
-        made, needs_parser, orient, priority, shown,
+        Error, Kept, Span, captured, codes_branch, configured, conversion, decoder, downloader,
+        drawn, held, linked, made, needs_parser, orient, plays, priority, shielded, shown,
+        turns_by, turns_on_card,
     };
 
     #[test]
@@ -1770,8 +2000,12 @@ mod tests {
                 .filter_map(|element| element.factory().map(|factory| factory.name().to_string()))
                 .collect()
         };
-        let plain = captured(&caps("video/x-raw, format=(string)YUY2"), turned)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let plain = captured(
+            &caps("video/x-raw, format=(string)YUY2"),
+            turned,
+            Unit::Processor,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(names(&plain), ["videoconvert", "videoflip"]);
         assert_eq!(
             plain[1].property::<gstreamer_video::VideoOrientationMethod>("video-direction"),
@@ -1781,7 +2015,7 @@ mod tests {
         // only a machine with a VA driver has.
         let tiled = caps("video/x-raw(memory:VAMemory), format=(string)NV12");
         match (
-            captured(&tiled, turned),
+            captured(&tiled, turned, Unit::Processor),
             gstreamer::ElementFactory::find("vapostproc"),
         ) {
             (Ok(elements), Some(_)) => {
@@ -1792,6 +2026,255 @@ mod tests {
             }
             (Err(Error::Built(_)), None) => {}
             (result, factory) => panic!("{result:?} with vapostproc {factory:?}"),
+        }
+    }
+
+    /// The graphics processor's encoder is fed by VA's post-processor
+    /// alone, which turns the frames on the card, from every memory --
+    /// where the machine has a VA driver; without one, the branch is not
+    /// built, and says why.
+    #[test]
+    fn a_card_s_encoder_is_fed_and_turned_by_the_post_processor_alone() {
+        let turned = Orientation {
+            rotation: Rotation::Quarter,
+            mirrored: false,
+        };
+        for memory in [
+            "video/x-raw, format=(string)YUY2",
+            "video/x-raw(memory:DMABuf), format=(string)DMA_DRM",
+            "video/x-raw(memory:VAMemory), format=(string)NV12",
+        ] {
+            match (
+                captured(&caps(memory), turned, Unit::Graphics),
+                gstreamer::ElementFactory::find("vapostproc"),
+            ) {
+                (Ok(elements), Some(_)) => {
+                    let [post] = elements.as_slice() else {
+                        panic!("{memory}: {elements:?}");
+                    };
+                    // A driver that does not turn puts the direction back,
+                    // and the window records on the processor instead.
+                    if turns_on_card(turned) {
+                        assert_eq!(
+                            post.property::<gstreamer_video::VideoOrientationMethod>(
+                                "video-direction"
+                            ),
+                            gstreamer_video::VideoOrientationMethod::_90l,
+                            "{memory}"
+                        );
+                    }
+                }
+                (Err(Error::Built(error)), None) => {
+                    let said = atomos_error::said(&error);
+                    assert!(said.contains("vapostproc"), "{said}");
+                }
+                (result, factory) => panic!("{memory}: {result:?} with vapostproc {factory:?}"),
+            }
+        }
+        // A camera that needs no turn asks the post-processor for none.
+        match (
+            captured(
+                &caps("video/x-raw, format=(string)YUY2"),
+                Orientation::default(),
+                Unit::Graphics,
+            ),
+            gstreamer::ElementFactory::find("vapostproc"),
+        ) {
+            (Ok(elements), Some(_)) => {
+                assert_eq!(elements.len(), 1);
+                assert_eq!(
+                    elements[0]
+                        .property::<gstreamer_video::VideoOrientationMethod>("video-direction"),
+                    gstreamer_video::VideoOrientationMethod::Identity
+                );
+            }
+            (Err(Error::Built(_)), None) => {}
+            (result, factory) => panic!("{result:?} with vapostproc {factory:?}"),
+        }
+    }
+
+    #[test]
+    fn an_element_is_configured_with_its_settings_read_as_its_properties_types() {
+        if let Err(error) = gstreamer::init() {
+            panic!("GStreamer does not start: {}", atomos_error::said(&error));
+        }
+        let queue = configured(
+            "queue",
+            &[
+                ("max-size-buffers", "3".to_owned()),
+                ("leaky", "downstream".to_owned()),
+                ("silent", "true".to_owned()),
+                ("max-size-time", "5".to_owned()),
+            ],
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(queue.property::<u32>("max-size-buffers"), 3);
+        assert!(queue.property::<bool>("silent"));
+        assert_eq!(queue.property::<u64>("max-size-time"), 5);
+        assert_eq!(
+            queue
+                .property_value("leaky")
+                .serialize()
+                .map(|text| text.to_string())
+                .ok()
+                .as_deref(),
+            Some("downstream")
+        );
+        match configured("queue", &[("nothing-of-a-queue", "1".to_owned())]) {
+            Err(Error::Unset {
+                element: "queue",
+                property: "nothing-of-a-queue",
+                value,
+            }) => assert_eq!(value, "1"),
+            other => panic!("{other:?}"),
+        }
+        match configured("queue", &[("max-size-buffers", "many".to_owned())]) {
+            Err(error @ Error::Unset { .. }) => {
+                assert_eq!(error.to_string(), "queue takes no max-size-buffers of many");
+            }
+            other => panic!("{other:?}"),
+        }
+        match configured("queue", &[("current-level-buffers", "1".to_owned())]) {
+            Err(Error::Unset {
+                property: "current-level-buffers",
+                ..
+            }) => {}
+            other => panic!("a property only read is no setting: {other:?}"),
+        }
+        match configured("atomos-no-such-element", &[]) {
+            Err(Error::Built(error)) => {
+                let said = atomos_error::said(&error);
+                assert!(said.contains("atomos-no-such-element"), "{said}");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// What plays a codec is what the registry ranks for players: the
+    /// codec plays where such a decoder is installed, and an unranked one
+    /// plays nothing.
+    #[test]
+    fn a_codec_plays_where_a_decoder_ranked_for_players_takes_it() {
+        if let Err(error) = gstreamer::init() {
+            panic!("GStreamer does not start: {}", atomos_error::said(&error));
+        }
+        let ranked = |caps: &gstreamer::Caps| {
+            gstreamer::Registry::get()
+                .features(gstreamer::ElementFactory::static_type())
+                .into_iter()
+                .filter_map(|feature| feature.downcast::<gstreamer::ElementFactory>().ok())
+                .filter(|factory| {
+                    factory.has_type(
+                        gstreamer::ElementFactoryType::DECODER
+                            | gstreamer::ElementFactoryType::MEDIA_VIDEO,
+                    ) && factory.rank() >= gstreamer::Rank::MARGINAL
+                })
+                .any(|factory| factory.can_sink_any_caps(caps))
+        };
+        let opaque = |codec: Codec| {
+            gstreamer::Caps::builder(codec.caps())
+                .field("codec-alpha", false)
+                .build()
+        };
+        for codec in Codec::ALL {
+            assert_eq!(plays(codec), ranked(&opaque(codec)), "{codec:?}");
+        }
+        // A decoder of streams with an alpha channel alone takes the bare
+        // codec, and plays no camera's video.
+        if let Some(alpha) = gstreamer::ElementFactory::find("vp9alphadecodebin") {
+            assert!(alpha.can_sink_any_caps(&gstreamer::Caps::new_empty_simple("video/x-vp9")));
+            assert!(!alpha.can_sink_any_caps(&opaque(Codec::Vp9)));
+        }
+        // libvpx's decoder of VP9 ranked out, as atomos-modules' `media`
+        // ranks it on every desktop image: VP9 plays only by another one.
+        // What is seen is asserted once the rank is back, so that no other
+        // test meets it lowered.
+        let vp9 = gstreamer::ElementFactory::find("vp9dec")
+            .unwrap_or_else(|| panic!("the good set's vp9dec is installed"));
+        let before = vp9.rank();
+        let played = plays(Codec::Vp9);
+        vp9.set_rank(gstreamer::Rank::NONE);
+        let unranked = (plays(Codec::Vp9), ranked(&opaque(Codec::Vp9)));
+        vp9.set_rank(before);
+        assert_eq!(unranked.0, unranked.1);
+        assert_eq!(plays(Codec::Vp9), played);
+    }
+
+    /// A processor's encoder is handed 8-bit I420 for the whole video; the
+    /// card's encoder whatever the post-processor hands it.
+    #[test]
+    fn a_processor_s_encoder_is_held_in_its_format_and_the_card_s_in_none() {
+        if let Err(error) = gstreamer::init() {
+            panic!("GStreamer does not start: {}", atomos_error::said(&error));
+        }
+        assert_eq!(
+            held(Unit::Processor),
+            caps("video/x-raw, format=(string)I420")
+        );
+        assert!(held(Unit::Graphics).is_any());
+    }
+
+    /// A branch's failure is the branch's alone: the tee hears its buffer
+    /// taken, and the camera's stream goes on; a flushing, an end and an
+    /// unlinked pad pass as they are.
+    #[test]
+    fn a_branch_s_failure_is_heard_by_the_tee_as_taken() {
+        use gstreamer::{FlowError, FlowSuccess};
+        for failed in [
+            FlowError::NotNegotiated,
+            FlowError::Error,
+            FlowError::NotSupported,
+        ] {
+            let mut told = None;
+            assert_eq!(
+                shielded(Err(failed), |error| told = Some(error)),
+                Ok(FlowSuccess::Ok),
+                "{failed:?}"
+            );
+            assert_eq!(told, Some(failed));
+        }
+        let unheard = |error: FlowError| {
+            panic!(
+                "said as the branch's failure: {}",
+                atomos_error::said(&error)
+            )
+        };
+        for passed in [FlowError::Flushing, FlowError::Eos, FlowError::NotLinked] {
+            assert_eq!(shielded(Err(passed), unheard), Err(passed));
+        }
+        assert_eq!(shielded(Ok(FlowSuccess::Ok), unheard), Ok(FlowSuccess::Ok));
+    }
+
+    #[test]
+    fn a_turn_is_the_card_s_where_none_is_needed_or_its_post_processor_turns() {
+        if let Err(error) = gstreamer::init() {
+            panic!("GStreamer does not start: {}", atomos_error::said(&error));
+        }
+        assert!(turns_on_card(Orientation::default()));
+        // Every direction of a camera, kept by `GStreamer`'s own flip.
+        for rotation in [
+            Rotation::Upright,
+            Rotation::Quarter,
+            Rotation::Half,
+            Rotation::ThreeQuarters,
+        ] {
+            for mirrored in [false, true] {
+                let orientation = Orientation { rotation, mirrored };
+                assert!(turns_by("videoflip", orientation), "{orientation:?}");
+            }
+        }
+        let turned = Orientation {
+            rotation: Rotation::Half,
+            mirrored: false,
+        };
+        // No `video-direction`, no element: no turn.
+        assert!(!turns_by("queue", turned));
+        assert!(!turns_by("atomosnosuchelement", turned));
+        // The post-processor turns where it keeps the direction once its
+        // driver is open; a machine without a VA driver has none.
+        assert_eq!(turns_on_card(turned), turns_by("vapostproc", turned));
+        if gstreamer::ElementFactory::find("vapostproc").is_none() {
+            assert!(!turns_on_card(turned));
         }
     }
 
