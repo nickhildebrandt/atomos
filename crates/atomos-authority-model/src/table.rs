@@ -15,16 +15,18 @@
 //! declarative form ([`crate::script`]), on one that authorises an action
 //! that grants root for anybody but the administrators, on one that keys on
 //! a group the project does not declare, and on an action no row
-//! classifies that a person who is no administrator could be granted
-//! ([`crate::rights`]). Compiling the same files in another order gives the
-//! same table: the actions are kept by their identifier, and a duplicate is
-//! refused whichever file came first.
+//! classifies that a person who is no administrator could be granted, by
+//! its defaults, a rule or an action that implies it ([`crate::rights`]).
+//! Compiling the same files in another order gives the same table: the
+//! actions are kept by their identifier, and a duplicate is refused
+//! whichever file came first.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::action::{self, Action, Implicit, Standing};
+use crate::decide;
 use crate::policy;
 use crate::rights::{
     self, ADMINISTRATIVE, Condition, DECIDED, DESKTOP, Decided, Detail, ORDINARY, Ordinary,
@@ -151,6 +153,21 @@ pub enum Error {
         /// What grants it: its defaults, or a rule's reason.
         by: String,
     },
+    /// An action on no row of the classification that a person who is no
+    /// administrator could be granted through an action that implies it.
+    #[error(
+        "{action}, implied by {implying}, which a person who is no administrator is granted by \
+         {by}, is classified neither root-granting nor ordinary"
+    )]
+    Implied {
+        /// The action.
+        action: String,
+        /// The action that implies it.
+        implying: String,
+        /// What grants the implying action: its defaults, or a rule's
+        /// reason.
+        by: String,
+    },
     /// An ordinary row that names an action granting root.
     #[error("{0} is classified ordinary, and grants root")]
     Twice(String),
@@ -173,15 +190,6 @@ struct Named<'a> {
     groups: BTreeMap<&'a str, u32>,
     /// The groups the project declares.
     declared: &'a [&'a str],
-}
-
-/// Whether `implicit` grants without an administrator: `yes`, or the
-/// subject's own authentication.
-fn granting(implicit: Implicit) -> bool {
-    matches!(
-        implicit,
-        Implicit::Yes | Implicit::AuthSelf | Implicit::AuthSelfKeep
-    )
 }
 
 /// The rule `translated` from `file` is, its accounts resolved; none where
@@ -338,43 +346,59 @@ fn declared_actions(
     Ok(actions)
 }
 
-/// Every action of `actions` a person who is no administrator could be
-/// granted -- by its defaults, or by a rule not for the administrators
-/// alone -- stands on a row of the classification.
+/// Every action of `table` a person who is no administrator could be
+/// granted stands on a row of the classification: one the decision may
+/// authorise them for, or ask them for, by its defaults or by a rule not
+/// for the administrators alone, or through an action that implies it and
+/// that they could be granted so -- one step, as the decision takes it
+/// ([`decide::granted_to_a_person`], which may ask a row the decision
+/// would never use, and never fewer).
+///
+/// Every action granted directly is judged before any granted through
+/// another, so that a row is never asked for an action implied by one that
+/// itself still waits for its classification -- were that one found to
+/// grant root, the implied action would be reached by nobody. The actions
+/// a person could be granted are found once, and the implications read
+/// from them: the work grows with the actions and what they imply, not
+/// with their square.
 ///
 /// # Errors
 ///
 /// [`Error::Twice`] for an ordinary row that names an action granting
-/// root, [`Error::Unclassified`] for an action on no row.
-fn classified(
-    actions: &BTreeMap<String, Action>,
-    rules: &[Rule],
-    ordinary: &[Ordinary<'_>],
-) -> Result<(), Error> {
+/// root, [`Error::Unclassified`] for an action on no row granted by its
+/// own defaults or a rule, [`Error::Implied`] for one granted through an
+/// action that implies it.
+fn classified(table: &Table, ordinary: &[Ordinary<'_>]) -> Result<(), Error> {
     let rows: Vec<&Ordinary<'_>> = ORDINARY.iter().chain(ordinary).collect();
     if let Some(row) = rows.iter().find(|row| rights::grants_root(row.action)) {
         return Err(Error::Twice(row.action.to_owned()));
     }
-    for (identifier, action) in actions {
-        if rights::grants_root(identifier) || rows.iter().any(|row| row.action == identifier) {
-            continue;
+    let unclassified = |identifier: &str| {
+        !rights::grants_root(identifier) && !rows.iter().any(|row| row.action == identifier)
+    };
+    let mut granted = Vec::new();
+    for (identifier, action) in &table.actions {
+        if let Some(by) = decide::granted_to_a_person(table, (identifier, action)) {
+            if unclassified(identifier) {
+                return Err(Error::Unclassified {
+                    action: identifier.clone(),
+                    by,
+                });
+            }
+            granted.push((identifier, action, by));
         }
-        let by_defaults = [Standing::Any, Standing::Inactive, Standing::Active]
-            .into_iter()
-            .any(|standing| granting(action.defaults.of(standing)));
-        let by = if by_defaults {
-            Some("its defaults".to_owned())
-        } else {
-            rules
-                .iter()
-                .find(|rule| {
-                    rule.names(identifier) && !rule.administrators && granting(rule.implicit)
-                })
-                .map(|rule| rule.reason.clone())
-        };
-        if let Some(by) = by {
-            return Err(Error::Unclassified {
-                action: identifier.clone(),
+    }
+    for (implying, action, by) in granted {
+        // An implied action the image lacks is never checked: the
+        // decision refuses it as not registered.
+        let implied = action
+            .implies
+            .iter()
+            .find(|implied| unclassified(implied) && table.actions.contains_key(*implied));
+        if let Some(implied) = implied {
+            return Err(Error::Implied {
+                action: implied.clone(),
+                implying: implying.clone(),
                 by,
             });
         }
@@ -438,12 +462,13 @@ pub fn compile(sources: &Sources<'_>) -> Result<Table, Error> {
             rules.extend(packaged(file, rule, &named)?);
         }
     }
-    classified(&actions, &rules, sources.ordinary)?;
-    Ok(Table {
+    let table = Table {
         actions,
         administrators,
         rules,
-    })
+    };
+    classified(&table, sources.ordinary)?;
+    Ok(table)
 }
 
 impl Table {
@@ -463,6 +488,19 @@ impl Table {
     #[must_use]
     pub fn action(&self, identifier: &str) -> Option<&Action> {
         self.actions.get(identifier)
+    }
+
+    /// Every action that implies `action`, by its identifier and
+    /// declaration, in the order of identifiers: those whose authorisation
+    /// without a question may meet `action`'s challenge or implicit refusal
+    /// (polkit(8), `org.freedesktop.policykit.imply`; one step, as polkit
+    /// takes it) -- never where `action` grants root and the subject is no
+    /// administrator (`decide::decide`, its step 5).
+    pub fn implying<'t>(&'t self, action: &'t str) -> impl Iterator<Item = (&'t str, &'t Action)> {
+        self.actions
+            .iter()
+            .filter(move |(_, implying)| implying.implies.contains(action))
+            .map(|(identifier, implying)| (identifier.as_str(), implying))
     }
 
     /// Whether `uid` is an administrator's account on the machine.
