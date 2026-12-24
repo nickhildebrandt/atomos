@@ -123,7 +123,8 @@ pub enum Command {
 
         /// A disk by its serial and where it is, `<serial>=<path>`, where it
         /// is not attached to be found: a device, or a file of the disk's
-        /// size, made that size first. Given again for each.
+        /// size, made that size first. A device the kernel shows another
+        /// serial of is refused. Given again for each.
         #[arg(long = "disk", value_name = "SERIAL=PATH")]
         disks: Vec<String>,
 

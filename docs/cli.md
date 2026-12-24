@@ -3173,6 +3173,24 @@ $ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image
   that is not attached: a device, or a file of the disk's size, made that
   size first (`truncate -s 500G box.raw`), which a pipeline writes for a disk
   it does not have.
+- **A disk named for a serial is held to it**, by the rule a disk is found
+  by, before anything is built or written. Its serials are read from what
+  the kernel shows -- a virtio disk's own, a SATA or SAS disk's unit serial
+  number (`vpd_pg80`), an NVMe controller's, a USB stick's -- and from
+  udev's links in `/dev/disk/by-id`, where `lsblk`'s serial is, also of a
+  SATA disk in a USB enclosure; each as udev writes it.
+  - Where the kernel shows the disk's own serial, that decides: another
+    than the one named is refused, naming the path, both serials and udev's
+    links -- a typo in `--disk` never writes over another disk.
+  - Where it shows none of the disk's own -- nothing, or the USB bridge's
+    of an enclosure -- a link of udev's that names the serial identifies
+    the disk.
+  - A disk no source identifies -- a file standing for a disk, a disk that
+    reports none, one whose links name another serial -- is installed as
+    `--disk` names it: the confirmation says that no serial identifies it,
+    with every serial its bridge and udev's links show, and so does the
+    summary. Under `--yes`, where nobody reads that, a disk a serial shows
+    of is refused instead.
 - **The machine the disks are for is held to what the image needs of its
   hardware** before anything is written ([decision
   0099](decisions/0099-hardware-requirements-per-image.md)): refused below
