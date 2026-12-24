@@ -11,7 +11,6 @@
 #![forbid(unsafe_code)]
 
 #[expect(
-    clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]

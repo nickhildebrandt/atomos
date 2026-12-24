@@ -292,6 +292,10 @@ mod tests {
     }
 
     /// This process's standard error, as `JOURNAL_STREAM` names a stream.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "standard error's descriptor read for the stream JOURNAL_STREAM names; nothing is written"
+    )]
     fn standard_error() -> String {
         let metadata = io::stderr()
             .as_fd()
