@@ -77,6 +77,13 @@ fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
             "!!ECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
             "neither a WireGuard public key nor `generate`",
         ),
+        // As long as a key, but three characters of padding, which base64
+        // never has.
+        (
+            "key",
+            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdH===",
+            "neither a WireGuard public key nor `generate`",
+        ),
     ] {
         let refused = expect_invalid_on(&tunnelled(&peer_with(field, value)), &end(VAULT));
         assert_eq!(

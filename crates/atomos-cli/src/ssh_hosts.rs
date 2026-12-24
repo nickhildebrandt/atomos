@@ -35,6 +35,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
 use atomos_config::edit::{Operation, Path as At, Replacement, Value};
+use atomos_config::expectations::SSH_CLIENT_POLICY;
 use atomos_config::schema::Config;
 use atomos_config::warnings::Warning;
 use atomos_output::{Output, Route, Summary};
@@ -578,16 +579,21 @@ fn alone(known: &Path, before: &str, name: &str, patterns: &[String]) -> Result<
 }
 
 /// The file of the project `name`'s settings `atomos ssh trust` writes in
-/// the SSH directory `directory`: the project's names taken by their
-/// certificates alone -- an uncertified key refused, never asked about --
-/// and every host key held to the keys revoked, listed in `revoked`.
+/// the SSH directory `directory`: the project's names taken as the
+/// machine's own client takes them ([`SSH_CLIENT_POLICY`]) -- by their
+/// certificates alone, an uncertified key refused, never asked about, and
+/// Ed25519 alone -- and every host key held to the keys revoked, listed in
+/// `revoked`. A host outside the project is the client's own to take.
 fn settings(name: &str, patterns: &[String], revoked: &Path) -> String {
-    format!(
-        "# {MARK}{name}: written by `atomos ssh trust`, and written again by it\n\
-         Host {}\n    StrictHostKeyChecking yes\n    RevokedHostKeys \"{}\"\n",
-        patterns.join(" "),
-        revoked.display()
-    )
+    let mut out = format!(
+        "# {MARK}{name}: written by `atomos ssh trust`, and written again by it\nHost {}\n",
+        patterns.join(" ")
+    );
+    for (keyword, value) in SSH_CLIENT_POLICY {
+        let _ = writeln!(out, "    {keyword} {value}");
+    }
+    let _ = writeln!(out, "    RevokedHostKeys \"{}\"", revoked.display());
+    out
 }
 
 /// The client's `config` as it says `before`, with the project `name`'s
@@ -1033,7 +1039,11 @@ mod tests {
         assert_eq!(
             settings("office", &["gw".to_owned(), "files".to_owned()], revoked),
             "# atomos:office: written by `atomos ssh trust`, and written again by it\nHost gw \
-             files\n    StrictHostKeyChecking yes\n    RevokedHostKeys \
+             files\n    StrictHostKeyChecking yes\n    HostKeyAlgorithms \
+             ssh-ed25519-cert-v01@openssh.com,ssh-ed25519\n    CASignatureAlgorithms \
+             ssh-ed25519\n    PubkeyAcceptedAlgorithms \
+             ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,\
+             sk-ssh-ed25519-cert-v01@openssh.com\n    RevokedHostKeys \
              \"/home/ada/.ssh/atomos-office.revoked\"\n"
         );
         let file = Path::new("/home/ada/.ssh/atomos-office.conf");
