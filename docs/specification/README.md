@@ -547,6 +547,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/sysroot.rs | major | M24.8; [0200](../decisions/0200-the-ci-in-rust.md) | lays the sysroot before a job that compiles and starts its check; a sysroot not laid stops the run before any job, visibly |
 | crates/atomos-ci/src/task/ | critical | [0200](../decisions/0200-the-ci-in-rust.md); Q-005; REQ-CI-352; REQ-CI-369; REQ-CI-370; REQ-CI-371; REQ-CI-394; REQ-CI-6144 | the cargo xtask grammar and the exit status every stage ends with; a misparsed tier or a wrong status passes a gate |
 | crates/atomos-ci/src/judging.rs | critical | Q-269; REQ-CI-392; REQ-CI-398; REQ-CI-399 | the tasks that judge a run's times against a machine's history and say its jobs' deadlines from it; a false pass lets a run whose time is not its own through the gate |
+| crates/atomos-ci/src/timelines.rs | minor | M0.312; [measurement 0342](../measurements/0342-where-the-slowest-effect-tests-spend-their-time.md) | the effect stage's timelines summed into its log and `phases.tsv`: said, never judged; a fault loses a summary, never a verdict |
 | crates/atomos-ci/src/times.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §10 | keeps what each stage took of the clock and the processor; a lost line weakens the deadlines drawn from it, visibly |
 | crates/atomos-ci/src/toolchain.rs | major | CONTRIBUTING §2; REQ-CI-590 | the contract stage's job of the toolchain's currency; a stale pin judged current is seen at the next snapshot |
 | crates/atomos-ci/src/tools/ | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-379; REQ-CI-380; REQ-CI-381; REQ-CI-382; REQ-CI-383 | checks the host's tools before a job; a missing tool fails the job, visibly |
@@ -2931,6 +2932,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/systemd.rs | minor | CONTRIBUTING §7 | systemd-analyze verify of atomos's units |
 | crates/atomos-testkit/src/terminal_peers/ | minor | CONTRIBUTING §7a rule 18 | the real peers' bytes recorded in a Debian machine of the test's own |
 | crates/atomos-testkit/src/timed.rs | minor | CONTRIBUTING §7 | a bound on boot time and its report |
+| crates/atomos-testkit/src/timelines.rs | minor | M0.312 | the file each `atomos` a test starts writes its timeline into, in the directory the effect stage names |
 | crates/atomos-testkit/src/timeout.rs | minor | CONTRIBUTING §5d | a test's timeouts by category |
 | crates/atomos-testkit/src/told.rs | minor | CONTRIBUTING §5d | what a program tells a test through a named pipe |
 | crates/atomos-testkit/src/tpm.rs | minor | CONTRIBUTING §7; M18.4 | a software TPM a test stands up |

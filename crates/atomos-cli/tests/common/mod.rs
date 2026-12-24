@@ -200,8 +200,17 @@ pub(crate) fn value_of<'a>(said: &'a str, name: &str) -> &'a str {
 /// program it starts a state directory nothing can be made in
 /// ([`atomos_testkit::run::NO_STATE`]) unless its test names one, and
 /// atomos refuses there what it would keep (roadmap M0.144).
+///
+/// In the effect stage it writes its timeline into a file of its own in
+/// the stage's directory for them, which the stage sums by phase once its
+/// tests ended ([`atomos_testkit::timelines`]): every image a test builds
+/// and every machine it tests, step by step.
 pub(crate) fn atomos() -> Run {
-    Run::new(released::alone()).env(atomos_testkit::run::STATE_HOME, state())
+    let run = Run::new(released::alone()).env(atomos_testkit::run::STATE_HOME, state());
+    match atomos_testkit::timelines::file() {
+        Some(timeline) => run.env("ATOMOS_TIMINGS", timeline),
+        None => run,
+    }
 }
 
 /// Where a test's administrator key is, in `at`: never the key of the

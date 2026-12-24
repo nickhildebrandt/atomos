@@ -40,7 +40,8 @@ use atomos_testkit::timeout::Timeout;
 /// failed, as cargo and libtest write it, and fails -- lines the run
 /// relays through its display, which every test here keeps ([`held`]), so
 /// that they never stand in this test program's own job's log as its red;
-/// every other passes. A hang and a linger end by themselves once the test
+/// `effect` says the directory its programs time themselves in and writes
+/// a timeline there, as a test's `atomos` does; every other passes. A hang and a linger end by themselves once the test
 /// that asked for them has failed: a driver that ends neither fails its
 /// test at the test's own bound and leaves nothing running.
 const LEGACY: &str = r#"#!/bin/bash
@@ -54,6 +55,11 @@ fi
 if [ -n "$ATOMOS_FIXTURE_UNREAD" ]; then
     rm -r crates && : > crates
     exit 0
+fi
+if [ -n "${ATOMOS_CI_TIMELINES:-}" ]; then
+    echo "timelines in $ATOMOS_CI_TIMELINES"
+    printf '[\n{"name":"Start gw01","cat":"start","ph":"X","ts":0,"dur":2500000,"args":{"route":"Test gw01"}},\n{"name":"Test gw01","cat":"route","ph":"X","ts":0,"dur":3000000}' \
+        > "$ATOMOS_CI_TIMELINES/a_test.7-000.json"
 fi
 if [ -n "$ATOMOS_FIXTURE_HANG" ]; then
     (trap '' TERM; exec sleep "$((2 * ATOMOS_FIXTURE_HANG_FOR))") &
@@ -345,6 +351,38 @@ fn a_place_the_run_cannot_read_for_kept_cases_is_named_beside_the_outcomes() {
         unread[0]["place"],
         format!("crates: {}", atomos_error::said(&answer)).as_str(),
         "{events}"
+    );
+}
+
+#[test]
+fn the_effect_stage_s_programs_time_themselves_beside_its_log_which_ends_with_the_sums() {
+    // Technique: equivalence partition -- the effect stage, another stage.
+    // Oracle: archreview-r44 R44-6's addendum: every build and test the
+    // effect stage runs keeps its timeline in the run's directory, summed
+    // by phase in the stage's report.
+    let (_directory, root, run) = fixture();
+    let done = ran(&root, &run, &[Stage::Effect, Stage::Readme], &[], false).expect("ran");
+    assert_eq!(outcomes(&done.done), ["passed", "passed"]);
+    let timelines = run.join("effect-legacy.timelines");
+    let logged = std::fs::read_to_string(run.join("effect-legacy.log")).expect("its log");
+    assert_eq!(
+        logged,
+        // The driver's header of a stage of the script, then the script's.
+        format!(
+            "\n== effect\n== effect\ntimelines in {timelines}\ntimelines: 1 commands of 1 \
+             tests timed in {timelines}, by phase -- said, never judged: start 2.5 s\n          \
+             3.0 s  a_test: start 2.5 s\n",
+            timelines = timelines.display()
+        )
+    );
+    assert_eq!(
+        std::fs::read_to_string(timelines.join("phases.tsv")).expect("its table"),
+        "test\tphase\tseconds\na_test\tstart\t2.500\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(run.join("readme-legacy.log")).expect("its log"),
+        "\n== readme\n== readme\n",
+        "another stage is named no directory"
     );
 }
 

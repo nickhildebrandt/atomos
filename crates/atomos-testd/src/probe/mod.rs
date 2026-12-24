@@ -1169,7 +1169,11 @@ fn asker(claim: &Claim) -> Option<Asker<'_>> {
 /// asked for waits the service that names the leases its time, fifteen
 /// seconds, and the names of a network one after the other were the next
 /// (stage 3 at 4ddb22d9 and at c4329a0a: three of them, forty-five seconds
-/// of every round). Each asked `afresh` where so asked, as
+/// of every round). The names after the scans, never beside them: a name
+/// refused is proven by a time -- not given within the fifteen seconds the
+/// service that names the leases takes -- and a scan beside it loads the
+/// machine that service runs on, so that a name given late would read as
+/// refused (measurement 0342). Each asked `afresh` where so asked, as
 /// [`Prober::answered`] asks it.
 fn answered_beside_each_other(
     prober: &Prober,
