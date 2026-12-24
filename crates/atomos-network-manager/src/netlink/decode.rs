@@ -56,17 +56,22 @@ pub(crate) fn link(message: &LinkMessage) -> Option<KernelLink> {
     let mut parent = None;
     let mut kind = KernelKind::Device;
     let mut promote_secondaries = None;
+    let mut carrier = None;
     for attribute in &message.attributes {
         match attribute {
             LinkAttribute::IfName(found) => name = Some(found.clone()),
             LinkAttribute::Controller(index) => master = Some(*index),
             LinkAttribute::Link(index) => parent = Some(*index),
             LinkAttribute::LinkInfo(infos) => kind = kind_of(infos),
+            LinkAttribute::Carrier(found) => carrier = Some(*found != 0),
             LinkAttribute::AfSpecUnspec(families) => {
                 promote_secondaries = promotes(families).or(promote_secondaries);
             }
             _ => {}
         }
+    }
+    if message.header.flags.contains(LinkFlags::Loopback) {
+        kind = KernelKind::Loopback;
     }
     Some(KernelLink {
         index: message.header.index,
@@ -75,6 +80,7 @@ pub(crate) fn link(message: &LinkMessage) -> Option<KernelLink> {
         master: master.filter(|index| *index != 0),
         parent: parent.filter(|index| *index != 0 && *index != message.header.index),
         up: message.header.flags.contains(LinkFlags::Up),
+        carrier,
         promote_secondaries,
     })
 }
@@ -372,6 +378,27 @@ mod tests {
         assert_eq!(card.promote_secondaries, None, "no IPv4 configuration said");
         let released = link(&named("eth0", vec![LinkAttribute::Controller(0)])).expect("a link");
         assert_eq!(released.master, None, "master 0 is none");
+    }
+
+    #[test]
+    fn a_link_s_carrier_reads_as_the_kernel_says_it_or_as_unsaid() {
+        // Partition: a carrier, none, and nothing said (rtnetlink(7):
+        // `IFLA_CARRIER` is a byte, nought for none).
+        let carrier = |attributes| link(&named("eth0", attributes)).expect("a link").carrier;
+        assert_eq!(carrier(vec![LinkAttribute::Carrier(1)]), Some(true));
+        assert_eq!(carrier(vec![LinkAttribute::Carrier(0)]), Some(false));
+        assert_eq!(carrier(Vec::new()), None);
+    }
+
+    #[test]
+    fn the_loopback_is_its_own_kind_whatever_else_it_says() {
+        // The kernel's flag decides (`IFF_LOOPBACK`), not a name or a kind.
+        let mut message = named("lo", vec![LinkAttribute::Carrier(1)]);
+        message.header.flags = LinkFlags::Up | LinkFlags::Loopback;
+        assert_eq!(link(&message).expect("a link").kind, KernelKind::Loopback);
+        let mut renamed = named("eth0", Vec::new());
+        renamed.header.flags = LinkFlags::Loopback;
+        assert_eq!(link(&renamed).expect("a link").kind, KernelKind::Loopback);
     }
 
     #[test]

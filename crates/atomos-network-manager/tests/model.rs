@@ -25,6 +25,7 @@ use atomos_network_manager::model::{
     Model, NetworkAddressing, NetworkObject, Object, ServedLeaseObject, Transaction, Unkind,
     configured, enforcement_key, learnt_route_key, objects, served_key,
 };
+use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::reconciler::Reconciler;
 use atomos_network_plan::{Addressing, Link, LinkKind, Network};
 use serde_json::json;
@@ -107,7 +108,10 @@ fn held() -> Observed {
     let mut fake = Fake::with_cards(&CARDS);
     let mut reconciler = Reconciler::new();
     let pass = reconciler
-        .pass(&mut fake, &intended(&gateway(), &leased()))
+        .pass(
+            &mut fake,
+            &intended(&gateway(), &Layer::default(), &leased()),
+        )
         .expect("a pass");
     assert!(pass.converged, "{pass:?}");
     fake.observe().expect("the kernel")
@@ -121,7 +125,13 @@ fn objects_of(
     enforcement: &Enforcement,
 ) -> BTreeMap<Key, Object> {
     let plan = gateway();
-    objects(&plan, &intended(&plan, facts), observed, facts, enforcement)
+    objects(
+        &plan,
+        &intended(&plan, &Layer::default(), facts),
+        observed,
+        facts,
+        enforcement,
+    )
 }
 
 /// The link object of `name` in `objects`.
@@ -197,13 +207,14 @@ fn a_kernel_that_holds_the_plan_holds_every_link_and_configures_every_network() 
             ("vpn", "wireguard"),
         ])
     );
-    // The loopback is the kernel's own: foreign, and only read.
+    // The loopback is the kernel's own: foreign, and only read, said as
+    // what the kernel's flag makes it (`IFF_LOOPBACK`).
     assert_eq!(
         *link(&objects, "lo"),
         LinkObject {
             name: "lo".to_owned(),
             index: Some(1),
-            kind: "device".to_owned(),
+            kind: "loopback".to_owned(),
             managed: false,
             up: false,
             master: None,
@@ -331,6 +342,7 @@ fn foreign(index: u32, name: &str, kind: KernelKind, master: Option<u32>) -> Ker
         master,
         parent: None,
         up: true,
+        carrier: None,
         promote_secondaries: None,
     }
 }
@@ -353,6 +365,8 @@ fn a_link_the_plan_does_not_declare_is_foreign_and_said_as_the_kernel_says_it() 
         ("mac9", KernelKind::Macvlan { mode: None }, "macvlan"),
         ("wg9", KernelKind::Wireguard, "wireguard"),
         ("tun9", KernelKind::Other("ipip".to_owned()), "ipip"),
+        ("enx9", KernelKind::Device, "device"),
+        ("wlan9", KernelKind::Wireless, "wireless"),
     ];
     for (offset, (name, kind, _)) in (100..).zip(&kinds) {
         // Each in the bridge, the bridge itself in a master the kernel
@@ -421,7 +435,7 @@ fn a_wireless_card_is_said_by_the_plan_s_word() {
     let observed = held();
     let objects = objects(
         &plan,
-        &intended(&plan, &leased()),
+        &intended(&plan, &Layer::default(), &leased()),
         &observed,
         &leased(),
         &Enforcement::default(),
@@ -443,7 +457,7 @@ fn a_session_s_network_is_configured_once_its_link_is_up_and_addressed() {
     let session = |observed: &Observed| {
         let objects = objects(
             &plan,
-            &intended(&plan, &leased()),
+            &intended(&plan, &Layer::default(), &leased()),
             observed,
             &leased(),
             &Enforcement::default(),
@@ -601,7 +615,7 @@ fn a_learnt_table_s_routes_are_what_the_kernel_holds_never_what_is_intended() {
     let plan = gateway();
     let mut fake = Fake::with_cards(&CARDS);
     let pass = Reconciler::new()
-        .pass(&mut fake, &intended(&plan, &facts))
+        .pass(&mut fake, &intended(&plan, &Layer::default(), &facts))
         .expect("a pass");
     assert!(pass.converged, "{pass:?}");
     let mut observed = fake.observe().expect("the kernel");

@@ -73,6 +73,10 @@ pub struct KernelLink {
     pub parent: Option<u32>,
     /// Whether it is administratively up (`IFF_UP`).
     pub up: bool,
+    /// Whether it has a carrier (`IFLA_CARRIER`): a cable plugged in and a
+    /// partner at its other end, an access point associated; none where
+    /// the kernel says nothing of it.
+    pub carrier: Option<bool>,
     /// Whether removing its primary IPv4 address of a subnet promotes the
     /// next of the subnet in its place (`promote_secondaries`), rather than
     /// taking every secondary with it; none where the link has no IPv4
@@ -86,6 +90,12 @@ pub struct KernelLink {
 pub enum KernelKind {
     /// No kind: a device a driver made, a card.
     Device,
+    /// The loopback link (`IFF_LOOPBACK`): no card, and nobody's to join.
+    Loopback,
+    /// A card a wireless driver made: the radio of a wireless network,
+    /// which cfg80211 says by the device's type (`DEVTYPE=wlan` in its
+    /// uevent) and route netlink does not.
+    Wireless,
     /// One end of a virtual wire pair (`veth`): the card a container or a
     /// network namespace has.
     Veth,
