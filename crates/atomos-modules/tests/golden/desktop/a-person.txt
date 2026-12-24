@@ -310,6 +310,11 @@ After=atomos-consoles.service
 MemoryMax=60%
 MemorySwapMax=15%
 MemoryLow=30%
+== /etc/udev/rules.d/70-atomos-person-devices.rules  file, 0644, 0:0
+# Written by atomos: the devices a person's own programs use, theirs while they are at the
+# seat (Q-575; CONTRIBUTING section 12, "Isolation never stands in the way of use").
+KERNEL=="kvm", TAG+="uaccess"
+SUBSYSTEM=="tty", KERNEL=="ttyUSB[0-9]*|ttyACM[0-9]*", TAG+="uaccess"
 == /usr/lib/systemd/user/app-de.ts13.atomos.ArchiveManager.service  file, 0644, 0:0
 # Written by atomos: app-de.ts13.atomos.ArchiveManager.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.

@@ -8,7 +8,7 @@
 //! `kernel/module/main.c` (Linux 6.12), modelled in [`kernel_refuses`]; and
 //! [`blocklist::BLOCKED`], the one source.
 
-use atomos_config::expectations::{KERNEL_COMMAND_LINE, blocklist};
+use atomos_config::expectations::{blocklist, kernel_command_line};
 use atomos_kernel_modules::Name;
 use proptest::prelude::*;
 
@@ -45,11 +45,13 @@ fn every_name_of_the_list_is_on_the_command_line_once_as_the_kernel_spells_it() 
     );
     // One word of the line every image boots with, under the parameter's
     // own name, the only word of that name.
-    let words: Vec<&&str> = KERNEL_COMMAND_LINE
-        .iter()
+    let nothing = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let words: Vec<&str> = kernel_command_line(&nothing)
+        .into_iter()
         .filter(|word| word.starts_with("module_blacklist="))
         .collect();
-    assert_eq!(words, [&blocklist::WORD]);
+    assert_eq!(words, [blocklist::WORD]);
     assert_eq!(
         blocklist::WORD,
         format!("{}={}", blocklist::PARAMETER, blocklist::LISTED)

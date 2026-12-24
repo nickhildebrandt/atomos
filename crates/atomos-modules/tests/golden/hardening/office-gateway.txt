@@ -20,7 +20,6 @@ net.ipv4.conf.*.secure_redirects = 0
 net.ipv4.conf.default.log_martians = 1
 net.ipv4.icmp_echo_ignore_broadcasts = 1
 net.ipv4.icmp_ignore_bogus_error_responses = 1
-kernel.yama.ptrace_scope = 2
 kernel.core_pattern = |/bin/false
 fs.suid_dumpable = 0
 dev.tty.ldisc_autoload = 0
@@ -36,6 +35,7 @@ fs.protected_symlinks = 1
 fs.protected_hardlinks = 1
 dev.tty.legacy_tiocsti = 0
 vm.unprivileged_userfaultfd = 0
+kernel.yama.ptrace_scope = 2
 net.ipv4.ip_forward = 1
 == /etc/systemd/system-generators/systemd-ssh-generator  link to /dev/null, 0777, 0:0
 == /etc/udisks2/mount_options.conf  file, 0644, 0:0
