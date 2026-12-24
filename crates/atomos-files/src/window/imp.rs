@@ -15,6 +15,7 @@ use atomos_desktop_kit::operations::Indicator;
 use atomos_desktop_kit::sidebar::Sidebar;
 
 use crate::browser::Browser;
+use crate::grid_cell::GridCell;
 use crate::history::History;
 use crate::icon::Icon;
 use crate::item::Item;
@@ -145,6 +146,7 @@ impl ObjectSubclass for Window {
     fn class_init(class: &mut Self::Class) {
         Item::ensure_type();
         Icon::ensure_type();
+        GridCell::ensure_type();
         Indicator::ensure_type();
         PathBar::ensure_type();
         Sidebar::ensure_type();

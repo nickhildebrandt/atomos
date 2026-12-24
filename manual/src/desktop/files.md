@@ -40,9 +40,10 @@ another one or on a phone's screen:
   shows files of several folders, in a line under its name.
 - Narrower than about 600 pixels, the sidebar hides, and opens over the
   view when you ask for it.
-- Narrower than about 400 pixels, **Back**, **Forward** and **New
-  Folder** leave the header bar; Alt+Left, Alt+Right and Shift+Ctrl+N
-  still do what they did.
+- Narrower than about 400 pixels, **Back**, **Forward**, **New
+  Folder** and the button that chooses the view leave the header bar;
+  Alt+Left, Alt+Right, Shift+Ctrl+N, Ctrl+1 and Ctrl+2 still do what they
+  did.
 
 The widths are counted in units that grow with the text size you set, so
 that large text moves them.
@@ -85,6 +86,12 @@ The button beside it switches between the **grid**, a grid of icons, and
 the **list**, a list with the size and date of each file; Ctrl+1 and
 Ctrl+2 choose the list and the grid. Files remembers these choices, and
 shows the next folder and the next window the same way.
+
+The grid fills its window as GNOME Files does: each row holds as many
+icons as fit, and shares its width between them, so that the room between
+the icons grows and shrinks with the window; an icon moves to the next row
+only when its row has no more room for it. A folder with fewer items than
+a row holds shows them at the start of the row.
 
 A file is hidden by three conventions, the same as in GNOME Files:
 

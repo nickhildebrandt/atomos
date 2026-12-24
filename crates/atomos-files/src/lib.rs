@@ -17,6 +17,7 @@ pub mod application;
 pub mod browser;
 pub mod file_actions;
 pub mod format;
+pub mod grid_cell;
 pub mod history;
 pub mod icon;
 pub mod item;

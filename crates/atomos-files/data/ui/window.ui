@@ -355,8 +355,13 @@
                             <property name="vexpand">true</property>
                             <property name="hscrollbar-policy">never</property>
                             <property name="child">
+                              <!-- Upstream's grid: at most 20 columns of its cells -->
+                              <!-- (src/grid_cell/), sharing each row's room. -->
                               <object class="GtkGridView" id="grid">
                                 <property name="max-columns">20</property>
+                                <style>
+                                  <class name="files-grid"/>
+                                </style>
                                 <property name="enable-rubberband">true</property>
                                 <accessibility>
                                   <property name="label" translatable="yes">Content View</property>
@@ -367,36 +372,10 @@
 <interface>
   <template class="GtkListItem">
     <property name="child">
-      <object class="GtkBox">
-        <property name="orientation">vertical</property>
-        <property name="spacing">6</property>
-        <property name="width-request">112</property>
-        <style>
-          <class name="grid-cell"/>
-        </style>
-        <child>
-          <object class="AtomosFilesIcon">
-            <property name="pixel-size">96</property>
-            <binding name="item">
-              <lookup name="item">GtkListItem</lookup>
-            </binding>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel">
-            <property name="justify">center</property>
-            <property name="wrap">true</property>
-            <property name="wrap-mode">word-char</property>
-            <property name="lines">3</property>
-            <property name="ellipsize">middle</property>
-            <property name="max-width-chars">16</property>
-            <binding name="label">
-              <lookup name="name" type="AtomosFilesItem">
-                <lookup name="item">GtkListItem</lookup>
-              </lookup>
-            </binding>
-          </object>
-        </child>
+      <object class="AtomosFilesGridCell">
+        <binding name="item">
+          <lookup name="item">GtkListItem</lookup>
+        </binding>
       </object>
     </property>
   </template>
