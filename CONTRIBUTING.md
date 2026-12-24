@@ -3091,9 +3091,12 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     its view was never told of the turn; 2026-12-23). A reference picture
     that a drawing does not match keeps the drawing, its reference and
     where they differ in the CI driver's run (`atomos-pictures/` of
-    `ATOMOS_CI_RUN`, `atomos_desktop_testkit::picture::Kept`), which a gate
-    brings home with its evidence: a picture that differs only under a
-    gate's load is read from them, never guessed at. A fixture's
+    `ATOMOS_CI_RUN`, `atomos_desktop_testkit::picture::Kept`), each test
+    under its own name, as a window target's tests share one process; a
+    run keeps those of its first 40 failed comparisons, 64 MiB at most,
+    and counts and names the rest in `beyond-the-bound.txt` (M0.254). A
+    gate brings them home with its evidence: a picture that differs only
+    under a gate's load is read from them, never guessed at. A fixture's
     generator sits beside it as `make-fixtures.*`. A file atomos writes for
     a program of its own to read is made by the writer the product uses,
     never written by hand: a build's record is begun with
