@@ -3,11 +3,12 @@
 //! What the deps stage of the CI's driver reads (decision 0200), the first
 //! byte choosing: a crate's SPDX licence expression, read into its
 //! alternatives and the one a program takes; `cargo metadata`'s answer; a snapshot's stamp, judged
-//! at a fixed moment; the manifest of Rust's stable channel; and the
+//! at a fixed moment; the list of Rust's manifests, every stable release
+//! and its day, and the toolchain snapshot's copy of them; and the
 //! command-line interface's manifest, its Debian assets naming the programs
 //! shipped. The crates' authors write the expressions, Cargo the answer,
-//! anybody with the person's account the stamp, the network the channel's
-//! manifest, whoever changes the checkout the assets. Whatever they are,
+//! anybody with the person's account the stamp and the copy, the network
+//! the list, whoever changes the checkout the assets. Whatever they are,
 //! each is read or refused, never a panic, and what is read keeps the
 //! reader's word.
 
@@ -60,15 +61,31 @@ fn exercise(data: &[u8]) {
             }
         }
         3 => {
-            if let Ok(version) = snapshot::stable_of(&text) {
-                assert_eq!(version.split('.').count(), 3, "{version}");
-                assert!(
-                    version
-                        .bytes()
-                        .all(|byte| byte == b'.' || byte.is_ascii_digit()),
-                    "{version}"
+            if let Ok(releases) = snapshot::published_of(&text) {
+                assert!(!releases.is_empty(), "a release at least");
+                for pair in releases.windows(2) {
+                    assert!(
+                        pair[0].version < pair[1].version,
+                        "in the order of versions"
+                    );
+                }
+                for release in &releases {
+                    let version = release.version.as_str();
+                    assert_eq!(version.split('.').count(), 3, "{version}");
+                    assert!(
+                        version
+                            .bytes()
+                            .all(|byte| byte == b'.' || byte.is_ascii_digit()),
+                        "{version}"
+                    );
+                }
+                // What the snapshot keeps is read back as the same releases.
+                assert_eq!(
+                    snapshot::releases_of(&snapshot::said(&releases)),
+                    Some(releases)
                 );
             }
+            let _ = snapshot::releases_of(&text);
         }
         _ => {
             // The command line's crate where the tree has it, flat before

@@ -40,6 +40,9 @@ atomos-toolchain-file = { path = "../crates/atomos-toolchain-file" }
 # A command line, read as every atomos program reads its words, with the
 # completion's answer and the help of the same words (`read_command_line`).
 atomos-arguments = { path = "../crates/atomos-arguments" }
+# An upstream's version, read by the one upstream watch's intake
+# (`read_upstream_version`).
+atomos-intake = { path = "../crates/atomos-intake" }
 # A kiosk's administrator's chord, as its configuration and its compositor
 # read it (`read_key_chord`).
 atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
@@ -922,6 +925,10 @@ path = "targets/read_cargo_configuration.rs"
 [[bin]]
 name = "read_toolchain_file"
 path = "targets/read_toolchain_file.rs"
+
+[[bin]]
+name = "read_upstream_version"
+path = "targets/read_upstream_version.rs"
 
 [[bin]]
 name = "hold_zfs_answers"

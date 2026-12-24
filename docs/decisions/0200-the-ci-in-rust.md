@@ -476,8 +476,10 @@ or constructed, and deleted from the script in the same block:
 - **The snapshots** are jobs of one definition, `atomos_ci::schedule`,
   every six hours: the advisories and, by the same age rule, Rust's
   current stable release, which the `contract` stage's toolchain check
-  now reads offline. `cargo xtask schedule` lists, runs, checks and
-  installs them; docs/ci.md's table is written from the definition;
+  now reads offline -- in the release tier alone since 2026-12-24, by the
+  intake's rule (roadmap M24.9; the coordinator's ruling of 2026-12-23
+  22:09 on archreview-r41 R41-7, block onewatch). `cargo xtask
+  schedule` lists, runs, checks and installs them; docs/ci.md's table is written from the definition;
   `ci/advisory-snapshot.py` and its units are gone, and the install
   removes the script's installed copy. The index entries of the crates
   adopted code follows, which the script had kept for the yanked check

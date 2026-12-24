@@ -304,6 +304,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-intake",
  "atomos-output",
  "atomos-secret-patterns",
  "atomos-syscall-process",
@@ -806,6 +807,7 @@ dependencies = [
  "atomos-image-viewer-model",
  "atomos-ingress",
  "atomos-init",
+ "atomos-intake",
  "atomos-ipp",
  "atomos-jinja",
  "atomos-journal",
@@ -1059,6 +1061,14 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-version",
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-intake"
+version = "0.1.0"
+dependencies = [
+ "jiff",
  "thiserror",
 ]
 
@@ -1808,6 +1818,7 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-https",
+ "atomos-intake",
  "atomos-output",
  "atomos-security-documents",
  "flate2",

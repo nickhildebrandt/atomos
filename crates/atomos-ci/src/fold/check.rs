@@ -33,6 +33,11 @@
 //!   its own gate judges, and a rule that finds a file it reads missing
 //!   says so of a tree that never held it as well as of one a pick took it
 //!   out of -- only the second is the pick's.
+//! - **The toolchain's pin** (`rust-toolchain.toml`, where the index holds
+//!   one) is no lower than the stack's and current against the toolchain
+//!   snapshot this machine keeps: the landing's judgement of the
+//!   toolchain's currency ([`crate::toolchain::landed`]; the coordinator's
+//!   ruling of 2026-12-24 11:50, decision 3).
 //! - **Both locks are current**: the fuzz targets' resolved with
 //!   `--locked`, the workspace's by the compile.
 //! - **The whole workspace compiles** (`cargo check --workspace
@@ -54,7 +59,7 @@ use atomos_output::{Outcome, Output};
 
 use super::Error;
 use crate::process::Program;
-use crate::repository;
+use crate::{repository, snapshot, toolchain};
 
 /// How long cargo may take to resolve the fuzz targets' lock.
 const RESOLVING: Duration = Duration::from_secs(600);
@@ -605,6 +610,12 @@ pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<u
             unlocked(root, Path::new("fuzz/Cargo.toml")),
         );
     }
+    if let Some(found) = toolchain_held(root, &revisions.ours)? {
+        said(
+            "the toolchain's pin is no lower than the stack's, and current (roadmap M24.9)",
+            found,
+        );
+    }
     said(
         "the whole workspace compiles, its lock current",
         ran(
@@ -616,6 +627,35 @@ pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<u
         ),
     );
     Ok(failed)
+}
+
+/// The landing's check of the toolchain's pin against `stack`'s and the
+/// machine's toolchain snapshot ([`toolchain::landed`]): what does not
+/// hold, or None where the index holds no pin to check.
+///
+/// # Errors
+///
+/// The index could not be read.
+fn toolchain_held(root: &Path, stack: &str) -> Result<Option<Vec<String>>, Error> {
+    if repository::index(root, &[toolchain::PIN])?
+        .file(toolchain::PIN)
+        .is_none()
+    {
+        return Ok(None);
+    }
+    let snapshot = snapshot::check(
+        snapshot::Kind::Toolchain,
+        snapshot::Places::from_environment()
+            .of(snapshot::Kind::Toolchain)
+            .as_deref(),
+        jiff::Timestamp::now(),
+    );
+    Ok(Some(toolchain::landed(
+        root,
+        stack,
+        &snapshot,
+        toolchain::today(),
+    )))
 }
 
 /// What Cargo says refusing the lock of the workspace of `manifest`, a

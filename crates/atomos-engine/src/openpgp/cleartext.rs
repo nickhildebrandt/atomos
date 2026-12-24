@@ -46,35 +46,20 @@ pub struct Verified {
 /// holds, with each signature and why.
 pub fn verify(keyring: &Keyring, message: &[u8], now: SystemTime) -> Result<Verified, Error> {
     if message.len() > LARGEST_MESSAGE {
-        return Err(Error::Malformed(format!(
+        return Err(Error::bound(format!(
             "a signed message of {} bytes, past the {LARGEST_MESSAGE} this reads",
             message.len()
         )));
     }
     let now = super::seconds(now)?;
     let text = std::str::from_utf8(message)
-        .map_err(|_| Error::Malformed("a signed message that is not UTF-8".to_owned()))?;
-    let Parts {
-        signed,
-        hashes,
-        block,
-    } = parts(text)?;
+        .map_err(|_| Error::armour("a signed message that is not UTF-8".to_owned()))?;
+    let Parts { signed, block } = parts(text)?;
 
+    // A conformant `Hash:` header is ignored: each signature is checked by
+    // the digest it says it was made with (RFC 9580, 6.2.2.3), and what the
+    // header says signs nothing.
     let signatures = super::signatures(&block)?;
-    // The digests the header names are the ones its signatures are made
-    // with: a header that says otherwise is a message that was changed.
-    for signature in &signatures {
-        if let Some(hash) = signature.hash()
-            && !hashes.is_empty()
-            && !hashes.contains(&hash.word())
-        {
-            return Err(Error::Malformed(format!(
-                "a signature made with {} under a header that names {}",
-                hash.word(),
-                hashes.join(", ")
-            )));
-        }
-    }
     let canonical = signed.join("\r\n");
     let good = super::judged(
         keyring,
@@ -95,19 +80,31 @@ pub fn verify(keyring: &Keyring, message: &[u8], now: SystemTime) -> Result<Veri
     })
 }
 
+/// The names of the hash algorithms as the registry writes them (RFC 9580,
+/// 9.5): what a `Hash:` header may list, and nothing else.
+const HASH_NAMES: [&str; 9] = [
+    "MD5",
+    "SHA1",
+    "RIPEMD160",
+    "SHA256",
+    "SHA384",
+    "SHA512",
+    "SHA224",
+    "SHA3-256",
+    "SHA3-512",
+];
+
 /// A clear-signed message, taken apart.
 struct Parts<'a> {
     /// The signed lines, unescaped, with their trailing spaces and tabs gone.
     signed: Vec<&'a str>,
-    /// The digests the `Hash:` header names.
-    hashes: Vec<&'a str>,
     /// The signature block, decoded.
     block: Vec<u8>,
 }
 
-/// The message's three parts: the signed lines, unescaped and with their
-/// trailing spaces and tabs gone; the digests the `Hash:` header names; and
-/// the signature block, decoded.
+/// The message's two parts, its headers held to their form: the signed
+/// lines, unescaped and with their trailing spaces and tabs gone, and the
+/// signature block, decoded.
 fn parts(text: &str) -> Result<Parts<'_>, Error> {
     let lines: Vec<&str> = text
         .split('\n')
@@ -117,28 +114,41 @@ fn parts(text: &str) -> Result<Parts<'_>, Error> {
     let line = |at: usize| lines.get(at).map(|line| line.trim_end_matches([' ', '\t']));
 
     if line(at) != Some(BEGIN) {
-        return Err(Error::Malformed(
+        return Err(Error::armour(
             "a file that does not start as a clear-signed message".to_owned(),
         ));
     }
     at += 1;
 
-    let mut hashes = Vec::new();
     loop {
         match line(at) {
             None => {
-                return Err(Error::Malformed(
+                return Err(Error::armour(
                     "a signed message that ends in its headers".to_owned(),
                 ));
             }
             Some("") => break,
             Some(header) => {
-                let names = header.strip_prefix("Hash: ").ok_or_else(|| {
-                    Error::Malformed(
+                let names = header
+                    .strip_prefix("Hash: ")
+                    .or((header == "Hash:").then_some(""));
+                let names = names.ok_or_else(|| {
+                    Error::header(
                         "a header on a clear-signed message other than `Hash:`".to_owned(),
                     )
                 })?;
-                hashes.extend(names.split(',').map(str::trim));
+                // A header that holds anything but a list of the registry's
+                // names is no conformant one, and the message is declined
+                // (RFC 9580, 6.2.2.3).
+                if let Some(name) = names
+                    .split(',')
+                    .map(|name| name.trim_matches([' ', '\t']))
+                    .find(|name| !HASH_NAMES.contains(name))
+                {
+                    return Err(Error::header(format!(
+                        "a `Hash:` header that lists {name:?}, the name of no hash algorithm"
+                    )));
+                }
             }
         }
         at += 1;
@@ -148,7 +158,7 @@ fn parts(text: &str) -> Result<Parts<'_>, Error> {
     let mut signed = Vec::new();
     loop {
         let Some(raw) = lines.get(at) else {
-            return Err(Error::Malformed(
+            return Err(Error::armour(
                 "a signed message with no signature".to_owned(),
             ));
         };
@@ -158,11 +168,14 @@ fn parts(text: &str) -> Result<Parts<'_>, Error> {
             break;
         }
         // A line that starts with a dash is escaped, `- `, so that none of
-        // the message can be taken for the armour around it.
-        let unescaped = if let Some(rest) = trimmed.strip_prefix("- ") {
-            rest
+        // the message can be taken for the armour around it, and any other
+        // line may be (RFC 9580, 7.2). The prefix is taken off before the
+        // spaces and tabs at the line's end, so that an escaped empty line,
+        // `- `, is the empty line it stands for.
+        let unescaped = if let Some(rest) = raw.strip_prefix("- ") {
+            rest.trim_end_matches([' ', '\t'])
         } else if trimmed.starts_with('-') {
-            return Err(Error::Malformed(
+            return Err(Error::armour(
                 "a line in a signed message that starts with a dash and is not escaped".to_owned(),
             ));
         } else {
@@ -176,27 +189,83 @@ fn parts(text: &str) -> Result<Parts<'_>, Error> {
         .iter()
         .any(|line| !line.trim().is_empty())
     {
-        return Err(Error::Malformed(
+        return Err(Error::armour(
             "a signed message with more after its signature".to_owned(),
         ));
     }
-    Ok(Parts {
-        signed,
-        hashes,
-        block,
-    })
+    Ok(Parts { signed, block })
 }
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::parts;
+
+    /// A clear-signed message of `lines`, its signature block `foo`.
+    fn message(lines: &[String]) -> String {
+        let mut text = "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n".to_owned();
+        for line in lines {
+            text.push_str(line);
+            text.push('\n');
+        }
+        text + "-----BEGIN PGP SIGNATURE-----\n\nZm9v\n-----END PGP SIGNATURE-----\n"
+    }
+
+    /// An escaped empty line is the empty line, its prefix taken off
+    /// before the line's end is (RFC 9580, 7.2). Technique: boundary -- the
+    /// shortest escape. Oracle: the RFC.
+    #[test]
+    fn an_escaped_empty_line_is_the_empty_line() {
+        let text = message(&["- ".to_owned(), "- \t ".to_owned(), "- - ".to_owned()]);
+        let read = parts(&text).expect("a message");
+        assert_eq!(read.signed, ["", "", "-"]);
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Any line may be dash-escaped: escaping any of a message's lines,
+        /// then reading it, gives the lines as they were (RFC 9580, 7.2).
+        /// Technique: property. Oracle: the RFC's reversal, the identity.
+        #[test]
+        fn escaping_then_reading_is_the_identity(
+            lines in prop::collection::vec("[ -~]{0,12}", 0..6),
+            chosen in any::<u8>(),
+        ) {
+            // The lines as a signer has them: one that starts with a dash
+            // must be escaped, and the spaces and tabs at their ends are
+            // none of the text.
+            let lines: Vec<String> = lines
+                .into_iter()
+                .map(|line| line.trim_end_matches([' ', '\t']).to_owned())
+                .collect();
+            let escaped = |chosen: u8| -> Vec<String> {
+                lines
+                    .iter()
+                    .enumerate()
+                    .map(|(index, line)| {
+                        if line.starts_with('-') || chosen & (1 << index) != 0 {
+                            format!("- {line}")
+                        } else {
+                            line.clone()
+                        }
+                    })
+                    .collect()
+            };
+            let plain = message(&escaped(0));
+            let some = message(&escaped(chosen));
+            let read = parts(&some).expect("a message");
+            prop_assert_eq!(&read.signed, &parts(&plain).expect("a message").signed);
+            prop_assert_eq!(read.signed, lines.iter().map(String::as_str).collect::<Vec<_>>());
+        }
+    }
 
     #[test]
     fn the_signed_text_is_unescaped_and_ends_where_the_signature_starts() {
         let message = "-----BEGIN PGP SIGNED MESSAGE-----\r\nHash: SHA256\n\nOrigin: Debian \n- -- dash\nlast\t\n-----BEGIN PGP SIGNATURE-----\n\nZm9v\n-----END PGP SIGNATURE-----\n\n";
         let read = parts(message).expect("a message");
         assert_eq!(read.signed, ["Origin: Debian", "-- dash", "last"]);
-        assert_eq!(read.hashes, ["SHA256"]);
         assert_eq!(read.block, b"foo");
     }
 

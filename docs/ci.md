@@ -114,9 +114,16 @@ itself; the replay stage's one job builds the fuzz targets and replays
 their corpora (below); and beside the contract stage's script,
 `contract/cryptography` holds atomos-cryptography to be the one crate that
 chooses cryptography (CONTRIBUTING §4) on what `cargo metadata` resolved
-for both workspaces, and `contract/toolchain` holds the index's
-`rust-toolchain.toml` to the current stable release the toolchain snapshot
-names (§2), since CI-5c (M0.86). Every job is a program in a process group
+for both workspaces, and in the release tier alone `contract/toolchain`
+holds the index's `rust-toolchain.toml` to the stable releases the
+toolchain snapshot names (§2), since CI-5c (M0.86) -- once the intake's
+rule makes the oldest release after the pin due, a week after the day it
+came out (roadmap M24.9); the landing's `cargo xtask fold check` holds
+the same, and that the pin is no lower than the stack's; a block's stages
+never judge it, so that a release day turns no block red (the
+coordinator's rulings of 2026-12-23, archreview-r41 R41-7, and of
+2026-12-24 11:50).
+Every job is a program in a process group
 of its own, the driver's own work among them -- the driver's own program,
 `cargo xtask job <stage>/<name>`, as the run's plan names the job -- so
 that every job can be ended, and what every job spent of the processor is

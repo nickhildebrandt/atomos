@@ -1,7 +1,7 @@
 a whole run of the feature tier, its times kept under feature
 on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
 
-27 jobs, started in this order as they fit:
+26 jobs, started in this order as they fit:
    1  commit/messages        1 core, 0.50 GiB; the feature tier runs it
                              the block's commit messages, read with git, the driver's own program: cargo xtask job commit/messages
    2  format/rustfmt         1 core, 0.50 GiB; the feature tier runs it
@@ -40,21 +40,19 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                              bash ci/legacy.sh contract
   19  contract/cryptography  1 core, 0.50 GiB; the feature tier runs it
                              cargo metadata of both workspaces, and the cryptography audit over it and the index, the driver's own program: cargo xtask job contract/cryptography
-  20  contract/toolchain     1 core, 0.50 GiB; the feature tier runs it
-                             the index's toolchain pin against the toolchain snapshot, the driver's own program: cargo xtask job contract/toolchain
-  21  contract/suites        1 core, 0.50 GiB; the feature tier runs it
+  20  contract/suites        1 core, 0.50 GiB; the feature tier runs it
                              cargo metadata of both workspaces, every test target in the stages of its suite, the driver's own program: cargo xtask job contract/suites
-  22  clippy/legacy          1 core, 8 GiB, builds in target; the feature tier runs it
+  21  clippy/legacy          1 core, 8 GiB, builds in target; the feature tier runs it
                              bash ci/legacy.sh clippy
-  23  docbuild/legacy        1 core, 8 GiB, builds in target; the feature tier runs it
+  22  docbuild/legacy        1 core, 8 GiB, builds in target; the feature tier runs it
                              bash ci/legacy.sh docbuild
-  24  docbuild/doctests      1 core, 8 GiB, the tests' turn, builds in target; the feature tier runs it
+  23  docbuild/doctests      1 core, 8 GiB, the tests' turn, builds in target; the feature tier runs it
                              cargo test --locked --doc --workspace, started by the driver
-  25  replay/corpus          1 core, 8 GiB, builds in fuzz/target; the feature tier runs it
+  24  replay/corpus          1 core, 8 GiB, builds in fuzz/target; the feature tier runs it
                              every fuzz target built, and run once over each committed input of its corpus, the driver's own program: cargo xtask job replay/corpus
-  26  affected/legacy        1 core, 16 GiB, the tests' turn, builds in target; the feature tier runs it
+  25  affected/legacy        1 core, 16 GiB, the tests' turn, builds in target; the feature tier runs it
                              bash ci/legacy.sh affected
-  27  coverage/legacy        1 core, 16 GiB, the tests' turn, builds in target/llvm-cov-target; the feature tier runs it
+  26  coverage/legacy        1 core, 16 GiB, the tests' turn, builds in target/llvm-cov-target; the feature tier runs it
                              bash ci/legacy.sh coverage
 
 left out, not in the feature tier:

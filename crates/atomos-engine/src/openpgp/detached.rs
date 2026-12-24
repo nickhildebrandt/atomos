@@ -56,7 +56,7 @@ pub fn verify_detached(
     now: SystemTime,
 ) -> Result<Held, Error> {
     if signature.len() > LARGEST_MESSAGE {
-        return Err(Error::Malformed(format!(
+        return Err(Error::bound(format!(
             "a signature past the {LARGEST_MESSAGE} bytes this reads"
         )));
     }
@@ -80,7 +80,7 @@ fn binary(signature: &[u8]) -> bool {
 /// armour alone, with nothing before it or after it but blank lines.
 fn armoured(signature: &[u8]) -> Result<Vec<u8>, Error> {
     let text = std::str::from_utf8(signature)
-        .map_err(|_| Error::Malformed("a signature that is not armoured text".to_owned()))?;
+        .map_err(|_| Error::armour("a signature that is not armoured text".to_owned()))?;
     let lines: Vec<&str> = text
         .split('\n')
         .map(|line| line.strip_suffix('\r').unwrap_or(line))
@@ -90,16 +90,14 @@ fn armoured(signature: &[u8]) -> Result<Vec<u8>, Error> {
         .position(|line| !line.trim().is_empty())
         .filter(|at| lines[*at].trim_end() == SIGNATURE)
         .ok_or_else(|| {
-            Error::Malformed("a file that does not start as an armoured signature".to_owned())
+            Error::armour("a file that does not start as an armoured signature".to_owned())
         })?;
     let (block, read) = super::armour::decoded(&lines[start + 1..], "SIGNATURE")?;
     if lines[start + 1 + read..]
         .iter()
         .any(|line| !line.trim().is_empty())
     {
-        return Err(Error::Malformed(
-            "a signature with more after it".to_owned(),
-        ));
+        return Err(Error::armour("a signature with more after it".to_owned()));
     }
     Ok(block)
 }

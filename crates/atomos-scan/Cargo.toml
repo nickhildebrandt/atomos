@@ -40,6 +40,9 @@ atomos-engine = { workspace = true }
 atomos-error = { workspace = true }
 # The one HTTPS client the feeds are fetched over.
 atomos-https = { workspace = true }
+# The one upstream watch's intake rule, which weighs a release by the
+# vulnerabilities it fixes as this crate rates them (roadmap M24.9): a leaf.
+atomos-intake = { workspace = true }
 # The one envelope of every `--json` answer, which the report is written
 # in and read back by (roadmap M3.19).
 atomos-output = { workspace = true }

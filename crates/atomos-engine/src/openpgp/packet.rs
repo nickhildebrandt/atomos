@@ -21,57 +21,78 @@ pub(super) fn packets(mut bytes: &[u8]) -> Result<Vec<Packet<'_>>, Error> {
     let mut out = Vec::new();
     while !bytes.is_empty() {
         let mut reader = Reader::new(bytes);
-        let first = reader.u8()?;
-        if first & 0x80 == 0 {
-            return Err(Error::Malformed(
-                "a packet whose first byte does not say it is one".to_owned(),
-            ));
-        }
-        let (tag, length) = if first & 0x40 == 0 {
-            // The old format: the tag in four bits, and two bits for how
-            // long the length is.
-            let tag = (first >> 2) & 0x0f;
-            let length = match first & 0x03 {
-                0 => usize::from(reader.u8()?),
-                1 => usize::from(reader.u16()?),
-                2 => to_usize(reader.u32()?)?,
-                _ => {
-                    return Err(Error::Malformed(
-                        "a packet of indeterminate length".to_owned(),
-                    ));
-                }
-            };
-            (tag, length)
-        } else {
-            (first & 0x3f, new_length(&mut reader)?)
-        };
-        let body = reader.take(length)?;
-        out.push(Packet { tag, body });
+        let packet = framed(&mut reader).map_err(Error::framing_of)?;
+        out.push(packet);
         bytes = reader.rest();
     }
     Ok(out)
 }
 
-/// A length in the new format, which subpackets share: one, two or five
-/// octets. The partial form, a power of two followed by more, is refused.
-pub(super) fn new_length(reader: &mut Reader<'_>) -> Result<usize, Error> {
+/// The next packet: where it ends is all a read here says, so each of its
+/// refusals is one of framing.
+fn framed<'a>(reader: &mut Reader<'a>) -> Result<Packet<'a>, Error> {
+    let first = reader.u8()?;
+    if first & 0x80 == 0 {
+        return Err(Error::packet(
+            "a packet whose first byte does not say it is one".to_owned(),
+        ));
+    }
+    let (tag, length) = if first & 0x40 == 0 {
+        // The old format: the tag in four bits, and two bits for how long
+        // the length is.
+        let tag = (first >> 2) & 0x0f;
+        let length = match first & 0x03 {
+            0 => usize::from(reader.u8()?),
+            1 => usize::from(reader.u16()?),
+            2 => to_usize(reader.u32()?)?,
+            _ => {
+                return Err(Error::packet("a packet of indeterminate length".to_owned()));
+            }
+        };
+        (tag, length)
+    } else {
+        (first & 0x3f, new_length(reader)?)
+    };
+    let body = reader.take(length)?;
+    Ok(Packet { tag, body })
+}
+
+/// A packet's length in the new format: one, two or five octets. The
+/// partial form, a power of two followed by more -- a first octet from 224
+/// to 254 -- is refused.
+fn new_length(reader: &mut Reader<'_>) -> Result<usize, Error> {
     let first = reader.u8()?;
     match first {
+        224..=254 => Err(Error::packet(
+            "a packet in parts, which no key or signature is".to_owned(),
+        )),
+        _ => length_from(first, reader),
+    }
+}
+
+/// A subpacket's length (RFC 9580, 5.2.3.7): one, two or five octets,
+/// every first octet from 192 to 254 the first of two -- a subpacket has no
+/// partial form.
+pub(super) fn subpacket_length(reader: &mut Reader<'_>) -> Result<usize, Error> {
+    let first = reader.u8()?;
+    length_from(first, reader)
+}
+
+/// The length whose first octet is `first`, read on from `reader`: below
+/// 192 that octet alone, 255 four more, anything else one more.
+fn length_from(first: u8, reader: &mut Reader<'_>) -> Result<usize, Error> {
+    match first {
         0..=191 => Ok(usize::from(first)),
-        192..=223 => {
+        255 => to_usize(reader.u32()?),
+        _ => {
             let second = reader.u8()?;
             Ok(((usize::from(first) - 192) << 8) + usize::from(second) + 192)
         }
-        255 => to_usize(reader.u32()?),
-        _ => Err(Error::Malformed(
-            "a packet in parts, which no key or signature is".to_owned(),
-        )),
     }
 }
 
 fn to_usize(value: u32) -> Result<usize, Error> {
-    usize::try_from(value)
-        .map_err(|_| Error::Malformed("a length past the address space".to_owned()))
+    usize::try_from(value).map_err(|_| Error::packet("a length past the address space".to_owned()))
 }
 
 /// Reading a packet's body from the front, every read checked against what
@@ -90,7 +111,7 @@ impl<'a> Reader<'a> {
     /// The next `count` bytes.
     pub(super) fn take(&mut self, count: usize) -> Result<&'a [u8], Error> {
         if count > self.bytes.len() {
-            return Err(Error::Malformed(format!(
+            return Err(Error::packet(format!(
                 "{count} bytes wanted where {} are left",
                 self.bytes.len()
             )));
@@ -134,7 +155,7 @@ impl<'a> Reader<'a> {
             Some(&top) => top != 0 && 8 * bytes.len() - bits == top.leading_zeros() as usize,
         };
         if !exact {
-            return Err(Error::Malformed(
+            return Err(Error::packet(
                 "an integer whose length in bits is not its length".to_owned(),
             ));
         }
@@ -154,6 +175,7 @@ impl<'a> Reader<'a> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Error, Malformed};
     use super::{Packet, Reader, packets};
 
     #[test]
@@ -190,7 +212,13 @@ mod tests {
             &[0xc2, 192][..],       // a two-octet length cut short
             &[0xc2, 255, 0, 0][..], // a five-octet length cut short
         ] {
-            assert!(packets(broken).is_err(), "{broken:?}");
+            assert!(
+                matches!(
+                    packets(broken),
+                    Err(Error::Malformed(Malformed::Framing(_)))
+                ),
+                "{broken:?}"
+            );
         }
     }
 

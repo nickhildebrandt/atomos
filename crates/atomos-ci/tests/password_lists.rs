@@ -238,7 +238,7 @@ fn stage_3_builds_the_lists_of_compromised_passwords_again() {
     // starts it (decision 0200: every job a program).
     assert!(Work::PasswordLists.is_own());
     assert_eq!(
-        plan::own("mechanism/password-lists", Vec::new()),
+        plan::own("mechanism/password-lists", &[]),
         Some(Work::PasswordLists)
     );
     assert_eq!(

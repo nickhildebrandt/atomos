@@ -31,7 +31,7 @@ pub(super) fn decoded(lines: &[&str], kind: &str) -> Result<(Vec<u8>, usize), Er
             !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
         });
         if !header {
-            return Err(Error::Malformed(format!(
+            return Err(Error::armour(format!(
                 "a {kind} with a line where its headers are that is not a header"
             )));
         }
@@ -41,7 +41,7 @@ pub(super) fn decoded(lines: &[&str], kind: &str) -> Result<(Vec<u8>, usize), Er
     let mut checksum = false;
     loop {
         let Some(line) = lines.get(at) else {
-            return Err(Error::Malformed(format!("a {kind} that does not end")));
+            return Err(Error::armour(format!("a {kind} that does not end")));
         };
         let line = line.trim_end_matches([' ', '\t', '\r']);
         at += 1;
@@ -49,7 +49,7 @@ pub(super) fn decoded(lines: &[&str], kind: &str) -> Result<(Vec<u8>, usize), Er
             break;
         }
         if checksum {
-            return Err(Error::Malformed(format!(
+            return Err(Error::armour(format!(
                 "a {kind} with more after its checksum than its end"
             )));
         }
@@ -72,13 +72,13 @@ pub(super) fn decoded(lines: &[&str], kind: &str) -> Result<(Vec<u8>, usize), Er
 pub(super) fn base64(text: &str) -> Result<Vec<u8>, Error> {
     let bytes = text.as_bytes();
     if !bytes.len().is_multiple_of(4) {
-        return Err(Error::Malformed(
+        return Err(Error::armour(
             "base64 whose length is not a multiple of four".to_owned(),
         ));
     }
     let padding = bytes.iter().rev().take_while(|&&b| b == b'=').count();
     if padding > 2 {
-        return Err(Error::Malformed("base64 with more than two `=`".to_owned()));
+        return Err(Error::armour("base64 with more than two `=`".to_owned()));
     }
     let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
     let mut acc: u32 = 0;
@@ -91,7 +91,7 @@ pub(super) fn base64(text: &str) -> Result<Vec<u8>, Error> {
             b'+' => 62,
             b'/' => 63,
             _ => {
-                return Err(Error::Malformed(format!(
+                return Err(Error::armour(format!(
                     "base64 with the character {:?} in it",
                     char::from(byte)
                 )));
@@ -106,7 +106,7 @@ pub(super) fn base64(text: &str) -> Result<Vec<u8>, Error> {
         }
     }
     if acc != 0 {
-        return Err(Error::Malformed(
+        return Err(Error::armour(
             "base64 whose padding hides bits that are not zero".to_owned(),
         ));
     }

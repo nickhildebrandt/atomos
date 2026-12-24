@@ -2295,6 +2295,7 @@ entered by the block that adds it.
 | M23.21 | - | in force | owed: STORAGE |
 | M23.22 | amended 2026-12-20 | in force | owed: DOCS, STORAGE |
 | M23.23 | - | in force | none: measurements that set the sidecar's limits and inform the owner's choices |
+| M24.9 | - | in force | REQ-CI-590, REQ-DEP-12, REQ-DEP-13, REQ-DEP-14, REQ-DEP-15, REQ-DEP-16, REQ-DEP-17, REQ-DEP-18 |
 
 ## Paragraphs of CONTRIBUTING
 

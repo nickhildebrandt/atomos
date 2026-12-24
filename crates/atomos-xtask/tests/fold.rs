@@ -740,6 +740,68 @@ fn a_pick_that_applied_both_sides_passes_and_what_breaks_is_named() {
     assert!(said.all().contains("no-cargo-here"), "{said:?}");
 }
 
+/// `[toolchain]` pinned to `release`.
+fn pin(release: &str) -> String {
+    format!("[toolchain]\nchannel = \"{release}\"\n")
+}
+
+/// A stack pinned to Rust 1.100.1, the newest release its machine's
+/// toolchain snapshot -- current, in the repository's own `RUSTUP_HOME` --
+/// knows, with `theirs` picked onto it: the landing's check, and what it
+/// said.
+fn landing(theirs: &[(&str, &str)]) -> Said {
+    let fixture = Repository::new(&[("rust-toolchain.toml", &pin("1.100.1"))]);
+    fixture.commit(&RECORDS, "the records");
+    let rustup = fixture.directory.path().join("rustup");
+    let snapshot = rustup.join("atomos-toolchain-snapshot");
+    std::fs::create_dir_all(&snapshot).expect("made");
+    let stamp = Run::new("date")
+        .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
+        .output()
+        .expect("date ran");
+    std::fs::write(snapshot.join("atomos-refreshed"), &stamp.stdout).expect("stamped");
+    std::fs::write(
+        snapshot.join("stable"),
+        "1.100.0 2026-11-12\n1.100.1 2026-11-27\n",
+    )
+    .expect("written");
+    let (picked, applied) = fixture.pick(&[("README.md", "the stack\n")], theirs);
+    assert!(applied);
+    fixture.xtask(
+        &["fold", "check", "--onto", "HEAD~1", &picked],
+        &[("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))],
+    )
+}
+
+/// Verifies: REQ-CI-590. Technique: scenario -- a block that lowers the
+/// pin, and one that keeps it, picked onto a stack pinned to the newest
+/// release. Oracle: the coordinator's ruling of 2026-12-24 11:50 (decision
+/// 3): the landing never lowers the toolchain's pin nor lands a stale one,
+/// judged against the machine's toolchain snapshot.
+#[test]
+fn a_landing_holds_the_toolchain_s_pin() {
+    let said = landing(&[("rust-toolchain.toml", &pin("1.100.0"))]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all().contains(
+            "toolchain currency: the pin, 1.100.0, is lower than the stack's, 1.100.1: a landing \
+             never lowers the toolchain"
+        ) && said
+            .all()
+            .contains("pinned to 1.100.0 but Rust 1.100.1 came out on 2026-11-27"),
+        "{said:?}"
+    );
+    // A file no rule of the repository's reads: a page of docs/ would be
+    // one no link leads to (C-DOCS-1).
+    let said = landing(&[("a.txt", "a block that keeps the pin\n")]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all()
+            .contains("the toolchain's pin is no lower than the stack's, and current"),
+        "{said:?}"
+    );
+}
+
 #[test]
 fn a_path_is_a_file_s_name_and_a_file_both_sides_added_has_no_base() {
     let fixture = Repository::new(&[("docs/table.md", &table(&[("1", "a")]))]);

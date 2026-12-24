@@ -1511,7 +1511,7 @@ fn job(arguments: &[String]) -> ExitCode {
         usage_error("job takes the id of a job of the driver's own: job <stage>/<name>");
         return ExitCode::from(USAGE);
     };
-    let Some(work) = plan::own(id, handed.to_vec()) else {
+    let Some(work) = plan::own(id, handed) else {
         usage_error(&format!("{id} names no job of the driver's own"));
         return ExitCode::from(USAGE);
     };
@@ -1620,7 +1620,9 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
         Work::Binding => crate::binding::run(root, &within.run.join("binding"), log),
         Work::Cryptography => crate::cryptography::run(root, log, &unset()),
         // The pin against the snapshot found as the run finds it.
-        Work::Toolchain => crate::toolchain::run(root, log, &snapshots().toolchain),
+        Work::Toolchain => {
+            crate::toolchain::run(root, log, &snapshots().toolchain, crate::toolchain::today())
+        }
         // Cargo, asked for each workspace's targets, within its bound.
         Work::Suites => crate::suites::run(root, log),
         // The sources in the cache the run's environment names, the test

@@ -477,6 +477,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-intake",
  "atomos-output",
  "atomos-secret-patterns",
  "atomos-syscall-process",
@@ -1609,6 +1610,17 @@ dependencies = [
  "hex",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-intake"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "jiff",
+ "proptest",
  "thiserror",
 ]
 
@@ -2812,6 +2824,7 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-https",
+ "atomos-intake",
  "atomos-output",
  "atomos-security-documents",
  "atomos-testkit",

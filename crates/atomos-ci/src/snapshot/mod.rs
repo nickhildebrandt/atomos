@@ -19,10 +19,14 @@
 //!   `$CARGO_HOME/advisory-dbs`, which `cargo deny --offline` and `cargo
 //!   audit --no-fetch --db` read: the place is cargo-deny's own, so that
 //!   both tools read the one copy.
-//! - **The toolchain**'s copy is the version of Rust's stable channel as
-//!   its manifest says it (`channel-rust-stable.toml`, `[pkg.rust]`),
-//!   against which the pin of `rust-toolchain.toml` is held to be the
-//!   current stable release (§2). It is kept beside the toolchains it
+//! - **The toolchain**'s copy is every stable release of Rust and the day
+//!   it came out, as the list of Rust's published manifests says them
+//!   (`manifests.txt`: `dist/<day>/channel-rust-<version>.toml`), against
+//!   which the release tier and the landing check hold the pin of
+//!   `rust-toolchain.toml` to the oldest release after it once the
+//!   intake's hold of that one has passed (§2, [`crate::toolchain`]) --
+//!   every release, not the newest alone, so that a release the newest
+//!   followed is judged by its own day. It is kept beside the toolchains it
 //!   judges, under `$RUSTUP_HOME/atomos-toolchain-snapshot`: every user
 //!   that builds with the machine's toolchain reads its `RUSTUP_HOME` --
 //!   a gate host's slots each have a home of their own and share the
@@ -40,6 +44,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_intake::version::Version;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::{SignedDuration, Timestamp};
 
@@ -62,11 +67,14 @@ pub const STAMP: &str = "atomos-refreshed";
 /// a hash of it.
 pub const COPY: &str = "advisory-db-";
 
-/// The file the toolchain's copy is, in its place.
+/// The file the toolchain's copy is, in its place: every stable release,
+/// a line each in the order of their versions, its version and the day it
+/// came out, `1.101.0 2026-12-24`.
 pub const STABLE: &str = "stable";
 
-/// Where Rust's stable channel says its release.
-pub const CHANNEL: &str = "https://static.rust-lang.org/dist/channel-rust-stable.toml";
+/// Where Rust lists every manifest it published, each under the day it
+/// came out: a stable release's as `dist/<day>/channel-rust-<version>.toml`.
+pub const RELEASES: &str = "https://static.rust-lang.org/manifests.txt";
 
 /// How long a refresh may take: a clone of the advisory database, a few
 /// tens of megabytes.
@@ -170,7 +178,8 @@ impl Places {
 /// A snapshot found current.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Current {
-    /// What it is: the advisories' copy, or the stable release's version.
+    /// What it is: the advisories' copy, or the stable releases, each with
+    /// the day it came out ([`releases_of`]).
     pub held: String,
     /// How old it is, as a sentence.
     pub said: String,
@@ -292,7 +301,7 @@ pub fn judged(
 }
 
 /// What `kind`'s place holds: its copies -- the advisories' directories,
-/// or the stable release's version, one if its file holds one -- and its
+/// or the stable releases, one copy if its file holds them -- and its
 /// stamp.
 fn held(kind: Kind, place: &Path) -> (Vec<String>, Option<String>) {
     let stamp = std::fs::read_to_string(place.join(STAMP)).ok();
@@ -315,7 +324,8 @@ fn held(kind: Kind, place: &Path) -> (Vec<String>, Option<String>) {
         }
         Kind::Toolchain => std::fs::read_to_string(place.join(STABLE))
             .ok()
-            .and_then(|text| version_of(&text))
+            .and_then(|text| releases_of(&text))
+            .map(|releases| said(&releases))
             .into_iter()
             .collect(),
     };
@@ -328,6 +338,52 @@ fn held(kind: Kind, place: &Path) -> (Vec<String>, Option<String>) {
 fn version_of(text: &str) -> Option<String> {
     let version = text.trim();
     atomos_toolchain_file::is_release(version).then(|| version.to_owned())
+}
+
+/// Rust's stable release, as its channel's manifest says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stable {
+    /// Its version, a release by its whole version: `1.101.0`.
+    pub version: Version,
+    /// The day it came out.
+    pub released: jiff::civil::Date,
+}
+
+impl std::fmt::Display for Stable {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{} {}", self.version, self.released)
+    }
+}
+
+/// The stable releases the toolchain's copy holds, a line each in the
+/// order of their versions, `1.101.0 2026-12-24`: a version, a space, the
+/// day it came out, white space around the line aside; none where it holds
+/// no release, or anything else.
+#[must_use]
+pub fn releases_of(text: &str) -> Option<Vec<Stable>> {
+    let releases = text
+        .lines()
+        .map(|line| {
+            let (version, released) = line.trim().split_once(' ')?;
+            Some(Stable {
+                version: atomos_intake::version::read(&version_of(version)?).ok()?,
+                released: released.parse().ok()?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let ordered = releases
+        .windows(2)
+        .all(|pair| pair[0].version < pair[1].version);
+    (!releases.is_empty() && ordered).then_some(releases)
+}
+
+/// `releases` as the toolchain's copy holds them ([`releases_of`]).
+#[must_use]
+pub fn said(releases: &[Stable]) -> String {
+    releases
+        .iter()
+        .map(|release| release.to_string() + "\n")
+        .collect()
 }
 
 /// `kind`'s snapshot in `place`, judged at `now`.
@@ -418,8 +474,8 @@ pub enum Error {
     /// What was fetched is not what it must be.
     #[error("{0}")]
     Unfit(String),
-    /// The channel's manifest named no release.
-    #[error("the stable channel's manifest could not be read")]
+    /// The list of Rust's manifests named no stable release.
+    #[error("the list of Rust's manifests could not be read")]
     Channel(#[from] Unchannelled),
     /// The refresh's lock was not taken: another refresh held it past the
     /// wait, or the kernel refused it.
@@ -460,39 +516,56 @@ fn last(said: &[u8]) -> String {
     lines[lines.len().saturating_sub(3)..].join(" / ")
 }
 
-/// A channel's manifest that names no stable release.
+/// A list of Rust's manifests that names no stable release.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unchannelled {
-    /// It is no TOML.
-    #[error("the channel's manifest is no TOML: {0}")]
-    NoToml(String),
-    /// It names no release.
-    #[error("the channel's manifest names no [pkg.rust] version")]
-    Unnamed,
-    /// It names a release of no version.
-    #[error("the channel's manifest says the release is {0:?}, no version")]
-    NoVersion(String),
+    /// It names none.
+    #[error("the list of Rust's manifests names no stable release")]
+    Unlisted,
+    /// A stable release's manifest is listed under a day that is none.
+    #[error("the list of Rust's manifests lists {0:?} under no day")]
+    NoDay(String),
 }
 
-/// The version `channel-rust-stable.toml` says Rust's stable release is.
+/// Every stable release `manifests.txt` lists, in the order of their
+/// versions, each with the day it came out: the lines
+/// `static.rust-lang.org/dist/<day>/channel-rust-<version>.toml` whose
+/// version is a release by its whole version. A release listed twice, as
+/// a manifest published again is, came out the first day. Every other
+/// line -- a nightly's, a beta's, a channel's, a series' -- is no release.
 ///
 /// # Errors
 ///
-/// The text is no manifest of a channel, or names no release.
-pub fn stable_of(manifest: &str) -> Result<String, Unchannelled> {
-    let read: toml::Table = manifest.parse().map_err(|unread: toml::de::Error| {
-        Unchannelled::NoToml(unread.message().trim().to_owned())
-    })?;
-    let said = read
-        .get("pkg")
-        .and_then(|pkg| pkg.get("rust"))
-        .and_then(|rust| rust.get("version"))
-        .and_then(toml::Value::as_str)
-        .ok_or(Unchannelled::Unnamed)?;
-    said.split_whitespace()
-        .next()
-        .and_then(version_of)
-        .ok_or_else(|| Unchannelled::NoVersion(said.to_owned()))
+/// The list names no stable release, or one under a day that is none.
+pub fn published_of(list: &str) -> Result<Vec<Stable>, Unchannelled> {
+    let mut listed: Vec<Stable> = Vec::new();
+    for line in list.lines() {
+        let Some((day, file)) = line
+            .trim()
+            .strip_prefix("static.rust-lang.org/dist/")
+            .and_then(|rest| rest.split_once('/'))
+        else {
+            continue;
+        };
+        let Some(version) = file
+            .strip_prefix("channel-rust-")
+            .and_then(|rest| rest.strip_suffix(".toml"))
+            .and_then(version_of)
+            .and_then(|version| atomos_intake::version::read(&version).ok())
+        else {
+            continue;
+        };
+        let released = day
+            .parse()
+            .map_err(|_| Unchannelled::NoDay(line.trim().to_owned()))?;
+        listed.push(Stable { version, released });
+    }
+    listed.sort_by(|a, b| a.version.cmp(&b.version).then(a.released.cmp(&b.released)));
+    listed.dedup_by(|later, first| later.version == first.version);
+    if listed.is_empty() {
+        return Err(Unchannelled::Unlisted);
+    }
+    Ok(listed)
 }
 
 /// `kind`'s snapshot fetched anew into `place`, then stamped at the moment
@@ -559,22 +632,29 @@ pub fn refresh(kind: Kind, place: Option<&Path>, given: &Given) -> Result<Vec<St
                     "--location",
                     "--max-time",
                     "120",
-                    CHANNEL,
+                    RELEASES,
                 ])
                 .output(REFRESHING)
                 .map_err(|source| Error::Fetched {
-                    what: "the stable channel's manifest",
+                    what: "the list of Rust's manifests",
                     source,
                 })?;
             if !said.exit.success() {
                 return Err(Error::Refused {
-                    what: "the stable channel's manifest",
+                    what: "the list of Rust's manifests",
                     said: last(&said.errors),
                 });
             }
-            let version = stable_of(&String::from_utf8_lossy(&said.output))?;
-            written(&place.join(STABLE), &format!("{version}\n"))?;
-            Ok(vec![stamped(kind, place, &version)?])
+            let releases = published_of(&String::from_utf8_lossy(&said.output))?;
+            written(&place.join(STABLE), &self::said(&releases))?;
+            let newest = releases
+                .last()
+                .map_or_else(String::new, ToString::to_string);
+            Ok(vec![stamped(
+                kind,
+                place,
+                &format!("{} stable releases, the newest {newest}", releases.len()),
+            )?])
         }
     }
 }
@@ -658,8 +738,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Given, Kind, Places, STABLE, STAMP, Stale, Unchannelled, check, judged, refresh, stable_of,
-        version_of,
+        Given, Kind, Places, STABLE, STAMP, Stable, Stale, Unchannelled, check, judged,
+        published_of, refresh, releases_of, said, version_of,
     };
 
     /// The moment the cases are judged at.
@@ -879,9 +959,14 @@ mod tests {
         );
         assert!(check(Kind::Toolchain, Some(&place.join("toolchain")), now()).is_err());
         written(&place.join("toolchain").join(STABLE), "1.99.0\n");
+        assert!(check(Kind::Toolchain, Some(&place.join("toolchain")), now()).is_err());
+        written(
+            &place.join("toolchain").join(STABLE),
+            "1.98.0 2026-08-20\n1.99.0 2026-10-01\n",
+        );
         let current =
             check(Kind::Toolchain, Some(&place.join("toolchain")), now()).expect("current");
-        assert_eq!(current.held, "1.99.0");
+        assert_eq!(current.held, "1.98.0 2026-08-20\n1.99.0 2026-10-01\n");
     }
 
     #[test]
@@ -910,7 +995,7 @@ mod tests {
         written(&advisories.join(STAMP), "2026-12-21T11:00:00Z");
         let toolchain = home.join(".rustup/atomos-toolchain-snapshot");
         written(&toolchain.join(STAMP), "2026-12-21T11:00:00Z");
-        written(&toolchain.join(STABLE), "1.99.0");
+        written(&toolchain.join(STABLE), "1.99.0 2026-12-11");
         let found = super::Snapshots::found(&places, now());
         assert_eq!(
             found.environment(),
@@ -921,7 +1006,7 @@ mod tests {
         );
         assert_eq!(
             found.toolchain.map(|current| current.held),
-            Ok("1.99.0".to_owned())
+            Ok("1.99.0 2026-12-11\n".to_owned())
         );
         assert_eq!(Kind::Advisories.judged_by(), crate::model::Stage::Deps);
         assert_eq!(Kind::Toolchain.judged_by(), crate::model::Stage::Contract);
@@ -955,25 +1040,67 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-590. Technique: equivalence partitioning of the
+    /// list's lines -- a stable release's manifest, one published again, a
+    /// series', a channel's, a nightly's -- and one breaker per cause.
+    /// Oracle: the list as Rust's server writes it (manifests.txt,
+    /// 2026-12-24) and the copy's form.
     #[test]
-    fn the_stable_release_is_read_from_its_channel_s_manifest() {
-        // Partition: the manifest as Rust's server writes it; no release;
-        // a release of no version; no TOML.
+    fn every_stable_release_is_read_from_the_list_of_manifests() {
+        let list = "static.rust-lang.org/dist/2026-10-01/channel-rust-1.99.0.toml\n\
+                    static.rust-lang.org/dist/2026-10-01/channel-rust-1.99.toml\n\
+                    static.rust-lang.org/dist/2026-10-01/channel-rust-stable.toml\n\
+                    static.rust-lang.org/dist/2026-10-02/channel-rust-nightly.toml\n\
+                    static.rust-lang.org/dist/2026-11-12/channel-rust-1.100.0.toml\n\
+                    static.rust-lang.org/dist/2026-10-15/channel-rust-1.99.1.toml\n\
+                    static.rust-lang.org/dist/2026-10-20/channel-rust-1.99.1.toml\n\
+                    static.rust-lang.org/dist/channel-rust-stable.toml\n\
+                    elsewhere/2026-10-01/channel-rust-1.98.0.toml\n";
+        let releases = published_of(list).expect("releases");
+        let day = |text: &str| text.parse::<jiff::civil::Date>().expect(text);
         assert_eq!(
-            stable_of(
-                "manifest-version = \"2\"\n[pkg.rust]\nversion = \"1.92.0 (ded5c06cf 2025-12-08)\"\n"
-            ),
-            Ok("1.92.0".to_owned())
+            releases,
+            [
+                ("1.99.0", "2026-10-01"),
+                ("1.99.1", "2026-10-15"),
+                ("1.100.0", "2026-11-12")
+            ]
+            .map(|(version, released)| Stable {
+                version: atomos_intake::version::read(version).expect(version),
+                released: day(released),
+            })
+        );
+        let copy = said(&releases);
+        assert_eq!(
+            copy,
+            "1.99.0 2026-10-01\n1.99.1 2026-10-15\n1.100.0 2026-11-12\n"
+        );
+        assert_eq!(releases_of(&copy), Some(releases));
+        assert_eq!(
+            published_of("static.rust-lang.org/dist/2026-10-01/channel-rust-nightly.toml\n"),
+            Err(Unchannelled::Unlisted)
         );
         assert_eq!(
-            stable_of("[pkg.cargo]\nversion = \"1\"\n"),
-            Err(Unchannelled::Unnamed)
+            published_of("static.rust-lang.org/dist/2026-13-01/channel-rust-1.99.0.toml"),
+            Err(Unchannelled::NoDay(
+                "static.rust-lang.org/dist/2026-13-01/channel-rust-1.99.0.toml".to_owned()
+            ))
         );
         assert_eq!(
-            stable_of("[pkg.rust]\nversion = \"nightly\"\n"),
-            Err(Unchannelled::NoVersion("nightly".to_owned()))
+            releases_of(" 1.92.0 2025-12-11\n").map(|releases| said(&releases)),
+            Some("1.92.0 2025-12-11\n".to_owned())
         );
-        assert!(matches!(stable_of("[pkg\n"), Err(Unchannelled::NoToml(_))));
+        for refused in [
+            "",
+            "1.92.0",
+            "1.92 2025-12-11",
+            "1.92.0 2025-12-32",
+            "1.92.0  2025-12-11",
+            "1.93.0 2026-01-22\n1.92.0 2025-12-11\n",
+            "1.92.0 2025-12-11\n1.92.0 2025-12-11\n",
+        ] {
+            assert_eq!(releases_of(refused), None, "{refused:?}");
+        }
         assert_eq!(version_of(" 1.2.3\n"), Some("1.2.3".to_owned()));
         assert_eq!(version_of("1.2"), None);
         assert_eq!(version_of("1..2"), None);

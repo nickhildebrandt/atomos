@@ -17,7 +17,7 @@ mod common;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use atomos_engine::openpgp::{Error, Keyring, verify, verify_detached};
+use atomos_engine::openpgp::{Error, Keyring, Malformed, verify, verify_detached};
 
 fn debian() -> Keyring {
     let mut keyring = Keyring::default();
@@ -222,6 +222,71 @@ fn what_the_signature_does_not_cover_does_not_matter_and_is_not_returned() {
         let verified =
             verify(&keyring, variant.as_bytes(), common::then()).expect("the same message");
         assert_eq!(verified.text, original.text);
+    }
+}
+
+/// A conformant `Hash:` header is ignored: each signature is checked by the
+/// digest it says it was made with, whatever the header names, and a message
+/// without one is read alike (RFC 9580, 6.2.2.3). Technique: equivalence
+/// partitioning over the header. Oracle: the RFC.
+#[test]
+fn a_conformant_hash_header_is_ignored_and_the_signature_s_own_digest_rules() {
+    let signer = crafted("test-signer.pgp");
+    let text = String::from_utf8(common::fixture("openpgp", "test-signed.txt")).expect("text");
+    let then = made(HOUR / 4);
+    let original = verify(&signer, text.as_bytes(), then).expect("as signed");
+    for header in [
+        "Hash: SHA512",
+        "Hash: SHA1, SHA3-512",
+        "Hash: MD5,RIPEMD160 , SHA224, SHA3-256, SHA384",
+        "Hash: SHA256\nHash: SHA512",
+    ] {
+        let verified = verify(
+            &signer,
+            text.replace("Hash: SHA256", header).as_bytes(),
+            then,
+        )
+        .unwrap_or_else(|error| panic!("{header}: {}", atomos_error::said(&error)));
+        assert_eq!(verified, original, "{header}");
+    }
+    let headless = text.replace("Hash: SHA256\n", "");
+    assert_eq!(
+        verify(&signer, headless.as_bytes(), then).expect("without a header"),
+        original
+    );
+}
+
+/// Any line of a clear-signed message may be dash-escaped, and is read as
+/// the line it stands for (RFC 9580, 7.2): escaping, then reading, is the
+/// identity. The escaped empty line is the unit tests' of the module. Technique: exhaustive over which of the
+/// fixture's lines are escaped. Oracle: the RFC -- the message signed
+/// unescaped verifies, with the same text.
+#[test]
+fn every_line_may_be_escaped_and_is_read_as_the_line_it_stands_for() {
+    let signer = crafted("test-signer.pgp");
+    let text = String::from_utf8(common::fixture("openpgp", "test-signed.txt")).expect("text");
+    let then = made(HOUR / 4);
+    let original = verify(&signer, text.as_bytes(), then).expect("as signed");
+    let lines = ["Origin: atomos", "Label: a test", "end"];
+    for chosen in 0_u32..(1 << lines.len()) {
+        let escaped = lines
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| chosen & (1 << index) != 0)
+            .fold(text.clone(), |text, (_, line)| {
+                text.replace(&format!("\n{line}\n"), &format!("\n- {line}\n"))
+            });
+        // The fixture's own escaped line, and each one chosen.
+        assert_eq!(
+            escaped.matches("\n- ").count(),
+            1 + usize::try_from(chosen.count_ones()).expect("small"),
+            "{escaped}"
+        );
+        assert_eq!(
+            verify(&signer, escaped.as_bytes(), then).expect("escaped"),
+            original,
+            "{escaped}"
+        );
     }
 }
 
@@ -747,41 +812,55 @@ fn a_message_that_cannot_be_one_is_refused_for_what_it_is() {
     let signer = crafted("test-signer.pgp");
     let text = String::from_utf8(common::fixture("openpgp", "test-signed.txt")).expect("text");
     let refused = |message: &[u8], then: SystemTime| match verify(&signer, message, then) {
-        Err(Error::Malformed(why)) => why,
+        Err(Error::Malformed(cause)) => cause,
         other => panic!("{other:?}"),
     };
     let then = made(HOUR / 4);
     assert_eq!(
         refused(&vec![b'\n'; (16 << 20) + 1], then),
-        format!(
+        Malformed::Bound(format!(
             "a signed message of {} bytes, past the {} this reads",
             (16 << 20) + 1,
             16 << 20
-        )
+        ))
     );
     assert_eq!(
         refused(&[text.as_bytes(), b"\xff"].concat(), then),
-        "a signed message that is not UTF-8"
+        Malformed::Armour("a signed message that is not UTF-8".to_owned())
     );
-    // A header naming one digest over a signature made with another.
+    // A `Hash:` header that is no list of the registry's names (RFC 9580,
+    // 6.2.2.3).
+    for (header, name) in [
+        ("Hash: SHA256, anything", "anything"),
+        ("Hash: SHA256,", ""),
+        ("Hash: sha256", "sha256"),
+        ("Hash:", ""),
+    ] {
+        assert_eq!(
+            refused(text.replace("Hash: SHA256", header).as_bytes(), then),
+            Malformed::Header(format!(
+                "a `Hash:` header that lists {name:?}, the name of no hash algorithm"
+            ))
+        );
+    }
     assert_eq!(
         refused(
-            text.replace("Hash: SHA256", "Hash: SHA512").as_bytes(),
+            text.replace("Hash: SHA256", "Charset: UTF-8").as_bytes(),
             then
         ),
-        "a signature made with SHA256 under a header that names SHA512"
+        Malformed::Header("a header on a clear-signed message other than `Hash:`".to_owned())
     );
     let (head, _) = text.split_once("\n\n").expect("headers, then the text");
     assert_eq!(
         refused(head.as_bytes(), then),
-        "a signed message that ends in its headers"
+        Malformed::Armour("a signed message that ends in its headers".to_owned())
     );
     let (unsigned, _) = text
         .split_once("-----BEGIN PGP SIGNATURE-----")
         .expect("a signature");
     assert_eq!(
         refused(unsigned.as_bytes(), then),
-        "a signed message with no signature"
+        Malformed::Armour("a signed message with no signature".to_owned())
     );
 }
 
@@ -931,6 +1010,28 @@ impl Edit {
     }
 }
 
+/// Whether a refusal where `sqv` accepts is one this verifier declares:
+/// a form it refuses and `sqv` reads (the [`Malformed`] causes that say so:
+/// armour that only nearly says where a part starts, a header that is no
+/// list of hash names, a packet it cannot frame after the good signatures,
+/// a signature of the other type) -- or a signature beside a good one that
+/// this cannot read or that does not hold, by a trusted key, which refuses
+/// the file here as it does for gpgv (`gnupg` false), where sqv lets the
+/// good one carry it.
+fn declared_strictness<T>(ours: &Result<T, Error>, gnupg: bool) -> bool {
+    match ours {
+        Err(Error::Malformed(Malformed::Packet(_)) | Error::Forged(_)) => !gnupg,
+        Err(Error::Malformed(cause)) => matches!(
+            cause,
+            Malformed::Armour(_)
+                | Malformed::Header(_)
+                | Malformed::Framing(_)
+                | Malformed::SignatureType(_)
+        ),
+        _ => false,
+    }
+}
+
 fn edit() -> impl proptest::strategy::Strategy<Value = Edit> {
     use proptest::prelude::*;
     // What an edit writes is what a text file holds: letters, digits, the
@@ -968,19 +1069,9 @@ proptest::proptest! {
         // and where gpgv agrees with it, gpgv's refusal counts the same.
         proptest::prop_assert!(ours.is_err() || theirs, "{:?}", edits);
         proptest::prop_assert!(ours.is_err() || gnupg || theirs != gnupg, "{:?}", edits);
-        // Stricter in two ways only. About the form a file is in: armour
-        // that only nearly says where the signature starts is refused here
-        // and read by both tools. And about a signature by a trusted key
-        // that does not hold beside one that does: that refuses the file
-        // here, as it does for gpgv, where sqv lets the good one carry it.
+        // Stricter only where this declares it.
         if theirs && ours.is_err() {
-            proptest::prop_assert!(
-                matches!(ours, Err(Error::Malformed(_)))
-                    || (matches!(ours, Err(Error::Forged(_))) && !gnupg),
-                "{:?} -> {:?}",
-                edits,
-                ours
-            );
+            proptest::prop_assert!(declared_strictness(&ours, gnupg), "{:?} -> {:?}", edits, ours);
         }
         if let Ok(verified) = ours {
             // The text sqv authenticates, without the line-end spaces and
@@ -1021,17 +1112,10 @@ proptest::proptest! {
         // refuses the file over it.
         proptest::prop_assert!(ours.is_err() || theirs, "{:?}", edits);
         proptest::prop_assert!(ours.is_err() || gnupg || theirs != gnupg, "{:?}", edits);
-        // Stricter only about the form the armour is in, and about a bad
-        // signature by a trusted key beside a good one, which gpgv refuses
-        // too and sqv lets the good one carry.
+        // Stricter only where this declares it, as for a clear-signed
+        // message.
         if theirs && ours.is_err() {
-            proptest::prop_assert!(
-                matches!(ours, Err(Error::Malformed(_)))
-                    || (matches!(ours, Err(Error::Forged(_))) && !gnupg),
-                "{:?} -> {:?}",
-                edits,
-                ours
-            );
+            proptest::prop_assert!(declared_strictness(&ours, gnupg), "{:?} -> {:?}", edits, ours);
         }
     }
 }

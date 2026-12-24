@@ -153,8 +153,8 @@ print("ATOMOS_FIXTURE_DIRTY=0")
 const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n\
                      device\t/dev/null\t-\tall\tthe tests' one need\n";
 
-/// The stable release the fixture's toolchain snapshot says is current, and
-/// the pin of a repository the contract stage passes.
+/// The pin of a repository the contract stage passes: a concrete stable
+/// release, which the deps stage's one reader of it takes.
 const PINNED: &str = "1.99.0";
 
 /// The register of technology choices in `docs/planning/performance.md`
@@ -298,29 +298,20 @@ impl Fixture {
         fixture.git(&["init", "-q"]);
         deps_fixture::workspace(&fixture.root());
         fixture.git(&["add", "."]);
-        // A current toolchain snapshot of the fixture's own, which says the
-        // stable release is the one `audited` pins.
-        let snapshot = fixture.rustup().join("atomos-toolchain-snapshot");
-        std::fs::create_dir_all(&snapshot).expect("made");
-        std::fs::write(snapshot.join(atomos_ci::snapshot::STAMP), &said.stdout).expect("stamped");
-        std::fs::write(
-            snapshot.join(atomos_ci::snapshot::STABLE),
-            format!("{PINNED}\n"),
-        )
-        .expect("written");
         fixture
     }
 
-    /// The fixture's own `RUSTUP_HOME`, which holds its toolchain snapshot
-    /// alone: a run of the driver here never reads the machine's.
+    /// The fixture's own `RUSTUP_HOME`, which holds the machine's
+    /// toolchains linked and nothing else: a run of the driver here never
+    /// reads the machine's toolchain snapshot.
     fn rustup(&self) -> PathBuf {
         self.directory.path().join("rustup")
     }
 
-    /// The environment that points the driver at the fixture's toolchain
-    /// snapshot. The snapshot's place is `RUSTUP_HOME`'s, so the fixture's
-    /// home is named; and a home with no toolchain leaves rustup's proxy
-    /// nothing to run, so the compiler Cargo asks of the target is named
+    /// The environment that points the driver at the fixture's own
+    /// `RUSTUP_HOME`, where the toolchain snapshot's place is; and a home
+    /// with no toolchain leaves rustup's proxy nothing to run, so the
+    /// compiler Cargo asks of the target is named
     /// too -- the one beside the cargo that runs the tests.
     fn toolchain(&self) -> [(&'static str, PathBuf); 2] {
         self.installed();
@@ -425,8 +416,7 @@ impl Fixture {
     /// The repository made one the contract stage's jobs of the driver's
     /// own beside the stage's script pass: the tree stage 1 passes and a
     /// workspace Cargo resolves joined to it, the cryptography audit's
-    /// tables, and the pin the fixture's toolchain snapshot says is
-    /// current, staged.
+    /// tables, and a concrete stable release pinned, staged.
     fn audited(&self) {
         // The tree stage 1 passes, which the workspace's crates join: its
         // table of test kinds and its records' index gain their rows.
@@ -616,16 +606,15 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "clippy-legacy.log",
         "contract-legacy.log",
         "contract-cryptography.log",
-        "contract-toolchain.log",
         "contract-suites.log",
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
     }
-    // Five jobs, each started and ended: clippy's, and the contract stage's
-    // four -- the shell script's checks, the cryptography audit, the
-    // toolchain's currency and the test targets' suites.
+    // Four jobs, each started and ended: clippy's, and the contract stage's
+    // three -- the shell script's checks, the cryptography audit and the
+    // test targets' suites.
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 10, "{events}");
+    assert_eq!(events.lines().count(), 8, "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
     // Each job's end says what it spent of the processor.
     for ended in events
@@ -1733,6 +1722,53 @@ fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
     assert!(said.errors.contains("ci/tools.tsv, line 1"), "{said:?}");
 }
 
+/// Verifies: REQ-CI-590. Technique: scenario. Oracle: specification -- the
+/// release tier's job of the toolchain's currency, started as a run starts
+/// it, holds the index's pin to the stable release the machine's snapshot
+/// says and the day it came out, and says what it found.
+#[test]
+fn the_release_tier_s_toolchain_job_holds_the_pin_to_the_snapshot() {
+    let fixture = Fixture::new(TOOLS);
+    fixture.audited();
+    let said = Run::new("date")
+        .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
+        .output()
+        .expect("date ran");
+    let snapshot = fixture.rustup().join("atomos-toolchain-snapshot");
+    std::fs::create_dir_all(&snapshot).expect("made");
+    std::fs::write(snapshot.join(atomos_ci::snapshot::STAMP), &said.stdout).expect("stamped");
+    let run = fixture.directory.path().join("run");
+    let job = |stable: &str| {
+        std::fs::write(snapshot.join(atomos_ci::snapshot::STABLE), stable).expect("written");
+        fixture.xtask(
+            &["job", "contract/toolchain"],
+            &[
+                ("ATOMOS_CI_TIER", "release"),
+                ("ATOMOS_CI_STRICT", "1"),
+                ("ATOMOS_CI_RUN", run.to_str().expect("a UTF-8 path")),
+            ],
+        )
+    };
+    let current = job(&format!("1.98.0 2026-08-20\n{PINNED} 2026-12-11\n"));
+    assert_eq!(current.code, Some(0), "{current:?}");
+    assert!(
+        current
+            .output
+            .contains(&format!("the pin, {PINNED}, is the current stable release")),
+        "{current:?}"
+    );
+    // A release after it, out long ago: due, and the job fails.
+    let behind = job("1.99.0 2025-12-11\n1.100.0 2026-01-01\n");
+    assert_eq!(behind.code, Some(1), "{behind:?}");
+    assert!(
+        behind.output.contains(
+            "pinned to 1.99.0 but Rust 1.100.0 came out on 2026-01-01, the current stable \
+             release 1.100.0: taken, due since 2026-01-08"
+        ),
+        "{behind:?}"
+    );
+}
+
 #[test]
 fn outside_a_repository_nothing_is_planned() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -2068,13 +2104,11 @@ fn sleeping(
             .flatten()
             .flatten()
             .any(|run| {
-                [
-                    "contract-cryptography.log",
-                    "contract-toolchain.log",
-                    "contract-suites.log",
-                ]
-                .iter()
-                .all(|log| std::fs::metadata(run.path().join(log)).is_ok_and(|log| log.len() > 0))
+                ["contract-cryptography.log", "contract-suites.log"]
+                    .iter()
+                    .all(|log| {
+                        std::fs::metadata(run.path().join(log)).is_ok_and(|log| log.len() > 0)
+                    })
             })
     });
     let [stage, child]: [String; 2] = read
