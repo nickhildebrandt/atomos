@@ -29,7 +29,7 @@ than not at all, so that a project can be built before its CA is made.
 ## What to do
 
 Build the machine whose clock is certified by the root: its build makes the
-root where the project's vault lacks it ([the CLI](../cli.md#atomos-build-config)),
+root where the project's vault lacks it ([the CLI](../../manual/src/concepts/what-a-build-delivers.md)),
 into the vault and its certificate into `atomos.project.keys/`, and the image
 it builds trusts it. A project without a vault makes one first, `atomos vault init`. Then
 build the others again: every machine's image trusts it.

@@ -194,7 +194,7 @@ Nothing of one machine is in such a key, so one `recipes/` can serve many
 builds: the acceptance tests link theirs to one directory under `target/`,
 as they do the downloads, and the effect stage's recipes job builds every
 recipe the example projects reach there before the first test starts
-(`atomos build --recipes-only`, [its recipes alone](../cli.md#its-recipes-alone)).
+(`atomos build --recipes-only`, [its recipes alone](../../manual/src/concepts/what-a-build-delivers.md#its-recipes-alone)).
 The tests' caches serve those recipes and never keep one: each holds the
 flag `recipes-served-only` in its directory, and a recipe its store does
 not hold fails the build that asked at once, naming the recipe and its key
@@ -389,7 +389,7 @@ leaves the record before it, and that record's root, as they were. A step
 served from the cache brings what it used when it ran, kept beside its
 result, so a build all of whose steps are kept still reaches the packages
 and the recipe they were made of. A record kept is a build that can be made
-again from it ([built from a record](../cli.md#built-from-a-record)): what
+again from it ([built from a record](../../manual/src/concepts/building-from-a-record.md)): what
 it reached is still there, and what was let go of it is fetched again from
 snapshot.debian.org.
 
@@ -400,7 +400,7 @@ anew by the next build of that name, or deleted, ends it, and a collection
 takes the dead root away. The bytes are read once, and again only where the
 system says the file changed -- its device, inode, length or modification
 time. A record moved or archived elsewhere is registered there with
-[`atomos cache keep`](../cli.md#atomos-cache-verb), which finds the root of the
+[`atomos cache keep`](../../manual/src/guides/building/manage-the-build-cache.md), which finds the root of the
 same bytes where the record was: keep it there before the next build
 collects the cache, or copy it first and keep the copy.
 
