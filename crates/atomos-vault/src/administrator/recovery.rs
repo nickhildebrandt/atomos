@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The project's one recovery key (Q-384): made by `atomos init`, printed for
-//! a person to keep on paper, never split and never kept in the vault -- yet
+//! The project's one recovery key (Q-384): made by `atomos init`, written
+//! down by a person to keep on paper, never split and never kept in the vault -- yet
 //! a recipient of it, so that the vault still opens with every administrator
 //! gone, and an admitter, so that a new administrator can be admitted by it.
 //! Every use is recorded in the project's file, signed by the key
@@ -10,27 +10,28 @@
 //! The key is an Ed25519 key like an administrator's, so that it signs as
 //! one does -- OpenSSH's `SSHSIG` -- and the vault is encrypted to it as to
 //! one ([`super::recipient`]). What is new is how its private half is kept:
-//! not in a file under a passphrase but **printed**, its 32-byte seed in
-//! Bech32m (BIP-350), the encoding `age` writes its keys in and Bitcoin its
-//! addresses -- a checksum, a BCH code, that finds every mistake of up to
-//! four characters for certain and any other but for one chance in about a
-//! billion; an alphabet of 32 that leaves out `1`, `b`, `i` and `o`, the
-//! characters a hand mistakes for others; one case only. It is printed in
-//! upper case, in groups of four, which the reader ignores:
+//! not in a file under a passphrase but **on paper**, as the words of a
+//! recovery code of `atomos-recovery`, the one engine of every recovery
+//! code: 27 words of BIP-39's English list in nine rows of three, three of
+//! them Reed-Solomon check words bound to the code's kind, which find any
+//! three wrong words or correct one and name it. The key is the code's
+//! Ed25519 seed for the project, derived by the engine under the label of
+//! its kind and the scope the project's `recovery` block records -- the
+//! project's name when the key was made, signed with it, so that a project
+//! renamed later reads the same paper as the same key. The code is made,
+//! shown and read by the engine alone, its key derived only once the words
+//! were typed back from the paper ([`RecoveryKey::committed`]), and this
+//! module turns its seed into the key.
 //!
-//! ```text
-//! ATOMOS-RECOVERY1
-//! QPZR Y9X8 GF2T VDW0 S3JN
-//! 54KH CE6M UA7L QPZR Y9X8
-//! GF2T VDW0 S3JN 54KH CE
-//! ```
-//!
-//! Why Bech32m rather than BIP-39's words or base32 with a digest after it is
-//! argued in [decision 0060](../../../../docs/decisions/0060-the-administrators-keys.md).
+//! Why the key is written in words is argued in [decision
+//! 0060](../../../../docs/decisions/0060-the-administrators-keys.md), as
+//! amended on 2026-12-24.
 
-use atomos_secret::SecretString;
+use atomos_recovery::{
+    Code, Committed, Construction, Correction, KeyName, ProjectRecoveryKey, Scope, read,
+};
+use atomos_secret::Key;
 
-use super::key::ED25519;
 use super::{ADMISSION, Administrator, Appointment, Day, Error, PrivateKey, PublicKey, Signature};
 
 /// The namespace an administrator's signature over a recovery key is made
@@ -53,79 +54,73 @@ pub const RECOVERY_ROTATION: &str = "atomos-recovery-rotation";
 /// is right.
 pub const RECOVERY_ACKNOWLEDGEMENT: &str = "atomos-recovery-acknowledgement";
 
-/// What the printed form starts with, Bech32m's human-readable part: a
-/// paper that says what it is.
-const HRP: &str = "atomos-recovery";
-
-/// How many characters a group of the printed form has, and how many groups
-/// a line.
-const GROUP: usize = 4;
-const GROUPS: usize = 5;
-
-/// The recovery key, open: what is printed, signs and opens the vault.
+/// The recovery key, open: what its words make, signs and opens the vault.
 #[derive(Debug, Clone)]
 pub struct RecoveryKey {
     /// The key, an administrator's kind.
     key: PrivateKey,
 }
 
+/// The recovery key read from the words typed: the key, and what the
+/// person is told of their paper -- the one word corrected, where one was.
+#[derive(Debug)]
+pub struct Typed {
+    /// The key.
+    pub key: RecoveryKey,
+    /// The word the reader corrected, said as "word 14 is probably
+    /// 'alarm'; correct your paper too" -- its `Debug` names the place
+    /// alone.
+    pub corrected: Option<Correction>,
+}
+
 impl RecoveryKey {
-    /// A new key, from the machine's randomness.
+    /// The key the code `committed` makes for `scope` -- the scope its
+    /// record is to say: a code typed back from its paper, and no other,
+    /// makes a key the project's file and vault are given.
     ///
     /// # Errors
     ///
-    /// [`Error::Unusable`] where OpenSSL cannot make one.
-    pub fn generate() -> Result<Self, Error> {
-        Ok(Self {
-            key: PrivateKey::generate()?,
-        })
+    /// [`Error::Words`] for a scope that is no name, [`Error::Underived`]
+    /// where the seed cannot be derived, and [`Error::Unusable`] where it
+    /// cannot be made a key.
+    pub fn committed(
+        committed: &Committed<ProjectRecoveryKey>,
+        scope: &str,
+    ) -> Result<Self, Error> {
+        Self::of(committed.code(), &scope_of(scope)?)
     }
 
-    /// The key as it was printed and typed back: white space anywhere
-    /// ignored, upper or lower case but not both.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Printed`], saying what about it is not a recovery key: a
-    /// character Bech32 does not use, a checksum that does not hold -- a
-    /// character mistyped, left out or added -- or another kind of string.
-    pub fn read(printed: &str) -> Result<Self, Error> {
-        let compact: String = printed
-            .chars()
-            .filter(|character| !character.is_ascii_whitespace())
-            .collect();
-        let compact = SecretString::from(compact);
-        let (hrp, data) = bech32m::decoded(compact.expose_secret())?;
-        if hrp != HRP {
-            return Err(Error::Printed {
-                why: format!("it begins {hrp:?}, and a recovery key begins {HRP:?}"),
-            });
-        }
-        let seed = bech32m::bytes(data.expose_secret())?;
+    /// The key `code` makes for the scope `scope`.
+    fn of(code: &Code<ProjectRecoveryKey>, scope: &Scope) -> Result<Self, Error> {
+        let seed = code.seed(scope, Self::KEY)?;
         Ok(Self {
             key: PrivateKey::from_seed(seed.expose_secret())?,
         })
     }
 
-    /// The key as it is printed: its human-readable part and separator on a
-    /// line, then the rest in groups of four, five to a line, in upper case.
+    /// The key whose words are `typed` -- as the paper shows them, in any
+    /// case and spacing, with its numbers or without -- for `scope`, the
+    /// scope the project's file records beside `listed`: read by the engine
+    /// and verified against `listed`.
     ///
     /// # Errors
     ///
-    /// [`Error::Unusable`] where OpenSSL cannot say the seed.
-    pub fn printed(&self) -> Result<SecretString, Error> {
-        let seed = self.key.seed()?;
-        let encoded =
-            SecretString::from(bech32m::encoded(HRP, seed.expose_secret()).to_ascii_uppercase());
-        let (head, body) = encoded.expose_secret().split_at(HRP.len() + 1);
-        let groups: Vec<&str> = body
-            .as_bytes()
-            .chunks(GROUP)
-            .map(|group| std::str::from_utf8(group).unwrap_or_default())
-            .collect();
-        let mut lines = vec![head.to_owned()];
-        lines.extend(groups.chunks(GROUPS).map(|line| line.join(" ")));
-        Ok(SecretString::from(lines.join("\n") + "\n"))
+    /// [`Error::Words`], saying what about the words is not the project's
+    /// recovery key: a word at its place, a check that does not hold, a
+    /// code of another kind or of another project.
+    pub fn read(typed: &str, scope: &str, listed: &PublicKey) -> Result<Typed, Error> {
+        let words = |why: String| Error::Words { why };
+        let reading =
+            read::<ProjectRecoveryKey>(typed, None).map_err(|why| words(why.to_string()))?;
+        let corrected = reading.corrected().cloned();
+        let scope = scope_of(scope)?;
+        let verified = reading
+            .verified::<Self>(&scope, listed)
+            .map_err(|why| words(atomos_error::said(&why)))?;
+        Ok(Typed {
+            key: Self::of(verified.code(), &scope)?,
+            corrected,
+        })
     }
 
     /// The key itself: what signs and opens the vault.
@@ -144,6 +139,25 @@ impl RecoveryKey {
     }
 }
 
+/// The key of a recovery code's seed: today's Ed25519 key (RFC 8032), its
+/// seed the one the engine derives under [`KeyName::SshEd25519`].
+impl Construction for RecoveryKey {
+    const KEY: KeyName = KeyName::SshEd25519;
+    type Public = PublicKey;
+    type Error = Error;
+
+    fn public(seed: &Key) -> Result<PublicKey, Error> {
+        PrivateKey::from_seed(seed.expose_secret())?.public()
+    }
+}
+
+/// `scope`, as a recovery code's scope.
+fn scope_of(scope: &str) -> Result<Scope, Error> {
+    Scope::named(scope).map_err(|why| Error::Words {
+        why: why.to_string(),
+    })
+}
+
 /// The recovery key, as the project's file lists it: a record of what the
 /// file says, checked there.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,16 +167,29 @@ pub struct Recovery {
     /// The day it was made: it admits and opens from then, and never
     /// expires -- a key kept in a safe is not one a person renews.
     pub created: Day,
+    /// The scope its key is derived for: the project's name the day it was
+    /// made, kept, so that renaming the project changes no key.
+    pub scope: String,
 }
 
 impl Recovery {
+    /// `scope`, held to what a recovery key is derived for: a name, on one
+    /// line.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Words`] where it is empty or holds a control character.
+    pub fn scoped(scope: &str) -> Result<&str, Error> {
+        scope_of(scope).map(|_| scope)
+    }
+
     /// What an administrator's signature vouching for the key is over: its
-    /// key and its day, one a line.
+    /// key, its day and its scope, one a line.
     #[must_use]
     pub fn statement(&self) -> Vec<u8> {
         format!(
-            "atomos recovery key\nkey: {}\ncreated: {}\n",
-            self.key, self.created
+            "atomos recovery key\nkey: {}\ncreated: {}\nscope: {}\n",
+            self.key, self.created, self.scope
         )
         .into_bytes()
     }
@@ -350,14 +377,17 @@ pub struct Rotation {
 }
 
 impl Rotation {
-    /// What the administrator's signature is over: every field, one a line.
+    /// What the administrator's signature is over: every field, one a line
+    /// -- the key replaced with the scope it was derived under, which the
+    /// next key's own record does not say.
     #[must_use]
     pub fn statement(&self) -> Vec<u8> {
         format!(
-            "atomos recovery rotation\nreplaced: {}\ncreated: {}\nby: {}\non: {}\nuses: {}\n\
-             covers: {}\n",
+            "atomos recovery rotation\nreplaced: {}\ncreated: {}\nscope: {}\nby: {}\non: {}\n\
+             uses: {}\ncovers: {}\n",
             self.replaced.key,
             self.replaced.created,
+            self.replaced.scope,
             self.by.key,
             self.by.created,
             self.uses,
@@ -454,208 +484,15 @@ impl Acknowledgement {
     }
 }
 
-/// Bech32m (BIP-350, on BIP-173): the encoding, its checksum and the
-/// regrouping of bytes into five-bit values. No cryptography: a code that
-/// finds mistakes, written to its specification and held to its test
-/// vectors.
-mod bech32m {
-    use atomos_secret::{SecretBox, SecretString};
-
-    use super::{ED25519, Error};
-
-    /// The 32 characters, in the order of their values.
-    const CHARSET: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
-
-    /// What the checksum makes the code's remainder: Bech32m's constant,
-    /// which Bech32's 1 was replaced by to close its weakness against a `q`
-    /// added or taken away before a final `p`.
-    const CONSTANT: u32 = 0x2bc8_30a3;
-
-    /// The generator of the BCH code.
-    const GENERATOR: [u32; 5] = [
-        0x3b6a_57b2,
-        0x2650_8e6d,
-        0x1ea1_19fa,
-        0x3d42_33dd,
-        0x2a14_62b3,
-    ];
-
-    /// The longest string the code's guarantees hold for, as BIP-173 bounds
-    /// it.
-    const LONGEST: usize = 90;
-
-    /// How many characters the checksum is.
-    const CHECKSUM: usize = 6;
-
-    /// The code's remainder over `values`.
-    fn polymod(values: impl Iterator<Item = u8>) -> u32 {
-        let mut checksum: u32 = 1;
-        for value in values {
-            let top = checksum >> 25;
-            checksum = ((checksum & 0x01ff_ffff) << 5) ^ u32::from(value);
-            for (bit, generator) in GENERATOR.iter().enumerate() {
-                if (top >> bit) & 1 == 1 {
-                    checksum ^= generator;
-                }
-            }
-        }
-        checksum
-    }
-
-    /// The human-readable part as the checksum sees it: each character's
-    /// high bits, a zero, each character's low bits.
-    fn expanded(hrp: &str) -> impl Iterator<Item = u8> + '_ {
-        hrp.bytes()
-            .map(|byte| byte >> 5)
-            .chain([0])
-            .chain(hrp.bytes().map(|byte| byte & 31))
-    }
-
-    /// `bytes` as five-bit values, the last padded with zero bits.
-    pub(super) fn regrouped(bytes: &[u8]) -> Vec<u8> {
-        let mut out = Vec::with_capacity(bytes.len() * 8 / 5 + 1);
-        let (mut accumulated, mut bits) = (0u32, 0u32);
-        for byte in bytes {
-            accumulated = (accumulated << 8) | u32::from(*byte);
-            bits += 8;
-            while bits >= 5 {
-                bits -= 5;
-                out.push(u8::try_from((accumulated >> bits) & 31).unwrap_or(0));
-            }
-        }
-        if bits > 0 {
-            out.push(u8::try_from((accumulated << (5 - bits)) & 31).unwrap_or(0));
-        }
-        out
-    }
-
-    /// `bytes` encoded under `hrp`, in lower case.
-    pub(super) fn encoded(hrp: &str, bytes: &[u8]) -> String {
-        let data = regrouped(bytes);
-        let remainder = polymod(
-            expanded(hrp)
-                .chain(data.iter().copied())
-                .chain([0; CHECKSUM]),
-        ) ^ CONSTANT;
-        let checksum = (0..CHECKSUM).map(|index| {
-            u8::try_from((remainder >> (5 * (CHECKSUM - 1 - index))) & 31).unwrap_or(0)
-        });
-        let mut out = format!("{hrp}1");
-        out.extend(
-            data.iter()
-                .copied()
-                .chain(checksum)
-                .map(|value| char::from(CHARSET[usize::from(value)])),
-        );
-        out
-    }
-
-    /// The human-readable part and the five-bit values of `text`, the
-    /// checksum held and taken off.
-    pub(super) fn decoded(text: &str) -> Result<(String, SecretBox<[u8]>), Error> {
-        let refused = |why: String| Error::Printed { why };
-        if text.len() > LONGEST {
-            return Err(refused(format!(
-                "it is {} characters, and Bech32 is {LONGEST} at most",
-                text.len()
-            )));
-        }
-        let upper = text.bytes().any(|byte| byte.is_ascii_uppercase());
-        let lower = text.bytes().any(|byte| byte.is_ascii_lowercase());
-        if upper && lower {
-            return Err(refused(
-                "it is written in upper and lower case at once, and is one or the other".to_owned(),
-            ));
-        }
-        let lower = SecretString::from(text.to_ascii_lowercase());
-        let Some((hrp, rest)) = lower.expose_secret().rsplit_once('1') else {
-            return Err(refused(
-                "it has no `1`, which follows the part that says what it is".to_owned(),
-            ));
-        };
-        if hrp.is_empty() || !hrp.bytes().all(|byte| (33..=126).contains(&byte)) {
-            return Err(refused(
-                "what comes before its last `1` is not the part that says what it is".to_owned(),
-            ));
-        }
-        if rest.len() < CHECKSUM {
-            return Err(refused(format!(
-                "it ends {} characters after its last `1`, and the checksum alone is \
-                 {CHECKSUM}: it was cut short",
-                rest.len()
-            )));
-        }
-        let mut values = Vec::with_capacity(rest.len());
-        for (index, character) in rest.chars().enumerate() {
-            let Some(value) = CHARSET
-                .iter()
-                .position(|known| char::from(*known) == character)
-            else {
-                return Err(refused(format!(
-                    "its character {character:?}, the {} after its last `1`, is none Bech32 \
-                     writes -- it leaves out 1, b, i and o",
-                    ordinal(index + 1)
-                )));
-            };
-            values.push(u8::try_from(value).unwrap_or(0));
-        }
-        if polymod(expanded(hrp).chain(values.iter().copied())) != CONSTANT {
-            return Err(refused(
-                "its checksum does not hold: a character was mistyped, left out or added -- \
-                 compare it with the paper, group by group"
-                    .to_owned(),
-            ));
-        }
-        values.truncate(values.len() - CHECKSUM);
-        Ok((hrp.to_owned(), SecretBox::from(values.into_boxed_slice())))
-    }
-
-    /// The bytes of `values`, five-bit values regrouped into the 32 of a
-    /// seed: no more, no fewer, and the padding zero.
-    pub(super) fn bytes(values: &[u8]) -> Result<SecretBox<[u8; ED25519]>, Error> {
-        let mut seed = SecretBox::new(Box::new([0u8; ED25519]));
-        let (mut accumulated, mut bits, mut filled) = (0u32, 0u32, 0usize);
-        let refused = || Error::Printed {
-            why: format!(
-                "it holds {} five-bit values, and a recovery key's {ED25519} bytes are {}",
-                values.len(),
-                ED25519 * 8 / 5 + 1
-            ),
-        };
-        for value in values {
-            accumulated = ((accumulated << 5) | u32::from(*value)) & 0xfff;
-            bits += 5;
-            if bits >= 8 {
-                bits -= 8;
-                let byte = seed
-                    .expose_secret_mut()
-                    .get_mut(filled)
-                    .ok_or_else(refused)?;
-                *byte = u8::try_from((accumulated >> bits) & 0xff).unwrap_or(0);
-                filled += 1;
-            }
-        }
-        if filled != ED25519 || bits >= 5 || accumulated & ((1 << bits) - 1) != 0 {
-            return Err(refused());
-        }
-        Ok(seed)
-    }
-
-    /// `number` as an ordinal: 1st, 2nd, 3rd, 4th, ... 11th, 21st.
-    pub(super) fn ordinal(number: usize) -> String {
-        let suffix = match (number % 10, number % 100) {
-            (_, 11..=13) => "th",
-            (1, _) => "st",
-            (2, _) => "nd",
-            (3, _) => "rd",
-            _ => "th",
-        };
-        format!("{number}{suffix}")
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use atomos_recovery::{
+        Ceremony, Committed, Event, Language, Ledger, Outcome, ProjectRecoveryKey, Surface,
+        Unrooted,
+    };
+
     use super::{Acknowledgement, Recovery, RecoveryKey, RecoveryUse, Rotation, covered};
     use crate::administrator::rights::Grants;
     use crate::administrator::{Administrator, Appointment, Error, PrivateKey, Signature};
@@ -678,96 +515,123 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_printed_key_reads_back_as_the_same_key() {
-        let key = RecoveryKey::generate().expect("a key");
-        let printed = key.printed().expect("printed");
-        let lines: Vec<&str> = printed.expose_secret().lines().collect();
-        assert_eq!(lines[0], "ATOMOS-RECOVERY1");
-        assert_eq!(lines.len(), 4, "{lines:?}");
-        assert!(
-            lines[1..]
-                .iter()
-                .all(|line| line.split(' ').all(|group| group.len() <= 4)),
-            "{lines:?}"
-        );
-        let read = RecoveryKey::read(printed.expose_secret()).expect("reads");
-        assert_eq!(
-            read.public().expect("public"),
-            key.public().expect("public")
-        );
-        // Typed on one line, in lower case, with other spaces.
-        let typed = printed
+    /// A project's record that holds no recovery key yet.
+    struct Unheld;
+
+    impl Ledger<ProjectRecoveryKey> for Unheld {
+        fn rooted(&self) -> bool {
+            false
+        }
+
+        fn record(&mut self, _: Event<ProjectRecoveryKey>) {}
+    }
+
+    /// A new code for the project `office`, carried through its ceremony
+    /// -- shown, written down, typed back -- and committed: the code, and
+    /// its paper.
+    fn committed() -> (Committed<ProjectRecoveryKey>, String) {
+        let first = Unrooted::of(&Unheld).expect("no key yet");
+        let mut ceremony = Ceremony::begin(&first, Language::English).expect("randomness");
+        ceremony.show(Duration::ZERO);
+        let paper = ceremony
+            .presentation(Surface::Terminal, "office")
+            .expect("a terminal")
+            .rows_text()
             .expose_secret()
-            .replace('\n', "  ")
-            .to_ascii_lowercase();
-        let read = RecoveryKey::read(&typed).expect("reads");
-        assert_eq!(
-            read.public().expect("public"),
-            key.public().expect("public")
-        );
-        assert!(format!("{read:?}").contains("SHA256:"));
-        assert!(!format!("{read:?}").contains(&lines[1][..4]));
+            .to_owned();
+        ceremony.written(Duration::from_secs(1)).expect("drawn");
+        let Outcome::Confirmed(confirmed) = ceremony.confirm(&paper, Duration::from_secs(2)) else {
+            panic!("typed back from the paper");
+        };
+        (confirmed.commit().0, paper)
+    }
+
+    /// A new key for the project `office`, and its paper.
+    fn made() -> (RecoveryKey, String) {
+        let (code, paper) = committed();
+        (
+            RecoveryKey::committed(&code, "office").expect("a key"),
+            paper,
+        )
     }
 
     #[test]
-    fn a_printed_key_mistyped_anywhere_is_refused_by_its_checksum() {
-        let key = RecoveryKey::generate().expect("a key");
-        let printed = key.printed().expect("printed");
-        let compact: Vec<char> = printed
-            .expose_secret()
-            .chars()
-            .filter(|character| !character.is_whitespace())
+    fn the_words_of_a_new_key_read_back_as_the_same_key() {
+        let (code, written) = committed();
+        let key = RecoveryKey::committed(&code, "office").expect("a key");
+        let listed = key.public().expect("public");
+        assert_eq!(written.lines().count(), 9);
+        let typed = RecoveryKey::read(&written, "office", &listed).expect("reads");
+        assert_eq!(typed.key.public().expect("public"), listed);
+        assert_eq!(typed.corrected, None);
+        // Typed on one line, in capitals, without the numbers.
+        let words: Vec<&str> = written
+            .split_whitespace()
+            .filter(|token| !token.bytes().all(|byte| byte.is_ascii_digit()))
             .collect();
-        let start = "ATOMOS-RECOVERY1".len();
-        // Every character, turned into every other the alphabet has.
-        for at in start..compact.len() {
-            for other in "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L".chars() {
-                if other == compact[at] {
-                    continue;
-                }
-                let mut typed = compact.clone();
-                typed[at] = other;
-                let typed: String = typed.into_iter().collect();
-                assert!(
-                    matches!(RecoveryKey::read(&typed), Err(Error::Printed { why }) if why.contains("checksum")),
-                    "{at}: {other}"
-                );
-            }
-        }
-        // Two neighbours swapped, a character left out, one added.
-        for at in start..compact.len() - 1 {
-            if compact[at] == compact[at + 1] {
-                continue;
-            }
-            let mut swapped = compact.clone();
-            swapped.swap(at, at + 1);
-            assert!(RecoveryKey::read(&swapped.iter().collect::<String>()).is_err());
-            let mut shorter = compact.clone();
-            shorter.remove(at);
-            assert!(RecoveryKey::read(&shorter.iter().collect::<String>()).is_err());
-            let mut longer = compact.clone();
-            longer.insert(at, 'Q');
-            assert!(RecoveryKey::read(&longer.iter().collect::<String>()).is_err());
-        }
-        // A letter the alphabet leaves out, said as such.
-        let mut typed = compact.clone();
-        typed[start + 3] = 'O';
-        let said = RecoveryKey::read(&typed.iter().collect::<String>())
-            .expect_err("an O")
-            .to_string();
-        assert!(said.contains("'o', the 4th after its last `1`"), "{said}");
+        let again =
+            RecoveryKey::read(&words.join(" ").to_uppercase(), "office", &listed).expect("reads");
+        assert_eq!(again.key.public().expect("public"), listed);
+        assert!(format!("{again:?}").contains("SHA256:"));
+        assert!(!format!("{again:?}").contains(words[5]));
+        // The key is the code's seed for its scope: another scope makes
+        // another key, and one that is no name none.
+        let elsewhere = RecoveryKey::committed(&code, "home").expect("a key");
+        assert_ne!(elsewhere.public().expect("public"), listed);
+        assert!(matches!(
+            RecoveryKey::committed(&code, ""),
+            Err(Error::Words { .. })
+        ));
     }
 
     #[test]
-    fn a_string_of_another_kind_is_no_recovery_key() {
-        let other = super::bech32m::encoded("age", &[7; 32]);
-        let said = RecoveryKey::read(&other).expect_err("age's").to_string();
-        assert!(said.contains("begins \"age\""), "{said}");
-        let short = super::bech32m::encoded("atomos-recovery", &[7; 16]);
+    fn a_word_miscopied_is_corrected_and_said_and_two_are_refused() {
+        let (key, written) = made();
+        let listed = key.public().expect("public");
+        let mut words: Vec<&str> = written
+            .split_whitespace()
+            .filter(|token| !token.bytes().all(|byte| byte.is_ascii_digit()))
+            .collect();
+        words[13] = if words[13] == "zoo" { "zone" } else { "zoo" };
+        let typed = RecoveryKey::read(&words.join(" "), "office", &listed).expect("corrected");
+        assert_eq!(typed.key.public().expect("public"), listed);
+        let said = typed.corrected.expect("one word").to_string();
+        assert!(said.starts_with("word 14 is probably '"), "{said}");
+        assert!(said.ends_with("'; correct your paper too"), "{said}");
+        words[20] = if words[20] == "zoo" { "zone" } else { "zoo" };
+        let refused = RecoveryKey::read(&words.join(" "), "office", &listed)
+            .expect_err("two words")
+            .to_string();
+        assert!(
+            refused.starts_with(
+                "these words are not the project's recovery key: the words do not hold together"
+            ),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn the_words_of_another_project_or_key_are_not_this_project_s() {
+        let (key, written) = made();
+        let listed = key.public().expect("public");
+        // The same paper read for another project makes another key.
+        let said = RecoveryKey::read(&written, "home", &listed)
+            .expect_err("another project")
+            .to_string();
+        assert!(
+            said.contains("not the one of \"home\": compare the paper's title"),
+            "{said}"
+        );
+        // Another key's paper for this project.
+        let (_, other) = made();
         assert!(matches!(
-            RecoveryKey::read(&short),
-            Err(Error::Printed { why }) if why.contains("five-bit values")
+            RecoveryKey::read(&other, "office", &listed),
+            Err(Error::Words { .. })
+        ));
+        // A scope that is no name.
+        assert!(matches!(
+            RecoveryKey::read(&written, "a\nb", &listed),
+            Err(Error::Words { .. })
         ));
     }
 
@@ -776,16 +640,17 @@ mod tests {
         let ada = PrivateKey::generate().expect("a key");
         let other = PrivateKey::generate().expect("a key");
         let admin = entry("ada", &ada, "2026-12-12", "2027-12-12");
-        let key = RecoveryKey::generate().expect("a key");
+        let key = made().0;
         let recovery = Recovery {
             key: key.public().expect("public"),
             created: "2026-12-12".parse().expect("a day"),
+            scope: "office".to_owned(),
         };
         let said = String::from_utf8(recovery.statement()).expect("text");
         assert_eq!(
             said,
             format!(
-                "atomos recovery key\nkey: {}\ncreated: 2026-12-12\n",
+                "atomos recovery key\nkey: {}\ncreated: 2026-12-12\nscope: office\n",
                 recovery.key
             )
         );
@@ -799,6 +664,14 @@ mod tests {
         later.created = "2026-12-13".parse().expect("a day");
         assert!(matches!(
             later.is_made(&made, &admin),
+            Err(Error::Signature { .. })
+        ));
+        // The scope is signed with it: a scope written in by hand is no
+        // administrator's.
+        let mut elsewhere = recovery.clone();
+        elsewhere.scope = "home".to_owned();
+        assert!(matches!(
+            elsewhere.is_made(&made, &admin),
             Err(Error::Signature { .. })
         ));
         // Made after the administrator's key expired.
@@ -821,10 +694,11 @@ mod tests {
 
     #[test]
     fn an_administrator_admitted_by_the_recovery_key_is_said_to_be_and_a_forgery_is_not() {
-        let key = RecoveryKey::generate().expect("a key");
+        let key = made().0;
         let recovery = Recovery {
             key: key.public().expect("public"),
             created: "2026-12-12".parse().expect("a day"),
+            scope: "office".to_owned(),
         };
         let bert = PrivateKey::generate().expect("a key");
         let entry = entry("bert", &bert, "2027-03-01", "2028-03-01");
@@ -876,10 +750,11 @@ mod tests {
 
     #[test]
     fn a_use_is_recorded_by_the_key_that_was_used_and_on_a_day_it_was_there() {
-        let key = RecoveryKey::generate().expect("a key");
+        let key = made().0;
         let recovery = Recovery {
             key: key.public().expect("public"),
             created: "2026-12-12".parse().expect("a day"),
+            scope: "office".to_owned(),
         };
         let used = RecoveryUse {
             on: "2027-03-01".parse().expect("a day"),
@@ -894,7 +769,7 @@ mod tests {
         );
         let signature = used.signed_with(&key).expect("signed");
         used.is_signed(&signature, &recovery).expect("recorded");
-        let other = RecoveryKey::generate().expect("a key");
+        let other = made().0;
         assert!(matches!(
             used.is_signed(&used.signed_with(&other).expect("signed"), &recovery),
             Err(Error::Signer { .. })
@@ -930,7 +805,7 @@ mod tests {
 
     #[test]
     fn a_signature_s_digest_names_it_and_no_other() {
-        let key = RecoveryKey::generate().expect("a key");
+        let key = made().0;
         let (_, one) = use_of(&key, "bert", "2027-03-01");
         let (_, two) = use_of(&key, "carl", "2027-03-01");
         assert!(one.digest().starts_with("SHA256:"));
@@ -943,10 +818,7 @@ mod tests {
 
     #[test]
     fn a_replacement_covers_the_uses_it_names_and_is_its_administrator_s() {
-        let (old, new) = (
-            RecoveryKey::generate().expect("a key"),
-            RecoveryKey::generate().expect("a key"),
-        );
+        let (old, new) = (made().0, made().0);
         let uses = [
             use_of(&old, "bert", "2027-03-01"),
             use_of(&old, "carl", "2027-03-02"),
@@ -963,10 +835,12 @@ mod tests {
             replaced: Recovery {
                 key: old.public().expect("public"),
                 created: "2026-12-12".parse().expect("a day"),
+                scope: "office".to_owned(),
             },
             by: Recovery {
                 key: new.public().expect("public"),
                 created: "2027-04-01".parse().expect("a day"),
+                scope: "office".to_owned(),
             },
             uses: 2,
             covers: all,
@@ -992,6 +866,13 @@ mod tests {
             fewer.is_signed(&signature, &ada),
             Err(Error::Signature { .. })
         ));
+        // The scope the key replaced was derived under is signed with it.
+        let mut rescoped = rotation.clone();
+        rescoped.replaced.scope = "home".to_owned();
+        assert!(matches!(
+            rescoped.is_signed(&signature, &ada),
+            Err(Error::Signature { .. })
+        ));
         // Her key expired before the replacement: it signed none of it.
         let expired = entry("ada", &ada_key, "2026-01-01", "2027-01-01");
         assert!(matches!(
@@ -1002,7 +883,7 @@ mod tests {
 
     #[test]
     fn an_acknowledgement_is_an_administrator_s_over_the_use_and_its_reason() {
-        let key = RecoveryKey::generate().expect("a key");
+        let key = made().0;
         let (used, _) = use_of(&key, "bert", "2027-03-01");
         let acknowledged = Acknowledgement {
             used,
@@ -1030,157 +911,5 @@ mod tests {
             acknowledged.is_signed(&acknowledged.signed_by(&bert_key).expect("signed"), &carl),
             Err(Error::Signer { .. })
         ));
-    }
-
-    mod bech32m {
-        //! The encoding on its own, held to BIP-350's vectors.
-
-        use super::super::bech32m::{bytes, decoded, encoded, ordinal, regrouped};
-
-        #[test]
-        fn every_valid_vector_of_bip_350_decodes_and_encodes_back() {
-            for vector in [
-                "A1LQFN3A",
-                "a1lqfn3a",
-                "an83characterlonghumanreadablepartthatcontainsthetheexcludedcharactersbioandnumber11sg7hg6",
-                "abcdef1l7aum6echk45nj3s0wdvt2fg8x9yrzpqzd3ryx",
-                "11llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllludsr8",
-                "split1checkupstagehandshakeupstreamerranterredcaperredlc445v",
-                "?1v759aa",
-            ] {
-                let (hrp, values) = decoded(vector).expect(vector);
-                let lower = vector.to_ascii_lowercase();
-                let data = &lower[hrp.len() + 1..lower.len() - 6];
-                assert_eq!(data.len(), values.expose_secret().len(), "{vector}");
-                // Values that are whole bytes encode back to the vector.
-                if values.expose_secret().len() * 5 % 8 == 0 {
-                    assert_eq!(encoded(&hrp, &whole(values.expose_secret())), lower);
-                }
-            }
-        }
-
-        /// Five-bit values that are whole bytes, as those bytes.
-        fn whole(values: &[u8]) -> Vec<u8> {
-            let mut out = Vec::new();
-            let (mut accumulated, mut bits) = (0u32, 0u32);
-            for value in values {
-                accumulated = ((accumulated << 5) | u32::from(*value)) & 0xfff;
-                bits += 5;
-                if bits >= 8 {
-                    bits -= 8;
-                    out.push(u8::try_from((accumulated >> bits) & 0xff).expect("a byte"));
-                }
-            }
-            out
-        }
-
-        #[test]
-        fn what_bip_350_holds_invalid_is_refused_saying_why() {
-            for (vector, said) in [
-                ("qyrz8wqd2c9m", "has no `1`"),
-                ("1qyrz8wqd2c9m", "not the part"),
-                (" 1nwldj5", "not the part"),
-                ("y1b0jsk6g", "none Bech32 writes"),
-                ("lt1igcx5c0", "none Bech32 writes"),
-                ("in1muywd", "cut short"),
-                ("A1LQfN3A", "upper and lower case"),
-                ("a1lqfn3q", "checksum does not hold"),
-                (
-                    "an84characterslonghumanreadablepartthatcontainsthetheexcludedcharactersbioandnumber11d6pts4",
-                    "90 at most",
-                ),
-            ] {
-                let refused = decoded(vector).expect_err(vector).to_string();
-                assert!(refused.contains(said), "{vector}: {refused}");
-            }
-        }
-
-        #[test]
-        fn bytes_regrouped_and_back_are_the_same_bytes() {
-            let seed: Vec<u8> = (0..32).map(|byte| byte * 7 + 3).collect();
-            let text = encoded("atomos-recovery", &seed);
-            assert_eq!(text.len(), "atomos-recovery1".len() + 52 + 6);
-            let (hrp, values) = decoded(&text).expect("decodes");
-            assert_eq!(hrp, "atomos-recovery");
-            assert_eq!(values.expose_secret(), regrouped(&seed).as_slice());
-            assert_eq!(
-                bytes(values.expose_secret())
-                    .expect("bytes")
-                    .expose_secret(),
-                seed.as_slice()
-            );
-            // Too few, too many, or padding that is not zero.
-            assert!(bytes(&values.expose_secret()[..51]).is_err());
-            let mut more = values.expose_secret().to_vec();
-            more.extend([0, 0]);
-            assert!(bytes(&more).is_err());
-            let mut padded = values.expose_secret().to_vec();
-            padded[51] |= 1;
-            assert!(bytes(&padded).is_err());
-            assert!(bytes(&[0; 80]).is_err());
-        }
-
-        #[test]
-        fn an_ordinal_is_said_as_english_says_it() {
-            for (number, said) in [
-                (1, "1st"),
-                (2, "2nd"),
-                (3, "3rd"),
-                (4, "4th"),
-                (11, "11th"),
-                (12, "12th"),
-                (13, "13th"),
-                (21, "21st"),
-                (52, "52nd"),
-            ] {
-                assert_eq!(ordinal(number), said);
-            }
-        }
-    }
-
-    mod properties {
-        //! The printed form against every key, and against what a hand
-        //! makes of it (§7: every parser boundary).
-
-        use proptest::prelude::*;
-
-        use super::super::{RecoveryKey, bech32m};
-        use crate::administrator::PrivateKey;
-
-        proptest! {
-            #![proptest_config(atomos_testkit::properties::configuration())]
-            #[test]
-            fn every_seed_printed_reads_back_as_its_own_key(seed in any::<[u8; 32]>()) {
-                let key = RecoveryKey { key: PrivateKey::from_seed(&seed).expect("a key") };
-                let printed = key.printed().expect("printed");
-                let read = RecoveryKey::read(printed.expose_secret()).expect("reads");
-                let again = read.key().seed().expect("seed");
-                prop_assert_eq!(again.expose_secret(), &seed);
-            }
-
-            #[test]
-            fn up_to_four_characters_changed_are_always_found(
-                seed in any::<[u8; 32]>(),
-                places in prop::sample::subsequence((0usize..58).collect::<Vec<_>>(), 1..=4),
-                by in prop::collection::vec(1usize..32, 4),
-            ) {
-                let text = bech32m::encoded("atomos-recovery", &seed);
-                let start = "atomos-recovery1".len();
-                let charset = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
-                let mut typed: Vec<u8> = text.into_bytes();
-                for (at, by) in places.into_iter().zip(by) {
-                    let place = start + at;
-                    let value = charset.iter().position(|known| *known == typed[place]).expect("ours");
-                    typed[place] = charset[(value + by) % 32];
-                }
-                let typed = String::from_utf8(typed).expect("ascii");
-                prop_assert!(RecoveryKey::read(&typed).is_err(), "{typed}");
-            }
-
-            #[test]
-            fn any_text_is_a_recovery_key_or_refused(text in ".{0,100}") {
-                let _ = RecoveryKey::read(&text);
-            }
-        }
     }
 }

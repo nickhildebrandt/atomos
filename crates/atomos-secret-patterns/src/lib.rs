@@ -7,13 +7,32 @@
 //! A secret is found three ways. By a form only a secret has: a private
 //! key's armour with a body after it, an age identity, the tokens of the
 //! services whose prefix says what they are (GitHub, GitLab, Slack, AWS,
-//! Anthropic, `OpenAI`), and the project's recovery key where its Bech32m
-//! checksum holds. By a value given to a name that says it is one --
-//! password, passphrase, secret, token, an API or private key -- twelve
-//! characters or more and at least 3.5 bits of entropy a character; in Rust
-//! source only a literal, what follows a name there being otherwise an
-//! expression. And by a vault that is not one: a file of a project's key
-//! directory, or a vault file that does not open with its magic line.
+//! Anthropic, `OpenAI`), and a recovery code: 24 words or more in a row, all
+//! of one of the two lists codes are written in and 20 of them different.
+//! By a value given to a name that says it is one -- password, passphrase, secret, token, an API or
+//! private key -- twelve characters or more and at least 3.5 bits of entropy
+//! a character; in Rust source only a literal, what follows a name there
+//! being otherwise an expression. And by a vault that is not one: a file of a
+//! project's key directory, or a vault file that does not open with its
+//! magic line.
+//!
+//! A recovery code is 27 words of one list, 24 that carry its secret and 3
+//! that check them, in nine numbered rows of three. A word here is a run of
+//! ASCII letters, read in lower case, that is a word of a list or four
+//! letters or more of its beginning, as the engine's reader takes it; a
+//! word that runs on past a list's word is none. Whatever stands
+//! between two -- white space, punctuation, a row's number, a frame, a
+//! hyphen, a comment's leader -- parts them, and a word of no list ends a
+//! run, as a word of the other list alone ends a run of the one. The scan
+//! reads the lists, never the engine: they are `atomos-recovery`'s data,
+//! read as text, as this crate depends on no crate of atomos (decision
+//! 0059). And it needs no checksum, where the Bech32m key before the code
+//! did: 24 words of one list in a row are no prose, which in English and in
+//! German puts words like "the", "a", "der" and "und" between, none of them
+//! on a list. Markup and code that use the lists' words -- `property`,
+//! `margin`, `left`, `true` -- repeat a few of them, where a code's, drawn at
+//! random from 2,048, seldom repeat one: 20 different words of 24 tell the
+//! two apart.
 //!
 //! This crate is the scan of one file's bytes and nothing around it: which
 //! paths and which versions of the history are read, a finding's digest
@@ -40,7 +59,7 @@
 //! the crate's (Unicode 16.0), where Python 3.13's are of Unicode 15.1, so a
 //! letter Unicode 16.0 assigned beside a token is a word character here.
 //!
-//! Three answers depart on purpose. A line is counted as an editor counts
+//! Two answers depart on purpose. A line is counted as an editor counts
 //! it: a line ends at a line feed (`\r\n` included) and nowhere else, for
 //! every finding alike and for the rows of the list, where Python's
 //! `str.splitlines`, and its universal newlines for the list,
@@ -51,14 +70,13 @@
 //! one is found as beside a space. Every token of a form on a line is
 //! found, where Python's `search` found the first alone: a line is longer
 //! when fewer characters end it, and a second token on it is no less a
-//! secret. And a long s in a recovery key's body, which Python's caseless
-//! expression lets through and its checksum then failed on with a
-//! `ValueError` that ended the whole scan, makes no key.
+//! secret. The recovery code is the scan's own form: `ci/secrets.py` knew
+//! the Bech32m key that went before it.
 
 #![forbid(unsafe_code)]
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
@@ -78,14 +96,24 @@ const VAULT_MAGIC: [&str; 3] = [
     "atomos project vault",
 ];
 
-/// The Bech32 alphabet (BIP-173), in the order of its values.
-const BECH32: &str = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+/// The lists a recovery code is written in, a word a line, as
+/// `atomos-recovery` holds them: English (BIP-39) and German. They are read
+/// as data, as this crate depends on no crate of atomos (decision 0059).
+const WORD_LISTS: [&str; 2] = [
+    include_str!("../../atomos-recovery/data/words/en.txt"),
+    include_str!("../../atomos-recovery/data/words/de.txt"),
+];
 
-/// The recovery key's human-readable part (Q-384).
-const RECOVERY_HRP: &str = "atomos-recovery";
+/// The fewest words of one list in a row that are a recovery code: the 24
+/// that carry its secret, of the 27 a code is.
+const CODE_WORDS: usize = 24;
 
-/// What Bech32m's checksum leaves of a valid string (BIP-350).
-const BECH32M_CONSTANT: usize = 0x2BC8_30A3;
+/// The fewest different words a run of [`CODE_WORDS`] or more holds to be a
+/// code. A code's words are drawn at random from 2,048, so 27 of them repeat
+/// a word about once in six codes and eight words fewer than once in
+/// 10^10; markup and code that happen to use the lists' words -- `property`, `margin`, `left`,
+/// `right`, `true`, `false` -- repeat a few of them.
+const DIFFERENT_WORDS: usize = 20;
 
 /// Python's white space, as a character class's body: `\s` of `re` and what
 /// `str.split` and `str.strip` split at and strip -- Unicode's `White_Space`
@@ -200,10 +228,6 @@ struct Patterns {
     /// A private key's armour, and the first line of its body: armour alone
     /// is what a parser of keys names, a body is a key.
     armoured: Regex,
-    /// The recovery key as `atomos init` prints it: Bech32m under its own
-    /// human-readable part, in groups across lines, a comment's leader
-    /// before each, or written whole; its look-ahead is [`is_bech32`]'s.
-    recovery: Regex,
     /// A name that says its value is a secret, and the value given to it:
     /// after `=` or `:`, quoted or not, up to white space, a quote, a comma
     /// or a semicolon. Its groups: the name, the operator, the quote, the
@@ -224,6 +248,37 @@ struct Patterns {
 /// not be.
 static PATTERNS: LazyLock<Result<Patterns, regex::Error>> = LazyLock::new(Patterns::compiled);
 
+/// The words of [`WORD_LISTS`] by their first four letters -- or the whole
+/// word, where it has three -- each list's word in its place: one look for
+/// a word of the text, where a set a list would take two, read the first
+/// time the scan runs. A list's words differ within their first four
+/// letters, so each place holds one word at most.
+static WORDS: LazyLock<HashMap<&'static str, [Option<&'static str>; 2]>> = LazyLock::new(|| {
+    let mut words = HashMap::new();
+    for (index, list) in WORD_LISTS.iter().enumerate() {
+        for word in list.lines() {
+            let key = &word[..word.len().min(PREFIX)];
+            words.entry(key).or_insert([None; 2])[index] = Some(word);
+        }
+    }
+    words
+});
+
+/// How many letters name a word of a list, as the engine's reader takes
+/// them: the first four.
+const PREFIX: usize = 4;
+
+/// The word of each list `lower` is, as the engine's reader takes it: the
+/// word whole, or four letters or more of its beginning.
+fn listed(lower: &str) -> [Option<&'static str>; 2] {
+    let Some(words) = WORDS.get(&lower[..lower.len().min(PREFIX)]) else {
+        return [None; 2];
+    };
+    words.map(|word| {
+        word.filter(|word| word.starts_with(lower) && (lower.len() >= PREFIX || *word == lower))
+    })
+}
+
 impl Patterns {
     /// Every expression of the scan, compiled.
     ///
@@ -241,10 +296,6 @@ impl Patterns {
     ///
     /// The first expression the regex crate refuses.
     fn with(forms: &[Form]) -> Result<Self, regex::Error> {
-        let bech32 = format!(
-            r"{BECH32}{}\x{{17F}}\x{{212A}}",
-            BECH32.to_ascii_uppercase()
-        );
         Ok(Self {
             armoured: Regex::new(&format!(
                 concat!(
@@ -253,10 +304,6 @@ impl Patterns {
                     r"(?:[A-Za-z][A-Za-z-]*: [^\n]*(?:\\n|\n))*[{space}]*[A-Za-z0-9+/=]{{40,}}"
                 ),
                 space = SPACE
-            ))?,
-            recovery: Regex::new(&format!(
-                r"{}1((?:[{SPACE}#/!*]*[{bech32}]){{58}})",
-                caseless(RECOVERY_HRP)
             ))?,
             named: Regex::new(&format!(
                 r#"({})["']?[{SPACE}]*([=:])[{SPACE}]*(["']?)([^{SPACE}"',;]{{12,}})"#,
@@ -336,13 +383,6 @@ fn is_word(patterns: &Patterns, character: char) -> bool {
         return character.is_ascii_alphanumeric() || character == '_';
     }
     patterns.word.is_match(character.encode_utf8(&mut [0; 4]))
-}
-
-/// Whether `character` is of the recovery key's alphabet, either case, as
-/// Python's `[...]` under `IGNORECASE` takes it: the long s and the Kelvin
-/// sign too.
-fn is_bech32(character: char) -> bool {
-    BECH32.contains(character.to_ascii_lowercase()) || matches!(character, '\u{17F}' | '\u{212A}')
 }
 
 /// Whether a word boundary of Python's `re` stands at `at` in `text`: a word
@@ -428,71 +468,82 @@ fn tokens<'t>(patterns: &Patterns, form: &Form, pattern: &Regex, line: &'t str) 
     })
 }
 
-/// The recovery keys in `text`: the matches of [`Patterns::recovery`] with
-/// no character of the alphabet after them, Python's `(?![...])`, each as
-/// its whole text and its body.
-fn recovery_keys<'t>(patterns: &Patterns, text: &'t str) -> Vec<(usize, &'t str, &'t str)> {
-    search(&patterns.recovery, text, |captures| {
-        let whole = captures.get_match();
-        let body = captures.get(1)?.as_str();
-        let refused = text[whole.end()..].chars().next().is_some_and(is_bech32);
-        (!refused).then_some((whole.end(), (whole.start(), whole.as_str(), body)))
-    })
+/// A run of words of one list.
+#[derive(Debug)]
+struct Run {
+    /// Where its first word starts in the text.
+    start: usize,
+    /// Where its last word ends.
+    end: usize,
+    /// How many words it holds.
+    words: usize,
+    /// The different words among them.
+    different: HashSet<&'static str>,
 }
 
-/// Bech32m's checksum over `values` (BIP-350).
-fn polymod(values: impl IntoIterator<Item = usize>) -> usize {
-    const GENERATOR: [usize; 5] = [
-        0x3B6A_57B2,
-        0x2650_8E6D,
-        0x1EA1_19FA,
-        0x3D42_33DD,
-        0x2A14_62B3,
-    ];
-    let mut check = 1;
-    for value in values {
-        let top = check >> 25;
-        check = ((check & 0x01FF_FFFF) << 5) ^ value;
-        for (bit, word) in GENERATOR.iter().enumerate() {
-            if (top >> bit) & 1 == 1 {
-                check ^= word;
+/// The recovery codes in `text`, in order, each as where its first word
+/// starts and where its last ends: every longest run of [`CODE_WORDS`] words
+/// or more of one list, [`DIFFERENT_WORDS`] of them different, found in one
+/// pass -- a word a run of ASCII letters, read in lower case, what stands
+/// between two parting them -- and a run of words that are on both lists
+/// once.
+fn recovery_codes(text: &str) -> Vec<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut codes = Vec::new();
+    let mut runs: [Option<Run>; 2] = [None, None];
+    let mut lower = String::new();
+    let mut at = 0;
+    while let Some(start) = bytes[at..]
+        .iter()
+        .position(u8::is_ascii_alphabetic)
+        .map(|offset| at + offset)
+    {
+        // An ASCII letter is a character of its own in UTF-8: a word's ends
+        // are characters' ends.
+        at = bytes[start..]
+            .iter()
+            .position(|byte| !byte.is_ascii_alphabetic())
+            .map_or(bytes.len(), |offset| start + offset);
+        lower.clear();
+        lower.push_str(&text[start..at]);
+        lower.make_ascii_lowercase();
+        let words = listed(&lower);
+        for (run, word) in runs.iter_mut().zip(words) {
+            match word {
+                Some(word) => {
+                    let run = run.get_or_insert_with(|| Run {
+                        start,
+                        end: at,
+                        words: 0,
+                        different: HashSet::new(),
+                    });
+                    run.end = at;
+                    run.words += 1;
+                    run.different.insert(word);
+                }
+                _ => ended(run.take(), &mut codes),
             }
         }
     }
-    check
-}
-
-/// `hrp` expanded for the checksum: the high bits of each character, a
-/// nought, the low bits of each.
-fn expanded(hrp: &str) -> Vec<usize> {
-    hrp.bytes()
-        .map(|byte| usize::from(byte >> 5))
-        .chain([0])
-        .chain(hrp.bytes().map(|byte| usize::from(byte & 31)))
-        .collect()
-}
-
-/// Whether the checksum of the recovery key whose body is `body` holds:
-/// its separators -- white space, `#`, `/`, `!`, `*` -- taken out, its
-/// letters lower case. A character whose lower case is of no alphabet's --
-/// the long s, which the expression lets through as an `s` -- is no key's.
-fn recovery_holds(body: &str) -> bool {
-    let mut values = expanded(RECOVERY_HRP);
-    for character in body
-        .chars()
-        .filter(|character| !is_space(*character) && !matches!(character, '#' | '/' | '!' | '*'))
-    {
-        let lower = if character == '\u{212A}' {
-            'k'
-        } else {
-            character.to_ascii_lowercase()
-        };
-        let Some(value) = BECH32.find(lower) else {
-            return false;
-        };
-        values.push(value);
+    for run in &mut runs {
+        ended(run.take(), &mut codes);
     }
-    polymod(values) == BECH32M_CONSTANT
+    // A run of one list may begin before the other list's and end after it.
+    codes.sort_unstable();
+    codes
+}
+
+/// `run`, ended, put on `codes` where it is a code -- [`CODE_WORDS`] words
+/// or more, [`DIFFERENT_WORDS`] of them different -- and not the same run of
+/// the other list, ended with it.
+fn ended(run: Option<Run>, codes: &mut Vec<(usize, usize)>) {
+    if let Some(run) = run
+        && run.words >= CODE_WORDS
+        && run.different.len() >= DIFFERENT_WORDS
+        && codes.last() != Some(&(run.start, run.end))
+    {
+        codes.push((run.start, run.end));
+    }
 }
 
 /// The Shannon entropy of `text`, in bits a character, summed as Python's
@@ -708,14 +759,12 @@ fn scan_text(
             found: key.as_str().to_owned(),
         });
     }
-    for (start, key, body) in recovery_keys(patterns, text) {
-        if recovery_holds(body) {
-            found.push(Suspect {
-                line: counter.line_at(start),
-                what: "a project's recovery key".to_owned(),
-                found: key.to_owned(),
-            });
-        }
+    for (start, end) in recovery_codes(text) {
+        found.push(Suspect {
+            line: counter.line_at(start),
+            what: "a recovery code".to_owned(),
+            found: text[start..end].to_owned(),
+        });
     }
     // Each line is searched for what may be in it at all, read from the
     // whole text: an expression found in no line of it is found in none.
@@ -906,9 +955,9 @@ mod tests {
     use regex::Regex;
 
     use super::{
-        BECH32, BECH32M_CONSTANT, FORMS, Form, PATTERNS, Patterns, RECOVERY_HRP, SPACE, Suspect,
-        WITHHELD, allowed_rows, binary, decoded, entropy, expanded, fingerprint_input, is_space,
-        is_word, polymod, random_enough, scan, scanned, withheld,
+        FORMS, Form, PATTERNS, Patterns, SPACE, Suspect, WITHHELD, WORD_LISTS, allowed_rows,
+        binary, decoded, entropy, fingerprint_input, is_space, is_word, random_enough, scan,
+        scanned, withheld,
     };
 
     /// The scan's expressions, which compile.
@@ -938,48 +987,50 @@ mod tests {
         ["Zq8#vR2!", "mXp4tLw9"].concat()
     }
 
-    /// A recovery key of `seed` as atomos prints it -- upper case, in
-    /// groups of four, five to a line -- made here rather than written:
-    /// `ci/secrets.py`'s `_recovery_key`.
-    fn recovery_key(seed: &[u8]) -> String {
-        let (mut bits, mut value, mut data) = (0_u32, 0_usize, Vec::new());
-        for byte in seed {
-            value = (value << 8) | usize::from(*byte);
-            bits += 8;
-            while bits >= 5 {
-                bits -= 5;
-                data.push((value >> bits) & 31);
-            }
-            value &= (1 << bits) - 1;
-        }
-        // The bits left over, padded with noughts to a character's five.
-        data.extend((bits > 0).then_some((value << (5 - bits)) & 31));
-        let check = polymod(
-            expanded(RECOVERY_HRP)
-                .into_iter()
-                .chain(data.iter().copied())
-                .chain([0; 6]),
-        ) ^ BECH32M_CONSTANT;
-        data.extend((0..6).map(|index| (check >> (5 * (5 - index))) & 31));
-        let body: String = data
-            .iter()
-            .map(|value| char::from(BECH32.as_bytes()[*value]).to_ascii_uppercase())
-            .collect();
-        let groups: Vec<&str> = (0..body.len())
-            .step_by(4)
-            .map(|at| &body[at..(at + 4).min(body.len())])
-            .collect();
-        let printed: Vec<String> = groups.chunks(5).map(|line| line.join(" ")).collect();
-        format!(
-            "{}1\n{}\n",
-            RECOVERY_HRP.to_ascii_uppercase(),
-            printed.join("\n")
-        )
+    /// The words of the list at `index` of [`WORD_LISTS`], in its order.
+    fn list(index: usize) -> Vec<&'static str> {
+        WORD_LISTS[index].lines().collect()
     }
 
-    /// The recovery key of the seed `ci/secrets.py` prints its own of.
-    fn printed() -> String {
-        recovery_key(&(0..32).collect::<Vec<u8>>())
+    /// `count` words of the list at `index`, each picked by its place -- from
+    /// the 11th, a step of 337, which is prime to the list's 2048 -- so that
+    /// no two are the same and this file holds no run of them, which the
+    /// scan would find.
+    fn code(index: usize, count: usize) -> Vec<&'static str> {
+        let words = list(index);
+        (0..count)
+            .map(|place| words[(11 + 337 * place) % words.len()])
+            .collect()
+    }
+
+    /// `words` as a code is shown, in numbered rows of three inside a frame:
+    /// each position right-aligned in two places, its word in a column of
+    /// nine.
+    fn rows(words: &[&str]) -> String {
+        words
+            .chunks(3)
+            .enumerate()
+            .flat_map(|(row, three)| {
+                let cells: Vec<String> = three
+                    .iter()
+                    .enumerate()
+                    .map(|(column, word)| format!("{:>2} {word:<9}", 3 * row + column + 1))
+                    .collect();
+                [
+                    "\u{2502} ".to_owned(),
+                    cells.join(" "),
+                    " \u{2502}\n".to_owned(),
+                ]
+            })
+            .collect()
+    }
+
+    /// What the scan finds of the code `shown`: its text from its first
+    /// word's first letter to its last word's last.
+    fn spanned(shown: &str) -> String {
+        shown
+            .trim_matches(|character: char| !character.is_ascii_alphabetic())
+            .to_owned()
     }
 
     /// What the scan says of `text` at `path`: the `what` of each suspect.
@@ -1030,15 +1081,10 @@ mod tests {
     fn the_fixed_cases_of_the_python_scan_are_answered_as_it_answered() {
         // Partition by kind, oracle: ci/secrets.py's FIXED, each case with
         // the answer the legacy scan gave.
-        let printed = printed();
-        let documented = concat!(
-            "//! ATOMOS-RECOVERY1\n//! QPZR Y9X8 GF2T VDW0 S3JN\n",
-            "//! 54KH CE6M UA7L QPZR Y9X8\n//! GF2T VDW0 S3JN 54KH CE\n"
-        );
-        let commented: String = printed
-            .lines()
-            .flat_map(|line| ["//! ", line, "\n"])
-            .collect();
+        let english = code(0, 27);
+        let shown = rows(&english);
+        let commented =
+            |text: &str| -> String { text.lines().flat_map(|line| ["//! ", line, "\n"]).collect() };
         let fixed: Vec<(&str, String, Vec<&str>)> = vec![
             ("key.pem", key(), vec!["a private key"]),
             (
@@ -1097,23 +1143,17 @@ mod tests {
             ("x.vault", "atomos vault\nentry\tAAAA\n".to_owned(), vec![]),
             (
                 "paper.txt",
-                format!("keep this:\n{printed}"),
-                vec!["a project's recovery key"],
+                format!("keep the code:\n{shown}"),
+                vec!["a recovery code"],
             ),
             (
                 "notes.md",
-                printed.replace('\n', " ").to_lowercase(),
-                vec!["a project's recovery key"],
+                english.join(" ").to_uppercase(),
+                vec!["a recovery code"],
             ),
-            // The documentation's example: the alphabet, whose checksum
-            // does not hold.
-            ("recovery.rs", documented.to_owned(), vec![]),
-            (
-                "notes.md",
-                format!("atomos-recovery1{BECH32}{}", &BECH32[..26]),
-                vec![],
-            ),
-            ("key.rs", commented, vec!["a project's recovery key"]),
+            // The documentation's example: fewer words than carry a secret.
+            ("recovery.rs", commented(&rows(&english[..23])), vec![]),
+            ("key.rs", commented(&shown), vec!["a recovery code"]),
             (
                 "x.vault",
                 "atomos project vault\nrecipient SHA256:AAAA AAAA AAAA\n".to_owned(),
@@ -1162,24 +1202,23 @@ mod tests {
             found("a.pem", &text),
             [(3, format!("-----BEGIN PRIVATE KEY-----\n{BODY}"))]
         );
-        let printed = printed();
+        let shown = rows(&code(0, 27));
         assert_eq!(
-            found("paper.txt", &format!("one\x0Btwo\n{printed}")),
-            [(2, printed.trim_end().to_owned())]
+            found("paper.txt", &format!("x\x0By\n{shown}")),
+            [(2, spanned(&shown))]
         );
-        // A recovery key before two private keys: the keys found first, in
-        // their order, and the recovery key's line counted anew from the
-        // start.
-        let text = format!("{printed}\n{}x\n{}", key(), key());
+        // A recovery code before two private keys: the keys found first, in
+        // their order, and the code's line counted anew from the start.
+        let text = format!("{shown}\n{}x\n{}", key(), key());
         assert_eq!(
             scan("paper.txt", text.as_bytes())
                 .into_iter()
                 .map(|suspect| (suspect.line, suspect.what))
                 .collect::<Vec<_>>(),
             [
-                (6, "a private key".to_owned()),
-                (9, "a private key".to_owned()),
-                (1, "a project's recovery key".to_owned()),
+                (11, "a private key".to_owned()),
+                (14, "a private key".to_owned()),
+                (1, "a recovery code".to_owned()),
             ]
         );
         let text = format!("a\x0Bb\u{2028}c\r\npassword=\"{}\"", password());
@@ -1383,54 +1422,144 @@ mod tests {
     }
 
     #[test]
-    fn a_recovery_key_is_found_where_its_checksum_holds_and_nothing_follows() {
-        // Partition by spelling and boundary of its look-ahead, oracle:
-        // Python's `re` and BIP-350.
-        let printed = printed();
-        let whole: String = printed.split_whitespace().collect::<Vec<_>>().join("");
-        let body = whole.strip_prefix("ATOMOS-RECOVERY1").unwrap_or_default();
-        for text in [
-            whole.clone(),
-            whole.to_lowercase(),
-            format!("# {}\n# {}", &whole[..20], &whole[20..]),
-            format!("{whole}!"),
-            format!("{whole} Q"),
-            whole.replace('K', "\u{212A}"),
-            format!("AT\u{212A}OMOS-RECOVERY1{body}").replace('\u{212A}', ""),
-            format!("ATOMO\u{17F}-RECOVERY1{body}"),
+    fn a_recovery_code_in_its_rows_is_found_once_from_its_first_word_to_its_last() {
+        // Oracle: the specification of recovery_codes -- the rows' numbers,
+        // their spaces and the frame part the words -- and the line an
+        // editor shows, that of the code's first word.
+        let shown = rows(&code(0, 27));
+        assert_eq!(shown.lines().count(), 9);
+        let text = format!("x\n\n{shown}y\n");
+        assert_eq!(
+            scan("paper.txt", text.as_bytes()),
+            [Suspect {
+                line: 3,
+                what: "a recovery code".to_owned(),
+                found: spanned(&shown),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_recovery_code_is_found_however_its_words_are_written_and_parted() {
+        // Partition by spelling, by what parts the words and by list,
+        // oracle: the specification of recovery_codes.
+        let english = code(0, 27);
+        let commented: String = english
+            .chunks(5)
+            .flat_map(|five| ["# ".to_owned(), five.join(" "), "\n".to_owned()])
+            .collect();
+        for shown in [
+            english.join(" "),
+            english.join(" ").to_uppercase(),
+            english.join("-"),
+            code(1, 27).join(" "),
+            commented,
         ] {
-            assert_eq!(
-                said("t.txt", &text),
-                ["a project's recovery key"],
-                "{text:?}"
-            );
+            assert_eq!(found("t.txt", &shown), [(1, spanned(&shown))], "{shown:?}");
         }
-        assert_eq!(found("t.txt", &whole), [(1, whole.clone())]);
-        // A character of the alphabet after it, either case or its long s:
-        // no key there, and none searched for inside it.
-        for after in ["q", "Q", "\u{17F}", "\u{212A}"] {
-            assert_eq!(
-                said("t.txt", &format!("{whole}{after}")),
-                Vec::<String>::new()
-            );
-        }
-        // A long s among the body passes the expression as an `s` and is of
-        // no alphabet's after lower case: no key.
-        assert!(body.contains('S'), "{body}");
+    }
+
+    #[test]
+    fn twenty_four_words_of_one_list_are_a_code_and_twenty_three_are_none() {
+        // Boundary of the words that carry a code's secret, oracle: the
+        // specification of recovery_codes.
+        let shown = code(0, 24).join(" ");
+        assert_eq!(found("t.txt", &shown), [(1, shown.clone())]);
+        assert_eq!(found("t.txt", &code(0, 23).join(" ")), []);
+    }
+
+    #[test]
+    fn a_run_of_few_different_words_is_no_code_and_one_of_twenty_is() {
+        // Boundary of the different words a run holds, oracle: the
+        // specification of recovery_codes -- markup of the lists' words,
+        // and a code's words with repeats. A frame of markup naming a few of
+        // the lists' words again and again: 30 words of five.
+        let five = code(0, 5);
+        let markup: Vec<String> = five
+            .iter()
+            .cycle()
+            .take(30)
+            .map(|word| format!("<{word}>"))
+            .collect();
+        assert_eq!(found("window.ui", &markup.concat()), []);
+        let words = code(0, 20);
+        let twenty: Vec<&str> = words.iter().chain(&words[..7]).copied().collect();
+        let shown = twenty.join(" ");
+        assert_eq!(found("t.txt", &shown), [(1, shown.clone())]);
+        let nineteen: Vec<&str> = words[..19].iter().chain(&words[..8]).copied().collect();
+        assert_eq!(found("t.txt", &nineteen.join(" ")), []);
+    }
+
+    #[test]
+    fn a_word_on_no_list_ends_a_run_and_a_word_is_read_whole() {
+        // Partition of what stands between a code's words, oracle: the
+        // specification of recovery_codes.
+        let none = "the";
+        assert!(list(0).iter().chain(&list(1)).all(|word| *word != none));
+        let words = code(0, 46);
+        let halves = format!("{} {none} {}", words[..23].join(" "), words[23..].join(" "));
+        assert_eq!(found("t.txt", &halves), []);
+        let between: Vec<&str> = words.iter().flat_map(|word| [*word, none]).collect();
+        assert_eq!(found("t.txt", &between.join(" ")), []);
+        // A word that runs on is the longer word it is, and no word of a
+        // list; the first four letters of a word name it, as they name it
+        // to the engine's reader, and three name none.
+        let longer: Vec<String> = words[..27].iter().map(|word| format!("{word}s")).collect();
+        assert_eq!(found("t.txt", &longer.join(" ")), []);
+        let long: Vec<&str> = words
+            .iter()
+            .filter(|word| word.len() > 4)
+            .copied()
+            .collect();
+        assert!(long.len() >= 24, "{long:?}");
+        let four = long
+            .iter()
+            .map(|word| &word[..4])
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(found("t.txt", &four), [(1, four.clone())]);
+        let three = long
+            .iter()
+            .map(|word| &word[..3])
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(found("t.txt", &three), []);
+    }
+
+    #[test]
+    fn every_longest_run_of_one_list_is_a_code_of_its_own_and_a_run_of_both_lists_one() {
+        // Partition by list, oracle: the specification of recovery_codes.
+        // Two codes in a file: two findings, each on its line.
+        let english = rows(&code(0, 27));
+        let german = code(1, 27).join(" ");
+        let text = format!("{english}\nthe\n{german}\n");
         assert_eq!(
-            said(
-                "t.txt",
-                &format!("ATOMOS-RECOVERY1{}", body.replacen('S', "\u{17F}", 1))
-            ),
-            Vec::<String>::new()
+            found("t.txt", &text),
+            [(1, spanned(&english)), (12, german)]
         );
-        // One character changed: the checksum fails.
-        let broken = whole.replacen('Q', "P", 1);
-        assert_eq!(said("t.txt", &broken), Vec::<String>::new());
-        assert_eq!(
-            said("t.txt", &whole[..whole.len() - 1]),
-            Vec::<String>::new()
-        );
+        // Words that are on both lists: one run of each list, found once.
+        let lists = (list(0), list(1));
+        let shared: Vec<&str> = lists
+            .0
+            .iter()
+            .filter(|word| lists.1.contains(word))
+            .copied()
+            .collect();
+        let both = shared[..24].join(" ");
+        assert_eq!(found("t.txt", &both), [(1, both.clone())]);
+        // German words around them: the German run is the longer, begun
+        // first and ended last, and each list's run is found, in the order
+        // they begin.
+        let around: Vec<&str> = lists
+            .1
+            .iter()
+            .filter(|word| !shared.contains(word))
+            .step_by(41)
+            .take(6)
+            .copied()
+            .collect();
+        let text = format!("{} {both} {}", around[..3].join(" "), around[3..].join(" "));
+        assert_eq!(found("t.txt", &text), [(1, text.clone()), (1, both)]);
     }
 
     #[test]

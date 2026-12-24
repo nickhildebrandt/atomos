@@ -1198,7 +1198,15 @@ firmware's event log read, replayed into the PCRs it yields and PCR 7
 predicted after a change of PK, KEK, db or dbx -- the first module of a
 crate of its own, `atomos-attestation`, which every sealer and verifier of
 atomos's asks in place of the four readers four blocks would otherwise
-each have written.
+each have written;
+and the owner's order of 2026-12-24 (D-20261224-0138), which made every
+recovery code atomos makes -- the project's recovery key, a person's
+recovery code, the release root -- one engine, `atomos-recovery`: one
+format, one word list per language, one reader, one ceremony, each code
+opening only its own thing, in place of the project's key's own encoding
+in the vault and of every code a later block would have worded by itself
+([decision 0060](docs/decisions/0060-the-administrators-keys.md), as
+amended that day).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1416,6 +1424,7 @@ can test.
 | `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long exactly, beneath a command tree declared as data, from which the help, the completion and the surface are written |
 | `atomos-pipewire` | PipeWire's native protocol as atomos speaks it: SPA's POD read and written, bounded and checked in full, the protocol's messages and their footer, and a synchronous client on one thread that reads the registry and reads and sets a client's permissions (decision 0332) |
 | `atomos-attestation` | What a machine's TPM attests, worked out without a TPM: the firmware's event log read, replayed into the PCRs it yields and held to the values a TPM reads, and PCR 7 predicted after a change of PK, KEK, db or dbx, by one computation every sealer and verifier of atomos's asks |
+| `atomos-recovery` | The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2617,7 +2626,13 @@ inherited from the workspace, each by the crate it is:
   throttle writes the one file its caller gives it. It is the one judge of
   a password, which `atomos-login`,
   `atomos-config` and `atomos-cli` ask, and every place a password is set
-  asks it too (decision 0270). `atomos-search` depends on `atomos-matching`, on
+  asks it too (decision 0270). `atomos-recovery` depends on
+  `atomos-cryptography`, whose HKDF derives a code's keys and whose
+  private generator draws a code, and on `atomos-secret`, whose box holds
+  it, and on nothing else of this project: it reads, writes, shows and
+  records nothing itself, and every program that makes, shows or reads a
+  recovery code -- `atomos-vault` and `atomos-cli` for the project's key
+  today -- asks it. `atomos-search` depends on `atomos-matching`, on
   `atomos-syscall` for the walk and the changes, and on
   `atomos-search-feed`, whose library is the feed's protocol, the client
   side; no app depends on it -- an app is a provider the shell asks over
