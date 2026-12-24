@@ -30,11 +30,24 @@
 //!   compositor handed out, and no older than the serial the selection was
 //!   set with (Mutter's `meta_wayland_data_device_set_selection`), so that
 //!   a request sent before another is never applied after it. Anything
-//!   else is ignored, as the protocol has no error for it.
-//! - **The lock screen is offered nothing** (decision 0231): a client in
-//!   the lock's role (`ShellRole::Lock`) is made no offer, whatever it has
-//!   the focus of. A sandboxed client is offered as any other: nothing here
-//!   goes by who a program is.
+//!   else is refused, as the protocol has no error for it, and the source
+//!   refused is told so where its protocol has a word for it
+//!   (`Protocol::refused`: `cancelled`), so that its client knows it is
+//!   not the selection and lets its data go -- Mutter's
+//!   `data_device_set_selection` cancels the source of a client without
+//!   the focus, and the same holds here for every refusal. While the
+//!   session is locked the keyboard's focus is the lock screen's, which is
+//!   never offered the selections (below), or nobody's: every request is
+//!   refused so (decision 0303, item 3).
+//! - **Both selections are unset when the session locks**
+//!   ([`SeatState::unset_selections`], decision 0303, item 1): each source
+//!   told `cancelled`, every offer made of it inert from then on -- its
+//!   `receive` asks nothing of the source, as it is no longer the
+//!   selection -- and the client with the focus told there is none.
+//! - **The lock screen is offered nothing** (decision 0303, item 4): a
+//!   client in the lock's role (`ShellRole::Lock`) is made no offer,
+//!   whatever it has the focus of and whatever the seat holds. A sandboxed
+//!   client is offered as any other: nothing here goes by who a program is.
 //!
 //! What is offered moves with the client, not with its surfaces: a focus
 //! moved between two surfaces of one client offers nothing anew, as Mutter
@@ -57,7 +70,7 @@ use crate::data_device::{Clipboard, Drag};
 use crate::locking::locked;
 use crate::primary_selection::Primary;
 use crate::quota;
-use crate::seat::{Inner, SeatData};
+use crate::seat::{Inner, SeatData, SeatState};
 use crate::serial::Serial;
 
 /// What the compositor is asked by a selection.
@@ -95,6 +108,10 @@ pub(crate) trait Protocol: 'static {
 
     /// `source` told it is no longer the selection.
     fn cancelled(source: &Self::Source);
+
+    /// `source`, which a request asked to be the selection, told it was
+    /// refused, where its protocol's version has a word for that.
+    fn refused(source: &Self::Source);
 
     /// Whether `source` offers `mime_type`.
     fn offers(source: &Self::Source, mime_type: &str) -> bool;
@@ -172,8 +189,10 @@ impl<P: Protocol> Selection<P> {
     /// `client` asks for `source`, or none, to be the selection, for its
     /// input of `serial`, `granted` by the compositor; `offered` is the
     /// client with the focus, and `latest` the newest serial handed out.
-    /// Whether it was set: only for the client with the focus, by a serial
-    /// handed out and no older than the selection's own.
+    /// Set only for the client with the focus, by a serial handed out and
+    /// no older than the selection's own; a source refused is told so
+    /// ([`Protocol::refused`]), unless it is the selection already, which
+    /// stays.
     pub(crate) fn request(
         &mut self,
         client: &ClientId,
@@ -181,14 +200,17 @@ impl<P: Protocol> Selection<P> {
         (serial, latest): (Serial, Serial),
         granted: bool,
         offered: Option<&ClientId>,
-    ) -> bool {
+    ) {
         let focused = offered == Some(client);
         let handed_out = latest.is_no_older_than(serial);
         let in_order = self
             .serial
             .is_none_or(|current| serial.is_no_older_than(current));
         if !(granted && focused && handed_out && in_order) {
-            return false;
+            if let Some(refused) = source.filter(|refused| !self.is(refused)) {
+                P::refused(&refused);
+            }
+            return;
         }
         if let Some(old) = &self.source
             && Some(old) != source.as_ref()
@@ -198,7 +220,19 @@ impl<P: Protocol> Selection<P> {
         self.source = source;
         self.serial = Some(serial);
         self.offer_to(offered);
-        true
+    }
+
+    /// The selection unset, whoever set it: its source told `cancelled`,
+    /// every offer of it inert from now on ([`Self::serves`] answers no for
+    /// a source that is not the selection), and the client with the focus,
+    /// `offered`, told there is none. Nothing where there is no selection.
+    /// The serial it was set with is kept: a request older than it is still
+    /// never applied after it.
+    fn unset(&mut self, offered: Option<&ClientId>) {
+        if let Some(source) = self.source.take() {
+            P::cancelled(&source);
+            self.offer_to(offered);
+        }
     }
 
     /// `source` went: where it was the selection, there is none, and the
@@ -314,7 +348,14 @@ impl Selections {
         granted: bool,
     ) {
         let offered = self.offered.clone();
-        let _set = P::of(self).request(client, source, serials, granted, offered.as_ref());
+        P::of(self).request(client, source, serials, granted, offered.as_ref());
+    }
+
+    /// Both selections unset, as [`Selection::unset`] unsets each.
+    fn unset(&mut self) {
+        let offered = self.offered.clone();
+        self.clipboard.unset(offered.as_ref());
+        self.primary.unset(offered.as_ref());
     }
 
     /// `source` went: where it was the selection of its protocol, there is
@@ -355,8 +396,26 @@ impl Selections {
     }
 }
 
+impl SeatState {
+    /// The clipboard and the primary selection unset, whoever set them:
+    /// what the compositor does in the step that engages the session's
+    /// lock, before it gives the keyboard's focus to the lock (decision
+    /// 0303, item 1). Each source is told `cancelled`, so that its client
+    /// lets the data go; every offer made of it is inert from now on, its
+    /// `receive` passed on to no one and the receiver's descriptor closed,
+    /// so a client that took an offer before reads nothing through it; the
+    /// client with the focus is told there is none (`selection(null)`),
+    /// and every other client is offered none when it next has the focus.
+    /// Nothing is kept to be restored: the compositor holds no selection's
+    /// contents (R22.37).
+    pub fn unset_selections(&self) {
+        locked(self.inner()).selections.unset();
+    }
+}
+
 /// The client of `surface`, the keyboard's focus, that the selections are
-/// offered to: none for none, and none for the lock screen (decision 0231).
+/// offered to: none for none, and none for the lock screen (decision 0303,
+/// item 4).
 pub(crate) fn offered_client(surface: Option<&WlSurface>) -> Option<ClientId> {
     let client = surface?.client()?;
     may_be_offered(&client).then(|| client.id())
