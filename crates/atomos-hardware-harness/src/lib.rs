@@ -56,3 +56,4 @@ pub mod pace;
 pub mod record;
 pub mod session;
 pub mod sleep;
+pub mod tpm;

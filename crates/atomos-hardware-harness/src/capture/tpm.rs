@@ -21,8 +21,7 @@
 
 use std::io::{Read, Write};
 
-/// The resource manager's device.
-pub const DEVICE: &str = "/dev/tpmrm0";
+use crate::tpm::{Error, Reader, error_number, exchanged, flush, framed, sized};
 
 /// The public half of the storage root key, as `systemd-tpm2-setup`
 /// writes it.
@@ -34,10 +33,6 @@ pub const POLICY_A: [u8; 32] = [
     0x83, 0x71, 0x97, 0x67, 0x44, 0x84, 0xb3, 0xf8, 0x1a, 0x90, 0xcc, 0x8d, 0x46, 0xa5, 0xd7, 0x24,
     0xfd, 0x52, 0xd7, 0x6e, 0x06, 0x52, 0x0b, 0x64, 0xf2, 0xa1, 0xda, 0x1b, 0x33, 0x14, 0x69, 0xaa,
 ];
-
-/// The most a response is: the TPM's own `MAX_RESPONSE_SIZE` on every
-/// chip that exists.
-pub const MOST_RESPONSE: usize = 4_096;
 
 /// `TPM_ALG_RSA`.
 const RSA: u16 = 0x0001;
@@ -119,101 +114,18 @@ impl Template {
     }
 }
 
-/// `TPM2_FlushContext` of `handle`.
-#[must_use]
-pub fn flush(handle: u32) -> Vec<u8> {
-    framed(0x8001, 0x0000_0165, &handle.to_be_bytes())
-}
-
-/// `bytes` behind its size as 16 bits.
-fn sized(bytes: &[u8]) -> Vec<u8> {
-    let mut sized = u16::try_from(bytes.len())
-        .unwrap_or(u16::MAX)
-        .to_be_bytes()
-        .to_vec();
-    sized.extend(bytes);
-    sized
-}
-
-/// A command of `tag` and `code` with `body`.
-fn framed(tag: u16, code: u32, body: &[u8]) -> Vec<u8> {
-    let size = u32::try_from(body.len() + 10).unwrap_or(u32::MAX);
-    let mut command = tag.to_be_bytes().to_vec();
-    command.extend(size.to_be_bytes());
-    command.extend(code.to_be_bytes());
-    command.extend(body);
-    command
-}
-
-/// Why a key was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The device could not be written or read.
-    #[error("the TPM could not be asked")]
-    Reached(#[source] std::io::Error),
-    /// The TPM answered with an error code.
-    #[error("the TPM refused {command} with code {code:#x}")]
-    Refused {
-        /// The command.
-        command: &'static str,
-        /// `TPM_RC`.
-        code: u32,
-    },
-    /// What was read is not what the format says.
-    #[error("the TPM's answer ends before its {0}")]
-    Short(&'static str),
-    /// A key of a kind no endorsement key is.
-    #[error("the key is of algorithm {0:#06x}, neither RSA nor ECC")]
-    Algorithm(u16),
-}
-
-/// What a reader has read of a TPM structure.
-struct Cursor<'a> {
-    bytes: &'a [u8],
-}
-
-impl<'a> Cursor<'a> {
-    /// The next `count` bytes, said as `what` where they are missing.
-    fn take(&mut self, count: usize, what: &'static str) -> Result<&'a [u8], Error> {
-        if self.bytes.len() < count {
-            return Err(Error::Short(what));
+/// A scheme read past: its algorithm and the details it has.
+fn scheme(reader: &mut Reader<'_>, what: &'static str) -> Result<(), Error> {
+    match reader.u16(what)? {
+        NULL | RSAES => {}
+        ECDAA => {
+            reader.take(4, what)?;
         }
-        let (taken, rest) = self.bytes.split_at(count);
-        self.bytes = rest;
-        Ok(taken)
-    }
-
-    /// The next 16 bits.
-    fn u16(&mut self, what: &'static str) -> Result<u16, Error> {
-        let taken = self.take(2, what)?;
-        Ok(u16::from_be_bytes([taken[0], taken[1]]))
-    }
-
-    /// The next 32 bits.
-    fn u32(&mut self, what: &'static str) -> Result<u32, Error> {
-        let taken = self.take(4, what)?;
-        Ok(u32::from_be_bytes([taken[0], taken[1], taken[2], taken[3]]))
-    }
-
-    /// The next sized buffer, a `TPM2B`.
-    fn sized(&mut self, what: &'static str) -> Result<&'a [u8], Error> {
-        let size = self.u16(what)?;
-        self.take(usize::from(size), what)
-    }
-
-    /// A scheme, its algorithm and the details it has.
-    fn scheme(&mut self, what: &'static str) -> Result<(), Error> {
-        match self.u16(what)? {
-            NULL | RSAES => {}
-            ECDAA => {
-                self.take(4, what)?;
-            }
-            _ => {
-                self.take(2, what)?;
-            }
+        _ => {
+            reader.take(2, what)?;
         }
-        Ok(())
     }
+    Ok(())
 }
 
 /// A `TPM2B_PUBLIC` read to its unique part: an RSA key's modulus, an ECC
@@ -224,16 +136,16 @@ impl<'a> Cursor<'a> {
 /// [`Error::Short`] where the structure ends early, [`Error::Algorithm`]
 /// for a key of another kind.
 pub fn read(bytes: &[u8]) -> Result<Vec<u8>, Error> {
-    let mut cursor = Cursor { bytes };
+    let mut cursor = Reader { bytes };
     let public = cursor.sized("public area")?;
-    let mut cursor = Cursor { bytes: public };
+    let mut cursor = Reader { bytes: public };
     let kind = cursor.u16("type")?;
     cursor.take(6, "name algorithm and attributes")?;
     cursor.sized("policy")?;
     if cursor.u16("symmetric algorithm")? != NULL {
         cursor.take(4, "symmetric key size and mode")?;
     }
-    cursor.scheme("scheme")?;
+    scheme(&mut cursor, "scheme")?;
     match kind {
         RSA => {
             cursor.take(6, "key size and exponent")?;
@@ -241,35 +153,12 @@ pub fn read(bytes: &[u8]) -> Result<Vec<u8>, Error> {
         }
         ECC => {
             cursor.take(2, "curve")?;
-            cursor.scheme("key derivation")?;
+            scheme(&mut cursor, "key derivation")?;
             let mut point = cursor.sized("point's x")?.to_vec();
             point.extend(cursor.sized("point's y")?);
             Ok(point)
         }
         other => Err(Error::Algorithm(other)),
-    }
-}
-
-/// `command` written to `device` and its response read: what follows the
-/// response's header.
-fn asked<'a>(
-    device: &mut (impl Read + Write),
-    command: &[u8],
-    named: &'static str,
-    response: &'a mut [u8; MOST_RESPONSE],
-) -> Result<&'a [u8], Error> {
-    device.write_all(command).map_err(Error::Reached)?;
-    let length = device.read(response).map_err(Error::Reached)?;
-    let mut cursor = Cursor {
-        bytes: &response[..length],
-    };
-    cursor.take(6, "header")?;
-    match cursor.u32("response code")? {
-        0 => Ok(cursor.bytes),
-        code => Err(Error::Refused {
-            command: named,
-            code,
-        }),
     }
 }
 
@@ -284,28 +173,13 @@ pub fn endorsement_key(
     device: &mut (impl Read + Write),
     template: Template,
 ) -> Result<Vec<u8>, Error> {
-    let mut response = [0_u8; MOST_RESPONSE];
-    let answer = asked(
-        device,
-        &template.command(),
-        "TPM2_CreatePrimary",
-        &mut response,
-    )?;
-    let mut cursor = Cursor { bytes: answer };
-    let handle = cursor.u32("object handle")?;
-    cursor.take(4, "parameter size")?;
-    let key = read(cursor.bytes);
-    let mut flushed = [0_u8; MOST_RESPONSE];
-    asked(device, &flush(handle), "TPM2_FlushContext", &mut flushed)?;
+    let response = exchanged(device, &template.command())?;
+    let answer = crate::tpm::answered(&response, "TPM2_CreatePrimary", 1)?;
+    let key = read(&answer.parameters);
+    let flushed = exchanged(device, &flush(answer.handles[0]))?;
+    crate::tpm::answered(&flushed, "TPM2_FlushContext", 0)?;
     key
 }
-
-/// A response code of format 1 (TPM 2.0 Part 2, 6.6.3): an error about a
-/// handle, a parameter or a session, its number in bits 0 to 5.
-const FORMAT_ONE: u32 = 0x080;
-
-/// The number of a format-1 response code.
-const FORMAT_ONE_NUMBER: u32 = 0x03f;
 
 /// `TPM_RC_ASYMMETRIC` and `TPM_RC_CURVE`, by their format-1 numbers: the
 /// chip has no ECC, or not the curve asked for.
@@ -323,7 +197,7 @@ pub fn endorsement_keys(device: &mut (impl Read + Write)) -> Result<Vec<Vec<u8>>
     match endorsement_key(device, Template::Ecc) {
         Ok(key) => keys.push(key),
         Err(Error::Refused { code, .. })
-            if code & FORMAT_ONE != 0 && NO_CURVE.contains(&(code & FORMAT_ONE_NUMBER)) => {}
+            if error_number(code).is_some_and(|number| NO_CURVE.contains(&number)) => {}
         Err(error) => return Err(error),
     }
     Ok(keys)
@@ -333,7 +207,8 @@ pub fn endorsement_keys(device: &mut (impl Read + Write)) -> Result<Vec<Vec<u8>>
 mod tests {
     use std::io::{Read, Write};
 
-    use super::{Error, MOST_RESPONSE, Template, endorsement_key, endorsement_keys, flush, read};
+    use super::{Template, endorsement_key, endorsement_keys, read};
+    use crate::tpm::{Error, MOST_RESPONSE, flush};
 
     /// A TPM that answers each command written with the next response
     /// given, and keeps what it was written.
@@ -364,9 +239,16 @@ mod tests {
         }
     }
 
-    /// A response of `code` with `body`.
+    /// A response of `code` with `body`: with an authorization area where
+    /// it has parameters, as `TPM2_CreatePrimary`'s, without one where it
+    /// has none, as `TPM2_FlushContext`'s and every refusal (TPM 2.0 Part
+    /// 1, 18.8).
     fn response(code: u32, body: &[u8]) -> Vec<u8> {
-        let mut bytes = vec![0x80, 0x02];
+        let mut bytes = if body.is_empty() {
+            vec![0x80, 0x01]
+        } else {
+            vec![0x80, 0x02]
+        };
         bytes.extend(u32::try_from(body.len() + 10).expect("small").to_be_bytes());
         bytes.extend(code.to_be_bytes());
         bytes.extend(body);
@@ -439,8 +321,9 @@ mod tests {
     fn an_endorsement_key_is_made_read_and_flushed() {
         for (template, length) in [(Template::Rsa, 256), (Template::Ecc, 64)] {
             let mut created = 0x8000_0002_u32.to_be_bytes().to_vec();
-            created.extend(0_u32.to_be_bytes());
-            created.extend(sized(&made(template, 0xa5)));
+            let public = sized(&made(template, 0xa5));
+            created.extend(u32::try_from(public.len()).expect("small").to_be_bytes());
+            created.extend(public);
             let mut tpm = Scripted {
                 responses: vec![response(0, &created), response(0, &[])],
                 written: Vec::new(),
@@ -455,8 +338,9 @@ mod tests {
     /// flushed.
     fn made_and_flushed(template: Template, handle: u32, fill: u8) -> [Vec<u8>; 2] {
         let mut created = handle.to_be_bytes().to_vec();
-        created.extend(0_u32.to_be_bytes());
-        created.extend(sized(&made(template, fill)));
+        let public = sized(&made(template, fill));
+        created.extend(u32::try_from(public.len()).expect("small").to_be_bytes());
+        created.extend(public);
         [response(0, &created), response(0, &[])]
     }
 
@@ -541,8 +425,9 @@ mod tests {
         ));
         // A key made and then not flushed is said, its key not handed on.
         let mut created = 0x8000_0003_u32.to_be_bytes().to_vec();
-        created.extend(0_u32.to_be_bytes());
-        created.extend(sized(&made(Template::Rsa, 1)));
+        let public = sized(&made(Template::Rsa, 1));
+        created.extend(u32::try_from(public.len()).expect("small").to_be_bytes());
+        created.extend(public);
         let mut tpm = Scripted {
             responses: vec![response(0, &created), response(0x101, &[])],
             written: Vec::new(),
