@@ -23,7 +23,7 @@ use std::time::Instant;
 use atomos_compositor::ending;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::session::{self, Session};
-use atomos_compositor::time::now_us;
+use atomos_compositor::time::{Clock, now_us};
 use atomos_event_loop::{EventLoop, RegistrationToken};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
@@ -83,6 +83,7 @@ fn a_display_server() -> Serving {
             height: 200,
         },
         60_000,
+        Clock::Monotonic,
         now_us().expect("the clock"),
     )
     .expect("a headless screen");

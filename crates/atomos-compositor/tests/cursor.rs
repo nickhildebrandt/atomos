@@ -22,7 +22,7 @@ use atomos_compositor::desktop::Desktop;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
-use atomos_compositor::time::now_us;
+use atomos_compositor::time::{Clock, now_us};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
@@ -88,6 +88,7 @@ impl Planes {
                     height: HEIGHT,
                 },
                 60_000,
+                Clock::Monotonic,
                 now_us().expect("the clock"),
             )
             .expect("a headless screen"),
@@ -110,6 +111,10 @@ impl Planes {
 impl Screen for Planes {
     fn heads(&self) -> Vec<Head> {
         self.inner.heads()
+    }
+
+    fn clock(&self) -> &Clock {
+        self.inner.clock()
     }
 
     fn renderer(&mut self) -> &mut atomos_graphics::Renderer {

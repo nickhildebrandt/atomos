@@ -12,7 +12,6 @@ use std::os::unix::net::{UnixListener, UnixStream};
 
 use atomos_compositor::headless::Headless;
 use atomos_compositor::session::{Session, listen_on_sandboxes};
-use atomos_compositor::time::now_us;
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_syscall_process::Errno;
@@ -53,7 +52,7 @@ fn commit_with_feedback(world: &World, surface: &WlSurface, width: i32, height: 
 fn a_frame_shown_on_the_headless_screen_is_presented_at_a_predicted_time() {
     let mut world = World::new(60_000);
     let window = world.shown(100, 80, RED);
-    let before = u64::try_from(now_us().expect("the clock")).expect("a time");
+    let before = u64::try_from(world.now()).expect("a time");
     commit_with_feedback(&world, &window.surface, 100, 80, GREEN);
     world.until(|told| !told.feedback.is_empty(), "the feedback");
     assert_eq!(world.told.clock, Some(CLOCK_MONOTONIC));

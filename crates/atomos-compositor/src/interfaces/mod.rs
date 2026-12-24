@@ -65,7 +65,6 @@ use atomos_journal::Priority;
 use crate::capture::{self, Asked, Picture};
 use crate::interfaces::callers::{Callers, Judged};
 use crate::session::{self, Screen, Session};
-use crate::time::now_us;
 
 /// The name the compositor holds on the session's bus.
 pub const NAME: &str = "de.ts13.atomos.Compositor";
@@ -713,12 +712,15 @@ pub fn register<S: Screen + 'static>(
     handle.insert_source(waiting, move |(), session: &mut Session<S>| {
         // A clock that does not read leaves what waits read to the next
         // turn the socket brings, which says the clock's failure.
-        let _turned = now_us().map(|now_us| by_ping.borrow_mut().served(session, now_us));
+        let _turned = session
+            .now_us()
+            .map(|now_us| by_ping.borrow_mut().served(session, now_us));
     })?;
     let by_socket = Rc::clone(&turn);
     let readable = Generic::new(socket);
     handle.insert_source(readable, move |(), session: &mut Session<S>| {
-        Ok(by_socket.borrow_mut().served(session, now_us()?))
+        let now_us = session.now_us()?;
+        Ok(by_socket.borrow_mut().served(session, now_us))
     })?;
     // What came while the name was taken may wait read already.
     again.ping();

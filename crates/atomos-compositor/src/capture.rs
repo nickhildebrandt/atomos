@@ -24,8 +24,10 @@
 //! the person is not shown. The flash's opacity is a pure function of the
 //! time the frame will be presented, as every animation of the compositor
 //! is (roadmap M22.6), counted from the first frame that draws it, as the
-//! overview counts its move: a first frame that comes late still shows the
-//! flash from its start, white. Captures are spaced by the flash: the
+//! overview counts its move (both are `desktop::transition`'s): a first
+//! frame that comes late still shows the flash from its start, white, and
+//! where the display says it was presented late, the frame after it moves
+//! on by a refresh, that lateness counted out. Captures are spaced by the flash: the
 //! next is refused until the last one's flash has ended, so that each is
 //! shown on its own and a caller that asks in a loop does not hold the
 //! compositor's thread from its frames: gnome-shell has one capture of a
@@ -40,7 +42,7 @@ use atomos_graphics::{Colour, Rect, Renderer, Size};
 use atomos_motion::Curve;
 use atomos_wayland::geometry::{Logical, Rectangle};
 
-use crate::desktop::Desktop;
+use crate::desktop::{Desktop, FrameTime, Transition};
 use crate::paint;
 use crate::scene;
 
@@ -157,18 +159,23 @@ pub fn take(
 }
 
 /// A capture's flash: the area taken, covered in white that fades out to
-/// nothing over [`FLASH_US`].
+/// nothing over [`FLASH_US`] -- a transition of its opacity from 1 to 0 on
+/// the fade's curve, started as every transition of the desktop starts
+/// (the module `desktop::transition`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Flash {
     area: Rect,
-    started_us: i64,
+    opacity: Transition,
 }
 
 impl Flash {
-    /// The flash of `area`, starting at `started_us`.
+    /// The flash of `area`, white until the first frame that draws it
+    /// starts it ([`Flash::start`]).
     #[must_use]
-    pub const fn new(area: Rect, started_us: i64) -> Self {
-        Self { area, started_us }
+    pub fn new(area: Rect) -> Self {
+        let mut opacity = Transition::resting(1.0, Curve::Fade);
+        opacity.go(0.0, 0, FLASH_US);
+        Self { area, opacity }
     }
 
     /// The area it covers.
@@ -177,26 +184,27 @@ impl Flash {
         self.area
     }
 
+    /// Starts it at `frame`, by the rule every transition starts by: from
+    /// the first frame that draws it, that frame's lateness counted out
+    /// once it was presented late.
+    pub fn start(&mut self, frame: FrameTime) {
+        self.opacity.start(frame);
+    }
+
     /// Its colour in a frame presented at `at_us`, premultiplied as the
     /// renderer blends: white whose opacity falls from 1 to 0 on the
     /// fade's curve, `1 - ease(t)` at the share `t` of its length gone;
     /// `None` once it is over.
     #[must_use]
     pub fn colour(&self, at_us: i64) -> Option<Colour> {
-        let gone = at_us.saturating_sub(self.started_us).max(0);
-        if gone >= FLASH_US {
+        if !self.opacity.is_moving(at_us) {
             return None;
         }
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "both are below 2^53 microseconds: under FLASH_US"
-        )]
-        let share = gone as f64 / FLASH_US as f64;
         #[expect(
             clippy::cast_possible_truncation,
             reason = "an opacity from 0 to 1, which a float holds"
         )]
-        let opacity = (1.0 - Curve::Fade.at(share)) as f32;
+        let opacity = self.opacity.value(at_us) as f32;
         Some(Colour {
             red: opacity,
             green: opacity,
@@ -213,6 +221,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{Error, FLASH_US, Flash, area};
+    use crate::desktop::{Before, FrameTime, PresentationTime};
 
     const OUTPUT: Size = Size {
         width: 320,
@@ -266,16 +275,35 @@ mod tests {
         );
     }
 
+    /// A frame to be presented at `at_us` after one that changed nothing.
+    const fn frame(at_us: i64) -> FrameTime {
+        FrameTime {
+            at_us,
+            before: Before::Unchanged,
+        }
+    }
+
+    /// A flash of `area` its first frame, presented at `at_us`, started.
+    fn started(area: Rect, at_us: i64) -> Flash {
+        let mut flash = Flash::new(area);
+        flash.start(frame(at_us));
+        flash
+    }
+
+    const WHITE: Colour = Colour {
+        red: 1.0,
+        green: 1.0,
+        blue: 1.0,
+        alpha: 1.0,
+    };
+
     #[test]
     fn the_flash_starts_white_eases_out_and_ends() {
-        let flash = Flash::new(rect(1, 2, 3, 4), 1_000);
+        // Before a frame drew it, it is white, and waits.
+        assert_eq!(Flash::new(rect(1, 2, 3, 4)).colour(i64::MAX), Some(WHITE));
+        let flash = started(rect(1, 2, 3, 4), 1_000);
         assert_eq!(flash.area(), rect(1, 2, 3, 4));
-        let white = Colour {
-            red: 1.0,
-            green: 1.0,
-            blue: 1.0,
-            alpha: 1.0,
-        };
+        let white = WHITE;
         assert_eq!(flash.colour(1_000), Some(white));
         // A frame presented before it started shows it whole.
         assert_eq!(flash.colour(0), Some(white));
@@ -299,6 +327,38 @@ mod tests {
     }
 
     #[test]
+    fn a_first_frame_presented_late_has_its_lateness_counted_out_of_the_flash() {
+        // Requirement: decision 0257, the flash counted as the overview
+        // counts its move. Technique: state transition; oracle: the fade's
+        // curve from the first frame's time and its lateness.
+        const REFRESH_US: i64 = 16_667;
+        let mut flash = started(rect(0, 0, 1, 1), 1_000);
+        // The first frame, predicted for 1 000, shown two refreshes late.
+        let next = 1_000 + 3 * REFRESH_US;
+        flash.start(FrameTime {
+            at_us: next,
+            before: Before::Presented(PresentationTime {
+                predicted_us: 1_000,
+                at_us: 1_000 + 2 * REFRESH_US,
+            }),
+        });
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_precision_loss,
+            reason = "an opacity from 0 to 1, which a float holds, of spans far below 2^52"
+        )]
+        let after_one = (1.0 - Curve::Fade.at(REFRESH_US as f64 / FLASH_US as f64)) as f32;
+        assert_eq!(flash.colour(next).map(|c| c.alpha), Some(after_one));
+        // It ends its whole length after the first frame was seen.
+        assert!(
+            flash
+                .colour(1_000 + 2 * REFRESH_US + FLASH_US - 1)
+                .is_some()
+        );
+        assert_eq!(flash.colour(1_000 + 2 * REFRESH_US + FLASH_US), None);
+    }
+
+    #[test]
     fn the_refusals_say_why() {
         assert_eq!(
             atomos_error::said(&Error::Away),
@@ -313,7 +373,7 @@ mod tests {
     proptest! {
         #[test]
         fn the_flash_only_ever_fades(start in -1_000_000_i64..1_000_000, a in 0_i64..600_000, b in 0_i64..600_000) {
-            let flash = Flash::new(rect(0, 0, 1, 1), start);
+            let flash = started(rect(0, 0, 1, 1), start);
             let (early, late) = (a.min(b), a.max(b));
             let opacity = |gone: i64| flash.colour(start + gone).map_or(0.0, |colour| colour.alpha);
             prop_assert!(opacity(early) >= opacity(late));

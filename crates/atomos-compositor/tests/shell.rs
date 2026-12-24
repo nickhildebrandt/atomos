@@ -20,7 +20,6 @@ use std::time::{Duration, Instant};
 use atomos_compositor::desktop::{Drawn, Mode, ShellChange, ShellSurface};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::session::{Session, serve_clients, turn};
-use atomos_compositor::time::now_us;
 use atomos_event_loop::EventLoop;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
@@ -358,26 +357,16 @@ fn the_switcher(world: &mut World, application: &Window) {
 }
 
 /// Drives the session at the deadlines it names while the switcher's list
-/// shows or fades, for at most 60 frames; answers, for each frame drawn,
+/// shows or fades ([`World::step`]), for at most 60 frames; answers, for each frame drawn,
 /// how opaque the switcher's component -- its surface placed at `at` -- is
 /// drawn, none where it is not.
 fn switcher_fade(world: &mut World, at: Point<Logical>) -> Vec<Option<f32>> {
     let mut frames = Vec::new();
     let mut last = world.session.desktop().frame_time_us();
     while frames.len() < 60 && world.session.desktop().is_switcher_shown() {
-        let Some(deadline) = world.session.deadline() else {
+        if !world.step() {
             break;
-        };
-        let wait = u64::try_from(deadline - now_us().expect("the clock")).unwrap_or(0);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the session's own deadline slept to: the wait is the session's timer, as its loop's timer would be"
-        )]
-        std::thread::sleep(std::time::Duration::from_micros(wait));
-        world
-            .session
-            .advance(now_us().expect("the clock"))
-            .expect("the session's frame");
+        }
         let desktop = world.session.desktop();
         if desktop.frame_time_us() == last {
             continue;

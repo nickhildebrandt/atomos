@@ -49,7 +49,7 @@ use atomos_journal::Priority;
 use atomos_motion::Curve;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 
-use super::transition::Transition;
+use super::transition::{FrameTime, Transition};
 use super::{Desktop, Placed};
 use crate::firmware_logo::{self, Logo};
 
@@ -228,15 +228,16 @@ impl Handover {
             .map(|since| since.saturating_add(REVEAL_DEADLINE_US))
     }
 
-    /// Sets the presentation time of the primary head's frame being drawn:
-    /// a passage asked for since the last frame starts at it, and a
+    /// Sets the primary head's frame being drawn: a passage asked for
+    /// since the last frame starts at it (`Transition::start`), and a
     /// handover frame waiting for content counts its deadline from the
-    /// first.
+    /// first frame's predicted presentation.
     ///
     /// The passage that ends at this frame, where one does.
-    pub fn set_frame_time(&mut self, at_us: i64) -> Option<Passed> {
+    pub fn set_frame_time(&mut self, frame: FrameTime) -> Option<Passed> {
+        let at_us = frame.at_us;
         self.frame_us = at_us;
-        self.cover.start(at_us);
+        self.cover.start(frame);
         if self.waiting {
             self.covered_since_us.get_or_insert(at_us);
         }
@@ -450,8 +451,8 @@ impl Desktop {
     /// Sets the handover frame's time to the frame being drawn's, and says
     /// how a passage that ends at it went: the measure of a fade on the
     /// screen it was drawn on (decision 0269).
-    pub(super) fn set_handover_time(&mut self, at_us: i64) {
-        if let Some(passed) = self.handover.handover.set_frame_time(at_us) {
+    pub(super) fn set_handover_time(&mut self, frame: FrameTime) {
+        if let Some(passed) = self.handover.handover.set_frame_time(frame) {
             self.said.push((
                 Priority::Info,
                 format!(
@@ -550,7 +551,16 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::{Handover, PASSAGE_US, Pace, Passed, REVEAL_DEADLINE_US};
+    use super::{FrameTime, Handover, PASSAGE_US, Pace, Passed, REVEAL_DEADLINE_US};
+    use crate::desktop::Before;
+
+    /// A frame to be presented at `at_us`, after one that changed nothing.
+    const fn frame(at_us: i64) -> FrameTime {
+        FrameTime {
+            at_us,
+            before: Before::Unchanged,
+        }
+    }
 
     fn close(left: f64, right: f64) -> bool {
         (left - right).abs() < 1e-9
@@ -568,7 +578,7 @@ mod tests {
         assert!(!shown.is_moving());
         assert!(!shown.is_concealed());
         assert!(!shown.is_waiting());
-        shown.set_frame_time(10);
+        shown.set_frame_time(frame(10));
         assert!(!shown.pass_deadline(i64::MAX, true, PASSAGE_US));
         assert_eq!(shown.deadline(), None);
     }
@@ -584,9 +594,9 @@ mod tests {
             !taken.pass_deadline(i64::MAX, true, PASSAGE_US),
             "no frame drawn yet"
         );
-        taken.set_frame_time(1_000);
+        taken.set_frame_time(frame(1_000));
         assert_eq!(taken.deadline(), Some(1_000 + REVEAL_DEADLINE_US));
-        taken.set_frame_time(2_000);
+        taken.set_frame_time(frame(2_000));
         assert_eq!(
             taken.deadline(),
             Some(1_000 + REVEAL_DEADLINE_US),
@@ -598,9 +608,9 @@ mod tests {
         assert_eq!(taken.deadline(), None);
         assert!(taken.is_moving(), "the passage waits for the next frame");
         assert!(close(taken.coverage(), 1.0), "and starts there");
-        assert_eq!(taken.set_frame_time(10_000), None);
+        assert_eq!(taken.set_frame_time(frame(10_000)), None);
         assert!(close(taken.coverage(), 1.0));
-        assert_eq!(taken.set_frame_time(10_000 + PASSAGE_US / 2), None);
+        assert_eq!(taken.set_frame_time(frame(10_000 + PASSAGE_US / 2)), None);
         // Halfway in time, the fade's curve's share of the way.
         assert!(
             close(taken.coverage(), 1.0 - halfway_along()),
@@ -609,7 +619,7 @@ mod tests {
         );
         assert!(taken.is_moving());
         assert_eq!(
-            taken.set_frame_time(10_000 + PASSAGE_US),
+            taken.set_frame_time(frame(10_000 + PASSAGE_US)),
             Some(Passed {
                 revealed: true,
                 frames: 3,
@@ -617,7 +627,11 @@ mod tests {
             })
         );
         assert!(close(taken.coverage(), 0.0));
-        assert_eq!(taken.set_frame_time(20_000 + PASSAGE_US), None, "said once");
+        assert_eq!(
+            taken.set_frame_time(frame(20_000 + PASSAGE_US)),
+            None,
+            "said once"
+        );
         assert!(!taken.is_moving());
         assert!(!taken.is_concealed());
     }
@@ -625,7 +639,7 @@ mod tests {
     #[test]
     fn content_that_never_comes_is_revealed_at_the_deadline() {
         let mut taken = Handover::covering();
-        taken.set_frame_time(5_000);
+        taken.set_frame_time(frame(5_000));
         assert!(!taken.pass_deadline(5_000 + REVEAL_DEADLINE_US - 1, true, PASSAGE_US));
         assert!(taken.is_waiting());
         assert!(taken.pass_deadline(5_000 + REVEAL_DEADLINE_US, true, PASSAGE_US));
@@ -635,31 +649,31 @@ mod tests {
             !taken.pass_deadline(i64::MAX, true, PASSAGE_US),
             "revealed once"
         );
-        taken.set_frame_time(5_000 + REVEAL_DEADLINE_US + 10);
+        taken.set_frame_time(frame(5_000 + REVEAL_DEADLINE_US + 10));
         assert!(
             close(taken.coverage(), 1.0),
             "the passage starts at the next frame"
         );
-        taken.set_frame_time(5_000 + REVEAL_DEADLINE_US + 10 + PASSAGE_US);
+        taken.set_frame_time(frame(5_000 + REVEAL_DEADLINE_US + 10 + PASSAGE_US));
         assert!(close(taken.coverage(), 0.0));
         // Away from the front, nobody sees the passage: revealed at once.
         let mut away = Handover::covering();
-        away.set_frame_time(5_000);
+        away.set_frame_time(frame(5_000));
         assert!(away.pass_deadline(5_000 + REVEAL_DEADLINE_US, false, PASSAGE_US));
         assert!(close(away.coverage(), 0.0));
         assert!(!away.is_moving());
-        away.set_frame_time(5_000 + REVEAL_DEADLINE_US + 10);
+        away.set_frame_time(frame(5_000 + REVEAL_DEADLINE_US + 10));
         assert!(close(away.coverage(), 0.0), "the first frame back");
     }
 
     #[test]
     fn a_screen_given_up_is_concealed_from_where_it_was() {
         let mut shown = Handover::default();
-        shown.set_frame_time(0);
+        shown.set_frame_time(frame(0));
         shown.conceal(PASSAGE_US);
         assert!(!shown.is_concealed(), "the passage has to run first");
-        shown.set_frame_time(100);
-        shown.set_frame_time(100 + PASSAGE_US / 2);
+        shown.set_frame_time(frame(100));
+        shown.set_frame_time(frame(100 + PASSAGE_US / 2));
         assert!(
             close(shown.coverage(), halfway_along()),
             "{}",
@@ -671,7 +685,7 @@ mod tests {
             "asked again, it runs on"
         );
         assert_eq!(
-            shown.set_frame_time(100 + PASSAGE_US),
+            shown.set_frame_time(frame(100 + PASSAGE_US)),
             Some(Passed {
                 revealed: false,
                 frames: 3,
@@ -683,29 +697,29 @@ mod tests {
         assert!(close(shown.coverage(), 1.0));
         // Revealed while it is concealed halfway: from there, back.
         let mut halfway = Handover::default();
-        halfway.set_frame_time(0);
+        halfway.set_frame_time(frame(0));
         halfway.conceal(PASSAGE_US);
-        halfway.set_frame_time(1);
-        halfway.set_frame_time(1 + PASSAGE_US / 2);
+        halfway.set_frame_time(frame(1));
+        halfway.set_frame_time(frame(1 + PASSAGE_US / 2));
         halfway.reveal(PASSAGE_US);
-        halfway.set_frame_time(2 + PASSAGE_US / 2);
+        halfway.set_frame_time(frame(2 + PASSAGE_US / 2));
         assert!(
             close(halfway.coverage(), halfway_along()),
             "{}",
             halfway.coverage()
         );
-        halfway.set_frame_time(2 + PASSAGE_US / 2 + PASSAGE_US);
+        halfway.set_frame_time(frame(2 + PASSAGE_US / 2 + PASSAGE_US));
         assert!(close(halfway.coverage(), 0.0));
     }
 
     #[test]
     fn a_taken_screen_given_up_before_its_content_came_stays_covered() {
         let mut taken = Handover::covering();
-        taken.set_frame_time(0);
+        taken.set_frame_time(frame(0));
         taken.conceal(PASSAGE_US);
         assert!(!taken.is_waiting());
         assert!(taken.is_concealed(), "it was covered all along");
-        taken.set_frame_time(REVEAL_DEADLINE_US * 2);
+        taken.set_frame_time(frame(REVEAL_DEADLINE_US * 2));
         assert!(!taken.pass_deadline(REVEAL_DEADLINE_US * 2, true, PASSAGE_US));
         assert!(close(taken.coverage(), 1.0));
     }

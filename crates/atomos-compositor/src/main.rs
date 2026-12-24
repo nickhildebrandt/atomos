@@ -70,7 +70,7 @@ use atomos_compositor::kiosk::{self, KIOSK_SOCKET, Kiosk};
 use atomos_compositor::kms::{self, Kms};
 use atomos_compositor::logind::{self, Logind};
 use atomos_compositor::session::{self, Seat, Session, SessionLocations};
-use atomos_compositor::time::now_us;
+use atomos_compositor::time::{Clock, now_us};
 use atomos_event_loop::{LoopHandle, Signals};
 use atomos_journal::Priority;
 use atomos_kiosk_options::Chord;
@@ -246,8 +246,13 @@ fn run() -> Result<(), Error> {
                 width: 1920,
                 height: 1080,
             };
-            let screen = Headless::new(size, FALLBACK_REFRESH_MILLIHERTZ, now_us()?)
-                .map_err(Error::Headless)?;
+            let screen = Headless::new(
+                size,
+                FALLBACK_REFRESH_MILLIHERTZ,
+                Clock::Monotonic,
+                now_us()?,
+            )
+            .map_err(Error::Headless)?;
             serve(screen, serving, None)
         }
         Screen::Device(path) => {
@@ -333,7 +338,7 @@ fn serve<S: session::Screen + 'static>(
     // one, and a kiosk, whose program its own unit starts, start none, and
     // reveal the content from the first frame.
     let awaits_a_client = matches!(&profile, Profile::Desktop { shell: Some(_) });
-    session.take_screen_from(firmware.as_deref(), awaits_a_client, now_us()?);
+    session.take_screen_from(firmware.as_deref(), awaits_a_client, session.now_us()?);
     // A kiosk's program finds the compositor at a name of its own, the
     // first, as its unit names it.
     let (socket, serving) = match &profile {
@@ -344,7 +349,7 @@ fn serve<S: session::Screen + 'static>(
             (socket, serving)
         }
         Profile::Kiosk(kiosk) => {
-            session.set_kiosk(*kiosk, now_us()?);
+            session.set_kiosk(*kiosk, session.now_us()?);
             let socket = ListeningSocketSource::bind(&locations.runtime_directory, KIOSK_SOCKET)
                 .map_err(Error::Socket)?;
             let path = locations.runtime_directory.join(KIOSK_SOCKET);
@@ -386,7 +391,7 @@ fn serve<S: session::Screen + 'static>(
         shell: Some(program),
     } = profile
     {
-        session.start_shell(&program, &locations, now_us()?);
+        session.start_shell(&program, &locations, session.now_us()?);
     }
     session::serve(
         &mut session,

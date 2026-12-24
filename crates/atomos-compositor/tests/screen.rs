@@ -24,7 +24,7 @@ use atomos_compositor::monitor::Scale;
 use atomos_compositor::session::{
     Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, SWITCH_WAIT_US, Screen, Seat, Session,
 };
-use atomos_compositor::time::now_us;
+use atomos_compositor::time::{Clock, ManualClock, now_us};
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
 use atomos_graphics::{
     Colour, Display, Error as GraphicsError, Frame, Offscreen, Rect, Renderer, Size,
@@ -41,8 +41,8 @@ use common::keyboard::us;
 use common::logind::{
     Calls, FakeLogind, Keeping, Say, said_by_logind, seat, seat_with, system_bus,
 };
-use common::screen::headless;
-use common::world::{Feedback, World, background, near};
+use common::screen::{headless, headless_on};
+use common::world::{Feedback, START_US, World, background, near};
 
 /// The kernel's key numbers of Control+Alt+F3 and F4, which switch to the
 /// third and the fourth virtual terminal.
@@ -68,6 +68,10 @@ impl Screen for Flipping {
 
     fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
         self.inner.renderer()
+    }
+
+    fn clock(&self) -> &Clock {
+        self.inner.clock()
     }
 
     fn blank(&mut self) -> Result<(), Error> {
@@ -116,6 +120,10 @@ impl Screen for Refusing {
 
     fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
         self.0.renderer()
+    }
+
+    fn clock(&self) -> &Clock {
+        self.0.clock()
     }
 
     fn blank(&mut self) -> Result<(), Error> {
@@ -198,6 +206,10 @@ impl Screen for Mastered {
 
     fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
         self.inner.renderer()
+    }
+
+    fn clock(&self) -> &Clock {
+        self.inner.clock()
     }
 
     fn blank(&mut self) -> Result<(), Error> {
@@ -300,7 +312,7 @@ fn a_frame_is_presented_when_its_page_flip_is_read() {
 #[test]
 fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
     let screen = Flipping {
-        inner: headless(),
+        inner: headless_on(Clock::Manual(ManualClock::new(START_US))),
         busy: false,
         flips: Vec::new(),
     };
@@ -309,7 +321,7 @@ fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
     let window = world.window();
     // The background, drawn as the session started, is shown.
     assert!(world.session.screen().is_busy(0));
-    let shown = now_us().expect("the clock");
+    let shown = world.now();
     world.session.screen().flips.push(Flip {
         time_us: shown,
         sequence: 1,
@@ -331,18 +343,15 @@ fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
                 start.elapsed() < Timeout::Answer.duration(),
                 "a frame drawn"
             );
-            std::thread::yield_now();
+            world.rest();
         }
         if delay {
-            // Twelve refreshes of 60 Hz, past the three the clock aims a
-            // frame ahead at the most: the blank aimed at is long past.
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the frame made late on purpose: twelve refreshes past the blank it was aimed at, the test's subject"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(200));
+            // Twelve refreshes of 60 Hz on the test's clock, past the three
+            // the clock aims a frame ahead at the most: the blank aimed at
+            // is long past.
+            world.manual().expect("a manual clock").advance_by(200_000);
         }
-        let shown = now_us().expect("the clock");
+        let shown = world.now();
         world.session.screen().flips.push(Flip {
             time_us: shown,
             sequence: 1,
@@ -355,8 +364,7 @@ fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
     for pixel in [0xff00_0001, 0xff00_0002, 0xff00_0003] {
         frame(&mut world, pixel, false);
     }
-    // Whether those were shown in time is the host's load's to say; the
-    // rule itself is `statistics::is_late`'s, tested there.
+    // The rule itself is `statistics::is_late`'s, tested there.
     let before = world.session.statistics().clone();
     assert_eq!(before.presented(), 4, "{}", before.said());
     frame(&mut world, 0xff00_0004, true);
@@ -1036,6 +1044,11 @@ impl Screen for Stored {
 
     fn renderer(&mut self) -> &mut Renderer {
         &mut self.renderer
+    }
+
+    /// `CLOCK_MONOTONIC`, which it says each frame was shown at.
+    fn clock(&self) -> &Clock {
+        &Clock::Monotonic
     }
 
     fn render(
