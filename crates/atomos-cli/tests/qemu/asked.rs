@@ -156,8 +156,18 @@ fn a_status_line(line: &str) -> bool {
 #[test]
 fn the_serial_line_s_agent_asks_and_answers_on_a_machine_whose_console_is_its_screen() {
     let at = workspace();
-    let MirrorLaid { disk, members, own } = mirror_laid(&at);
-    let start = started((&at, &disk, &own, machine::BLOCK), &members, "whole", &[]);
+    let MirrorLaid {
+        disk,
+        members,
+        vault,
+        own,
+    } = mirror_laid(&at);
+    let start = started(
+        (&at, &disk, (&vault, &own), machine::BLOCK),
+        &members,
+        "whole",
+        &[],
+    );
     let machine = &start.machine;
     let line = plain(&machine.said_on_its_own_line());
     assert!(
