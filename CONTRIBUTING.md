@@ -6989,6 +6989,32 @@ of `atomos-ci`, with its breakers -- never a function of `ci/legacy.sh` or a
 script of `ci/`. A check of the script is changed there only to mend it,
 until its slice ports it.
 
+**One reading of the tree, and stage 1 reads what changed** (roadmap
+M0.213, step 4). A run of the rules lexes each Rust file once and builds
+its syntax tree from those tokens once, however many rules read it, the
+reading kept by the file's path and handed only to a rule that hands in
+the same bytes. Every rule declares what its findings in a file rest on
+(`atomos_conformance::Reach`): the file alone and the lists it judges
+every file by -- its context -- or the tree as a whole. In the commit
+tier a rule of a file's reach reads only the files of its kinds the change
+touched against its base -- the base `ATOMOS_AFFECTED_BASE` names, or the
+one Git's history says, worked out once for the run -- with its context
+whole, and every file where the change touched its context; what an
+untouched file, or a row of its list that names one, holds is left as the
+base has it. Where the base is develop's, it passed under its own rules;
+a named base, or a rule the change tightens, has not been held to the
+rule there, which is why stage 2 judges every file. A rule of the
+tree's reach reads every file in every tier, and stages 2 and 3 read every
+file for every rule. So the rules of a file's reach cost a commit's stage 1
+what it changed, and a rule a change adds or changes is held to the whole
+tree by its stage 2, before any handover. A rule that judges file by file
+is tested over its cases and over generated Rust to find the same read
+whole as a file at a time, and a file taken out as the whole finds it
+(`atomos-conformance`'s registry test). The summary of every run says its
+own time -- the clock's over its jobs, and their processor time together
+-- which a time measured around it, a build VM's gate counting its sync,
+is not.
+
 **How a run goes.** The driver reads the stages a run asks, in order, and
 expands each into jobs; a job names what it needs of the machine -- cores,
 memory, whether it runs test programs -- and why it runs. The machine is

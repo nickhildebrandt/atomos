@@ -15,7 +15,7 @@
 
 use super::{missing, module, read};
 use crate::syntax;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-DOCS-3";
@@ -55,6 +55,7 @@ pub(crate) const RULE: Rule = Rule {
     // The modules matched to their pages.
     class: Class::Positive,
     set: Set::Docs,
+    reach: Reach::Tree,
     places: &[SOURCES, PAGES],
     check,
     breakers: &[

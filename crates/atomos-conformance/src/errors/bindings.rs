@@ -25,7 +25,7 @@ use proc_macro2::{Spacing, TokenTree};
 
 use crate::syntax::{is_rust, lexed};
 use crate::unsafety::{attribute, links};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ERROR-2";
@@ -46,6 +46,10 @@ pub(crate) const BINDINGS: Rule = Rule {
     // named by a word, the form §5d rule 16 writes.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: PLACES,
     check,
     breakers: &[

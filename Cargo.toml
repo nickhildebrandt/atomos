@@ -735,6 +735,21 @@ opt-level = 3
 inherits = "dev"
 opt-level = 1
 
+# The parser the rules read Rust with, optimised fully; the rules' own crate
+# stays at the profile's level, since a lane that edits a rule rebuilds it at
+# every gate. Nine warm rounds on one build VM, processor time of the
+# driver's build after a rule's one line changed plus stage 1's two rules
+# jobs, medians paired by round against opt-level 1 (measurement 0220, "One
+# reading, and what a change touched"): a lane that edits no rule spends
+# 2.8 s less (4.1 s against develop's merge base), a lane that edits a rule
+# 0.9 s more, within the spread of 2.9 s; the rules' crate at 3 as well
+# would cost that lane 15.4 s more, its rebuild 51.7 s against 33.9 s.
+[profile.tooling.package.proc-macro2]
+opt-level = 3
+
+[profile.tooling.package.syn]
+opt-level = 3
+
 # What is compiled is what is optimised, not how long compiling takes. Fat LTO
 # rather than thin: no difference in speed measured, and `atomos` is seven per
 # cent smaller (docs/measurements/0012-what-is-compiled.md). The processor it
