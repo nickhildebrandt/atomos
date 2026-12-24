@@ -169,11 +169,18 @@ fn routes_name_declared_networks(path: &str, config: &Config) -> Result<(), Erro
     Ok(())
 }
 
+/// A route goes from one network to another: what passes within one is
+/// its own. A route from a network to itself is refused, with the reason
+/// that holds of that network on this machine ([`within_one_network`]).
 fn routes_have_two_ends(path: &str, config: &Config) -> Result<(), Error> {
     for route in &config.firewall.routes {
         if route.from.value != route.to.value {
             continue;
         }
+        let network = config
+            .networks
+            .iter()
+            .find(|network| network.name.value == route.from.value);
         return Err(pair(
             path,
             format!("a route goes from {:?} to itself", route.from.value),
@@ -187,11 +194,36 @@ fn routes_have_two_ends(path: &str, config: &Config) -> Result<(), Error> {
                 "firewall.routes.to",
                 "the same network".to_owned(),
             )),
-            "traffic within one network does not pass through this host, so the route has no \
-             effect -- and reads as though it does",
+            within_one_network(network),
         ));
     }
     Ok(())
+}
+
+/// Why a route within `network` -- as this machine declares it, where it
+/// does -- is refused: where the machine keeps the network's clients apart
+/// (Q-492), what one sends another passes through it and is dropped but for
+/// what a machine of the project opens there, and a route within one
+/// network is not built (M5.67, whose peer paths decide whether this
+/// refusal stays); where it provides the network and keeps nothing apart,
+/// its clients reach each other already; and on a network it does not
+/// provide, what its hosts send each other never passes through it.
+fn within_one_network(network: Option<&Network>) -> &'static str {
+    match network {
+        Some(network) if network.keeps_clients_apart() => {
+            "what one of the network's clients sends another passes through this host and is dropped, \
+             but for what a machine of the project opens on the network (Q-492); a route within \
+             one network is not built (Q-492's second half, roadmap M5.67)"
+        }
+        Some(network) if network.role.value == Role::Provider => {
+            "the network's clients reach each other already, as its `isolation: none` says, so \
+             the route has no effect -- and reads as though it does"
+        }
+        _ => {
+            "traffic within a network this host does not provide does not pass through it, so \
+             the route has no effect -- and reads as though it does"
+        }
+    }
 }
 
 /// A route to one of a machine's several ways out is a route to the

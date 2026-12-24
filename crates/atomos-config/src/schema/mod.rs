@@ -395,6 +395,19 @@ impl Config {
             .filter(|network| network.keeps_clients_apart() && !self.is_tunnel(network))
     }
 
+    /// The networks this machine provides on a wire -- not a `WireGuard`
+    /// tunnel -- each with its fixed address there, in the order the
+    /// configuration declares them: the links its own frames are judged on
+    /// (`traffic:encrypted`), and the only ones its reflector takes part in
+    /// (decision 0284), so that every reverse name the reflector passes on
+    /// is one the classification holds within the link's zones.
+    pub fn provided_links(&self) -> impl Iterator<Item = (&Network, networks::Fixed)> {
+        self.networks
+            .iter()
+            .filter(|network| network.role.value == Role::Provider && !self.is_tunnel(network))
+            .filter_map(|network| Some((network, network.address.value.fixed()?)))
+    }
+
     /// Whether `network` is a `WireGuard` network of its own: one an access
     /// joins that no wire carries, which is a network with no VLAN (Q-132).
     /// Its interface is the tunnel's, it is bound to no socket, and nothing

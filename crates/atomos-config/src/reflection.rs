@@ -24,7 +24,7 @@
 use crate::openings::{self, Hairpin};
 use crate::schema::Config;
 use crate::schema::firewall::Protocol;
-use crate::schema::networks::{Internet, Network, Role};
+use crate::schema::networks::Internet;
 
 /// Where the reflector's program is on a machine: put there by the build
 /// where anything is reflected, at its role's place in the one table of
@@ -84,13 +84,13 @@ pub struct Reach {
     pub ports: Option<Vec<(Protocol, u16)>>,
 }
 
-/// Whether `network` takes part in reflection: provided here, with a wire
-/// of its own, the internet not behind it.
-fn takes_part(config: &Config, network: &Network) -> bool {
-    network.role.value == Role::Provider
-        && network.internet() == Internet::None
-        && !config.is_tunnel(network)
-        && network.address.value.fixed().is_some()
+/// Whether the network called `name` takes part in reflection: one of
+/// the links the machine provides ([`Config::provided_links`]: on a wire,
+/// at a fixed address), the internet not behind it.
+fn takes_part(config: &Config, name: &str) -> bool {
+    config
+        .provided_links()
+        .any(|(network, _)| network.name.value == name && network.internet() == Internet::None)
 }
 
 /// The networks that take part in at least one pair, in the order the
@@ -146,16 +146,11 @@ fn routers_on<'c>(config: &'c Config, network: &str) -> Vec<&'c str> {
 /// where nothing is reflected, and the reflector is then not installed.
 #[must_use]
 pub fn pairs(config: &Config) -> Vec<Pair> {
-    let taking_part = |name: &str| {
-        config
-            .networks
-            .iter()
-            .any(|network| network.name.value == name && takes_part(config, network))
-    };
     let mut out: Vec<Pair> = Vec::new();
     for route in &config.firewall.routes {
         let (listener, announcer) = (&route.from.value, &route.to.value);
-        if listener == announcer || !taking_part(listener) || !taking_part(announcer) {
+        if listener == announcer || !takes_part(config, listener) || !takes_part(config, announcer)
+        {
             continue;
         }
         let ports = openings::carried(route).map(|mut listed| {
@@ -171,7 +166,7 @@ pub fn pairs(config: &Config) -> Vec<Pair> {
         );
     }
     for hairpin in openings::hairpins(config) {
-        if !taking_part(&hairpin.network)
+        if !takes_part(config, &hairpin.network)
             || !reflectable(&hairpin)
             || routers_on(config, &hairpin.network).contains(&hairpin.address.as_str())
         {

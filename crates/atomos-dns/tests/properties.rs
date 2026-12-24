@@ -197,8 +197,117 @@ fn flipped(name: &Name, flips: &[bool]) -> Name {
     .expect("as long as the name")
 }
 
+/// How many bytes `message`'s questions and records each end at, written
+/// as its writer writes it: the header's twelve, then each in its order --
+/// one written alone is as long as it is among others, its names whole.
+fn ends(message: &Message) -> Vec<usize> {
+    let alone = |message: Message| message.bytes().expect("written").len() - message::HEADER;
+    let mut at = message::HEADER;
+    let mut out = Vec::new();
+    for question in &message.questions {
+        at += alone(Message {
+            questions: vec![question.clone()],
+            ..Message::default()
+        });
+        out.push(at);
+    }
+    for record in message
+        .answers
+        .iter()
+        .chain(&message.authorities)
+        .chain(&message.additionals)
+    {
+        at += alone(Message {
+            answers: vec![record.clone()],
+            ..Message::default()
+        });
+        out.push(at);
+    }
+    out
+}
+
+/// `message` with only its first `kept` questions and records, in order.
+fn first(message: &Message, kept: usize) -> Message {
+    let questions = message.questions[..kept.min(message.questions.len())].to_vec();
+    let mut left = kept - questions.len();
+    let mut take = |items: &[Record]| {
+        let taken = items[..left.min(items.len())].to_vec();
+        left -= taken.len();
+        taken
+    };
+    Message {
+        id: message.id,
+        flags: message.flags,
+        questions,
+        answers: take(&message.answers),
+        authorities: take(&message.authorities),
+        additionals: take(&message.additionals),
+    }
+}
+
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    #[test]
+    fn a_message_cut_anywhere_is_read_as_far_as_it_lies_whole(
+        message in a_message(),
+        cut in any::<prop::sample::Index>(),
+    ) {
+        // Verifies: decision 0271 (one reader of DNS), RFC 1035 section
+        // 4.1.
+        // Technique: property-based, metamorphic -- the prefix of a
+        // message's bytes, cut at any byte past its header, read against
+        // the message whole. Oracle: the items the writer laid out wholly
+        // before the cut, and the header's counts, which a cut leaves as
+        // they were; cut nowhere, the message `read` reads.
+        let bytes = message.bytes().expect("written");
+        let at = message::HEADER + cut.index(bytes.len() - message::HEADER + 1);
+        let whole = ends(&message).iter().filter(|end| **end <= at).count();
+        let counts = [
+            message.questions.len(),
+            message.answers.len(),
+            message.authorities.len(),
+            message.additionals.len(),
+        ]
+        .map(|count| u16::try_from(count).expect("a few"));
+        let prefix = message::read_prefix(&bytes[..at]).expect("a prefix is read");
+        prop_assert_eq!(&prefix.message, &first(&message, whole));
+        prop_assert_eq!(prefix.counts, counts);
+        prop_assert_eq!(prefix.is_whole(), at == bytes.len());
+        if at == bytes.len() {
+            prop_assert_eq!(Ok(prefix.message), message::read(&bytes));
+        }
+    }
+
+    #[test]
+    fn what_a_prefix_reads_of_any_bytes_is_what_their_whole_message_holds(
+        bytes in vec(any::<u8>(), 0..=300),
+    ) {
+        // Verifies: decision 0271.
+        // Technique: property-based over any bytes. Oracle: `read`, the
+        // whole message's reader -- bytes read whole are read alike, and
+        // what is read of a prefix is a message whose items its header
+        // counts at least.
+        let prefix = message::read_prefix(&bytes);
+        if let Ok(read) = message::read(&bytes) {
+            let prefix = prefix.expect("a message is its own prefix");
+            prop_assert!(prefix.is_whole());
+            prop_assert_eq!(prefix.message, read);
+        } else if let Ok(prefix) = prefix {
+            prop_assert!(!prefix.is_whole(), "a whole message would be read");
+            let read = [
+                prefix.message.questions.len(),
+                prefix.message.answers.len(),
+                prefix.message.authorities.len(),
+                prefix.message.additionals.len(),
+            ];
+            prop_assert!(
+                read.iter()
+                    .zip(prefix.counts)
+                    .all(|(read, counted)| *read <= usize::from(counted))
+            );
+        }
+    }
+
     #[test]
     fn a_message_written_reads_back_as_it_was(message in a_message()) {
         let bytes = message.bytes().expect("written");

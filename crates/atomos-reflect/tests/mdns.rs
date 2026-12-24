@@ -23,6 +23,7 @@ use atomos_dns::message::{
     TYPE_PTR, TYPE_SRV, TYPE_TXT,
 };
 use atomos_dns::name::Name;
+use atomos_mdns::link::{Datagram, Link, Nonconforming, Way, conforming};
 use atomos_reflect::mdns::{
     self, DATAGRAM, Ignored, LEGACY_TTL, LEGACY_WINDOW, LONGEST, MOST_ADDRESSES, MOST_LEGACY,
     MOST_NAMES, MOST_PASSED, MOST_QUESTIONS, PORT, Reflector, Sent,
@@ -449,7 +450,7 @@ fn enumeration_reverse_and_nsec_records_follow_the_services_kept() {
         },
     ));
     records.push(record(
-        "shortname",
+        "_universal._sub._ipp._tcp.local",
         120,
         Data::Pointer(name("Laser._ipp._tcp.local")),
     ));
@@ -483,7 +484,10 @@ fn enumeration_reverse_and_nsec_records_follow_the_services_kept() {
             .any(|record| record.name == name("elsewhere.local"))
     );
     assert!(
-        has("shortname", &Data::Pointer(name("Laser._ipp._tcp.local"))),
+        has(
+            "_universal._sub._ipp._tcp.local",
+            &Data::Pointer(name("Laser._ipp._tcp.local"))
+        ),
         "a subtype's pointer to a kept instance"
     );
 }
@@ -734,7 +738,7 @@ fn a_legacy_question_is_answered_by_unicast_as_rfc_6762_asks() {
         class: CLASS_IN,
     };
     let chaos = Question {
-        name: name("version.bind"),
+        name: name("version.local"),
         kind: 16,
         class: 3,
     };
@@ -2130,6 +2134,392 @@ proptest! {
             for record in into(&outcome.sent, "office") {
                 prop_assert_ne!(record.name.clone(), name("claimed.local"), "{:?}", record);
             }
+        }
+    }
+}
+
+/// Whether `sent` conforms as the traffic classification judges a
+/// machine's own multicast DNS (`atomos_mdns::link::conforming`, the
+/// judgement `traffic:encrypted` asks): from port 5353, to the group or to
+/// its peer's port, on the link of the router's three networks.
+fn conforms(sent: &Sent) -> Result<(), Nonconforming> {
+    let table = printers_and_office();
+    let own: Vec<Ipv4Addr> = table
+        .networks
+        .iter()
+        .map(|network| network.address)
+        .collect();
+    let networks: Vec<(Ipv4Addr, u8)> = table
+        .networks
+        .iter()
+        .map(|network| (network.address, network.prefix))
+        .collect();
+    let (bytes, way) = match sent {
+        Sent::Multicast { bytes, .. } => (bytes, Way::Group { from: PORT }),
+        Sent::Unicast { to, bytes, .. } | Sent::Asked { to, bytes, .. } => (
+            bytes,
+            Way::Unicast {
+                from: PORT,
+                to: to.port(),
+            },
+        ),
+    };
+    conforming(
+        &Datagram {
+            bytes,
+            whole: true,
+            way,
+        },
+        &Link {
+            own: &own,
+            networks: &networks,
+        },
+    )
+    .map(drop)
+}
+
+/// Verifies: STD-SEC-59. Technique: partition. Oracle: specification.
+///
+/// RFC 6762 sections 3 and 4 as `traffic:encrypted` holds a machine's own
+/// multicast DNS to them (archreview-r32 R32-11; review finding 1 of
+/// linkclassify): of owner names within `local.`, a reverse name on a
+/// network the router provides, one beyond them, an instance and a target
+/// beyond `local.`, only those within the zones pass, and every datagram
+/// sent conforms as `atomos_mdns::link::conforming` judges it.
+#[test]
+fn a_record_beyond_the_link_s_zones_is_never_passed_on() {
+    let mut reflector = reflector();
+    let now = Instant::now();
+    let mut records = service("Laser", "_ipp._tcp", "laser.local", PRINTER, 631);
+    records.push(record(
+        "5.2.0.10.in-addr.arpa",
+        120,
+        Data::Pointer(name("laser.local")),
+    ));
+    records.push(record(
+        "5.0.0.192.in-addr.arpa",
+        120,
+        Data::Pointer(name("laser.local")),
+    ));
+    records.push(record(
+        "Laser._ipp._tcp.example.com",
+        120,
+        Data::Service {
+            priority: 0,
+            weight: 0,
+            port: 631,
+            target: name("laser.local"),
+        },
+    ));
+    records.push(record(
+        "Wide._ipp._tcp.local",
+        120,
+        Data::Service {
+            priority: 0,
+            weight: 0,
+            port: 631,
+            target: name("laser.example.com"),
+        },
+    ));
+    records.push(record("laser.example.com", 120, Data::Address4(PRINTER)));
+    let outcome = reflector
+        .heard("printers", at(PRINTER), &response(records), now)
+        .expect("reflected");
+    for sent in &outcome.sent {
+        assert_eq!(conforms(sent), Ok(()), "{sent:?}");
+    }
+    let passed = names_of(&into(&outcome.sent, "office"));
+    assert!(passed.contains(&("5.2.0.10.in-addr.arpa".to_owned(), TYPE_PTR)));
+    assert!(passed.contains(&("Laser._ipp._tcp.local".to_owned(), TYPE_SRV)));
+    assert!(
+        passed.contains(&("Wide._ipp._tcp.local".to_owned(), TYPE_SRV)),
+        "an instance of the link's own, whose target's name it says"
+    );
+    for beyond in [
+        "5.0.0.192.in-addr.arpa",
+        "Laser._ipp._tcp.example.com",
+        "laser.example.com",
+    ] {
+        assert!(
+            !passed.iter().any(|(owner, _)| owner == beyond),
+            "{beyond} in {passed:?}"
+        );
+    }
+    assert_eq!(outcome.withheld, 3, "each counted as withheld");
+}
+
+/// Verifies: STD-SEC-59. Technique: partition. Oracle: specification.
+///
+/// RFC 6762 sections 3 and 4 for a question, as for a record, and section
+/// 6.7 (a legacy answer repeats its questions as asked): a question beyond
+/// the zones goes nowhere, one beside it within them is passed on alone,
+/// and a legacy asker of both is answered by no unicast; every datagram
+/// sent conforms as `atomos_mdns::link::conforming` judges it.
+#[test]
+fn a_question_beyond_the_link_s_zones_is_never_passed_on_nor_repeated() {
+    let mut reflector = reflector();
+    let now = Instant::now();
+    let ipp = Question {
+        name: name("_ipp._tcp.local"),
+        kind: TYPE_PTR,
+        class: CLASS_IN,
+    };
+    let wide = Question {
+        name: name("printer.example.com"),
+        kind: TYPE_A,
+        class: CLASS_IN,
+    };
+    let only_beyond = query(1, vec![wide.clone()]).bytes().expect("a query");
+    let nothing = reflector
+        .heard(
+            "office",
+            SocketAddrV4::new(CLIENT, 40_000),
+            &only_beyond,
+            now,
+        )
+        .expect("heard");
+    assert_eq!(
+        nothing.sent,
+        [],
+        "the review's failure: a wide-area name asked"
+    );
+    let both = query(2, vec![ipp.clone(), wide]).bytes().expect("a query");
+    let passed_on = reflector
+        .heard("office", SocketAddrV4::new(CLIENT, 40_000), &both, now)
+        .expect("heard");
+    let [
+        Sent::Multicast { network, bytes },
+        Sent::Asked {
+            to, bytes: asked, ..
+        },
+    ] = passed_on.sent.as_slice()
+    else {
+        panic!("{passed_on:?}");
+    };
+    assert_eq!((network.as_str(), *to.ip()), ("printers", SERVER));
+    assert_eq!(
+        message::read(bytes).expect("a query").questions,
+        std::slice::from_ref(&ipp)
+    );
+    assert_eq!(
+        message::read(asked).expect("a query").questions[0].name,
+        ipp.name,
+        "within the office, to its server alone"
+    );
+    let answered = reflector
+        .heard(
+            "printers",
+            at(PRINTER),
+            &response(service("Laser", "_ipp._tcp", "laser.local", PRINTER, 631)),
+            now,
+        )
+        .expect("reflected");
+    assert!(
+        answered
+            .sent
+            .iter()
+            .all(|sent| matches!(sent, Sent::Multicast { .. })),
+        "no legacy answer: {answered:?}"
+    );
+    for sent in passed_on.sent.iter().chain(&answered.sent) {
+        assert_eq!(conforms(sent), Ok(()), "{sent:?}");
+    }
+}
+
+/// Verifies: STD-SEC-59. Technique: state-transition. Oracle: specification.
+///
+/// RFC 6762 section 6.7 within a network that keeps its clients apart
+/// (decision 0284), against sections 3 and 4: asked, then answered at the
+/// router's own address, a legacy asker of a name beyond the zones is
+/// answered by no unicast and an asker not legacy by a unicast response;
+/// every datagram sent, the goodbyes too, conforms as
+/// `atomos_mdns::link::conforming` judges it.
+#[test]
+fn within_an_isolated_network_a_legacy_question_beyond_the_zones_is_answered_by_nobody() {
+    let mut reflector = reflector();
+    let now = Instant::now();
+    let within = reflector
+        .heard(
+            "office",
+            SocketAddrV4::new(CLIENT, 40_001),
+            &query(
+                3,
+                vec![
+                    Question {
+                        name: name("_smb._tcp.local"),
+                        kind: TYPE_PTR,
+                        class: CLASS_IN,
+                    },
+                    Question {
+                        name: name("files.example.com"),
+                        kind: TYPE_A,
+                        class: CLASS_IN,
+                    },
+                ],
+            )
+            .bytes()
+            .expect("a query"),
+            now,
+        )
+        .expect("heard");
+    assert!(
+        within
+            .sent
+            .iter()
+            .any(|sent| matches!(sent, Sent::Asked { to, .. } if *to.ip() == SERVER)),
+        "{within:?}"
+    );
+    let files = service("Files", "_smb._tcp", "files.local", SERVER, 445);
+    let back = reflector
+        .heard_directly("office", at(SERVER), &response(files.clone()), now)
+        .expect("heard");
+    assert_eq!(back.sent, [], "the legacy asker is not answered");
+    reflector
+        .heard(
+            "office",
+            at(CLIENT),
+            &query(
+                0,
+                vec![Question {
+                    name: name("_smb._tcp.local"),
+                    kind: TYPE_PTR,
+                    class: CLASS_IN,
+                }],
+            )
+            .bytes()
+            .expect("a query"),
+            now,
+        )
+        .expect("heard");
+    let answer = reflector
+        .heard_directly("office", at(SERVER), &response(files), now)
+        .expect("heard");
+    assert!(
+        answer
+            .sent
+            .iter()
+            .any(|sent| matches!(sent, Sent::Unicast { to, .. } if *to == at(CLIENT))),
+        "{answer:?}"
+    );
+    for sent in answer
+        .sent
+        .iter()
+        .chain(&within.sent)
+        .chain(&reflector.goodbyes())
+    {
+        assert_eq!(conforms(sent), Ok(()), "{sent:?}");
+    }
+}
+
+/// One name a datagram speaks of: within the link's zones, or beyond them.
+fn a_spoken_name() -> impl Strategy<Value = &'static str> {
+    prop::sample::select(vec![
+        "laser.local",
+        "files.local",
+        "laser.example.com",
+        "One._ipp._tcp.local",
+        "Two._smb._tcp.local",
+        "Wide._ipp._tcp.example.com",
+        "_ipp._tcp.local",
+        "_smb._tcp.local",
+        "_services._dns-sd._udp.local",
+        "5.2.0.10.in-addr.arpa",
+        "10.1.0.10.in-addr.arpa",
+        "5.0.0.192.in-addr.arpa",
+        "printer.example.com",
+    ])
+}
+
+/// One record of any of the types the reflector passes, of a name within
+/// the link's zones or beyond them, with or without the cache-flush bit.
+fn a_spoken_record() -> impl Strategy<Value = Record> {
+    let ttl = prop::sample::select(vec![0_u32, 120]);
+    let address = prop::sample::select(vec![PRINTER, SERVER, CLIENT]);
+    let data = prop_oneof![
+        address.prop_map(Data::Address4),
+        (a_spoken_name(), prop::sample::select(vec![445_u16, 631])).prop_map(|(target, port)| {
+            Data::Service {
+                priority: 0,
+                weight: 0,
+                port,
+                target: name(target),
+            }
+        }),
+        a_spoken_name().prop_map(|pointed| Data::Pointer(name(pointed))),
+        Just(Data::Text(vec![b"k=v".to_vec()])),
+    ];
+    (a_spoken_name(), ttl, data, any::<bool>()).prop_map(|(owner, ttl, data, flush)| {
+        let record = record(owner, ttl, data);
+        if flush { flushed(record) } else { record }
+    })
+}
+
+/// One datagram heard: on which network, whether at the router's own
+/// address, from whom and which port, and whether a response of records
+/// or a query of questions.
+fn a_heard_datagram() -> impl Strategy<Value = (&'static str, bool, SocketAddrV4, Vec<u8>, u64)> {
+    let network = prop::sample::select(vec!["printers", "office"]);
+    let from = (
+        prop::sample::select(vec![PRINTER, SERVER, CLIENT]),
+        prop::sample::select(vec![PORT, 40_000]),
+    )
+        .prop_map(|(address, port)| SocketAddrV4::new(address, port));
+    let response = prop::collection::vec(a_spoken_record(), 1..8).prop_map(response);
+    let asked = (
+        any::<u16>(),
+        prop::collection::vec((a_spoken_name(), any::<bool>()), 1..4),
+    )
+        .prop_map(|(id, names)| {
+            let questions = names
+                .into_iter()
+                .map(|(asked, unicast)| Question {
+                    name: name(asked),
+                    kind: TYPE_ANY,
+                    class: if unicast { CLASS_IN | FLUSH } else { CLASS_IN },
+                })
+                .collect();
+            query(id, questions).bytes().expect("a query")
+        });
+    (
+        network,
+        any::<bool>(),
+        from,
+        prop_oneof![response, asked],
+        0_u64..3,
+    )
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: STD-SEC-59. Technique: property. Oracle: invariant.
+    ///
+    /// The reflector passes on nothing the classification refuses (review
+    /// finding 1 of linkclassify; the coordinator's ruling of 2026-12-24: a
+    /// gateway flagged by its own test must not land): whatever its devices
+    /// and clients say, of names within the link's zones or beyond them, by
+    /// group or at the router's own address, legacy or not, every datagram
+    /// it sends -- its goodbyes too -- conforms as
+    /// `atomos_mdns::link::conforming` judges it, independent of how the
+    /// reflector builds what it sends.
+    #[test]
+    fn everything_the_reflector_sends_conforms_as_the_traffic_classification_judges_it(
+        heard in prop::collection::vec(a_heard_datagram(), 1..12)
+    ) {
+        let mut reflector = reflector();
+        let mut now = Instant::now();
+        for (network, directly, from, datagram, after) in heard {
+            now += Duration::from_secs(after);
+            let outcome = if directly {
+                reflector.heard_directly(network, from, &datagram, now)
+            } else {
+                reflector.heard(network, from, &datagram, now)
+            };
+            for sent in outcome.map_or_default(|outcome| outcome.sent) {
+                prop_assert_eq!(conforms(&sent), Ok(()), "{:?}", sent);
+            }
+        }
+        for sent in reflector.goodbyes() {
+            prop_assert_eq!(conforms(&sent), Ok(()), "{:?}", sent);
         }
     }
 }

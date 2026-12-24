@@ -78,6 +78,11 @@ atomos-kernel-modules = { workspace = true }
 # The key chord a kiosk's `administrator_key` is written as and the longest
 # its `blank_after` may be, in the one form its compositor takes them.
 atomos-kiosk-options = { workspace = true }
+# What multicast DNS sent on a link is held to (RFC 6762), the one
+# judgement the reflector holds what it passes on to as well (decision
+# 0284), which a machine's own multicast DNS is classified by
+# (`traffic:encrypted`).
+atomos-mdns = { workspace = true }
 # The project's one contact address, which os-release names for a defect's
 # report (Q-420): a leaf.
 atomos-namespace = { workspace = true }

@@ -282,7 +282,8 @@ fn a_record_whose_data_does_not_fit_its_type_is_refused() {
         (TYPE_A, &b"\x01\x02\x03"[..], Fault::DataLength),
         (TYPE_AAAA, &[0; 4][..], Fault::DataLength),
         (TYPE_PTR, b"\x01a\x00\x00", Fault::DataNotFilled),
-        (TYPE_NS, b"\x01a", Fault::NamePastEnd),
+        // A name that runs past the last byte runs on past its data.
+        (TYPE_NS, b"\x01a", Fault::DataNotFilled),
         (TYPE_SRV, b"\x00\x00\x00", Fault::DataNotFilled),
         (
             TYPE_SRV,
@@ -292,7 +293,9 @@ fn a_record_whose_data_does_not_fit_its_type_is_refused() {
         (TYPE_SOA, b"\x00\x00\x00\x00\x00\x01", Fault::DataNotFilled),
         (TYPE_TXT, b"\x03ab", Fault::TextPastData),
         (TYPE_MX, b"\x00", Fault::DataNotFilled),
-        (14, b"\x00", Fault::NamePastEnd),
+        (14, b"\x00", Fault::DataNotFilled),
+        // A name of the data that breaks a rule of its own says that rule.
+        (TYPE_PTR, b"\x40", Fault::ReservedLabelType),
     ] {
         let bytes = answering(&[record(owner, kind, CLASS_IN, 60, data)]);
         assert_eq!(fault(&bytes), Some(expected), "{kind} {data:?}");
@@ -301,6 +304,121 @@ fn a_record_whose_data_does_not_fit_its_type_is_refused() {
     let mut running_on = answering(&[record(owner, TYPE_PTR, CLASS_IN, 60, b"\x01a")]);
     running_on.push(0);
     assert_eq!(fault(&running_on), Some(Fault::DataNotFilled));
+}
+
+#[test]
+fn a_message_s_prefix_is_read_up_to_the_first_question_or_record_it_ends_within() {
+    // Verifies: decision 0271; the traffic classification's reading of a
+    // datagram its capture cut (STD-SEC-59).
+    // Technique: boundary values -- the cut at every byte of a response to
+    // one question with two answers: within the header, at the end of it,
+    // within and at the end of the question and of each answer. Oracle:
+    // RFC 1035 section 4.1's layout, the items' ends counted here.
+    let mut bytes = header(0x8400, [1, 2, 0, 0]);
+    bytes.extend_from_slice(b"\x07printer\x05local\x00\x00\x01\x00\x01");
+    let question_ends = bytes.len();
+    bytes.extend(record(b"\xC0\x0C", TYPE_A, CLASS_IN, 120, &[192, 0, 2, 7]));
+    let first_ends = bytes.len();
+    bytes.extend(record(b"\xC0\x0C", TYPE_A, CLASS_IN, 120, &[192, 0, 2, 8]));
+    let whole = message::read(&bytes).expect("a message");
+    let read = |at: usize| message::read_prefix(&bytes[..at]);
+    assert_eq!(read(11), Err(Error::new(0, Fault::HeaderCutShort)));
+    for at in 12..bytes.len() {
+        let prefix = read(at).expect("a prefix");
+        let (questions, answers) = match at {
+            _ if at < question_ends => (0, 0),
+            _ if at < first_ends => (1, 0),
+            _ => (1, 1),
+        };
+        assert_eq!(prefix.counts, [1, 2, 0, 0], "{at}");
+        assert_eq!(prefix.message.id, 0x1234);
+        assert_eq!(prefix.message.flags, Flags::from_bits(0x8400));
+        assert_eq!(
+            prefix.message.questions,
+            whole.questions[..questions],
+            "{at}"
+        );
+        assert_eq!(prefix.message.answers, whole.answers[..answers], "{at}");
+        assert!(!prefix.is_whole(), "{at}");
+    }
+    let prefix = read(bytes.len()).expect("the whole message");
+    assert!(prefix.is_whole());
+    assert_eq!(prefix.message, whole);
+}
+
+#[test]
+fn a_prefix_cut_where_a_name_of_a_record_s_data_leads_after_its_pointer_is_read_so_far() {
+    // Verifies: decision 0271.
+    // Technique: error guessing, the self-review's case -- a PTR whose
+    // data is a pointer back to a TTL's first byte, from which the labels
+    // run on past the record into the next and end at the message's last
+    // byte; the message cut one byte short. Oracle: RFC 1035 section
+    // 4.1.4 (a pointer replaces the rest of a name) with RFC 9267 section
+    // 2 (it points back): the data's own bytes, the pointer, lie within
+    // it, so the bytes ending is the cut's, not the record's fault.
+    let mut bytes = header(0, [0, 2, 0, 0]);
+    // The first answer: the root, a PTR, a TTL whose first byte is a
+    // label's length of 8, and its data a pointer to that byte, 17.
+    bytes.extend([
+        0x00, 0x00, 0x0c, 0x00, 0x01, 0x08, 0, 0, 0, 0x00, 0x02, 0xc0, 0x11,
+    ]);
+    // The second: owned by a label of one byte, of a type no reader
+    // decodes, its five bytes of data the last a root's zero -- where the
+    // labels from 17, of 8 and 15 bytes, end.
+    bytes.extend([0x01, 0x0f, 0x00, 0xff, 0x00, 0x00, 0x01, 0, 0, 0, 0]);
+    bytes.extend([0x00, 0x05, 1, 2, 3, 4, 0x00]);
+    let whole = message::read(&bytes).expect("a message");
+    assert_eq!(whole.answers.len(), 2);
+    assert_eq!(
+        whole.answers[0].data,
+        Data::Pointer(
+            Name::from_labels([
+                [0, 0, 0, 0x00, 0x02, 0xc0, 0x11, 0x01].as_slice(),
+                &bytes[27..42]
+            ])
+            .expect("a name")
+        )
+    );
+    let prefix = message::read_prefix(&bytes[..bytes.len() - 1]).expect("a prefix");
+    assert_eq!(prefix.counts, [0, 2, 0, 0]);
+    assert!(prefix.message.answers.is_empty(), "{prefix:?}");
+}
+
+#[test]
+fn a_message_s_prefix_breaks_no_rule_before_its_bytes_end() {
+    // Verifies: decision 0271.
+    // Technique: equivalence partitioning of what a prefix holds before it
+    // ends -- a record whose data, whole within it, does not fit its type;
+    // a transaction signature read before it ends, which another record
+    // follows; bytes after the last record counted. Oracle: RFC 1035
+    // section 3.4.1 (an A is four bytes), RFC 8945 section 5.1 (a
+    // signature is the last record).
+    let mut bytes = answering(&[record(b"\xC0\x0C", TYPE_A, CLASS_IN, 60, &[192, 0, 2])]);
+    bytes[7] = 2;
+    assert_eq!(
+        message::read_prefix(&bytes).map_err(|error| error.fault),
+        Err(Fault::DataLength),
+        "a second answer would follow, and the first is held whole"
+    );
+    let key = b"\x03key\x00";
+    let mut signed = header(0, [0, 0, 0, 2]);
+    signed.extend(record(key, TYPE_TSIG, CLASS_ANY, 0, &signature_data(1)));
+    let signature_ends = signed.len();
+    signed.extend(record(b"\xC0\x0C", TYPE_A, CLASS_IN, 60, &[192, 0, 2, 1]));
+    assert_eq!(
+        message::read_prefix(&signed[..signature_ends + 3]),
+        Err(Error::new(12, Fault::SignatureNotLast))
+    );
+    let mut longer = answering(&[]);
+    longer.push(0);
+    assert_eq!(
+        message::read_prefix(&longer).map_err(|error| error.fault),
+        Err(Fault::TrailingBytes)
+    );
+    assert_eq!(
+        message::read_prefix(&vec![0; 65_536]),
+        Err(Error::new(65_535, Fault::MessageTooLong))
+    );
 }
 
 #[test]
@@ -424,8 +542,8 @@ fn a_transaction_signature_is_read_where_it_is_last_and_of_class_any() {
     );
     assert_eq!(
         refused([0, 0, 0, 1], &[record(key, TYPE_TSIG, CLASS_ANY, 0, &[])]),
-        Some(Fault::NamePastEnd),
-        "no signature names a type alone: its algorithm is read past the end"
+        Some(Fault::DataNotFilled),
+        "no signature names a type alone: its algorithm's name runs past its data"
     );
     // RFC 8945 section 4.2 with RFC 3597 section 4: the algorithm's name is
     // never compressed -- here a pointer to the same name as the owner.

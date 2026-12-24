@@ -18,6 +18,12 @@
 //! a header counts are refused, as BIND refuses them; so is a transaction
 //! signature anywhere but last (RFC 8945 section 5.1).
 //!
+//! A message of which only the first bytes were kept -- a capture's
+//! snapshot length cuts it -- is read as far as they go ([`read_prefix`]):
+//! the same rules, but that a question or a record the bytes end within,
+//! and all after it, is not read; whether it was cut, its header's counts
+//! say.
+//!
 //! Every message read, written again, reads back as itself -- or is
 //! refused as longer than 65,535 bytes, where names it held compressed,
 //! written whole, make it so: neither side carries a longer message.
@@ -502,9 +508,70 @@ pub fn read(input: &[u8]) -> Result<Message, Error> {
     read_framed(input).map(|(message, _)| message)
 }
 
+/// The first bytes of a message, where no more of it was kept -- a
+/// capture's snapshot length cuts what crossed a wire: its header, the
+/// counts the header says, and each question and record that lies whole
+/// within the bytes, read as [`read`] reads them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Prefix {
+    /// Its id, its flags, and every question and record read whole, in
+    /// their sections.
+    pub message: Message,
+    /// How many questions, answers, authority and additional records its
+    /// header counts.
+    pub counts: [u16; 4],
+}
+
+impl Prefix {
+    /// Whether it is the whole message: every question and record its
+    /// header counts read, as [`read`] reads them.
+    #[must_use]
+    pub fn is_whole(&self) -> bool {
+        [
+            self.message.questions.len(),
+            self.message.answers.len(),
+            self.message.authorities.len(),
+            self.message.additionals.len(),
+        ] == self.counts.map(usize::from)
+    }
+}
+
+/// What the first bytes of a message, `prefix`, hold, where the rest was
+/// not kept: everything read as [`read`] reads it, up to the first question
+/// or record the bytes end within -- which, and all after it, is not read.
+/// Bytes that end nowhere within one are the whole message, and read as
+/// [`read`] reads it.
+///
+/// # Errors
+///
+/// [`Error`] for every rule the bytes break before they end -- all that
+/// [`read`] refuses, but a name, a field or a record's data that runs past
+/// the last byte: fewer bytes than a header, a name that breaks a bound, a
+/// record whose data, held whole, does not fit its type, a transaction
+/// signature anywhere but last (one read before the bytes end is not
+/// last), and bytes after the last record the header counts.
+pub fn read_prefix(prefix: &[u8]) -> Result<Prefix, Error> {
+    walked(prefix, Ending::Prefix).map(|(prefix, _)| prefix)
+}
+
 /// The message `input` is, and where its last record begins -- where it
 /// has none, its end.
 pub(crate) fn read_framed(input: &[u8]) -> Result<(Message, usize), Error> {
+    walked(input, Ending::Whole).map(|(prefix, last)| (prefix.message, last))
+}
+
+/// Where the bytes a message is read from end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ending {
+    /// With the message: every byte of it is there.
+    Whole,
+    /// Anywhere: they are its first, and what runs past them was not kept.
+    Prefix,
+}
+
+/// The message, or its prefix, `input` is -- ending as `ending` says --
+/// and where its last record read begins: where it has none, its end.
+fn walked(input: &[u8], ending: Ending) -> Result<(Prefix, usize), Error> {
     if input.len() < HEADER {
         return Err(Error::new(0, Fault::HeaderCutShort));
     }
@@ -525,24 +592,13 @@ pub(crate) fn read_framed(input: &[u8]) -> Result<(Message, usize), Error> {
         flags,
         ..Message::default()
     };
-    for _ in 0..counts[0] {
-        let name = cursor.name()?;
-        let kind = cursor.word()?;
-        let class = cursor.word()?;
-        message.questions.push(Question { name, kind, class });
-    }
     let mut last = input.len();
-    for (section, count) in [
-        (&mut message.answers, counts[1]),
-        (&mut message.authorities, counts[2]),
-        (&mut message.additionals, counts[3]),
-    ] {
-        for _ in 0..count {
-            last = cursor.at;
-            section.push(cursor.record()?);
-        }
-    }
-    if cursor.at != input.len() {
+    let cut = match sections(&mut cursor, counts, &mut message, &mut last) {
+        Ok(()) => false,
+        Err(error) if ending == Ending::Prefix && error.fault.runs_past_the_end() => true,
+        Err(error) => return Err(error),
+    };
+    if !cut && cursor.at != input.len() {
         return Err(Error::new(cursor.at, Fault::TrailingBytes));
     }
     let signatures = message
@@ -552,14 +608,44 @@ pub(crate) fn read_framed(input: &[u8]) -> Result<(Message, usize), Error> {
         .chain(&message.additionals)
         .filter(|record| record.kind() == TYPE_TSIG)
         .count();
-    let last_is_signature = message
-        .additionals
-        .last()
-        .is_some_and(|record| record.kind() == TYPE_TSIG);
+    // Where the bytes end within a record, another follows the last read.
+    let last_is_signature = !cut
+        && message
+            .additionals
+            .last()
+            .is_some_and(|record| record.kind() == TYPE_TSIG);
     if signatures > usize::from(last_is_signature) {
         return Err(Error::new(last, Fault::SignatureNotLast));
     }
-    Ok((message, last))
+    Ok((Prefix { message, counts }, last))
+}
+
+/// The questions and records `counts` says, read from `cursor` into
+/// `message`, `last` kept where the last record read begins.
+fn sections(
+    cursor: &mut Cursor<'_>,
+    counts: [u16; 4],
+    message: &mut Message,
+    last: &mut usize,
+) -> Result<(), Error> {
+    for _ in 0..counts[0] {
+        let name = cursor.name()?;
+        let kind = cursor.word()?;
+        let class = cursor.word()?;
+        message.questions.push(Question { name, kind, class });
+    }
+    for (section, count) in [
+        (&mut message.answers, counts[1]),
+        (&mut message.authorities, counts[2]),
+        (&mut message.additionals, counts[3]),
+    ] {
+        for _ in 0..count {
+            let begins = cursor.at;
+            section.push(cursor.record()?);
+            *last = begins;
+        }
+    }
+    Ok(())
 }
 
 /// A place in a message being read.
@@ -754,14 +840,36 @@ impl Fields<'_> {
         Ok(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
     }
 
-    /// The next name of the data, which must end within it.
+    /// The next name of the data, which must end within it: its own bytes
+    /// -- its labels up to its end or its first pointer -- lie within the
+    /// data, or it does not fill it, whatever follows. Past a pointer, it
+    /// is read on as any name is, wherever in the message that leads.
     fn name(&mut self) -> Result<Name, Error> {
-        let (name, after) = name::read(self.input, self.at, HEADER)?;
-        if after > self.end {
+        if !self.holds_its_own_bytes() {
             return Err(Error::new(self.at, Fault::DataNotFilled));
         }
+        // Its own bytes end within the data, and so does the name.
+        let (name, after) = name::read(self.input, self.at, HEADER)?;
         self.at = after;
         Ok(name)
+    }
+
+    /// Whether the name at the data's next byte has its own bytes within
+    /// the data: each label and its length, then the root's zero or a
+    /// pointer's two bytes (RFC 1035 section 4.1.4) -- or a length of a
+    /// reserved type, which reading the name refuses for what it is.
+    fn holds_its_own_bytes(&self) -> bool {
+        let mut at = self.at;
+        while at < self.end {
+            let length = self.input[at];
+            match length >> 6 {
+                0b00 if length == 0 => return true,
+                0b00 => at += 1 + usize::from(length),
+                0b11 => return at + 2 <= self.end,
+                _ => return true,
+            }
+        }
+        false
     }
 
     /// The next name of the data, written out whole: no pointer in it.

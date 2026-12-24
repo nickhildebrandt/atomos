@@ -883,10 +883,17 @@ divides it, a set's addresses in ascending order.
   assigns it ([roadmap M18.33](../planning/roadmap.md)), which is not built
   yet. Until it is, such a device takes an address outside the network's pool
   by hand, and nothing here gives it one.
-- **The same permission twice is refused**: a route from a network to itself,
-  a port twice in one entry, and two entries for the same pair -- where one
-  carrying every port of the other adds nothing, and otherwise one entry with
-  the ports of both says the same.
+- **The same permission twice is refused**: a port twice in one entry, and
+  two entries for the same pair -- where one carrying every port of the other
+  adds nothing, and otherwise one entry with the ports of both says the same.
+- **A route from a network to itself is refused**, with the reason that
+  holds of the network. Where the machine keeps its clients apart (Q-492),
+  what one client sends another passes through the machine and is dropped,
+  but for what a machine of the project opens on the network; a route within
+  one network is not built (Q-492's second half, roadmap M5.67). Where the
+  machine provides the network with `isolation: none`, its clients reach
+  each other already. On a network the machine does not provide, their
+  traffic never passes through it.
 - **A route's rate counts its entry.** An entry with a rate is a named limit
   of its own each way, `route.<from>.<to>.<way>`, and every rule the entry
   becomes -- TCP and UDP, an echo -- drops through it, so one ceiling stays

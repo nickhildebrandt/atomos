@@ -32,7 +32,11 @@
 //!   only to an asker whose question was asked within its network;
 //! - nothing heard from the router's own address, or from no client of the
 //!   link, is sent anywhere;
-//! - and the goodbyes said at the end follow the same rules, TTL 0.
+//! - the goodbyes said at the end follow the same rules, TTL 0;
+//! - and every datagram it sends conforms as the traffic classification
+//!   judges a machine's own multicast DNS (`atomos_mdns::link::conforming`,
+//!   `traffic:encrypted`): from port 5353, to the group or to its peer's
+//!   port, every name within the link's zones.
 
 use std::collections::{HashMap, HashSet};
 use std::net::{Ipv4Addr, SocketAddrV4};
@@ -40,6 +44,7 @@ use std::time::{Duration, Instant};
 
 use atomos_dns::message::{Data, Flag, Message, Record};
 use atomos_dns::name::Name;
+use atomos_mdns::link::{Datagram, Link, Way, conforming};
 use atomos_reflect::mdns::{Ignored, LEGACY_TTL, PORT, Reflector, Sent};
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
 
@@ -124,6 +129,33 @@ fn table() -> Table {
             },
         ],
     }
+}
+
+/// Whether `sent` conforms as the traffic classification judges a
+/// machine's own multicast DNS, on the link of the router's two networks.
+fn conforms(sent: &Sent) {
+    let (bytes, way) = match sent {
+        Sent::Multicast { bytes, .. } => (bytes, Way::Group { from: PORT }),
+        Sent::Unicast { to, bytes, .. } | Sent::Asked { to, bytes, .. } => (
+            bytes,
+            Way::Unicast {
+                from: PORT,
+                to: to.port(),
+            },
+        ),
+    };
+    let verdict = conforming(
+        &Datagram {
+            bytes,
+            whole: true,
+            way,
+        },
+        &Link {
+            own: &[IOT_ROUTER, LAN_ROUTER],
+            networks: &[(IOT_ROUTER, 24), (LAN_ROUTER, 24)],
+        },
+    );
+    assert!(verdict.is_ok(), "{sent:?} does not conform: {verdict:?}");
 }
 
 /// Whether `address` is a client's on `network`: on its /24, neither the
@@ -316,6 +348,7 @@ fn judge(
         }
     }
     for sent in &outcome.sent {
+        conforms(sent);
         match sent {
             Sent::Multicast {
                 network: into,
@@ -434,6 +467,7 @@ fn exercise(data: &[u8]) {
         );
     }
     for sent in reflector.goodbyes() {
+        conforms(&sent);
         let Sent::Multicast { network, bytes } = sent else {
             panic!("a goodbye is multicast");
         };

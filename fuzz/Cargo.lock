@@ -399,6 +399,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-mdns",
  "atomos-namespace",
  "atomos-network-plan",
  "atomos-oci",
