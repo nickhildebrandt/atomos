@@ -9,7 +9,8 @@
 //! kernel to: a link of a name taken is refused (`EEXIST`), a card up is
 //! refused a bond (`EPERM`), a route by a link that is down too
 //! (`ENETDOWN`), an IPv4 address brings its network's route with it
-//! (protocol `kernel`), an IPv6 route asked with no metric has 1024, a
+//! (protocol `kernel`) and the last one taken away every IPv4 route by its
+//! link, an IPv6 route asked with no metric has 1024, a
 //! link is made not promoting secondary addresses, and a route replaced is
 //! never gone in between.
 
@@ -31,11 +32,12 @@ use atomos_netlink::route::{
     KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, ObservedRule,
 };
 use atomos_network_manager::control::INTERFACE;
-use atomos_network_manager::intended::{Facts, Lease};
+use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, UNICAST};
 use atomos_network_manager::model::Kind;
 use atomos_network_manager::netlink::Error;
 use atomos_network_manager::program::{Keeper, Waiting};
+use atomos_network_manager::reconciler::Reconciler;
 use atomos_network_manager::scope::{ANYONE, Scope, Scopes};
 use atomos_network_manager::server::Server;
 use atomos_network_plan::{
@@ -75,6 +77,10 @@ pub(crate) struct Fake {
     pub(crate) forgetful: bool,
     /// Every write it was asked, in order.
     pub(crate) asked: Vec<Action>,
+    /// The links it announced administratively down, by index, until a
+    /// test hands them on -- as the kernel announces every link set down,
+    /// by a write of the reconciler's or by another.
+    pub(crate) announced: Vec<u32>,
 }
 
 fn refused(what: &Action, errno: i32) -> Error {
@@ -235,7 +241,24 @@ impl Fake {
                 && route.link == Some(link)
                 && route.destination == local.network())
         });
+        self.flushed(link);
         Ok(())
+    }
+
+    /// The IPv4 routes by the link of `link` taken away where it holds no
+    /// IPv4 address any more, as the kernel takes them with the last
+    /// (`fib_disable_ip`).
+    pub(crate) fn flushed(&mut self, link: u32) {
+        let addressed = self
+            .held
+            .addresses
+            .iter()
+            .any(|address| address.link == link && address.local.family() == Family::Ipv4);
+        if !addressed {
+            self.held.routes.retain(|route| {
+                !(route.link == Some(link) && route.destination.family() == Family::Ipv4)
+            });
+        }
     }
 
     /// A route added, or put in the place of the one under its key where
@@ -285,9 +308,10 @@ impl Fake {
                     .link_mut(index)
                     .ok_or_else(|| refused(action, ENODEV))?;
                 found.up = *up;
-                // A link down takes its routes with it.
+                // A link down takes its routes with it, and is announced.
                 if !*up {
                     self.held.routes.retain(|route| route.link != Some(index));
+                    self.announced.push(index);
                 }
                 Ok(())
             }
@@ -455,6 +479,8 @@ pub(crate) struct Heard {
     pub(crate) started: Instant,
     /// The time passed since.
     pub(crate) passed: Duration,
+    /// The links the next wait hears announced down, by index.
+    pub(crate) downs: BTreeSet<u32>,
 }
 
 impl Default for Heard {
@@ -465,6 +491,7 @@ impl Default for Heard {
             quiet: false,
             started: Instant::now(),
             passed: Duration::ZERO,
+            downs: BTreeSet::new(),
         }
     }
 }
@@ -487,6 +514,10 @@ impl Waiting for Heard {
         }
         self.passed += longest.unwrap_or_default();
         Ok(!self.quiet)
+    }
+
+    fn downs(&mut self) -> BTreeSet<u32> {
+        std::mem::take(&mut self.downs)
     }
 
     fn now(&self) -> Instant {
@@ -718,4 +749,19 @@ pub(crate) fn leased() -> Facts {
         .into_iter()
         .collect(),
     }
+}
+
+/// The gateway's intended state with its lease.
+pub(crate) fn wanted() -> Intended {
+    intended(&gateway(), &leased())
+}
+
+/// A kernel with the gateway's cards, and a reconciler that has made one
+/// pass on it, which made the plan whole.
+pub(crate) fn converged() -> (Fake, Reconciler) {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut reconciler = Reconciler::new();
+    let pass = reconciler.pass(&mut fake, &wanted()).expect("a pass");
+    assert!(pass.converged, "{pass:?}");
+    (fake, reconciler)
 }

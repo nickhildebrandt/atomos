@@ -120,7 +120,12 @@ fn objects_of(
     enforcement: &Enforcement,
 ) -> BTreeMap<Key, Object> {
     let plan = gateway();
-    objects(&plan, &intended(&plan, facts), observed, facts, enforcement)
+    objects(
+        &plan,
+        (&intended(&plan, facts), observed, &Reconciler::new()),
+        facts,
+        enforcement,
+    )
 }
 
 /// The link object of `name` in `objects`.
@@ -167,6 +172,7 @@ fn a_kernel_that_holds_the_plan_holds_every_link_and_configures_every_network() 
             master: None,
             state: LinkState::Held,
             addresses: vec!["192.168.10.1/24".to_owned()],
+            departures: Vec::new(),
         }
     );
     assert_eq!(
@@ -180,6 +186,7 @@ fn a_kernel_that_holds_the_plan_holds_every_link_and_configures_every_network() 
             master: Some("lan".to_owned()),
             state: LinkState::Held,
             addresses: Vec::new(),
+            departures: Vec::new(),
         }
     );
     let words: BTreeMap<&str, &str> = ["iot", "lab", "probe", "loop", "vpn"]
@@ -208,6 +215,7 @@ fn a_kernel_that_holds_the_plan_holds_every_link_and_configures_every_network() 
             master: None,
             state: LinkState::Foreign,
             addresses: Vec::new(),
+            departures: Vec::new(),
         }
     );
     assert_eq!(
@@ -307,6 +315,7 @@ fn a_link_s_state_is_how_the_kernel_holds_it() {
             master: None,
             state: LinkState::Absent,
             addresses: Vec::new(),
+            departures: Vec::new(),
         }
     );
     // A network on a link not held is not configured, its addresses there
@@ -398,6 +407,7 @@ fn a_link_the_plan_does_not_declare_is_foreign_and_said_as_the_kernel_says_it() 
             master: Some("docker0".to_owned()),
             state: LinkState::Foreign,
             addresses: Vec::new(),
+            departures: Vec::new(),
         }
     );
     // A master the kernel does not have is none; a failed address is not
@@ -420,8 +430,7 @@ fn a_wireless_card_is_said_by_the_plan_s_word() {
     let observed = held();
     let objects = objects(
         &plan,
-        &intended(&plan, &leased()),
-        &observed,
+        (&intended(&plan, &leased()), &observed, &Reconciler::new()),
         &leased(),
         &Enforcement::default(),
     );
@@ -442,8 +451,7 @@ fn a_session_s_network_is_configured_once_its_link_is_up_and_addressed() {
     let session = |observed: &Observed| {
         let objects = objects(
             &plan,
-            &intended(&plan, &leased()),
-            observed,
+            (&intended(&plan, &leased()), observed, &Reconciler::new()),
             &leased(),
             &Enforcement::default(),
         );
@@ -809,6 +817,7 @@ fn a_commit_that_changes_something_is_a_generation_and_one_that_does_not_is_none
         master: None,
         state: LinkState::Held,
         addresses: Vec::new(),
+        departures: Vec::new(),
     });
     let second = keyed(&[
         (Kind::Network, "lan", net("lan", true)),
@@ -1014,5 +1023,131 @@ fn the_model_is_json_and_back() {
             "history": [],
         }))
         .is_err()
+    );
+}
+
+#[test]
+fn a_route_another_took_away_is_a_departure_on_a_link_that_stays_usable() {
+    // The coordinator's ruling of 2026-12-24: a link whose own state is
+    // held stays usable -- its network configured, nothing waiting on it
+    // -- though a route by it departed.
+    let mut fake = Fake::with_cards(&CARDS);
+    let plan = gateway();
+    let wanted = intended(&plan, &leased());
+    let mut reconciler = Reconciler::new();
+    assert!(
+        reconciler
+            .pass(&mut fake, &wanted)
+            .expect("a pass")
+            .converged
+    );
+    let lan = fake.held.link("lan").expect("the bond").index;
+    fake.held
+        .routes
+        .retain(|route| !(route.link == Some(lan) && route.metric == 10));
+    let pass = reconciler.pass(&mut fake, &wanted).expect("a pass");
+    assert_eq!(pass.applied, Vec::new());
+    assert_eq!(pass.waiting, Vec::new());
+    let observed = fake.observe().expect("the kernel");
+    let objects = objects(
+        &plan,
+        (&wanted, &observed, &reconciler),
+        &leased(),
+        &Enforcement::default(),
+    );
+    assert_eq!(link(&objects, "lan").state, LinkState::Departed);
+    assert_eq!(
+        link(&objects, "lan").departures,
+        [
+            "the route to 198.51.100.0/24 in table 254 of metric 10 by lan through 192.168.10.254 \
+             is to be there, and is gone"
+        ]
+    );
+    assert!(network(&objects, "lan").configured);
+    assert!(network(&objects, "iot").configured);
+}
+
+#[test]
+fn a_link_another_changed_is_departed_and_says_what_departed() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let plan = gateway();
+    let wanted = intended(&plan, &leased());
+    let mut reconciler = Reconciler::new();
+    let pass = reconciler.pass(&mut fake, &wanted).expect("a pass");
+    assert!(pass.converged, "{pass:?}");
+    // Another takes the LAN's address away -- the kernel its routes with
+    // it --, sets the bridge down, and takes the rule away.
+    let lan = fake.held.link("lan").expect("the bond").index;
+    fake.held.addresses.retain(|address| address.link != lan);
+    fake.flushed(lan);
+    fake.held.rules.clear();
+    let lab = fake.held.link("lab").expect("the bridge").index;
+    for link in &mut fake.held.links {
+        if link.index == lab {
+            link.up = false;
+        }
+    }
+    fake.held.routes.retain(|route| route.link != Some(lab));
+    let pass = reconciler.pass(&mut fake, &wanted).expect("a pass");
+    assert_eq!(pass.applied, Vec::new());
+    let observed = fake.observe().expect("the kernel");
+    let objects = objects(
+        &plan,
+        (&wanted, &observed, &reconciler),
+        &leased(),
+        &Enforcement::default(),
+    );
+    assert_eq!(
+        *link(&objects, "lan"),
+        LinkObject {
+            name: "lan".to_owned(),
+            index: Some(lan),
+            kind: "bond".to_owned(),
+            managed: true,
+            up: true,
+            master: None,
+            state: LinkState::Departed,
+            addresses: Vec::new(),
+            departures: vec![
+                "the address 192.168.10.1/24 on lan is to be there, and is gone".to_owned(),
+                "the route to 198.51.100.0/24 in table 254 of metric 10 by lan through \
+                 192.168.10.254 is to be there, and is gone"
+                    .to_owned(),
+            ],
+        }
+    );
+    assert_eq!(link(&objects, "lab").state, LinkState::Departed);
+    assert_eq!(
+        link(&objects, "lab").departures,
+        ["the link lab is to be up, and is down"]
+    );
+    // A route is said on its link, as the LAN's is; a rule is on no link,
+    // and said in the journal alone: the three are every link's.
+    assert!(
+        reconciler
+            .departures()
+            .iter()
+            .any(|departure| departure.root.0.to_string() == "the IPv4 rule of priority 1001"),
+        "{:?}",
+        reconciler.departures()
+    );
+    assert_eq!(
+        objects
+            .values()
+            .map(|object| match object {
+                Object::Link(link) => link.departures.len(),
+                _ => 0,
+            })
+            .sum::<usize>(),
+        3
+    );
+    // A network whose address departed is not configured; the rest is
+    // held.
+    assert!(!network(&objects, "lan").configured);
+    assert_eq!(link(&objects, "iot").state, LinkState::Held);
+    assert_eq!(link(&objects, "iot").departures, Vec::<String>::new());
+    assert_eq!(
+        serde_json::to_value(link(&objects, "lab")).expect("JSON")["state"],
+        "departed"
     );
 }

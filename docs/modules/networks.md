@@ -351,6 +351,27 @@ by `nmcli --offline`.
 
 ## Pitfalls
 
+**A change by hand lasts until the network's service or the machine starts
+again, and is said, never undone** (the owner's decisions D-20261223-0423-2
+and D-20261223-0659-5). An administrator may change a link, an address, a
+route or a rule with `ip`: that takes root, and is therefore allowed. atomos's
+Network Manager writes each object of the plan until the kernel holds it, and
+from then on says what another changed -- once, at `warning`, with how it is
+to be and how it is, and once more at `notice` when it ends: matched by hand,
+no longer planned, or its kernel object gone -- and writes nothing back. A
+link set down is one such departure, naming the routes the kernel took with
+it; once the kernel announced the down and the link is up again, however
+soon, the routes and IPv6 addresses the kernel took are written as on a link
+made anew, but for those changed by hand before the down. The plan comes back
+when the service or the machine starts again; a card plugged in again, a
+lease at another router, a link made anew are written as planned. A network
+stays configured while its link and its addresses are held as declared,
+though a route by it departed; one whose link's own state or addresses
+departed is not. Until `atomos status` shows the network's departures, read them in
+the Network Manager's journal or as its model's link state `departed`. Images
+run NetworkManager until atomos's own ships (roadmap M21); this is how
+atomos's behaves.
+
 **A machine on DHCP is found by its name only by its card.** Its provider
 binds the name to the hardware address its file names its socket by, on that
 network, so that no other client can take it -- nor `wpad`, nor a name a lease

@@ -185,7 +185,7 @@ impl IntendedLink {
 }
 
 /// An address to be.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct IntendedAddress {
     /// The link it is on.
     pub link: InterfaceName,
@@ -194,7 +194,7 @@ pub struct IntendedAddress {
 }
 
 /// A route to be.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct IntendedRoute {
     /// Where to.
     pub destination: Prefix,
@@ -209,7 +209,7 @@ pub struct IntendedRoute {
 }
 
 /// A rule to be.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct IntendedRule {
     /// Its family.
     pub family: Family,

@@ -913,6 +913,22 @@ divides it, a set's addresses in ascending order.
 - **The rules match interface names**, which are the networks' names. Until a
   network is bound to a device — by a settings file, a `socket:` or the installer
   — nothing arrives on an interface of that name.
+- **A change to the network by hand is said, never undone; the protections
+  are the exceptions.** Under atomos's own Network Manager, links,
+  addresses, routes and rules an administrator changes with `ip` stay as
+  changed until it or the machine starts again, and are said in the
+  journal at `warning` ([`networks`](networks.md#pitfalls),
+  D-20261223-0659-5). Images run NetworkManager until atomos's own ships
+  (roadmap M21); on them this is not yet how the network behaves. The
+  ruleset is not changed by hand at all once `atomos-firewall` owns its
+  tables (A-9, roadmap M21.19). One known departure from the rule stays
+  open until roadmap M21.20: a plain stop by hand of a network's ingress
+  protection is undone by the per-network units' own `Upholds=` and
+  udev's restart. M21.20 ends it, when the Network Manager attaches the
+  program itself: a stop then stands, is said, and lasts until a restart.
+  It is never refused -- `RefuseManualStop=` would block a full
+  administrator (D-20261224-1452) -- and the units are not changed before,
+  as work on what M21.20 removes (roadmap M5.49).
 - **A copy under `files` to `/etc/nftables.conf` is refused.** The ruleset is the
   firewall's file, and two writers for it would leave the machine with whichever
   ran last.

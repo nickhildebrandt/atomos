@@ -673,7 +673,12 @@ impl Transactions {
     ) -> Option<Delta> {
         let intended = intended(&self.plan, facts);
         model.commit(
-            &objects(&self.plan, &intended, &self.observed, facts, enforcement),
+            &objects(
+                &self.plan,
+                (&intended, &self.observed, &self.reconciler),
+                facts,
+                enforcement,
+            ),
             cause,
             wall,
             outcome,
@@ -999,6 +1004,12 @@ impl Transactions {
         let pass = self.reconciler.pass(kernel, &intended)?;
         self.observed = pass.observed.clone();
         Ok(pass)
+    }
+
+    /// The links the kernel announced administratively down, told to the
+    /// reconciler ([`Reconciler::heard`]).
+    pub fn heard(&mut self, downs: BTreeSet<u32>) {
+        self.reconciler.heard(downs);
     }
 
     /// Whether the reconciler has adopted what the kernel has.
