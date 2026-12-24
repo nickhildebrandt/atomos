@@ -1312,6 +1312,7 @@ can test.
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
 | `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long exactly, beneath a command tree declared as data, from which the help, the completion and the surface are written |
+| `atomos-pipewire` | PipeWire's native protocol as atomos speaks it: SPA's POD read and written, bounded and checked in full, the protocol's messages and their footer, and a synchronous client on one thread that reads the registry and reads and sets a client's permissions (decision 0332) |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
