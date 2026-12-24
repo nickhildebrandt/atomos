@@ -188,6 +188,10 @@ atomos-programs = { workspace = true }
 # (Q-157).
 atomos-provider-simulator = { workspace = true }
 atomos-qemu = { workspace = true }
+# The project's recovery key's words: its ceremony, presentation and
+# reader, the one engine of every recovery code (decision 0060, amended
+# 2026-12-24).
+atomos-recovery = { workspace = true }
 # A directory taken away whole -- a kept version, a test's run -- as `cargo
 # xtask` takes the oracles' tree away (CONTRIBUTING.md §5d rule 41).
 atomos-removal = { workspace = true }

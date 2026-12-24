@@ -4,8 +4,9 @@
 //! A file as the secrets stage reads it (`atomos_secret_patterns`,
 //! decision 0059): its bytes decoded as UTF-16 by a byte-order mark, as
 //! UTF-8, or byte by byte, and scanned for a private key's armour, a
-//! recovery key whose checksum holds, a service's token and a value given
-//! to a secret's name; and a list of the findings a test holds on purpose.
+//! recovery code of 24 words or more of one list, a service's token and a
+//! value given to a secret's name; and a list of the findings a test holds
+//! on purpose.
 //! Whoever writes a file of the repository writes both. Whatever they are,
 //! what every suspect found begins on the line it names, a line of the text
 //! as the scan decoded it, counted by its line feeds as an editor counts

@@ -1042,7 +1042,8 @@ const PURPOSES: [Row; 35] = [
     },
     Row {
         purpose: Purpose::Passphrases,
-        primary: "8 words of the EFF large list, generated",
+        primary: "10 words of the recovery engine's list of the person's language (BIP-39 \
+                  English, dys2p de-2048), generated",
         parameters: "an own passphrase of at least 15 characters, not on the blocklist",
         sources: &["NIST SP 800-63B-4"],
         exception: None,
