@@ -60,8 +60,32 @@
 //! ID. The build's own processes -- build scripts, which cargo runs as it
 //! builds and names no program of -- count into a directory of their own
 //! (the stage's `coverage_measure`), which no report reads.
+//!
+//! A profile LLVM's tools cannot read is either torn or damaged (measurement
+//! 0180, §7). Torn: in continuous mode the profiling runtime, before `main`,
+//! creates the file, writes the whole profile into it through `stdio`, a
+//! block at a time, and only then maps its counters; a process ended in
+//! between -- `SIGKILL` from a test that ends a program as it starts --
+//! leaves the file empty ("empty raw profile file") or a prefix of the
+//! profile, its header whole and the sections it states beyond the file's
+//! end ("file header is corrupt"), as [`KILLED`] holds. Such a process
+//! counted nothing, so the profile is set apart with nothing joined, and
+//! said: its name, its program and its size. Its program is told by the
+//! file's name -- the stage names a profile `atomos-%p-%m%c.profraw`, a
+//! machine's `machine-<share>-%p-%m%c.profraw`, and `%m` is the runtime's
+//! signature of the program's instrumentation -- from the run's whole
+//! profiles of the same signature, which every process of one program
+//! writes alike and equally long; where the run holds none, it is said so.
+//! A refused profile is torn where the tool's words are those a kill
+//! leaves and it is shorter than its program's whole profiles; any other is
+//! damaged and fails the run with what the tool said. More torn profiles in
+//! a run than [`TORN_BOUND`] fail it too: a run's kills leave one now and
+//! then, and more speak of a cause that is not chance. A later process of
+//! the program under the same process ID (in a PID namespace of its own)
+//! finds the torn file, which the runtime refuses to merge with, and counts
+//! nothing either, unsaid.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs::File;
@@ -95,6 +119,21 @@ pub const DEADLINE: Duration = Duration::from_secs(600);
 /// The bytes of what a tool said that its failure is said with: the end of
 /// it, where LLVM's tools say why they stopped.
 const TAIL: usize = 2048;
+
+/// The most torn profiles a run may leave (measurement 0180, §7): one torn
+/// profile in 19 runs of about 3,000 profiles each was seen, whose rate's
+/// 95 % upper bound, 0.25 a run, makes more than three in one run a chance
+/// of about one in 7,500 runs; a full disk or a program its confinement or
+/// its test ends as it starts tears more.
+pub const TORN_BOUND: usize = 3;
+
+/// The status LLVM's tools end with where they refuse what they read.
+const REFUSED: i32 = 1;
+
+/// What LLVM's reader says of a profile a process's end left in the
+/// runtime's first write, and of no other (measurement 0180, §7): one of no
+/// bytes, and one shorter than its header states.
+pub const KILLED: [&str; 2] = ["empty raw profile file", "file header is corrupt"];
 
 /// LLVM's tools, in the toolchain's `llvm-tools-preview` component.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,6 +214,44 @@ pub enum Error {
         /// The first three, by their names.
         named: String,
     },
+    /// A profile LLVM's tools refused that is not torn.
+    #[error(
+        "{profile}, of {size} bytes, could not be read, and is no profile its process's end tore in the runtime's first write -- {why}: {said}"
+    )]
+    Damaged {
+        /// Its file name.
+        profile: String,
+        /// Its length in bytes.
+        size: u64,
+        /// Why it is not torn.
+        why: Damage,
+        /// What the tool said last.
+        said: String,
+    },
+    /// More profiles were torn than a run's kills leave by chance.
+    #[error(
+        "{count} profile(s) were torn by their process's end in the runtime's first write, more than the {TORN_BOUND} a run's kills leave by chance, which speaks of a cause that is not chance -- a full disk, a program ended as it starts each time: {named}"
+    )]
+    Torn {
+        /// How many.
+        count: usize,
+        /// The first three, by their names.
+        named: String,
+    },
+}
+
+/// Why a profile LLVM's tools refused is not torn.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Damage {
+    /// LLVM's tools refused it for what no kill leaves ([`KILLED`]).
+    #[error("its refusal is none a process's end leaves")]
+    Refusal,
+    /// It is not shorter than its program's whole profiles.
+    #[error("it is as long as its program's whole profiles, {whole} bytes, or longer")]
+    Unshortened {
+        /// The longest's length in bytes.
+        whole: u64,
+    },
 }
 
 impl Error {
@@ -208,6 +285,8 @@ pub struct Apart {
     pub evaluated: usize,
     /// The profiles set apart, counted by their program's file name.
     pub by_program: BTreeMap<String, usize>,
+    /// The profiles torn by their process's end, set apart too.
+    pub torn: Vec<Torn>,
 }
 
 impl Apart {
@@ -222,8 +301,50 @@ impl Apart {
         for (program, count) in &self.by_program {
             let _ = writeln!(said, "  set apart: {count} of {program}");
         }
+        for torn in &self.torn {
+            let _ = write!(
+                said,
+                "  set apart, torn by its process's end in the runtime's first write, nothing of it counted: {}, ",
+                torn.profile
+            );
+            let _ = match &torn.whole {
+                Some(whole) => writeln!(
+                    said,
+                    "of {}, {} of its whole {} bytes",
+                    whole.program, torn.size, whole.size
+                ),
+                None => writeln!(
+                    said,
+                    "{} bytes, of a program no whole profile of the run names",
+                    torn.size
+                ),
+            };
+        }
         said
     }
+}
+
+/// A profile its process's end tore in the profiling runtime's first write
+/// of it: empty, or a prefix of what its program's whole profiles hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Torn {
+    /// Its file name.
+    pub profile: String,
+    /// Its length in bytes.
+    pub size: u64,
+    /// Its program's whole profiles, where the run holds any.
+    pub whole: Option<Whole>,
+}
+
+/// The whole profiles of a torn profile's program: those of the run that
+/// share its module signature.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Whole {
+    /// The file name of the program they name; several, should more than
+    /// one program share the signature.
+    pub program: String,
+    /// The longest's length in bytes.
+    pub size: u64,
 }
 
 /// One profile evaluated alone.
@@ -231,25 +352,43 @@ impl Apart {
 struct Evaluated {
     /// The profile.
     profile: PathBuf,
-    /// The program that wrote it, where its binary IDs name one of the run.
-    program: Option<PathBuf>,
-    /// The lines it counted, as an lcov export, where a region of it is
-    /// below zero.
-    counted: Option<String>,
+    /// Its length in bytes.
+    size: u64,
+    /// What it was found to be.
+    found: Found,
+}
+
+/// What a profile evaluated alone was found to be.
+#[derive(Debug)]
+enum Found {
+    /// LLVM's tools refused it, and said this last.
+    Refused(String),
+    /// Its binary IDs name no program of the run.
+    Foreign,
+    /// Its binary IDs name `program`.
+    Named {
+        /// The program that wrote it.
+        program: PathBuf,
+        /// The lines it counted, as an lcov export, where a region of it is
+        /// below zero.
+        counted: Option<String>,
+    },
 }
 
 /// The run in `run` evaluated, a profile at a time: each with a region below
 /// zero moved to `<run>.apart/`, and the lines those counted written to
-/// `out` as an lcov export. `<run>.apart/` is made anew each time; the
-/// profiles are merged one at a time in `<run>.merging/`, beside the run on
-/// its disk, which is removed after.
+/// `out` as an lcov export; each torn moved there too. `<run>.apart/` is
+/// made anew each time; the profiles are merged one at a time in
+/// `<run>.merging/`, beside the run on its disk, which is removed after.
 ///
 /// # Errors
 ///
 /// A program of the run without a binary ID, a profile that names no
-/// program of the run, a tool that failed or ran past [`DEADLINE`], a file
-/// of the run that could not be read, made or moved, or `stop` set: by the
-/// first of these, which it is said by, or by the job that started the run.
+/// program of the run, one LLVM's tools refused that is not torn, more torn
+/// than [`TORN_BOUND`], a tool that failed otherwise or ran past
+/// [`DEADLINE`], a file of the run that could not be read, made or moved, or
+/// `stop` set: by the first of these, which it is said by, or by the job
+/// that started the run.
 pub fn apart(
     run: &Path,
     out: &Path,
@@ -300,7 +439,7 @@ pub fn apart(
     let results = first_failure(results)?;
     let foreign: Vec<String> = results
         .iter()
-        .filter(|result| result.program.is_none())
+        .filter(|result| matches!(result.found, Found::Foreign))
         .map(|result| name_of(&result.profile))
         .collect();
     if !foreign.is_empty() {
@@ -309,23 +448,104 @@ pub fn apart(
             named: first_three(foreign),
         });
     }
+    let torn = torn(&results)?;
+    if torn.len() > TORN_BOUND {
+        return Err(Error::Torn {
+            count: torn.len(),
+            named: first_three(torn.into_iter().map(|torn| torn.profile).collect()),
+        });
+    }
     std::fs::create_dir(&away).map_err(io(&away))?;
     let mut export = String::new();
     let mut by_program = BTreeMap::new();
     for result in results {
-        let (Some(program), Some(counted)) = (result.program, result.counted) else {
-            continue;
-        };
         let moved = away.join(name_of(&result.profile));
+        match result.found {
+            Found::Named {
+                program,
+                counted: Some(counted),
+            } => {
+                export.push_str(&counted);
+                *by_program.entry(name_of(&program)).or_insert(0) += 1;
+            }
+            // Torn, as judged above: nothing of it is counted.
+            Found::Refused(_) => {}
+            Found::Named { counted: None, .. } | Found::Foreign => continue,
+        }
         std::fs::rename(&result.profile, &moved).map_err(io(&moved))?;
-        export.push_str(&counted);
-        *by_program.entry(name_of(&program)).or_insert(0) += 1;
     }
     std::fs::write(out, export).map_err(io(out))?;
     Ok(Apart {
         evaluated: profiles.len(),
         by_program,
+        torn,
     })
+}
+
+/// The profiles of `results` LLVM's tools refused, each judged torn by the
+/// run's whole profiles of its module signature, which name its program.
+///
+/// # Errors
+///
+/// [`Error::Damaged`], the first refused profile that is not torn.
+fn torn(results: &[Evaluated]) -> Result<Vec<Torn>, Error> {
+    // Each signature's whole profiles: the longest's length, and the
+    // programs they name.
+    let mut whole: BTreeMap<String, (u64, BTreeSet<String>)> = BTreeMap::new();
+    for result in results {
+        if let (Found::Named { program, .. }, Some(signature)) =
+            (&result.found, signature(&result.profile))
+        {
+            let (longest, programs) = whole.entry(signature).or_default();
+            *longest = (*longest).max(result.size);
+            programs.insert(name_of(program));
+        }
+    }
+    let mut torn = Vec::new();
+    for result in results {
+        let Found::Refused(said) = &result.found else {
+            continue;
+        };
+        let damaged = |why| Error::Damaged {
+            profile: name_of(&result.profile),
+            size: result.size,
+            why,
+            said: said.clone(),
+        };
+        if !KILLED.iter().any(|refusal| said.contains(refusal)) {
+            return Err(damaged(Damage::Refusal));
+        }
+        let of = signature(&result.profile)
+            .and_then(|signature| whole.get(&signature))
+            .map(|(longest, programs)| Whole {
+                program: programs.iter().cloned().collect::<Vec<_>>().join(" or "),
+                size: *longest,
+            });
+        if let Some(of) = &of
+            && result.size >= of.size
+        {
+            return Err(damaged(Damage::Unshortened { whole: of.size }));
+        }
+        torn.push(Torn {
+            profile: name_of(&result.profile),
+            size: result.size,
+            whole: of,
+        });
+    }
+    Ok(torn)
+}
+
+/// The module signature in the name of `profile`, as the coverage stage
+/// names a profile: `atomos-%p-%m%c.profraw`, or a machine's
+/// `machine-<share>-%p-%m%c.profraw`, where the runtime writes `%m`
+/// as its signature of the program's instrumentation, `_`, and the index of
+/// the file in its pool, and `%c` as nothing.
+fn signature(profile: &Path) -> Option<String> {
+    let name = profile.file_name()?.to_str()?;
+    let (_, merged) = name.strip_suffix(".profraw")?.rsplit_once('-')?;
+    let (signature, _) = merged.split_once('_')?;
+    (!signature.is_empty() && signature.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| signature.to_owned())
 }
 
 /// `work` on `what`, unless `stop` is set; a failure sets it, so that the
@@ -471,19 +691,32 @@ fn evaluated(
     profile: &Path,
     stop: &Arc<AtomicBool>,
 ) -> Result<Evaluated, Error> {
-    let ids = binary_ids(&said(
+    let size = std::fs::metadata(profile).map_err(io(profile))?.len();
+    let evaluated = |found| Evaluated {
+        profile: profile.to_owned(),
+        size,
+        found,
+    };
+    let listing = match said(
         &Program::new(&tools.profdata)
             .args(["show", "--binary-ids"])
             .arg(profile),
         stop,
-    )?);
+    ) {
+        Ok(listing) => listing,
+        // Refused: torn or damaged, which the run's other profiles tell.
+        // Any other end -- the tool crashed, or was killed -- is the tool's.
+        Err(Error::Failed {
+            said,
+            status: REFUSED,
+            ..
+        }) => return Ok(evaluated(Found::Refused(said))),
+        Err(error) => return Err(error),
+    };
+    let ids = binary_ids(&listing);
     let named: Vec<&PathBuf> = ids.iter().filter_map(|id| programs.get(id)).collect();
     let Some((program, libraries)) = named.split_first() else {
-        return Ok(Evaluated {
-            profile: profile.to_owned(),
-            program: None,
-            counted: None,
-        });
+        return Ok(evaluated(Found::Foreign));
     };
     let merged = merging.join(format!("{}.profdata", name_of(profile)));
     said(
@@ -519,11 +752,10 @@ fn evaluated(
     let removed = std::fs::remove_file(&merged).map_err(io(&merged));
     let counted = counted?;
     removed?;
-    Ok(Evaluated {
-        profile: profile.to_owned(),
-        program: Some((*program).clone()),
+    Ok(evaluated(Found::Named {
+        program: (*program).clone(),
         counted,
-    })
+    }))
 }
 
 /// What `program` printed, run to its end within [`DEADLINE`], or until
@@ -762,8 +994,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Apart, BELOW_ZERO, Error, Tail, Tools, apart, below_zero, binary_ids, each, ended,
-        first_failure, reached, streamed, unstarted, unwaited,
+        Apart, BELOW_ZERO, Error, Tail, Tools, Torn, Whole, apart, below_zero, binary_ids, each,
+        ended, first_failure, reached, streamed, unstarted, unwaited,
     };
     use crate::process::{self, Exit, Program, Waited};
 
@@ -954,7 +1186,10 @@ mod tests {
     /// say them, its second its JSON export, the rest its lcov export. A
     /// program's binary ID is its file name, but for one named
     /// `anonymous`, which has none; a profile whose first ID is `fa11ed`
-    /// fails its export, and one whose first is `d0d0` its listing.
+    /// fails its export; one that is empty, or whose first is `c07`, its
+    /// listing as LLVM's tools refuse a torn one; one whose first is `ba5e`
+    /// its listing as they refuse another version's; and one whose first is
+    /// `d0d0` ends its listing with status 2, as a crashed tool.
     fn fake_tools(directory: &Path) -> Tools {
         let bin = directory.join("bin");
         std::fs::create_dir(&bin).expect("made");
@@ -967,8 +1202,11 @@ mod tests {
         atomos_testkit::executable::write(
             bin.join("llvm-profdata"),
             "#!/bin/sh\nif [ \"$1\" = show ]; then\n\
+             [ -s \"$3\" ] || { echo 'empty raw profile file' >&2; exit 1; }\n\
              set -- $(head -n1 \"$3\")\n\
+             [ \"$1\" = c07 ] && { echo 'invalid instrumentation profile data (file header is corrupt)' >&2; exit 1; }\n\
              [ \"$1\" = d0d0 ] && { echo 'the profile is unreadable' >&2; exit 2; }\n\
+             [ \"$1\" = ba5e ] && { echo 'raw profile version mismatch' >&2; exit 1; }\n\
              printf 'Binary IDs: \\n'; printf '%s\\n' \"$@\"\n\
              else cp \"$3\" \"$5\"; fi\n",
             0o755,
@@ -1034,6 +1272,7 @@ mod tests {
             Apart {
                 evaluated: 3,
                 by_program: BTreeMap::from([("a1fa".to_owned(), 1)]),
+                torn: Vec::new(),
             }
         );
         assert_eq!(
@@ -1045,20 +1284,6 @@ mod tests {
             std::fs::read_to_string(&out).expect("written"),
             "SF:/a.rs\nDA:2,1\n"
         );
-        let names = |path: &Path| -> Vec<String> {
-            let mut names: Vec<String> = std::fs::read_dir(path)
-                .expect("listed")
-                .map(|entry| {
-                    entry
-                        .expect("listed")
-                        .file_name()
-                        .to_string_lossy()
-                        .into_owned()
-                })
-                .collect();
-            names.sort();
-            names
-        };
         assert_eq!(
             names(&directory.path().join("measured.apart")),
             ["ended.profraw"]
@@ -1127,10 +1352,23 @@ mod tests {
         );
         // The merged profile is removed whatever the export did.
         assert!(!directory.path().join("measured.merging").exists());
+        // A listing tool that crashed is no refused profile: its status
+        // is said, and the profile left where it is.
         std::fs::write(run.join("a.profraw"), "d0d0\n[]\n").expect("written");
         let failed = apart(&run, &out, &tools, &go()).expect_err("failed");
         assert!(
             matches!(&failed, Error::Failed { status: 2, said, .. } if said == "the profile is unreadable"),
+            "{failed:?}"
+        );
+        assert!(run.join("a.profraw").exists());
+        // A listing tool that cannot be started is no refused profile.
+        let unstartable = Tools {
+            profdata: directory.path().join("none/llvm-profdata"),
+            ..tools.clone()
+        };
+        let failed = apart(&run, &out, &unstartable, &go()).expect_err("failed");
+        assert!(
+            matches!(&failed, Error::Program(process::Error::Start { .. })),
             "{failed:?}"
         );
         // A run that is not there, and an export that cannot be written.
@@ -1144,6 +1382,223 @@ mod tests {
             atomos_error::said(&unwritten).contains("none/lcov could not be read, made or moved"),
             "{unwritten:?}"
         );
+    }
+
+    /// The file names in `path`, in order.
+    fn names(path: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(path)
+            .expect("listed")
+            .map(|entry| {
+                entry
+                    .expect("listed")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// A whole profile of a program whose binary ID is `id`, its region at
+    /// zero or more: 28 bytes.
+    fn whole(id: &str) -> String {
+        format!("{id}\n[[1,1,1,9,1]]\nSF:/w.rs\n")
+    }
+
+    #[test]
+    fn a_torn_profile_is_set_apart_and_named_by_its_program_s_whole_profiles() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let tools = fake_tools(directory.path());
+        // Two programs of one signature, their whole profiles 28 and 37
+        // bytes long: both are named, and a torn one is shorter than the
+        // longer.
+        let longer = format!("{}SF:/x.rs\n", whole("c0de"));
+        let run = run_of(
+            directory.path(),
+            &["a1fa", "be7a", "c0de"],
+            &[
+                ("atomos-10-42_0.profraw", &whole("a1fa")),
+                ("atomos-11-42_0.profraw", &whole("a1fa")),
+                // Torn within the runtime's first write.
+                ("atomos-12-42_0.profraw", "c07\n"),
+                ("atomos-20-77_0.profraw", &whole("be7a")),
+                ("atomos-21-77_0.profraw", &longer),
+                ("atomos-22-77_0.profraw", "c07 longer than the shorter\n"),
+                // Torn before it, of a program no whole profile names.
+                ("atomos-40-99_0.profraw", ""),
+                // Set apart as before, below zero, and whole.
+                (
+                    "atomos-30-42_0.profraw",
+                    "a1fa\n[[1,1,1,9,9223372036854775807]]\nSF:/a.rs\nDA:2,1\n",
+                ),
+            ],
+        );
+        let out = directory.path().join("lcov.info.apart");
+        let found = apart(&run, &out, &tools, &go()).expect("evaluated");
+        let torn = |profile: &str, size, whole: Option<(&str, u64)>| Torn {
+            profile: profile.to_owned(),
+            size,
+            whole: whole.map(|(program, size)| Whole {
+                program: program.to_owned(),
+                size,
+            }),
+        };
+        assert_eq!(
+            found,
+            Apart {
+                evaluated: 8,
+                by_program: BTreeMap::from([("a1fa".to_owned(), 1)]),
+                torn: vec![
+                    torn("atomos-12-42_0.profraw", 4, Some(("a1fa", 53))),
+                    torn("atomos-22-77_0.profraw", 28, Some(("be7a or c0de", 37))),
+                    torn("atomos-40-99_0.profraw", 0, None),
+                ],
+            }
+        );
+        assert_eq!(
+            found.said(),
+            "8 profile(s) evaluated alone: 1 of a process that ended inside a call, a region below zero, set apart\n  \
+             set apart: 1 of a1fa\n  \
+             set apart, torn by its process's end in the runtime's first write, nothing of it counted: \
+             atomos-12-42_0.profraw, of a1fa, 4 of its whole 53 bytes\n  \
+             set apart, torn by its process's end in the runtime's first write, nothing of it counted: \
+             atomos-22-77_0.profraw, of be7a or c0de, 28 of its whole 37 bytes\n  \
+             set apart, torn by its process's end in the runtime's first write, nothing of it counted: \
+             atomos-40-99_0.profraw, 0 bytes, of a program no whole profile of the run names\n"
+        );
+        // Nothing of a torn profile is joined; each is moved out of the
+        // run, which the report then reads whole.
+        assert_eq!(
+            std::fs::read_to_string(&out).expect("written"),
+            "SF:/a.rs\nDA:2,1\n"
+        );
+        assert_eq!(
+            names(&directory.path().join("measured.apart")),
+            [
+                "atomos-12-42_0.profraw",
+                "atomos-22-77_0.profraw",
+                "atomos-30-42_0.profraw",
+                "atomos-40-99_0.profraw"
+            ]
+        );
+        assert_eq!(
+            names(&run),
+            [
+                "atomos-10-42_0.profraw",
+                "atomos-11-42_0.profraw",
+                "atomos-20-77_0.profraw",
+                "atomos-21-77_0.profraw",
+                "debug"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_refused_profile_that_is_not_torn_fails_the_run_with_why_and_what_the_tool_said() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let tools = fake_tools(directory.path());
+        let out = directory.path().join("lcov.info.apart");
+        let run = run_of(
+            directory.path(),
+            &["a1fa"],
+            &[("atomos-10-42_0.profraw", &whole("a1fa"))],
+        );
+        for (name, contents, why, said) in [
+            // Refused for what no kill leaves.
+            (
+                "atomos-11-42_0.profraw",
+                "ba5e\n",
+                "its refusal is none a process's end leaves",
+                "raw profile version mismatch",
+            ),
+            // Refused as a kill leaves one, but as long as a whole one.
+            (
+                "atomos-11-42_0.profraw",
+                "c07 as long as a whole one.\n",
+                "it is as long as its program's whole profiles, 28 bytes, or longer",
+                "invalid instrumentation profile data (file header is corrupt)",
+            ),
+        ] {
+            std::fs::write(run.join(name), contents).expect("written");
+            let damaged = apart(&run, &out, &tools, &go()).expect_err("damaged");
+            assert_eq!(
+                atomos_error::said(&damaged),
+                format!(
+                    "{name}, of {} bytes, could not be read, and is no profile its process's end tore \
+                     in the runtime's first write -- {why}: {said}",
+                    contents.len()
+                )
+            );
+            // The run is left as it was.
+            assert!(run.join(name).exists());
+            std::fs::remove_file(run.join(name)).expect("removed");
+        }
+    }
+
+    #[test]
+    fn more_torn_profiles_than_a_run_s_kills_leave_by_chance_fail_it() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let tools = fake_tools(directory.path());
+        let out = directory.path().join("lcov.info.apart");
+        let mut profiles = vec![("atomos-1-42_0.profraw".to_owned(), whole("a1fa"))];
+        profiles.extend(
+            (0..super::TORN_BOUND)
+                .map(|pid| (format!("atomos-{}-42_0.profraw", pid + 2), String::new())),
+        );
+        let named: Vec<(&str, &str)> = profiles
+            .iter()
+            .map(|(name, contents)| (name.as_str(), contents.as_str()))
+            .collect();
+        let run = run_of(directory.path(), &["a1fa"], &named);
+        // As many as the bound: set apart.
+        let found = apart(&run, &out, &tools, &go()).expect("evaluated");
+        assert_eq!(found.torn.len(), super::TORN_BOUND);
+        for torn in names(&directory.path().join("measured.apart")) {
+            std::fs::rename(
+                directory.path().join("measured.apart").join(&torn),
+                run.join(&torn),
+            )
+            .expect("put back");
+        }
+        // One more: the run fails, and its profiles stay where they are.
+        std::fs::write(run.join("atomos-9-42_0.profraw"), "").expect("written");
+        let failed = apart(&run, &out, &tools, &go()).expect_err("too many");
+        assert_eq!(
+            atomos_error::said(&failed),
+            "4 profile(s) were torn by their process's end in the runtime's first write, more than \
+             the 3 a run's kills leave by chance, which speaks of a cause that is not chance -- a full \
+             disk, a program ended as it starts each time: \
+             atomos-2-42_0.profraw, atomos-3-42_0.profraw, atomos-4-42_0.profraw"
+        );
+        assert_eq!(names(&run).len(), 6);
+    }
+
+    #[test]
+    fn a_profile_s_module_signature_is_read_from_the_stage_s_name_alone() {
+        use std::os::unix::ffi::OsStrExt as _;
+        for (name, signature) in [
+            (
+                "atomos-2430058-7511624116766293976_0.profraw",
+                Some("7511624116766293976"),
+            ),
+            ("atomos-1-42_3.profraw", Some("42")),
+            ("machine-pool-boot-180-42_0.profraw", Some("42")),
+            ("atomos-1-42_0.profdata", None),
+            ("ended.profraw", None),
+            ("atomos-1-42.profraw", None),
+            ("atomos-1-_0.profraw", None),
+            ("atomos-1-4x_0.profraw", None),
+        ] {
+            assert_eq!(
+                super::signature(Path::new(name)).as_deref(),
+                signature,
+                "{name}"
+            );
+        }
+        assert_eq!(super::signature(Path::new("/")), None);
+        let unreadable = std::ffi::OsStr::from_bytes(b"atomos-1-\xff_0.profraw");
+        assert_eq!(super::signature(Path::new(unreadable)), None);
     }
 
     #[test]

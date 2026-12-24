@@ -40,6 +40,9 @@
 //! - `cargo xtask conservation <run> <lcov> <tools>` -- a coverage run's
 //!   processes that ended inside a call, set apart ([`crate::conservation`]),
 //!   which the coverage stage starts;
+//! - `cargo xtask shares <shares> <run>` -- the measured machines' records
+//!   read off their shares into a coverage run, each whole
+//!   ([`crate::shares`]), which the coverage stage's machines start;
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
@@ -154,6 +157,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "control-groups" => crate::control_groups::main(rest),
         "adopted" => crate::adopted::main(rest),
         "conservation" => conservation(rest),
+        "shares" => shares(rest),
         "setup" => setup(rest),
         "fold" => crate::fold::task(rest),
         "bless" => crate::bless::task(rest),
@@ -216,6 +220,9 @@ fn usage() -> String {
          \x20 conservation <run> <lcov> <tools>\n\
          \x20                    a coverage run's processes that ended inside a call, each evaluated\n\
          \x20                    alone and set apart, their lines written to <lcov> (LLVM's tools in <tools>)\n\
+         \x20 shares <shares> <run>\n\
+         \x20                    the measured machines' records read off their shares into a coverage\n\
+         \x20                    run, each whole, an empty one too, and each share removed\n\
          \x20 setup [--check] [--for <stage>[,...]]\n\
          \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
          \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
@@ -1673,6 +1680,25 @@ fn conservation(arguments: &[String]) -> ExitCode {
     match apart {
         Ok(apart) => {
             atomos_output::answer(&apart.said());
+            ExitCode::SUCCESS
+        }
+        Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
+    }
+}
+
+/// `cargo xtask shares`: how many records it read, or why it could not.
+fn shares(arguments: &[String]) -> ExitCode {
+    let [shares, run] = arguments else {
+        usage_error("shares takes the directory of the machines' shares and the run's directory");
+        return ExitCode::from(USAGE);
+    };
+    match crate::shares::read(
+        Path::new(shares),
+        Path::new(run),
+        Path::new(crate::shares::DEBUGFS),
+    ) {
+        Ok(read) => {
+            atomos_output::answer(&format!("{read} record(s) read off the machines' shares\n"));
             ExitCode::SUCCESS
         }
         Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),

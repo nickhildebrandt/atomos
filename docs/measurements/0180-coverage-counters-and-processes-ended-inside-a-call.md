@@ -407,3 +407,144 @@ machines' 14.
     are evaluated as one. Processes in PID namespaces of their own are the
     usual case: 18 profiles of the first run were written under PIDs
     below 1000.
+
+## 7. A profile its process's end tore (2026-12-23)
+
+**Question:** cirust5a's stage 2 on 40a239265a (atomos-build11, 21:13)
+ran every test, and then the evaluation stopped: `llvm-profdata show
+--binary-ids` refused `atomos-2430058-7511624116766293976_0.profraw` with
+"invalid instrumentation profile data (file header is corrupt)". What
+leaves such a file, and what should the stage do with it?
+
+**Answer:** a process ended while the profiling runtime writes its
+profile, before `main`. Such a profile counted nothing. It is set apart
+and said, and the run goes on.
+
+- **How the runtime makes the file.** In compiler-rt's
+  `InstrProfilingFile.c` of LLVM 23.1.5, `initializeProfileForContinuousMode`
+  runs with `%m` (merging) as follows:
+  - it opens the file with `O_RDWR | O_CREAT` and locks it;
+  - finding it empty, it writes the whole profile through `stdio`
+    (`writeFile`, `fwrite` per section; an `fseek` over padding flushes
+    the buffer);
+  - only then it maps the counters.
+
+  A process ended before the mapping leaves what was written so far.
+- **What LLVM's reader says of it** (`InstrProfReader.cpp`):
+  - a file of no bytes is "empty raw profile file";
+  - a file that starts with the magic but holds less than its header
+    states, whether binary IDs or sections, is `bad_header`, which is
+    "file header is corrupt".
+- **Reproduced by `SIGKILL`.** A program of 3,000 functions was built with
+  the stage's flags and run with the stage's `LLVM_PROFILE_FILE`. Its whole
+  profile is 271,576 bytes, written as seven `write(2)` calls of 4,096,
+  208,896, 4,096, 45,056, 2,128, 4,096 and 3,208 bytes, as gdb traced them on an
+  undisturbed run. gdb then sent `SIGKILL` at its k-th stop at a
+  `write(2)`, where each call stops at its entry and at its return:
+
+  | Killed at stop | Left | `llvm-profdata show` |
+  | --- | --- | --- |
+  | 1 | 0 bytes | empty raw profile file |
+  | 2, 3 | 4,096 bytes | file header is corrupt |
+  | 4, 5 | 212,992 bytes | file header is corrupt |
+  | 6 | 217,088 bytes | file header is corrupt |
+
+  So a torn profile has a whole header and a short body. That is exactly
+  what a kill leaves, so it is not a sign of damage. Its length does not
+  have to be a multiple of a block, because the 2,128-byte flush is not
+  one.
+- **Ruled out.**
+  - A full disk: /srv/work was 33 % full.
+  - Two processes on one name. `%p` and `%m` share a file only between
+    processes of one program under one process ID. Those take it under the
+    runtime's lock, and a merge refuses a file shorter than its header
+    states (`__llvm_profile_check_compatibility`), so a second process
+    neither writes nor maps it.
+- **How it is told.** A kill leaves only the two refusals above
+  (`KILLED`). So a refused profile is torn only where LLVM says one of
+  them, and only where the profile is shorter than its program's whole
+  profiles.
+  - Every process of one program writes the same sections, so its whole
+    profiles are equally long.
+  - The stage names a profile `atomos-%p-%m%c.profraw`, and a machine's
+    `machine-<share>-%p-%m%c.profraw`. `%m` is the runtime's signature of
+    the program's instrumentation (`lprofGetLoadModuleSignature`). So the
+    run's whole profiles of the same signature name the program, and the
+    longest of them is the length to compare with.
+  - Where the run holds no whole profile of the signature, the torn
+    profile is said as one of a program no whole profile names.
+  - Any other refused profile is damage, and fails the run with the tool's
+    words. That is one refused for anything else, such as a version
+    mismatch, or one as long as its program's whole profiles.
+  - A refusal is LLVM's own, status 1. A tool that crashed or was killed
+    on a profile fails the run with its status, and the profile is not
+    judged.
+- **Not as the brief asked.** The brief (2026-12-23, 21:36) had a profile
+  whose header is whole and whose body is not still fail the run as
+  damage. A kill leaves exactly that shape: the table above shows it, and
+  the red was one. That rule would have stopped the stage on the very red
+  it was to mend. Damage is therefore told by a refusal no kill leaves, or
+  by a length no kill leaves. The coordinator accepted this in the
+  block's review.
+- **How often.** 19 stage-2 runs of about 2,500 to 3,700 profiles each are
+  in the offload logs of 2026-12-22 and 23. They held one torn profile,
+  this one. The 95 % upper bound of a Poisson rate with one event is 4.74
+  in 19 runs, which is 0.25 a run. At that rate, four or more torn
+  profiles in one run come by chance once in about 7,500 runs; at the
+  observed rate, once in three million. So a run fails on more than three
+  (`TORN_BOUND`). Many torn profiles point to a cause that is not chance:
+  a full disk, or a program that its test or its confinement ends as it
+  starts, every time.
+- **What it costs.** The lines that only such processes reached are
+  lost.
+  - The process ended before its counters were mapped, so it had counted
+    nothing.
+  - A later process of the same program under the same process ID, in a
+    PID namespace of its own, opens the torn file. The runtime refuses to
+    merge with it (`__llvm_profile_check_compatibility`), so that process
+    maps nothing and counts nothing either. The runtime warns only on that
+    process's own standard error ("Unable to merge profile data: source
+    profile file is not compatible", `mmapProfileForMerging`), which the
+    stage does not read. It is as rare as the kill itself, and on top of
+    it needs the same program under a reused process ID.
+  - A file of no bytes does not stop it: the runtime takes an empty file
+    for a new one and writes it whole.
+- **Machine shares.** A guest process ended before its first write, or a
+  machine powered off before its file system wrote the data out, leaves a
+  record of no bytes on its share. `cargo xtask shares`
+  (`atomos_ci::shares`), which the release tier's machines start, reads
+  every record off with `debugfs`, each whole: of the length the share's
+  directory states, so a record of no bytes is read as it is, and a copy
+  that failed or came out short fails the run. The evaluation then judges
+  the empty record as torn. Before, the stage's shell read a record of no
+  bytes as one not read off its share, and stopped.
+- **The breaker** is atomos-ci's `tests/conservation.rs`. It builds a
+  program as the stage does and runs it once whole. It then runs it twice
+  under `prlimit --fsize` of 0 and 1,024 bytes, where the kernel ends it by
+  `SIGXFSZ` at the write that crosses the limit, a kill at the runtime's
+  write. The second leaves the header whole and the body short, as the
+  red's did. LLVM refuses those two profiles as it refused the red's. The
+  stage sets both apart and names the program. A copy of the whole
+  profile with its version changed fails the run as damage. A second test
+  lays a machine's share with `mkfs.ext4 -d`, holding a whole record and
+  one of no bytes. It reads both off with the real `debugfs` and sees the
+  empty one set apart as torn, of the planted program. The unit tests hold
+  the other cases with the tools faked:
+  - two programs of one signature, and a torn profile no whole one names;
+  - one as long as a whole one, a refusal no kill leaves, and a tool that
+    crashed;
+  - the bound;
+  - a share's record read short or not at all, and a share `debugfs`
+    cannot list.
+- **A whole run, planted.** The brief's third check ran on atomos-build15
+  on 2026-12-23, in a full coverage stage of the workspace: 3,233 profiles
+  left in the run, and 919 whole profiles of `atomos`, each 2,518,688
+  bytes.
+  - Planted: prefixes of 4,096 and 0 bytes of one of them, and a file of
+    no bytes of a signature no whole profile shares.
+  - `llvm-profdata merge` of the run failed while the torn profiles were
+    in it, which is why they are moved out.
+  - `cargo xtask conservation` set all three apart, each said with its
+    program or as of none, and ended 0. The merge of what stayed passed.
+  - The same whole profile with its version changed failed the run (exit
+    1, a refusal no kill leaves). Four torn failed it on the bound.
