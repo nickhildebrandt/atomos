@@ -354,7 +354,7 @@ fn held_drop_in(uid: u32) -> String {
 /// is made, and this module's step comes before the packages that come
 /// before every account.
 pub(crate) fn held_step(
-    module: &'static str,
+    module: ModuleId,
     (account, uid): (&str, u32),
     seat: SeatSession<'_>,
     shares: Shares,
@@ -382,7 +382,7 @@ pub(crate) fn holds(step: &Step) -> bool {
 /// together may, as the step says: by its id as the image has it, which
 /// must be the one the plan declared the drop-in -- and the units that run
 /// in its slice -- by.
-pub(crate) fn held(build: &mut Build<'_>, module: &'static str, step: &Step) -> Result<(), Error> {
+pub(crate) fn held(build: &mut Build<'_>, module: ModuleId, step: &Step) -> Result<(), Error> {
     let account = step.inputs.get(ACCOUNT);
     let shares = step.inputs.get(SHARES).and_then(|said| Shares::said(said));
     let planned = step.inputs.get(UID).and_then(|uid| uid.parse::<u32>().ok());
