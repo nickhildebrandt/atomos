@@ -90,6 +90,7 @@ mod starters;
 mod surfaces;
 pub mod syntax;
 pub mod target_gates;
+mod temporary_code;
 mod test_code;
 mod testing;
 mod unsafety;
@@ -380,6 +381,7 @@ pub const RULES: &[Rule] = &[
     accepted::RULE,
     surfaces::RULE,
     lengths::RULE,
+    temporary_code::RULE,
     binaries::RULE,
     macros::RULE,
     generated_code::RULE,
@@ -603,6 +605,7 @@ mod tests {
         "C-BENCH-1",
         "C-SURFACE-1",
         "C-LENGTH-1",
+        "C-TEMPORARY-1",
         "C-BINARIES-1",
         "C-MACROS-1",
         "C-GENERATED-2",
@@ -965,9 +968,10 @@ mod tests {
             tree.insert("ci/oracles.tsv", "");
             // The core's list, which the core's rule finds absent otherwise.
             tree.insert("ci/core-paths.tsv", "crates/atomos-ci/src/any.rs\tthe case's\n");
-            // The long files' and the own binaries' lists of exceptions,
-            // which their rules find absent otherwise.
+            // The long files', the temporary code's and the own binaries'
+            // lists of exceptions, which their rules find absent otherwise.
             tree.insert("ci/long-files.tsv", "");
+            tree.insert("ci/temporary-code.tsv", "");
             tree.insert("ci/own-binaries.tsv", "");
             tree.insert("ci/macros.tsv", "# none\n");
             tree.insert("ci/digests.tsv", "");
