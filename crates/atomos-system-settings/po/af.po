@@ -95,8 +95,8 @@ msgstr ""
 msgid "System"
 msgstr "Stelsel"
 
-msgid "Language and time settings, system information"
-msgstr ""
+msgid "View information about your system"
+msgstr "Vertoon inligting oor die stelsel"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr ""
@@ -104,8 +104,8 @@ msgstr ""
 msgid "Date & Time"
 msgstr "Datum en tyd"
 
-msgid "Change the date and time, including time zone"
-msgstr "Verander die datum en tyd, asook tydsone"
+msgid "Time zone and clock settings"
+msgstr ""
 
 msgid "Clock;Timezone;Location;"
 msgstr "horlosie;tydsone;ligging;"
@@ -113,8 +113,8 @@ msgstr "horlosie;tydsone;ligging;"
 msgid "Users"
 msgstr "Gebruikers"
 
-msgid "Add or remove users and change your password"
-msgstr "Voeg by of skrap gebruikers en verander u wagwoord"
+msgid "Your Account"
+msgstr ""
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr ""
@@ -123,8 +123,8 @@ msgstr ""
 msgid "About"
 msgstr "/_Aangaande"
 
-msgid "View information about your system"
-msgstr "Vertoon inligting oor die stelsel"
+msgid "Hardware details and software versions"
+msgstr ""
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -228,19 +228,10 @@ msgstr "Koppeling het misluk"
 msgid "_Date &amp; Time"
 msgstr ""
 
-msgid "Time zone and clock settings"
-msgstr ""
-
 msgid "_Users"
 msgstr ""
 
-msgid "Add and remove accounts, change password"
-msgstr ""
-
 msgid "_About"
-msgstr ""
-
-msgid "Hardware details and software versions"
 msgstr ""
 
 msgid "Software Information"

@@ -92,8 +92,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "系统"
 
-msgid "Language and time settings, system information"
-msgstr "语言和时间设置、系统信息"
+msgid "View information about your system"
+msgstr "查看系统信息"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;设备;系统;信息;详情;主机名;内存;处理器;版本;软件;操作;系统;类型;语言;地区;国家;格式;数字;单位;时钟;时区;日期;位置;远程;桌面;"
@@ -101,8 +101,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "日期和时间"
 
-msgid "Change the date and time, including time zone"
-msgstr "改变日期、时间和时区"
+msgid "Time zone and clock settings"
+msgstr "时区和时钟设置"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Location;时钟;时区;位置;"
@@ -110,8 +110,8 @@ msgstr "Clock;Timezone;Location;时钟;时区;位置;"
 msgid "Users"
 msgstr "用户"
 
-msgid "Add or remove users and change your password"
-msgstr "添加或移除用户及更改密码"
+msgid "Your Account"
+msgstr "您的账户"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;登录;名字;名称;姓名;指纹;头像;标志;脸部;人脸;密码;家长;限制;占用;孩子;儿童;"
@@ -119,8 +119,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "关于"
 
-msgid "View information about your system"
-msgstr "查看系统信息"
+msgid "Hardware details and software versions"
+msgstr "硬件详情和软件版本"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;设备;系统;信息;主机名;内存;处理器;版本;默认应用;首选;光盘;光碟;盘片;碟片;可移除;音频;视频;介质;自动运行;"
@@ -224,20 +224,11 @@ msgstr "连接失败"
 msgid "_Date &amp; Time"
 msgstr "日期与时间(_D)"
 
-msgid "Time zone and clock settings"
-msgstr "时区和时钟设置"
-
 msgid "_Users"
 msgstr "用户(_U)"
 
-msgid "Add and remove accounts, change password"
-msgstr "添加和移除账户及更改密码"
-
 msgid "_About"
 msgstr "关于(_A)"
-
-msgid "Hardware details and software versions"
-msgstr "硬件详情和软件版本"
 
 msgid "Software Information"
 msgstr "软件信息"

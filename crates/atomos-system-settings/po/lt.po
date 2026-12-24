@@ -94,8 +94,8 @@ msgstr "Trumpinys;Darbo sritis;Langas;Dydžio keitimas;Mastelis;Kontrastas;Įves
 msgid "System"
 msgstr "Sistema"
 
-msgid "Language and time settings, system information"
-msgstr "Kalbos ir laiko nuostatos, sistemos informacija"
+msgid "View information about your system"
+msgstr "Rodyti informaciją apie sistemą"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "įrenginys;sistema;informacija;detalės;pavadinimas;atmintis;procesorius;versija;programa;operacinė;os;modelis;kalba;regionas;šalis;formatai;skaičiai;vienetai;laikrodis;juosta;data;vietovė;nuotolinis;darbastalis;vnc;ssh;"
@@ -103,8 +103,8 @@ msgstr "įrenginys;sistema;informacija;detalės;pavadinimas;atmintis;procesorius
 msgid "Date & Time"
 msgstr "Data ir laikas"
 
-msgid "Change the date and time, including time zone"
-msgstr "Keiskite datą ir laiką, įskaitant laiko juostą"
+msgid "Time zone and clock settings"
+msgstr "Laiko juosta ir laikrodžio nuostatos"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Laikrodis;Laiko juosta;Vietovė;"
@@ -112,8 +112,8 @@ msgstr "Laikrodis;Laiko juosta;Vietovė;"
 msgid "Users"
 msgstr "Naudotojai"
 
-msgid "Add or remove users and change your password"
-msgstr "Pridėti arba šalinti naudotojus bei keiskite savo slaptažodį"
+msgid "Your Account"
+msgstr "Jūsų paskyra"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Prisijungimas;Pavadinimas;Piršto atspaudas;Atvaizdas;Logo;Veidas;Slaptažodis;Tėvų kontrolė;Ribojimai;Naudojimas;Vaikas;Vaikai;"
@@ -121,8 +121,8 @@ msgstr "Prisijungimas;Pavadinimas;Piršto atspaudas;Atvaizdas;Logo;Veidas;Slapta
 msgid "About"
 msgstr "Apie"
 
-msgid "View information about your system"
-msgstr "Rodyti informaciją apie sistemą"
+msgid "Hardware details and software versions"
+msgstr "Aparatinės įrangos informacija bei programinės įrangos versijos"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "įrenginys;sistema;informacija;pavadinimas;atmintis;procesorius;versija;numatyta;programa;pageidaujama;cd;dvd;usb;audio;video;diskas;išimama;laikmena;automatinis;paleidimas;winver;"
@@ -226,20 +226,11 @@ msgstr "Prisijungti nepavyko"
 msgid "_Date &amp; Time"
 msgstr "_Data ir laikas"
 
-msgid "Time zone and clock settings"
-msgstr "Laiko juosta ir laikrodžio nuostatos"
-
 msgid "_Users"
 msgstr "Na_udotojai"
 
-msgid "Add and remove accounts, change password"
-msgstr "Pridėti arba šalinti naudotojus bei keisti slaptažodžius"
-
 msgid "_About"
 msgstr "_Apie"
-
-msgid "Hardware details and software versions"
-msgstr "Aparatinės įrangos informacija bei programinės įrangos versijos"
 
 msgid "Software Information"
 msgstr "Programinės įrangos informaciją"

@@ -92,8 +92,8 @@ msgstr "Shortcut;phím tắt;phim tat;Workspace;không gian làm việc;khong gi
 msgid "System"
 msgstr "Hệ thống"
 
-msgid "Language and time settings, system information"
-msgstr "Cài đặt ngôn ngữ và thời gian, thông tin hệ thống"
+msgid "View information about your system"
+msgstr "Xem thông tin về hệ thống của bạn"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;thiết;bị;thiet;bi;system;hệ;thống;he;thong;information;thông;tin;thong;details;chi tiết;chi tiet;hostname;tên máy;ten may;memory;bộ;nhớ;bo;nho;processor;xử;lý;xu;ly;li;version;phiên;bản;phien;ban;software;phần mềm;phan mem;operating;os;hệ điều hành;he dieu hanh;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ngôn ngữ;ngon ngu;múi giờ;mui gio;địa phương;dia phuong;đơn vị;don vi;đồng hồ;dong ho;vùng miền;vung mien;ngày tháng;ngay thang;định dạng;dinh dang;"
@@ -101,8 +101,8 @@ msgstr "device;thiết;bị;thiet;bi;system;hệ;thống;he;thong;information;th
 msgid "Date & Time"
 msgstr "Ngày & giờ"
 
-msgid "Change the date and time, including time zone"
-msgstr "Thay đổi ngày giờ hay múi giờ"
+msgid "Time zone and clock settings"
+msgstr "Cài đặt múi giờ và đồng hồ"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Đồng;hồ;Dong;ho;Timezone;Múi;giờ;Mui;gio;Location;Vị;trí;Vi;tri;nước;nuoc;tỉnh;tỉnh;thành;phố;thanh;pho;"
@@ -110,8 +110,8 @@ msgstr "Clock;Đồng;hồ;Dong;ho;Timezone;Múi;giờ;Mui;gio;Location;Vị;tr�
 msgid "Users"
 msgstr "Người dùng"
 
-msgid "Add or remove users and change your password"
-msgstr "Thêm, xóa người dùng và thay đổi mật khẩu"
+msgid "Your Account"
+msgstr "Tài khoản của bạn"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental Controls;Screen Time;App Restrictions;Web Restrictions;Usage;Usage Limit;Kid;Child;Mật khẩu;Hạn chế;Trẻ em;Giới hạn;Cha mẹ;Dấu vân tay;"
@@ -119,8 +119,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental Controls;Scree
 msgid "About"
 msgstr "Giới thiệu"
 
-msgid "View information about your system"
-msgstr "Xem thông tin về hệ thống của bạn"
+msgid "Hardware details and software versions"
+msgstr "Chi tiết phần cứng và phiên bản phần mềm"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -224,20 +224,11 @@ msgstr "Kết nối gặp lỗi"
 msgid "_Date &amp; Time"
 msgstr "Ngày &amp; _Giờ"
 
-msgid "Time zone and clock settings"
-msgstr "Cài đặt múi giờ và đồng hồ"
-
 msgid "_Users"
 msgstr "Người dùng"
 
-msgid "Add and remove accounts, change password"
-msgstr "Thêm, xóa người dùng và thay đổi mật khẩu"
-
 msgid "_About"
 msgstr "Giới thiệu"
-
-msgid "Hardware details and software versions"
-msgstr "Chi tiết phần cứng và phiên bản phần mềm"
 
 msgid "Software Information"
 msgstr "Thông tin phần mềm"

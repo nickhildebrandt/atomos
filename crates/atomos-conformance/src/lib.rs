@@ -64,6 +64,7 @@ mod licence_headers;
 pub mod licences;
 mod listed;
 pub mod lists;
+mod lock;
 mod macros;
 pub mod makeshift;
 pub mod manifests;
@@ -376,6 +377,7 @@ pub const RULES: &[Rule] = &[
     specification::levels::RULE,
     float_ranges::RULE,
     window_waits::RULE,
+    lock::RULE,
     markers::RULE,
     records::RULE,
     places::RULE,
@@ -603,6 +605,7 @@ mod tests {
         "C-SPEC-3",
         "C-TESTCODE-6",
         "C-WAITS-1",
+        "R22.61",
         "C-COMMIT-1",
         "C-RECORDS-1",
         "C-REFUSALS-1",

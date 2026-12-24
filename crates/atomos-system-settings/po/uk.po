@@ -93,8 +93,8 @@ msgstr "Комбінація;Робоча область;Вікно;Зміна �
 msgid "System"
 msgstr "Система"
 
-msgid "Language and time settings, system information"
-msgstr "Параметри мови і часу, дані щодо системи"
+msgid "View information about your system"
+msgstr "Переглянути інформацію про вашу систему"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "пристрій;система;інформація;подробиці;назва;вузол;пам'ять;процесор;версія;програмне;забезпечення;програми;операційна;система;модель;мова;регіон;країна;формати;числа;одиниці;годинник;часовий;пояс;дата;місце;віддалена;стільниця;device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
@@ -102,8 +102,8 @@ msgstr "пристрій;система;інформація;подробиці;
 msgid "Date & Time"
 msgstr "Дата й час"
 
-msgid "Change the date and time, including time zone"
-msgstr "Змінити дату та час, зокрема часовий пояс"
+msgid "Time zone and clock settings"
+msgstr "Часовий пояс і параметри годинника"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Годинник;Пояс;Місцевість;"
@@ -111,8 +111,8 @@ msgstr "Годинник;Пояс;Місцевість;"
 msgid "Users"
 msgstr "Користувачі"
 
-msgid "Add or remove users and change your password"
-msgstr "Додати або вилучити користувачів і змінити свій пароль"
+msgid "Your Account"
+msgstr "Ваш обліковий запис"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Kid;Child;вхід;логін;лоґін;назва;ім'я;відбиток;аватар;логотип;обличчя;пароль;батьківський;контроль;обмеження програм;діти;дитина;дитячий;"
@@ -120,8 +120,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;K
 msgid "About"
 msgstr "Про систему"
 
-msgid "View information about your system"
-msgstr "Переглянути інформацію про вашу систему"
+msgid "Hardware details and software versions"
+msgstr "Подробиці щодо обладнання та версії програмного забезпечення"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;пристрій;система;відомості;інформація;назва;вузла;пам'ять;процесор;версія;типова;стандартна;програма;бажана;сіді;дівіді;юесбі;звук;звуковий;аудіо;відео;диск;"
@@ -225,20 +225,11 @@ msgstr "Не вдалось з'єднатись"
 msgid "_Date &amp; Time"
 msgstr "Дата й _час"
 
-msgid "Time zone and clock settings"
-msgstr "Часовий пояс і параметри годинника"
-
 msgid "_Users"
 msgstr "_Користувачі"
 
-msgid "Add and remove accounts, change password"
-msgstr "Додати або вилучити користувачів, змінити свій пароль"
-
 msgid "_About"
 msgstr "_Про програму"
-
-msgid "Hardware details and software versions"
-msgstr "Подробиці щодо обладнання та версії програмного забезпечення"
 
 msgid "Software Information"
 msgstr "Дані щодо програмного забезпечення"

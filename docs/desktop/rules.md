@@ -1630,6 +1630,19 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   after 1.0, it lives in its own crate and process with its
   `ATTRIBUTION.md`.
 
+**The screen lock**
+
+- **R22.61** *(decision 0340; the owner, 2026-12-24)* The screen lock
+  cannot be switched off on a machine with a desktop session: no page,
+  key, configuration or settings write turns it off, and only the idle
+  lock's delay is chosen, within the bound the settings daemon's
+  `idle::LockDelay` holds. GNOME's `org.gnome.desktop.screensaver
+  lock-enabled` and `org.gnome.desktop.lockdown disable-lock-screen` are
+  read, written and defaulted by no part of atomos; the lint stage's
+  repository rule R22.61 (`atomos-conformance`) fails a string of a
+  crate's code outside its tests, or a line of a text under a crate's
+  `data/`, that names either.
+
 ## 23. Interaction patterns
 
 *(extends §6b and §8; the owner, 2026-12-20: one user experience across
@@ -2105,4 +2118,5 @@ own test.
 | R20.6-R20.12 | §6b, decision 0257 | the one motion: kinds of change and their motion, one duration and two curves, every stack's kind declared through the kit, input never waiting, reduced motion, frames recorded; the test kit's checks that hold them |
 | R21.1-R21.7 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers, the overview and the window switcher |
 | R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number |
+| R22.61 | §12 | the screen lock no key switches off (decision 0340) |
 | R23.1-R23.16 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, the interaction review; the test kit's checks that hold them |
