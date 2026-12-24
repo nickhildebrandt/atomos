@@ -18,6 +18,7 @@
 
 pub mod consent;
 pub(crate) mod laid;
+pub mod udisks;
 
 use std::collections::BTreeMap;
 
@@ -261,6 +262,11 @@ pub enum Error {
     /// proprietary (Q-521).
     #[error(transparent)]
     Proprietary(#[from] consent::Refusal),
+
+    /// The image is to hold udisks, which its configuration does not
+    /// install (decision 0203).
+    #[error(transparent)]
+    Udisks(#[from] udisks::Refusal),
 
     /// The package tooling could not be taken out (Q-402).
     #[error(transparent)]
@@ -1150,6 +1156,7 @@ fn inventory(
     let release = debian(rootfs)?;
     let packages = manifest::installed(rootfs, catalogue, &assembled.report.built)?;
     consent::held(config, catalogue, &packages)?;
+    udisks::held(config, catalogue, &packages)?;
     let laid = laid::laid(
         rootfs,
         delivery.init,
@@ -1536,6 +1543,25 @@ fn root_names(universe: &crate::resolve::Universe<'_>) -> Vec<String> {
     )
 }
 
+/// What the steps of `plan` would install, as the resolver chooses it --
+/// asked once, step after step -- held before the first of them runs: to
+/// the project's consent for everything proprietary, and udisks to its
+/// declaration (decision 0203).
+///
+/// # Errors
+///
+/// [`Error::Proprietary`] and [`Error::Udisks`], as each refuses.
+fn held_ahead(
+    config: &Config,
+    plan: &plan::Plan,
+    (catalogue, universe): (&crate::index::Catalogue, &crate::resolve::Universe<'_>),
+) -> Result<(), Error> {
+    let planned = crate::supply::planned(plan, (catalogue, universe));
+    consent::ahead(config, plan, (catalogue, &planned))?;
+    udisks::ahead(config, plan, (catalogue, &planned))?;
+    Ok(())
+}
+
 /// [`assemble`], with the plan already derived and every stage's place known.
 fn assembled(
     (config, registry, sources): (&Config, &Registry, &Sources),
@@ -1579,10 +1605,9 @@ fn assembled(
     let universe = crate::resolve::Universe::of(&supply.catalogue);
     let root = root_names(&universe);
     allowed(&plan, (&supply.catalogue, &root), progress, at.steps);
-    // What the steps would install, held to the project's consent before
-    // the first of them runs -- what they did install is held again once
-    // they have.
-    consent::ahead(config, &plan, (&supply.catalogue, &universe))?;
+    // What the steps would install, held before the first of them runs --
+    // what they did install is held again once they have.
+    held_ahead(config, &plan, (&supply.catalogue, &universe))?;
     let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
         Ok::<_, Error>(rescue_shell(&supply.catalogue, cache, &fetch))
     })?;
@@ -1796,6 +1821,70 @@ mod tests {
             .expect("written");
         super::without_auxiliary(&mut kept, &[Cache::Fonts]).expect("left as it is");
         assert!(kept.exists(LIBRARIES_AUXILIARY));
+    }
+
+    /// What the build's refusals of packages are tested on, one shape for
+    /// every such test: an index's rows, installed packages, a plan of one
+    /// step and what the resolver chooses for it.
+    pub(in crate::build) mod fixtures {
+        use atomos_modulekit::packages::Chosen;
+        use atomos_modulekit::step::Step;
+
+        use crate::index::Catalogue;
+        use crate::keys::Key;
+        use crate::manifest::Package;
+        use crate::plan::{Plan, Planned};
+        use crate::resolve::Universe;
+
+        /// A row of an index's table: the package at version 1, its source and
+        /// what it depends on.
+        pub(in crate::build) fn row(name: &str, source: &str, depends: &str) -> String {
+            format!(
+                "{name}\t1\tamd64\t{:064x}\tpool/x/{name}_1_amd64.deb\t10\t10\t\t{depends}\t\tno\t\
+                 optional\t{source}\t\t\n",
+                name.len()
+            )
+        }
+
+        /// The package `name` as the finished tree's inventory has it, at the
+        /// version [`row`] writes.
+        pub(in crate::build) fn package(name: &str) -> Package {
+            Package {
+                name: name.to_owned(),
+                version: "1".to_owned(),
+                architecture: "amd64".to_owned(),
+                sha256: None,
+                url: None,
+                built_from: None,
+                source: None,
+                built_using: Vec::new(),
+                static_built_using: Vec::new(),
+            }
+        }
+
+        /// A plan of one step, `module`'s, that installs `names`.
+        pub(in crate::build) fn plan(module: &'static str, names: &[&str]) -> Plan {
+            let module = atomos_modulekit::module::ModuleId::new(module);
+            let mut step = Step::new(module, "a step", atomos_modulekit::limit::Limit::minutes(1));
+            step.installs = names.iter().map(|name| (*name).to_owned()).collect();
+            Plan {
+                steps: vec![Planned {
+                    step,
+                    module,
+                    key: Key::root(),
+                    installs: true,
+                }],
+            }
+        }
+
+        /// What the steps of `plan` would install from `catalogue`, as the build
+        /// asks the resolver once for every refusal.
+        pub(in crate::build) fn planned(
+            plan: &Plan,
+            catalogue: &Catalogue,
+        ) -> Vec<(Chosen, usize)> {
+            crate::supply::planned(plan, (catalogue, &Universe::of(catalogue)))
+        }
     }
 
     /// A release file of `url`, signed at `date` seconds since the epoch.

@@ -5,12 +5,13 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{
-    Breaker, Check, GRAPHICS_DEVICE_RULES, KERNEL_COMMAND_LINE, Level, UDF_SIGNATURES, Why,
-    blocklist, graphics_device_rules, udisks_mount_options,
+    Breaker, Check, GRAPHICS_DEVICE_RULES, KERNEL_COMMAND_LINE, Level, Origin, UDF_SIGNATURES,
+    UDISKS_PACKAGE, Why, blocklist, graphics_device_rules, udisks_declared, udisks_mount_options,
 };
 use indoc::indoc;
 
 use super::common::claims::{claim, claims, claims_on};
+use super::common::projects::alone;
 
 #[test]
 fn every_image_claims_the_standing_hardening() {
@@ -131,19 +132,34 @@ fn udf_is_mounted_read_only_by_the_kernel_and_by_udisks() {
         "{breaks}"
     );
 
-    // udisks: the whole file, so that a line allowing `rw` again -- in
+    // udisks: claimed where the configuration installs it, its package
+    // named in `packages`, at that line -- and on no other machine, which
+    // carries no file only udisks reads (decision 0203).
+    assert!(
+        !expectations
+            .iter()
+            .any(|expectation| expectation.id == "hardening:filesystems/udisks_udf_read_only"),
+        "a machine without udisks is claimed to tell it something"
+    );
+    let with_udisks = claims("packages:\n  - vim\n  - udisks2\n");
+    let told = with_udisks
+        .iter()
+        .find(|expectation| expectation.id == "hardening:filesystems/udisks_udf_read_only")
+        .expect("udisks's claim where its package is declared");
+    assert_eq!(told.origin, Origin::declared("packages", 3));
+    assert_eq!(told.level, Level::Two);
+    // The whole file, so that a line allowing `rw` again -- in
     // `[defaults]`, for UDF, or for UDF named on another signature, before
     // the lines that refuse it or after them -- fails the claim.
-    let udisks = find("hardening:filesystems/udisks_udf_read_only");
     let text = udisks_mount_options();
     assert_eq!(
-        udisks.check,
+        told.check,
         Check::FileEquals {
             path: "/etc/udisks2/mount_options.conf".to_owned(),
             content: text.trim().to_owned(),
         }
     );
-    assert_eq!(udisks.breaker, Breaker::OfItsKind);
+    assert_eq!(told.breaker, Breaker::OfItsKind);
     let defaults = "allow=exec,noexec,nodev,nosuid,atime,noatime,nodiratime,relatime,\
                     strictatime,lazytime,ro,sync,dirsync,noload,acl,nosymfollow\n";
     assert!(text.contains(&format!("[defaults]\n{defaults}")), "{text}");
@@ -165,6 +181,32 @@ fn udf_is_mounted_read_only_by_the_kernel_and_by_udisks() {
     let listed: Vec<&str> = blocklist::LISTED.split(',').collect();
     assert!(listed.contains(&"hfsplus"), "{listed:?}");
     assert!(!listed.contains(&"udf"), "{listed:?}");
+}
+
+#[test]
+fn udisks_is_declared_by_its_package_named_whole_in_packages() {
+    // The one declaration the file and its claim follow: `udisks2` itself in
+    // `packages`, whole -- a package whose name only begins or ends with it
+    // is another package.
+    assert_eq!(UDISKS_PACKAGE, "udisks2");
+    for (source, line) in [
+        ("packages:\n  - udisks2\n", Some(2)),
+        ("packages:\n  - vim\n  - udisks2\n", Some(3)),
+        ("", None),
+        ("packages:\n  - udisks2-btrfs\n  - libudisks2-0\n", None),
+    ] {
+        let config = alone(source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let declared = udisks_declared(&config);
+        assert_eq!(
+            declared.map(|package| package.defined.line()),
+            line,
+            "{source:?}"
+        );
+        assert!(
+            declared.is_none_or(|package| package.value == "udisks2"),
+            "{source:?}"
+        );
+    }
 }
 
 #[test]
