@@ -435,7 +435,13 @@ atomos install <configuration> --settings <file> --image dist/<name>.efi [--yes]
    in sysfs, as the device that was opened, by its numbers -- never by the
    name of the link it was reached by. `--disk <serial>=<path>`
    names one where it is not attached -- a file a pipeline writes for a disk
-   it does not have, and the files the tests write.
+   it does not have, and the files the tests write -- and is held to that
+   serial by the rule disks are found by: refused before anything is
+   written where the kernel shows another serial as the disk's own;
+   identified by a link of udev's where it shows none of the disk's own;
+   and otherwise installed as named, said so with every serial shown of it
+   -- refused instead under `--yes` where one shows (archreview-r19 R19-7,
+   the coordinator's ruling of 2026-12-24).
 3. **Each disk held to what it must hold** ([`fits`](#5-the-installer-itself--install),
    Q-070) and **said by name** -- vendor, model, size, serial -- and the
    machine's name typed out, or `--yes` (`atomos installer write` asks the
