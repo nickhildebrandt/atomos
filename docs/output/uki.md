@@ -76,8 +76,14 @@ the image, beside it — so it is asked:
 
 No build makes a test image (Q-184, Q-185). The image a test boots is made
 from the UKI a build wrote, on whichever machine wrote it
-(`atomos_engine::deliver::tested`): the stub it was made from, recovered from
-its headers, and every section it carries as it is — but for two. Its command
+(`atomos_test_image::tested`), and laid out by the same function as every
+UKI (`atomos_engine::deliver::laid_out`): the stub it was made from,
+recovered from its headers, and every section it carries as it is — but
+for two. Each way it differs is a fitting, declared once with the decision
+that makes it (`atomos_test_image::fitting::Fitting`), and the test image is
+the shipped image and exactly the fittings a test asks for: its tests read
+the shipped image's sections back profile by profile and hold the test
+image to them and to the declaration. Its command
 line is the test fitting's, a serial console and the journal on it and the
 rescue shell -- in `.cmdline` and over the initramfs's copy alike
 ([below](#the-command-line-carried-twice)); its signed PCR policy is not
@@ -105,7 +111,13 @@ initrd, below `atomos/test/`. The kernel unpacks both, and
 [`atomos-init`](../boot/atomos-init.md) lays the test's parts over the root
 before it enters it, where they land in the writable layer. Every section but
 those two -- and the policy, which it does not carry -- is the shipped
-image's, byte for byte, and the shipped initrd is the start of the test image's (`crates/atomos-engine/tests/deliver.rs`).
+image's, byte for byte, and the shipped initrd is the start of the test image's (`crates/atomos-test-image/tests/fitted.rs`).
+
+**What the rescue shell costs a test's measurements**: with `atomos.rescue`
+on its line, [`atomos-init`](../boot/atomos-init.md) keeps the whole
+initramfs in memory, where a shipped machine frees it. A bound of memory a
+test holds therefore holds on the shipped machine too, which has more free;
+what freeing the initramfs saves, no test shows.
 
 **Not signed with the db key**: a test image is no machine's, and the build's
 signature covers bytes it no longer has. Signing one with the db key would make an image with a rescue shell
@@ -287,8 +299,9 @@ reads the root and its options from there and stops a boot whose kernel was
 given any other line, but for `atomos.rescue` and atomos Setup's target at
 its end ([above](#two-profiles-the-system-and-atomos-setup)). A test image's archive lays
 the test's line over it, as its `.cmdline` holds that. Both copies come
-from one string, and `crates/atomos-engine/tests/deliver.rs` holds them
-equal in the shipped image and the tested one.
+from one string: `crates/atomos-engine/tests/deliver.rs` holds them equal
+in the shipped image, and `crates/atomos-test-image/tests/fitted.rs` in the
+tested one.
 
 ## The size limit
 

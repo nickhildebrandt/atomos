@@ -1,0 +1,59 @@
+[package]
+name = "atomos-test-image"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships"
+
+[package.metadata.atomos]
+domain = "test"
+
+[dependencies]
+# The decisions' names the layer is written with: the testd path, the
+# vault's places, the updater's writers and the world as the claims read it.
+atomos-config = { workspace = true }
+# The one way every UKI is laid out, the world's key and authority, and the
+# test's own WireGuard device (decisions 0065, 0260; Q-151, Q-251).
+atomos-engine = { workspace = true }
+# The initramfs the test's layer is written as, and the UKI read.
+atomos-image = { workspace = true }
+# The test's layer, the test's line and the parameters of the rescue shell
+# and the breaking run, written once for the fitting and their readers.
+atomos-image-names = { workspace = true }
+# A tunnel's profile with the test's own device let in, as the writer of
+# every profile writes a peer's group (Q-251).
+atomos-settings = { workspace = true }
+# A field escaped as the line the prober reads it in: the WLANs a test
+# image hands it; and the slice a test's own units run in, which the daemon
+# reads (§5d rule 28).
+atomos-test-world = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A test image's digest, as the golden keeps it (decision 0074).
+atomos-cryptography = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The word the keyring reads its short periods by (Q-266), held equal to
+# the one the fitting writes.
+atomos-keyring = { workspace = true }
+# The image tree a shipped image is delivered from.
+atomos-modulekit = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A digest said as hexadecimal, as the golden keeps it (decision 0053).
+hex = { workspace = true }
+# A test's files of any number, depth and mode (roadmap M3.151).
+proptest = { workspace = true }
+
+[build-dependencies]
+# The kept test image's epoch, worked out from the source that fits it
+# (§13, decision 0159).
+atomos-epoch = { workspace = true }
+
+[lints]
+workspace = true
