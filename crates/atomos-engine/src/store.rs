@@ -991,8 +991,19 @@ fn cores() -> usize {
 /// remembered beside it.
 pub const STEPS: &str = "steps";
 
-/// Where under a cache every download of a known digest is kept, by it.
-pub const BLOBS: &str = "blobs";
+/// Where under a cache every download of a known digest is kept, by it --
+/// and every file of every artefact the base's store keeps
+/// ([`atomos_cache::content`]): one place for bytes under the digest that
+/// names them.
+pub const BLOBS: &str = atomos_cache::content::BLOBS;
+
+/// Where under a cache every artefact's manifest is kept
+/// ([`atomos_cache::content`]).
+pub const MANIFESTS: &str = atomos_cache::content::MANIFESTS;
+
+/// Where under a cache the output index is kept: what every action made,
+/// recorded once ([`atomos_cache::content::outputs`]).
+pub const OUTPUTS: &str = atomos_cache::content::OUTPUTS;
 
 /// Where under a cache what recipes built is kept ([`crate::facility`]).
 pub const RECIPES: &str = "recipes";
@@ -1071,9 +1082,9 @@ pub fn opened_test_image<'b>(name: &str, kept: &'b [u8]) -> Option<&'b [u8]> {
 
 /// Every place of a cache a collection keeps in bounds: the steps' results,
 /// the blobs, the recipes, the scan's feeds, Debian's packages and the test
-/// images -- whichever command wrote them -- and the recipes' sources, which
-/// it keeps whole ([`SOURCES`]).
-pub const PLACES: [Place; 7] = [
+/// images, the base's manifests and output index -- whichever command wrote
+/// them -- and the recipes' sources, which it keeps whole ([`SOURCES`]).
+pub const PLACES: [Place; 9] = [
     Place {
         name: STEPS,
         layout: Layout::Store,
@@ -1112,6 +1123,16 @@ pub const PLACES: [Place; 7] = [
         name: SOURCES,
         layout: Layout::Store,
         retained: true,
+    },
+    Place {
+        name: MANIFESTS,
+        layout: Layout::Store,
+        retained: false,
+    },
+    Place {
+        name: OUTPUTS,
+        layout: Layout::Store,
+        retained: false,
     },
 ];
 
