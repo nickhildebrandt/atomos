@@ -56,6 +56,8 @@
 //! the write the event the test waits for; and a state of the file system
 //! [`watched`] for, looked at again as the kernel says its directory
 //! changed.
+//! And a QEMU test's [`evidence`]: its phases' times and its machines'
+//! consoles, kept whether it passed or failed.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -67,6 +69,7 @@ pub mod bus;
 pub mod contention;
 pub mod credentials;
 pub mod escl;
+pub mod evidence;
 pub mod executable;
 pub mod heard;
 pub mod hosted;

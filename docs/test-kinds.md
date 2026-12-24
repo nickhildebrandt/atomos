@@ -58,6 +58,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-files-model | yes | yes | yes | yes |
 | atomos-files-thumbnailer | no -- its work is the helper confined in a process of its own, run whole by its integration tests, the reference trace and the breakers | yes | no -- the protocol it speaks is the model's, held by the model's property tests and the read_thumbnail fuzz target | yes |
 | atomos-conformance | yes | yes | yes | yes |
+| atomos-secret-patterns | yes | no -- each function reads a string or a file's bytes handed to it, held by its unit tests; the secrets stage and the test kit's records that read through it hold it in theirs | yes | yes |
 | atomos-manual-build | yes | yes | yes | no -- reads only the repository's own manual and the grammar compiled into it, never what a user hands it; its readers are held by property tests |
 | atomos-sound-recorder | yes | yes | no -- the one file it reads itself, the waveform cache, is the model's to read, held by the model's property tests; its media are GStreamer's to read | no -- no target under fuzz/targets/ names its library; they fuzz atomos-sound-recorder-model |
 | atomos-sound-recorder-model | yes | yes | yes | yes |

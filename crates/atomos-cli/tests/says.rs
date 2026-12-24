@@ -473,7 +473,7 @@ fn a_timeline_asked_for_holds_every_step_and_one_that_cannot_be_made_stops_the_c
     let at = Workspace::new("says-timeline");
     let timeline = at.join("timeline.json");
     let out = common::atomos(env!("CARGO_BIN_EXE_atomos"))
-        .env("ATOMOS_TIMINGS", &timeline)
+        .env(atomos_output::timeline::VARIABLE, &timeline)
         .args(["validate", EXAMPLE])
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -518,7 +518,10 @@ fn a_timeline_asked_for_holds_every_step_and_one_that_cannot_be_made_stops_the_c
     );
 
     let refused = common::atomos(env!("CARGO_BIN_EXE_atomos"))
-        .env("ATOMOS_TIMINGS", at.join("nowhere/timeline.json"))
+        .env(
+            atomos_output::timeline::VARIABLE,
+            at.join("nowhere/timeline.json"),
+        )
         .args(["validate", EXAMPLE])
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

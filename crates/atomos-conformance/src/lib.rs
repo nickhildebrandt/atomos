@@ -147,19 +147,21 @@
 //!   manual, an app shipping no language saying why ([`desktop`](self));
 //!   the module contract's test ([`module_contract`](self)).
 //!
-//! Beside the rules, three checks the driver calls itself, being no rule
-//! over one tree:
+//! Beside the rules, two checks the driver calls itself, being no rule over
+//! one tree:
 //!
 //! - [`commits`], the `commit` stage's judgement of a commit, which reads
 //!   no tree but what git says of the commit (§9, and the desktop's
 //!   rulebook, R9.5): its message a Conventional Commit that credits no
 //!   model and mentions no AI authorship, and the languages its change takes
 //!   out of an app's `po/LINGUAS` named in its trailers;
-//! - [`secret_scan`], the `secrets` stage's scan, which reads every version
-//!   of a file the history since the base wrote, as well as the tree;
 //! - [`cryptography`], the `contract` stage's audit of the one crate that
 //!   chooses cryptography (§4, decision 0074), which reads what Cargo
 //!   resolved for both workspaces beside the tree.
+//!
+//! The `secrets` stage's scan, which reads every version of a file the
+//! history since the base wrote, is `atomos-secret-patterns`', a crate of
+//! its own, since the test kit's records are withheld by it too.
 //!
 //! Beside both, the rules over a change ([`ChangeRule`]), which read the
 //! tree against its base and the day of the run:
@@ -214,7 +216,6 @@ mod preconditions;
 mod processor;
 mod records;
 mod rustdoc;
-pub mod secret_scan;
 mod secrets;
 pub mod specification;
 mod starters;
