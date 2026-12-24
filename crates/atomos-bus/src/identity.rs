@@ -114,6 +114,7 @@ mod tests {
                     atomos_syscall::process::PidfdFlags::empty(),
                 )
                 .expect("this process's pidfd")
+                .into()
             }),
         }
     }

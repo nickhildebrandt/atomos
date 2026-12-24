@@ -44,6 +44,7 @@
 //!   refuse a name or a rule too many.
 
 use std::os::fd::OwnedFd;
+use std::rc::Rc;
 
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
@@ -51,6 +52,7 @@ use atomos_dbus::names::BusName;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 
+use super::outbox::{Charge, Frame};
 use super::peer::{Peer, State};
 use super::{BUS_NAME, Broker, LONGEST_MATCH_RULE, Monitoring, PeerId};
 use crate::names::Flags;
@@ -103,7 +105,7 @@ impl Refusal {
 
 /// What a method answers: its reply's values and the descriptors they
 /// index, or its refusal.
-type Answer = Result<(Vec<Value>, Vec<OwnedFd>), Refusal>;
+type Answer = Result<(Vec<Value>, Vec<Rc<OwnedFd>>), Refusal>;
 
 /// A method's answer of `values` and no descriptor.
 #[expect(
@@ -187,15 +189,43 @@ impl Broker {
         self.answer(peer, call, answer);
     }
 
+    /// The bus's `message` to `peer`, as [`Broker::send`], with `fds` --
+    /// descriptors the bus keeps -- shared with it, the message declaring
+    /// them ([`Message::lending`]).
+    pub(super) fn send_sharing(
+        &mut self,
+        peer: PeerId,
+        message: Result<Message, atomos_dbus::message::Error>,
+        fds: Vec<Rc<OwnedFd>>,
+    ) -> Option<()> {
+        let message = message.and_then(|message| message.with_sender(BUS_NAME));
+        let mut message = message.ok()?;
+        let serial = self.next_serial();
+        let frame = if fds.is_empty() {
+            Self::frame(&mut message, serial)?
+        } else {
+            message = message.lending(fds.len());
+            Frame::new(message.encode(serial).ok()?, fds)
+        };
+        self.watch(&message, &frame);
+        // The bus answers a connection that has not said Hello yet, too:
+        // its Hello's refusal. A connection gone -- the owner a name was
+        // lost by as it left -- is told nothing.
+        self.peers
+            .get(&peer)
+            .filter(|recipient| !recipient.is_monitor())?;
+        self.post(peer, frame, Charge::Bus);
+        Some(())
+    }
+
     /// `answer` sent to `peer` for its call `call`, where it waits for one.
     fn answer(&mut self, peer: PeerId, call: &Message, answer: Answer) {
         match answer {
             Ok((body, fds)) => {
                 if super::expects_reply(call) {
-                    let reply = Message::method_return(call)
-                        .and_then(|reply| reply.with_body(body))
-                        .map(|reply| reply.with_fds(fds));
-                    self.send(peer, reply);
+                    let reply =
+                        Message::method_return(call).and_then(|reply| reply.with_body(body));
+                    self.send_sharing(peer, reply, fds);
                 }
             }
             Err(refusal) => self.refuse(peer, call, refusal.name, &refusal.text),
@@ -529,17 +559,13 @@ impl Broker {
                 if let Some(pid) = credentials.pid {
                     entry("ProcessID", Value::Uint32(pid));
                 }
-                // The descriptor is the bus's to keep: the asker gets a
-                // copy, and where none can be made -- the bus short of
-                // descriptors -- the key is left out, not the answer.
-                let copy = credentials
-                    .pidfd
-                    .as_ref()
-                    .filter(|_| takes_fds)
-                    .and_then(|pidfd| atomos_syscall::io::dup(pidfd).ok());
-                if let Some(copy) = copy {
+                // The descriptor is the bus's to keep, and shared with the
+                // answer, never copied: the write hands the asker the
+                // kernel's copy, which stays open after the bus has let
+                // its own go ([`super::outbox`]).
+                if let Some(pidfd) = credentials.pidfd.as_ref().filter(|_| takes_fds) {
                     entry("ProcessFD", Value::UnixFd(0));
-                    fds.push(copy);
+                    fds.push(Rc::clone(pidfd));
                 }
             }
         }
