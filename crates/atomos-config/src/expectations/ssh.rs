@@ -28,6 +28,49 @@ pub const SSH_CIPHERS: &str = "aes256-gcm@openssh.com,aes128-gcm@openssh.com";
 /// The MACs it offers, which an AEAD cipher never uses.
 pub const SSH_MACS: &str = "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com";
 
+/// The signatures a person's key signs in with: Ed25519, on a FIDO2
+/// security key or not, each with its certificate -- no RSA, no ECDSA (the
+/// owner's decisions of 2026-12-23 and 2026-12-24 01:20, Q-087). What the
+/// machine's `sshd` accepts, and what its SSH client and the one `atomos ssh
+/// trust` writes sign with towards the project's machines.
+pub const SSH_PERSON_KEYS: &str = "ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,\
+                                   sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com";
+
+/// The host keys a client of the project takes a machine of it by: its
+/// certificate first, which the project's SSH host authority signed
+/// (decision 0268), then the bare Ed25519 key, the one host key a machine
+/// has (Q-128). A client given its list orders it no further, so the
+/// certificate is named first.
+pub const SSH_HOST_KEYS: &str = "ssh-ed25519-cert-v01@openssh.com,ssh-ed25519";
+
+/// What a certificate authority's signature over a certificate may be, for
+/// `sshd` and for the client: Ed25519's alone, the project's SSH host
+/// authority's (decision 0268) and every authority atomos keeps -- no RSA.
+pub const SSH_AUTHORITY_SIGNATURES: &str = "ssh-ed25519";
+
+/// SFTP as every account is given it but those `ssh.users` names: `sshd`'s
+/// own, refusing every request -- `-p` lists the requests it allows, and
+/// `none` names none.
+pub const SSH_SFTP_REFUSED: &str = "sftp internal-sftp -p none";
+
+/// SFTP as the accounts `ssh.users` names are given it, in a `Match` block
+/// of theirs: `sshd`'s own, whole.
+pub const SSH_SFTP: &str = "sftp internal-sftp";
+
+/// What a client of the project is told of the project's machines, each
+/// setting as `ssh_config` says it, in a `Host` block of their names: taken
+/// by their certificates alone -- a key the authority did not certify is
+/// refused, never offered to be trusted, as OpenSSH's default `ask` would --
+/// and Ed25519 alone, for a host key, an authority and a person's own key.
+/// One list for the machine's own client and the one `atomos ssh trust`
+/// writes.
+pub const SSH_CLIENT_POLICY: &[(&str, &str)] = &[
+    ("StrictHostKeyChecking", "yes"),
+    ("HostKeyAlgorithms", SSH_HOST_KEYS),
+    ("CASignatureAlgorithms", SSH_AUTHORITY_SIGNATURES),
+    ("PubkeyAcceptedAlgorithms", SSH_PERSON_KEYS),
+];
+
 /// One directive of the SSH server's policy: as `sshd_config` says it, and
 /// as `sshd -T` reports it once it has read it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,9 +141,6 @@ pub const SSH_POLICY: &[SshDirective] = &[
     // expired account stays out (CIS 5.1.23); `AuthenticationMethods` keeps
     // its authentication half closed.
     SshDirective::same("UsePAM", "yes"),
-    // An RSA key shorter than the BSI's 3000 bits is refused: the check step
-    // refuses it first, with the line it is on.
-    SshDirective::same("RequiredRSASize", "3072"),
     // The one file the keys are in, which `users` writes: root's, in the
     // image, never the account's home -- which the person, a program of
     // theirs, or a filesystem mounted over it could add a key to, past every
@@ -135,11 +175,8 @@ pub const SSH_POLICY: &[SshDirective] = &[
     // Never used beside an AEAD cipher; the BSI's, encrypt-then-MAC, for a
     // client that would otherwise find none.
     SshDirective::same("MACs", SSH_MACS),
-    // The one host key there is (Q-128).
-    SshDirective::same(
-        "HostKeyAlgorithms",
-        "ssh-ed25519,ssh-ed25519-cert-v01@openssh.com",
-    ),
+    // The one host key there is (Q-128), and its certificate.
+    SshDirective::same("HostKeyAlgorithms", SSH_HOST_KEYS),
     // New session keys after a gibibyte or an hour, whichever comes first
     // (BSI TR-02102-4, 3.3.1).
     SshDirective::read_as("RekeyLimit", "1G 1h", "rekeylimit 1073741824 3600"),
@@ -147,15 +184,25 @@ pub const SSH_POLICY: &[SshDirective] = &[
     // on the networks a server sits on it costs more processor time than it
     // saves; ssh-audit warns of it.
     SshDirective::same("Compression", "no"),
-    SshDirective::same(
-        "PubkeyAcceptedAlgorithms",
-        "ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,\
-         sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256",
-    ),
+    // A person signs in with Ed25519, on a security key or not, and with
+    // nothing else (the owner, 2026-12-24 01:20): the check step refuses
+    // any other key first, at its line.
+    SshDirective::same("PubkeyAcceptedAlgorithms", SSH_PERSON_KEYS),
+    // And a certificate's authority signs with Ed25519 alone.
+    SshDirective::same("CASignatureAlgorithms", SSH_AUTHORITY_SIGNATURES),
     // A security key signs only when it is touched, whatever an
     // authorized_keys line could say: written out, because the guarantee is
     // the reason such a key is accepted (Q-087).
     SshDirective::same("PubkeyAuthOptions", "touch-required"),
+    // SFTP, sshd's own (`internal-sftp`), which never starts a program
+    // through the account's shell -- and by default answering every request
+    // with a refusal (`-p none`: no request allowed): the accounts `ssh.users`
+    // names are given the whole of it by a `Match` block of theirs, which
+    // replaces this; every other account is not. Defined here
+    // rather than only in that block: a `Match` block's `Subsystem` where the
+    // main part defines none takes `sshd -T` and every session it matches
+    // down (OpenSSH 10.0p2, SIGSEGV, measured 2026-12-24).
+    SshDirective::same("Subsystem", SSH_SFTP_REFUSED),
     // A connection that is not a session yet costs the machine something, and
     // a machine on a network anybody can reach gets a lot of them.
     SshDirective::same("MaxAuthTries", "3"),
@@ -970,12 +1017,13 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
     out
 }
 
-/// Where the ssh module writes what it decides (`atomos-modules`), which a
-/// breaker sets aside.
-const CONFIGURED: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
+/// Where the ssh module writes what it decides (`atomos-modules`), the whole
+/// of `sshd`'s configuration, which a breaker sets aside.
+const CONFIGURED: &str = "/etc/ssh/sshd_config";
 
-/// Where a breaker says what sshd reads before anything else: the first
-/// value it reads of a setting is the one it keeps.
+/// Where a breaker says what sshd reads before anything else -- the
+/// directory the configuration includes on its first line -- the first
+/// value it reads of a setting being the one it keeps.
 const FIRST: &str = "/etc/ssh/sshd_config.d/00-atomos-broken.conf";
 
 /// A breaker that has sshd read `lines` before anything atomos wrote, and
@@ -1003,11 +1051,23 @@ fn first_said_to_the_server(lines: &str) -> Breaker {
     }
 }
 
-/// A breaker that moves what the ssh module wrote aside, and back.
+/// The keywords of the lines a breaker that sets the configuration aside
+/// leaves of it: where OpenSSH's own directory is read, and the host key,
+/// without which `sshd -T` reads nothing at all -- so that a claim it breaks
+/// fails for want of its own line, as sshd's reading of a configuration
+/// without it, never for want of a configuration.
+pub const SSH_KEPT_WHEN_SET_ASIDE: &[&str] = &["Include", "HostKey", "HostKeyAgent"];
+
+/// Where a breaker keeps the configuration it set aside.
+const ASIDE: &str = "/run/atomos-broken-sshd.conf";
+
+/// A breaker that moves what the ssh module wrote aside, leaving
+/// [`SSH_KEPT_WHEN_SET_ASIDE`]'s lines of it in its place, and puts it back.
 fn set_aside() -> Breaker {
+    let kept = SSH_KEPT_WHEN_SET_ASIDE.join("|");
     Breaker::Commands {
-        breaks: format!("mv {CONFIGURED} /run/atomos-broken-sshd.conf"),
-        mends: format!("mv /run/atomos-broken-sshd.conf {CONFIGURED}"),
+        breaks: format!("mv {CONFIGURED} {ASIDE} && grep -E '^({kept}) ' {ASIDE} > {CONFIGURED}"),
+        mends: format!("mv {ASIDE} {CONFIGURED}"),
     }
 }
 

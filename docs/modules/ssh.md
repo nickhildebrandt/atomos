@@ -22,9 +22,9 @@ a root shell on by default with the administrators' long-lived keys would be
 weaker than the decision, not a step towards it.
 
 When the block is there,
-this module installs `openssh-server`, writes one fragment of settings —
-`/etc/ssh/sshd_config.d/10-atomos.conf` — that lets in exactly the accounts the
-block names, by key and by nothing else, and has every machine make its own
+this module installs `openssh-server`, writes `sshd`'s configuration whole —
+`/etc/ssh/sshd_config` — so that it lets in exactly the accounts the
+block names, by an Ed25519 key and by nothing else, and has every machine make its own
 host key -- the ones the package made while the image was being built are
 taken out by the package facility, whoever asked for the package
 ([apt](apt.md#what-a-package-makes-for-one-machine)): one,
@@ -36,7 +36,7 @@ one whose vault keeps none seals it to its TPM, on the ESP it booted from
 
 Two steps: the server — installed, its host keys taken out, the unit that makes
 a machine's own key on its first boot and what keeps it -- the vault, or the
-TPM -- and gives it to the agent `sshd` signs through -- and the fragment that says who
+TPM -- and gives it to the agent `sshd` signs through -- and the configuration that says who
 may log in. The second is what an operator edits, and on its own it is a step the plan
 puts at the end, so letting somebody else in does not install the server again
 ([Q-106](../build/plan.md#the-order-is-worked-out)).
@@ -55,11 +55,11 @@ a system where access is declared and one where it accumulates.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `ssh` | map | absent | no | Absent means SSH is off: no package, no fragment, no step, and port 22 closed on every network |
+| `ssh` | map | absent | no | Absent means SSH is off: no package, no configuration, no step, and port 22 closed on every network -- where the backup's endpoint or `packages` brings the package all the same, a step closes its own server's configuration, and nothing starts it |
 | `ssh.reachable_from` | list of network names | — | yes, at least one | The networks port 22 is opened on. Each must be declared under `networks`, and none may be one the internet reaches into (`internet: exposed`). On one the internet is behind and does not reach into (`internet: outbound`), port 22 is accepted from the network's own subnet and IPv6 link-local alone, and the network says its `range` where the machine takes its address by DHCP (Q-330). Read by [`firewall`](firewall.md), which writes the opening; this module does not open anything itself |
 | `ssh.users` | list | — | yes | The accounts allowed in |
 | `ssh.users.user` | string | — | yes | An account declared under `users`, listed once — or `root`, every image's, which has no entry there (Q-178). It becomes `AllowUsers <name>` |
-| `ssh.users.keys` | list: public keys, and `generate` | — | yes, at least one | What the account logs in with (Q-250). A public key as a `.pub` file holds it, one line each in the account's file of keys, `/etc/atomos/ssh/<account>`; `generate`, an ed25519 pair made at build time, its public half into that file and its private half into the machine's key directory, `atomos.project.keys/<machine>/`, at 0600, and never into the image ([decision 0013](../decisions/0013-generated-key-material.md)). Root takes either, as every account does |
+| `ssh.users.keys` | list: public keys, and `generate` | — | yes, at least one | What the account logs in with (Q-250). A public key as a `.pub` file holds it -- an Ed25519 key, `ssh-ed25519`, or a FIDO2 security key's, `sk-ssh-ed25519@openssh.com`, and no other type ([below](#pitfalls)) -- one line each in the account's file of keys, `/etc/atomos/ssh/<account>`; `generate`, an ed25519 pair made at build time, its public half into that file and its private half into the machine's key directory, `atomos.project.keys/<machine>/`, at 0600, and never into the image ([decision 0013](../decisions/0013-generated-key-material.md)). Root takes either, as every account does |
 
 The keys are written here and nowhere else: what lets an account in is said
 where it is let in, so no key can sit on an account nothing serves.
@@ -70,22 +70,52 @@ What is decided here and cannot be set:
 | --- | --- |
 | Keys, and only keys — from one file, the one `users` writes | `PubkeyAuthentication yes`, `AuthenticationMethods publickey`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitEmptyPasswords no`, `AuthorizedKeysFile /etc/atomos/ssh/%u` — a file of root's in the image for each account, never the account's home: a key in a home is one the person, a program running as them or a filesystem mounted over the home could add, and OpenSSH's default reads two there, the second `authorized_keys2`, which nothing here writes and a copy could fill with keys nobody declared; a `files:` copy to `~/.ssh/authorized_keys*` is refused at the check step, naming `ssh.users` ([decision 0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md)) |
 | No other door, by name | `GSSAPIAuthentication no`, `HostbasedAuthentication no`, `IgnoreRhosts yes`; `UsePAM yes`, so that PAM's account and session halves still run for a key's login |
-| An RSA key long enough | `RequiredRSASize 3072`; the check step refuses a shorter key first, with its length |
 | Root by key alone, and only where the block names it (Q-178) | `PermitRootLogin prohibit-password` where `ssh.users` names `root`, whose keys -- the one the build makes it, `keys: [generate]`, a public key of the operator's own, or both (Q-250) -- go into `/etc/atomos/ssh/root`, and which warns ([`root-over-ssh`](../warnings/root-over-ssh.md)); `PermitRootLogin no` where it does not — and then there is no key on root's account either; both are said rather than one relied on |
 | Nothing carried but the session | `DisableForwarding yes`, and each kind of forwarding off by its own name too: `AllowTcpForwarding no`, `AllowAgentForwarding no`, `AllowStreamLocalForwarding no`, `GatewayPorts no`, `PermitTunnel no`, `X11Forwarding no` |
 | The client's environment stays the client's | `PermitUserEnvironment no` |
-| Modern algorithms, written out | `KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com` — post-quantum hybrids alone; `Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com`; `MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com`; `HostKeyAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com`, the one host key there is; `RekeyLimit 1G 1h`; `PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256`, and `PubkeyAuthOptions touch-required`, so a security key signs only when it is touched. Written out rather than left to the distribution, because "whatever this build of OpenSSH defaults to" is not something anybody can check |
+| Modern algorithms, written out | `KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com` — post-quantum hybrids alone; `Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com`; `MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com`; `HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com,ssh-ed25519`, the one host key there is and its certificate; `RekeyLimit 1G 1h`; `PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com` -- a person signs in with Ed25519 alone, on a security key or not, never RSA (the owner, 2026-12-24 01:20) -- and `PubkeyAuthOptions touch-required`, so a security key signs only when it is touched; `CASignatureAlgorithms ssh-ed25519`, a certificate's authority signing with Ed25519 alone. Written out rather than left to the distribution, because "whatever this build of OpenSSH defaults to" is not something anybody can check |
 | A connection that is not a session yet costs something | `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 4`, `MaxStartups 10:30:60`, `PerSourcePenalties yes` |
 | Who logged in with which key | `LogLevel VERBOSE`: the key's fingerprint in the journal, at every login |
 | A client that has gone is let go | `ClientAliveInterval 300`, `ClientAliveCountMax 2` |
 | The port | 22. A non-standard port is obscurity, and the firewall already decides who may reach it |
-| SFTP | On. It could only be turned off by deleting the program behind it, and nothing a package ships is deleted ([Q-057](../QUESTIONS.md#settled)) |
+| SFTP | On, `sshd`'s own, which never starts a program through the account's shell: `Subsystem sftp internal-sftp -p none` in the main part -- every request refused, `-p` listing the requests allowed and `none` naming none -- and `Subsystem sftp internal-sftp`, whole, in a `Match User` block of the accounts `ssh.users` names, which replaces it, so that every other account is refused every request ([Q-057](../QUESTIONS.md#settled), as amended 2026-12-24). Never a `Match` block's `Subsystem` alone: where the main part defines none, OpenSSH 10.0p2 takes `sshd -T` and every session the block matches down (SIGSEGV, measured 2026-12-24 on a build VM) |
+| The message of the day | `PrintMotd no`: PAM's session half prints it (`pam_motd`, in Debian's stack for `sshd`), once |
 
-**Where the fragment goes.** Into `sshd_config.d`, never on top of
-`sshd_config`, which the next package upgrade would fight over. `sshd` takes the
-first value it is given for a keyword, and Debian's own file includes the
-directory on its first line, so what this writes wins without anything being
-overwritten.
+### Where the settings go
+
+`/etc/ssh/sshd_config`, written whole -- a configuration file §12a makes
+ours to rewrite, and an image is rebuilt rather than upgraded, so no
+package upgrade fights over it. A fragment beside Debian's file cannot do
+what this file must: Debian's defines the SFTP subsystem as its
+`sftp-server` started through the account's shell (`<shell> -c
+/usr/lib/openssh/sftp-server`), so that a person whose login shell is no
+shell could not move a file, and a `Subsystem` is defined once -- no
+fragment takes it back. What Debian's file said beside it is said here or
+replaced: `KbdInteractiveAuthentication no` and `UsePAM yes` by the policy,
+`X11Forwarding` the other way, `PrintMotd no` as it was; its `AcceptEnv LANG
+LC_* COLORTERM NO_COLOR` is not taken over -- the environment a client
+brings is the client's (`PermitUserEnvironment no` says it of the rest),
+and a machine's language is its configuration's (`locale`).
+
+Its first line still includes `/etc/ssh/sshd_config.d/*.conf`, OpenSSH's own
+place, which nothing atomos ships writes, `files:` may not, and the
+finished image's audit holds empty -- a package's file there refuses the
+image, the package named (REQ-SEC-22): what a claim's breaker says there on
+a running machine is read before the policy, as `sshd` keeps the
+first value it reads of a keyword, and `sshd -T` -- what every claim below
+asks -- says whether what it read is the policy. Its `Match` blocks come
+last, as a `Match` block ends only at the next or at the file's end: SFTP,
+whole, for the accounts `ssh.users` names.
+
+A machine with no `ssh` block that gets `openssh-server` all the same --
+from its backup's endpoint, whose `sshd` runs on settings of its own,
+`/etc/atomos/backup/sshd_config` ([backup](backup.md)), or from its
+`packages` -- gets this file too, closed: nothing starts OpenSSH's own
+server there (the package's units are left disabled), and its file says
+`DenyUsers *` in place of Debian's. A package that merely depends on
+`openssh-server` is not seen at planning; its image's audit refuses
+Debian's file by name ([the makeshift
+rule](../../CONTRIBUTING.md#nothing-makeshift-ships)).
 
 ## Prerequisites
 
@@ -158,7 +188,7 @@ leave behind:
   ECDSA keys beside it; whatever a machine makes is as strong as it can be
   (Q-128). A second drop-in, `20-atomos-ed25519.conf`, replaces the command
   with `ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key`, and
-  the fragment names the one key with `HostKey`, so that `sshd` looks for no
+  the configuration names the one key with `HostKey`, so that `sshd` looks for no
   other. The same drop-in renames the unit to say what keeps the key —
   `Make this machine's SSH host key, which its vault keeps`, or `…, which its
   TPM keeps` — which systemd says on the console and in the journal at every
@@ -421,7 +451,7 @@ asking, and refuses a key it did not certify where it is told to refuse
   kept, and says how long it holds once it is within 60 days of its end
   ([`ssh-host-certificate-ending`](../warnings/ssh-host-certificate-ending.md)),
   as `atomos validate` does. The image carries
-  it at `/etc/atomos/ssh-host-certificate.pub`, and the fragment names it
+  it at `/etc/atomos/ssh-host-certificate.pub`, and the configuration names it
   after the key: `HostCertificate`. `sshd` matches it to the key the agent
   holds; a certificate of another key it passes over, showing the bare key.
 - **Revoked keys** -- `atomos ssh revoke <machine>` moves the key to
@@ -436,7 +466,11 @@ asking, and refuses a key it did not certify where it is told to refuse
   `@cert-authority` for every name below the project's domain -- or, without
   one, each single machine's and pair member's name -- and, through a
   rotation's transition, a second line for the authority it replaced; and
-  `10-atomos.conf` says `StrictHostKeyChecking yes` for the same names, so
+  `10-atomos.conf` says `StrictHostKeyChecking yes` for the same names --
+  and Ed25519 alone for them: `HostKeyAlgorithms
+  ssh-ed25519-cert-v01@openssh.com,ssh-ed25519`, `CASignatureAlgorithms
+  ssh-ed25519` and `PubkeyAcceptedAlgorithms` the persons' list, the lines
+  `atomos ssh trust` writes too (`SSH_CLIENT_POLICY`) -- so
   that a machine's client refuses a key the authority did not certify
   rather than offer to trust it.
 - **An administrator's computer** is told the same by `atomos ssh trust`,
@@ -444,7 +478,9 @@ asking, and refuses a key it did not certify where it is told to refuse
   `@revoked` line for each key revoked in `known_hosts`, each marked
   `atomos:<project>` and replaced as a whole at the next run; the keys
   revoked in `atomos-<project>.revoked`; and `atomos-<project>.conf` --
-  `Host` of the project's names, `StrictHostKeyChecking yes`,
+  `Host` of the project's names, `StrictHostKeyChecking yes`, Ed25519's
+  host keys, authorities' signatures and keys alone (`HostKeyAlgorithms`,
+  `CASignatureAlgorithms`, `PubkeyAcceptedAlgorithms`, REQ-SEC-15),
   `RevokedHostKeys` naming that list -- included first in `config`, under a
   `# atomos:<project>` line, where OpenSSH's first value wins over any
   later `Host *`. Nothing else of either file is touched. A project whose
@@ -665,7 +701,7 @@ What was read:
 - [ssh-audit](https://github.com/jtesta/ssh-audit)'s built-in policy *Hardened
   Debian 13*, version 1, and its scan of the running server;
 - the BSI's [TR-02102-4](https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Publications/TechGuidelines/TG02102/BSI-TR-02102-4.html),
-  version 2026-01, for SSH, and TR-02102-1 for the length of an RSA key.
+  version 2026-01, for SSH.
 
 What was decided:
 
@@ -674,7 +710,7 @@ What was decided:
 | Security | Key exchange by `mlkem768x25519-sha256` and `sntrup761x25519-sha512` alone | Nobody can record a session now and read it with a quantum computer later; ssh-audit's Debian 13 policy, CIS 5.1.13. Every OpenSSH since 8.5 (2021) has one of them |
 | Security | `aes256-gcm`, `aes128-gcm`, nothing else | The BSI's two AEAD ciphers; CIS 5.1.6 takes ChaCha20-Poly1305 away for a client without the strict key exchange that answers the Terrapin attack |
 | Security | `DisableForwarding`, `GSSAPIAuthentication no`, `HostbasedAuthentication no`, `IgnoreRhosts yes`, `UsePAM yes`, written out | CIS 5.1.8 to 5.1.11 and 5.1.23, and each a line the oracle has `sshd -T` say back |
-| Security | `RequiredRSASize 3072`, and the check step refuses a shorter key first | The BSI's 3000 bits; a key `sshd` refuses on the machine is a login that fails with nothing at build time saying why |
+| Security | A person's key Ed25519 alone, on a FIDO2 security key or not, and `CASignatureAlgorithms ssh-ed25519` (2026-12-24) | The owner's decision of 2026-12-24 01:20: atomos takes only the new, and whoever has an RSA key makes a new one; P-256 went the day before (Q-087). The check step refuses any other key first, at its line, as a key `sshd` refuses on the machine is a login that fails with nothing at build time saying why |
 | Security | `RekeyLimit 1G 1h` | New session keys after a gibibyte or an hour (TR-02102-4, 3.3.1) |
 | Security | `LogLevel VERBOSE` | The fingerprint of the key each login used, in the journal (CIS 5.1.15) |
 | Security | `Compression no` | zlib in the server is more code a client can feed; ssh-audit's last warning |
@@ -689,6 +725,11 @@ Not taken, each with its reason:
   MAC beside it, which GCM does not, and no client that has GCM lacks it.
 - **RSA host keys**, which ssh-audit suggests: the machine has one host key,
   Ed25519 (Q-128).
+- **RSA keys of persons**, which were taken from 3072 bits on
+  (`RequiredRSASize 3072`, the BSI's TR-02102-1) until 2026-12-24: the
+  owner took them away. Keys held in a TPM, a Secure Enclave, Windows
+  Hello or a PIV card are mostly P-256 or RSA, so none of them signs in; a
+  FIDO2 security key's Ed25519 key does.
 - **A banner** (CIS 5.1.5): it protects nothing a key does not, and tells
   whoever connects what to expect.
 - **File modes of `0600`** for the configuration (CIS 5.1.1): it holds no
@@ -703,8 +744,8 @@ Not taken, each with its reason:
 The claim `ssh:policy` asks the running `sshd` how it read every line of the
 policy (`atomos_config::expectations::SSH_POLICY`, the one table the module
 writes `sshd_config` from) -- which key exchanges, ciphers and MACs it offers,
-keys alone, no forwarding, the limits on connections that have not logged in
--- and holds each to the line the table says `sshd -T` reports (STD-SEC-57);
+keys alone, no forwarding, SFTP refused unless a person's `Match` lifts it,
+the limits on connections that have not logged in -- and holds each to the line the table says `sshd -T` reports (STD-SEC-57);
 the mechanism stage's oracle holds those lines to Debian's own `sshd`; `ssh:audited/<network>` has
 the prober ask `ssh-audit` the same from every network SSH answers on. What it
 costs:
@@ -720,16 +761,17 @@ about either.
 
 | Assertion | Why it is there |
 | --- | --- |
-| Without the block: no fragment, `openssh-server` never asked for, no `ssh` step | No account is let in that the block does not name; keys on an account are not a request (the derived default waits for M18.11) |
+| Without the block: no configuration, `openssh-server` never asked for, no `ssh` step; with `packages: [openssh-server]` and no block, the package's `sshd_config` replaced by one that says `DenyUsers *`, and `ssh.service` not started | No account is let in that the block does not name; keys on an account are not a request (the derived default waits for M18.11) |
 | With it: the package is asked for and `ssh.service` is linked into `multi-user.target.wants` | Asked for, so installed and started |
 | Every line of keys only, no root, no forwarding, `PermitUserEnvironment no` | Each is a decision, and each is checked by name |
 | Root named in the block: `PermitRootLogin prohibit-password`, `AllowUsers root`, and its keys -- the build's, the operator's own, or both (Q-250) -- in `/etc/atomos/ssh/root`, `0640`, root's; without it, `PermitRootLogin no` and no key there | Root by key alone, and only where the block says so (Q-178) |
 | The algorithm lines are written, and nothing with `hmac-sha1` or `cbc` | Not left to the distribution |
+| `PubkeyAcceptedAlgorithms`, `HostKeyAlgorithms` and `CASignatureAlgorithms` each Ed25519's alone, in `sshd_config` and in the machine's client's `Host` block of the project's names (REQ-SEC-15) | A person signs in with Ed25519 alone (the owner, 2026-12-24) |
 | `AllowUsers nick`, and `archivist` — an account that exists and was not granted — nowhere | A key is not a permission |
-| An owner and an administrator holding `diagnostics` at the machine's site: the module's steps are the server's and the login's (and the trust's, with an authority), each writing its declared places and no program; the fragment its golden copy, `AllowUsers nick` alone and no `Match` block; for any rights held anywhere and any site, `AllowUsers` exactly `ssh.users` and the accounts those of the machine without administrators (a property) | A right is no login at the machine (decision 0096, amended 2026-12-23) |
+| An owner and an administrator holding `diagnostics` at the machine's site: the module's steps are the server's and the login's (and the trust's, with an authority), each writing its declared places and no program; the configuration its golden copy, `AllowUsers nick` alone and the persons' SFTP the one `Match` block; for any rights held anywhere and any site, `AllowUsers` exactly `ssh.users` and the accounts those of the machine without administrators (a property) | A right is no login at the machine (decision 0096, amended 2026-12-23) |
 | No `etc/ssh/ssh_host_*` left in the image | The one thing a host key may never be is shared |
 | `ssh.service.wants/sshd-keygen.service` exists, and the drop-in resets the conditions, asks the packaged unit's other two again, and `ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key` | The machine makes its own keys, on any boot that has none |
-| With a pool or without, the command is replaced — an empty `ExecStart=`, then `ssh-keygen -q -t ed25519` — and the fragment has one `HostKey` | One key, Ed25519 |
+| With a pool or without, the command is replaced — an empty `ExecStart=`, then `ssh-keygen -q -t ed25519` — and the configuration has one `HostKey` | One key, Ed25519 |
 | Where no vault keeps it -- no pool: the agent's credential read from `/etc/ssh/ssh_host_ed25519_key`, after the keygen; no keeper, no table, nothing asked of the keyring, and the unit says the TPM keeps the key. `atomos-ssh-host-key-open.service` early, before `sysinit.target` and the keygen, after `tpm2.target` and systemd's early TPM units, where `atomos-init` handed the sealed key on, opening that copy with `systemd-creds decrypt` and the image's signature into a name of its own and moving it in place, the half-written one taken away however it ended, wanted by `sysinit.target`; `atomos-ssh-host-key-seal.service` after the keygen where the key's public half says it was made this boot, PCR 12 read first, what a sealing cut short left taken away, `systemd-creds encrypt` to the policy key for PCR 11 and to PCR 7 and 12, synced, the key it replaces set aside as `ssh/host.old` where none is, renamed over the sealed key, the ESP synced again, the public half taken away, wanted by `ssh.service`, writing `/etc/ssh` and `/efi/EFI/atomos/ssh` alone, requiring `atomos-ssh-host-key-directory.service`, which makes that directory with `mkdir` alone; the two that reach the TPM as root in the group `tss` with the TPM alone, no socket, no capability, said on the console; the TPM Software Stack's libraries installed with the server; decision 0065's barrier on `systemd-pcrphase-sysinit.service` (`FailureAction=halt`, `Before=network-pre.target`), refused a step that does not install the stack | A machine whose vault keeps nothing keeps its key in its TPM, opens it where the policy opens it, and seals only a key made at this boot (decision 0065) |
 | `atomos_init::sealed_key`, held to credentials systemd 257.13 sealed itself: the one sealed as the sealing unit seals accepted and handed on as it was read, `0400`; `null`, `host`, `tpm2` and `host+tpm2-with-public-key` refused by name, another ID by its bytes; PCR 7 alone, the SHA-1 bank, a policy for other PCRs than 11, another public key, every cut through the headers, sizes past the end, no base64, more than 64 KiB, an unreadable file or key, and an image without a policy refused, each reason left `0444` for the claim; an ESP that keeps none said in a file of its own, for the claim's first boot; nothing half written left where a copy cannot be written; a byte changed in any field read refused, and any input answered (property tests, and the fuzz target `check_sealed_key`); its three places the config's and the opening unit's | A credential planted on the unsigned ESP is never opened, and the boot says why |
 | With a pool and a vault: the unit also asks `!/run/atomos-keyring/kept/ssh_host_ed25519_key`, runs after the keyring and hands what it made over (`ExecStartPost=`); the table, `0600`, gives the host key agent its credential and lets `sshd-keygen.service` keep it; the agent asks the keyring, after it and the keygen; nothing sealed to the TPM | Made once, kept, and by nothing else |
@@ -739,17 +781,17 @@ about either.
 | The build's audit of the finished image, Debian's `ssh.service` in it: fit to ship, with a pool and without; with the old drop-in that gave `sshd` the key laid over it, refused as root that may ask the keyring | §12b's rule 8 holds with no exception, and the test is shown able to fail |
 | A configuration that gains a pool changes the server step's key, and every step's built on it | A machine that starts keeping its key is not served the server whose agent read it from `/etc/ssh` (§13) |
 | A certificate and the authority bound: `HostCertificate /etc/atomos/ssh-host-certificate.pub` after `HostKeyAgent`, the certificate there as bound, `0644`, root's; `/etc/ssh/ssh_known_hosts` `@cert-authority` for the project's names; the revocation list both revoked keys, byte for byte as `atomos_vault::ssh` writes it, and `RevokedHostKeys` naming it. A key not certified yet: no `HostCertificate`, the trust and an empty list all the same. No authority, or no SSH: none of it. A certificate issued again, or a key revoked: another plan | A machine shows what the project certified, trusts the others, and refuses what it revoked (decision 0268) |
-| `/usr/lib/openssh/sftp-server` and `/etc/ssh/sshd_config` are still there | A file a package installed is not this project's to delete |
+| `sshd_config` written whole: atomos's header, OpenSSH's own directory included first, `Subsystem sftp internal-sftp -p none` in the main part, and last `Match User nick` with `Subsystem sftp internal-sftp`; `/usr/lib/openssh/sftp-server` still there; `sshd -T` itself: the person `subsystem sftp internal-sftp`, any other account `subsystem sftp internal-sftp -p none` | SFTP never through the account's shell, for the accounts named alone (Q-057 as amended); a file a package installed is not this project's to delete |
 | `/etc/nftables.conf` has `iifname "private" tcp dport 22 accept` with its reason, and no `dport 22` without the block | The port is the block's statement, though the firewall writes it |
 | A generated public key is the line in `/etc/atomos/ssh/nick`, and two different keys give two different plans | The account gets the key this build made, and the cache cannot serve the previous one |
 | A build with no key for a `generate` account fails, naming `nick` and `ssh-nick`; validating plans without one | A machine locked against its own operator is a defect, not a configuration |
-| The server is installed by a step of its own, which lets nobody in | Who may log in is the other step's, so that changing it does not install the server again (Q-106) |
+| The server is installed by a step of its own, which lets nobody in: `sshd_config` is still the package's own after it | Who may log in is the other step's, so that changing it does not install the server again (Q-106) |
 
 **The agent and `sshd` themselves (L2).** `sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds`
 starts the agent with the very words its unit runs, its paths moved into a
 directory of the test's own: the agent answers the moment the program that
 forked it has ended, and holds no key yet; `ssh-add` and `ssh-keygen -y` as
-the unit runs them; then Debian's `sshd` on the fragment this build writes,
+the unit runs them; then Debian's `sshd` on the configuration this build writes,
 on a port proven its own. `ssh-keyscan` is shown the key the agent holds --
 sshd signed with it. Broken twice: the agent emptied (`ssh-add -D`), and the
 agent stopped; each time no key is shown, and `sshd` says why (`agent refused
@@ -794,7 +836,7 @@ level is the one the code assigns:
 | `ssh:host_key_ed25519` | L3 | sshd's own reading (`sshd -T`) has exactly one `hostkey`, `/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key`, and `hostkeyagent` the agent's socket. Broken by a second host key read first |
 | `ssh:host_key_agent` | L3 | `sshd` signs with the key the agent holds: the agent (`ssh-add -L`, as root) holds the one key `sshd` names, and `ssh-keyscan` of the machine itself is shown that key -- which it is only with the server's signature by it. Where not, it says what the client heard, what `sshd` is told and what the agent answers. Broken by stopping the agent and leaving `sshd` running (`--job-mode=ignore-dependencies`), mended by starting both |
 | `ssh:host_key_withheld` | L3 | `sshd` is given no key of its own: systemd's manager says over the bus (`busctl get-property`, what systemd took in, drop-ins and all) that every directive that gives a unit a credential -- `LoadCredential`, `LoadCredentialEncrypted`, `SetCredential`, `SetCredentialEncrypted`, `ImportCredential`, `ImportCredentialEx` -- is empty for `ssh.service`, a manager that does not answer counting as one that gives; `ssh.service`'s credential directory holds nothing, whatever form a key would take in it; and no private half lies beside the name `sshd` is told. Where not, it says each reason by its name, never a credential's value. Broken by a drop-in under `/run` giving `ssh.service` a credential (`SetCredential=`) and restarting it, mended by taking it away and restarting it again. `systemctl show` says each of these lists `[unprintable]`, set or not, and is not asked |
-| `ssh:policy` | L3 | sshd's own reading (`sshd -T`) is every line of the policy it was [cut to](#cut-to-atomos) -- the key exchanges, ciphers and MACs and no others, keys alone, nothing forwarded, the limits on connections not yet logged in -- each as the policy table says `sshd -T` reports it; where not, the line it does not say. Broken by a drop-in read first offering an older key exchange, cipher and MAC and a hundred unauthenticated connections |
+| `ssh:policy` | L3 | sshd's own reading (`sshd -T`) is every line of the policy it was [cut to](#cut-to-atomos) -- the key exchanges, ciphers and MACs and no others, keys alone and Ed25519's alone, nothing forwarded, SFTP refused in the main part, the limits on connections not yet logged in -- each as the policy table says `sshd -T` reports it; where not, the line it does not say. Broken by a drop-in read first offering an older key exchange, cipher and MAC and a hundred unauthenticated connections |
 | `ssh:host_certified` | L3 | Where the image carries the machine's [host certificate](#the-host-certificate): the machine's own client -- `ssh -v`, trusting nothing but `/etc/ssh/ssh_known_hosts`, held to the revocation list, `StrictHostKeyChecking yes`, for the machine's last name -- says it took the host by its certificate; the login after is refused and does not matter (one refusal is below `sshd`'s `PerSourcePenalties`, which refuse only from 15 seconds of them, measured). Broken by setting the certificate aside and restarting `sshd`, which then shows the bare key, refused |
 | `ssh:host_uncertified_refused` | L3 | Where the image trusts the project's authority and the project recorded no key of the machine's, so that it carries no certificate: the same client, asked the same, refuses it -- `Host key verification failed`, never taken by a certificate or as a bare key. Broken by trusting the machine's bare key by its name in `ssh_known_hosts` (`ssh-keyscan`), as a client asked would, and mended by taking that line out |
 | `ssh:hosts_revoked` | L2 | For every key the project revoked: OpenSSH's `ssh-keygen -Q` says the revocation list the machine's client reads, `/etc/atomos/ssh-revoked-hosts.krl`, holds it -- `REVOKED`, which refuses its certificates too. Broken by setting the list aside |
@@ -835,14 +877,18 @@ holds what [it costs](#the-host-key-agent) says of both. The port claims are
 answered from a network, not from inside the machine; the daemon in the image
 reports them as asked elsewhere, and the harness boots with no network card.
 
-sshd itself is asked about the fragment, by
+sshd itself is asked about the configuration, by
 `sshd_reads_the_file_this_build_writes_for_it`
 ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
 `sshd -t` checks it with a host key made for the occasion, and `sshd -T` says
 what it would then do for `nick` — `allowusers nick`, no password, no root —
 and reads the one `HostKey` and the `HostKeyAgent`, kept or not; and, for a configuration
-that names root, what it would do for root — by key alone. The `mechanism` stage runs
-it where `sshd` is installed and reports a named skip where it is not.
+that names root, what it would do for root — by key alone.
+`sshd_gives_sftp_to_the_persons_alone` asks it the same of a machine an
+administrator diagnoses: `allowusers nick` alone and `subsystem sftp
+internal-sftp` for `nick`, `subsystem sftp internal-sftp -p none` for any
+other account. The `mechanism` stage runs both where `sshd` is installed and
+reports a named skip where it is not.
 
 `systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling` holds
 `sshd-keygen.service` with its drop-ins under 2.0 by `systemd-analyze
@@ -879,15 +925,40 @@ vault is one the keyring will not keep beside it, and `sshd-keygen.service`
 fails at every boot saying so. Take it out of the vault; the machine makes its
 own.
 
-**Ed25519, on a security key or not, and RSA.** `PubkeyAcceptedAlgorithms`
-allows `ssh-ed25519` and `sk-ssh-ed25519@openssh.com` (each with its
-certificate) and RSA with SHA-2, and the check refuses any other key type — ECDSA
-on the NIST curves, `sk-ecdsa-sha2-nistp256@openssh.com` — rather than writing a
-key the server would then refuse at login. A security key (`ssh-keygen -t
-ed25519-sk`) is the strongest of them: the private key never leaves the token,
-and with `PubkeyAuthOptions touch-required` every login needs it touched, which
-no line in `authorized_keys` can turn off (Q-087). An `ssh-rsa` key still works,
-signed with SHA-2.
+**Ed25519, on a security key or not, and nothing else.** A person signs in
+with one of two keys: an Ed25519 key, made with `ssh-keygen -t ed25519`, or a
+FIDO2 security key's Ed25519 key, `sk-ssh-ed25519@openssh.com`, made with
+`ssh-keygen -t ed25519-sk`. `PubkeyAcceptedAlgorithms` names these alone,
+each with its certificate, and the check refuses any other key type at its
+line, saying why and how to make one that signs in -- rather than writing a
+key the server would then refuse at login. An RSA key (`ssh-rsa`) is refused
+since 2026-12-24 (the owner's decision of 01:20, D-20261224-0120-6): atomos
+takes only the new, and whoever has an RSA key makes a new one. ECDSA on the
+NIST curves, on a security key or not (`sk-ecdsa-sha2-nistp256@openssh.com`),
+is refused (Q-087, and the owner's decision of 2026-12-23), and DSA, which
+OpenSSH itself no longer takes. Keys held in a TPM, a Secure Enclave, Windows
+Hello or a PIV card are mostly P-256 or RSA, so none of them signs in; a
+FIDO2 security key does. A security key is the strongest of the two: the
+private key never leaves the token, and with `PubkeyAuthOptions
+touch-required` every login needs it touched, which no line in
+`authorized_keys` can turn off (Q-087). A private key kept in the machine's
+key directory for an account, `ssh-<account>`, is refused the same way
+unless it is Ed25519: move it aside and build again, and a new pair is made.
+
+```yaml refused ssh.users.keys
+# gw01.atomos.yaml
+networks:
+  - network: office
+users:
+  - name: nick
+    service: false
+ssh:
+  reachable_from: [office]
+  users:
+    - user: nick
+      keys:
+        - ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDFHunt468J1JRLcWk nick@laptop
+```
 
 ```yaml refused ssh.users.keys
 # gw01.atomos.yaml
@@ -913,7 +984,7 @@ there is no field to change it. A forwarded port is a way into a network for
 something that was only allowed a shell.
 
 **An empty `users` list is refused.** It would not mean "nobody": the names
-become `AllowUsers`, and with none the fragment has no such line, so `sshd`
+become `AllowUsers`, and with none the configuration has no such line, so `sshd`
 would restrict no account by name. Name at least one account, or remove the
 block.
 
@@ -930,9 +1001,9 @@ ssh:
 the only copy of the private key. A second build uses what it finds there, so
 clients keep trusting the machine, and nothing in it is ever overwritten.
 
-**The fragment is generated.** Copying a file of your own to
-`/etc/ssh/sshd_config.d/10-atomos.conf` with `files` is refused: one path, one
-writer.
+**The configuration is generated.** Copying a file of your own to
+`/etc/ssh/sshd_config`, or into `/etc/ssh/sshd_config.d/`, with `files` is
+refused: one path, one writer.
 
 **Something to get in with.** An account let in with no key at all is
 refused: it would be in the file and locked out of the machine.
@@ -1033,7 +1104,8 @@ acknowledge:
     because: what it keeps is fetched or handed out again at every start
 ```
 
-The fragment ends with `AllowUsers nick` and `AllowUsers deploy`. The ruleset
+The configuration says `AllowUsers nick` and `AllowUsers deploy`, and ends
+with their SFTP, `Match User nick,deploy`. The ruleset
 opens 22/tcp on `private` and `admin`, and the derived claims say it is closed
 from `external` and that `archivist` is not let in. The first build writes
 `deploy`'s private key into the machine's own directory beside the project,

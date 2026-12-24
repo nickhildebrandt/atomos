@@ -419,10 +419,14 @@ const ROWS: &[Row] = &[
     Row {
         id: "ssh",
         claims: Claimed::Ids(&["ssh:"]),
-        oracle: Tests(&["sshd_reads_the_file_this_build_writes_for_it"]),
+        oracle: Tests(&[
+            "sshd_reads_the_file_this_build_writes_for_it",
+            "sshd_gives_sftp_to_the_persons_alone",
+        ]),
         scenario: Tests(&[
             "a_machine_keeps_the_host_key_its_first_boot_made",
             "a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots",
+            "a_person_without_a_shell_moves_files_by_sftp_and_an_rsa_key_is_refused",
         ]),
         faults: Tests(&[
             "a_machine_keeps_the_host_key_its_first_boot_made",

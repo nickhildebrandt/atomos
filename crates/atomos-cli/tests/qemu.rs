@@ -225,7 +225,8 @@ use acceptance::kiosk::{
     it_goes_only_where_it_may, kiosk_configuration, nothing_of_it_is_an_x_server, on_the_screen,
 };
 use acceptance::login::{
-    a_machine_of_its_project_to_log_in_to, a_machine_to_log_in_to, logged_in, logged_in_as,
+    a_machine_of_its_project_to_log_in_to, a_machine_to_log_in_to, client_options, handed_as,
+    logged_in, logged_in_as, moved_by_sftp,
 };
 use acceptance::manual::every_page_followed;
 use acceptance::prober::{
@@ -1038,6 +1039,129 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
     );
     let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
     every_claim_it_makes_about_itself(&again, &[], 20);
+    drop(machine);
+}
+
+/// Verifies: REQ-SEC-15, REQ-SEC-16. Technique: partition. Oracle: observation.
+///
+/// SSH's ways in on a running machine, each by OpenSSH's own client. A
+/// person whose login shell is no shell -- `bea`, `/usr/sbin/nologin` --
+/// moves a file both ways by SFTP, `sshd`'s own, which never runs a
+/// program through that shell (Q-057 as amended 2026-12-24), while a
+/// command she asks for is refused by it. And an RSA key, laid by root
+/// into `ada`'s own file of keys behind the build's back, signs nobody in:
+/// `sshd` names the signatures it takes, Ed25519's two alone
+/// (`server-sig-algs`), the client, told so, has nothing to sign with and
+/// is refused, and `sshd`'s own reading for `ada` accepts Ed25519's keys
+/// alone (the owner, 2026-12-24 01:20).
+#[test]
+fn a_person_without_a_shell_moves_files_by_sftp_and_an_rsa_key_is_refused() {
+    let at = workspace();
+    let (machine, port, key) =
+        a_machine_of_its_project_to_log_in_to(&at, machine::mebibytes(1024), |project| {
+            let file = project.join("bounded.atomos.yaml");
+            let public = std::fs::read_to_string(project.join("key.pub")).expect("ada's key");
+            let text = std::fs::read_to_string(&file).expect("the machine's file");
+            let text = edited(
+                &text,
+                "\nssh:\n",
+                "  - name: bea\n    shell: /usr/sbin/nologin\n    service: false\n\nssh:\n",
+            );
+            let text = edited(
+                &text,
+                "    - user: root\n",
+                &format!(
+                    "    - user: bea\n      keys:\n        - {}\n    - user: root\n",
+                    public.trim()
+                ),
+            );
+            std::fs::write(&file, text).expect("written");
+        });
+    // bea's shell is no shell: a command she asks for is refused by it.
+    let (ended, refused) = logged_in_as("bea", port, &key, "true");
+    assert!(
+        !ended && refused.contains("This account is currently not available"),
+        "{refused}"
+    );
+    // And SFTP moves a file there and back all the same.
+    let sent = at.join("sent");
+    let back = at.join("back");
+    std::fs::write(&sent, "a file of bea's\n").expect("written");
+    let batch = at.join("batch");
+    std::fs::write(
+        &batch,
+        format!(
+            "put {} /tmp/moved\nget /tmp/moved {}\n",
+            sent.display(),
+            back.display()
+        ),
+    )
+    .expect("written");
+    let sftp = moved_by_sftp("bea", port, &key, &batch);
+    assert!(
+        sftp.status.success(),
+        "SFTP did not move bea's file: {}{}\n{}",
+        String::from_utf8_lossy(&sftp.stdout),
+        String::from_utf8_lossy(&sftp.stderr),
+        tail(&plain(&machine.said()))
+    );
+    assert_eq!(
+        std::fs::read_to_string(&back).expect("it came back"),
+        "a file of bea's\n"
+    );
+
+    // An RSA key, as long as the BSI asks, laid into ada's own file by root.
+    let rsa = at.join("rsa");
+    let made = atomos_testkit::run::command("ssh-keygen")
+        .args([
+            "-q", "-t", "rsa", "-b", "3072", "-N", "", "-C", "ada@rsa", "-f",
+        ])
+        .arg(&rsa)
+        .status()
+        .expect("ssh-keygen runs; the effect stage checks that it is installed");
+    assert!(made.success(), "no RSA key was made");
+    let (laid, said) = handed_as(
+        "root",
+        port,
+        &at.join("keys/ssh-root"),
+        "cat >> /etc/atomos/ssh/ada",
+        &std::fs::read(rsa.with_extension("pub")).expect("its public half"),
+    );
+    assert!(laid, "root could not lay the key: {said}");
+    let tried = atomos_testkit::run::command("ssh")
+        .arg("-v")
+        .arg("-i")
+        .arg(&rsa)
+        .args(client_options(port))
+        .args(["ada@127.0.0.1", "true"])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("ssh runs; the effect stage checks that it is installed");
+    let told = String::from_utf8_lossy(&tried.stderr);
+    assert!(
+        !tried.status.success()
+            && told.contains("server-sig-algs=<ssh-ed25519,sk-ssh-ed25519@openssh.com>")
+            && told.contains("corresponding algorithm not supported by server")
+            && told.contains("Permission denied (publickey)"),
+        "the RSA key was not refused for want of a signature sshd takes:\n{told}"
+    );
+    // What sshd advertises is not what decides: its own reading for ada,
+    // with whatever its directory holds read first, accepts Ed25519's keys
+    // alone. (OpenSSH's client never signs with a key whose algorithm
+    // server-sig-algs leaves out, whatever it is told, so no client here can
+    // offer it the RSA signature to refuse.)
+    let (read, accepted) = logged_in_as(
+        "root",
+        port,
+        &at.join("keys/ssh-root"),
+        "sshd -T -C user=ada,host=client,addr=10.0.2.2 | grep '^pubkeyacceptedalgorithms '",
+    );
+    assert!(
+        read && accepted.trim()
+            == "pubkeyacceptedalgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,\
+                sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com",
+        "sshd takes other keys than Ed25519's for ada: {accepted}"
+    );
     drop(machine);
 }
 
