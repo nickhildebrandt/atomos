@@ -527,13 +527,14 @@ Deferred to later parts of roadmap row M22.23, or to the rows named:
 
 | Not in this slice | Where it goes |
 |---|---|
-| Disk usage (baobab) and the read-only parts of Disks | M22.23, later slices |
+| Disk usage (baobab), a view of Files | M22.321 ([decision 0296](../../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md), 2026-12-24) |
+| The read-only parts of Disks: drives, partitions, SMART | not Files': the Disks app, M22.323 to M22.327 (decision 0296) |
 | Archives opened as folders, Extract, Compress | the desktop-unification rows (M12.32) |
 | Writing an image to a drive; burning CD, DVD and Blu-ray; a bootable stick from a Windows ISO | M12.38, M12.42, M12.43 |
 | Tabs, the tab overview and their menus | M22.23, later slices (R23.3) |
 | Zoom (the Icon Size row, Ctrl+plus and Ctrl+minus) | M22.23, later slices |
 | Bookmarks, Other Locations and the network view, cloud accounts | M22.23, later slices |
-| Unmount, eject, drives not yet mounted | the udisks host-access profile of M22.23 |
+| Unmount, eject, drives not yet mounted | M22.23, through the media service's interface, the same methods Disks calls (M22.323); they stay Files' (decision 0296); whether the service's back end is udisks or atomos's own mounter is open with the owner (Q-637 against D-20261223-1107) |
 | The trash of each mounted file system (`.Trash-$uid`, `.Trash/$uid`) | M22.23, later slices (D4) |
 | The conflict dialog: Replace, Merge, Skip, apply to all | M22.23, later slices (D8) |
 | The thumbnail disk cache (`$XDG_CACHE_HOME/thumbnails/`) | M22.23, later slices (D11) |
