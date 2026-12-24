@@ -64,7 +64,7 @@ use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Capability, Daemon, Kind, Restart, Service, Timer};
+use crate::systemd::{self, Capability, Daemon, First, Kind, Restart, Service, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -280,14 +280,14 @@ fn memory_errors_counted(build: &mut Build<'_>) -> Result<(), Error> {
     .running(&["/bin/sh", "-c", COUNTED]);
     service.kind = Kind::Oneshot;
     service.restart = Restart::Never;
-    systemd::install(build.image, &service)?;
     systemd::timer(
         build.image,
         &Timer {
-            service: MEMORY_ERRORS,
+            service: &service,
             description: "Check the memory controllers' error counters every day",
             calendar: "daily",
             spread: "1h",
+            first: First::AtItsDate,
         },
     )
 }
