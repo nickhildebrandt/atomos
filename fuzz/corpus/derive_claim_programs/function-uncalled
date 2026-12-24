@@ -1,0 +1,1 @@
+attack() { systemd-run --unit=x -p RuntimeMaxSec="$2" bash -c "$3"; }; run() { "$@"; }; ls

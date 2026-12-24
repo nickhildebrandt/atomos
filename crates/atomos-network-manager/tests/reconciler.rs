@@ -77,6 +77,7 @@ fn a_gateway_converges_in_one_pass_and_the_next_writes_nothing() {
         local: prefix("203.0.113.10/24"),
         protocol: PROTOCOL,
         failed: false,
+        global: true,
     }));
     assert!(held.routes.contains(&KernelRoute {
         table: 1001,
@@ -163,6 +164,7 @@ fn what_atomos_did_not_make_is_never_touched() {
         local: prefix("172.17.0.1/16"),
         protocol: 0,
         failed: false,
+        global: true,
     };
     let foreign_route = KernelRoute {
         table: MAIN,
@@ -266,6 +268,7 @@ fn nothing_is_pruned_before_the_first_full_pass() {
         local: prefix("10.0.0.9/32"),
         protocol: PROTOCOL,
         failed: false,
+        global: true,
     };
     fake.held.routes.push(stale_route);
     fake.held.rules.push(stale_rule);
@@ -514,6 +517,7 @@ fn an_address_on_a_link_gone_between_two_dumps_is_passed_over() {
         local: prefix("10.0.0.1/32"),
         protocol: PROTOCOL,
         failed: false,
+        global: true,
     });
     let comparison = compare(
         &wanted(),
@@ -1162,6 +1166,7 @@ fn an_ipv6_address_at_another_length_is_atomos_s_to_replace_and_another_s_to_lea
             local: prefix("2001:db8:5::1/56"),
             protocol: 0,
             failed: false,
+            global: true,
         })]
     );
     assert_eq!(
