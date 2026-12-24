@@ -53,6 +53,7 @@ use atomos_output::Output;
 use atomos_update::manifest::VALID_DAYS;
 use atomos_update::push::{OnQuorum, Verdict};
 use atomos_update::report::{Admission, Boot, Rejoin, Report};
+use atomos_vault::administrator::rights::Right;
 use atomos_vault::administrator::{Day, PrivateKey};
 
 use self::link::Link;
@@ -252,31 +253,27 @@ fn pinned(project: &Path, name: &str) -> Result<atomos_cryptography::tls::Pin, E
     })
 }
 
-/// The name of the owner whose key `key` is, among those the project at
-/// `project` admits with `full` (decision 0096), on a day it signs on.
+/// The name of the owner whose key `key` is, of the project at `project`:
+/// admitted with `full` (decision 0096), on a day it signs on.
 ///
 /// # Errors
 ///
-/// A key no owner of the project holds, or one past its days.
+/// A project that does not read, or a key [`crate::admin::authorised`]
+/// refuses.
 fn signer(project: &Path, key: &PrivateKey) -> Result<String, Error> {
     let public = key
         .public()
         .context("the public half of the administrator's key")?;
-    let owners = crate::admin::owners(project)?;
-    let administrator = owners
-        .iter()
-        .find(|administrator| administrator.key == public)
-        .with_context(|| {
+    let admitted = crate::admin::admitted(project)?;
+    let administrator =
+        crate::admin::authorised(&public, &admitted, (Right::Full, Day::today()), || {
             format!(
-                "the administrator key is no owner's {} admits, and a machine takes a version \
-                 only as one of the project's owners signed it: publishing a version is \
-                 `full`'s (decision 0096), which `atomos admin add --right full` grants",
+                "a machine takes a version only as one of the owners of {} signed it: \
+                 publishing a version is `full`'s (decision 0096), which `atomos admin add \
+                 --right full` grants",
                 project.display()
             )
         })?;
-    administrator
-        .signs_on(Day::of(std::time::SystemTime::now()))
-        .with_context(|| format!("{}'s key", administrator.name))?;
     Ok(administrator.name.clone())
 }
 
@@ -487,7 +484,7 @@ fn signed_for(
 ) -> Result<Vec<u8>, Error> {
     let (project_name, machine) = publishing.whose;
     let directory = store.root();
-    let today = Day::of(std::time::SystemTime::now());
+    let today = Day::today();
     let held = |file: &str| -> Result<Option<Vec<u8>>, Error> {
         Ok(crate::brake::manifest_in(directory, file)?
             .filter(|(_, signed)| {
@@ -703,7 +700,8 @@ mod tests {
     use atomos_update::manifest::Part;
     use atomos_update::push::{Files, OnQuorum, Verdict};
     use atomos_update::report::{Admission, Boot, Rejoin, Report};
-    use atomos_vault::administrator::{Administrator, Day, PrivateKey};
+    use atomos_vault::administrator::rights::Right;
+    use atomos_vault::administrator::{Administrator, Day, PrivateKey, Refusal};
 
     use super::link::Link;
     use super::store::Store;
@@ -944,7 +942,7 @@ mod tests {
                         hardware: Some(&carries),
                     },
                 ),
-                Day::of(std::time::SystemTime::now()),
+                Day::today(),
             );
             if let Err(refused) = judged {
                 return Ok(Verdict::Refused {
@@ -1040,7 +1038,7 @@ mod tests {
 
     impl Project {
         fn new() -> Self {
-            let today = Day::of(std::time::SystemTime::now());
+            let today = Day::today();
             Self::with_days(today, today.days_later(300))
         }
 
@@ -1102,7 +1100,7 @@ mod tests {
             let text = match change {
                 Change::Renewed => {
                     let renewed = Administrator {
-                        expires: Day::of(std::time::SystemTime::now()).days_later(350),
+                        expires: Day::today().days_later(350),
                         ..nick
                     };
                     let again = entry(&renewed, &self.key, "full");
@@ -1929,13 +1927,17 @@ mod tests {
         };
         let image = stranger.built("20240101T0000Z", "13.1", 1);
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
-        let refused = format!(
-            "{:#}",
-            stranger
-                .published(&image, &machine)
-                .expect_err("not admitted")
+        let refused = stranger
+            .published(&image, &machine)
+            .expect_err("not admitted");
+        assert!(
+            matches!(
+                refused.downcast_ref::<Refusal>(),
+                Some(Refusal::NotAdmitted { .. })
+            ),
+            "{}",
+            atomos_error::said(refused.as_ref())
         );
-        assert!(refused.contains("is no owner's"), "{refused}");
         // Nor does one the project admits to a right short of `full`:
         // publishing a version is an owner's (decision 0096).
         let carl = PrivateKey::generate().expect("a key");
@@ -1957,15 +1959,16 @@ mod tests {
             key: carl,
             administrators: project.administrators.clone(),
         };
-        let refused = format!(
-            "{:#}",
-            rollout
-                .published(&image, &machine)
-                .expect_err("not an owner")
-        );
+        let refused = rollout
+            .published(&image, &machine)
+            .expect_err("not an owner");
         assert!(
-            refused.contains("is no owner's") && refused.contains("decision 0096"),
-            "{refused}"
+            matches!(
+                refused.downcast_ref::<Refusal>(),
+                Some(Refusal::LacksRight { name, right: Right::Full }) if name == "carl"
+            ),
+            "{}",
+            atomos_error::said(refused.as_ref())
         );
         assert_eq!(machine.written(), []);
     }
@@ -2220,15 +2223,21 @@ mod tests {
 
     #[test]
     fn a_key_past_its_days_signs_nothing_and_nothing_is_pushed() {
-        let today = Day::of(std::time::SystemTime::now());
+        let today = Day::today();
         let project = Project::with_days(today.days_later(-30), today.days_later(-1));
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
         let image = project.built("20240101T0000Z", "13.1", 1);
         let refused = project
             .published(&image, &machine)
             .expect_err("past its days");
-        let said = atomos_error::said(refused.as_ref());
-        assert!(said.starts_with("nick's key"), "{said}");
+        assert!(
+            matches!(
+                refused.downcast_ref::<Refusal>(),
+                Some(Refusal::Expired { name, .. }) if name == "nick"
+            ),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
         assert_eq!(machine.written(), []);
     }
 
@@ -2517,7 +2526,7 @@ mod tests {
             verity: held,
             uki: held,
             requirements: atomos_hardware::requirements::Requirements::default(),
-            expires: Day::of(std::time::SystemTime::now()).days_later(30),
+            expires: Day::today().days_later(30),
             declared: atomos_update::manifest::Declared::administrators(vec![anna]),
         }
         .signed(&project.key)

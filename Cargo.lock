@@ -1007,6 +1007,7 @@ dependencies = [
  "atomos-uri",
  "atomos-vault",
  "atomos-yaml",
+ "atomos-yaml-edit",
  "hex",
  "indoc",
  "jiff",
