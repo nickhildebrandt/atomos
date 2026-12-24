@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos restore`, as `docs/cli.md` shows it (Q-300, M10.7): its
-//! transcript, which writes a restore order beside a machine's keys and is
-//! therefore not one `tests/documented.rs` runs in the repository, run here
-//! in a copy of `examples/` and held by the one rule of
-//! `atomos_testkit::transcript` -- and the order it wrote, as the build
-//! reads it; and a moment no backup can be at, refused in the command's own
-//! words.
+//! `atomos restore` (Q-300, M10.7): the three commands a person runs to
+//! order a restore of a machine's pools, confirm it and mistype a moment,
+//! run in a copy of `examples/` -- the order is written beside a machine's
+//! keys, so not in the repository -- and held by the one rule of
+//! `atomos_testkit::transcript` to what each says; then the order it wrote,
+//! as the build reads it; and a moment no backup can be at, refused in the
+//! command's own words.
 
 #[expect(
     dead_code,
@@ -19,11 +19,8 @@ use std::path::Path;
 use atomos_testkit::timeout::Timeout;
 
 use common::copied;
-use common::manual::{blocks_of, reader};
+use common::manual::reader;
 use common::transcript::{Shown, held, shown};
-
-/// The page the transcript is on.
-const PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/cli.md");
 
 /// The example projects it names.
 const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
@@ -50,17 +47,35 @@ fn ran_in_a_copy(at: &str, commands: &[Shown]) -> (tempfile::TempDir, Vec<String
     (own, wrong)
 }
 
+/// What a person runs and what each command says, in trycmd's notation:
+/// `[..]` one field of a line -- here the order's id --, `? failed` after
+/// a command that fails.
+const TRANSCRIPT: &str = "\
+$ atomos restore examples/studio/files.atomos.yaml --at 20261214T020000Z
+note: The order [..] restores the pool projects of files as it was at 20261214T020000Z, from intranet's backups
+note: It is in examples/studio/atomos.project.keys/files/restore.order, and the next image of files carries it: `atomos publish`, or `atomos build`, then `atomos install`
+note: As it starts, files fetches the backups, holds each to being a snapshot it took and reads it whole, starts again and puts them in place; what they replace stays in projects/atomos-replaced, never mounted, until `atomos restore --confirm`
+$ atomos restore examples/studio/files.atomos.yaml --confirm
+note: It confirms the restore [..] of the pool projects: what that kept aside in projects/atomos-replaced is destroyed
+note: It is in examples/studio/atomos.project.keys/files/restore.order, and the next image of files carries it: `atomos publish`, or `atomos build`, then `atomos install`
+$ atomos restore examples/studio/files.atomos.yaml --at yesterday
+? failed
+error: \"yesterday\" is not a moment as a backup's snapshot names one: YYYYMMDDTHHMMSSZ, in UTC, as `atomos restore` and the hub's list say them -- 20261214T020000Z
+";
+
+/// Where a failure names the transcript.
+const AT: &str = "tests/restore.rs, TRANSCRIPT";
+
+/// Technique: state transition (an order, its confirmation, a refused
+/// moment). Oracle: the notes and the refusal `atomos restore` is specified
+/// to say, and the order's grammar (`Order::read`).
+///
+/// Verifies: Q-300.
 #[test]
 fn the_restore_transcript_says_what_atomos_restore_says_and_writes_the_order_the_build_reads() {
-    let text = std::fs::read_to_string(PAGE).expect("docs/cli.md");
-    let blocks = blocks_of(Path::new(PAGE), &text);
-    let transcript = blocks
-        .iter()
-        .find(|block| block.fenced && block.text.starts_with("$ atomos restore "))
-        .expect("docs/cli.md shows `atomos restore`");
-    let commands = shown(&transcript.text);
-    assert_eq!(commands.len(), 3, "{}", transcript.text);
-    let (own, wrong) = ran_in_a_copy(&transcript.at, &commands);
+    let commands = shown(TRANSCRIPT);
+    assert_eq!(commands.len(), 3, "{TRANSCRIPT}");
+    let (own, wrong) = ran_in_a_copy(AT, &commands);
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
     // The order the last of them left: the confirmation of the restore the
     // first ordered, which `atomos build` carries into the next image.

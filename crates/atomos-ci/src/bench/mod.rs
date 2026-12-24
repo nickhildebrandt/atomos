@@ -873,9 +873,9 @@ fn project_of(arm: &Arm, project: &str) -> PathBuf {
 
 /// A version's copy of `project`, from its own checkout, with the keys
 /// every build signs with -- the same for both versions, made once in
-/// `keys` as `atomos init` makes a machine's (docs/cli.md "Signed for
-/// Secure Boot") -- the settings files its scenarios write, and operated
-/// where its scenarios are: why not, where the version has no such project
+/// `keys` as `atomos init` makes a machine's (the manual's "The keys of a
+/// build", "Signed for Secure Boot") -- the settings files its scenarios
+/// write, and operated where its scenarios are: why not, where the version has no such project
 /// or the version before could not be operated.
 fn laid_out(
     arm: &Arm,
@@ -1222,7 +1222,7 @@ fn ran(
 
 /// Whether a run that did not exit 0 did all its work all the same: a
 /// test that asked every claim, of which not every one held. Its exit
-/// status says the claims (docs/cli.md `atomos test`), which are the effect
+/// status says the claims (the manual's "How a machine is tested"), which are the effect
 /// stage's to judge. Known by its timeline: its test's route whole, and no
 /// step of it failed.
 fn completed(scenario: &Scenario, exit: process::Exit, timed: &[timeline::Timed]) -> bool {
@@ -1829,8 +1829,8 @@ mod tests {
         // and above again; the wall time said, never the gate -- the CI's
         // exit status 1, the files every result names its runs, phases and
         // verdicts in, the rounds in turn and each version first as often,
-        // and docs/cli.md's `--locked`: the seed writes the lock list,
-        // every measured run takes it.
+        // and `--locked` (the manual's "Debian underneath", "The lock
+        // list"): the seed writes the lock list, every measured run takes it.
         let root = tempfile::tempdir().expect("a directory");
         let before = Planted::new("0", 0)
             .busy(50_000)
@@ -2323,7 +2323,7 @@ mod tests {
         // alone, its claims holding and not. Oracle: the seed's rule -- a
         // tested seed is made from the project's build, laid out with its
         // settings -- `atomos test`'s
-        // status 1 for claims that did not hold (docs/cli.md), and the
+        // status 1 for claims that did not hold (its help), and the
         // bench's rule for such runs: measured, not judged.
         let root = tempfile::tempdir().expect("a directory");
         let route = r#"printf '[\n{"name":"Test kiosk01.efi","cat":"route","ph":"X","ts":0,"dur":5,"pid":1,"tid":1}' > "$ATOMOS_TIMINGS""#;
@@ -2386,7 +2386,7 @@ mod tests {
     fn a_test_that_asked_every_claim_is_measured_whatever_its_claims_say() {
         // Technique: decision table over the exit status, the scenario's
         // kind, the test's route and a failed step. Oracle: `atomos
-        // test`'s exit status 1 for claims that did not hold (docs/cli.md),
+        // test`'s exit status 1 for claims that did not hold (its help),
         // and the timeline's outcomes.
         use crate::process::Exit;
         let event = |phase: &str, name: &str, outcome: Option<&str>| super::timeline::Timed {
