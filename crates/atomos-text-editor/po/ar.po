@@ -279,15 +279,6 @@ msgstr "_طابق كامل الكلمة فقط"
 msgid "Clear Entry"
 msgstr "امحُ المدخلة"
 
-msgid "Open a Document"
-msgstr "افتح مستندًا"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "أنشئ مستندًا جديدًا (Ctrl+N)، أو افتح مستندًا موجودًا (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "ملف فار_غ جديد"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "القائمة الرئيسية"
 
 msgid "Document Properties"
 msgstr "خصائص المستند"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "افتح مستندًا"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "أنشئ مستندًا جديدًا (Ctrl+N)، أو افتح مستندًا موجودًا (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "ملف فار_غ جديد"
 
 msgid "_New Window"
 msgstr "نافذة _جديدة"

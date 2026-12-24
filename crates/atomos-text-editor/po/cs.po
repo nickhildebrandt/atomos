@@ -279,15 +279,6 @@ msgstr "Pouze celá slo_va"
 msgid "Clear Entry"
 msgstr "Vymazat zadání"
 
-msgid "Open a Document"
-msgstr "Otevřít dokument"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Vytvořte nový dokument (Ctrl+N) nebo otevřete existující (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Nový prázdný soubor"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Hlavní nabídka"
 
 msgid "Document Properties"
 msgstr "Vlastnosti dokumentu"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Otevřít dokument"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Vytvořte nový dokument (Ctrl+N) nebo otevřete existující (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Nový prázdný soubor"
 
 msgid "_New Window"
 msgstr "_Nové okno"
