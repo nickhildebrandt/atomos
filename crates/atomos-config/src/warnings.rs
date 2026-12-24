@@ -538,6 +538,12 @@ entries! {
     /// (Q-398).
     PACKAGE_UNIT_DISABLED = "package-unit-disabled", Build, Information, Operation, None,
         "A package's unit is left disabled: a service runs only through a module";
+    /// A directory laying a package's archive made below a symbolic link
+    /// that names nothing yet, so that the package's member could be laid:
+    /// one no package laid, said with the package, its member and the link
+    /// (M3.253).
+    DIRECTORY_MADE_FOR_A_LINK = "directory-made-for-a-link", Build, Operational, Operation, None,
+        "A directory was made where a package's link names nothing";
     /// A write of several files -- a project's file and its vault -- that a
     /// crash cut short, finished by this command from its journal (decision
     /// 0101).

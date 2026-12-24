@@ -26,8 +26,12 @@
 use std::collections::BTreeSet;
 
 use atomos_archive::tar::{self, Kind};
+use atomos_config::warnings::{self, Warning};
 use atomos_image::squashfs::{self, Attribute, Node};
-use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
+use atomos_modulekit::packages::Implied;
+use atomos_modulekit::rootfs::{
+    Content, Entry, IMPLIED_DIRECTORY_MODE, LastComponent, Owner, Rootfs, Unresolvable, key_of,
+};
 
 /// What can go wrong laying the essential packages, or packing the tree.
 #[derive(Debug, thiserror::Error)]
@@ -69,6 +73,17 @@ pub enum Error {
         /// Why.
         #[source]
         why: atomos_modulekit::rootfs::Error,
+    },
+    /// A path a package holds does not resolve through the links laid
+    /// before it: a loop among them, or a directory on the way that is not
+    /// there or is no directory.
+    #[error("{name}")]
+    Unresolved {
+        /// Its file's name.
+        name: String,
+        /// Why, naming the path.
+        #[source]
+        why: Unresolvable,
     },
     /// The tree holds something a packed filesystem cannot.
     #[error("the root filesystem: {0}")]
@@ -147,45 +162,6 @@ fn relative(name: &str) -> String {
     }
 }
 
-/// `path` as the tree has it, through every link on the way that the tree
-/// holds: `bin/sh`, where `bin` links to `usr/bin`, is `usr/bin/sh`. The
-/// last component is not followed. At most forty links, as Linux follows.
-fn through_links(image: &Rootfs, path: &str) -> String {
-    let mut parts: Vec<String> = path.split('/').map(str::to_owned).collect();
-    let mut hops = 0;
-    let mut at = 0;
-    while at + 1 < parts.len() && hops < 40 {
-        let prefix = parts[..=at].join("/");
-        match image.entries().get(&prefix).map(|entry| &entry.content) {
-            Some(Content::Symlink(target)) => {
-                hops += 1;
-                let base: Vec<String> = if target.starts_with('/') {
-                    Vec::new()
-                } else {
-                    parts[..at].to_vec()
-                };
-                let mut resolved = base;
-                for part in target
-                    .split('/')
-                    .filter(|part| !part.is_empty() && *part != ".")
-                {
-                    if part == ".." {
-                        resolved.pop();
-                    } else {
-                        resolved.push(part.to_owned());
-                    }
-                }
-                let rest = parts.split_off(at + 1);
-                at = resolved.len().saturating_sub(1);
-                parts = resolved;
-                parts.extend(rest);
-            }
-            _ => at += 1,
-        }
-    }
-    parts.join("/")
-}
-
 /// Lay the files of `packages` -- each its name and its `.deb` -- into
 /// `image`, in their order, and answer every path laid, as the tree keys
 /// it.
@@ -235,14 +211,106 @@ pub fn extract(image: &mut Rootfs, packages: &[(String, Vec<u8>)]) -> Result<Vec
     Ok(laid)
 }
 
+/// The key a member's path -- as a package's archive names it, without
+/// its leading `./` -- is laid at: held to how the image names a path, never
+/// walked by its own `.` or `..` ([`key_of`]), then resolved through the
+/// links laid before it ([`Rootfs::resolve`], its last component kept), and
+/// every directory on the way that is not there yet made, with the mode of a
+/// directory nobody described ([`IMPLIED_DIRECTORY_MODE`]) -- for dash names
+/// `/bin/sh` before base-files names `/usr/bin`, which its `/bin` links to.
+/// A loop, or a file on the way, is refused.
+///
+/// A directory made below a link that names nothing yet is not made in
+/// silence: it is noted beside the tree ([`Implied`]), naming the package,
+/// its member, the link and the directory, for the build to say
+/// (`directory-made-for-a-link`).
+pub(crate) fn placed(image: &mut Rootfs, name: &str, path: &str) -> Result<String, Error> {
+    key_of(&format!("/{path}")).map_err(unlaid(name, path))?;
+    loop {
+        match image.resolve(path, LastComponent::Keep) {
+            Ok(resolved) => return Ok(resolved.key),
+            // What is missing is below a directory the walk reached, so the
+            // tree takes it: the refusal is the tree's to say, never one met.
+            Err(Unresolvable::Missing {
+                component, links, ..
+            }) => {
+                // The link the directory is made for: the last one followed
+                // whose own target is not there -- asked before the directory
+                // is, which makes it be there.
+                let unnamed = links
+                    .iter()
+                    .rev()
+                    .find(|(link, _)| names_nothing(image, link));
+                let implied = unnamed.map(|(link, target)| Implied {
+                    package: name.to_owned(),
+                    member: path.to_owned(),
+                    link: link.clone(),
+                    target: target.clone(),
+                    directory: component.clone(),
+                });
+                image
+                    .put(
+                        &format!("/{component}"),
+                        Entry::directory(IMPLIED_DIRECTORY_MODE),
+                    )
+                    .map_err(unlaid(name, &component))?;
+                if let Some(implied) = implied {
+                    image.note_implied(implied);
+                }
+            }
+            Err(why) => return Err(unresolved(name)(why)),
+        }
+    }
+}
+
+/// Whether the link at `link` names nothing: its target is not there -- a
+/// component on the way missing, or the last one, which a walk that follows
+/// it keys where a write would make it. The tree's root is always there.
+fn names_nothing(image: &Rootfs, link: &str) -> bool {
+    match image.resolve(link, LastComponent::Follow) {
+        Ok(resolved) => {
+            !resolved.key.is_empty() && image.entry(&format!("/{}", resolved.key)).is_none()
+        }
+        Err(error) => matches!(error, Unresolvable::Missing { .. }),
+    }
+}
+
+/// What the build says of each directory laying the packages made below a
+/// link that names nothing ([`placed`]), in the order they were made.
+pub(crate) fn implied(made: &[Implied]) -> impl Iterator<Item = Warning> + '_ {
+    made.iter().map(|implied| {
+        Warning::new(
+            &warnings::DIRECTORY_MADE_FOR_A_LINK,
+            format!(
+                "/{} made for {}'s /{}: the link /{} names {}, which was not there",
+                implied.directory, implied.package, implied.member, implied.link, implied.target
+            ),
+        )
+    })
+}
+
+/// The refusal of a member of the package `name` that could not be laid at
+/// the key `path`.
+fn unlaid(name: &str, path: &str) -> impl Fn(atomos_modulekit::rootfs::Error) -> Error + Copy {
+    move |why| Error::Unlaid {
+        name: name.to_owned(),
+        path: path.to_owned(),
+        why,
+    }
+}
+
+/// The refusal of a path of the package `name` that does not resolve.
+fn unresolved(name: &str) -> impl Fn(Unresolvable) -> Error + Copy {
+    move |why| Error::Unresolved {
+        name: name.to_owned(),
+        why,
+    }
+}
+
 /// Lay one member, noting its path in `laid` where something was put.
 fn lay(image: &mut Rootfs, name: &str, member: &Laid, laid: &mut Vec<String>) -> Result<(), Error> {
-    let key = through_links(image, &member.path);
-    let unlaid = |why| Error::Unlaid {
-        name: name.to_owned(),
-        path: key.clone(),
-        why,
-    };
+    let key = placed(image, name, &member.path)?;
+    let refused = unlaid(name, &key);
     let path = format!("/{key}");
     let there = image.entries().get(&key).map(|entry| entry.content.clone());
     match (member.kind, there) {
@@ -253,15 +321,20 @@ fn lay(image: &mut Rootfs, name: &str, member: &Laid, laid: &mut Vec<String>) ->
         | (Kind::Symlink, Some(Content::Directory)) => return Ok(()),
         (Kind::Directory, _) => image
             .put(&path, Entry::directory(member.mode).owned_by(member.owner))
-            .map_err(unlaid)?,
+            .map_err(refused)?,
         (Kind::Symlink, Some(Content::Symlink(target))) if target == member.link => return Ok(()),
         (Kind::Symlink, _) => {
-            image.remove(&path).map_err(unlaid)?;
-            image.link(&path, &member.link).map_err(unlaid)?;
+            image.remove(&path).map_err(refused)?;
+            image.link(&path, &member.link).map_err(refused)?;
         }
         (Kind::HardLink, _) => {
-            let target = through_links(image, &relative(&member.link));
-            image.remove(&path).map_err(unlaid)?;
+            let named = relative(&member.link);
+            key_of(&format!("/{named}")).map_err(unlaid(name, &named))?;
+            let target = image
+                .resolve(&named, LastComponent::Keep)
+                .map_err(unresolved(name))?
+                .key;
+            image.remove(&path).map_err(refused)?;
             image
                 .put(
                     &path,
@@ -270,19 +343,19 @@ fn lay(image: &mut Rootfs, name: &str, member: &Laid, laid: &mut Vec<String>) ->
                         ..Entry::file(Vec::new(), member.mode).owned_by(member.owner)
                     },
                 )
-                .map_err(unlaid)?;
+                .map_err(refused)?;
         }
         _ => {
             if let Some(Content::Symlink(_)) = image.entries().get(&key).map(|entry| &entry.content)
             {
-                image.remove(&path).map_err(unlaid)?;
+                image.remove(&path).map_err(refused)?;
             }
             image
                 .put(
                     &path,
                     Entry::file(member.contents.clone(), member.mode).owned_by(member.owner),
                 )
-                .map_err(unlaid)?;
+                .map_err(refused)?;
         }
     }
     laid.push(key);
@@ -352,9 +425,10 @@ pub fn tree(rootfs: &Rootfs, dated: i64) -> Result<squashfs::Tree<'_>, Error> {
 #[cfg(test)]
 mod tests {
     use atomos_image::squashfs::{self, Attribute, Node};
-    use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
+    use atomos_modulekit::packages::Implied;
+    use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, Unresolvable};
 
-    use super::{Error, extract, through_links, tree};
+    use super::{Error, extract, implied, tree};
     use crate::deb::tests::{deb, package};
 
     #[test]
@@ -414,6 +488,20 @@ mod tests {
         // `usr/bin` was made for dash's files before base-files named it:
         // it is base-files's now.
         assert_eq!(entries["usr/bin"].mode, 0o755);
+        // Made below base-files's link before base-files named them: noted,
+        // for the build to say (M3.253 waits for the directories laid first).
+        assert_eq!(
+            image
+                .implied()
+                .iter()
+                .map(|made| (
+                    made.member.as_str(),
+                    made.link.as_str(),
+                    made.directory.as_str()
+                ))
+                .collect::<Vec<_>>(),
+            [("bin/dash", "bin", "usr"), ("bin/dash", "bin", "usr/bin")]
+        );
     }
 
     /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
@@ -609,24 +697,147 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-ENGINE-7. Technique: partition -- a link that names
+    /// nothing, alone and in a chain; a link whose target is there; no link.
+    /// Oracle: specification.
     #[test]
-    fn a_path_through_links_resolves_relative_absolute_and_upward() {
-        let mut image = Rootfs::new();
-        image.put("/usr", Entry::directory(0o755)).expect("put");
-        image.link("/bin", "usr/bin").expect("linked");
-        image.link("/lib64", "/usr/lib64").expect("linked");
-        image.link("/usr/sbin", "../usr/bin").expect("linked");
-        image.link("/loop", "loop").expect("linked");
-        assert_eq!(through_links(&image, "bin/sh"), "usr/bin/sh");
-        assert_eq!(through_links(&image, "lib64/ld.so"), "usr/lib64/ld.so");
-        assert_eq!(through_links(&image, "usr/sbin/init"), "usr/bin/init");
+    fn a_directory_made_below_a_link_that_names_nothing_is_noted_naming_the_package_and_the_link() {
+        let laid = |members: &[(&str, u8, &[u8])]| {
+            let members: Vec<_> = members
+                .iter()
+                .map(|(path, kind, link)| (*path, *kind, 0o755, ("root", "root"), *link))
+                .collect();
+            let mut image = Rootfs::new();
+            extract(&mut image, &[("a.deb".to_owned(), package(&members))]).expect("laid");
+            image
+        };
+        let made = |member: &str, link: &str, target: &str, directory: &str| Implied {
+            package: "a.deb".to_owned(),
+            member: member.to_owned(),
+            link: link.to_owned(),
+            target: target.to_owned(),
+            directory: directory.to_owned(),
+        };
+        // A link to nothing: each directory on the way made, each noted.
+        let image = laid(&[("./opt", b'2', b"/srv/none"), ("./opt/x", b'0', b"")]);
         assert_eq!(
-            through_links(&image, "bin"),
-            "bin",
-            "the last is not followed"
+            image.implied(),
+            [
+                made("opt/x", "opt", "/srv/none", "srv"),
+                made("opt/x", "opt", "/srv/none", "srv/none"),
+            ]
         );
-        // A link to itself is followed forty times, then given up on.
-        assert_eq!(through_links(&image, "loop/x"), "loop/x");
+        assert_eq!(image.entries()["srv/none"].content, Content::Directory);
+        assert_eq!(
+            implied(image.implied())
+                .map(|warning| warning.text)
+                .collect::<Vec<_>>(),
+            [
+                "/srv made for a.deb's /opt/x: the link /opt names /srv/none, which was not there",
+                "/srv/none made for a.deb's /opt/x: the link /opt names /srv/none, which was not \
+                 there",
+            ]
+        );
+        // In a chain, the link whose own target is not there: `b` for
+        // `/none`, then `a` for what it names below `b`.
+        let image = laid(&[
+            ("./a", b'2', b"b/c"),
+            ("./b", b'2', b"/none"),
+            ("./a/x", b'0', b""),
+        ]);
+        assert_eq!(
+            image.implied(),
+            [
+                made("a/x", "b", "/none", "none"),
+                made("a/x", "a", "b/c", "none/c"),
+            ]
+        );
+        // Below a link whose target is there, and on a way through no link:
+        // made as a write makes them, and nothing to say.
+        let image = laid(&[
+            ("./usr/", b'5', b""),
+            ("./lib", b'2', b"usr"),
+            ("./lib/deep/x", b'0', b""),
+            ("./root", b'2', b"/"),
+            ("./root/srv/x", b'0', b""),
+            ("./etc/deep/x", b'0', b""),
+        ]);
+        for made in ["usr/deep", "srv", "etc/deep"] {
+            assert_eq!(image.entries()[made].content, Content::Directory, "{made}");
+        }
+        assert_eq!(image.implied(), []);
+    }
+
+    /// Verifies: REQ-ENGINE-5. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_member_laid_through_a_loop_of_links_or_past_a_file_is_refused_naming_it() {
+        let looped = package(&[
+            ("./loop", b'2', 0o777, ("root", "root"), b"loop"),
+            ("./loop/x", b'0', 0o644, ("root", "root"), b"x"),
+        ]);
+        let refused =
+            extract(&mut Rootfs::new(), &[("l.deb".to_owned(), looped)]).expect_err("refused");
+        let Error::Unresolved {
+            name,
+            why: Unresolvable::Loop { path, links },
+        } = &refused
+        else {
+            panic!("{refused:?}");
+        };
+        assert_eq!((name.as_str(), path.as_str()), ("l.deb", "loop/x"));
+        assert_eq!(links.len(), 41, "forty followed, the forty-first refused");
+        assert!(
+            links
+                .iter()
+                .all(|(key, target)| key == "loop" && target == "loop")
+        );
+        assert!(
+            atomos_error::said(&refused).contains("/loop -> loop"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        // A member named past the image's own way of naming a path -- by a
+        // `.` or a `..` of its own, or a hard link so named -- is refused as
+        // it is, never walked to somewhere else.
+        for (member, link, named) in [
+            ("./usr/../etc/x", &b""[..], "usr/../etc/x"),
+            ("./usr/x", b"./usr/./etc/motd", "usr/./etc/motd"),
+        ] {
+            let package = package(&[
+                ("./usr/", b'5', 0o755, ("root", "root"), b""),
+                (
+                    member,
+                    if link.is_empty() { b'0' } else { b'1' },
+                    0o644,
+                    ("root", "root"),
+                    link,
+                ),
+            ]);
+            let refused =
+                extract(&mut Rootfs::new(), &[("n.deb".to_owned(), package)]).expect_err("refused");
+            let Error::Unlaid {
+                name,
+                path,
+                why: atomos_modulekit::rootfs::Error::Unusable { .. },
+            } = &refused
+            else {
+                panic!("{refused:?}");
+            };
+            assert_eq!((name.as_str(), path.as_str()), ("n.deb", named));
+        }
+        // A hard link through a file is refused alike, by what is in the way.
+        let past = package(&[
+            ("./etc", b'0', 0o644, ("root", "root"), b"a file"),
+            ("./usr/", b'5', 0o755, ("root", "root"), b""),
+            ("./usr/x", b'1', 0o644, ("root", "root"), b"./etc/x"),
+        ]);
+        assert!(matches!(
+            extract(&mut Rootfs::new(), &[("p.deb".to_owned(), past)]),
+            Err(Error::Unresolved {
+                name,
+                why: Unresolvable::NotDirectory { component, what: "a file", .. },
+            }) if name == "p.deb" && component == "etc"
+        ));
     }
 
     #[test]

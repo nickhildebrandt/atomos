@@ -13,7 +13,7 @@ mod common;
 
 use atomos_engine::deliver;
 use atomos_image::uki::{Section, carried};
-use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::rootfs::{Rootfs, Unresolvable};
 
 use common::bootable::{
     CAPABLE, VERSION, bootable, booted, entries_of, held, initrd_of, kernel, uki, with_modules,
@@ -495,6 +495,30 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
     };
     assert_eq!(program, "atomos-init");
     assert_eq!(Some(interpreter), named.interpreter);
+}
+
+/// Verifies: REQ-ENGINE-5. Technique: partition. Oracle: specification.
+#[test]
+fn an_init_whose_loader_lies_round_the_image_s_links_is_refused_naming_them() {
+    // The build stops naming the links, never taking the loader for one
+    // that is not there.
+    let mut looped = bootable(CAPABLE);
+    looped.link("/lib64", "/lib64").expect("a link to itself");
+    let Err(deliver::Error::Unresolvable { program, why }) = deliver::ingredients(
+        &looped,
+        &kernel(),
+        &std::fs::read(std::env::current_exe().expect("this test")).expect("readable"),
+        true,
+    ) else {
+        panic!("an init whose loader goes round the links went in");
+    };
+    assert_eq!(program, "atomos-init");
+    assert!(
+        matches!(&why, Unresolvable::Loop { links, .. } if links.len() == 41),
+        "{why:?}"
+    );
+    let said = atomos_error::said(&why);
+    assert!(said.contains("/lib64 -> /lib64"), "{said}");
 }
 
 #[test]
