@@ -1595,6 +1595,35 @@ fn timekeeping(config: &Config) -> Vec<(String, u32)> {
     units
 }
 
+/// The units of the XDP program and the ceiling each is held under, where
+/// there is an interface to attach it to (decision 0086): the one that
+/// loads it, each network's that attaches it, and the one that tells it
+/// the clients that hold a lease, where DHCP is limited.
+fn ingress(config: &Config) -> Vec<(String, u32)> {
+    let attachments = crate::ingress::attachments(config);
+    let mut units = Vec::new();
+    if !attachments.is_empty() {
+        units.push((atomos_ingress::program::UNIT.to_owned(), INGRESS_EXPOSURE));
+        units.extend(attachments.iter().map(|attachment| {
+            (
+                atomos_ingress::program::instance(&attachment.interface),
+                INGRESS_ATTACH_EXPOSURE,
+            )
+        }));
+    }
+    if attachments.iter().any(|attachment| {
+        attachment
+            .protections
+            .contains(&atomos_ingress::xdp::Protection::Dhcp)
+    }) {
+        units.push((
+            atomos_ingress::program::CLIENTS.to_owned(),
+            INGRESS_CLIENTS_EXPOSURE,
+        ));
+    }
+    units
+}
+
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine --
 /// the time service's units ([`timekeeping`]) --, the network
@@ -1618,30 +1647,7 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
             daemons.push((ONCE[2].to_owned(), THREATS_SETS_EXPOSURE));
         }
     }
-    // And the units of the XDP program, where there is an interface to
-    // attach it to (decision 0086): the one that loads it, each network's
-    // that attaches it, and the one that tells it the clients that hold a
-    // lease, where DHCP is limited.
-    let attachments = crate::ingress::attachments(config);
-    if !attachments.is_empty() {
-        daemons.push((atomos_ingress::program::UNIT.to_owned(), INGRESS_EXPOSURE));
-        daemons.extend(attachments.iter().map(|attachment| {
-            (
-                atomos_ingress::program::instance(&attachment.interface),
-                INGRESS_ATTACH_EXPOSURE,
-            )
-        }));
-    }
-    if attachments.iter().any(|attachment| {
-        attachment
-            .protections
-            .contains(&atomos_ingress::xdp::Protection::Dhcp)
-    }) {
-        daemons.push((
-            atomos_ingress::program::CLIENTS.to_owned(),
-            INGRESS_CLIENTS_EXPOSURE,
-        ));
-    }
+    daemons.extend(ingress(config));
     // And the reflector's two instances, where anything is reflected (roadmap M5.68).
     if !crate::reflection::pairs(config).is_empty() {
         daemons.push((
