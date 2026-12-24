@@ -78,7 +78,13 @@ says so (§19).
 
   An app therefore reaches the system through D-Bus interfaces and portals
   that a confinement can mediate (§14), never through files of another
-  program's. There is **no location service**.
+  program's. A machine's position comes from atomos's own location
+  service, `atomos-location` (Q-592, Q-630; [decision
+  0201](../decisions/0201-the-location-service.md)), from Wi-Fi and the
+  public address only -- beaconDB recommended, no GPS, never from the
+  project's sites, and never leaving the device for anything central --
+  and an app reaches it only through the portal's Location, which a
+  confinement mediates as above (§14).
 - **R1.5 Accessibility, a middle ground** (the owner, 2026-12-18): what
   GTK 4 and libadwaita provide (accessible roles, names and states,
   keyboard navigation and focus, the high-contrast style, large text)
@@ -1239,8 +1245,13 @@ the shell's or Settings' block before it lands, in the kind named.)*
     battery warning, which says power-saver is on (M22.19), not a second
     one of the shell's.
   - Battery: charge, state and time left in the top bar and Settings from
-    UPower; warnings at low and critical levels; the critical action is
-    UPower's; the charge limit where the firmware offers one.
+    atomos's power service (`org.atomos.Power`), read by the settings
+    daemon as the session's one reader and shown by the shell's indicator
+    from it (decision 0215, point 4, which replaces UPower); warnings at
+    low (20 %) and critical (5 %) levels; the critical action is the power
+    service's: on battery it powers the machine off at 2 %, whether anyone
+    is logged in or not (decision 0202 as amended 2026-12-22, roadmap
+    M22.73); the charge limit where the firmware offers one.
   - Idle: the screen dims, blanks and the session suspends after the
     delays Settings shows; a held idle inhibitor (a video, a presentation)
     is honoured, and Settings shows who holds one.
@@ -1254,7 +1265,8 @@ the shell's or Settings' block before it lands, in the kind named.)*
     person starts the hour again -- on AC as on battery, with a visible
     hint that the machine powers off after an hour asleep; a held
     `shutdown` block inhibitor defers it without limit, and a critical
-    battery still powers off, UPower's `CriticalPowerAction` (DQ-6 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20); SP-18).
+    battery still powers off, by the power service's action at 2 %
+    (decision 0202 as amended 2026-12-22, roadmap M22.73) (DQ-6 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20); SP-18).
   - A discrete GPU is never kept awake (R22.49).
   - Idle wakeups: desktop user space ≤ 1,000 an hour, the compositor
     ≤ 360, every other desktop process ≤ 60 (SP-11).
@@ -2175,7 +2187,7 @@ own test.
 | R1.8 | §11b | GNOME's customisability the upper bound: a new setting names the way people differ that it serves and the GNOME setting it matches |
 | R3.1-R3.5 | §5, §5d rules 4 and 7 | an app is a model crate and a program crate; a widget is one module, `mod.rs` and `imp.rs` |
 | R4.1-R4.7 | §5, §6b, §14 | MVVM: the model crate, GObject ViewModels with properties, list models and actions, views bound in their templates; a mirror function only with its reason; bounded work; no Relm4 |
-| R5.1-R5.6 | §3, §5d rule 7 | GtkBuilder XML in `data/ui/`, embedded; no Blueprint, no GResource; the kit's templates without a domain or a translatable string, their texts said in the app's; nothing deprecated; every template built by a test |
+| R5.1-R5.6 | §3, §5d rule 7 | GtkBuilder XML in `data/ui/`, embedded; no Blueprint, and no GResource but an app's one for its own icons and sounds (decision 0109, proposed); the kit's templates without a domain or a translatable string, their texts said in the app's; nothing deprecated; every template built by a test |
 | R6.1-R6.6 | §3, §6 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition; a property told by its own setter, held by the kit's `properties` check |
 | R7.1-R7.4 | §6b | the common actions and keys of the kit, quitting through each window's close request; one key table per app, of the kit's type; the kit's shortcuts dialog |
 | R8.1-R8.4 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once, a window's state on close; the compiled fixture and its oracle |

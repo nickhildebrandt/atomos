@@ -1513,11 +1513,15 @@ main:focus {
     font-weight: 650;
 }
 
+/* A version is its build's moment, fourteen characters (Q-325): sized to
+   fit a phone's narrow slot, and broken only where it still cannot. */
 .slot__version {
     font-family: var(--display);
-    font-size: clamp(1.35rem, 1rem + 1vw, 1.75rem);
+    font-size: clamp(0.9375rem, 0.75rem + 0.8vw, 1.3rem);
     font-weight: 600;
+    font-variant-numeric: tabular-nums lining-nums;
     letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
 }
 
 .slot__state {

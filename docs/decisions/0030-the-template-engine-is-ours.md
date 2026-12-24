@@ -17,6 +17,17 @@ release mended them.
 3.0.0, checked the day before, mended two its own way and not the third, and
 brought a new allocation of its own.
 
+> **Amended 2026-12-24** (recordsconform; the owner's correction of
+> 2026-10-07, owner register N00039): the paragraph above misstates
+> Q-104. The owner did not choose to leave the faults unreported: his
+> decision was to carry the fix **and** report it upstream, the report
+> being part of it, as a fuzz target that keeps finding the same known
+> crash stops being read; on 2026-10-07 he asked for the settled entry to
+> say so. The record had it the other way, and the register took it over
+> from there (D-20261007-0000, back-registered). No report sent upstream
+> is on record in the repository. The decision of 2026-10-11 below is unchanged by
+> it: the engine is atomos's own, and nothing is carried any more.
+
 On 2026-10-11 the owner decided the copy becomes **a crate of atomos's own**:
 gone through completely and optimised as far as it goes, held to this
 repository's standards, tested to a very large coverage, faster and sturdier,

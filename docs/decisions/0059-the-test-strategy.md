@@ -34,7 +34,9 @@ signs are decision 0115's, which the blocks releasedeploy and
 releasesigner amend ·
 **Supersedes:** Q-326's tiers and Q-327's "development aid, no stage" ·
 **Paragraphs:** §7, §9, §10 ·
-**Amended by:** Q-516 (2026-12-17: where each stage runs);
+**Amended by:** Q-516 (2026-12-17: where each stage runs); the owner,
+voice, 2026-12-17 ~23:35 (stage 2, and compiling and the gates generally,
+on the build VMs; noted 2026-12-24);
 [0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md);
 [0200](0200-the-ci-in-rust.md);
 [0259](0259-the-test-strategy-requirements-traced-designed-judged.md);
@@ -74,6 +76,9 @@ and across all of atomos toward 100 %; fuzzing stays on the server.)
 
 Every commit, on the development machine; under a minute the aim, three
 minutes the hard bound. It compiles nothing.
+*Amended 2026-12-24* (recordsconform): where a block is gated with it,
+stage 1 runs on a build VM through `vm-gate`, as stage 2 does (below,
+after *Roles*).
 
 **Amended 2026-12-23** (the coordinator's decision 12.2 of 2026-12-22 on the
 owner's "one minute"; [decision
@@ -109,6 +114,9 @@ A block of one to three days, finished, before it goes onto `develop`; on
 the development machine, which boots no virtual machine (amended
 2026-12-17). Its scope is everything the block changed, and every
 crate that depends on what it changed.
+*Amended 2026-12-24* (recordsconform): stage 2 runs on the build VMs,
+through `vm-gate`, since the owner's word of 2026-12-17 ~23:35 (below,
+after *Roles*); the development machine still boots no virtual machine.
 
 - stage 1 again over the block, without `commit`;
 - the changed code builds without a warning; `clippy`, pedantic, every
@@ -271,6 +279,16 @@ machine with KVM (32 cores, 125 GiB); its place replaces the earlier rule
 that stage 2's tests move to the server when the development machine is
 loaded, and that stage 3 runs on the laptop and at night on the
 development machine.
+
+**Amended 2026-12-24** (recordsconform), after the owner's word of
+2026-12-17 ~23:35, by voice, the same day as Q-516: stage 2, and
+compiling and the gates generally, move to the rented build VMs; the
+agents stay on the development machine, which sends the heavy work to the
+VMs over SSH. Since then a block's gate -- stage 2, and stage 1 where the
+block is gated with it -- runs on a build VM through `vm-gate`, and the
+development machine writes the code. The *Development* and *QA (stage 2)*
+rows of the table above, and what the paragraph before this one says of
+stages 1 and 2, are read so.
 
 A flaky test is a defect with priority: repeated once only to classify it,
 then the next task.
