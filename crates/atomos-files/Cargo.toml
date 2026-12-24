@@ -60,6 +60,7 @@ gtk = { workspace = true }
 # The local time a file is put in the trash, as the trash specification
 # writes it.
 jiff = { workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # The headless display the window tests draw on (decision 0104).
@@ -68,6 +69,10 @@ atomos-desktop-testkit = { workspace = true }
 # it is started under the thumbnailer's name, confined as the thumbnailer
 # confines itself: the thumbnails the windows draw are the helper's.
 atomos-files-thumbnailer = { workspace = true }
+# The person's search service's names of Files -- its identifier and the
+# actions it asks Files for -- held to Files's own (decision 0205 point 8):
+# a library without GLib, a development dependency alone.
+atomos-search = { workspace = true }
 # The named pipe a search's worker waits at, a test's gate (`mknodat(2)`),
 # and its writer's end opened without waiting (`O_NONBLOCK`, which the
 # standard library does not name).

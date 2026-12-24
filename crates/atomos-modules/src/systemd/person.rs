@@ -26,8 +26,10 @@
 //!   all an unprivileged process may lay on itself;
 //! - [`Unit::Infrastructure`]: a service of the session's infrastructure,
 //!   a D-Bus service started with the graphical session and by its name --
-//!   the Clocks' alarm service (decision 0138) -- which lays on itself all
-//!   an unprivileged process may lay on itself;
+//!   the Clocks' alarm service (decision 0138), the Secret Service
+//!   (decision 0242), the search service (decision 0205) -- which lays on
+//!   itself all an unprivileged process may lay on itself, and, where it
+//!   reaches no network, a filter that lets it open local sockets alone;
 //! - [`Unit::Session`]: a desktop's session target, the apps it starts and
 //!   the graphical session bound to it, as `systemd.special(7)` has one,
 //!   started by the session's display server once it serves (roadmap
@@ -65,10 +67,52 @@ const UNPRIVILEGED_BASELINE: &[(&str, &str)] = &[
     ("NoNewPrivileges", "yes"),
     ("LockPersonality", "yes"),
     ("RestrictRealtime", "yes"),
+    // Lifted for a case of [`Exception`]'s alone.
     ("RestrictSUIDSGID", "yes"),
     ("SystemCallArchitectures", "native"),
     ("UnsetEnvironment", "LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT"),
 ];
+
+/// What a service of the session's infrastructure cannot live with of the
+/// unprivileged baseline: a closed list of cases, each said by what the
+/// service is, never by directive -- as a system unit's
+/// ([`super::Exception`], §5a) -- and written into its unit with its
+/// reason.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exception {
+    /// The person's index of their files' names (decision 0205): it walks
+    /// the home with `openat2(2)`, beneath a directory and following no
+    /// link, which `RestrictSUIDSGID=` answers `ENOSYS` as a whole -- its
+    /// seccomp rule cannot read the flags `openat2` holds in a struct
+    /// (systemd.exec(5)) -- so that one is lifted. Harmless for a unit of
+    /// the person's: a set-user-ID file of theirs grants their own rights
+    /// alone, which any program of theirs may make anyway, and
+    /// `NoNewPrivileges=` keeps whatever it runs from gaining by one.
+    NamesIndex,
+}
+
+impl Exception {
+    /// Whether one directive of the unprivileged baseline is lifted for
+    /// this case.
+    fn lifts(self, directive: &str) -> bool {
+        match self {
+            Self::NamesIndex => directive == "RestrictSUIDSGID",
+        }
+    }
+
+    /// What is lifted and why, in the unit, for whoever reads it there.
+    fn because(self) -> &'static str {
+        match self {
+            Self::NamesIndex => {
+                "indexes the names of the person's files (decision 0205), and therefore has \
+                 RestrictSUIDSGID lifted, because its seccomp rule answers openat2(2), which it \
+                 walks the home with beneath a directory and following no link, ENOSYS as a \
+                 whole; harmless, as a set-user-ID file of the person's grants their own \
+                 rights alone, and NoNewPrivileges=yes"
+            }
+        }
+    }
+}
 
 /// A unit of a person's service manager.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,8 +150,18 @@ pub enum Unit {
         description: String,
         /// The name it owns on the session bus (`Type=dbus`).
         bus_name: String,
-        /// Its program, by its absolute path, with no arguments.
+        /// Its program, by its absolute path.
         program: String,
+        /// The words it is started with after its program, each handed to
+        /// it as it stands.
+        arguments: Vec<String>,
+        /// Whether it opens local sockets alone (`AF_UNIX`), the session
+        /// bus's among them, and none of a network's: one that reaches no
+        /// network.
+        local_sockets_only: bool,
+        /// The case it is of what cannot live with the whole unprivileged
+        /// baseline, if it is one.
+        excepted: Option<Exception>,
         /// Why it is part of the session's infrastructure: a comment line
         /// each, above its slice.
         because: Vec<String>,
@@ -175,6 +229,9 @@ impl Unit {
                 description,
                 bus_name,
                 program,
+                arguments,
+                local_sockets_only,
+                excepted,
                 because,
                 ..
             } => {
@@ -185,14 +242,32 @@ impl Unit {
                 let _ = writeln!(out, "\n[Service]");
                 let _ = writeln!(out, "Type=dbus");
                 let _ = writeln!(out, "BusName={bus_name}");
-                let _ = writeln!(out, "ExecStart={program}");
+                let argv: Vec<String> =
+                    std::iter::once(program).chain(arguments).cloned().collect();
+                let _ = writeln!(out, "ExecStart={}", super::command_line(&argv));
                 for line in because {
                     let _ = writeln!(out, "# {line}");
                 }
                 let _ = writeln!(out, "Slice=session.slice");
                 let _ = writeln!(out, "Restart=on-failure");
                 for (directive, value) in UNPRIVILEGED_BASELINE {
+                    if excepted.is_some_and(|case| case.lifts(directive)) {
+                        continue;
+                    }
                     let _ = writeln!(out, "{directive}={value}");
+                }
+                if *local_sockets_only {
+                    // A filter of the system calls, as the baseline's are,
+                    // which no new privileges lets an unprivileged manager
+                    // lay: a socket of any other family refused.
+                    let _ = writeln!(out, "RestrictAddressFamilies=AF_UNIX");
+                }
+                if let Some(case) = excepted {
+                    let _ = writeln!(
+                        out,
+                        "\n# Excepted from the unprivileged baseline (§5a): this unit {}.",
+                        case.because()
+                    );
                 }
             }
             Self::Session {
@@ -278,8 +353,14 @@ mod tests {
 
     use atomos_modulekit::effects::Place;
 
-    use super::{Unit, written_by};
+    use super::{Exception, Unit, written_by};
 
+    /// Requirement: each unit of a person's says what it is for and nothing
+    /// else (decisions 0138, 0205, 0239). Technique: one case per kind, a
+    /// service of the session's infrastructure with no words after its
+    /// program and of no case (one with words and a case is the next
+    /// test's). Oracle: systemd.unit(5)'s `%%` for a percent sign, and
+    /// systemd.special(7)'s `session.slice` and `graphical-session.target`.
     #[test]
     fn each_unit_of_a_person_s_is_written_as_what_it_is_for() {
         let app = Unit::App {
@@ -304,6 +385,9 @@ mod tests {
             description: "Alarms, 100%".to_owned(),
             bus_name: "de.ts13.Alarms".to_owned(),
             program: "/usr/lib/atomos/alarms".to_owned(),
+            arguments: Vec::new(),
+            local_sockets_only: false,
+            excepted: None,
             because: vec!["Where the broker looks.".to_owned()],
         };
         assert_eq!(infrastructure.file(), "alarms.service");
@@ -339,6 +423,49 @@ mod tests {
         assert_eq!(
             written_by(&session),
             [Place::path("/usr/lib/systemd/user/desk.target")]
+        );
+    }
+
+    /// Requirement: a service of the session's infrastructure started with
+    /// words, opening local sockets alone, and of a named case of the
+    /// unprivileged baseline's, has exactly the case's directive lifted and
+    /// says why in its unit (decision 0205; §5a). Technique: one unit with
+    /// words that need escaping, read back whole. Oracle: systemd.service(5)
+    /// -- `ExecStart=`'s quoted words, `$$` for a dollar -- systemd.unit(5)'s
+    /// `%%`, and systemd.exec(5)'s `RestrictAddressFamilies=` and
+    /// `RestrictSUIDSGID=`, whose filter answers `openat2(2)` `ENOSYS`.
+    #[test]
+    fn a_service_of_a_named_case_lifts_its_directive_alone_and_says_why() {
+        // One started with words after its program, each as systemd hands
+        // it back -- a space quoted, a percent sign and a dollar doubled --
+        // that opens local sockets alone.
+        let confined = Unit::Infrastructure {
+            name: "search".to_owned(),
+            description: "Search".to_owned(),
+            bus_name: "de.ts13.Search".to_owned(),
+            program: "/usr/lib/atomos/search".to_owned(),
+            arguments: vec!["serve".to_owned(), "a b".to_owned(), "100%$".to_owned()],
+            local_sockets_only: true,
+            excepted: Some(Exception::NamesIndex),
+            because: Vec::new(),
+        };
+        assert_eq!(
+            confined.render("ada"),
+            "[Unit]\nDescription=Search\nConditionUser=ada\n\
+             PartOf=graphical-session.target\nAfter=graphical-session.target\n\n\
+             [Service]\nType=dbus\nBusName=de.ts13.Search\n\
+             ExecStart=/usr/lib/atomos/search serve \"a b\" 100%%$$\n\
+             Slice=session.slice\nRestart=on-failure\n\
+             NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
+             SystemCallArchitectures=native\n\
+             UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
+             RestrictAddressFamilies=AF_UNIX\n\n\
+             # Excepted from the unprivileged baseline (§5a): this unit indexes the names of \
+             the person's files (decision 0205), and therefore has RestrictSUIDSGID lifted, \
+             because its seccomp rule answers openat2(2), which it walks the home with beneath \
+             a directory and following no link, ENOSYS as a whole; harmless, as a set-user-ID \
+             file of the person's grants their own rights alone, and NoNewPrivileges=yes.\n\n\
+             [Install]\nWantedBy=graphical-session.target\n"
         );
     }
 }

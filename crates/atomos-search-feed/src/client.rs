@@ -94,7 +94,9 @@ impl Feed {
     }
 
     /// Every batch of events that waits, asked for and read up to the
-    /// empty frame that ends them; those passed on before the ask first.
+    /// empty frame that ends them; those passed on before the ask first,
+    /// and those passed on after it that came whole with it -- no
+    /// readiness of the connection tells of them again.
     ///
     /// # Errors
     ///
@@ -109,6 +111,9 @@ impl Feed {
         loop {
             while let Some(frame) = frame(&mut self.pending)? {
                 if frame.is_empty() {
+                    while let Some(after) = self::frame(&mut self.pending)? {
+                        batches.push(after);
+                    }
                     return Ok(batches);
                 }
                 batches.push(frame);
@@ -159,11 +164,51 @@ pub fn frame(pending: &mut Vec<u8>) -> Result<Option<Vec<u8>>, Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::net::UnixStream;
+
     use proptest::collection::vec;
     use proptest::prelude::{any, proptest};
 
-    use super::frame;
-    use crate::{BATCH, Error};
+    use super::{Feed, frame};
+    use crate::{ASK, BATCH, Error};
+
+    /// The frames of `batches`, as the feed's service writes them.
+    fn framed(batches: &[&[u8]]) -> Vec<u8> {
+        batches
+            .iter()
+            .flat_map(|batch| {
+                u32::try_from(batch.len())
+                    .expect("short")
+                    .to_le_bytes()
+                    .into_iter()
+                    .chain(batch.iter().copied())
+            })
+            .collect()
+    }
+
+    /// Requirement: a batch passed on after an answer, read with it, is
+    /// taken with it, since nothing makes the connection readable for it
+    /// again (decision 0205, point 6). Technique: state transition -- one
+    /// passed on before the ask, the answer, one passed on after it, all
+    /// in one read. Oracle: the batches in the order the service sent them,
+    /// and nothing left behind.
+    #[test]
+    fn batches_passed_on_around_an_answer_are_taken_with_it() {
+        let (ours, mut theirs) = UnixStream::pair().expect("a pair");
+        theirs
+            .write_all(&framed(&[b"before", b"", b"after"]))
+            .expect("written");
+        let mut feed = Feed::new(ours);
+        assert_eq!(
+            feed.waiting().expect("read"),
+            [b"before".to_vec(), b"after".to_vec()]
+        );
+        assert_eq!(feed.pending, Vec::<u8>::new());
+        let mut asked = [0_u8; 1];
+        theirs.read_exact(&mut asked).expect("asked");
+        assert_eq!(asked, [ASK]);
+    }
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]

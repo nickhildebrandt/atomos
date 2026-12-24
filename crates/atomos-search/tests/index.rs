@@ -17,7 +17,7 @@ use std::path::Path;
 
 use atomos_search::exclusion::CACHE_SIGNATURE;
 use atomos_search::home::Home;
-use atomos_search::index::{Error, Index};
+use atomos_search::index::{Changes as _, Error, Index, OwnGroup};
 use atomos_search::names::{Identity, Kind, Names, ROOT};
 use atomos_search::store;
 use atomos_search::walk::{Walked, walk};
@@ -109,6 +109,7 @@ fn a_walk_holds_every_name_but_those_left_out_and_closes_a_tagged_cache() {
             listed: 13,
             closed: 1,
             unlisted: 0,
+            first_unlisted: None,
             unsigned: vec![names.child(ROOT, b"fake-cache").expect("held")],
         }
     );
@@ -262,7 +263,7 @@ fn the_index_follows_names_made_renamed_and_removed() {
     // timing (measured: 109 and 91 of 200).
     assert!(matches!(followed.events, 5 | 6), "{followed:?}");
     assert_eq!(followed.walked, 1);
-    assert!(!followed.rescanned);
+    assert!(!followed.lost);
     assert_eq!(
         paths(index.names()),
         [
@@ -452,7 +453,7 @@ fn a_cache_tag_written_after_it_was_made_closes_its_directory_at_the_next_follow
 }
 
 #[test]
-fn events_lost_walk_the_whole_home_again() {
+fn events_lost_are_said_and_the_home_walked_again_is_whole() {
     let home = tempfile::tempdir().expect("a home");
     let root = home.path();
     let group = common::group(&[root]);
@@ -465,7 +466,8 @@ fn events_lost_walk_the_whole_home_again() {
     }
     let mut relayed = Relayed::relaying(group);
     let followed = index.follow(&mut relayed.feed).expect("followed");
-    assert!(followed.rescanned, "{followed:?}");
+    assert!(followed.lost, "{followed:?}");
+    index.rescan();
     assert_eq!(index.names().len(), 17_000);
     relayed.end().expect("ended");
 }
@@ -490,4 +492,52 @@ fn a_feed_that_cannot_be_read_or_passes_on_no_events_is_said() {
     for error in [unread, malformed] {
         assert_ne!(atomos_error::said(&error), "");
     }
+}
+
+/// Requirement: a home that is no home dataset is followed by a group of
+/// the person's own, each directory marked as it is opened to be listed,
+/// so that nothing made in a directory after its listing goes untold
+/// (decision 0205, point 6: "followed by the person's own service";
+/// roadmap M22.48). Technique: state transition -- walked, a file made, a
+/// directory made with a file in it before it is followed, a file made in
+/// that directory after it was walked, a rename out of it and a removal.
+/// Oracle: after each following the index holds what the file system
+/// holds; no mark was refused; nothing waits once followed.
+#[test]
+fn a_home_that_is_no_dataset_is_followed_by_the_person_s_own_marks() {
+    let home = tempfile::tempdir().expect("a home");
+    let root = home.path();
+    fs::create_dir(root.join("docs")).expect("made");
+    let mut group = OwnGroup::new().expect("a group made without privilege");
+    let mut index = Index::new(
+        Home::with_own_marks(opened(root), group.group()),
+        Names::new(),
+        2,
+    );
+    index.rescan();
+    fs::write(root.join("top.txt"), b"").expect("made");
+    fs::write(root.join("docs/a.txt"), b"").expect("made");
+    fs::create_dir(root.join("new")).expect("made");
+    fs::write(root.join("new/early.txt"), b"").expect("made before it was walked");
+    let followed = index.follow(&mut group).expect("followed");
+    assert!(!followed.lost);
+    assert_eq!(
+        paths(index.names()),
+        ["docs", "docs/a.txt", "new", "new/early.txt", "top.txt"]
+    );
+    fs::write(root.join("new/late.txt"), b"").expect("made after it was walked");
+    atomos_syscall_process::replacement::moved(
+        atomos_syscall_process::replacement::Name::path(&root.join("docs/a.txt")),
+        atomos_syscall_process::replacement::Name::path(&root.join("a.txt")),
+        atomos_syscall_process::replacement::Existing::Replaced,
+    )
+    .expect("renamed");
+    fs::remove_file(root.join("top.txt")).expect("removed");
+    index.follow(&mut group).expect("followed");
+    assert_eq!(
+        paths(index.names()),
+        ["a.txt", "docs", "new", "new/early.txt", "new/late.txt"]
+    );
+    assert_eq!(index.home().unmarked(), 0);
+    assert_eq!(group.waiting().expect("read"), [] as [Vec<u8>; 0]);
 }

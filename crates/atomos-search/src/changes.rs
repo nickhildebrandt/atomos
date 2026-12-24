@@ -110,6 +110,68 @@ pub fn applied(names: &mut Names, event: &Event) -> After {
     after
 }
 
+/// `events` applied to `names` in their order, each as [`applied`]
+/// applies it -- but the names that consecutive removals take from one
+/// directory taken out of it together ([`Names::remove_all`]): a mass
+/// deletion, whose events of one reading follow one another, costs one
+/// pass of the directory's children, never one per name. Lost events end
+/// it ([`After::rescan`]): what follows them is moot.
+pub fn applied_all(names: &mut Names, events: &[Event]) -> After {
+    let mut after = After::default();
+    // The directory whose names are being removed, and those names.
+    let mut run: Option<(Node, Vec<Vec<u8>>)> = None;
+    for event in events {
+        let mut found = removal(names, event);
+        let from = found.as_ref().map(|(from, ..)| *from);
+        if let Some((parent, gone)) = run.take_if(|(parent, _)| from != Some(*parent)) {
+            names.remove_all(parent, &gone);
+            // Found again once the run is taken out: a directory it
+            // removed takes the names in it along.
+            found = removal(names, event);
+        }
+        if let Some((from, name, directory)) = found {
+            // A cache's tag removed from a closed directory walks it
+            // again, as `applied` has it.
+            if is_tag(&name, directory) && names.kind(from) == Some(Kind::Closed) {
+                after.walks.push((from, None));
+            }
+            after.touched.push((from, name.clone()));
+            run.get_or_insert_with(|| (from, Vec::new())).1.push(name);
+            continue;
+        }
+        let one = applied(names, event);
+        if one.rescan {
+            after.rescan = true;
+            return after;
+        }
+        after.walks.extend(one.walks);
+        after.touched.extend(one.touched);
+    }
+    if let Some((parent, gone)) = run {
+        names.remove_all(parent, &gone);
+    }
+    after
+}
+
+/// The directory and the name `event` removes, and whether the name was a
+/// directory's, where it is a removal alone -- neither a rename nor merged
+/// with the name's making -- of a directory the index knows.
+fn removal(names: &Names, event: &Event) -> Option<(Node, Vec<u8>, bool)> {
+    if !event.mask.contains(EventFlags::DELETE)
+        || event
+            .mask
+            .intersects(EventFlags::CREATE | EventFlags::RENAME | EventFlags::Q_OVERFLOW)
+    {
+        return None;
+    }
+    let entry = event
+        .identifiers
+        .iter()
+        .find(|identifier| identifier.identified == Identified::Entry)?;
+    let (from, name) = located(names, entry)?;
+    Some((from, name, event.mask.contains(EventFlags::ONDIR)))
+}
+
 /// The name `name` of the directory `parent` held as the file system has
 /// it now, `present`: a name not there removed, a file or a directory made
 /// that kind -- a directory walked where it is not the one the index knows
@@ -242,7 +304,7 @@ mod tests {
     use atomos_syscall::fs::FileHandle;
     use atomos_syscall::fs::fanotify::{Event, EventFlags, Identified, Identifier};
 
-    use super::{After, Present, applied, settled};
+    use super::{After, Present, applied, applied_all, settled};
     use crate::names::{Identity, Kind, Names, Node, ROOT};
 
     fn handle(byte: u8) -> Identity {
@@ -556,6 +618,116 @@ mod tests {
                 rescan: true,
                 ..After::default()
             }
+        );
+    }
+
+    /// The events applied one after another, as `applied` applies each,
+    /// ending at lost events.
+    fn one_by_one(names: &mut Names, events: &[Event]) -> After {
+        let mut after = After::default();
+        for event in events {
+            let one = applied(names, event);
+            if one.rescan {
+                after.rescan = true;
+                return after;
+            }
+            after.walks.extend(one.walks);
+            after.touched.extend(one.touched);
+        }
+        after
+    }
+
+    /// Requirement: the names consecutive removals take from one directory
+    /// are taken out together, and the index is then as each event applied
+    /// alone leaves it -- a run broken by another directory, by another
+    /// kind of change, by a directory it removed whose names are told
+    /// next, by a closed directory's tag, and by lost events (review of
+    /// M22.48, finding 4). Technique: equivalence, scenario by scenario.
+    /// Oracle: `applied` one event after another.
+    #[test]
+    fn removals_applied_together_leave_what_each_applied_alone_leaves() {
+        let delete = EventFlags::DELETE;
+        let lost = Event {
+            mask: EventFlags::Q_OVERFLOW,
+            identifiers: Vec::new(),
+        };
+        let scenarios: Vec<Vec<Event>> = vec![
+            // A run in docs, broken by the home, then docs again.
+            vec![
+                entry(delete, 2, "a", 9),
+                entry(delete, 2, "b", 9),
+                entry(delete, 1, "top", 9),
+                entry(delete, 2, "c", 9),
+                entry(delete, 2, "a", 9),
+            ],
+            // A directory removed, then what was in it.
+            vec![
+                entry(delete | EventFlags::ONDIR, 2, "sub", 4),
+                entry(delete, 4, "deep", 9),
+                entry(delete, 2, "d", 9),
+            ],
+            // A run broken by a name made, and by a rename.
+            vec![
+                entry(delete, 2, "a", 9),
+                entry(EventFlags::CREATE, 2, "new", 9),
+                entry(delete, 2, "b", 9),
+                rename(EventFlags::empty(), (2, "c"), (1, "c"), 9),
+                entry(delete, 2, "d", 9),
+            ],
+            // A closed directory's tag among its other names.
+            vec![
+                entry(delete, 3, "x", 9),
+                entry(delete, 3, "CACHEDIR.TAG", 9),
+                entry(delete, 2, "a", 9),
+            ],
+            // Lost events end it, what came before applied.
+            vec![
+                entry(delete, 2, "a", 9),
+                entry(delete, 2, "b", 9),
+                lost,
+                entry(delete, 2, "c", 9),
+            ],
+        ];
+        let filled = || {
+            let (mut names, docs, _) = home();
+            for name in ["a", "b", "c", "d"] {
+                names.insert(docs, name.as_bytes(), Kind::File);
+            }
+            names.insert(ROOT, b"top", Kind::File);
+            let sub = names.insert(docs, b"sub", Kind::Directory).expect("held");
+            names.set_handle(sub, handle(4));
+            names.insert(sub, b"deep", Kind::File);
+            names
+        };
+        for events in &scenarios {
+            let (mut together, mut alone) = (filled(), filled());
+            assert_eq!(
+                applied_all(&mut together, events),
+                one_by_one(&mut alone, events),
+                "{events:?}"
+            );
+            assert_eq!(held(&together), held(&alone), "{events:?}");
+        }
+        // What each left, said once.
+        let mut names = filled();
+        let after = applied_all(&mut names, &scenarios[3]);
+        assert_eq!(
+            after.walks,
+            [(names.child(ROOT, b"cache").expect("held"), None)]
+        );
+        let mut names = filled();
+        assert!(applied_all(&mut names, &scenarios[4]).rescan);
+        assert_eq!(
+            held(&names),
+            [
+                "cache",
+                "docs",
+                "docs/c",
+                "docs/d",
+                "docs/sub",
+                "docs/sub/deep",
+                "top"
+            ]
         );
     }
 }

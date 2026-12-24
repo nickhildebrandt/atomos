@@ -63,11 +63,24 @@ pub enum Malformed {
 /// [`RESULTS`]: `GetInitialResultSet`, and `GetSubsearchResultSet` alike.
 #[must_use]
 pub fn result_set(index: &Index, home: &Path, terms: &[String]) -> Vec<String> {
-    index
-        .search(&terms.join(" "), RESULTS)
-        .into_iter()
-        .map(|hit| identifier(home, &hit.path))
-        .collect()
+    result_set_until(index, home, terms, &|| false).unwrap_or_default()
+}
+
+/// [`result_set`], given up as soon as `stale` says so: none then.
+#[must_use]
+pub fn result_set_until(
+    index: &Index,
+    home: &Path,
+    terms: &[String],
+    stale: &(dyn Fn() -> bool + Sync),
+) -> Option<Vec<String>> {
+    Some(
+        index
+            .search_until(&terms.join(" "), RESULTS, stale)?
+            .into_iter()
+            .map(|hit| identifier(home, &hit.path))
+            .collect(),
+    )
 }
 
 /// What the shell shows of each result: `GetResultMetas`. An identifier

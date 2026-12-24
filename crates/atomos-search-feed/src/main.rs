@@ -70,9 +70,11 @@ fn served() -> Result<(), Error> {
         .as_fd()
         .try_clone_to_owned()
         .map_err(Error::Connection)?;
+    // The table of the namespace the service's own thread opens each
+    // mount point in: the unit's, of its own.
     service::serve(
         UnixStream::from(connection),
-        atomos_mounts::table,
+        atomos_mounts::thread_table,
         Scope::FileSystem,
     )?;
     Ok(())

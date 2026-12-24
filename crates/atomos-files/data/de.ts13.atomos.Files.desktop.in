@@ -11,8 +11,6 @@ Terminal=false
 Type=Application
 DBusActivatable=true
 StartupNotify=true
-# The shell's search, served at the application's path (decision 0262).
-Implements=org.gnome.Shell.SearchProvider2;
 Categories=GTK;Utility;Core;FileManager;
 MimeType=inode/directory;
 # Translators: Do NOT translate or transliterate this text (these are enum types)!

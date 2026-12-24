@@ -113,6 +113,9 @@ atomos-kernel-modules = { workspace = true }
 # place, as the service's own.
 atomos-mdns = { workspace = true }
 atomos-modulekit = { workspace = true }
+# The search feed's socket, built as the feed builds it, from atomos's
+# namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # The journal shipper's settings, written by the writer its program reads
 # them with, and the credential's name its unit is given: one format
 # between the module and the program, as the threats module's is with its
@@ -210,6 +213,10 @@ atomos-pools = { workspace = true }
 # lays the accounts from that the account module takes over (decision 0026
 # as amended).
 atomos-recipe = { workspace = true }
+# Where the feed of a home's changes listens, which the desktop's units
+# name: written again in the module and held equal to the program's own
+# here, so that the build links nothing of the feed's (decision 0205).
+atomos-search-feed = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); a server an oracle starts, on a port proven its own; and

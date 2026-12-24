@@ -75,9 +75,6 @@ origin.
     `src/nautilus-rename-file-popover.c` (2023 The GNOME project
     contributors) -> `name_dialog`;
   - `src/nautilus-mime-actions.c` (2000, 2001 Eazel, Inc.) -> `launcher`;
-  - `src/nautilus-shell-search-provider.c` (2012 Red Hat, Inc.) and GNOME
-    Shell's `data/dbus-interfaces/org.gnome.Shell.SearchProvider2.xml`
-    -> `search_provider`;
   - `src/nautilus-thumbnails.c` (2000, 2001 Eazel, Inc.; 2002, 2003 Red
     Hat, Inc.) -> `thumbnails`;
   - `src/nautilus-file-undo-manager.c` (2007-2011 Amos Brocco; 2010, 2012

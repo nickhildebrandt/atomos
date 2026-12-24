@@ -53,6 +53,12 @@ pub const ID_BYTES: usize = 128;
 /// or description.
 pub const TEXT_BYTES: usize = 512;
 
+/// The most bytes of a result's identifier: a file's URI, as the person's
+/// search service writes one (decision 0205, point 8) -- a path of
+/// `PATH_MAX` bytes, each percent-encoded in three, and the URI's start --
+/// so that a deep path, or one of names in another script, is shown.
+pub const RESULT_ID_BYTES: usize = 3 * 4096 + 64;
+
 /// The most bytes of an icon's name, a time zone's or an action's detailed
 /// name.
 pub const NAME_BYTES: usize = 255;
@@ -495,7 +501,7 @@ impl Meta {
         let mut meta = Self::default();
         for (key, value) in entries {
             match (key.as_str(), value) {
-                ("id", Value::Text(id)) => meta.id = bounded("id", id, TEXT_BYTES)?,
+                ("id", Value::Text(id)) => meta.id = bounded("id", id, RESULT_ID_BYTES)?,
                 ("name", Value::Text(name)) => meta.name = cut(name, TEXT_BYTES),
                 ("description", Value::Text(description)) => {
                     meta.description = Some(cut(description, TEXT_BYTES));
@@ -539,13 +545,13 @@ pub fn narrows(previous: &[String], terms: &[String]) -> bool {
 }
 
 /// The identifiers of a result set the shell keeps: the first
-/// [`RESULTS`], each at most [`TEXT_BYTES`] long and none empty -- a
+/// [`RESULTS`], each at most [`RESULT_ID_BYTES`] long and none empty -- a
 /// provider's other identifiers are none it can describe.
 #[must_use]
 pub fn results(identifiers: Vec<String>) -> Vec<String> {
     identifiers
         .into_iter()
-        .filter(|id| !id.is_empty() && id.len() <= TEXT_BYTES)
+        .filter(|id| !id.is_empty() && id.len() <= RESULT_ID_BYTES)
         .take(RESULTS)
         .collect()
 }
@@ -620,6 +626,19 @@ pub(crate) fn cut(text: &str, bytes: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// Requirement: the longest result identifier the shell keeps is the
+    /// longest the person's search service writes, so that no file it
+    /// finds is dropped by the shell for its path's length (decision 0205
+    /// point 8; review of M22.48, finding 7). Technique: equivalence of
+    /// the two sides' bounds. Oracle: the service's own.
+    #[test]
+    fn the_longest_identifier_kept_is_the_longest_the_search_writes() {
+        assert_eq!(
+            crate::provided::RESULT_ID_BYTES,
+            atomos_search::interface::IDENTIFIER_BYTES
+        );
+    }
+
     mod declaration {
         use crate::provided::{DATE_MENU, FILE_ACTION, Kind, LIVE_ITEMS, MEDIA, SEARCH};
 
@@ -1068,7 +1087,7 @@ mod tests {
 
     mod search {
         use crate::provided::{
-            Malformed, Meta, RESULTS, TEXT_BYTES, Value, narrows, results, terms,
+            Malformed, Meta, RESULT_ID_BYTES, RESULTS, TEXT_BYTES, Value, narrows, results, terms,
         };
 
         fn text(key: &str, value: &str) -> (String, Value) {
@@ -1099,11 +1118,17 @@ mod tests {
 
         #[test]
         fn a_result_set_keeps_its_first_identifiers_that_can_be_described() {
-            let mut given = vec![String::new(), "x".repeat(TEXT_BYTES + 1)];
+            let deep = "x".repeat(RESULT_ID_BYTES);
+            let mut given = vec![String::new(), "x".repeat(RESULT_ID_BYTES + 1), deep.clone()];
             given.extend((0..2 * RESULTS).map(|number| number.to_string()));
             let kept = results(given);
             assert_eq!(kept.len(), RESULTS);
-            assert_eq!(kept.first().map(String::as_str), Some("0"));
+            assert_eq!(
+                kept.first(),
+                Some(&deep),
+                "a file's URI of a deep path kept"
+            );
+            assert_eq!(kept.get(1).map(String::as_str), Some("0"));
         }
 
         #[test]
@@ -1137,6 +1162,15 @@ mod tests {
                 );
             }
             assert_eq!(Meta::read(&[text("name", "a")]), Err(Malformed::Unnamed));
+            let deep = "x".repeat(RESULT_ID_BYTES);
+            assert_eq!(
+                Meta::read(&[text("id", &deep)]).map(|meta| meta.id),
+                Ok(deep.clone())
+            );
+            assert_eq!(
+                Meta::read(&[text("id", &format!("{deep}x"))]),
+                Err(Malformed::Long { key: "id" })
+            );
             assert_eq!(
                 Meta::read(&[
                     text("id", "a"),

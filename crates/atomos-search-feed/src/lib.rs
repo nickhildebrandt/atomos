@@ -99,6 +99,15 @@ pub const PATIENCE: Duration = Duration::from_secs(10);
 /// What the person's service sends to have every event that waits.
 pub const ASK: u8 = b'?';
 
+/// The most reads of a group one answer holds -- the service's of a home
+/// dataset's, the person's service's of its own group's: 16 MiB of
+/// [`BATCH`]es, more than the kernel's queue holds when full -- 16384
+/// events of at most some 600 bytes each, the two handles and the name --
+/// so that an answer takes a full queue whole, its overflow last, and still
+/// ends where a group never runs dry, a build writing beneath the home:
+/// what it holds beyond is read after the answer.
+pub const READS: usize = 256;
+
 /// Why a connection was not served, or a feed not had or not read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

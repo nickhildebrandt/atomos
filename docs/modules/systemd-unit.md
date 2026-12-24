@@ -103,7 +103,7 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `standard_error` | `Journal`, or `JournalAndConsole`: what it says on standard error goes to the console as well (`StandardError=journal+console`): a word that has to leave the machine as it is said -- why the [SSH host key](ssh.md) is not kept sealed to the TPM. A unit that halts the machine says its reason there in any case |
 | `exception` | The one named case that cannot run under the baseline — see below |
 | `listening` | The socket systemd listens on for it (`Listening`), for a service its first connection starts: a `.socket` unit of its name, enabled for `sockets.target`, `Accept=no`, `SocketMode=` its `mode`, `DirectoryMode=0755`, the socket handed to the one process as its standard input (`StandardInput=socket`, `StandardOutput=journal`, `StandardError=journal`), the service requiring the socket and after it. How it frames what it carries (`Framing`): `Records`, `ListenSequentialPacket=` -- the broker that wakes the machine's fixed records -- or `Stream`, `ListenStream=` -- Varlink's messages, which frame themselves: the scan service's. A path outside `/run`, or one a unit would read otherwise, and a mode above 0777 refused |
-| `accepting` | The connections systemd accepts for it (`Accepting`): it is written as the template `<name>@.service`, an instance for each connection, beside a `.socket` unit of its name with `Accept=yes`, `MaxConnections=` its `connections`, enabled for `sockets.target`. Where it listens (`Address`): `Port { port, per_source }`, a TCP port on every address of the machine's -- the [firewall](firewall.md) says from where -- `MaxConnectionsPerSource=`, `NoDelay=yes`, `KeepAlive=yes`; or `Path { path, account }`, a socket under `/run`, `SocketUser=` and `SocketGroup=` the account, `SocketMode=0600`, `DirectoryMode=0755`. Where what it says goes (`Answers`): `OverTheConnection`, its standard output back to whoever connected and its errors to the journal, or `InTheJournal`, both to the journal, for one that speaks over the connection itself; its input is the connection (`StandardInput=socket`). Refused beside `listening` -- one socket, one way -- and for no connection at all, port 0, a limit per source of none or above the whole, a path outside `/run` or one a unit would read otherwise, and an account that is no account's name |
+| `accepting` | The connections systemd accepts for it (`Accepting`): it is written as the template `<name>@.service`, an instance for each connection, beside a `.socket` unit of its name with `Accept=yes`, `MaxConnections=` its `connections`, enabled for `sockets.target`. Where it listens (`Address`): `Port { port, per_source }`, a TCP port on every address of the machine's -- the [firewall](firewall.md) says from where -- `MaxConnectionsPerSource=`, `NoDelay=yes`, `KeepAlive=yes`; or `Path { path, account }`, a socket under `/run`, `SocketUser=` and `SocketGroup=` the account, `SocketMode=0600`, `DirectoryMode=0755`; or `Shared { path, per_account }`, a socket under `/run` every account may connect to, for a service that judges the caller by `SO_PEERCRED` itself -- `SocketMode=0666`, `DirectoryMode=0755`, `MaxConnectionsPerSource=` its `per_account`, which systemd counts per connecting user for a local socket (since systemd 256). Where what it says goes (`Answers`): `OverTheConnection`, its standard output back to whoever connected and its errors to the journal, or `InTheJournal`, both to the journal, for one that speaks over the connection itself; its input is the connection (`StandardInput=socket`). Refused beside `listening` -- one socket, one way -- and for no connection at all, port 0, a limit per source -- an address's, an account's -- of none or above the whole, a path outside `/run` or one a unit would read otherwise, and an account that is no account's name |
 | `commands` | The steps of a oneshot that runs several, in order, a `Command` each: `ExecStart=` a line each, each run to its end before the next; with them `start` is empty. A `Command` is its words and `may_fail` (`-`: its failing fails nothing, and the next step runs). None runs outside the unit's confinement: the builder has no `+`. Asking whether the clock is set is done inside the sandbox by a unit granted the reading (`clock: ClockAccess::Read`) -- the clock's `+` left on 2026-12-23, when its waits were found holding every capability for minutes -- and the updater's trial, its reboot and the check that the version is marked good run confined since the same day (roadmap M4.145), which took the last `+` and its type `Outside` away. A program not named by its path refused |
 | `run_if` | `ExecCondition=` lines, `Command`s as above, in order: one that ends 1 to 254 skips the start, no failure; 255 fails it |
 | `imported_credentials` | `ImportCredential=` each: a credential systemd imports from what the machine was handed at boot -- a hypervisor's SMBIOS among it -- in memory, the service's alone. A name that is empty or holds a slash or a control character refused |
@@ -408,7 +408,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 - **A way to lift a directive.** The exceptions are a closed list of *cases*,
   each writing into the unit what was lifted and why
   ([§15](../../CONTRIBUTING.md#15-exceptions), item 6). A caller names
-  the case, never the directive -- three cases today:
+  the case, never the directive -- four cases today:
   - `Exception::Browser` (Q-109), each part measured — Chromium does not start
     without it: `MemoryDenyWriteExecute` and `ProcSubset` lifted, because it
     compiles the pages' scripts and reads the processor and the memory from
@@ -423,6 +423,16 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     unit with no capability at all that opens the one pinned table its
     group may write and writes it -- the clients that hold a lease -- and
     nothing lifted; a case of its own so that its reason says what it does.
+  - `Exception::ChangeFeed` (decision 0205): `fanotify_init` and
+    `fanotify_mark` allowed beyond `@system-service` (systemd puts both in
+    `@privileged`), which mark a person's home's whole file system for the
+    search's feed of its changes; `ProtectHome` *narrowed* to
+    `read-only` rather than lifted, as the feed opens each home's mount point
+    where the mount table names it and writes none; and `RestrictSUIDSGID`
+    lifted, whose seccomp rule answers `openat2(2)`, the call it opens them
+    with, `ENOSYS` as a whole -- harmless where the unit writes nowhere
+    (`ProtectSystem=strict`, no writable path, `NoNewPrivileges=yes`), as
+    the feed's does and its test holds.
 
 ### Only this module writes a unit
 

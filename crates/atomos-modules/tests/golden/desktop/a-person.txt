@@ -16,6 +16,7 @@ nogroup:x:65534:
 atomos-time:x:823:
 atomos-realtime:x:513:
 atomos-drawing:x:702:
+atomos-search-feed:x:146:
 ada:x:36398:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -29,6 +30,7 @@ nogroup:*::
 atomos-time:!::
 atomos-realtime:!::
 atomos-drawing:!::
+atomos-search-feed:!::
 ada:!::
 == /etc/pam.d/atomos-desktop  file, 0644, 0:0
 # Written by atomos: the desktop's session, opened at boot for its person (desktop.users).
@@ -44,6 +46,7 @@ nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
 atomos-drawing:x:702:702:atomos-drawing:/nonexistent:/usr/sbin/nologin
+atomos-search-feed:x:146:146:atomos-search-feed:/nonexistent:/usr/sbin/nologin
 ada:x:36398:36398:ada:/home/ada:/bin/bash
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
@@ -53,6 +56,7 @@ nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
 atomos-realtime:!:::::::
 atomos-drawing:!:::::::
+atomos-search-feed:!:::::::
 ada:!:::::::
 == /etc/systemd/system/atomos-consoles.service  file, 0644, 0:0
 # Written by atomos: the atomos-consoles service.
@@ -286,6 +290,73 @@ UMask=0077
 DevicePolicy=closed
 
 # Excepted from the baseline (§12, §5a): this unit grants realtime scheduling to a thread of the compositor's or the sound server's of the person at the screen (decision 0253), and therefore has RestrictRealtime lifted, because setting another user's thread's realtime policy is what it does; and ProtectProc lifted, because it reads the caller's /proc/<pid>/limits and /proc/<pid>/task, which another user's process hides; ProcSubset=pid stays.
+== /etc/systemd/system/atomos-search-feed.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-search-feed service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Feed a person's search service the changes of their home
+
+[Socket]
+ListenStream=/run/atomos-search-feed/de.ts13.atomos.SearchFeed
+Accept=yes
+SocketMode=0666
+DirectoryMode=0755
+MaxConnections=64
+MaxConnectionsPerSource=2
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/atomos-search-feed@.service  file, 0644, 0:0
+# Written by atomos: the atomos-search-feed service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Feed a person's search service the changes of their home
+
+[Service]
+Type=simple
+Slice=workload.slice
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-search-feed
+Restart=no
+User=atomos-search-feed
+Group=atomos-search-feed
+MemoryMax=32M
+TasksMax=1
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_SYS_ADMIN
+AmbientCapabilities=CAP_SYS_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=fanotify_init fanotify_mark
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+# Excepted from the baseline (§12, §5a): this unit feeds a person's search service the changes of their home's file system (decision 0205), and therefore makes the fanotify_init and fanotify_mark system calls, which @system-service leaves out; has ProtectHome narrowed to read-only, as it opens each home's mount point where the mount table names it; and has RestrictSUIDSGID lifted, because its seccomp rule answers openat2(2), which it opens them with beneath a directory and following no link, ENOSYS as a whole; harmless, as it writes nowhere -- ProtectSystem=strict, no writable path -- and NoNewPrivileges=yes.
 == /etc/systemd/system/atomos-session-manager.service  file, 0644, 0:0
 # Written by atomos: the atomos-session-manager service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -670,6 +741,7 @@ After=atomos-consoles.service
 [Unit]
 Wants=atomos-consoles.service
 After=atomos-consoles.service
+== /etc/systemd/system/sockets.target.wants/atomos-search-feed.socket  link to ../atomos-search-feed.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-wake.socket  link to ../atomos-wake.socket, 0777, 0:0
 == /etc/systemd/system/user-36398-session.slice.d/30-atomos-person.conf  file, 0644, 0:0
 # Written by atomos: what everything in user-36398-session.slice holds of the memory.
@@ -704,6 +776,7 @@ enable fstrim.timer
 
 # The units the desktop module runs:
 enable atomos-desktop.service
+enable atomos-search-feed.socket
 enable atomos-session-manager.service
 enable atomos-wake.socket
 
@@ -979,6 +1052,34 @@ Description=The atomos Desktop's session
 ConditionUser=ada
 BindsTo=graphical-session.target
 Wants=app-de.ts13.atomos.ArchiveManager.service app-de.ts13.atomos.Calculator.service app-de.ts13.atomos.Camera.service app-de.ts13.atomos.Clocks.service app-de.ts13.atomos.Console.service app-de.ts13.atomos.Files.service app-de.ts13.atomos.SoundRecorder.service app-de.ts13.atomos.SystemMonitor.service app-de.ts13.atomos.SystemSettings.service app-de.ts13.atomos.TextEditor.service
+== /usr/lib/systemd/user/atomos-search.service  file, 0644, 0:0
+# Written by atomos: atomos-search.service, a unit of ada's service manager.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The person's search of their files' names
+ConditionUser=ada
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=de.ts13.atomos.Search
+ExecStart=/usr/lib/atomos/atomos-search serve
+# The session's infrastructure: the person's index of names, and the
+# shell's provider of file names (decision 0205, roadmap M22.48).
+Slice=session.slice
+Restart=on-failure
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+RestrictAddressFamilies=AF_UNIX
+
+# Excepted from the unprivileged baseline (§5a): this unit indexes the names of the person's files (decision 0205), and therefore has RestrictSUIDSGID lifted, because its seccomp rule answers openat2(2), which it walks the home with beneath a directory and following no link, ENOSYS as a whole; harmless, as a set-user-ID file of the person's grants their own rights alone, and NoNewPrivileges=yes.
+
+[Install]
+WantedBy=graphical-session.target
 == /usr/lib/systemd/user/atomos-secret-service.service  file, 0644, 0:0
 # Written by atomos: atomos-secret-service.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1006,6 +1107,7 @@ UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
 [Install]
 WantedBy=graphical-session.target
 == /usr/lib/systemd/user/graphical-session.target.wants/atomos-clocks-alarms.service  link to ../atomos-clocks-alarms.service, 0777, 0:0
+== /usr/lib/systemd/user/graphical-session.target.wants/atomos-search.service  link to ../atomos-search.service, 0777, 0:0
 == /usr/lib/systemd/user/graphical-session.target.wants/atomos-secret-service.service  link to ../atomos-secret-service.service, 0777, 0:0
 == /usr/share/applications/de.ts13.atomos.Clocks.Alarms.desktop  file, 0644, 0:0
 # Written by atomos: the name and icon of the alarm service's notifications, and its live items in the shell (desktop).
@@ -1018,6 +1120,16 @@ Exec=/usr/lib/atomos/atomos-clocks-alarms
 NoDisplay=true
 X-GNOME-UsesNotifications=true
 Implements=de.ts13.atomos.Shell.LiveItems1;
+== /usr/share/applications/de.ts13.atomos.Search.desktop  file, 0644, 0:0
+# Written by atomos: the search service, the shell's provider of the overview's file results (desktop).
+# Changes here are replaced on the next build; change the configuration instead.
+[Desktop Entry]
+Type=Application
+Name=Files
+Icon=de.ts13.atomos.Files
+Exec=/usr/lib/atomos/atomos-search serve
+NoDisplay=true
+Implements=org.gnome.Shell.SearchProvider2;
 == /usr/share/applications/mimeapps.list  file, 0644, 0:0
 # Written by atomos: what a page opens in on the desktop session (desktop).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1075,6 +1187,13 @@ SystemdService=app-de.ts13.atomos.Console.service
 Name=de.ts13.atomos.Files
 Exec=/bin/false
 SystemdService=app-de.ts13.atomos.Files.service
+== /usr/share/dbus-1/services/de.ts13.atomos.Search.service  file, 0644, 0:0
+# Written by atomos: the search service started for its name on the session bus (desktop).
+# Changes here are replaced on the next build; change the configuration instead.
+[D-BUS Service]
+Name=de.ts13.atomos.Search
+Exec=/bin/false
+SystemdService=atomos-search.service
 == /usr/share/dbus-1/services/de.ts13.atomos.SoundRecorder.service  file, 0644, 0:0
 # Written by atomos: atomos-sound-recorder started for its name on the session bus, by its unit (desktop).
 # Changes here are replaced on the next build; change the configuration instead.

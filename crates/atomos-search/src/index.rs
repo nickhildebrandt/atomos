@@ -12,17 +12,32 @@
 //! touched is then settled by what the file system has there, in a
 //! directory proven by its identity to be the one the index knows. A
 //! directory made or moved is walked where it is met; events lost (the
-//! queue full) walk the whole home again, never leaving an index silently
-//! stale. A directory whose cache tag was not yet written when it was
-//! walked is asked again at each following, and closed once it is.
+//! queue full) are said ([`Followed::lost`]) and the whole home is walked
+//! again by its follower, never leaving an index silently stale. A
+//! directory whose cache tag was not yet written when it was walked is
+//! asked again at each following, and closed once it is.
+//!
+//! The changes come from one of two places ([`Changes`]): the feed the
+//! privileged service relays for a home dataset, or a group of the
+//! person's own that marks each directory of any other home
+//! ([`OwnGroup`], [`Home::with_own_marks`]); they are the same events.
+//!
+//! A walk of the whole home is made beside the index it replaces
+//! ([`Index::walked_afresh`], then [`Index::replace`]), so that the index
+//! held is searched while the walk goes on.
 
 use std::collections::BTreeMap;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::sync::Arc;
 
 use atomos_matching::Pattern;
+use atomos_search_feed::BATCH;
 use atomos_search_feed::client::Feed;
 use atomos_syscall::fs::fanotify;
+use atomos_syscall::io::retry_on_intr;
+use atomos_syscall_process::Errno;
 
-use crate::changes::{Walk, applied, settled};
+use crate::changes::{After, Walk, applied_all, settled};
 use crate::home::Home;
 use crate::names::{Hit, Identity, Kind, Names, Node, ROOT};
 use crate::walk::{Tag, Walked, directory, present, tag, walk};
@@ -34,8 +49,99 @@ pub struct Followed {
     pub events: usize,
     /// The directories walked for them.
     pub walked: usize,
-    /// Whether events were lost, and the whole home walked again.
-    pub rescanned: bool,
+    /// Whether events were lost: the whole home is to be walked again,
+    /// and nothing else was applied.
+    pub lost: bool,
+}
+
+/// Where the changes of a home come from: batches of fanotify(7)'s
+/// events, as the kernel writes them.
+pub trait Changes: AsFd {
+    /// Every batch that waits; none where none does. The descriptor is
+    /// readable where one waits.
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_search_feed::Error`] where the changes cannot be read.
+    fn waiting(&mut self) -> Result<Vec<Vec<u8>>, atomos_search_feed::Error>;
+}
+
+impl Changes for Feed {
+    fn waiting(&mut self) -> Result<Vec<Vec<u8>>, atomos_search_feed::Error> {
+        Self::waiting(self)
+    }
+}
+
+/// A group of the person's own, made without privilege, whose marks the
+/// home marks each directory with as it opens it
+/// ([`Home::with_own_marks`]): the changes of a home that is no home
+/// dataset, which the feed's service grants nothing.
+#[derive(Debug, Clone)]
+pub struct OwnGroup {
+    group: Arc<OwnedFd>,
+}
+
+impl OwnGroup {
+    /// A new group, reporting as the feed's service's does
+    /// ([`atomos_search_feed::REPORTS`]), read without waiting.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered.
+    pub fn new() -> Result<Self, Errno> {
+        let group = fanotify::init(
+            fanotify::InitFlags::CLOEXEC
+                | fanotify::InitFlags::NONBLOCK
+                | atomos_search_feed::REPORTS,
+            atomos_syscall::fs::OFlags::RDONLY | atomos_syscall::fs::OFlags::CLOEXEC,
+        )?;
+        Ok(Self {
+            group: Arc::new(group),
+        })
+    }
+
+    /// The group, for the home to mark its directories with.
+    #[must_use]
+    pub fn group(&self) -> Arc<OwnedFd> {
+        Arc::clone(&self.group)
+    }
+}
+
+impl AsFd for OwnGroup {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.group.as_fd()
+    }
+}
+
+impl Changes for OwnGroup {
+    /// Every read of the group until it has nothing more, each read a
+    /// batch -- [`atomos_search_feed::READS`] reads at most, as the feed's
+    /// service answers, so that the index's lock is let go however fast
+    /// the home changes: what waits beyond is read the next time, the
+    /// group still readable.
+    fn waiting(&mut self) -> Result<Vec<Vec<u8>>, atomos_search_feed::Error> {
+        batches(|buffer| retry_on_intr(|| atomos_syscall::io::read(&*self.group, buffer)))
+    }
+}
+
+/// What `read` gives until it has nothing more (`EAGAIN` or nothing read),
+/// each read a batch, [`atomos_search_feed::READS`] reads at most.
+fn batches(
+    mut read: impl FnMut(&mut [u8]) -> Result<usize, Errno>,
+) -> Result<Vec<Vec<u8>>, atomos_search_feed::Error> {
+    let mut batches = Vec::new();
+    let mut buffer = vec![0_u8; BATCH];
+    while batches.len() < atomos_search_feed::READS {
+        let length = match read(&mut buffer) {
+            Err(Errno::AGAIN) => 0,
+            read => read.map_err(atomos_search_feed::Error::Exchange)?,
+        };
+        if length == 0 {
+            break;
+        }
+        batches.push(buffer[..length].to_vec());
+    }
+    Ok(batches)
 }
 
 /// Why the feed could not be followed.
@@ -78,42 +184,64 @@ impl Index {
         &self.names
     }
 
+    /// The home the index is of.
+    #[must_use]
+    pub const fn home(&self) -> &Home {
+        &self.home
+    }
+
     /// The whole home walked again into a new index, which then replaces
     /// the one held.
     pub fn rescan(&mut self) -> Walked {
-        let mut fresh = Names::new();
-        let walked = walk(&self.home, &mut fresh, ROOT, None, self.threads);
-        self.names = fresh;
-        self.unsigned.clone_from(&walked.unsigned);
+        let (fresh, walked) = self.walked_afresh();
+        self.replace(fresh, walked.clone());
         walked
     }
 
-    /// Every event that waits on `feed` applied, the names they touched
-    /// settled, the directories they made or moved walked -- the whole home
-    /// where events were lost -- and the unsigned cache tags asked again.
+    /// The whole home walked into a new index beside the one held, which
+    /// is searched meanwhile; the directories refused a mark before
+    /// counted afresh.
+    #[must_use]
+    pub fn walked_afresh(&self) -> (Names, Walked) {
+        self.home.unmarked_forgotten();
+        let mut fresh = Names::new();
+        let walked = walk(&self.home, &mut fresh, ROOT, None, self.threads);
+        (fresh, walked)
+    }
+
+    /// `names`, which `walked` made of the whole home, held in place of
+    /// the index's names.
+    pub fn replace(&mut self, names: Names, walked: Walked) {
+        self.names = names;
+        self.unsigned = walked.unsigned;
+    }
+
+    /// Every event that waits on `changes` applied, the names they touched
+    /// settled, the directories they made or moved walked, and the
+    /// unsigned cache tags asked again -- or, where events were lost,
+    /// nothing applied and that said ([`Followed::lost`]): the whole home
+    /// is then to be walked again.
     ///
     /// # Errors
     ///
-    /// [`Error`] where the feed cannot be read or passes on what is no
-    /// events; the index is then as the events before made it.
-    pub fn follow(&mut self, feed: &mut Feed) -> Result<Followed, Error> {
+    /// [`Error`] where the changes cannot be read or are no events; the
+    /// index is then as the events before made it.
+    pub fn follow(&mut self, changes: &mut impl Changes) -> Result<Followed, Error> {
         let mut followed = Followed::default();
-        let mut walks = Vec::new();
-        let mut touched = Vec::new();
-        let mut rescan = false;
-        for batch in feed.waiting().map_err(Error::Feed)? {
-            let events = fanotify::read(&batch).map_err(Error::Malformed)?;
-            followed.events += events.len();
-            for event in &events {
-                let after = applied(&mut self.names, event);
-                rescan |= after.rescan;
-                walks.extend(after.walks);
-                touched.extend(after.touched);
-            }
+        let mut events = Vec::new();
+        for batch in changes.waiting().map_err(Error::Feed)? {
+            events.extend(fanotify::read(&batch).map_err(Error::Malformed)?);
         }
+        followed.events = events.len();
+        let After {
+            mut walks,
+            mut touched,
+            rescan,
+        } = applied_all(&mut self.names, &events);
+        // Lost events make every other one moot: the home is to be walked
+        // whole, which replaces what was applied.
         if rescan {
-            self.rescan();
-            followed.rescanned = true;
+            followed.lost = true;
             return Ok(followed);
         }
         touched.sort_unstable();
@@ -189,6 +317,70 @@ impl Index {
     /// at most `limit` of them; none for a text without a word.
     #[must_use]
     pub fn search(&self, typed: &str, limit: usize) -> Vec<Hit> {
-        Pattern::new(typed).map_or_else(Vec::new, |pattern| self.names.search(&pattern, limit))
+        self.search_until(typed, limit, &|| false)
+            .unwrap_or_default()
+    }
+
+    /// [`Index::search`], given up as soon as `stale` says so: none then
+    /// ([`Names::search_until`]).
+    #[must_use]
+    pub fn search_until(
+        &self,
+        typed: &str,
+        limit: usize,
+        stale: &(dyn Fn() -> bool + Sync),
+    ) -> Option<Vec<Hit>> {
+        match Pattern::new(typed) {
+            Some(pattern) => self.names.search_until(&pattern, limit, stale),
+            None => Some(Vec::new()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The bound of one reading of a group of the person's own.
+
+    use atomos_syscall_process::Errno;
+
+    use super::batches;
+
+    /// Requirement: one reading of the person's own group ends however
+    /// fast the home changes, so that the index's lock, held meanwhile, is
+    /// let go -- after as many reads as the feed's service answers with
+    /// (decision 0205 point 6). Technique: boundary values -- a group that
+    /// never runs dry, one dry after one read fewer than the bound, and
+    /// one whose read fails. Oracle: the feed's own bound,
+    /// `atomos_search_feed::READS`.
+    #[test]
+    fn a_reading_of_a_group_that_never_runs_dry_ends_at_the_feed_s_bound() {
+        let mut reads = 0_usize;
+        let read = batches(|buffer| {
+            reads += 1;
+            assert!(reads <= atomos_search_feed::READS, "read past the bound");
+            buffer[0] = 7;
+            Ok(1)
+        })
+        .expect("every read gave a byte");
+        assert_eq!(read.len(), atomos_search_feed::READS);
+        assert!(read.iter().all(|batch| batch == &[7]));
+
+        let mut left = atomos_search_feed::READS - 1;
+        let read = batches(|buffer| {
+            if left == 0 {
+                return Err(Errno::AGAIN);
+            }
+            left -= 1;
+            buffer[..2].copy_from_slice(&[1, 2]);
+            Ok(2)
+        })
+        .expect("dry, then nothing more");
+        assert_eq!(read.len(), atomos_search_feed::READS - 1);
+
+        assert_eq!(batches(|_| Ok(0)).expect("nothing"), Vec::<Vec<u8>>::new());
+        assert!(matches!(
+            batches(|_| Err(Errno::IO)),
+            Err(atomos_search_feed::Error::Exchange(Errno::IO))
+        ));
     }
 }

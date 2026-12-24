@@ -59,7 +59,9 @@ fn the_interface_describes_its_method_and_every_refusal() {
         Refusal::NoDirectory,
         Refusal::Foreign { owner: 0, peer: 0 },
         Refusal::NoMountRoot,
-        Refusal::Unmounted { id: 0 },
+        Refusal::Unmounted {
+            device: "0:0".to_owned(),
+        },
         Refusal::Part { root: "/".into() },
         Refusal::NotAHome {
             kind: "vfat".into(),

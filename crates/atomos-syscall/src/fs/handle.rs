@@ -6,7 +6,10 @@
 //!
 //! Asking for a handle needs no privilege; opening a file by one
 //! (`open_by_handle_at(2)`) needs `CAP_DAC_READ_SEARCH`, and atomos makes
-//! no such call: a handle is compared, never opened.
+//! no such call: a handle is compared, never opened. So it is asked for
+//! as a file's identifier (`AT_HANDLE_FID`), the very bytes fanotify(7)
+//! reports, which every file system that reports to fanotify gives --
+//! overlayfs among them, which opens nothing by a handle.
 
 use std::os::fd::AsFd;
 
@@ -44,7 +47,11 @@ impl FileHandle {
     /// What the kernel answered: [`Errno::OPNOTSUPP`] where the file
     /// system has no handles.
     pub fn of(file: impl AsFd) -> Result<(Self, i32), Errno> {
-        let (handle, mount) = raw::fs::name_to_handle_at(file.as_fd(), 0)?;
+        // `AT_HANDLE_FID` (Linux 6.5): the handle that names the file, as
+        // fanotify(7) reports it, which a file system that cannot open a
+        // file by its handle -- overlayfs, as a rule -- gives too.
+        let (handle, mount) =
+            raw::fs::name_to_handle_at(file.as_fd(), libc::AT_HANDLE_FID.cast_unsigned())?;
         let length = usize::try_from(handle.length)
             .unwrap_or(usize::MAX)
             .min(Self::LONGEST);
@@ -73,8 +80,8 @@ impl FileHandle {
 #[cfg(test)]
 mod tests {
     use std::mem::offset_of;
+    use std::os::fd::AsFd;
 
-    use atomos_syscall_process::Errno;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::FileHandle;
@@ -130,14 +137,17 @@ mod tests {
     }
 
     #[test]
-    fn a_handle_longer_than_any_is_none_and_a_pipe_has_none() {
+    fn a_handle_longer_than_any_is_none_and_a_pipe_has_an_identifier_of_its_own() {
         assert_eq!(FileHandle::new(1, &[0; FileHandle::LONGEST + 1]), None);
         assert!(FileHandle::new(1, &[0; FileHandle::LONGEST]).is_some());
-        let (reading, _writing) = std::io::pipe().expect("a pipe");
-        let refused = FileHandle::of(&reading).map(drop);
-        assert!(
-            matches!(refused, Err(Errno::OPNOTSUPP | Errno::INVAL)),
-            "{refused:?}"
-        );
+        // A pipe opens by no handle, and is named by an identifier all the
+        // same (`AT_HANDLE_FID`): the same for both its ends, another for
+        // another pipe.
+        let (reading, writing) = std::io::pipe().expect("a pipe");
+        let (other, _) = std::io::pipe().expect("a pipe");
+        let named = |file: &dyn AsFd| FileHandle::of(file.as_fd()).map(|(handle, _)| handle);
+        let one = named(&reading).expect("an identifier");
+        assert_eq!(named(&writing), Ok(one.clone()));
+        assert_ne!(named(&other), Ok(one));
     }
 }

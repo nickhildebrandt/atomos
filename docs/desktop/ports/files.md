@@ -578,19 +578,7 @@ Dropped:
 | Open in Console's key, Ctrl+period (`view.current-directory-console`) | Open in Console is the Console's action on files (section 3.9, decision 0329), offered by the menus; a key of Files's would bind Files to one app's action, which an image may leave out with its app, and Files binds only its own (the coordinator's ruling, 2026-12-24) |
 | `org.freedesktop.FileManager1`, `org.gnome.Nautilus.FileOperations2` | R14.2's GDBus amendment is pending; no client of them on the atomos Desktop yet |
 | The file chooser portal's back end | the desktop's portal is another row's |
-
-The Shell search provider (`src/nautilus-shell-search-provider.c`) is
-ported (decision 0262, `src/search_provider.rs`):
-`org.gnome.Shell.SearchProvider2` at the application's path, declared by
-the desktop entry's `Implements=`; the person's files beneath the home
-folder by name through Files's own search (the simple engine's port),
-hidden ones passed over, within 400 ms and 64 results, the most relevant
-first; a result its file's URI, read back strictly; its meta its name, its
-folder with the home written `~` and its type's icon; a file activated
-opens in its type's app by D-Bus activation, a folder in Files, and
-`LaunchSearch` opens a window of the home folder searching for the terms.
-Upstream searched through Tracker's index as well; the central search's
-names index takes that place once it is Files's engine (M22.54).
+| The Shell search provider (`src/nautilus-shell-search-provider.c`) | since 2026-12-24 (searchserve) the shell's one provider of file names, `org.gnome.Shell.SearchProvider2`, is the person's search service, `atomos-search serve` (M22.48), declared by a hidden desktop entry of its own, so that the shell shows one section of files, not two; it hands opening to Files with `org.freedesktop.Application.ActivateAction` at `de.ts13.atomos.Files`: a result to the action `open-file` (a `file:` URI, read strictly -- of no host and nothing to resolve, its percent-encoding whatever the service writes, of a file beneath the home folder --, a folder opened in Files, any other file in its type's app by D-Bus activation; `src/launcher.rs`), `LaunchSearch` to the action `search` (the terms joined by a space, a window of the home folder searching for them) |
 | The autorun helper (`nautilus-autorun-software`) | runs programs from media |
 | Running a program by activation, "Run as a Program" | F3, D13 |
 | `--quit`, `--select`, `--new-window`, the hidden options | §5 |

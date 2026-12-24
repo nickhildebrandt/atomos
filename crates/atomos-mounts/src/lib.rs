@@ -26,6 +26,13 @@ use std::path::{Path, PathBuf};
 /// Where the kernel writes the calling process's mount table.
 pub const MOUNTINFO: &str = "/proc/self/mountinfo";
 
+/// Where the kernel writes the calling thread's mount table: its process's
+/// but where the thread took a mount namespace of its own
+/// (`unshare(CLONE_NEWNS)`, which unshares the thread's file system
+/// context alone), whose table `/proc/self`, its process's first
+/// thread's, does not show.
+pub const THREAD_MOUNTINFO: &str = "/proc/thread-self/mountinfo";
+
 /// One mount, as a line of the table says it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mount {
@@ -87,6 +94,19 @@ pub enum Error {
 /// [`Error::Malformed`] where the kernel wrote what no kernel writes.
 pub fn table() -> Result<Vec<Mount>, Error> {
     table_at(Path::new(MOUNTINFO))
+}
+
+/// The mount table of the calling thread's mount namespace, as the kernel
+/// says it now: the one in which the thread's own paths are resolved --
+/// what a reader that opens a mount's point by the table's path compares
+/// it against.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] where there is no `/proc` to read it from, and
+/// [`Error::Malformed`] where the kernel wrote what no kernel writes.
+pub fn thread_table() -> Result<Vec<Mount>, Error> {
+    table_at(Path::new(THREAD_MOUNTINFO))
 }
 
 /// [`table`], read from `path`: [`MOUNTINFO`] on a running system, a
@@ -332,6 +352,19 @@ mod tests {
     fn the_table_of_this_process_holds_its_root() {
         let mounts = table().expect("the mount table");
         assert!(mounts.iter().any(|mount| mount.point == Path::new("/")));
+    }
+
+    /// Requirement: the calling thread's table is its process's where the
+    /// thread took no mount namespace of its own (one that did is the
+    /// namespaced test of atomos-search's). Technique: equivalence of the
+    /// two readings on a thread that shares its process's namespace.
+    /// Oracle: the process's table.
+    #[test]
+    fn the_table_of_a_thread_in_its_process_s_namespace_is_its_process_s() {
+        assert_eq!(
+            super::thread_table().expect("the thread's table"),
+            table().expect("the process's table")
+        );
     }
 
     #[test]

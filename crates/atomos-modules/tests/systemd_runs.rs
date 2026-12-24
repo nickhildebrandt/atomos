@@ -13,9 +13,9 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
-    self, Accepting, Address, Answers, Command, Deadline, DevSeen, Device, Directories,
-    GroupAccess, Kind, Limits, Network, Patience, Pids, Recovery, Restart, Root, Service, Shown,
-    Starts, Stopped, SystemCalls, User,
+    self, Accepting, Address, Answers, Capability, Command, Deadline, DevSeen, Device, Directories,
+    Exception, GroupAccess, Kind, Limits, Network, Patience, Pids, Recovery, Restart, Root,
+    Service, Shown, Starts, Stopped, SystemCalls, User,
 };
 use atomos_scand::found::{Group, Prefix};
 
@@ -857,9 +857,11 @@ fn what_follows_a_success_is_a_service_named_as_systemd_starts_it() {
 // --- the oracle -----------------------------------------------------------
 
 /// What the oracle below verifies: a service that accepts connections at a
-/// port, one at a path, and a oneshot of root's update case with steps,
-/// what decides whether it runs, and every new directive of what it sees.
-fn verified_shapes() -> [Service; 3] {
+/// port, one at a path, one at a path every account may connect to -- a
+/// user of the moment with a capability, the change feed's case -- and a
+/// oneshot of root's update case with steps, what decides whether it runs,
+/// and every new directive of what it sees.
+fn verified_shapes() -> [Service; 4] {
     let program = |name: &str| Service::new(name, "One shape").running(&["/usr/bin/true"]);
     let at_a_port = Service {
         accepting: Some(Accepting {
@@ -883,6 +885,18 @@ fn verified_shapes() -> [Service; 3] {
             answers: Answers::InTheJournal,
         }),
         ..program("path-thing")
+    };
+    let at_a_shared_path = Service {
+        capabilities: vec![Capability::Administer],
+        accepting: Some(Accepting {
+            at: Address::Shared {
+                path: "/run/shared-thing/socket".to_owned(),
+                per_account: 2,
+            },
+            connections: 8,
+            answers: Answers::InTheJournal,
+        }),
+        ..program("shared-thing").excepted(Exception::ChangeFeed)
     };
     let update = Service {
         name: "atomos-update-raise".to_owned(),
@@ -914,7 +928,7 @@ fn verified_shapes() -> [Service; 3] {
             Command::of(&["/usr/bin/true", "second"]).may_fail(),
         ])
     };
-    [at_a_port, at_a_path, update]
+    [at_a_port, at_a_path, at_a_shared_path, update]
 }
 
 #[test]
@@ -950,6 +964,8 @@ fn systemd_verifies_sockets_that_accept_steps_and_a_deadline() {
         "port-thing.socket",
         "path-thing@.service",
         "path-thing.socket",
+        "shared-thing@.service",
+        "shared-thing.socket",
         "atomos-update-raise.service",
         "atomos-update-raise.timer",
     ];

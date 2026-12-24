@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The atomos Desktop's central search: a person's names index and its
-//! change feed's follower (decision 0205). The library is what the
-//! search's program will be, and what its integration tests and fuzz
-//! targets link; the change feed itself is `atomos-search-feed`'s.
+//! The atomos Desktop's central search: a person's names index, its
+//! change feed's follower and the shell's provider of file names on the
+//! session bus (decision 0205, roadmap M22.48). The library is what the
+//! search's program, `atomos-search serve` (`src/main.rs`), its
+//! integration tests and its fuzz targets link; the change feed's
+//! privileged step is `atomos-search-feed`'s.
 //!
 //! - [`names`]: every name of the home in memory, searched by one scan of
 //!   their foldings, ranked by [`atomos_matching`]'s one score.
@@ -18,14 +20,25 @@
 //! - [`index`]: the index kept current -- walked once, then followed.
 //! - [`store`]: the index kept between sessions in the person's cache.
 //! - [`provider`]: the index as the shell's search provider.
+//! - [`interface`]: the provider's object on the session bus, its calls
+//!   read and its answers made.
+//! - [`queries`]: the queries answered on a thread of their own, a stale
+//!   one given up.
+//! - [`follower`]: the index kept current and kept, on a thread of its
+//!   own.
+//! - [`serving`]: the provider served on the session bus.
 
 #![forbid(unsafe_code)]
 
 pub mod changes;
 pub mod exclusion;
+pub mod follower;
 pub mod home;
 pub mod index;
+pub mod interface;
 pub mod names;
 pub mod provider;
+pub mod queries;
+pub mod serving;
 pub mod store;
 pub mod walk;

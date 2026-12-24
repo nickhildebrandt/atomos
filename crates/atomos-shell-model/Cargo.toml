@@ -22,6 +22,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The longest identifier the person's search service writes, held to the
+# longest the shell keeps (decision 0205 point 8).
+atomos-search = { workspace = true }
 # The settings daemon's backlight, the oracle of the brightness slider's
 # property: a percent shown is asked back without a drift.
 atomos-settingsd = { workspace = true }

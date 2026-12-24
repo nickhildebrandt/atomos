@@ -990,6 +990,246 @@ fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
     eprintln!("{score}");
 }
 
+/// Requirement: every image with a desktop session carries the person's
+/// search service, started with the graphical session and by its bus name,
+/// opening local sockets alone, declared the shell's provider of file
+/// results by a hidden entry under Files' name and icon; and the feed of a
+/// home's changes, an instance for each connection to a socket every person
+/// may connect to and none more than twice at once, an account of its own
+/// with `CAP_SYS_ADMIN` alone, under the baseline with fanotify's calls,
+/// every home there to be opened, none written, and `openat2(2)` there to
+/// open them with (decision 0205 point 6,
+/// decision 0262 point 1, roadmap M22.48). Technique: an image built with a
+/// desktop session and one without, each file read back whole. Oracle:
+/// systemd.socket(5) (`Accept=yes`, `SocketMode=`, `MaxConnections=`,
+/// `MaxConnectionsPerSource=`, per source UID for `AF_UNIX` since systemd
+/// 256), systemd.exec(5) (`User=`, `AmbientCapabilities=`,
+/// `ProtectHome=read-only`, `SystemCallFilter=`, `RestrictAddressFamilies=`),
+/// the D-Bus specification's service file, and the Desktop Entry
+/// Specification's `NoDisplay=` and `Implements=`; the feed's own socket
+/// (`atomos_search_feed::SOCKET`).
+#[test]
+fn a_desktop_session_carries_the_person_s_search_and_the_feed_of_their_home() {
+    use atomos_modules::desktop::{
+        SEARCH_BUS_FILE, SEARCH_ENTRY, SEARCH_FEED_SOCKET, search_feed, search_unit,
+    };
+
+    assert_eq!(SEARCH_FEED_SOCKET, atomos_search_feed::SOCKET);
+    assert_eq!(search_unit().file(), "atomos-search.service");
+    assert_eq!(search_feed().name, "atomos-search-feed");
+    let image = build(&desktop(""), &Recording::default());
+    for (path, written) in [
+        ("/usr/lib/systemd/user/atomos-search.service", SEARCH_UNIT),
+        ("/etc/systemd/system/atomos-search-feed.socket", FEED_SOCKET),
+        ("/etc/systemd/system/atomos-search-feed@.service", FEED),
+        (SEARCH_BUS_FILE, SEARCH_BUS),
+        (SEARCH_ENTRY, SEARCH_PROVIDER),
+    ] {
+        assert_eq!(text(&image, path), written, "{path}");
+    }
+    let started = [
+        "/usr/lib/systemd/user/graphical-session.target.wants/atomos-search.service",
+        "/etc/systemd/system/sockets.target.wants/atomos-search-feed.socket",
+    ];
+    for link in started {
+        assert!(image.exists(link), "{link}");
+    }
+    // An instance for each connection, never a service of its own.
+    assert!(!image.exists("/etc/systemd/system/atomos-search-feed.service"));
+    // Without a desktop session, none of it.
+    let bare = build("", &Recording::default());
+    for path in [
+        "/usr/lib/systemd/user/atomos-search.service",
+        "/etc/systemd/system/atomos-search-feed.socket",
+        "/etc/systemd/system/atomos-search-feed@.service",
+        SEARCH_BUS_FILE,
+        SEARCH_ENTRY,
+    ]
+    .into_iter()
+    .chain(started)
+    {
+        assert!(!bare.exists(path), "{path}");
+    }
+}
+
+/// Requirement: the feed, whose unit has `RestrictSUIDSGID=` lifted for
+/// `openat2(2)`, writes nowhere -- what makes the lift harmless (decision
+/// 0205 point 6; the coordinator's ruling of 2026-12-24): the file system
+/// read-only to it, no path made writable, no directory of its own, no
+/// user of the moment, and no new privileges. Technique: the unit's
+/// directives read back whole, each that could give it a place to write
+/// looked for. Oracle: systemd.exec(5) -- `ProtectSystem=strict` leaves
+/// `/dev`, `/proc` and `/sys` alone writable, which `PrivateTmp=` and the
+/// `TemporaryFileSystem=` of `/dev/shm` make its own, in memory and gone
+/// with it; `ReadWritePaths=` and the five kinds of `*Directory=` are the
+/// ways out.
+#[test]
+fn the_feed_whose_suid_filter_is_lifted_writes_nowhere() {
+    let unit = text(
+        &build(&desktop(""), &Recording::default()),
+        "/etc/systemd/system/atomos-search-feed@.service",
+    );
+    let directives: Vec<(&str, &str)> = unit
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_once('='))
+        .collect();
+    let value = |name: &str| -> Vec<&str> {
+        directives
+            .iter()
+            .filter(|(directive, _)| *directive == name)
+            .map(|(_, value)| *value)
+            .collect()
+    };
+    assert_eq!(value("RestrictSUIDSGID"), Vec::<&str>::new(), "{unit}");
+    assert_eq!(value("ProtectSystem"), ["strict"], "{unit}");
+    assert_eq!(value("ProtectHome"), ["read-only"], "{unit}");
+    assert_eq!(value("NoNewPrivileges"), ["yes"], "{unit}");
+    assert_eq!(value("User"), ["atomos-search-feed"], "{unit}");
+    for way_out in [
+        "ReadWritePaths",
+        "StateDirectory",
+        "CacheDirectory",
+        "LogsDirectory",
+        "RuntimeDirectory",
+        "ConfigurationDirectory",
+        "BindPaths",
+        "DynamicUser",
+    ] {
+        assert_eq!(value(way_out), Vec::<&str>::new(), "{way_out}: {unit}");
+    }
+}
+
+/// The search service's unit, as the image carries it.
+const SEARCH_UNIT: &str = "# Written by atomos: atomos-search.service, a unit of ada's service \
+manager.\n\
+# Changes here are replaced on the next build; change the configuration instead.\n\
+[Unit]\n\
+Description=The person's search of their files' names\n\
+ConditionUser=ada\n\
+PartOf=graphical-session.target\n\
+After=graphical-session.target\n\
+\n\
+[Service]\n\
+Type=dbus\n\
+BusName=de.ts13.atomos.Search\n\
+ExecStart=/usr/lib/atomos/atomos-search serve\n\
+# The session's infrastructure: the person's index of names, and the\n\
+# shell's provider of file names (decision 0205, roadmap M22.48).\n\
+Slice=session.slice\n\
+Restart=on-failure\n\
+NoNewPrivileges=yes\n\
+LockPersonality=yes\n\
+RestrictRealtime=yes\n\
+SystemCallArchitectures=native\n\
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
+RestrictAddressFamilies=AF_UNIX\n\
+\n\
+# Excepted from the unprivileged baseline (§5a): this unit indexes the names of the person's \
+files (decision 0205), and therefore has RestrictSUIDSGID lifted, because its seccomp rule \
+answers openat2(2), which it walks the home with beneath a directory and following no link, \
+ENOSYS as a whole; harmless, as a set-user-ID file of the person's grants their own rights \
+alone, and NoNewPrivileges=yes.\n\
+\n\
+[Install]\n\
+WantedBy=graphical-session.target\n";
+
+/// The feed's socket, as the image carries it.
+const FEED_SOCKET: &str = "# Written by atomos: the socket of the atomos-search-feed service.\n\
+# Changes here are replaced on the next build; change the configuration instead.\n\
+[Unit]\n\
+Description=The socket of: Feed a person's search service the changes of their home\n\
+\n\
+[Socket]\n\
+ListenStream=/run/atomos-search-feed/de.ts13.atomos.SearchFeed\n\
+Accept=yes\n\
+SocketMode=0666\n\
+DirectoryMode=0755\n\
+MaxConnections=64\n\
+MaxConnectionsPerSource=2\n\
+\n\
+[Install]\n\
+WantedBy=sockets.target\n";
+
+/// The feed's template, an instance of which serves each connection.
+const FEED: &str = "# Written by atomos: the atomos-search-feed service.\n\
+# Changes here are replaced on the next build; change the configuration instead.\n\
+[Unit]\n\
+Description=Feed a person's search service the changes of their home\n\
+\n\
+[Service]\n\
+Type=simple\n\
+Slice=workload.slice\n\
+StandardInput=socket\n\
+StandardOutput=journal\n\
+StandardError=journal\n\
+ExecStart=/usr/lib/atomos/atomos-search-feed\n\
+Restart=no\n\
+User=atomos-search-feed\n\
+Group=atomos-search-feed\n\
+MemoryMax=32M\n\
+TasksMax=1\n\
+\n\
+# Decided by atomos, not by the service (§12).\n\
+PrivateNetwork=yes\n\
+IPAddressDeny=any\n\
+RestrictAddressFamilies=none\n\
+CapabilityBoundingSet=CAP_SYS_ADMIN\n\
+AmbientCapabilities=CAP_SYS_ADMIN\n\
+NoNewPrivileges=yes\n\
+ProtectSystem=strict\n\
+ProtectHome=read-only\n\
+PrivateTmp=disconnected\n\
+TemporaryFileSystem=/dev/shm:mode=1777\n\
+ProtectProc=invisible\n\
+ProcSubset=pid\n\
+ProtectKernelTunables=yes\n\
+ProtectKernelModules=yes\n\
+ProtectKernelLogs=yes\n\
+ProtectControlGroups=yes\n\
+ProtectClock=yes\n\
+ProtectHostname=yes\n\
+RemoveIPC=yes\n\
+RestrictRealtime=yes\n\
+RestrictNamespaces=yes\n\
+LockPersonality=yes\n\
+SystemCallArchitectures=native\n\
+SystemCallFilter=@system-service\n\
+SystemCallFilter=fanotify_init fanotify_mark\n\
+SystemCallErrorNumber=EPERM\n\
+MemoryDenyWriteExecute=yes\n\
+UMask=0077\n\
+DevicePolicy=closed\n\
+\n\
+# Excepted from the baseline (§12, §5a): this unit feeds a person's search service the changes \
+of their home's file system (decision 0205), and therefore makes the fanotify_init and \
+fanotify_mark system calls, which @system-service leaves out; has ProtectHome narrowed to \
+read-only, as it opens each home's mount point where the mount table names it; and has \
+RestrictSUIDSGID lifted, because its seccomp rule answers openat2(2), which it opens them with \
+beneath a directory and following no link, ENOSYS as a whole; harmless, as it writes nowhere \
+-- ProtectSystem=strict, no writable path -- and NoNewPrivileges=yes.\n";
+
+/// The session bus's file of the search service.
+const SEARCH_BUS: &str = "# Written by atomos: the search service started for its name on the \
+session bus (desktop).\n\
+# Changes here are replaced on the next build; change the configuration instead.\n\
+[D-BUS Service]\n\
+Name=de.ts13.atomos.Search\n\
+Exec=/bin/false\n\
+SystemdService=atomos-search.service\n";
+
+/// The search service's hidden desktop entry.
+const SEARCH_PROVIDER: &str = "# Written by atomos: the search service, the shell's provider \
+of the overview's file results (desktop).\n\
+# Changes here are replaced on the next build; change the configuration instead.\n\
+[Desktop Entry]\n\
+Type=Application\n\
+Name=Files\n\
+Icon=de.ts13.atomos.Files\n\
+Exec=/usr/lib/atomos/atomos-search serve\n\
+NoDisplay=true\n\
+Implements=org.gnome.Shell.SearchProvider2;\n";
+
 /// The step of the module's that holds ada's account to what every login
 /// together may, as the planner makes it, with its id set to `uid`.
 fn ada_s_bound(uid: &str) -> atomos_modulekit::step::Step {

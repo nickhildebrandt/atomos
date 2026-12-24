@@ -8,6 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the shell's search provider"
 
+[package.metadata.atomos]
+desktop = true
+needs = ["atomos-search-feed"]
+role = "service"
+
 # A user and mount namespace of the test's own, where it mounts a home and
 # a dataset beneath it and is served the feed as the service serves it:
 # it unshares before any thread is made, so it runs as its own `main`.
@@ -16,9 +21,19 @@ harness = false
 name = "namespaced"
 
 [dependencies]
+# The session bus the shell asks the provider on, through atomos's own
+# client (decision 0150).
+atomos-dbus = { workspace = true }
+# A failure said whole, each cause under it once (§5d rule 39).
+atomos-error = { workspace = true }
+# The priority of the program's lines (§5d rule 27).
+atomos-journal = { workspace = true }
 # The one folding and score every search of the desktop ranks by (decision
 # 0205).
 atomos-matching = { workspace = true }
+# Its name on the session bus and the interface it serves, and Files'
+# name, built from atomos's namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # The change feed: asked for, and read frame by frame (decision 0205).
 atomos-search-feed = { workspace = true }
 # openat2, getdents, statx, fstatfs, name_to_handle_at and fanotify's
@@ -26,6 +41,9 @@ atomos-search-feed = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
 # A result's identifier percent-encoded, its digits the hex crate's, the
 # one place bytes are written as hexadecimal (decision 0053).
 hex = { workspace = true }
@@ -35,12 +53,12 @@ memchr = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# A failure said whole in a test's panic (§5d rule 39).
-atomos-error = { workspace = true }
 # The mount table the namespaced test's feed service judges its home by.
 atomos-mounts = { workspace = true }
-# The configuration every property test runs by, its failing cases kept
-# beside the test (§5d rule 51).
+# A session bus of the test's own -- atomos's own broker, as the images run
+# it -- the program run as its unit runs it, a test's timeouts, and the
+# configuration every property test runs by, its failing cases kept beside
+# the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # The tests the namespaced target lists and runs, with libtest's
 # arguments and output (decision 0104).

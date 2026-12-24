@@ -17,10 +17,25 @@
 //! `DBusActivatable=true`: the type's default where it is, else the first
 //! of the type's other apps that is ([`activation::for_content_type`]).
 //! An app reached by no other way is not started.
+//!
+//! A file the person's search service hands over (`atomos-search serve`,
+//! roadmap M22.48), which links no GLib and so cannot choose an app, comes
+//! as a URI to the application's action `open-file` ([`open_uri`]): a
+//! folder, or a link to one, opens in a window of Files, any other file in
+//! its type's app as above. The URI is read strictly ([`path_of`]): a
+//! `file:` URI of no host and nothing to resolve, of a file beneath the
+//! home folder, and nothing else; what is refused, or could not be
+//! opened, the journal says.
+
+use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use atomos_activation::{self as activation, Request};
+use atomos_desktop_kit::journal;
+use atomos_files_model::listing::{self, Kind};
+use atomos_journal::Priority;
 
+use crate::browser;
 use crate::item::Item;
 use crate::messages::{self, filled};
 use crate::window::Window;
@@ -58,4 +73,94 @@ pub fn open(window: &Window, item: &Item) {
             }
         }
     ));
+}
+
+/// Why a URI handed to [`open_uri`] names no file it opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    /// The URI is of another scheme than `file:`, or of none.
+    #[error("it is not a file: URI")]
+    OtherScheme,
+    /// The URI names its file other than as written: a dot segment or an
+    /// empty one to resolve, or a host.
+    #[error("it names its file other than as written")]
+    OtherSpelling,
+    /// The file is the home folder itself, or not beneath it.
+    #[error("it names no file beneath the home folder")]
+    OutsideHome,
+}
+
+/// The path of the file `uri` names: a `file:` URI of no host, with
+/// nothing to resolve -- its path, its percent-encoding read, the very
+/// path GIO's file of it has -- of a file beneath `home`. Any
+/// percent-encoding is read: the search service encodes every character
+/// but the unreserved ones and `/` (decision 0205), where GIO writes some
+/// reserved ones plain.
+///
+/// # Errors
+///
+/// The [`Refusal`] of any other URI.
+pub fn path_of(home: &Path, uri: &str) -> Result<PathBuf, Refusal> {
+    let file = gio::File::for_uri(uri);
+    if !file.has_uri_scheme("file") {
+        return Err(Refusal::OtherScheme);
+    }
+    match glib::filename_from_uri(uri) {
+        // Compared byte for byte: a path's components pass over an empty
+        // segment and a `.` alike.
+        Ok((written, None))
+            if file.path().as_deref().map(Path::as_os_str) == Some(written.as_os_str()) => {}
+        _ => return Err(Refusal::OtherSpelling),
+    }
+    file.path()
+        .filter(|path| path != home && path.starts_with(home))
+        .ok_or(Refusal::OutsideHome)
+}
+
+/// Opens the file `uri` names beneath `home`, as the person's search
+/// service asks: a folder, or a link to one, in a window of Files, any
+/// other file in its type's app by D-Bus activation. A URI [`path_of`]
+/// refuses, a file gone, a file no app opens and an app that does not
+/// answer open nothing, and the journal says which.
+pub async fn open_uri(application: &adw::Application, home: &Path, uri: &str) {
+    let path = match path_of(home, uri) {
+        Ok(path) => path,
+        Err(refusal) => {
+            journal::say(
+                Priority::Warning,
+                &format!("{uri:?} is not opened: {}", atomos_error::said(&refusal)),
+            );
+            return;
+        }
+    };
+    let looked = path.clone();
+    let looking = gio::spawn_blocking(move || {
+        listing::entry(&looked).ok().map(|entry| {
+            let folder = matches!(entry.kind, Kind::Folder | Kind::Link { to_folder: true });
+            (folder, browser::content_type(&looked, &entry))
+        })
+    });
+    match looking.await.ok().flatten() {
+        Some((true, _)) => application.open(&[gio::File::for_path(&path)], ""),
+        Some((false, content_type)) => match activation::for_content_type(&content_type) {
+            Some((_, bus_name)) => {
+                let uris = [uri.to_owned()];
+                if let Err(error) = activation::ask(&bus_name, Request::Open(&uris), None).await {
+                    journal::failed(
+                        Priority::Warning,
+                        &format!("{uri:?} could not be opened"),
+                        &error,
+                    );
+                }
+            }
+            None => journal::say(
+                Priority::Warning,
+                &format!("{uri:?} is not opened: no app opens {content_type}"),
+            ),
+        },
+        None => journal::say(
+            Priority::Warning,
+            &format!("{uri:?} is not opened: the file is gone"),
+        ),
+    }
 }
