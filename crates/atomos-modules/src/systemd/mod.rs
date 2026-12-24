@@ -799,6 +799,22 @@ pub enum Exception {
     /// hidden by `ProtectProc=invisible`, as every other user's process is.
     /// Both are lifted, `ProcSubset=pid` kept; nothing else.
     RealtimeGrant,
+    /// What feeds a person's search service the changes of their home
+    /// (decision 0205 point 6): it marks the home's whole file system for
+    /// them, by `fanotify_init` and `fanotify_mark`, which systemd's
+    /// `@privileged` holds and `@system-service` leaves out; it opens
+    /// each mount point the mount table names beneath `/home`, so
+    /// `ProtectHome` is narrowed to `read-only` rather than lifted -- every
+    /// home there, and nothing of it writable; and it opens them with
+    /// `openat2(2)`, beneath a directory and following no link, which
+    /// `RestrictSUIDSGID=` answers `ENOSYS` as a whole -- its seccomp rule
+    /// cannot read the flags `openat2` holds in a struct (systemd.exec(5))
+    /// -- so that one is lifted. Harmless where the unit writes nowhere:
+    /// `ProtectSystem=strict`, no writable path and no directory of its
+    /// own, so no file it could make set-user-ID, and `NoNewPrivileges=`
+    /// keeps whatever it runs from gaining by one -- which its unit's test
+    /// holds.
+    ChangeFeed,
 }
 
 impl Exception {
@@ -812,6 +828,8 @@ impl Exception {
             // The realtime policies it sets, and the other users' processes
             // it reads of.
             Self::RealtimeGrant => matches!(directive, "RestrictRealtime" | "ProtectProc"),
+            // The filter that answers openat2(2) ENOSYS whole.
+            Self::ChangeFeed => directive == "RestrictSUIDSGID",
             Self::PacketFilter | Self::PacketFilterTable => false,
         }
     }
@@ -827,6 +845,9 @@ impl Exception {
             // attached; or a pinned table opened, read and written: each is
             // a command of the one call.
             Self::PacketFilter | Self::PacketFilterTable => &["bpf"],
+            // A notification group made, and a home's file system marked in
+            // it whole.
+            Self::ChangeFeed => &["fanotify_init", "fanotify_mark"],
         }
     }
 
@@ -838,6 +859,8 @@ impl Exception {
             // network namespace of a page's own: what Chromium's sandbox is
             // made of. The others stay closed.
             (Self::Browser, "RestrictNamespaces") => Some("user pid net"),
+            // The homes' mount points there to be opened, none written.
+            (Self::ChangeFeed, "ProtectHome") => Some("read-only"),
             _ => None,
         }
     }
@@ -870,6 +893,17 @@ impl Exception {
                                     does; and ProtectProc lifted, because it reads the caller's \
                                     /proc/<pid>/limits and /proc/<pid>/task, which another \
                                     user's process hides; ProcSubset=pid stays"
+                .to_owned(),
+            Self::ChangeFeed => "feeds a person's search service the changes of their home's \
+                                 file system (decision 0205), and therefore makes the \
+                                 fanotify_init and fanotify_mark system calls, which \
+                                 @system-service leaves out; has ProtectHome narrowed to \
+                                 read-only, as it opens each home's mount point where the mount \
+                                 table names it; and has RestrictSUIDSGID lifted, because its \
+                                 seccomp rule answers openat2(2), which it opens them with \
+                                 beneath a directory and following no link, ENOSYS as a whole; \
+                                 harmless, as it writes nowhere -- ProtectSystem=strict, no \
+                                 writable path -- and NoNewPrivileges=yes"
                 .to_owned(),
         }
     }
