@@ -30,9 +30,7 @@ mod boot_entry;
 mod device_path;
 pub(crate) mod finished;
 mod firmware;
-
-/// Where the disks are named by their serials.
-const BY_ID: &str = "/dev/disk/by-id";
+mod serial;
 
 /// Where the kernel says what it knows of a block device, by its numbers:
 /// what a disk opened is, whatever name it was reached by.
@@ -55,6 +53,9 @@ struct Target {
     /// by the GUID its ESP lists, which nobody may foresee.
     partition: atomos_image::gpt::Guid,
     serial: String,
+    /// How it is known to be the disk of that serial
+    /// ([`serial::identified`]).
+    identification: serial::Identification,
     path: PathBuf,
     bytes: u64,
     /// The size of its logical sector, which it is laid out in.
@@ -263,7 +264,8 @@ pub(crate) fn install(
     // Every disk admitted before the build, which takes minutes, and before
     // anything is asked: a refusal of any one comes while nothing has been
     // written, and what was admitted is what is written.
-    let (targets, disks) = disks_of(&settings, &named, files)?;
+    let reader = serial::Reader::under_yes(yes);
+    let (targets, disks) = disks_of(&settings, &named, files, (&serial::Sources::this(), reader))?;
     // A run that would stop to ask, with nobody there to answer, is refused
     // now too (§6b).
     if targets.iter().any(|target| target.device) && !yes && !atomos_tui::attended() {
@@ -868,12 +870,18 @@ fn installed(
     summary.row(["Machine", hostname]);
     summary.row(["Machine ID", id.trim()]);
     for target in targets {
+        let serial = match target.identification {
+            serial::Identification::BySerial => target.serial.clone(),
+            serial::Identification::Unidentified { .. } => format!(
+                "{}, named by --disk: no serial identifies it",
+                target.serial
+            ),
+        };
         summary.row([
             &format!("Pool {}", target.pool),
             &format!(
-                "{} ({}), {}",
+                "{} ({serial}), {}",
                 target.path.display(),
-                target.serial,
                 gibibytes(target.bytes)
             ),
         ]);
@@ -949,7 +957,9 @@ fn named_disks(named: &[String]) -> Result<BTreeMap<String, PathBuf>, Error> {
 }
 
 /// Each disk the settings put a pool on, named by `--disk` or found among
-/// the disks attached by its serial, admitted to be written over whole
+/// the disks attached by its serial, as `sources` read them, held to that
+/// serial ([`serial::identified`]) as the confirmation's `reader` needs, and
+/// admitted to be written over whole
 /// ([`crate::admission::WholeDiskExclusive`]) -- every one before any is
 /// written, and before the build -- with what it is, read as it was
 /// admitted: where it is, how large and of which sectors, a file's `files`,
@@ -958,13 +968,16 @@ fn named_disks(named: &[String]) -> Result<BTreeMap<String, PathBuf>, Error> {
 ///
 /// # Errors
 ///
-/// No pool on a disk, a disk not found, one disk named for two members, or
-/// what the admission refuses of any one -- the serial and the pool said
-/// with it -- each while nothing has been written.
+/// No pool on a disk, a disk not found, one whose serial is another or --
+/// read by nobody -- one shown with a serial that is not the one named, one
+/// disk named for two members, or what the admission refuses of any one --
+/// the serial and the pool said with it -- each while nothing has been
+/// written.
 fn disks_of(
     settings: &atomos_settings::Settings,
     named: &BTreeMap<String, PathBuf>,
     files: Option<atomos_image::sector::Size>,
+    (sources, reader): (&serial::Sources<'_>, serial::Reader),
 ) -> Result<(Vec<Target>, Vec<Disk<Device>>), Error> {
     if settings.pools.is_empty() {
         anyhow::bail!(
@@ -974,18 +987,20 @@ fn disks_of(
     // Every disk found before any is admitted, and told apart by what was
     // opened: a disk is one member, which written twice would be written
     // over by its second.
-    let mut found: Vec<(&str, u32, &String, crate::admission::Found)> = Vec::new();
+    let mut found: Vec<(&str, u32, &String, crate::admission::Found, _)> = Vec::new();
     for pool in &settings.pools {
         for (member, serial) in (1..).zip(&pool.disks) {
             let path = match named.get(serial) {
                 Some(path) => path.clone(),
-                None => self::found(serial)?,
+                None => self::serial::found(serial, sources)?,
             };
-            let disk = crate::admission::Found::at(&path)
-                .with_context(|| format!("the disk {serial} of the pool {}", pool.pool))?;
-            if let Some((_, _, other, before)) = found
+            let of = || format!("the disk {serial} of the pool {}", pool.pool);
+            let disk = crate::admission::Found::at(&path).with_context(of)?;
+            let identification =
+                self::serial::identified(serial, &disk, sources, reader).with_context(of)?;
+            if let Some((_, _, other, before, _)) = found
                 .iter()
-                .find(|(_, _, _, before)| before.identity() == disk.identity())
+                .find(|(_, _, _, before, _)| before.identity() == disk.identity())
             {
                 anyhow::bail!(
                     "{} is the disk {} is, named for both {other} and {serial}: a disk is one \
@@ -994,12 +1009,12 @@ fn disks_of(
                     before.path().display()
                 );
             }
-            found.push((&pool.pool, member, serial, disk));
+            found.push((&pool.pool, member, serial, disk, identification));
         }
     }
     let mut targets = Vec::new();
     let mut disks = Vec::new();
-    for (pool, member, serial, disk) in found {
+    for (pool, member, serial, disk, identification) in found {
         let path = disk.path().to_path_buf();
         let admitted = disk
             .admitted(&WholeDiskExclusive, files)
@@ -1013,6 +1028,7 @@ fn disks_of(
             member,
             partition: atomos_engine::disks::drawn().context("the GUIDs of the pools' members")?,
             serial: serial.clone(),
+            identification,
             path,
             bytes: admitted.bytes,
             sector: admitted.sector,
@@ -1025,48 +1041,18 @@ fn disks_of(
     Ok((targets, disks))
 }
 
-/// The disk whose serial is `serial`, among those attached: the one entry of
-/// `/dev/disk/by-id` that ends in it and is a whole disk.
-fn found(serial: &str) -> Result<PathBuf, Error> {
-    let entries = std::fs::read_dir(BY_ID).with_context(|| {
-        format!(
-            "{BY_ID} cannot be read, so no disk is found by its serial: \
-                                 name it with --disk {serial}=<path>"
-        )
-    })?;
-    let mut found: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| {
-                    name.ends_with(&format!("_{serial}")) && !name.contains("-part")
-                })
-        })
-        .filter_map(|path| path.canonicalize().ok())
-        .collect();
-    found.sort();
-    found.dedup();
-    match found.as_slice() {
-        [one] => Ok(one.clone()),
-        [] => anyhow::bail!(
-            "no disk attached has the serial {serial}: name it with --disk {serial}=<path>"
-        ),
-        more => anyhow::bail!(
-            "{} disks have the serial {serial}: {}",
-            more.len(),
-            more.iter()
-                .map(|path| path.display().to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    }
+/// The machine's name typed out, after every disk to be written over is said
+/// by name (Q-139) ([`overwritten`]).
+fn confirmed(hostname: &str, targets: &[Target], output: &Output) -> Result<(), Error> {
+    typed(&overwritten(hostname, targets), hostname, output)
 }
 
-/// The machine's name typed out, after every disk to be written over is said
-/// by name (Q-139).
-fn confirmed(hostname: &str, targets: &[Target], output: &Output) -> Result<(), Error> {
+/// What installing `hostname` onto `targets` is confirmed by: every disk
+/// written over said by its path, what it is and the disk it is installed
+/// as; and each that no serial identifies said so, as the disk `--disk`
+/// names it alone, with every serial shown of it.
+fn overwritten(hostname: &str, targets: &[Target]) -> String {
+    use std::fmt::Write as _;
     let disks = targets
         .iter()
         .map(|target| {
@@ -1080,11 +1066,28 @@ fn confirmed(hostname: &str, targets: &[Target], output: &Output) -> Result<(), 
         })
         .collect::<Vec<_>>()
         .join("; ");
-    typed(
-        &format!("Everything on {disks} will be overwritten to install {hostname}."),
-        hostname,
-        output,
-    )
+    let mut question = format!("Everything on {disks} will be overwritten to install {hostname}.");
+    for target in targets {
+        let serial::Identification::Unidentified { shown } = &target.identification else {
+            continue;
+        };
+        let (path, serial) = (target.path.display(), &target.serial);
+        // Written into a string, which cannot fail.
+        let _ = if shown.is_empty() {
+            write!(
+                question,
+                " No serial identifies {path}: it is the disk {serial} only as --disk names it."
+            )
+        } else {
+            write!(
+                question,
+                " No serial identifies {path} as the disk {serial}: it is that disk only as \
+                 --disk names it, and {}.",
+                shown.join("; ")
+            )
+        };
+    }
+    question
 }
 
 /// `question` asked, and confirmed by typing the machine's name, `hostname`.
@@ -1436,6 +1439,7 @@ mod tests {
             member,
             partition: atomos_image::gpt::Guid::from_bytes(super::drawn().expect("drawn")),
             serial: format!("S{member}"),
+            identification: super::serial::Identification::BySerial,
             path: std::path::PathBuf::from(format!("/srv/images/{member}.raw")),
             // Room for the ESP, both slots and a pool (decision 0061).
             bytes: 64 << 30,
@@ -1518,6 +1522,7 @@ mod tests {
             member: 1,
             partition: atomos_image::gpt::Guid::from_bytes([7; 16]),
             serial: "S1".to_owned(),
+            identification: super::serial::Identification::BySerial,
             // Reached by a link named for its serial, and by one named like
             // another device: what carries it is the device's, by its
             // numbers, whatever its path says.
@@ -1586,6 +1591,7 @@ mod tests {
             member,
             partition: atomos_image::gpt::Guid::from_bytes([0; 16]),
             serial: format!("S{member}"),
+            identification: super::serial::Identification::BySerial,
             path: std::path::PathBuf::from(format!("/dev/disk{member}")),
             bytes,
             sector: atomos_image::sector::Size::Bytes512,
@@ -1782,6 +1788,7 @@ mod tests {
             member: 1,
             partition: esp(0),
             serial: "S".to_owned(),
+            identification: super::serial::Identification::BySerial,
             path: std::path::PathBuf::from("/dev/vda"),
             bytes: 1 << 30,
             sector: atomos_image::sector::Size::Bytes512,
@@ -2065,6 +2072,7 @@ mod tests {
             member: 1,
             partition: atomos_image::gpt::Guid::from_bytes([3; 16]),
             serial: "S1".to_owned(),
+            identification: super::serial::Identification::BySerial,
             path: directory.path().join("disk.raw"),
             bytes,
             sector: atomos_image::sector::Size::Bytes512,
@@ -2340,6 +2348,34 @@ mod tests {
             .map_err(|error| atomos_error::said(error.as_ref()))
     }
 
+    /// A disk of this machine that no source shows a serial of -- a loop
+    /// device's, a software RAID's -- which admission refuses to anyone but
+    /// root: a disk that shows its own serial is refused for it before
+    /// root is asked (`install::serial`). A machine with none fails the
+    /// test, saying so.
+    fn a_disk_no_serial_shows() -> std::path::PathBuf {
+        let unidentified = |disk: &std::path::Path| {
+            crate::admission::Found::at(disk).is_ok_and(|found| {
+                super::serial::identified(
+                    "S2",
+                    &found,
+                    &super::serial::Sources::this(),
+                    super::serial::Reader::Nobody,
+                )
+                .is_ok_and(|identification| {
+                    identification
+                        == super::serial::Identification::Unidentified { shown: Vec::new() }
+                })
+            })
+        };
+        crate::admission::tests::disks_of_this_machine()
+            .find(|disk| unidentified(disk))
+            .expect(
+                "a disk of this machine that shows no serial, which the refusal of root is \
+                 shown on: a loop device does (losetup), and this machine has none",
+            )
+    }
+
     #[test]
     fn a_refusal_of_any_disk_comes_before_any_is_written_and_a_mended_one_is_written() {
         // State transition (decision 0133: every check before the first
@@ -2394,19 +2430,20 @@ mod tests {
         // Root writes any file and any disk: only where this is not root, a
         // file of a disk's size this user may only read -- admitted to be
         // written, not to be read -- and a disk of this machine, refused
-        // with root asked first.
+        // with root asked first. The disk is one no source shows a serial
+        // of, a loop device's: a disk that shows its own is refused for
+        // its serial before root is asked (install::serial).
         if !atomos_syscall::process::geteuid().is_root() {
             let fixed = at.join("fixed.raw");
             a_disk(&fixed);
             std::fs::set_permissions(&fixed, std::os::unix::fs::PermissionsExt::from_mode(0o444))
                 .expect("read-only");
             refusals.push((fixed.clone(), format!("cannot write {}", fixed.display())));
-            if let Some(disk) = crate::admission::tests::a_disk_of_this_machine() {
-                refusals.push((
-                    disk.clone(),
-                    format!("writing onto {} needs root", disk.display()),
-                ));
-            }
+            let disk = a_disk_no_serial_shows();
+            refusals.push((
+                disk.clone(),
+                format!("writing onto {} needs root", disk.display()),
+            ));
         }
         for (second, refusal) in refusals {
             let why = installed(&second).expect_err("refused");
@@ -2451,6 +2488,248 @@ mod tests {
         for disk in [&first, &second] {
             assert_eq!(atomos_image::read::image(disk).expect("read").uki, uki);
         }
+    }
+
+    #[test]
+    fn a_disk_named_for_a_serial_it_does_not_carry_is_refused_before_anything_is_written() {
+        // archreview-r19 R19-7, at the admission of every disk (R12-2), by
+        // the coordinator's rule (2026-12-24). Partition over the disk:
+        // found by its serial's link; named and a link names it so; a file
+        // no source shows a serial of, under either reader; a file a link
+        // shows another serial of -- said to a person, refused under --yes,
+        // where nobody reads it (a device the kernel shows another serial
+        // of has a test of its own). The oracle is the
+        // rule: the identification, the refusal's text, and the bytes of
+        // both files, unchanged.
+        use super::serial::{Identification, Reader, Sources};
+        let directory = tempfile::tempdir().expect("a directory");
+        let (by_id, devices) = (directory.path().join("by-id"), directory.path().join("sys"));
+        std::fs::create_dir(&by_id).expect("made");
+        let sources = Sources {
+            by_id: &by_id,
+            devices: &devices,
+        };
+        let disk = |name: &str| {
+            let at = directory.path().join(name);
+            std::fs::write(&at, name.repeat(512)).expect("a disk standing in");
+            at.canonicalize().expect("there")
+        };
+        let (first, second) = (disk("first.raw"), disk("second.raw"));
+        std::os::unix::fs::symlink(&first, by_id.join("virtio-DISK-A")).expect("a link");
+        let settings = atomos_settings::Settings::read(
+            "hostname: box\npools:\n  - pool: data\n    disks: [DISK-A, DISK-B]\n",
+        )
+        .expect("settings");
+        let named = |pairs: &[(&str, &std::path::Path)]| {
+            named_disks(
+                &pairs
+                    .iter()
+                    .map(|(serial, path)| format!("{serial}={}", path.display()))
+                    .collect::<Vec<_>>(),
+            )
+            .expect("named")
+        };
+        let admitted = |named: &std::collections::BTreeMap<String, std::path::PathBuf>, reader| {
+            super::disks_of(&settings, named, None, (&sources, reader))
+        };
+        let identified = |named: &std::collections::BTreeMap<String, std::path::PathBuf>,
+                          reader| {
+            let (targets, _) = admitted(named, reader).expect("admitted");
+            targets
+                .iter()
+                .map(|target| (target.path.clone(), target.identification.clone()))
+                .collect::<Vec<_>>()
+        };
+        let none = || Identification::Unidentified { shown: Vec::new() };
+        // DISK-A found by its link, or named where a link names it so;
+        // DISK-B a file nothing shows a serial of, installed as it was
+        // named under either reader.
+        let expected = vec![
+            (first.clone(), Identification::BySerial),
+            (second.clone(), none()),
+        ];
+        for reader in [Reader::Person, Reader::Nobody] {
+            assert_eq!(identified(&named(&[("DISK-B", &second)]), reader), expected);
+            assert_eq!(
+                identified(&named(&[("DISK-A", &first), ("DISK-B", &second)]), reader),
+                expected
+            );
+        }
+        // Files swapped: the kernel shows no serial of either, and the
+        // link to the first names DISK-A. To a person, said with it;
+        // under --yes, refused, as nobody reads it.
+        let swapped = named(&[("DISK-A", &second), ("DISK-B", &first)]);
+        assert_eq!(
+            identified(&swapped, Reader::Person),
+            vec![
+                (second.clone(), none()),
+                (
+                    first.clone(),
+                    Identification::Unidentified {
+                        shown: vec![format!(
+                            "udev names it virtio-DISK-A in {}",
+                            by_id.display()
+                        )],
+                    }
+                ),
+            ]
+        );
+        let Err(unread) = admitted(&swapped, Reader::Nobody) else {
+            panic!("the swapped disks were admitted under --yes");
+        };
+        assert_eq!(
+            atomos_error::said(unread.as_ref()),
+            format!(
+                "the disk DISK-B of the pool data: {} is not shown to be the disk whose serial is \
+                 DISK-B -- udev names it virtio-DISK-A in {} -- and under --yes nobody reads that \
+                 before it is written over, so nothing has been written: name the disk whose \
+                 serial is DISK-B, confirm this one by the machine's name without --yes, or name \
+                 it in the settings by its own serial",
+                first.display(),
+                by_id.display()
+            )
+        );
+        for (at, name) in [(&first, "first.raw"), (&second, "second.raw")] {
+            assert_eq!(
+                std::fs::read(at).expect("read"),
+                name.repeat(512).into_bytes(),
+                "{name} was written"
+            );
+        }
+    }
+
+    #[test]
+    fn a_device_the_kernel_shows_another_serial_of_is_refused_before_its_admission() {
+        // R19-7's partition of a device: the kernel shows DISK-A of it as
+        // its own, and it is named DISK-B -- the swap a typo makes. The
+        // oracle: refused, naming the path and both serials, before its
+        // admission asks for root; the file admitted beside it as it was.
+        // Every machine the tests run on has a block device the kernel
+        // names.
+        use super::serial::{Reader, Sources};
+        let directory = tempfile::tempdir().expect("a directory");
+        let (by_id, devices) = (directory.path().join("by-id"), directory.path().join("sys"));
+        std::fs::create_dir(&by_id).expect("made");
+        let sources = Sources {
+            by_id: &by_id,
+            devices: &devices,
+        };
+        let second = directory.path().join("second.raw");
+        std::fs::write(&second, "second.raw".repeat(512)).expect("a disk standing in");
+        let settings = atomos_settings::Settings::read(
+            "hostname: box\npools:\n  - pool: data\n    disks: [DISK-A, DISK-B]\n",
+        )
+        .expect("settings");
+        let device = crate::admission::tests::a_disk_of_this_machine()
+            .expect("a block device of this machine, which every test machine has");
+        let crate::admission::Identity::Device(numbers) = crate::admission::Found::at(&device)
+            .expect("found")
+            .identity()
+        else {
+            panic!("{} is a block device", device.display());
+        };
+        let under = devices.join(format!(
+            "{}:{}",
+            atomos_syscall::fs::major(numbers),
+            atomos_syscall::fs::minor(numbers)
+        ));
+        std::fs::create_dir_all(&under).expect("made");
+        std::fs::write(under.join("serial"), "DISK-A\n").expect("written");
+        let swapped = named_disks(&[
+            format!("DISK-A={}", second.display()),
+            format!("DISK-B={}", device.display()),
+        ])
+        .expect("named");
+        let Err(refused) = super::disks_of(&settings, &swapped, None, (&sources, Reader::Person))
+        else {
+            panic!("the swapped disk was admitted");
+        };
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            format!(
+                "the disk DISK-B of the pool data: {} is not the disk whose serial is DISK-B: \
+                 the kernel shows the serial DISK-A -- and nothing has been written: name the \
+                 disk whose serial is DISK-B, or name this one in the settings by its own \
+                 serial",
+                device.display()
+            )
+        );
+        assert_eq!(
+            std::fs::read(&second).expect("read"),
+            "second.raw".repeat(512).into_bytes(),
+            "the file admitted beside it was written"
+        );
+    }
+
+    #[test]
+    fn a_disk_no_serial_identifies_is_said_so_where_it_is_confirmed_and_reported() {
+        // R19-7 and the coordinator's rule: the confirmation says plainly
+        // that no serial identifies a disk installed as `--disk` names it,
+        // with every serial shown of it; a disk its serial identifies is
+        // said as before. The oracle is the specification's wording.
+        use super::serial::Identification;
+        let target = |member: u32, identification| Target {
+            pool: "data".to_owned(),
+            member,
+            partition: atomos_image::gpt::Guid::from_bytes([0; 16]),
+            serial: format!("S{member}"),
+            identification,
+            path: std::path::PathBuf::from(format!("/dev/vd{member}")),
+            bytes: 1 << 30,
+            sector: atomos_image::sector::Size::Bytes512,
+            device: true,
+            numbers: (254, 16 * member),
+            said: format!("vd{member}: 1.0 GiB, not removable"),
+        };
+        let targets = [
+            target(1, Identification::BySerial),
+            target(2, Identification::Unidentified { shown: Vec::new() }),
+            target(
+                3,
+                Identification::Unidentified {
+                    shown: vec![
+                        "its USB bridge shows the serial B".to_owned(),
+                        "udev names it ata-M_X in /dev/disk/by-id".to_owned(),
+                    ],
+                },
+            ),
+        ];
+        assert_eq!(
+            super::overwritten("box", &targets),
+            "Everything on /dev/vd1 (vd1: 1.0 GiB, not removable), the disk S1 of the pool data; \
+             /dev/vd2 (vd2: 1.0 GiB, not removable), the disk S2 of the pool data; /dev/vd3 (vd3: \
+             1.0 GiB, not removable), the disk S3 of the pool data will be overwritten to install \
+             box. No serial identifies /dev/vd2: it is the disk S2 only as --disk names it. No \
+             serial identifies /dev/vd3 as the disk S3: it is that disk only as --disk names it, \
+             and its USB bridge shows the serial B; udev names it ata-M_X in /dev/disk/by-id."
+        );
+        let mut expected = atomos_output::Summary::new("Installed");
+        expected
+            .row(["Machine", "box"])
+            .row(["Machine ID", "0123abcd"])
+            .row(["Pool data", "/dev/vd1 (S1), 1.0 GiB"]);
+        for member in [2, 3] {
+            expected.row([
+                "Pool data".to_owned(),
+                format!(
+                    "/dev/vd{member} (S{member}, named by --disk: no serial identifies it), 1.0 GiB"
+                ),
+            ]);
+        }
+        expected.row([
+            "Boot entries",
+            "none written -- another machine's: the firmware starts each disk by its fallback \
+             path, EFI/BOOT/BOOTX64.EFI",
+        ]);
+        assert_eq!(
+            super::installed(
+                "box",
+                "0123abcd\n",
+                &targets,
+                &Err("another machine's".to_owned())
+            ),
+            expected
+        );
     }
 
     #[test]

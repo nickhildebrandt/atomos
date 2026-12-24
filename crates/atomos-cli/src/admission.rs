@@ -423,12 +423,17 @@ pub(crate) mod tests {
     /// The first whole disk this machine's kernel names under `/dev`, where
     /// there is one: what a test that is not root is refused.
     pub(crate) fn a_disk_of_this_machine() -> Option<PathBuf> {
+        disks_of_this_machine().next()
+    }
+
+    /// Every disk of this machine that has its node in `/dev`.
+    pub(crate) fn disks_of_this_machine() -> impl Iterator<Item = PathBuf> {
         std::fs::read_dir("/sys/block")
             .into_iter()
             .flatten()
             .flatten()
             .map(|entry| Path::new("/dev").join(entry.file_name()))
-            .find(|path| path.exists())
+            .filter(|path| path.exists())
     }
 
     /// What admitting `at` under either policy says, refused.

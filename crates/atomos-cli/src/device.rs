@@ -960,8 +960,12 @@ fn said(sys: &Path, holds: u64) -> String {
         parts.push(maker.join(" "));
     }
     parts.push(atomos_output::size(holds));
-    if let Some(serial) = serial(sys, &read) {
-        parts.push(format!("serial {serial}"));
+    match serial_of(sys) {
+        Some(KernelSerial::Disk(serial)) => parts.push(format!("serial {serial}")),
+        Some(KernelSerial::Bridge(serial)) => {
+            parts.push(format!("its USB bridge's serial {serial}"));
+        }
+        None => {}
     }
     parts.push(
         match read(&sys.join("removable")).as_deref() {
@@ -973,26 +977,91 @@ fn said(sys: &Path, holds: u64) -> String {
     parts.join(", ")
 }
 
+/// A serial the kernel shows of a disk, and whose it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum KernelSerial {
+    /// The disk's own: a virtio disk's, the unit serial number its SCSI
+    /// device answers, its `NVMe` controller's, or the USB device's a disk
+    /// that comes out is -- a stick's, which udev names it by (`usb_id`).
+    Disk(String),
+    /// The USB bridge's above a disk that does not come out -- an
+    /// enclosure's -- which udev asks for the serial of the disk behind it
+    /// (`ata_id` before `usb_id`, for `removable` nought): no serial of the
+    /// disk's.
+    Bridge(String),
+}
+
 /// The serial the kernel knows of the disk under `sys`: its own -- a
-/// virtio disk's -- or its device's, an `NVMe` controller's, or the nearest
-/// above it that has one, up to the USB device it is, a stick's. Nothing for
-/// a disk whose serial the kernel does not show, a SATA drive's, which only
-/// an inquiry asks, nor for a USB device without one.
-fn serial(sys: &Path, read: &impl Fn(&Path) -> Option<String>) -> Option<String> {
-    read(&sys.join("serial")).or_else(|| {
-        let device = std::fs::canonicalize(sys.join("device")).ok()?;
-        for above in device.ancestors().take(8) {
-            if let Some(serial) = read(&above.join("serial")) {
-                return Some(serial);
-            }
-            // A USB device ends the search, with its serial or without: what
-            // is above it, its hub's, is no serial of the disk's.
-            if above.join("idVendor").exists() {
-                return None;
-            }
+/// virtio disk's -- the product serial number its SCSI device answers
+/// (`device/vpd_pg80`, [`atomos_hardware::sysfs::unit_serial`]) -- a
+/// SAS disk's, or a SATA disk's as libata answers for it -- or its device's,
+/// an `NVMe` controller's, or the nearest above it that has one, up to the
+/// USB device it is: a stick's, or the bridge's of a disk that does not come
+/// out ([`KernelSerial::Bridge`]). Nothing for a disk that reports none, nor
+/// for a USB device without one, whose hub's serial is none of the disk's.
+/// Written as udev writes it ([`as_udev_writes`]): as `/dev/disk/by-id` and
+/// `lsblk` show it, and as a settings file names the disk.
+pub(crate) fn serial_of(sys: &Path) -> Option<KernelSerial> {
+    let written = |read: &[u8]| Some(as_udev_writes(read)).filter(|serial| !serial.is_empty());
+    let read = |at: &Path| std::fs::read(at).ok().and_then(|bytes| written(&bytes));
+    if let Some(own) = read(&sys.join("serial")).or_else(|| {
+        let page = std::fs::read(sys.join("device/vpd_pg80")).ok()?;
+        written(atomos_hardware::sysfs::unit_serial(&page)?)
+    }) {
+        return Some(KernelSerial::Disk(own));
+    }
+    let device = std::fs::canonicalize(sys.join("device")).ok()?;
+    for above in device.ancestors().take(8) {
+        let serial = read(&above.join("serial"));
+        // A USB device ends the search, with its serial or without: what
+        // is above it, its hub's, is no serial of the disk's.
+        if above.join("idVendor").exists() {
+            let comes_out = read(&sys.join("removable")).as_deref() == Some("1");
+            return serial.map(|serial| {
+                if comes_out {
+                    KernelSerial::Disk(serial)
+                } else {
+                    KernelSerial::Bridge(serial)
+                }
+            });
         }
-        None
-    })
+        if let Some(serial) = serial {
+            return Some(KernelSerial::Disk(serial));
+        }
+    }
+    None
+}
+
+/// A serial as udev writes the bytes it reads of a disk
+/// (`ID_SERIAL_SHORT`; systemd's `udev_replace_whitespace` and then
+/// `udev_replace_chars`): the blanks C's `isspace` names dropped at either
+/// end and each run of them within one `_`; then each character a device's
+/// name may not hold -- anything but a letter, a digit, one of `#+-.:=@_`,
+/// an escape `\x` or a character of UTF-8 beyond ASCII -- a `_`, and each
+/// byte that is no UTF-8 one `_`.
+pub(crate) fn as_udev_writes(read: &[u8]) -> String {
+    let blank = |byte: &u8| matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r');
+    let joined = read
+        .split(blank)
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(&b'_');
+    let mut written = String::with_capacity(joined.len());
+    for chunk in joined.utf8_chunks() {
+        let mut characters = chunk.valid().chars().peekable();
+        while let Some(character) = characters.next() {
+            if character == '\\' && characters.next_if_eq(&'x').is_some() {
+                written.push_str("\\x");
+                continue;
+            }
+            let kept = character.is_ascii_alphanumeric()
+                || "#+-.:=@_".contains(character)
+                || !character.is_ascii();
+            written.push(if kept { character } else { '_' });
+        }
+        written.extend(std::iter::repeat_n('_', chunk.invalid().len()));
+    }
+    written
 }
 
 /// Where the disk under `sys` or any of its partitions is mounted, as the
@@ -1176,8 +1245,8 @@ pub(crate) mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
-        Device, IntoFile, Laid, Onto, Out, alone, esp_unopened, in_use, mounted, named, said,
-        sector_of, sector_said, unopened, whole_disk,
+        Device, IntoFile, KernelSerial, Laid, Onto, Out, alone, as_udev_writes, esp_unopened,
+        in_use, mounted, named, said, sector_of, sector_said, serial_of, unopened, whole_disk,
     };
     use crate::direct::Alignment;
 
@@ -1443,10 +1512,18 @@ pub(crate) mod tests {
         let usb = directory.path().join("usb1/1-2");
         std::fs::create_dir_all(usb.join("host0/target0/0:0:0:0")).expect("made");
         std::fs::write(usb.join("serial"), "4C530001\n").expect("written");
+        std::fs::write(usb.join("idVendor"), "0781\n").expect("written");
         std::fs::remove_dir_all(sys.join("device")).expect("removed");
         std::os::unix::fs::symlink(usb.join("host0/target0/0:0:0:0"), sys.join("device"))
             .expect("a link");
         assert_eq!(said(&sys, 1 << 30), "1.0 GiB, serial 4C530001, removable");
+        // A disk that does not come out: the serial is its USB bridge's.
+        std::fs::write(sys.join("removable"), "0\n").expect("written");
+        assert_eq!(
+            said(&sys, 1 << 30),
+            "1.0 GiB, its USB bridge's serial 4C530001, not removable"
+        );
+        std::fs::write(sys.join("removable"), "1\n").expect("written");
         std::fs::write(sys.join("serial"), "virtio-1\n").expect("written");
         assert_eq!(said(&sys, 1 << 30), "1.0 GiB, serial virtio-1, removable");
         std::fs::remove_file(sys.join("serial")).expect("removed");
@@ -1475,6 +1552,103 @@ pub(crate) mod tests {
         assert_eq!(
             in_use(&directory.path().join("gone"), &[mount("8:1", "/boot")]),
             Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_serial_is_written_as_udev_writes_it() {
+        // Partition over udev's `replace_whitespace` and `replace_chars`
+        // (systemd, src/shared/udev-util.c), the oracle of what
+        // `/dev/disk/by-id` and `lsblk` show: blanks at either end and runs
+        // of them within, C's `isspace` among them; the characters a
+        // device's name holds and those it does not; an escape; characters
+        // beyond ASCII; and bytes that are no UTF-8, one `_` each.
+        for (read, written) in [
+            (&b"S5GXNJ0XA07678R     \n"[..], "S5GXNJ0XA07678R"),
+            (b"  WD-WCC4 E1 \t\x0b\x0c\r X\n", "WD-WCC4_E1_X"),
+            (b"#+-.:=@_", "#+-.:=@_"),
+            (b"a/b*c\x07d", "a_b_c_d"),
+            (b"a\\x41\\b", "a\\x41_b"),
+            (
+                "Gr\u{fc}\u{df}e \u{fffd}".as_bytes(),
+                "Gr\u{fc}\u{df}e_\u{fffd}",
+            ),
+            (b"A\xff\xfeB\xe2\x82", "A__B__"),
+            (b" \n", ""),
+        ] {
+            assert_eq!(as_udev_writes(read), written, "{read:?}");
+        }
+    }
+
+    #[test]
+    fn a_disk_s_serial_is_the_kernel_s_nearest_one_as_udev_writes_it() {
+        // Partition over where the kernel shows a disk's serial: its own (a
+        // virtio disk), its SCSI device's unit serial number page (SATA,
+        // SAS), its controller's (NVMe), none -- blank, a page of another
+        // kind, nothing above it -- and nothing at all. The oracle is the
+        // kernel's sysfs layout of each.
+        let disk = |serial: &str| Some(KernelSerial::Disk(serial.to_owned()));
+        let directory = tempfile::tempdir().expect("a directory");
+        let controller = directory.path().join("pci/nvme/nvme0");
+        std::fs::create_dir_all(&controller).expect("made");
+        let sys = directory.path().join("259:0");
+        std::fs::create_dir_all(&sys).expect("made");
+        assert_eq!(serial_of(&sys), None, "nothing shown");
+        std::os::unix::fs::symlink(&controller, sys.join("device")).expect("a link");
+        assert_eq!(serial_of(&sys), None, "nothing above it");
+        std::fs::write(controller.join("serial"), "S5GXNJ0XA07678R     \n").expect("written");
+        assert_eq!(serial_of(&sys), disk("S5GXNJ0XA07678R"));
+        // The unit serial number its SCSI device answers before what is
+        // above it -- a SATA disk's, as libata answers -- and a page that
+        // is none, or holds blanks alone, is no serial.
+        for (page, serial) in [
+            (&b"\x00\x80\x00\x14    1904E1E50870    "[..], "1904E1E50870"),
+            (b"\x00\x80\x00\x02  ", "S5GXNJ0XA07678R"),
+            (b"\x00\x83\x00\x02S1", "S5GXNJ0XA07678R"),
+        ] {
+            std::fs::write(controller.join("vpd_pg80"), page).expect("written");
+            assert_eq!(serial_of(&sys), disk(serial), "{page:?}");
+        }
+        // Its own before anything else, and a blank one is none.
+        std::fs::write(sys.join("serial"), b"AB\xffC D\n").expect("written");
+        assert_eq!(serial_of(&sys), disk("AB_C_D"));
+        std::fs::write(sys.join("serial"), "   \n").expect("written");
+        assert_eq!(serial_of(&sys), disk("S5GXNJ0XA07678R"));
+    }
+
+    #[test]
+    fn a_usb_disk_s_serial_is_its_usb_device_s_and_never_its_hub_s() {
+        // Partition over a disk on USB (the review's finding on the search's
+        // end): its USB device without a serial -- the root hub above it
+        // shows its host controller's bus name as `serial`, which is none
+        // of the disk's -- and with one, the disk's own where the disk comes
+        // out (a stick, `usb_id`), its bridge's where it does not (an
+        // enclosure, whose disk udev asks itself). The oracle is udev's
+        // 60-persistent-storage.rules and the kernel's USB layout.
+        let directory = tempfile::tempdir().expect("a directory");
+        let hub = directory.path().join("usb1");
+        let stick = hub.join("1-2");
+        let scsi = stick.join("1-2:1.0/host0/target0:0:0/0:0:0:0");
+        std::fs::create_dir_all(&scsi).expect("made");
+        for device in [&hub, &stick] {
+            std::fs::write(device.join("idVendor"), "0781\n").expect("written");
+        }
+        std::fs::write(hub.join("serial"), "0000:00:14.0\n").expect("written");
+        let sys = directory.path().join("8:0");
+        std::fs::create_dir_all(&sys).expect("made");
+        std::os::unix::fs::symlink(&scsi, sys.join("device")).expect("a link");
+        assert_eq!(serial_of(&sys), None, "the hub's serial is no disk's");
+        std::fs::write(stick.join("serial"), "4C530001\n").expect("written");
+        assert_eq!(
+            serial_of(&sys),
+            Some(KernelSerial::Bridge("4C530001".to_owned())),
+            "a disk that does not come out: its bridge's"
+        );
+        std::fs::write(sys.join("removable"), "1\n").expect("written");
+        assert_eq!(
+            serial_of(&sys),
+            Some(KernelSerial::Disk("4C530001".to_owned())),
+            "a disk that comes out: its own"
         );
     }
 
