@@ -14,8 +14,8 @@ use atomos_frametrace::frames::{self, Output, blanks_between};
 use atomos_frametrace::latency;
 use atomos_frametrace::marker::Input;
 use atomos_frametrace::run::{self, Idle, Invalidity, Settings, Unmet, Verdict};
-use atomos_frametrace::statistics;
 use atomos_frametrace::trace::{self, Trace};
+use atomos_statistics::{Level, Sample};
 
 /// The vkms mode's refresh: 65 MHz over 1344 by 806, 16,665,600 ns.
 const VKMS_60_NS: i64 = 16_665_600;
@@ -106,7 +106,7 @@ fn a_steady_flip_stream_shows_no_false_drop() {
     assert_eq!(animation.marginal, 0);
     // modetest flips right after a blank: its slack is nearly a refresh,
     // as niri's was in the research.
-    assert_eq!(animation.slack(500), Some(16_594_622));
+    assert_eq!(animation.slack(Level::MEDIAN), Some(16_594_622));
 }
 
 #[test]
@@ -212,14 +212,18 @@ fn a_blocking_atomic_commit_is_the_flip_s_it_waited_for() {
 #[test]
 fn a_noisy_host_makes_the_run_invalid() {
     // On the shared build VM, a host under load: two of 180 blanks
-    // handled more than 0.5 ms late make the 99th percentile.
+    // handled more than 0.5 ms late make the 99th percentile, which lies
+    // between the 178th and the 179th lateness in order (decision 0343):
+    // worked by hand from the trace, 769,719 ns.
     let run = run::judged(&recorded("steady-60"), &Settings::lasting(2_900_000_000));
     assert_eq!(
         run.verdict,
-        Verdict::Invalid(vec![Invalidity::HandlersLate { p99_ns: 833_378 }])
+        Verdict::Invalid(vec![Invalidity::HandlersLate { p99_ns: 769_719 }])
     );
     let handler = run.handler.expect("blanks");
-    assert_eq!((handler.p50_ns, handler.max_ns), (144_578, 1_398_578));
+    // Each worked by hand from the trace's 180 blanks, the time each was
+    // handled less its own, by Hyndman and Fan's eighth definition.
+    assert_eq!((handler.p50_ns, handler.max_ns), (144_778, 1_398_578));
 }
 
 #[test]
@@ -250,9 +254,26 @@ fn input_to_latch_is_measured_from_each_mark() {
         "{:?}",
         measured.samples_ns
     );
-    assert_eq!(statistics::median(&measured.samples_ns), Some(22_592_422));
-    // The host was noisy while it ran: the measurement is invalid.
-    assert_eq!(measured.handler_p99_ns, Some(1_949_578));
+    // The median of the twenty: the mean of the tenth and the eleventh,
+    // 22,592,422 ns and the one after it (decision 0343).
+    let mut sorted = measured.samples_ns.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted[9], 22_592_422);
+    assert_eq!(
+        Sample::of_integers(&measured.samples_ns).map(|sample| sample.median_rounded()),
+        Ok(22_628_922)
+    );
+    // Their mean, a half rounded up.
+    assert!((0..=1).contains(&(2 * 22_628_922 - (sorted[9] + sorted[10]))));
+    // The host was noisy while it ran: the measurement is invalid. Its
+    // 214 blanks' lateness at the 99th percentile, worked by hand.
+    assert!(
+        measured
+            .invalid
+            .contains(&Invalidity::HandlersLate { p99_ns: 2_040_219 }),
+        "{:?}",
+        measured.invalid
+    );
     // And modetest drew a frame at every blank: a motion is measured in an
     // idle scene until the cursor's position is probed (M22.102).
     assert_eq!(measured.unmet, [latency::Unmet::Busy { new_frames: 213 }]);

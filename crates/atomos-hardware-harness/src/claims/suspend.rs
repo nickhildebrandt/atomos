@@ -25,7 +25,7 @@
 
 use std::time::Duration;
 
-use atomos_frametrace::statistics::quantile;
+use atomos_statistics::Sample;
 
 use crate::command::Settings;
 use crate::machine::{self, Machine};
@@ -295,11 +295,11 @@ fn judged(
         i64::from(failed),
         Unit::Count,
     ));
-    for (name, value) in [
-        ("resume-p50", quantile(&resumes, 500)),
-        ("resume-max", quantile(&resumes, 1_000)),
-    ] {
-        if let Some(value) = value {
+    if let Ok(resumes) = Sample::of_integers(&resumes) {
+        for (name, value) in [
+            ("resume-p50", resumes.median_rounded()),
+            ("resume-max", resumes.most_rounded()),
+        ] {
             record
                 .measures
                 .push(Measure::new(name, value, Unit::Microseconds));

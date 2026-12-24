@@ -341,13 +341,12 @@ pub(crate) fn served(machine: &Machine) -> Duration {
     )
 }
 
-/// What a measurement's `times` say, each by the nearest rank: how many,
-/// the least, the median and the 90th percentile -- each with its
-/// distribution-free interval at 95 % confidence, a side the sample is too
-/// small for said as `-` (`atomos_frametrace::statistics`, the order
-/// statistics every measure of the desktop is said in) -- and the most.
+/// What a measurement's `times` say, in the statistics every measure is
+/// said in (`atomos_statistics`, decision 0343): how many, the least, the
+/// median and the 90th percentile -- each with its confidence sequence at
+/// 95 %, a side the sample is too small for said as `-` -- and the most.
 pub(crate) fn spread(times: &[Duration]) -> String {
-    use atomos_frametrace::statistics::{interval, quantile};
+    use atomos_statistics::{Level, QuantileSequence, Sample};
     let micros: Vec<i64> = times
         .iter()
         .map(|took| i64::try_from(took.as_micros()).expect("a boot's time in microseconds"))
@@ -360,26 +359,28 @@ pub(crate) fn spread(times: &[Duration]) -> String {
                 |micros| format!("{:.2} s", Duration::from_micros(micros).as_secs_f64()),
             )
     };
-    let estimated = |per_mille| {
-        interval(&micros, per_mille, 950).map_or_else(
-            || "-".to_owned(),
-            |estimate| {
-                format!(
-                    "{} (95 % between {} and {})",
-                    seconds(Some(estimate.point)),
-                    seconds(estimate.lower),
-                    seconds(estimate.upper)
-                )
-            },
+    let Ok(sample) = Sample::of_integers(&micros) else {
+        return "no boots".to_owned();
+    };
+    let estimated = |level: Level| {
+        let mut sequence = QuantileSequence::new(level, Level::percent::<95>());
+        for took in &micros {
+            sequence.observe_integer(*took);
+        }
+        format!(
+            "{} (95 % between {} and {})",
+            seconds(Some(sample.quantile_rounded(level))),
+            seconds(sequence.lower_rounded()),
+            seconds(sequence.upper_rounded())
         )
     };
     format!(
         "{} boots: least {}, median {}, 90th percentile {}, most {}",
         times.len(),
-        seconds(quantile(&micros, 0)),
-        estimated(500),
-        estimated(900),
-        seconds(quantile(&micros, 1000))
+        seconds(Some(sample.least_rounded())),
+        estimated(Level::MEDIAN),
+        estimated(Level::percent::<90>()),
+        seconds(Some(sample.most_rounded()))
     )
 }
 

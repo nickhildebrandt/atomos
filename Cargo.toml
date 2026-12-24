@@ -202,6 +202,7 @@ members = [
     "crates/atomos-cbor",
     "crates/atomos-security-documents",
     "crates/atomos-desktop-entry",
+    "crates/atomos-statistics",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -582,6 +583,7 @@ atomos-openssl = { path = "crates/atomos-openssl", version = "0.1.0" }
 atomos-hardware-harness = { path = "crates/atomos-hardware-harness", version = "0.1.0" }
 atomos-security-documents = { path = "crates/atomos-security-documents", version = "0.1.0" }
 atomos-desktop-entry = { path = "crates/atomos-desktop-entry", version = "0.1.0" }
+atomos-statistics = { path = "crates/atomos-statistics", version = "0.1.0" }
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code

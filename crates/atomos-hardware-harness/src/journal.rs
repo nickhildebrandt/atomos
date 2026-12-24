@@ -59,7 +59,7 @@ const RECORD: FieldName = FieldName::new("ATOMOS_RECORD");
 pub const fn priority(verdict: Verdict) -> Priority {
     match verdict {
         Verdict::Held | Verdict::Recorded => Priority::Info,
-        Verdict::Unmet | Verdict::Invalid => Priority::Warning,
+        Verdict::Unmet | Verdict::Invalid | Verdict::Undecided => Priority::Warning,
         Verdict::Failed => Priority::Error,
     }
 }
@@ -225,6 +225,7 @@ mod tests {
         assert_eq!(priority(Verdict::Recorded), Priority::Info);
         assert_eq!(priority(Verdict::Unmet), Priority::Warning);
         assert_eq!(priority(Verdict::Invalid), Priority::Warning);
+        assert_eq!(priority(Verdict::Undecided), Priority::Warning);
         assert_eq!(priority(Verdict::Failed), Priority::Error);
         let mut bare = record();
         bare.measures.clear();

@@ -586,7 +586,6 @@ crates/atomos-ci/src/hardware/mod.rs	Duration::from_mins(16)	the deadline a clai
 crates/atomos-ci/src/hardware/mod.rs	Duration::from_secs(1160)	the deadline of a claim of samples, the arithmetic's subject
 crates/atomos-ci/src/hardware/mod.rs	Duration::from_mins(43)	the deadline of three suspend cycles of ten minutes, the arithmetic's subject
 crates/atomos-ci/src/hardware/remote.rs	Duration::from_secs(5)	the connect timeout a poll hands ssh, read back from its command line
-crates/atomos-hardware-harness/src/claims/latency.rs	Duration::from_micros(7)	the phase of each injected motion, a test's input
 crates/atomos-hardware-harness/src/injection.rs	Duration::from_millis(1)	a pause the recording clock counts, the seam's subject
 crates/atomos-hardware-harness/src/pace.rs	Duration::from_millis(2)	the pause whose passing on the wall clock the test measures
 crates/atomos-media-harness/tests/claims.rs	Duration::from_secs(0)	the limit an encode just started cannot end within, the error's subject
