@@ -51,6 +51,14 @@
 //! driver links nothing of the product (decision 0200), the baseline's
 //! crate among it -- so this reader is told the baseline, never linked to it.
 //!
+//! `[env] ATOMOS_SYSROOT` is read and left out too, by its one value: the
+//! sysroot beneath the workspace, `target/sysroot` whatever target
+//! directory cargo builds into (`atomos-sysroot`, roadmap M24.8), which this
+//! environment does not hold. A crate that links
+//! a library of the sysroot is refused here by its build script, naming
+//! what lays it, until the environment carries the sysroot -- never linked
+//! against what the environment's packages happen to hold.
+//!
 //! A setting the workspace needs beyond these is added here, on purpose,
 //! with what it may say -- never passed on unread.
 //!
@@ -80,6 +88,13 @@ const XTASK_COMMAND: &str = "run --quiet --profile tooling --package atomos-xtas
 
 /// The variable of the flags the `cc` crate compiles C for the target with.
 const CFLAGS: &str = "CFLAGS_x86_64_unknown_linux_gnu";
+
+/// The variable that names atomos's sysroot (`atomos_sysroot::VARIABLE`),
+/// and the one value it is read with: read, and left out.
+const SYSROOT: (&str, &str) = (
+    "ATOMOS_SYSROOT",
+    "{ value = \"target/sysroot\", relative = true }",
+);
 
 /// The codegen settings a `-C` is read with: those that choose the
 /// processor, of which only the baseline's `target-cpu` is passed on.
@@ -251,6 +266,7 @@ pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
                 rustflags(&settings.rustflags, number, processor)?;
                 "rustflags"
             }
+            (Table::Env, Some((name, value))) if (name, value) == SYSROOT => SYSROOT.0,
             (Table::Env, Some((CFLAGS, value))) => {
                 let flags = basic_string(value).ok_or_else(unpassed)?;
                 for flag in flags.split(' ') {
@@ -660,6 +676,11 @@ mod tests {
                 "[env]\nCFLAGS_x86_64_unknown_linux_gnu=\"-march=BASELINE\"\n",
                 2,
             ),
+            ("[env]\nATOMOS_SYSROOT = \"/usr\"\n", 2),
+            (
+                "[env]\nATOMOS_SYSROOT = { value = \"/\", relative = true }\n",
+                2,
+            ),
         ] {
             let text = on_the_baseline(text);
             let refused = read(&text).expect_err(&text);
@@ -871,6 +892,11 @@ mod tests {
             (
                 "[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n\
                  CFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n",
+                3,
+            ),
+            (
+                "[env]\nATOMOS_SYSROOT = { value = \"target/sysroot\", relative = true }\n\
+                 ATOMOS_SYSROOT = { value = \"target/sysroot\", relative = true }\n",
                 3,
             ),
         ] {
