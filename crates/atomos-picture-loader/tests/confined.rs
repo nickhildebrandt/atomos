@@ -3,8 +3,9 @@
 //! The decode helper confined: its list of system calls, the trace of its
 //! reference work; what its confinement refuses (decision 0139, rules
 //! R22.52); a JPEG opened through the program's side under the helper's own
-//! confinement, end to end; and the first frame's processor time against
-//! its budget (rule R22.7, measurement 0173).
+//! confinement, end to end, the helpers it finds by descent exactly those
+//! it started; and the first frame's processor time against its budget
+//! (rule R22.7, measurement 0173).
 //!
 //! The helper of the trace, the breakers and the budget is this binary
 //! itself, started as the probe: its `main` takes its descriptors as the
@@ -139,6 +140,10 @@ fn main() {
         Trial::test(
             "a_picture_handed_as_a_sealed_copy_is_the_frame_its_file_gives",
             a_picture_handed_as_a_sealed_copy_is_the_frame_its_file_gives,
+        ),
+        Trial::test(
+            "the_helpers_found_are_exactly_those_started",
+            the_helpers_found_are_exactly_those_started,
         ),
         Trial::test(
             "the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over",
@@ -651,24 +656,122 @@ fn the_filter_ends_the_helper_at_a_path_opened_and_at_a_call_off_its_list() -> R
     Ok(())
 }
 
-/// The status lines of every process this one started that runs the
-/// helper: each process whose parent is this one and whose name is the
-/// helper's -- its program's name, cut to the kernel's fifteen bytes. Its
-/// program's path is not to be read: a confined helper is no longer
-/// dumpable, and its `exe` link refuses another process.
-fn helpers_statuses() -> Vec<String> {
-    let parent = format!("\nPPid:\t{}\n", std::process::id());
-    let name = "Name:\tatomos-picture-\n";
-    let mut statuses = Vec::new();
-    for process in std::fs::read_dir("/proc").expect("the processes").flatten() {
-        let Ok(status) = std::fs::read_to_string(process.path().join("status")) else {
-            continue;
-        };
-        if status.starts_with(name) && status.contains(&parent) {
-            statuses.push(status);
+/// The status lines of the helpers this process runs, each by its process
+/// ID, where they are exactly the helpers it `started`: a helper running that
+/// is not among them, or one among them that runs no longer, fails.
+///
+/// The helpers are found by descent (CONTRIBUTING.md §5d rule 43): each of
+/// this process's descendants whose name is the helper's -- its program's
+/// name, cut to the kernel's fifteen bytes. Its program's path is not to be
+/// read: a confined helper is no longer dumpable, and its `exe` link
+/// refuses another process. One look is the answer, as each caller asks
+/// only where a helper has answered it, so runs the helper's program, or
+/// was ended and waited for, so is listed no more; a descendant that ends
+/// between the listing and the reading of its status is none.
+fn helpers_statuses(started: &BTreeSet<u32>) -> Result<BTreeMap<u32, String>, Discrepancy> {
+    let running: BTreeMap<u32, String> = atomos_testkit::processes::descendants(std::process::id())
+        .into_iter()
+        .filter_map(|process| {
+            let status = std::fs::read_to_string(format!("/proc/{process}/status")).ok()?;
+            status
+                .starts_with("Name:\tatomos-picture-\n")
+                .then_some((process, status))
+        })
+        .collect();
+    let found: BTreeSet<u32> = running.keys().copied().collect();
+    if found != *started {
+        return Err(Discrepancy::Differ {
+            running: found,
+            started: started.clone(),
+        });
+    }
+    Ok(running)
+}
+
+/// Whether each of the helpers' `statuses` is its own process's -- its
+/// `Pid` line the process ID it was read by -- and says the helper's
+/// confinement: no new privileges, and a seccomp filter (decision 0139).
+fn confined(statuses: &BTreeMap<u32, String>) -> Result<(), Failed> {
+    for (process, status) in statuses {
+        if !(status.contains(&format!("\nPid:\t{process}\n"))
+            && status.contains("\nNoNewPrivs:\t1\n")
+            && status.contains("\nSeccomp:\t2\n"))
+        {
+            return Err(format!("the status of helper {process}: {status:?}").into());
         }
     }
-    statuses
+    Ok(())
+}
+
+/// Why the helpers this process runs are not exactly those it started.
+#[derive(Debug, PartialEq, Eq)]
+enum Discrepancy {
+    /// The helpers running and those started, by process ID, differ.
+    Differ {
+        running: BTreeSet<u32>,
+        started: BTreeSet<u32>,
+    },
+}
+
+impl std::fmt::Display for Discrepancy {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Differ { running, started } => write!(
+                formatter,
+                "the helpers running {running:?}, those started {started:?}"
+            ),
+        }
+    }
+}
+
+fn the_helpers_found_are_exactly_those_started() -> Result<(), Failed> {
+    let directory = directory();
+    let (gif, _) = written(directory.path(), "picture.gif", b"GIF89a\x01\x00\x01\x00");
+    let request = Request::fitted(32, 32, Colour::Native).expect("a box");
+    // A helper past its start: its refusal of the GIF is said by the
+    // helper's program.
+    let refusing = || -> Result<Loader, Failed> {
+        let mut loader =
+            Loader::start(Path::new(HELPER), &gif).map_err(|error| atomos_error::said(&error))?;
+        match loader.frame(request, Timeout::Answer.duration()) {
+            Err(Error::Refused {
+                refusal: Refusal::Unsupported,
+            }) => Ok(loader),
+            other => Err(format!("a GIF: {other:?}").into()),
+        }
+    };
+    let first_loader = refusing()?;
+    let second_loader = refusing()?;
+    let first = process_id(first_loader.pidfd());
+    let second = process_id(second_loader.pidfd());
+    // The control: both found, as started, each its own and confined.
+    confined(&helpers_statuses(&BTreeSet::from([first, second]))?)?;
+    // Each breaker names as started what is not running: the comparison
+    // refuses it with the two sets as they are.
+    let differ = |started: &[u32], running: &[u32]| -> Result<(), Failed> {
+        let started: BTreeSet<u32> = started.iter().copied().collect();
+        let wanted = Discrepancy::Differ {
+            running: running.iter().copied().collect(),
+            started: started.clone(),
+        };
+        match helpers_statuses(&started) {
+            Err(discrepancy) if discrepancy == wanted => Ok(()),
+            other => Err(format!("{started:?} against {running:?} running: {other:?}").into()),
+        }
+    };
+    // A helper running that the test did not start: here the second, not
+    // named.
+    differ(&[first], &[first, second])?;
+    // A helper started that runs no longer: the second, ended; and as many
+    // named as run, but another.
+    second_loader
+        .end()
+        .map_err(|error| atomos_error::said(&error))?;
+    differ(&[first, second], &[first])?;
+    differ(&[second], &[first])?;
+    // The control: the first found alone, as it runs alone.
+    confined(&helpers_statuses(&BTreeSet::from([first]))?)?;
+    Ok(())
 }
 
 fn a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement() -> Result<(), Failed> {
@@ -697,15 +800,10 @@ fn a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement() -> Re
     if u64::try_from(pixels.len()).ok() != Some(header.length()) {
         return Err(format!("{} bytes of pixels for {header:?}", pixels.len()).into());
     }
-    // The helper is confined: no new privileges, and a seccomp filter.
-    let statuses = helpers_statuses();
-    if statuses.is_empty()
-        || !statuses.iter().all(|status| {
-            status.contains("\nNoNewPrivs:\t1\n") && status.contains("\nSeccomp:\t2\n")
-        })
-    {
-        return Err(format!("the helper's status: {statuses:?}").into());
-    }
+    // The helper is confined: no new privileges, and a seccomp filter. It
+    // is the one helper running, the loader's.
+    let helper = process_id(loader.pidfd());
+    confined(&helpers_statuses(&BTreeSet::from([helper]))?)?;
     // The whole photo follows on the same helper.
     let whole = loader
         .frame(Request::whole(Colour::Native), Timeout::Answer.duration())
