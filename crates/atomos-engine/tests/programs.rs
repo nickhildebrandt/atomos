@@ -377,6 +377,7 @@ fn built_and_built_again(work: &Path) {
         [
             "atomos-test-boot",
             "base-files",
+            "base-passwd",
             "busybox",
             "init-system-helpers"
         ]

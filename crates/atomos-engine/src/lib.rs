@@ -15,6 +15,7 @@ pub mod carried;
 pub mod deb;
 pub mod deliver;
 mod der;
+pub mod derived;
 pub mod desktop;
 pub mod disabled;
 pub mod disks;

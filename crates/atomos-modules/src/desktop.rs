@@ -296,7 +296,7 @@ pub const SECRETS_BUS_FILE: &str = "/usr/share/dbus-1/services/org.freedesktop.s
 
 /// The grant of realtime scheduling's service, without `.service`, and its
 /// account.
-pub const REALTIME_SERVICE: &str = "atomos-realtime";
+pub const REALTIME_SERVICE: &str = atomos_config::accounts::REALTIME.name;
 
 /// The system bus's policy of the grant's name: its account owns it, and
 /// everybody may call it.
@@ -893,7 +893,10 @@ pub fn realtime_bus_file() -> String {
 /// The grant laid into the image: its account, its unit, and the bus's
 /// policy and activation file of its name.
 fn realtime_laid(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(build.image, &Account::service(REALTIME_SERVICE))?;
+    account::install(
+        build.image,
+        &Account::service(&atomos_config::accounts::REALTIME),
+    )?;
     systemd::install(build.image, &realtime())?;
     // XML, which a line of `#` would make no configuration at all: the
     // policy says its origin in a comment of its own.
