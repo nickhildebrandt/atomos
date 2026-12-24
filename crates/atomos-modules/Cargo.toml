@@ -202,6 +202,9 @@ atomos-connection-table = { workspace = true }
 # module writes: the two are held together without the build linking it.
 atomos-dyndns = { workspace = true }
 atomos-engine = { workspace = true }
+# The kiosk oracle's request head read by the one reader of HTTP/1.1's
+# heads (decision 0336).
+atomos-http = { workspace = true }
 # PID 1 and the generator's names for the drop-ins of a version on trial and
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.

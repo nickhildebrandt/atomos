@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	851eaf21b01bf40e
+inputs	86b6c4a0bf20bf89
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -95,6 +95,7 @@ workspace	atomos-greeter-model 0.1.0	-
 workspace	atomos-hardware 0.1.0	-
 workspace	atomos-hardware-harness 0.1.0	-
 workspace	atomos-hotplug 0.1.0	-
+workspace	atomos-http 0.1.0	-
 workspace	atomos-https 0.1.0	-
 workspace	atomos-image 0.1.0	-
 workspace	atomos-image-viewer-model 0.1.0	-
@@ -606,6 +607,7 @@ workspace-tests	atomos-greeter-model 0.1.0	-
 workspace-tests	atomos-hardware 0.1.0	-
 workspace-tests	atomos-hardware-harness 0.1.0	-
 workspace-tests	atomos-hotplug 0.1.0	-
+workspace-tests	atomos-http 0.1.0	-
 workspace-tests	atomos-https 0.1.0	-
 workspace-tests	atomos-image 0.1.0	-
 workspace-tests	atomos-image-viewer-model 0.1.0	-
@@ -843,7 +845,7 @@ workspace-tests	hex 0.4.3	alloc,default,std
 workspace-tests	hostname-validator 1.1.1	-
 workspace-tests	html5ever 0.39.0	-
 workspace-tests	http 1.5.0	std
-workspace-tests	httparse 1.10.1	-
+workspace-tests	httparse 1.10.1	default,std
 workspace-tests	hybrid-array 0.4.15	-
 workspace-tests	ident_case 1.0.1	-
 workspace-tests	image-webp 0.2.5	-
@@ -1059,6 +1061,7 @@ atomos-cli	atomos-event-loop 0.1.0	-
 atomos-cli	atomos-feeds 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
+atomos-cli	atomos-http 0.1.0	-
 atomos-cli	atomos-https 0.1.0	-
 atomos-cli	atomos-image 0.1.0	-
 atomos-cli	atomos-ingress 0.1.0	-
@@ -1227,6 +1230,7 @@ atomos-manual-build	atomos-feeds 0.1.0	-
 atomos-manual-build	atomos-gettext 0.1.0	-
 atomos-manual-build	atomos-graph 0.1.0	-
 atomos-manual-build	atomos-hardware 0.1.0	-
+atomos-manual-build	atomos-http 0.1.0	-
 atomos-manual-build	atomos-https 0.1.0	-
 atomos-manual-build	atomos-image 0.1.0	-
 atomos-manual-build	atomos-ingress 0.1.0	-

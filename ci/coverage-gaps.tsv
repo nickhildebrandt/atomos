@@ -128,7 +128,6 @@ crates/atomos-testd/src/tls.rs	12
 crates/atomos-testkit/src/pairwise.rs	1
 crates/atomos-testkit/src/qemu/mod.rs	66
 crates/atomos-testkit/src/screen.rs	1
-crates/atomos-testkit/src/served.rs	3
 crates/atomos-tui/src/lib.rs	29
 crates/atomos-usb/src/device.rs	27	open: M22.260, an interface claimed and set, and its transfers and soft reset, which only a USB device reaches: the usbredir device in QEMU and the LiDE 400 on the test laptop run them; the node opened, a claim and a reset refused by the kernel, and everything the channel decides over a pipe are covered
 crates/atomos-vault/src/format.rs	3

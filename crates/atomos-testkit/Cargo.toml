@@ -46,6 +46,11 @@ atomos-device-simulator = { workspace = true }
 # a network of a test's own read, and their answers (network_namespace).
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
+# The heads of the requests the harness's one HTTP server reads and of the
+# answers it writes, by the one reader and writer of HTTP/1.1's heads in
+# atomos (decision 0336): what a test's server is held to is what the
+# product's are.
+atomos-http = { workspace = true }
 # What a program is linked against, from its ELF header. §5 permits exactly
 # this edge, and only here: atomos-testkit holds the harness, so it may
 # depend on the crates it boots.

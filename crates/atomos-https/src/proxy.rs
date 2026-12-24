@@ -55,6 +55,7 @@ use std::fmt;
 use std::net::{IpAddr, Ipv6Addr};
 use std::sync::Arc;
 
+use atomos_http::{Limits, RequestLine, Response, StatusLine};
 use atomos_secret::SecretBox;
 
 /// A proxy: where it is, who it takes a request from, and what is not
@@ -414,6 +415,13 @@ const AUTHORISATION: &[u8] = b"Proxy-Authorization: Basic ";
 const LINE_END: &[u8] = b"\r\n";
 
 impl Proxy {
+    /// What a proxy's answer may hold before its tunnel or the origin's
+    /// answer: the reader's own limits, the head within 16 KiB.
+    pub const ANSWER: Limits = Limits {
+        head: 16 << 10,
+        ..Limits::STANDARD
+    };
+
     /// The proxy a variable such as `https_proxy` names: `http://host:port`,
     /// `host:port` -- curl's and apt's form without a scheme -- and either
     /// with `user:password@` before the host, percent-encoded where it
@@ -577,112 +585,74 @@ impl Proxy {
         request: &[u8],
         origin: &str,
     ) -> Result<SecretBox<Vec<u8>>, Unforwarded> {
-        let end = request
-            .windows(2)
-            .position(|pair| pair == LINE_END)
-            .ok_or(Unforwarded::Lineless)?;
-        let line = std::str::from_utf8(&request[..end]).map_err(|_| Unforwarded::Lineless)?;
-        let fields: Vec<&str> = line.split(' ').collect();
-        let [method, target, version] = fields.as_slice() else {
+        // The request is atomos's own, as long as its address is: bounded
+        // by nothing but itself, where a peer's head is.
+        let own = Limits {
+            line: request.len(),
+            head: request.len(),
+            ..Limits::STANDARD
+        };
+        let Ok(Some(whole)) = RequestLine::read(request, &own) else {
             return Err(Unforwarded::Lineless);
         };
-        let versioned = version.strip_prefix("HTTP/1.").is_some_and(|minor| {
-            minor.len() == 1 && minor.bytes().all(|byte| byte.is_ascii_digit())
-        });
-        if method.is_empty()
-            || !method.bytes().all(|byte| byte.is_ascii_uppercase())
-            || !target.starts_with('/')
-            || !versioned
-        {
+        let line = whole.head;
+        if !line.target().starts_with('/') {
             return Err(Unforwarded::Lineless);
         }
-        if !matches!(*method, "GET" | "HEAD") {
+        if !matches!(line.method(), "GET" | "HEAD") {
             return Err(Unforwarded::Method {
-                method: (*method).to_owned(),
+                method: line.method().to_owned(),
             });
         }
-        Ok(self.written(
-            &[
-                method.as_bytes(),
-                b" ",
-                origin.as_bytes(),
-                target.as_bytes(),
-                b" ",
-                version.as_bytes(),
-                LINE_END,
-            ],
-            &request[end + 2..],
-        ))
+        let target = format!("{origin}{}", line.target());
+        let line = line.targeting(&target).map_err(|_| Unforwarded::Lineless)?;
+        Ok(self.written(&[&line.written()], &request[whole.length..]))
     }
 
-    /// What this proxy answered a `CONNECT` with, its head read whole
-    /// (`ended`): whether the tunnel is open -- a `2xx` -- or why not.
+    /// What this proxy answered a `CONNECT` with, its head read whole:
+    /// whether the tunnel is open -- a `2xx` -- or why not.
     ///
     /// # Errors
     ///
-    /// [`Untunnelled`]: a status that is not `2xx`, or no status line as
-    /// RFC 9112 section 4 writes one.
-    pub fn opened(&self, head: &[u8]) -> Result<(), Untunnelled> {
-        let (status, line) = status(head);
+    /// [`Untunnelled`]: a status that is not `2xx`.
+    pub fn opened(&self, answer: &Response) -> Result<(), Untunnelled> {
         let proxy = self.to_string();
-        match status {
-            Some(200..=299) => Ok(()),
-            Some(407) => Err(Untunnelled::Unauthorised { proxy, line }),
-            Some(status) => Err(Untunnelled::Refused {
+        let line = answer.line().to_string();
+        match answer.status() {
+            200..=299 => Ok(()),
+            407 => Err(Untunnelled::Unauthorised { proxy, line }),
+            status => Err(Untunnelled::Refused {
                 proxy,
                 status,
                 line,
             }),
-            None => Err(Untunnelled::Statusless { proxy, line }),
         }
     }
 
     /// Whether an answer this forward proxy sent, which begins `answer` --
     /// its status line whole -- is one to pass on: any but a `407`, which
-    /// is the proxy's own and no origin's (RFC 9110 section 15.5.8).
+    /// is the proxy's own and no origin's (RFC 9110 section 15.5.8), and
+    /// one whose status line reads. A line the one reader of heads refuses
+    /// is refused here, never passed to a client whose reader might take
+    /// it: a `407` ended by a line feed alone is no origin's answer either.
     ///
     /// # Errors
     ///
-    /// [`Unforwarded::Unauthorised`] for a `407`.
+    /// [`Unforwarded::Unauthorised`] for a `407`, and
+    /// [`Unforwarded::Statusless`] for a line that does not read.
     pub(crate) fn admitted(&self, answer: &[u8]) -> Result<(), Unforwarded> {
-        match status(answer) {
-            (Some(407), line) => Err(Unforwarded::Unauthorised {
+        match StatusLine::read(answer, &Self::ANSWER) {
+            Ok(Some(whole)) if whole.head.status() == 407 => Err(Unforwarded::Unauthorised {
                 proxy: self.to_string(),
-                line,
+                line: whole.head.to_string(),
             }),
-            _ => Ok(()),
+            Ok(_) => Ok(()),
+            Err(why) => Err(Unforwarded::Statusless {
+                proxy: self.to_string(),
+                why,
+            }),
         }
     }
-}
-
-/// Whether `head`, what a proxy has sent so far, is a head of an answer
-/// read whole: ended by an empty line, its line ends `CRLF` or a bare `LF`,
-/// which RFC 9112 section 2.2 lets a recipient take for one -- so that a
-/// proxy that ends its lines so opens a tunnel at once, rather than when
-/// the time to connect is over.
-pub(crate) fn ended(head: &[u8]) -> bool {
-    head.ends_with(b"\n\n") || head.ends_with(b"\n\r\n")
-}
-
-/// The status the first line of `head` gives, and the line itself, escaped
-/// as a person reads it: `HTTP/1.0` or `HTTP/1.1`, a space, exactly three
-/// digits from 100 to 599, then a space or the line's end (RFC 9112
-/// section 4, RFC 9110 section 15); no status for a line of any other
-/// form.
-fn status(head: &[u8]) -> (Option<u16>, String) {
-    let line = head.split(|&byte| byte == b'\n').next().unwrap_or_default();
-    let line = line.strip_suffix(b"\r").unwrap_or(line);
-    let status = line
-        .strip_prefix(b"HTTP/1.1 ")
-        .or_else(|| line.strip_prefix(b"HTTP/1.0 "))
-        .filter(|rest| matches!(rest.get(3), None | Some(b' ')))
-        .and_then(|rest| rest.get(..3))
-        .and_then(|digits| std::str::from_utf8(digits).ok())
-        .and_then(decimal)
-        .and_then(|status| u16::try_from(status).ok())
-        .filter(|status| (100..=599).contains(status));
-    let line = String::from_utf8_lossy(line).escape_default().to_string();
-    (status, line)
 }
 
 impl fmt::Display for Proxy {
@@ -730,6 +700,17 @@ pub enum Unforwarded {
         /// Its status line.
         line: String,
     },
+    /// An answer whose status line is none of HTTP/1.1's.
+    ///
+    /// Said in the message rather than as a source: the answer reaches its
+    /// caller through ureq's `Io`, which says no source after its own.
+    #[error("the proxy {proxy} answered no HTTP head: {why}")]
+    Statusless {
+        /// The proxy.
+        proxy: String,
+        /// Why its status line does not read.
+        why: atomos_http::Error,
+    },
 }
 
 /// Why a proxy opened no tunnel, said with the proxy -- never its
@@ -763,21 +744,16 @@ pub enum Untunnelled {
         /// Its status line.
         line: String,
     },
-    /// No HTTP status line at all.
-    #[error("the proxy {proxy} answered no HTTP status: {line}")]
+    /// An answer that is no head of HTTP/1.1's, or one past its limits.
+    ///
+    /// Said in the message rather than as a source: the answer reaches its
+    /// caller through ureq's `Io`, which says no source after its own.
+    #[error("the proxy {proxy} answered no HTTP head: {why}")]
     Statusless {
         /// The proxy.
         proxy: String,
-        /// What it sent in its place.
-        line: String,
-    },
-    /// More before its tunnel than a head of an answer is.
-    #[error("the proxy {proxy} said more than {most} bytes before its tunnel")]
-    Unending {
-        /// The proxy.
-        proxy: String,
-        /// The most it may say.
-        most: usize,
+        /// Why what it sent does not read.
+        why: atomos_http::Error,
     },
     /// The connection closed before the tunnel opened.
     #[error("the proxy {proxy} closed the connection before its tunnel")]
@@ -805,10 +781,7 @@ impl Untunnelled {
     #[must_use]
     pub fn lasting(&self) -> bool {
         match self {
-            Self::Unaddressed { .. }
-            | Self::Unauthorised { .. }
-            | Self::Statusless { .. }
-            | Self::Unending { .. } => true,
+            Self::Unaddressed { .. } | Self::Unauthorised { .. } | Self::Statusless { .. } => true,
             Self::Refused { status, .. } => (400..=499).contains(status),
             Self::Closed { .. } | Self::Unreached { .. } => false,
         }
@@ -817,9 +790,18 @@ impl Untunnelled {
 
 #[cfg(test)]
 mod tests {
+    use atomos_http::{Head as _, Response};
     use proptest::prelude::*;
 
-    use super::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled, ended, status};
+    use super::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled};
+
+    /// The answer `head` holds, as the one reader of heads reads it.
+    fn answer(head: &[u8]) -> Response {
+        Response::read(head, &Proxy::ANSWER)
+            .expect("it reads")
+            .expect("it is whole")
+            .head
+    }
 
     /// What `proxy` sends to open a tunnel to `target`, as text.
     fn connecting(proxy: &Proxy, target: &str) -> String {
@@ -1163,12 +1145,25 @@ mod tests {
             "GET http://[::1]:8080/pool/a.deb HTTP/1.1\r\n\
              Proxy-Authorization: Basic dXNlcjpwQHNz\r\nHost: [::1]:8080\r\n\r\n"
         );
+        // An address past a peer's 8 KiB line is atomos's own request, and
+        // forwarded as any other: no limit of a peer's binds it.
+        let long = format!("/{}", "a".repeat(16 << 10));
+        assert_eq!(
+            forwarded(
+                &plain,
+                format!("GET {long} HTTP/1.1\r\n").as_bytes(),
+                "http://archive.test"
+            ),
+            format!("GET http://archive.test{long} HTTP/1.1\r\n")
+        );
     }
 
     #[test]
     fn a_request_other_than_get_or_head_or_no_request_line_is_not_forwarded() {
         let proxy = Proxy::read("http://user:secret@proxy:3128").expect("reads");
-        for method in ["POST", "PUT", "CONNECT", "OPTIONS"] {
+        // A method's name is told by its case (RFC 9110 section 9.1): `get`
+        // is no GET.
+        for method in ["POST", "PUT", "CONNECT", "OPTIONS", "get"] {
             let request = format!("{method} /upload HTTP/1.1\r\n");
             let refused = proxy
                 .forwarded(request.as_bytes(), "http://archive.test")
@@ -1194,7 +1189,6 @@ mod tests {
             b"\r\n",
             b"GET  / HTTP/1.1\r\n",
             b"GET / HTTP/1.1 x\r\n",
-            b"get / HTTP/1.1\r\n",
             b"GET http://archive.test/ HTTP/1.1\r\n",
             b"GET / HTTP/2\r\n",
             b"GET / HTTP/1.10\r\n",
@@ -1221,12 +1215,12 @@ mod tests {
             &b"HTTP/1.1 200 Connection established\r\n\r\n"[..],
             b"HTTP/1.0 200 OK\r\n\r\n",
             b"HTTP/1.1 204\r\n\r\n",
-            b"HTTP/1.1 299 \n\n",
+            b"HTTP/1.1 299 \r\n\r\n",
         ] {
-            assert_eq!(proxy.opened(head), Ok(()), "{head:?}");
+            assert_eq!(proxy.opened(&answer(head)), Ok(()), "{head:?}");
         }
         let refused = proxy
-            .opened(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+            .opened(&answer(b"HTTP/1.1 403 Forbidden\r\n\r\n"))
             .expect_err("refused");
         assert_eq!(
             refused.to_string(),
@@ -1234,7 +1228,9 @@ mod tests {
         );
         assert!(matches!(refused, Untunnelled::Refused { status: 403, .. }));
         let unauthorised = proxy
-            .opened(b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n")
+            .opened(&answer(
+                b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n",
+            ))
             .expect_err("refused");
         assert_eq!(
             unauthorised.to_string(),
@@ -1242,14 +1238,17 @@ mod tests {
              HTTP/1.1 407 Proxy Authentication Required; they are written into its address, \
              `http://user:password@host:port`"
         );
-        let nothing = proxy.opened(b"\x1b[2Jhello\r\n").expect_err("no status");
+        // A reason phrase is said as a person reads it: beyond ASCII, escaped.
+        let escaped = proxy
+            .opened(&answer(b"HTTP/1.1 502 Bad Gateway \xff\r\n\r\n"))
+            .expect_err("refused");
         assert_eq!(
-            nothing.to_string(),
-            "the proxy http://proxy:3128 answered no HTTP status: \\u{1b}[2Jhello"
+            escaped.to_string(),
+            "the proxy http://proxy:3128 refused the tunnel: HTTP/1.1 502 Bad Gateway \\u{fffd}"
         );
-        // A status line of any other form is none: four digits, no space
-        // after the version, a version HTTP/1 has not, a status no class
-        // has.
+        // An answer of any other form is no head and opens nothing: four
+        // digits, no space after the version, a version HTTP/1 has not, a
+        // status no class has, a line feed alone.
         for head in [
             &b"HTTP/1.1 2000 OK\r\n\r\n"[..],
             b"HTTP/1.1X200 OK\r\n\r\n",
@@ -1261,20 +1260,19 @@ mod tests {
             b"HTTP/1.1 600 High\r\n\r\n",
             b"HTTP/2 200\r\n\r\n",
             b" HTTP/1.1 200 OK\r\n\r\n",
+            b"HTTP/1.1 299 \n\n",
+            b"\x1b[2Jhello\r\n",
         ] {
-            assert!(
-                matches!(proxy.opened(head), Err(Untunnelled::Statusless { .. })),
-                "{head:?}"
-            );
+            assert!(Response::read(head, &Proxy::ANSWER).is_err(), "{head:?}");
         }
         for said in [
             Untunnelled::Unaddressed {
                 proxy: "http://p:1".to_owned(),
             }
             .to_string(),
-            Untunnelled::Unending {
+            Untunnelled::Statusless {
                 proxy: "http://p:1".to_owned(),
-                most: 16,
+                why: atomos_http::Error::Large { most: 16 },
             }
             .to_string(),
             Untunnelled::Closed {
@@ -1303,11 +1301,7 @@ mod tests {
             },
             Untunnelled::Statusless {
                 proxy: proxy(),
-                line: line(),
-            },
-            Untunnelled::Unending {
-                proxy: proxy(),
-                most: 1,
+                why: atomos_http::Error::StatusLine,
             },
             Untunnelled::Refused {
                 proxy: proxy(),
@@ -1343,7 +1337,24 @@ mod tests {
         let proxy = Proxy::read("http://user:secret@proxy:3128").expect("reads");
         assert_eq!(proxy.admitted(b"HTTP/1.1 200 OK\r\n"), Ok(()));
         assert_eq!(proxy.admitted(b"HTTP/1.1 403 Forbidden\r\n"), Ok(()));
-        assert_eq!(proxy.admitted(b"garbage\n"), Ok(()));
+        // A line the one reader refuses is refused here, a `407` ended by
+        // a line feed alone among them: no client's reader is left to take
+        // it for the origin's.
+        for (answer, why) in [
+            (&b"garbage\r\n"[..], atomos_http::Error::StatusLine),
+            (
+                b"HTTP/1.1 407 Proxy Authentication Required\nProxy-Authenticate: Basic\n\n",
+                atomos_http::Error::BareLineFeed { line: 1 },
+            ),
+        ] {
+            assert_eq!(
+                proxy.admitted(answer),
+                Err(Unforwarded::Statusless {
+                    proxy: "http://proxy:3128".to_owned(),
+                    why,
+                })
+            );
+        }
         let refused = proxy
             .admitted(
                 b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic\r\n",
@@ -1361,26 +1372,6 @@ mod tests {
             "{}",
             atomos_error::said(&refused)
         );
-    }
-
-    #[test]
-    fn a_head_ends_at_an_empty_line_whatever_ends_its_lines() {
-        for head in [
-            &b"HTTP/1.1 200 OK\r\n\r\n"[..],
-            b"HTTP/1.1 200 OK\n\n",
-            b"HTTP/1.1 200 OK\r\n\n",
-            b"HTTP/1.1 200 OK\n\r\n",
-        ] {
-            assert!(ended(head), "{head:?}");
-        }
-        for head in [
-            &b"HTTP/1.1 200 OK\r\n"[..],
-            b"HTTP/1.1 200 OK\r\n\r",
-            b"HTTP/1.1 200 OK\n",
-            b"",
-        ] {
-            assert!(!ended(head), "{head:?}");
-        }
     }
 
     proptest! {
@@ -1422,9 +1413,10 @@ mod tests {
             reason in "[ -~]{0,20}",
         ) {
             let head = format!("HTTP/1.{minor} {code} {reason}\r\n\r\n");
-            prop_assert_eq!(status(head.as_bytes()).0, Some(code));
+            let answer = answer(head.as_bytes());
+            prop_assert_eq!(answer.status(), code);
             let proxy = Proxy::read("proxy:3128").expect("reads");
-            let opened = proxy.opened(head.as_bytes());
+            let opened = proxy.opened(&answer);
             match code {
                 200..=299 => prop_assert_eq!(opened, Ok(())),
                 407 => prop_assert!(
@@ -1445,11 +1437,12 @@ mod tests {
         #[test]
         fn any_answer_is_judged(head in proptest::collection::vec(any::<u8>(), 0..64)) {
             let proxy = Proxy::read("proxy:3128").expect("reads");
-            if proxy.opened(&head).is_ok() {
+            if let Ok(Some(whole)) = Response::read(&head, &Proxy::ANSWER)
+                && proxy.opened(&whole.head).is_ok()
+            {
                 prop_assert!(head.starts_with(b"HTTP/1.1 2") || head.starts_with(b"HTTP/1.0 2"));
             }
             let _ = proxy.admitted(&head);
-            let _ = ended(&head);
         }
 
         /// A GET or HEAD whose target is a path is forwarded in absolute
@@ -1468,10 +1461,9 @@ mod tests {
                     let expected = format!("{method} http://a.test{target} HTTP/1.1\r\n{rest}");
                     prop_assert_eq!(forwarded.expose_secret().as_slice(), expected.as_bytes());
                 }
-                Err(Unforwarded::Method { method: refused }) => prop_assert_eq!(refused, method),
                 Err(refused) => {
-                    prop_assert_eq!(refused, Unforwarded::Lineless);
-                    prop_assert_eq!(method, "get");
+                    prop_assert!(matches!(method.as_str(), "POST" | "get"));
+                    prop_assert_eq!(refused, Unforwarded::Method { method });
                 }
             }
         }
