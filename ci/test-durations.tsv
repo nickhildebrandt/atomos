@@ -532,9 +532,9 @@ crates/atomos-wayland/tests/clients.rs	Duration::from_millis(1)	the processor ti
 crates/atomos-wayland/tests/clients.rs	Duration::from_micros(10)	the processor time making one region costs the test's compositor on a machine that takes all of it, so that a client making objects without a pause keeps it past the budget; the test's subject
 crates/atomos-picture-loader/tests/confined.rs	Duration::from_millis(200)	the deadline a silent decode helper is given, the test's subject: the loader gives the helper up at it and says it
 crates/atomos-picture/src/client.rs	Duration::from_millis(50)	the deadline a silent decode helper is given, the test's subject: the exchange gives the helper up at it and says it
-crates/atomos-camera/src/pipeline.rs	Duration::from_millis(33)	the frame budget asserted on the processor's measured conversion: a frame's period at 30 frames a second
-crates/atomos-camera/src/pipeline.rs	Duration::from_millis(6250)	the stall bound of a camera of 4 frames a second, 25 periods of 250 ms, which the bound is asserted to be: the subject
-crates/atomos-camera/src/pipeline.rs	Duration::from_secs(50)	the stall bound of a camera of a frame in 2 seconds, 25 periods, which the bound is asserted to be: the subject
+crates/atomos-camera/src/pipeline/tests.rs	Duration::from_millis(33)	the frame budget asserted on the processor's measured conversion: a frame's period at 30 frames a second
+crates/atomos-camera/src/pipeline/tests.rs	Duration::from_millis(6250)	the stall bound of a camera of 4 frames a second, 25 periods of 250 ms, which the bound is asserted to be: the subject
+crates/atomos-camera/src/pipeline/tests.rs	Duration::from_secs(50)	the stall bound of a camera of a frame in 2 seconds, 25 periods, which the bound is asserted to be: the subject
 crates/atomos-clocks-alarms/src/live.rs	Duration::from_secs(42)	a paused timer's remaining time, which its live item is asserted to stand at
 crates/atomos-clocks-alarms/src/live.rs	Duration::from_secs(1)	the remaining time of each of more paused timers than a list holds
 crates/atomos-weather/tests/window/provider.rs	Duration::from_millis(200)	the quiet the test waits for: no call to the fake service for that long means the date menu's asking is done; its end fails nothing

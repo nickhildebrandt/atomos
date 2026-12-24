@@ -2436,8 +2436,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-testkit",
+ "png",
  "proptest",
  "thiserror",
+ "zune-jpeg",
 ]
 
 [[package]]

@@ -198,8 +198,9 @@
                         <property name="sheet">
                           <!-- Upstream's qr_bottom_sheet.ui: the code's text as a
                                row's subtitle, never as markup, with Copy and, for
-                               a web link alone, Open. -->
-                          <object class="AdwPreferencesGroup">
+                               a web link alone, Open; a code that is one part of
+                               several says which in the group's description. -->
+                          <object class="AdwPreferencesGroup" id="code_group">
                             <property name="margin-start">12</property>
                             <property name="margin-end">12</property>
                             <property name="margin-top">36</property>

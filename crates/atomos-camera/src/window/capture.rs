@@ -481,7 +481,7 @@ impl Window {
                 self.capture_failed(messages::VIDEO_FAILED, &atomos_error::said(&error));
                 self.happen(Event::Written);
             }
-            Happened::Code(payload) => self.code_read(&payload),
+            Happened::Code(read) => self.code_read(&read),
             Happened::Undecoded(error) if self.decoded_again(&error) => return,
             Happened::Failed(error) | Happened::Undecoded(error) => {
                 journal::failed(Priority::Error, "the camera's stream failed", &error);

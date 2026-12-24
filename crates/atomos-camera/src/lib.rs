@@ -10,7 +10,8 @@
 //! (the rulebook, R22.22): the [`portal`] grants the access and opens the
 //! `PipeWire` remote, the [`devices`] list the cameras on it, and the
 //! [`pipeline`] shows and captures one -- handing GTK the camera's own
-//! DMA-BUF wherever it can, through an element of its own ([`dmadrm`]).
+//! DMA-BUF wherever it can, through an element of its own ([`dmadrm`]),
+//! and reading the QR [`codes`] its frames hold in the code mode.
 //! The program never opens a video device itself.
 //!
 //! The program is `src/main.rs`, which only runs [`application::run`]. The
@@ -21,6 +22,7 @@
 #![forbid(unsafe_code)]
 
 pub mod application;
+pub mod codes;
 pub mod devices;
 pub mod dmadrm;
 pub mod gallery;

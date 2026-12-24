@@ -24,6 +24,7 @@ crates/atomos-multiprecision	rug	1.28.1	1.30.0	07a8857882aec59d27254b02481c70932
 crates/atomos-event-loop	calloop	0.14.5	0.14.5	43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e	the compositor's event loop on epoll (decisions 0125 and 0149)
 crates/atomos-wayland-scanner	wayland-scanner	0.31.11	0.31.11	338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0	Wayland protocol code generated once and checked in, never at build time (decision 0125, M22.74)
 crates/atomos-qr	rqrr	0.11.0	0.11.0	8d084c50c5cfa397a081850da329566c8667b0b6c4e81da16abff1fef27de93b	QR codes read from a greyscale image, every input bounded: what the Camera reads (decision 0265)
+crates/atomos-qr	qrcodegen	1.8.0	1.8.0	4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142	QR codes written -- every version, level, mask and mode -- by the one encoder, which shares the reader's tables (decision 0333)
 crates/atomos-openssl	openssl	0.10.83	0.10.83	5afbb421262f92493420c49d81f59a59357241666f42859ed77403785685df51	OpenSSL's binding, the one implementation of atomos's cryptography, adopted as atomos's own (Q-204, decisions 0040 and 0261)
 crates/atomos-openssl	foreign-types	0.3.2	0.5.0	d737d9aa519fb7b749cbc3b962edcf310a8dd1f4b67c91c4f83975dbdd17d965	the binding's ownership of OpenSSL's objects, adopted with it (decision 0261)
 crates/atomos-openssl	foreign-types-shared	0.1.1	0.3.1	aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b	the types the binding's ownership shares, adopted with it (decision 0261)

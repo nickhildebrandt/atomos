@@ -109,8 +109,17 @@ button that opens a link is offered only for a web address (`http` or
 `https`), and opens it in your browser only when you press it: nothing a code says is
 ever opened by itself, since anyone can print a code. A web address with
 letters outside plain English is offered to copy only, since such letters
-can imitate another site's name; characters that would hide or reorder the
-text are shown as a replacement mark.
+can imitate another site's name.
+
+The text is read in the character set the code names, and in Latin-1, the
+standard's own, where it names none; a code whose text is not in its
+character set is not shown, and the system journal says why, once for
+each kind of reason while the camera runs. Characters that would hide or
+reorder the text -- controls, invisible formatting characters, line and
+paragraph separators, private and unassigned characters -- are shown as
+a replacement mark; the copy keeps the text as it is. A code that is one
+part of a message spread over several codes says which part it is, and
+of how many.
 
 ## The last capture
 
