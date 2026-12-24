@@ -464,6 +464,7 @@ pub(crate) mod tests {
                 "atomos-secret-service",
                 "usr/lib/atomos/atomos-secret-service",
             ),
+            ("atomos-operations", "usr/lib/atomos/atomos-operations"),
             (
                 "atomos-archive-reader",
                 "usr/libexec/atomos/atomos-archive-reader",

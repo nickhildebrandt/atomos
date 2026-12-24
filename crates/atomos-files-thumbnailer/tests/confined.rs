@@ -151,6 +151,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
             layers::confine(&Confinement {
                 limits: LIMITS,
                 system_calls: &AllowList::traced_run(),
+                beneath: &[],
             });
             Ok(())
         }
@@ -163,7 +164,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
                 forbid_privileges()?;
             }
             if named.contains(&"access") {
-                restrict_access()?;
+                restrict_access(&[])?;
             }
             if named.contains(&"calls") {
                 restrict_system_calls(&system_calls())?;
@@ -287,7 +288,7 @@ impl Probe {
             let _ = sender
                 .send((!line.is_empty()).then(|| String::from_utf8_lossy(&line).into_owned()));
         });
-        let Ok(said) = receiver.recv_timeout(Timeout::Answer.duration()) else {
+        let Ok(said) = atomos_testkit::waited::received(&receiver, Timeout::Answer) else {
             let ended = self.helper.end();
             panic!(
                 "the probe said nothing within {:?}: {ended:?}",
