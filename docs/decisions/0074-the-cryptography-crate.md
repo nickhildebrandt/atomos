@@ -100,7 +100,11 @@ the vault of 2026-10-19 still converts (*the conversion removed 2026-12-20 by
 the format written today, kept as the vault's known answers,
 `tests/fixtures/known/`, with an anchored project vault beside them*);
 Argon2id, HKDF and HMAC are held to
-the `openssl` command's own answers and to RFC 4231 and RFC 5869; and the TLS
+the `openssl` command's own answers and to RFC 4231 and RFC 5869, and
+(2026-12-24, roadmap M4.161) the seal to every case of RFC 8452's Appendix
+C.2 and C.3, through the one function that lays out the nonce, the sealed
+bytes and the tag -- what a round trip cannot tell from another AEAD of the
+same lengths; and the TLS
 client and the checker's handshake keep their tests against `openssl
 s_server`. Two things
 changed on purpose: a client given roots that hold no certificate is refused

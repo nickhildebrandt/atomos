@@ -28,8 +28,8 @@
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_qemu::machine::{Display, Network};
-use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{Machine, plain, user_network, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance;
@@ -619,7 +619,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // Booted once more, made to break what it claims (Q-230).
     broken_again(
         &its_raw_disk(&at),
-        its_hardware(&at, Network::User { forwards: vec![] }),
+        its_hardware(&at, user_network()),
         &at,
         (&[], &[]),
     );
