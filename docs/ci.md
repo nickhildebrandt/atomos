@@ -838,7 +838,10 @@ and why:
   grant read in the base, though a later commit takes it back; a tree
   before a step that holds no list gives no verdict and fails, but for the
   list's named introduction, and so does one without the quarantine's
-  ledger. The verdict names the base and every step.
+  ledger. Beside its steps, the change's last tree is judged against the
+  base as one commit, so that no way through a weakened tree in between
+  leaves more than one commit could. The verdict names the base and every
+  step.
   Their cases are pairs of trees, each breaker with what its finding says,
   held by the same registry test.
 - **A rule says what the thing is.** Beside §15.15's, the conformance

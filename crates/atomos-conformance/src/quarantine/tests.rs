@@ -66,8 +66,10 @@ fn tree(rows: &[String], ledger: &[String]) -> Tree {
 fn proven(base: &Tree, now: &Tree, today: &str) -> Vec<String> {
     let change = Change {
         before: base,
+        parent: base,
         tree: now,
         grants: base,
+        earlier: &[base],
     };
     held(now, day(today))
         .into_iter()
