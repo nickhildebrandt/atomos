@@ -326,6 +326,13 @@ pub struct Config {
     /// assembled.
     pub scale: crate::risk::Scale,
 
+    /// The single points of failure of its place the machine depends on,
+    /// where the risk analysis finds one in proportion -- each with every
+    /// machine of the project that depends on it, so that every one says
+    /// the one finding alike (Q-613, Q-617). Never in a file, derived once
+    /// every machine is assembled ([`crate::single_points::derived`]).
+    pub single_points: Vec<crate::single_points::SinglePoint>,
+
     /// The router pair this machine is a member of, where it is one
     /// (decision 0128): the pair's name, its partner, and on each network
     /// it provides the virtual address and both members' own. Never in a

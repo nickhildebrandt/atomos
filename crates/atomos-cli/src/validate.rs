@@ -76,7 +76,7 @@ pub(crate) fn every(
                 let left = match error.downcast_mut::<atomos_config::error::Error>() {
                     Some(atomos_config::error::Error::Unacknowledged(stopped)) => {
                         stopped.findings.retain(|stop| {
-                            !stop.in_the_project || first_time(&mut once, &stop.warning)
+                            !stop.in_the_project || first_time(&mut once, &stop.warning, None)
                         });
                         Some(!stopped.findings.is_empty())
                     }
@@ -158,16 +158,31 @@ pub(crate) fn every(
 }
 
 /// The findings raised at a line of the project's file that one run said
-/// already, each by its identifier, its subject and its facts' digest: every
-/// machine of the project raises it alike, and it is said once (Q-617, the
-/// review's finding 1) -- sixty machines of a large project say its one
-/// owner once, not sixty times.
-type Once = std::collections::BTreeSet<(&'static str, Option<String>, Option<String>)>;
+/// already, each by its identifier, its subject and its facts' digest, and
+/// the reason it was said answered with, if any: every machine of the
+/// project raises it alike, and it is said once (Q-617, the review's
+/// finding 1) -- sixty machines of a large project say its one owner once,
+/// not sixty times. A finding a machine's own file answers is said with
+/// that machine's reason, and another's stop that no acknowledgement
+/// answers, or another's answer with a reason of its own, is said all the
+/// same: one machine's answer is no other's.
+type Once =
+    std::collections::BTreeSet<(&'static str, Option<String>, Option<String>, Option<String>)>;
 
-/// Whether `warning`, raised at a line of the project's file, is said the
-/// first time in this run -- and from now on said.
-fn first_time(once: &mut Once, warning: &atomos_config::warnings::Warning) -> bool {
-    once.insert((warning.id(), warning.subject.clone(), warning.digest()))
+/// Whether `warning`, raised at a line of the project's file and answered
+/// `because` or not at all, is said the first time in this run -- and from
+/// now on said.
+fn first_time(
+    once: &mut Once,
+    warning: &atomos_config::warnings::Warning,
+    because: Option<&str>,
+) -> bool {
+    once.insert((
+        warning.id(),
+        warning.subject.clone(),
+        warning.digest(),
+        because.map(str::to_owned),
+    ))
 }
 
 /// Each of `held`, the errors machines were held by, said as an error.
@@ -325,7 +340,7 @@ fn told(
         .iter()
         .filter(|said| {
             !atomos_config::warnings::of_the_project(config, &said.warning)
-                || first_time(once, &said.warning)
+                || first_time(once, &said.warning, said.because.as_deref())
         })
         .cloned()
         .collect();

@@ -354,6 +354,7 @@ sites:
     rooms:
       - name: server-room
         position: { latitude: 52.5201, longitude: 13.4049, radius: 10m }
+        power_feeds: 2  # the room's A and B feeds, each machine on both
       - name: office
 location:
   lookup: beacondb  # free, no key; google with the project's key; none asks nobody
@@ -366,9 +367,21 @@ A site's `position` and its rooms' are the project's own data: where the
 project meant its machines to stand, for managing them -- the fleet, the
 risk analysis, physical security. `radius` is how far the true place may be
 from the point, a distance: `10m` for a room, a few hundred metres for a
-campus. A room is a failure domain too, and a machine names the room it
-stands in. None of it reaches a machine: it says where a machine should be,
+campus. None of it reaches a machine: it says where a machine should be,
 not where it is.
+
+A room is a failure domain too, and a machine names the room it stands in:
+what its machines share is said of it. Its `power_feeds` -- a site's, for
+its machines that name no room -- is how many independent power feeds
+supply them -- a machine's entry may state its own, over its place's, for
+it alone -- and a bond's `switches` how many independent switches its
+sockets reach: facts of the building and the wiring, one assumed where
+none is written (D5), and a network on a socket that is no bond reaches
+one switch. Where machines others depend on share one feed, or reach
+their networks through one switch, the risk analysis raises one finding
+for the place, naming each of them -- `single-power-feed`, `single-switch`
+-- where the project's scale makes it severe (Q-613, Q-617; [the
+findings](../warnings/README.md)).
 
 A desktop's applications ask where the machine is -- a map, the weather, a
 clock's sunrise -- through the portal, as a person grants each of them, and

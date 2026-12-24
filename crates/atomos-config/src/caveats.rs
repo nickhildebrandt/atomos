@@ -7,8 +7,9 @@
 //! (decision 0154), and `validate` and `build` stop until the configuration
 //! acknowledges it with that reason -- said at every build after, and kept
 //! in its record. A written weakening is raised wherever it is written; a
-//! finding about a circumstance -- redundancy, a backup, one administrator --
-//! where the risk analysis requires what it misses ([`crate::risk`]).
+//! finding about a circumstance -- redundancy, a backup, one administrator,
+//! a place's single power feed or switch -- where the risk analysis
+//! requires what it misses ([`crate::risk`], [`crate::single_points`]).
 
 use crate::schema::Config;
 use crate::warnings::{self, Warning};
@@ -150,6 +151,12 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(pppoe_password_in_the_clear(config));
     out.extend(pools_without_integrity(config));
     out.extend(without_backup(config));
+    out.extend(
+        config
+            .single_points
+            .iter()
+            .map(crate::single_points::SinglePoint::warning),
+    );
     out.extend(pools_on_external_disks(config));
     out.extend(root_over_ssh(config));
     out.extend(updates_by_stick_alone(config));

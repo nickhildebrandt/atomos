@@ -160,7 +160,7 @@ entered by the block that adds it.
 | [0147](../decisions/0147-a-feed-is-current-by-its-content.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force | owed: SCAN |
 | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-21 | in force | REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5; owed: DEP, DESKTOP |
 | [0150](../decisions/0150-atomos-dbus.md) | amended 2026-12-21 | in force | REQ-CI-532, REQ-NAMESPACE-5, REQ-NAMESPACE-7, REQ-VAULT-131, REQ-VAULT-137; owed: BUS |
-| [0154](../decisions/0154-one-taxonomy-of-findings.md) | - | in force | REQ-PLANE-13, REQ-SERVICES-14; owed: BUILD, CONFIG |
+| [0154](../decisions/0154-one-taxonomy-of-findings.md) | - | in force | REQ-PLANE-13, REQ-SERVICES-14, REQ-RISK-3; owed: BUILD, CONFIG |
 | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | amended 2026-12-22 | in force | REQ-BOOT-24, REQ-DEP-4, REQ-VAULT-41, REQ-VAULT-42, REQ-VAULT-43, REQ-VAULT-44, REQ-VAULT-45, REQ-VAULT-46, REQ-VAULT-47, REQ-VAULT-49, REQ-VAULT-50; owed: CLI, INSTALL |
 | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | - | in force | REQ-BOOT-148, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-542, REQ-CI-571, REQ-CI-587; owed: SYSCALL, DESKTOP |
 | [0158](../decisions/0158-the-postgresql-pooler.md) | - | in force | owed: DATABASE |
@@ -626,7 +626,7 @@ entered by the block that adds it.
 | Q-388 | - | in force | owed: OBSERVE |
 | Q-389 | - | in force | REQ-SIGN-90, REQ-SIGN-124, REQ-VAULT-200, REQ-VAULT-201, REQ-VAULT-202, REQ-VAULT-203 |
 | Q-390 | amended by Q-471 | in force | REQ-UPDATE-166, REQ-UPDATE-167 |
-| Q-391 | amended by Q-613 | in force | owed: OBSERVE, STORAGE |
+| Q-391 | amended by Q-613 | in force | REQ-RISK-4; owed: OBSERVE, STORAGE |
 | Q-392 | amended by [0096](../decisions/0096-the-administrators-rights.md) | in force in part; superseded in part by Q-483 | REQ-LOGIN-115, REQ-PERM-128, REQ-PERM-163 |
 | Q-393 | amended by Q-491 | in force | REQ-PERM-136, REQ-PERM-137, REQ-VAULT-169, REQ-VAULT-170, REQ-VAULT-183 |
 | Q-394 | amended by Q-471 | in force | none: carried by 0057 |
@@ -722,7 +722,7 @@ entered by the block that adds it.
 | Q-484 | - | in force | REQ-BOOT-130, REQ-BOOT-131, REQ-BOOT-133, REQ-VAULT-125, REQ-VAULT-126; owed: INSTALL, IDENTITY |
 | Q-485 | amended by [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | in force in part; superseded in part by Q-511 | REQ-LOGIN-107, REQ-LOGIN-109, REQ-LOGIN-114, REQ-LOGIN-140, REQ-VAULT-153, REQ-VAULT-219, REQ-VAULT-221, REQ-VAULT-222, REQ-VAULT-223; owed: IDENTITY |
 | Q-486 | amended 2026-12-20 | in force in part; superseded in part by Q-511, Q-512 | owed: IDENTITY, FLEET |
-| Q-487 | - | in force | REQ-FIREWALL-48, REQ-FIREWALL-64, REQ-FIREWALL-67, REQ-FIREWALL-190, REQ-FIREWALL-191; owed: IDENTITY, CONFIG, NET |
+| Q-487 | - | in force | REQ-FIREWALL-48, REQ-FIREWALL-64, REQ-FIREWALL-67, REQ-FIREWALL-190, REQ-FIREWALL-191, REQ-RISK-2; owed: IDENTITY, CONFIG, NET |
 | Q-488 | amended 2026-12-20 | in force | owed: CLUSTER, CONFIG |
 | Q-489 | amended 2026-12-20 | in force | REQ-SIGN-76, REQ-VAULT-107, REQ-VAULT-123, REQ-VAULT-153, REQ-VAULT-187; owed: IDENTITY |
 | Q-490 | - | in force | REQ-BOOT-124, REQ-VAULT-113; owed: DEP |
@@ -823,11 +823,11 @@ entered by the block that adds it.
 | Q-610 | - | in force | owed: CLUSTER |
 | Q-611 | - | in force | none: the project's vulnerability-disclosure document |
 | Q-612 | amended by Q-625, Q-626 | in force | REQ-CI-343 |
-| Q-613 | - | in force | owed: CONFIG, OBSERVE |
+| Q-613 | - | in force | REQ-RISK-1, REQ-RISK-2, REQ-RISK-4, REQ-RISK-5; owed: CONFIG, OBSERVE |
 | Q-614 | - | in force | REQ-FIREWALL-83, REQ-UPDATE-164; owed: NET, CLUSTER |
 | Q-615 | - | in force | none: how the project handles findings in adopted code |
 | Q-616 | - | in force | owed: DESKTOP |
-| Q-617 | - | in force | REQ-SERVICES-14; owed: CONFIG |
+| Q-617 | - | in force | REQ-SERVICES-14, REQ-RISK-1, REQ-RISK-2, REQ-RISK-3; owed: CONFIG |
 | Q-618 | - | in force | none: the project's nightly reconciliation |
 | Q-619 | - | in force | REQ-CI-572; owed: BUILD |
 | Q-620 | - | in force | REQ-UPDATE-165 |
@@ -1298,12 +1298,12 @@ entered by the block that adds it.
 | M4.80 | - | in force | owed: FORMAT, BUILD, CONTAINER |
 | M4.81 | - | in force | none: research and a design; the build is M4.7's |
 | M4.82 | 2026-12-22 | in force | owed: SCAN |
-| M4.83 | 2026-12-22 | in force | owed: CONFIG, SCAN |
+| M4.83 | 2026-12-22 | in force | REQ-RISK-1, REQ-RISK-2; owed: CONFIG, SCAN |
 | M4.84 | 2026-12-22 | in force | owed: PERIPHERAL |
 | M4.90 | - | in force | owed: SEC, STORAGE |
 | M4.101 | - | in force | REQ-UPDATE-107, REQ-UPDATE-108, REQ-UPDATE-109; owed: FLEET |
 | M4.102 | - | in force | owed: IMAGE, DEP |
-| M4.95 | - | in force | owed: CONFIG |
+| M4.95 | - | in force | REQ-RISK-1, REQ-RISK-2; owed: CONFIG |
 | M4.96 | - | in force | none: a study ending in a decision record |
 | M4.97 | - | in force | owed: TEST, SEC |
 | M4.98 | - | in force | owed: PERIPHERAL |

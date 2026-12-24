@@ -156,6 +156,11 @@ bonds:
     mode: active-backup
     # The sockets it bundles, by PCI slot or hardware address. Required.
     sockets: [pci-0000:03:00.0, pci-0000:03:00.1]
+    # How many independent switches its sockets reach: a fact of the
+    # wiring, at most one for each socket. Default: one is assumed, and the
+    # risk analysis says so where machines others depend on reach a network
+    # through it (single-switch).
+    switches: 2
 
 # Coarse hardware categories: amd_graphics, intel_graphics, nvidia_graphics,
 # audio, wifi. Default: none.
