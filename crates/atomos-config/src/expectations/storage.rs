@@ -38,8 +38,8 @@ use crate::accounts::OF_THE_MOMENT;
 use crate::schema::Config;
 use crate::schema::mounts::escaped_path;
 use crate::schema::storage::{
-    CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST, Key, Made,
-    Mounted, Pool, RECORD, dataset, key_unit, reserve_unit,
+    CHECKER, COMPATIBILITY, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION,
+    JOURNAL_RESERVATION_MOST, Key, Made, Mounted, Pool, RECORD, dataset, key_unit, reserve_unit,
 };
 use crate::schema::units::Share;
 use crate::schema::vault::{EARLY_DIRECTORY, EARLY_UNIT, RUNTIME_MOUNT};
@@ -677,22 +677,20 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
             },
         },
         Expectation {
+            // A most a page above the one derived, which OpenZFS takes at
+            // once (`arc_tuning_update`): what the cache holds changes,
+            // where writing nought would change the parameter's file alone.
             breaker: Breaker::Commands {
-                breaks: format!("echo 0 > {arc}"),
+                breaks: format!("echo $(( {wanted} + 4096 )) > {arc}"),
                 mends: format!("echo {wanted} > {arc}"),
             },
             id: "storage:arc".to_owned(),
             level: Level::Three,
             origin: Origin::declared("file_cache", file_cache.defined.line()),
-            // What the module was loaded with: the share of what the kernel
-            // says the machine has, worked out as the load worked it out.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!("test \"$(cat {arc})\" = \"{wanted}\""),
-                ],
-            },
+            // What the cache took, from its own statistics: the share of
+            // what the kernel says the machine has, worked out as the load
+            // worked it out, and the least OpenZFS derives beside it.
+            check: Check::ArcLimits { share },
         },
         Expectation {
             breaker: Breaker::Unbreakable(
@@ -742,8 +740,9 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
                     .to_vec(),
             },
         },
-        // And the feature sets `-o compatibility=` reads: a pool made for
-        // OpenZFS 2.2 finds its file and holds the property. On a file of
+        // And the feature sets `-o compatibility=` reads: a pool made with
+        // the one every pool is created with (`POOL_PROPERTIES`) finds its
+        // file and holds the property. On a file of
         // the machine's memory, never written to a disk, and destroyed
         // whatever happened.
         Expectation {
@@ -757,7 +756,7 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), COMPATIBLE.to_owned()],
+                argv: vec!["sh".to_owned(), "-c".to_owned(), compatible(COMPATIBILITY)],
             },
         },
         // And the scripts `zpool status -c` and `zpool iostat -c` run for
@@ -779,14 +778,18 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
     ]
 }
 
-/// A pool made with `-o compatibility=openzfs-2.2` on a file in `/run`,
-/// read back and destroyed: what says the feature sets are where OpenZFS
-/// looks for them. Not cached, not mounted, its file gone afterwards.
-const COMPATIBLE: &str = "file=/run/atomos-compatibility.img && pool=atomos-compatibility && \
-    trap 'zpool destroy -f \"$pool\" 2>/dev/null; rm -f \"$file\"' EXIT && \
-    truncate -s 64M \"$file\" && \
-    zpool create -o compatibility=openzfs-2.2 -o cachefile=none -m none \"$pool\" \"$file\" && \
-    [ \"$(zpool get -H -o value compatibility \"$pool\")\" = openzfs-2.2 ]";
+/// A pool made with `-o compatibility=<set>` on a file in `/run`, read
+/// back and destroyed: what says the feature set `set` is where OpenZFS
+/// looks for it. Not cached, not mounted, its file gone afterwards.
+fn compatible(set: &str) -> String {
+    format!(
+        "file=/run/atomos-compatibility.img && pool=atomos-compatibility && \
+         trap 'zpool destroy -f \"$pool\" 2>/dev/null; rm -f \"$file\"' EXIT && \
+         truncate -s 64M \"$file\" && \
+         zpool create -o compatibility={set} -o cachefile=none -m none \"$pool\" \"$file\" && \
+         [ \"$(zpool get -H -o value compatibility \"$pool\")\" = {set} ]"
+    )
+}
 
 /// Whether `zpool status -c upath` runs OpenZFS's script for a disk of a
 /// pool on a file: its column there, and the file's path in it beside the
