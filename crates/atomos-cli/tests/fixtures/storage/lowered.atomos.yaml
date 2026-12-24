@@ -1,0 +1,23 @@
+# Four disks written to survive one, for a database's latency: a weakening
+# of the table's two, held until acknowledged -- and, until the plan lays
+# them out as two mirrors (M19.18), created as RAIDZ1 of four.
+pools:
+  - name: data
+    disks: 4
+    survives: 1
+    datasets:
+      - name: db
+        path: /srv/db
+        holds: database
+        zfs:
+          recordsize: 16KiB
+acknowledge:
+  - warning: pool-redundancy-lowered
+    subject: data
+    because: the plan's two mirrors for PostgreSQL's latency; the site's hub keeps its backup
+  - warning: unbuilt-pool-layout
+    because: the pool is created again as two mirrors once the plan is built
+  - warning: data-without-backup
+    because: the site's hub pulls the database's dumps every night
+  - warning: unbuilt-dataset-properties
+    because: the profiles per workload are set once they are built (M19.20)

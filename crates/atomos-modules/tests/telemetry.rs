@@ -35,7 +35,7 @@ const IN_MEMORY: common::Case<'static> = (
 const KEPT: common::Case<'static> = (
     PROJECT,
     "networks:\n  - network: lan\nvault:\n  unlock: passphrase\npools:\n  - name: data\n    \
-     disks: 1\n    mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
+     disks: 1\n    datasets:\n      - name: srv\n        path: /srv\n",
 );
 
 /// Where the unit is written.

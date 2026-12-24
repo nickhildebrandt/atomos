@@ -124,7 +124,7 @@ fn a_machine_that_only_joins_takes_what_it_is_given_and_does_not_route() {
 }
 
 /// An installation with one pool, which is what makes it persistent.
-const WITH_A_POOL: &str = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+const WITH_A_POOL: &str = "pools:\n  - name: data\n    disks: 1\n    \
                            datasets:\n      - name: srv\n        path: /srv\n";
 
 #[test]
@@ -429,7 +429,6 @@ fn a_virtual_machine_keeps_what_it_writes_exactly_when_it_has_a_pool() {
           - name: data
             capacity: 8GiB
             disks: 1
-            mirrored: false
             datasets:
               - name: work
                 path: /srv/work

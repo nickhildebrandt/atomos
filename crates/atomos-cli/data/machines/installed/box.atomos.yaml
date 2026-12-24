@@ -12,7 +12,6 @@ networks:
 pools:
   - name: data
     disks: 1
-    mirrored: false
     datasets:
       - name: home
         path: /srv/home

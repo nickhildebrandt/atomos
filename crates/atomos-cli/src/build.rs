@@ -1530,7 +1530,7 @@ mod tests {
             "gw.atomos.yaml",
             "gw",
             "pools:\n  - name: data\n    disks: 1\n    \
-             mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
+             datasets:\n      - name: srv\n        path: /srv\n",
         )
         .expect("parses");
         let program = std::path::PathBuf::from("/bin/true");

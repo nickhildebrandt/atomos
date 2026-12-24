@@ -138,8 +138,8 @@ with the acknowledgement to copy:
 
 ```
 error[finding-not-acknowledged] gw.atomos.yaml: warning[pool-without-integrity] holds the build until it is acknowledged
-  --> gw.atomos.yaml, line 12, pools.mirrored
-   = the pool "data" finds its checksum errors and does not repair them ...
+  --> gw.atomos.yaml, line 12, pools.disks
+   = the pool "data" is one disk (pools.disks, line 12), which finds its checksum errors and does not repair them ...
    = mend it -- docs/warnings/pool-without-integrity.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
        acknowledge:
          - warning: pool-without-integrity
@@ -204,18 +204,24 @@ rather than left to answer nothing:
 | [`lock-behind-archive`](lock-behind-archive.md) | security | The lock list is behind the archive: updates published since are not in the image | operational | -- |
 | [`write-foreign`](write-foreign.md) | security | A file under a name atomos writes was not written by atomos for this user | operational | -- |
 | [`pool-without-integrity`](pool-without-integrity.md) | reliability | A pool finds its checksum errors and does not repair them | held until acknowledged | pool |
+| [`pool-redundancy-lowered`](pool-redundancy-lowered.md) | reliability | A pool survives fewer failed disks than the standard | held until acknowledged | pool |
+| [`dataset-metadata-less-redundant`](dataset-metadata-less-redundant.md) | reliability | A dataset keeps only some of its metadata twice | held until acknowledged | dataset, as ZFS names it -- `data/odd` |
 | [`data-without-backup`](data-without-backup.md) | reliability | The machine keeps data, and nothing backs it up | held until acknowledged | -- |
 | [`backups-held-once`](backups-held-once.md) | reliability | The site's backups are held in one copy, here | held until acknowledged | -- |
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | held until acknowledged | account |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | held until acknowledged | account |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | configuration sense | Google's terms allow the positions it finds on Google's maps alone | held until acknowledged | -- |
+| [`dataset-uncompressed`](dataset-uncompressed.md) | configuration sense | A dataset is written uncompressed | held until acknowledged | dataset, as ZFS names it -- `data/odd` |
 | [`unbuilt-network-sockets`](unbuilt-network-sockets.md) | not built yet | A network without a socket does not come up | operational | -- |
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | not built yet | Nothing seals the vault to the TPM but atomos Setup, not built yet | held until acknowledged | -- |
 | [`unbuilt-receiver`](unbuilt-receiver.md) | not built yet | Versions an administrator pushes do not reach the machine yet | held until acknowledged | -- |
 | [`unbuilt-journal-sealing`](unbuilt-journal-sealing.md) | not built yet | The journal is not tamper-evident | operational | -- |
 | [`unbuilt-telemetry`](unbuilt-telemetry.md) | not built yet | The machine does not ship its journal to the project's receiver | held until acknowledged | -- |
 | [`unbuilt-password-policy`](unbuilt-password-policy.md) | not built yet | The project's password policy is not held on the machine yet | held until acknowledged | -- |
+| [`unbuilt-pool-layout`](unbuilt-pool-layout.md) | not built yet | A pool is created in one device where the table lays out several | held until acknowledged | -- |
+| [`unbuilt-pool-acceleration`](unbuilt-pool-acceleration.md) | not built yet | No pool is accelerated by faster disks yet | held until acknowledged | -- |
+| [`unbuilt-dataset-properties`](unbuilt-dataset-properties.md) | not built yet | A dataset's workload and properties are not set on the machine yet | held until acknowledged | -- |
 | [`debian-support-ending`](debian-support-ending.md) | the run | The Debian this atomos builds on nears the end of its security support | operational | -- |
 | [`no-rescue-shell`](no-rescue-shell.md) | the run | The initramfs carries no rescue shell | operational | -- |
 | [`indexes-unread`](indexes-unread.md) | the run | The archive's package indexes could not be read | operational | -- |

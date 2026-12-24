@@ -320,8 +320,8 @@ fn a_pool_that_says_external_is_created_and_imported_as_one_whose_disks_may_be_t
         "/etc/systemd/system/atomos-pool-create-system.service",
     );
     assert!(
-        create.contains("/usr/lib/atomos/atomos-pools system 2 mirrored external)")
-            && create.contains("atomos-pools system 2 mirrored external \\\"$$guid\\\""),
+        create.contains("/usr/lib/atomos/atomos-pools system 2 1 external)")
+            && create.contains("atomos-pools system 2 1 external \\\"$$guid\\\""),
         "{create}"
     );
     let import = text(
@@ -372,7 +372,7 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
         assert!(!create.contains(line), "{line:?} in:\n{create}");
     }
     assert!(
-        create.contains("/usr/lib/atomos/atomos-pools system 2 mirrored internal)"),
+        create.contains("/usr/lib/atomos/atomos-pools system 2 1 internal)"),
         "{create}"
     );
     // Its GUID given to keep, once it is created; and nothing created where
@@ -380,7 +380,7 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
     assert!(
         create.contains(
             "guid=$$(/usr/sbin/zpool get -H -o value guid system) && \
-             /usr/lib/atomos/atomos-pools system 2 mirrored internal \\\"$$guid\\\" >/dev/null"
+             /usr/lib/atomos/atomos-pools system 2 1 internal \\\"$$guid\\\" >/dev/null"
         ),
         "{create}"
     );
@@ -459,13 +459,11 @@ vault:
 pools:
   - name: system
     disks: 1
-    mirrored: false
     datasets:
       - name: srv
         path: /srv
   - name: safe
     disks: 1
-    mirrored: false
     encrypted: true
     datasets:
       - name: papers
@@ -537,7 +535,6 @@ vault:
 pools:
   - name: system
     disks: 1
-    mirrored: false
     encrypted: true
     datasets:
       - name: srv
@@ -754,7 +751,7 @@ fn zed_is_started_confined_with_its_state_where_it_may_write() {
 fn a_virtual_machine_s_pool_is_imported_as_an_installation_s_is() {
     let image = build(
         "target: vm\npools:\n  - name: data\n    \
-         disks: 1\n    mirrored: false\n    capacity: 2GiB\n    datasets:\n      - name: work\n        \
+         disks: 1\n    capacity: 2GiB\n    datasets:\n      - name: work\n        \
          path: /srv/work\n",
         &Recording::default(),
     );
@@ -819,7 +816,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
     for (inputs, why) in [
         (&[][..], "no pool"),
         (
-            &[("pool:data", "plain 1 single internal")][..],
+            &[("pool:data", "plain 1 0 internal")][..],
             "no share of the memory",
         ),
         // A pool not said with its disks and its layout.
@@ -832,17 +829,17 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
             "the pool data said as",
         ),
         (
-            &[("pool:data", "plain 1 single internal"), ("arc", "0")][..],
+            &[("pool:data", "plain 1 0 internal"), ("arc", "0")][..],
             "no share",
         ),
         (
-            &[("pool:data", "plain 1 single internal"), ("arc", "many")][..],
+            &[("pool:data", "plain 1 0 internal"), ("arc", "many")][..],
             "no share",
         ),
         (&[("arc", "50")][..], "no pool"),
         (
             &[
-                ("pool:data", "plain 1 single internal"),
+                ("pool:data", "plain 1 0 internal"),
                 ("arc", "50"),
                 ("mount:/srv", "data\nsrv\nyes\n0\nwhy"),
             ][..],
@@ -850,7 +847,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         ),
         (
             &[
-                ("pool:data", "plain 1 single internal"),
+                ("pool:data", "plain 1 0 internal"),
                 ("arc", "50"),
                 ("mount:/srv", "data"),
             ][..],
@@ -859,7 +856,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         // Room said as no number, or without its dataset (Q-287).
         (
             &[
-                ("pool:data", "plain 1 single internal"),
+                ("pool:data", "plain 1 0 internal"),
                 ("arc", "50"),
                 ("reserve:data", "data/atomos-journal many"),
             ][..],
@@ -867,7 +864,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         ),
         (
             &[
-                ("pool:data", "plain 1 single internal"),
+                ("pool:data", "plain 1 0 internal"),
                 ("arc", "50"),
                 ("reserve:data", "data/atomos-journal"),
             ][..],
@@ -876,7 +873,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         // A key no dataset is encrypted with (Q-399).
         (
             &[
-                ("pool:data", "encrypted 1 single internal"),
+                ("pool:data", "encrypted 1 0 internal"),
                 ("arc", "50"),
                 ("mount:/srv", "data\nsrv\n0\nvault\nwhy"),
             ][..],
@@ -900,11 +897,11 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         );
     }
     // And a pool with nothing mounted from it is a pool still.
-    pools_set_up(&[("pool:data", "plain 1 single internal"), ("arc", "50")]).expect("set up");
+    pools_set_up(&[("pool:data", "plain 1 0 internal"), ("arc", "50")]).expect("set up");
     // Each key a dataset can have is read as the planner writes it.
     for key in ["plain", "pool", "early"] {
         pools_set_up(&[
-            ("pool:data", "encrypted 1 single internal"),
+            ("pool:data", "encrypted 1 0 internal"),
             ("arc", "50"),
             ("mount:/srv", &format!("data\nsrv\n0\n{key}\nwhy")),
         ])
@@ -917,7 +914,7 @@ fn a_kept_place_s_owner_the_planner_does_not_say_is_refused() {
     // A kept place's owner said as no account, group and octal mode.
     for value in ["_kea _kea", "_kea _kea 0789", "_kea _kea 17777"] {
         let inputs = [
-            ("pool:data", "plain 1 single internal"),
+            ("pool:data", "plain 1 0 internal"),
             ("arc", "50"),
             ("owned:/var/lib/kea", value),
         ];

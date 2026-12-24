@@ -1,0 +1,19 @@
+# The lowered pool with its lowering not acknowledged: held, and `validate`
+# fails naming the finding and its pool.
+pools:
+  - name: data
+    disks: 4
+    survives: 1
+    datasets:
+      - name: db
+        path: /srv/db
+        holds: database
+        zfs:
+          recordsize: 16KiB
+acknowledge:
+  - warning: unbuilt-pool-layout
+    because: the pool is created again as two mirrors once the plan is built
+  - warning: data-without-backup
+    because: the site's hub pulls the database's dumps every night
+  - warning: unbuilt-dataset-properties
+    because: the profiles per workload are set once they are built (M19.20)

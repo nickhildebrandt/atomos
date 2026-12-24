@@ -2047,7 +2047,7 @@ mod tests {
         use crate::build::{Error, checker_written};
 
         const POOLED: &str = "pools:\n  - name: data\n    disks: 1\n    \
-                              mirrored: false\n    datasets:\n      - name: srv\n        \
+                              datasets:\n      - name: srv\n        \
                               path: /srv\n";
 
         fn written(source: &str, pools: Option<&[u8]>) -> Result<Rootfs, Error> {

@@ -37,6 +37,10 @@ machine has an ESP of its own · **Paragraphs:** §3, §12a, §12c, §13, §15
 >   the PIN (Q-585) the early key opens with the TPM and the PIN where the
 >   place is `open`; the passphrase and the hypervisor's credential named
 >   below went already with 0063.
+> - **"The schema's `pools` and `mirrored` stay"** (amended 2026-12-23,
+>   roadmap M19.19, Q-509, Q-331): `mirrored` is gone; how many disks a
+>   pool survives is `survives`, atomos's standard from the decision table
+>   (the storage design's §5.1), written only below it and acknowledged.
 
 ## Context
 

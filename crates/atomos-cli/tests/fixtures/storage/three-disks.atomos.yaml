@@ -1,0 +1,10 @@
+# The storage design's §5.2, three disks: a three-way mirror (Q-509).
+pools:
+  - name: data
+    disks: 3
+    datasets:
+      - name: srv
+        path: /srv
+acknowledge:
+  - warning: data-without-backup
+    because: a test of the storage design's examples, whose data nobody restores
