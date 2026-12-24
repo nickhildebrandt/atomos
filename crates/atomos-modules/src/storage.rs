@@ -1288,13 +1288,17 @@ fn reserving(
     systemd::install(image, ID, &service)
 }
 
-/// What sets the reservations of [`reserving`], as `sh` runs it.
+/// What sets the reservations of [`reserving`], as `sh` runs it: the
+/// journal's a tenth of the pool, at most [`JOURNAL_RESERVATION_MOST`] and
+/// at least the least room a place keeps (`LEAST_ROOM`).
 fn reserve(pool: &str, room: &[(&str, Option<u64>)]) -> String {
+    use atomos_config::state::LEAST_ROOM;
     let mut script = format!(
         "failed=0; \
          size=$({ZPOOL} get -Hp -o value size {pool}) || exit 1; \
          tenth=$((size / 10)); [ \"$tenth\" -le {JOURNAL_RESERVATION_MOST} ] || \
-         tenth={JOURNAL_RESERVATION_MOST}; \
+         tenth={JOURNAL_RESERVATION_MOST}; [ \"$tenth\" -ge {LEAST_ROOM} ] || \
+         tenth={LEAST_ROOM}; \
          reserve() {{ {ZFS} set reservation=\"$2\" \"$1\" || {{ echo \"<3>$1 keeps no room of \
          its own: the pool {pool} has not $2 bytes left for it\"; failed=1; }}; }};"
     );
