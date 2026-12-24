@@ -55,7 +55,7 @@ use super::building::{
     on_what_it_needs, output, plane_written, setup_credential, shipped, signed_as_built,
     the_keys_of,
 };
-use super::kept::vault_secret;
+use super::kept::machine_own;
 use super::slotted::{FLIPPED, Fitted, Slotted};
 use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_typed};
 use super::vm::changed_in_its_project;
@@ -192,7 +192,7 @@ impl Updated {
         failing: &[&str],
         (clock, chosen): (Option<&machine::Moment>, Option<&str>),
     ) -> Started {
-        let own = its_vault_s_passphrase(at, &self.slotted);
+        let (vault, own) = its_own(at, &self.slotted);
         let firmware = enrolled_firmware(&at.join("first/keys"), at);
         let firmware = match chosen {
             Some(entry) => firmware.changed(at, "chosen.vars.fd", |store| {
@@ -239,7 +239,7 @@ impl Updated {
                         // at the first start (D-20261224-0120).
                         credentials: [
                             credential("atomos.vault", &own),
-                            setup_credential(&at.join("first"), &own),
+                            setup_credential(&at.join("first"), &vault, &own),
                         ]
                         .into_iter()
                         .chain(qemu::failing(failing))
@@ -608,21 +608,21 @@ pub(crate) enum Update {
     Foreign,
 }
 
-/// What the hypervisor hands `slotted`, of the project in `at`'s `first`,
-/// to open its vault: its own passphrase, which the project's vault keeps.
-pub(crate) fn its_vault_s_passphrase(at: &Path, slotted: &Slotted) -> String {
-    vault_secret(
-        &at.join("first"),
-        &format!("passphrase_{}", slotted.machine()),
-    )
+/// `slotted`'s own vault, of the project in `at`'s `first`, as its images
+/// carry it, and the passphrase its hypervisor hands it to open it with,
+/// both as the project's vault keeps them ([`machine_own`]): the vault the
+/// stand-in for atomos Setup derives its unlock key from.
+pub(crate) fn its_own(at: &Path, slotted: &Slotted) -> (String, String) {
+    machine_own(&at.join("first"), slotted.machine())
 }
 
 /// The project of the build in `first` handed to the build in `later`, as
 /// one project is built again: its file -- wired, its administrator
 /// admitted -- its vault, the public halves beside its keys, and the keys
 /// directory the first build kept ([`the_keys_of`]): the keys it signed with
-/// and the machine's vault. Two builds of one machine carry one receiver's
-/// key and open by one passphrase.
+/// -- and in the project's vault the machine's own, in its compartment
+/// (Q-489). Two builds of one machine carry one receiver's key and open by
+/// one passphrase.
 pub(crate) fn one_project(first: &Path, later: &Path) {
     the_keys_of(first, later);
     for file in [atomos_config::project::FILE, "atomos.project.vault"] {
@@ -1782,7 +1782,7 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> Lowered {
     );
     std::fs::remove_file(&conf).expect("the copy removed");
     minimum_kept(at, &today);
-    let own = its_vault_s_passphrase(at, &FLIPPED);
+    let (vault, own) = its_own(at, &FLIPPED);
     let machine = Machine::start(
         &enrolled_firmware(&first.join("keys"), at),
         at,
@@ -1794,7 +1794,7 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> Lowered {
             // (D-20261224-0120).
             credentials: [
                 credential("atomos.vault", &own),
-                setup_credential(&first, &own),
+                setup_credential(&first, &vault, &own),
             ]
             .into_iter()
             .chain(qemu::failing(&UNPROVEN))
@@ -1877,7 +1877,7 @@ fn started_on_trial_held(
     let (disk, installed) = on_a_disk_as(at, built);
     counted(&disk, built, named);
     held();
-    let own = its_vault_s_passphrase(at, &FLIPPED);
+    let (vault, own) = its_own(at, &FLIPPED);
     let machine = Machine::start(
         &enrolled_firmware(&at.join("first/keys"), at),
         at,
@@ -1889,7 +1889,7 @@ fn started_on_trial_held(
             // (D-20261224-0120).
             credentials: [
                 credential("atomos.vault", &own),
-                setup_credential(&at.join("first"), &own),
+                setup_credential(&at.join("first"), &vault, &own),
             ]
             .into_iter()
             .chain(qemu::failing(failing))
@@ -2336,7 +2336,7 @@ fn recorded_by_its_installation(at: &Path, version: &str) {
     let (fitted, made) = version_built(&build, "", quiet, version);
     assert_eq!(made, version, "the version asked for");
     let disk = laid(&recording, &build, &fitted, Size::Bytes512);
-    let own = its_vault_s_passphrase(at, &FLIPPED);
+    let (vault, own) = its_own(at, &FLIPPED);
     let mut machine = Machine::start(
         &enrolled_firmware(&at.join("first/keys"), at),
         at,
@@ -2349,7 +2349,7 @@ fn recorded_by_its_installation(at: &Path, version: &str) {
             // carries.
             credentials: vec![
                 credential("atomos.vault", &own),
-                setup_credential(&build, &own),
+                setup_credential(&build, &vault, &own),
             ],
             ..described(at)
         },

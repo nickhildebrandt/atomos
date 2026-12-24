@@ -14634,10 +14634,12 @@ to.
 
 **Enforcement:** the `effect` stage builds the flagship example twice,
 each time in a store of its own so that every step runs, both from
-the one machine's keys directory -- a key is an input, and what it signs (the
-UKI, the loader, the OpenZFS modules) is part of the image, as is the vault of
-the machine's own that the directory keeps and the image carries, made once
-and sealed again only where what it holds changed -- the second **from the
+the one machine's keys directory and the one project's vault -- a key is an
+input, and what it signs (the UKI, the loader, the OpenZFS modules) is part of
+the image, as is the vault of the machine's own that the project's vault keeps
+in the machine's compartment, `machines/<machine>` (Q-489), and the image
+carries, made once and sealed again only where what it holds changed -- the
+second **from the
 first's record** (`--from-record`, Q-328: a second build uses that list
 alone), and fails when the two images differ in one byte or their records in
 anything but how the build ran: `built`, when it ran, `durations`, each step's time, each step's
