@@ -1,0 +1,468 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The lock's record: whether the session is locked, kept by systemd for the
+//! compositor across a restart, so that a crash -- or a restart asked for --
+//! is never a way past the lock (the external devices' security review,
+//! S3; roadmap M22.17). A compositor that comes back starts locked where
+//! the session was locked, or where what it was is not known, before it
+//! accepts input or draws a client; one whose session was known unlocked
+//! starts unlocked, and the unit's first start starts as it always did.
+//!
+//! **Where it is kept.** In the session unit's file descriptor store
+//! (`FileDescriptorStoreMax=1`, `sd_notify(3)`'s `FDSTORE=1`): systemd keeps
+//! the descriptor the compositor hands it while the unit runs -- through
+//! every restart, a crash's and one asked for, and through a logout, which
+//! the unit answers with a restart -- hands it back to the compositor it
+//! starts in the place of the one before (`LISTEN_FDS`, `LISTEN_FDNAMES`),
+//! and lets it go once the unit has stopped for good -- stopped, or past
+//! its start limit -- so that a new run starts afresh. logind's
+//! `LockedHint` would not do: the session a restart opens is a new one, and
+//! any process of the person may set the hint. Nor would a file of the
+//! runtime directory, which any process of the person may write. The store
+//! is told only by the unit's main process (`NotifyAccess=main`) -- the
+//! precedent is logind's own, which keeps its sessions' descriptors there
+//! across its restarts.
+//!
+//! **The record is one byte of one memfd**, stored under [`NAME`] once, at
+//! the unit's first start, before any client is served: [`UNLOCKED`] while
+//! the session is known unlocked, written once an unlock is released, and
+//! [`LOCKED`] written before a lock engages. systemd holds the same file
+//! the compositor writes, so a change is a write of one byte to a page the
+//! file already has -- no message to systemd, nothing queued that a
+//! flooded socket could hold up or refuse. The memfd is sealed against
+//! growing, shrinking and further seals: one byte, always. No other process
+//! of the person's reaches it: systemd's copy is the service manager's, and
+//! the compositor is undumpable from its first step (`main`), so that its
+//! `/proc/<pid>/fd`, which asks only that the opener may read its state, is
+//! closed to them -- no reopen, no change of the file's mode through it.
+//! A compositor handed it back reads it: [`UNLOCKED`] alone starts
+//! unlocked; anything else -- [`LOCKED`], nothing, another byte, a read
+//! that fails -- starts locked ([`Start::of`]): whatever is not known to be
+//! unlocked is locked. A record named among the descriptors systemd handed
+//! back that cannot be taken ends the compositor ([`Unkept::Taken`]): the
+//! session would start locked, but no change of its lock could be written
+//! to the record systemd still holds.
+//!
+//! **Where there is no store** -- headless, nested in a session started
+//! from a terminal, or a unit that keeps none -- nothing is recorded, and
+//! that is said: a restart then cannot be told from a first start. Where
+//! the unit keeps one and the first start's record cannot be made or sent
+//! to it, the compositor does not run ([`Unkept::Stored`]). A record sent
+//! is not a record kept: systemd lets a descriptor go unsaid where the unit
+//! keeps none or no more, or where the sender is not its main process. That
+//! it is kept is held by the unit atomos writes -- `FileDescriptorStoreMax`
+//! and `NotifyAccess=main` beside the compositor as its main process
+//! (`atomos-modules`' desktop unit, its golden) -- and by the QEMU test that
+//! reads systemd's `NFileDescriptorStore=1` of the running session, kills
+//! the compositor and sees it come back as the record says.
+
+use std::fs::File;
+use std::io;
+use std::os::fd::AsFd as _;
+use std::os::unix::fs::FileExt as _;
+
+use atomos_journal::Priority;
+use atomos_syscall::fs::{MemfdFlags, SealFlags};
+
+/// The name the record is stored under.
+pub const NAME: &str = "session-lock";
+
+/// The record's byte while the session is known unlocked.
+pub const UNLOCKED: u8 = b'u';
+
+/// The record's byte from before a lock engages until its unlock is
+/// released.
+pub const LOCKED: u8 = b'l';
+
+/// What a compositor starts as, by what systemd handed back of the record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Start {
+    /// No compositor kept a record in this run of the unit: its first start
+    /// -- the session just opened, by a password or automatically. Unlocked,
+    /// as a session opens.
+    #[default]
+    First,
+    /// The compositor before this one left the session known unlocked.
+    Unlocked,
+    /// The compositor before this one left the session locked, or not
+    /// known to be unlocked: locked.
+    Locked,
+}
+
+impl Start {
+    /// How a compositor starts whose record `read` back: unlocked where it
+    /// reads [`UNLOCKED`] and nothing else; locked otherwise.
+    #[must_use]
+    pub fn of(read: Result<&[u8], &io::Error>) -> Self {
+        if read.is_ok_and(|bytes| bytes == [UNLOCKED]) {
+            Self::Unlocked
+        } else {
+            Self::Locked
+        }
+    }
+
+    /// Whether the compositor starts locked.
+    #[must_use]
+    pub const fn is_locked(self) -> bool {
+        matches!(self, Self::Locked)
+    }
+
+    /// What is said of it, at the compositor's start.
+    #[must_use]
+    pub const fn said(self) -> &'static str {
+        match self {
+            Self::First => "the session starts unlocked: no compositor ran in it before",
+            Self::Unlocked => {
+                "the session starts unlocked, as its compositor before this one left it"
+            }
+            Self::Locked => {
+                "the session starts locked: its compositor before this one left it locked, or not \
+                 known to be unlocked"
+            }
+        }
+    }
+}
+
+/// What systemd handed back of the record: how the compositor starts, the
+/// record's file where it was taken, and what is to be said of the hand-over
+/// ([`Handed::said`]).
+#[derive(Debug, Default)]
+pub struct Handed {
+    start: Start,
+    file: Option<File>,
+    said: Option<(Priority, String)>,
+}
+
+impl Handed {
+    /// The record handed back as `file`, read: how the compositor starts,
+    /// by its first two bytes at most ([`Start::of`]); the file kept, to be
+    /// written from here on.
+    #[must_use]
+    pub fn read(file: File) -> Self {
+        let mut bytes = [0; 2];
+        let read = file.read_at(&mut bytes, 0);
+        let start = Start::of(
+            read.as_ref()
+                .map(|length| bytes.get(..*length).unwrap_or(&bytes[..])),
+        );
+        Self {
+            start,
+            file: Some(file),
+            said: None,
+        }
+    }
+
+    /// How the compositor starts.
+    #[must_use]
+    pub const fn start(&self) -> Start {
+        self.start
+    }
+
+    /// What is to be said of the hand-over -- descriptors handed in that
+    /// could not be taken, none of them the record -- by the compositor at
+    /// its start, whatever it serves.
+    #[must_use]
+    pub fn said(&self) -> Option<(Priority, &str)> {
+        self.said
+            .as_ref()
+            .map(|(priority, line)| (*priority, line.as_str()))
+    }
+}
+
+/// The record handed back at the start, as the environment names it:
+/// `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES`, read where `LISTEN_PID`
+/// is this process, `ours`, by the one reader of them
+/// (`atomos_journal::notify::inherited`). The descriptor named [`NAME`] is
+/// read and kept ([`Handed::read`]); any other is closed. Where they cannot
+/// be taken and none was the record, that is said, and the start is a
+/// first one.
+///
+/// # Errors
+///
+/// [`Unkept::Taken`] where they cannot be taken and the record was among
+/// them: the compositor does not run.
+pub fn handed(
+    pid: Option<&str>,
+    count: Option<&str>,
+    names: Option<&str>,
+    ours: u32,
+) -> Result<Handed, Unkept> {
+    match atomos_journal::notify::inherited(pid, count, names, ours) {
+        Ok(inherited) => Ok(inherited
+            .into_iter()
+            .find(|(name, _)| name == NAME)
+            .map_or_else(Handed::default, |(_, descriptor)| {
+                Handed::read(File::from(descriptor))
+            })),
+        Err(refused) if refused.names.iter().any(|name| name == NAME) => {
+            Err(Unkept::Taken(refused))
+        }
+        Err(refused) => Ok(Handed {
+            said: Some((Priority::Warning, atomos_error::said(&refused))),
+            ..Handed::default()
+        }),
+    }
+}
+
+/// Why the lock's record could not be kept: the compositor does not run.
+#[derive(Debug, thiserror::Error)]
+pub enum Unkept {
+    /// The first start's record could not be made, or sent to the store of
+    /// a unit that keeps one.
+    #[error(
+        "the lock's record could not be kept at {socket}; the session is not served without it"
+    )]
+    Stored {
+        /// systemd's socket, as `NOTIFY_SOCKET` named it.
+        socket: String,
+        /// What failed.
+        #[source]
+        error: io::Error,
+    },
+    /// The record systemd handed back could not be taken: no change of the
+    /// lock could be written to it.
+    #[error(
+        "the lock's record systemd handed back could not be taken; the session is not served without it"
+    )]
+    Taken(#[source] atomos_journal::notify::NotTaken),
+}
+
+/// The record as the compositor keeps it.
+#[derive(Debug, Default)]
+pub struct Record {
+    /// The record's file, which systemd holds too; none where nothing is
+    /// kept.
+    file: Option<File>,
+    /// How the compositor starts.
+    start: Start,
+    /// What was said since the last [`Record::take_said`].
+    said: Vec<(Priority, String)>,
+}
+
+impl Record {
+    /// The record of a compositor `handed` what systemd kept: the file
+    /// handed back, kept on; or, at the unit's first start, a new one
+    /// stored in the store of the unit whose `NOTIFY_SOCKET` is `socket` --
+    /// a path, or a name in the abstract namespace after an `@` -- and whose
+    /// `FDSTORE` is `store`, the most it keeps. Without a socket, or
+    /// without a store, nothing is kept, and that is said.
+    ///
+    /// # Errors
+    ///
+    /// [`Unkept::Stored`] where the unit keeps a store and the record cannot
+    /// be made or sent to it.
+    pub fn kept(socket: Option<&str>, store: Option<&str>, handed: Handed) -> Result<Self, Unkept> {
+        // What the hand-over said is said by the caller at its start
+        // ([`Handed::said`]), for a kiosk and a greeter as for a desktop.
+        let Handed { start, file, .. } = handed;
+        let mut record = Self {
+            file,
+            start,
+            said: Vec::new(),
+        };
+        if record.file.is_some() {
+            return Ok(record);
+        }
+        let room = store
+            .and_then(|store| store.parse::<usize>().ok())
+            .unwrap_or(0);
+        let Some(socket) = socket.filter(|socket| !socket.is_empty()) else {
+            record.unkept("no service manager is told (NOTIFY_SOCKET)");
+            return Ok(record);
+        };
+        if room == 0 {
+            record.unkept("the unit keeps no descriptor across a restart (FDSTORE)");
+            return Ok(record);
+        }
+        record.file = Some(stored(socket).map_err(|error| Unkept::Stored {
+            socket: socket.to_owned(),
+            error,
+        })?);
+        Ok(record)
+    }
+
+    /// Says that nothing is kept, and why.
+    fn unkept(&mut self, why: &str) {
+        self.said.push((
+            Priority::Notice,
+            format!("the lock is not kept across a restart: {why}"),
+        ));
+    }
+
+    /// How the compositor starts, by what systemd handed back.
+    #[must_use]
+    pub const fn start(&self) -> Start {
+        self.start
+    }
+
+    /// Records that the session is `locked` -- before the lock engages, and
+    /// once it is released -- where it is kept. A write that fails is said.
+    pub fn record(&mut self, locked: bool) {
+        let Some(file) = &self.file else {
+            return;
+        };
+        let byte = if locked { LOCKED } else { UNLOCKED };
+        if let Err(error) = file.write_all_at(&[byte], 0) {
+            self.said.push((
+                Priority::Error,
+                format!(
+                    "the lock's record could not be written ({}): {}",
+                    if locked { "locked" } else { "unlocked" },
+                    atomos_error::said(&error)
+                ),
+            ));
+        }
+    }
+
+    /// The lines said since the last call, taken.
+    pub fn take_said(&mut self) -> Vec<(Priority, String)> {
+        std::mem::take(&mut self.said)
+    }
+}
+
+/// A new record, [`UNLOCKED`], stored under [`NAME`] in the store at
+/// `socket`: a memfd of the one byte, sealed against growing, shrinking
+/// and further seals.
+fn stored(socket: &str) -> Result<File, io::Error> {
+    let file = File::from(atomos_syscall::fs::memfd_create(
+        c"atomos-compositor-lock",
+        MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+    )?);
+    file.write_all_at(&[UNLOCKED], 0)?;
+    atomos_syscall::fs::fcntl_add_seals(
+        &file,
+        SealFlags::GROW | SealFlags::SHRINK | SealFlags::SEAL,
+    )?;
+    atomos_journal::notify::notify_with(
+        Some(socket),
+        &format!("FDSTORE=1\nFDNAME={NAME}"),
+        &[file.as_fd()],
+    )?;
+    Ok(file)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use proptest::prelude::*;
+
+    use super::{Handed, LOCKED, NAME, Start, UNLOCKED, Unkept};
+
+    #[test]
+    fn only_the_unlocked_byte_alone_starts_unlocked() {
+        // Partition of what a record reads back: the unlocked byte, the
+        // locked one, nothing, another byte, more than one, a failed read.
+        let failed = io::Error::from(io::ErrorKind::PermissionDenied);
+        assert_eq!(Start::of(Ok(&[UNLOCKED])), Start::Unlocked);
+        for read in [
+            Ok(&[LOCKED][..]),
+            Ok(&[][..]),
+            Ok(&b"x"[..]),
+            Ok(&[UNLOCKED, UNLOCKED][..]),
+            Err(&failed),
+        ] {
+            assert_eq!(Start::of(read), Start::Locked, "{read:?}");
+        }
+        assert!(Start::Locked.is_locked());
+        assert!(!Start::Unlocked.is_locked());
+        assert!(!Start::First.is_locked());
+    }
+
+    #[test]
+    fn each_start_is_said() {
+        assert_eq!(
+            Start::First.said(),
+            "the session starts unlocked: no compositor ran in it before"
+        );
+        assert_eq!(
+            Start::Unlocked.said(),
+            "the session starts unlocked, as its compositor before this one left it"
+        );
+        assert_eq!(
+            Start::Locked.said(),
+            "the session starts locked: its compositor before this one left it locked, or not \
+             known to be unlocked"
+        );
+    }
+
+    #[test]
+    fn a_record_handed_to_another_process_or_none_handed_is_a_first_start() {
+        // `LISTEN_PID` names another process, or none: what the
+        // environment says is not this one's to take. No descriptor: none.
+        let ours = std::process::id();
+        let pid = ours.to_string();
+        for (pid, count) in [
+            (Some("1"), Some("1")),
+            (None, Some("1")),
+            (Some(pid.as_str()), Some("0")),
+            (Some(pid.as_str()), None),
+        ] {
+            let handed = super::handed(pid, count, Some(NAME), ours).expect("a first start");
+            assert_eq!(handed.start(), Start::First, "{pid:?} {count:?}");
+            assert!(handed.file.is_none() && handed.said.is_none());
+        }
+    }
+
+    #[test]
+    fn a_record_named_but_not_taken_ends_the_compositor() {
+        // The breaker of a record kept on: this process was handed no
+        // thousand descriptors, so they cannot be taken. The record among
+        // them is no session served -- were it, no change of its lock could
+        // be written to the record systemd still holds. Without the record
+        // among them, a first start, and that said.
+        let ours = std::process::id();
+        let pid = ours.to_string();
+        let unkept = super::handed(
+            Some(&pid),
+            Some("1000"),
+            Some(&format!("other:{NAME}")),
+            ours,
+        )
+        .expect_err("no session served");
+        assert!(matches!(unkept, Unkept::Taken(_)), "{unkept:?}");
+        assert!(
+            atomos_error::said(&unkept).starts_with(
+                "the lock's record systemd handed back could not be taken; the session is not \
+                 served without it: the descriptors systemd handed in could not be taken: "
+            ),
+            "{}",
+            atomos_error::said(&unkept)
+        );
+        let handed =
+            super::handed(Some(&pid), Some("1000"), Some("other"), ours).expect("a first start");
+        assert_eq!(handed.start(), Start::First);
+        assert!(handed.file.is_none());
+        let (priority, line) = handed.said().expect("said");
+        assert_eq!(priority, atomos_journal::Priority::Warning);
+        assert!(
+            line.starts_with("the descriptors systemd handed in could not be taken: "),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn a_record_read_back_is_kept_to_be_written() {
+        let file = tempfile::tempfile().expect("a file");
+        std::os::unix::fs::FileExt::write_all_at(&file, &[UNLOCKED], 0).expect("written");
+        let handed = Handed::read(file);
+        assert_eq!(handed.start(), Start::Unlocked);
+        assert!(handed.file.is_some());
+    }
+
+    proptest! {
+        // Any bytes a record may hold read as locked, but the one unlocked
+        // byte alone: no content a record could be left with by a crash,
+        // a stray write or a truncation reads as unlocked unless it is
+        // exactly the unlocked record.
+        #[test]
+        fn no_bytes_but_the_unlocked_record_read_unlocked(
+            bytes in proptest::collection::vec(any::<u8>(), 0..4),
+        ) {
+            prop_assert_eq!(
+                Start::of(Ok(&bytes[..])) == Start::Unlocked,
+                bytes == [UNLOCKED]
+            );
+        }
+    }
+}
