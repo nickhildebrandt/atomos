@@ -204,7 +204,7 @@ pub(crate) fn vaulted_built(at: &Path, configuration: &Path) -> String {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(at, "passphrase_vaulted");
+    let own = vault_secret(at, "machines/vaulted/passphrase");
     assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
     own
 }

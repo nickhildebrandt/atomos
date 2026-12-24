@@ -379,7 +379,6 @@ fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<(), E
 fn own_vault(
     place: &Place,
     config: &atomos_config::schema::Config,
-    kept_in: &Path,
     (route, asking): (&Route, &crate::vault::Asking),
 ) -> Result<
     (
@@ -406,10 +405,7 @@ fn own_vault(
     );
     crate::vault::asked_for_opening(place.home(), asking)?;
     let own = route.step(
-        format!(
-            "Bring the machine's vault in {} up to date",
-            kept_in.display()
-        ),
+        format!("Bring the machine's vault in compartment machines/{name} up to date"),
         || {
             let mut wanted: std::collections::BTreeMap<String, Vec<crate::vault::Reason>> =
                 std::collections::BTreeMap::new();
@@ -436,7 +432,7 @@ fn own_vault(
                         floor: reference.floor(),
                     });
             }
-            crate::vault::of_the_machine(place.home(), asking, name, &wanted, kept_in)
+            crate::vault::of_the_machine(place.home(), asking, name, &wanted)
         },
     )?;
     Ok((opens, Some(own)))
@@ -539,6 +535,9 @@ fn ready(
     // before the configuration is bound, as a generated peer's public half
     // is in the profiles that binding writes (Q-158).
     let kept_in = asked.keys.cloned().unwrap_or_else(|| place.keys());
+    // A machine's vault, which the project's keeps now (Q-489), left in a
+    // keys directory by an atomos before: refused, never read.
+    material::no_machine_vault(&kept_in)?;
     // The project's SSH host authority's public half, and the machine's
     // certificate of it -- issued where none that holds is kept (decision
     // 0268).
@@ -556,7 +555,7 @@ fn ready(
     let (made, handed) = key_material(route, &kept_in, &wants, &mut read.config)?;
     bound_where_asked(route, &display, &mut read, asked.settings)?;
     let config = &read.config;
-    let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
+    let (opens, own) = own_vault(place, config, (route, asking))?;
     // The administrator's key a machine that takes updates has its version
     // proven with, opened before anything takes minutes (decision 0078).
     let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
@@ -701,9 +700,10 @@ pub(crate) struct Made {
     /// what it says -- after a test, where one follows.
     pub(crate) warnings: Vec<Said>,
     /// The machine's own vault the image carries, for a machine of a project
-    /// whose vault opens at boot: where it is kept, and its passphrase, which
-    /// a test opens a copy of it by rather than asking again.
-    pub(crate) vault: Option<(PathBuf, atomos_secret::SecretBox<str>)>,
+    /// whose vault opens at boot: as the image carries it, and its
+    /// passphrase, which a test opens a copy of it by rather than asking
+    /// again.
+    pub(crate) vault: Option<(String, atomos_secret::SecretBox<str>)>,
     /// For a class's image, the class's name: each device it boots is named
     /// of it at boot (Q-273), and a test boots two.
     pub(crate) class: Option<String>,
@@ -967,7 +967,7 @@ impl Made {
     fn carrying(mut self, vaulted: Option<Carried>, output: &Output) -> Self {
         if let Some(own) = vaulted.and_then(|carried| carried.own) {
             output.note(&own.said());
-            self.vault = Some((own.path, own.passphrase));
+            self.vault = Some((own.written, own.passphrase));
         }
         self
     }

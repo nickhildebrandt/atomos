@@ -991,7 +991,8 @@ pub enum Secrets {
     Show {
         /// The project whose secrets these are, or one of its machines' --
         /// left out where the working directory is a project's -- and the entry's
-        /// name, as `vault:<entry>` writes it.
+        /// name, as `vault:<entry>` writes it, or an entry of a compartment
+        /// after the compartment's name: `machines/<machine>/passphrase`.
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
         words: Vec<String>,
         /// Print it.

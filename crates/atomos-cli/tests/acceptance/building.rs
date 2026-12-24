@@ -184,7 +184,7 @@ pub(crate) fn flagship_staged(at: &Path) -> atomos_qemu::machine::Credential {
     atomos_qemu::machine::Credential::kept(
         &at.join("setup.credential"),
         atomos_engine::deliver::SETUP_CREDENTIAL,
-        &super::kept::vault_secret(&at.join("office"), "passphrase_gw01"),
+        &super::kept::vault_secret(&at.join("office"), "machines/gw01/passphrase"),
     )
     .unwrap_or_else(|why| panic!("the stand-in's credential: {why}"))
 }
@@ -962,10 +962,10 @@ pub(crate) const SIGNING_KEYS: [&str; 3] =
 /// every file of it, each its own. Everything a build keeps there is an
 /// input of the image's bytes. Two builds of one machine sign with one db
 /// key and one PCR policy key -- what a build signs is part of its bytes
-/// (the UKI, the loader, the modules it builds) -- and carry one vault of
-/// the machine's own, `vault`, whose master key the machine's state on its
-/// pool is wrapped with, and which a build seals again only where what it
-/// holds changed: two keys, or two vaults, are two images.
+/// (the UKI, the loader, the modules it builds): two keys are two images.
+/// The vault of the machine's own the image carries is its project's
+/// vault's, in the machine's compartment (Q-489), which two builds of one
+/// project share.
 pub(crate) fn the_keys_of(first: &Path, second: &Path) {
     // A copy keeps each file's mode: a key stays the builder's alone.
     crate::common::copied(&first.join("keys"), &second.join("keys"));

@@ -5,7 +5,8 @@
 without `ssh-key` and `ring` ([0040](0040-openssl-everywhere.md)) ·
 **Paragraphs:** §4, §5, §13; [decision 0010](0010-the-tree-is-data.md);
 [decision 0012](0012-the-vault-format.md); Q-039, Q-048 · **Superseded in
-part by:** [0040](0040-openssl-everywhere.md)
+part by:** [0040](0040-openssl-everywhere.md); Q-489 (2026-12-16, amended
+2026-12-20), as amended below on 2026-12-24
 
 ## Context
 
@@ -138,3 +139,26 @@ everybody remembering to put it there.
 Reversing this would mean deciding that a build produces only an image, and
 then `keys: generate`, the certificate options and the WireGuard server key all
 need somewhere else to live — which is the argument for it.
+
+## Amended 2026-12-24: no second vault
+
+Q-489 (the owner, 2026-12-16; amended 2026-12-20, R-23) puts private keys in
+three places only -- people, the project's vault, a machine's TPM -- and
+makes the project's vault the only one. The keys directory this decision
+made is no place of a private key of the project's any more, and leaves it
+by parts (roadmap M4.58):
+
+- **Built (secondvault):** a machine's own vault, which a build kept as
+  `vault` in the machine's keys directory, is kept in the project's vault's
+  compartment of the machine, `machines/<machine>`, with its passphrase
+  ([projects](../planning/projects.md#the-compartments)). One left in a keys
+  directory is refused, never read (decision 0082). What stays of it there
+  is public: `vault.kept`, the compartment's name, the witness that a
+  build kept it, by which a compartment lost is refused rather than met
+  with a vault made anew.
+- **Still here, each with its carrier:** the Secure Boot db key and the PCR
+  policy key, which the compartment `signing` is to keep once the reading of
+  R-23 is ruled on (roadmap M4.58); a foreign device's WireGuard key and the
+  file it is handed, which Q-487 has shown once and never stored
+  (01-wireguardpeers); the private halves of `keys: [generate]`, whose home
+  Q-489 names and M4.58 is to give them.

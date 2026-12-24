@@ -378,8 +378,8 @@ fn build_and_test(
     // machine's own of a project, opened by the passphrase the build had.
     let beside = vault::beside(place.home());
     let (carried, opened) = match &made.vault {
-        Some((own, passphrase)) => (own.as_path(), Some(passphrase)),
-        None => (beside.as_path(), None),
+        Some((own, passphrase)) => (vault::BuiltWith::Written(own), Some(passphrase)),
+        None => (vault::BuiltWith::File(&beside), None),
     };
     let tested = match wanted {
         Wanted::ATest(testd) => testing::after_a_build(
@@ -482,7 +482,7 @@ fn tested(
         testd: testd.as_ref(),
         recording: recording.as_ref(),
         declared: testing::Declared::default(),
-        vault: vault.as_deref(),
+        vault: vault.as_deref().map(vault::BuiltWith::File),
         opened: None,
         root: keys.as_deref(),
         asking,

@@ -1091,6 +1091,67 @@ fn a_secret_is_shown_only_when_it_is_asked_for_by_name() {
     assert!(!ok);
 }
 
+fn a_machine_s_compartment_is_listed_by_its_name_alone_and_shown_by_entry() {
+    // Q-489: what atomos keeps of a machine's -- its vault and the
+    // passphrase it opens with -- is in the machine's compartment of the
+    // project's vault. `list` names the compartment and nothing it holds,
+    // with no passphrase; `show` reveals an entry of it by the compartment's
+    // name before the entry's; a name before the last `/` that is no
+    // compartment's is refused before anything is asked.
+    use atomos_vault::compartment::{Body, Compartment};
+
+    let at = filled("compartment");
+    let path = at.join("atomos.project.vault");
+    let key = common::opened(&common::administrator_key(&at));
+    let mut vault = atomos_vault::project::Vault::open(
+        &std::fs::read_to_string(&path).expect("the vault"),
+        &key,
+    )
+    .expect("it opens");
+    let mut body = Body::default();
+    body.put("passphrase", b"the machine's own")
+        .and_then(|()| body.put("vault", b"atomos vault\n"))
+        .expect("put");
+    vault
+        .keep(&Compartment::machine("gw").expect("a machine's"), &body)
+        .expect("kept");
+    std::fs::write(&path, vault.written().expect("written")).expect("written");
+
+    let (ok, listed) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
+    assert!(ok, "{listed}");
+    assert!(
+        listed.contains("Compartments") && listed.contains("machines/gw"),
+        "{listed}"
+    );
+    assert!(
+        !listed.contains("passphrase") && !listed.contains("the machine's own"),
+        "what a compartment holds is not listed: {listed}"
+    );
+    assert_eq!(
+        revealed(&at, "machines/gw/passphrase", PHRASE),
+        (true, "the machine's own".to_owned())
+    );
+    let (ok, _) = revealed(&at, "machines/gw/missing", PHRASE);
+    assert!(!ok, "no such entry of the compartment");
+    let (ok, said) = run(
+        &at,
+        &[
+            "vault",
+            "show",
+            "gw.atomos.yaml",
+            "keys/gw/passphrase",
+            "--reveal",
+        ],
+        &[],
+    );
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("\"keys/gw/passphrase\" names no entry of a compartment")
+            && !said.contains("passphrase of your administrator key:"),
+        "{said}"
+    );
+}
+
 fn a_secret_from_a_file_is_kept_as_it_is_and_one_that_is_no_text_shown_as_base64() {
     let at = filled("from-a-file");
     std::fs::write(at.join("token"), "first line\nsecond line\n").expect("written");
@@ -2029,6 +2090,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_second_vault_where_one_exists_is_refused",
         body: a_second_vault_where_one_exists_is_refused,
+    },
+    Test {
+        name: "a_machine_s_compartment_is_listed_by_its_name_alone_and_shown_by_entry",
+        body: a_machine_s_compartment_is_listed_by_its_name_alone_and_shown_by_entry,
     },
     Test {
         name: "another_passphrase_does_not_open_it",
