@@ -582,7 +582,7 @@ fn a_unit_that_starts_the_machine_again_with_a_command_or_on_nothing_is_refused(
         ),
     ] {
         let mut rootfs = Rootfs::new();
-        let said = systemd::install(&mut rootfs, &service)
+        let said = systemd::install(&mut rootfs, atomos_modules::systemd::ID, &service)
             .expect_err("it cannot be said")
             .to_string();
         assert!(said.contains("thing") && said.contains(named), "{said}");

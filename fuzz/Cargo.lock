@@ -1862,6 +1862,7 @@ dependencies = [
  "atomos-error",
  "atomos-image",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-netlink",
  "atomos-qemu",
  "atomos-secret",

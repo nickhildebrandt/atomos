@@ -146,17 +146,27 @@ pub enum Standard {
     /// BlueZ's, the Bluetooth stack's: `org.bluez`, which is also the name
     /// its service owns on the system bus.
     BlueZ,
+    /// GNOME's, `org.gnome`: an interface foreign software calls by GNOME's
+    /// name alone -- an app asking the session manager to hold off the
+    /// session's end. atomos never coins a name under it; each name is one
+    /// [`Standard::names`] lists.
+    Gnome,
 }
+
+/// The names of GNOME's atomos serves, each because foreign software calls
+/// it by that name ([`Standard::Gnome`]).
+const GNOME: [&str; 1] = ["org.gnome.SessionManager"];
 
 impl Standard {
     /// Every standard, in the order of their declarations.
-    pub const EVERY: [Self; 6] = [
+    pub const EVERY: [Self; 7] = [
         Self::Varlink,
         Self::FreeDesktop,
         Self::Gtk,
         Self::Dconf,
         Self::WpaSupplicant,
         Self::BlueZ,
+        Self::Gnome,
     ];
 
     /// The namespace the standard's names are within.
@@ -169,6 +179,24 @@ impl Standard {
             Self::Dconf => "ca.desrt",
             Self::WpaSupplicant => "fi.w1",
             Self::BlueZ => "org.bluez",
+            Self::Gnome => "org.gnome",
+        }
+    }
+
+    /// The names of the standard's atomos may serve, own or ask for, where
+    /// they are listed rather than any within its namespace: GNOME's, whose
+    /// namespace is no standard's of atomos's choosing but the name foreign
+    /// software calls.
+    #[must_use]
+    pub const fn names(self) -> Option<&'static [&'static str]> {
+        match self {
+            Self::Gnome => Some(&GNOME),
+            Self::Varlink
+            | Self::FreeDesktop
+            | Self::Gtk
+            | Self::Dconf
+            | Self::WpaSupplicant
+            | Self::BlueZ => None,
         }
     }
 }
@@ -185,6 +213,9 @@ enum Refusal {
     /// ASCII letter or an underscore, or holds other than ASCII letters,
     /// digits and underscores.
     Element,
+    /// It is a standard's whose names are listed ([`Standard::names`]), and
+    /// not one of them.
+    Unlisted,
 }
 
 impl Refusal {
@@ -197,6 +228,9 @@ impl Refusal {
             Self::Element => {
                 "a reverse-domain name's every element is a letter or an underscore, then \
                  letters, digits and underscores"
+            }
+            Self::Unlisted => {
+                "a reverse-domain name of a standard whose names are listed is one of them"
             }
         }
     }
@@ -314,15 +348,26 @@ impl ReverseDomainName {
 
     /// `name`, one `standard` defines: a name within the standard's
     /// namespace, or the namespace itself, which a standard's service may
-    /// own as its name on a bus (BlueZ's `org.bluez`). atomos's own
-    /// namespace is never a name by itself ([`ReverseDomainName::atomos`]).
+    /// own as its name on a bus (BlueZ's `org.bluez`) -- and, where the
+    /// standard lists its names ([`Standard::names`]), one of them. atomos's
+    /// own namespace is never a name by itself
+    /// ([`ReverseDomainName::atomos`]).
     ///
     /// # Panics
     ///
-    /// Where `name` is neither: a programming error, which in a constant is
-    /// the compiler's error.
+    /// Where `name` is none of these: a programming error, which in a
+    /// constant is the compiler's error.
     #[must_use]
     pub const fn standard(standard: Standard, name: &'static str) -> Self {
+        if let Some(names) = standard.names() {
+            let mut index = 0;
+            while index < names.len() && !same(name.as_bytes(), names[index].as_bytes()) {
+                index += 1;
+            }
+            if index == names.len() {
+                panic!("{}", Refusal::Unlisted.said());
+            }
+        }
         let namespace = standard.namespace();
         if same(name.as_bytes(), namespace.as_bytes()) {
             return Self(name);
@@ -443,6 +488,7 @@ mod tests {
             (Standard::Dconf, "ca.desrt", "ca.desrt.dconf"),
             (Standard::WpaSupplicant, "fi.w1", "fi.w1.wpa_supplicant1"),
             (Standard::BlueZ, "org.bluez", "org.bluez.Adapter1"),
+            (Standard::Gnome, "org.gnome", "org.gnome.SessionManager"),
         ] {
             assert_eq!(standard.namespace(), namespace);
             assert_eq!(ReverseDomainName::standard(standard, name).word(), name);
@@ -451,8 +497,12 @@ mod tests {
         }
         assert_eq!(every, Standard::EVERY);
         // A standard's namespace is a name of the standard's by itself, as
-        // BlueZ's service owns `org.bluez`; atomos's own is not.
-        for standard in Standard::EVERY {
+        // BlueZ's service owns `org.bluez`, where it lists no names; atomos's
+        // own is not.
+        for standard in Standard::EVERY
+            .into_iter()
+            .filter(|standard| standard.names().is_none())
+        {
             let namespace = standard.namespace();
             assert_eq!(
                 ReverseDomainName::standard(standard, namespace).word(),
@@ -470,6 +520,24 @@ mod tests {
             .map(String::as_str)
             .or_else(|| refused.downcast_ref::<&str>().copied());
         assert_eq!(said, Some(Refusal::Outside.said()));
+        // A standard whose names are listed takes each of them, and refuses
+        // another within its namespace and the namespace itself.
+        for listed in Standard::Gnome.names().expect("listed") {
+            assert_eq!(
+                ReverseDomainName::standard(Standard::Gnome, listed).word(),
+                *listed
+            );
+        }
+        for unlisted in ["org.gnome.Shell", "org.gnome"] {
+            let refused =
+                std::panic::catch_unwind(|| ReverseDomainName::standard(Standard::Gnome, unlisted))
+                    .expect_err("refused");
+            let said = refused
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| refused.downcast_ref::<&str>().copied());
+            assert_eq!(said, Some(Refusal::Unlisted.said()), "{unlisted}");
+        }
     }
 
     /// Verifies: REQ-NAMESPACE-6. Technique: partition, a program's

@@ -544,6 +544,7 @@ fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
         "Size the connection table for the machine's memory",
     )
     .running(&[TABLE_PROGRAM])
+    .in_layer(Layer::Network)
     .wanted_by("sysinit.target");
     service.kind = systemd::Kind::Standing;
     service.restart = systemd::Restart::Never;
@@ -557,7 +558,7 @@ fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
     ];
     service.before = vec!["systemd-sysctl.service".to_owned(), UNIT.to_owned()];
     service.limits.time = Some(TABLE_LIMIT.to_owned());
-    systemd::install(build.image, &service)
+    systemd::install(build.image, ID, &service)
 }
 
 /// The sets the ceilings count in: each client's forwarded connections, and

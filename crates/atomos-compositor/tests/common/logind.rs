@@ -15,11 +15,11 @@ use std::time::Instant;
 use atomos_compositor::input::Devices;
 use atomos_compositor::logind::{self, DeviceNumber, Logind};
 use atomos_compositor::session::{Screen, Seat, Session};
-use atomos_compositor::time::now_us;
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection, PROPERTIES};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
 use atomos_journal::Priority;
+use atomos_testkit::bus::{Call, Record};
 use atomos_testkit::logind::{
     self as stand_in, Departure, MANAGER as MANAGER_INTERFACE, SESSION as SESSION_INTERFACE, State,
 };
@@ -78,6 +78,8 @@ pub(crate) const NULL: DeviceNumber = DeviceNumber {
 pub(crate) struct Keeping {
     /// The session's seat, where it has one.
     pub(crate) seat: Option<&'static str>,
+    /// The session's virtual terminal: 0 for none.
+    pub(crate) terminal: u32,
     /// Whether another program controls the session already.
     pub(crate) refuses_control: bool,
     /// Whether the session is in front when the compositor starts.
@@ -119,6 +121,7 @@ impl Default for Keeping {
     fn default() -> Self {
         Self {
             seat: Some("seat0"),
+            terminal: 2,
             refuses_control: false,
             active: true,
             floods_before: None,
@@ -134,6 +137,7 @@ impl Keeping {
     fn state(&self) -> State {
         let mut session = stand_in::Session::graphical(SESSION_ID, 1000);
         session.seat = self.seat.map(ToOwned::to_owned);
+        session.terminal = self.terminal;
         session.active = self.active;
         // Another program's connection, which no connection of the test's
         // is.
@@ -213,25 +217,14 @@ impl LogindStandIn {
     /// Every call made so far: its method and its arguments of text,
     /// truth and number, as words.
     pub(crate) fn calls(&self) -> Vec<String> {
-        self.logind
-            .calls()
-            .iter()
-            .map(|call| {
-                let arguments: Vec<String> = call
-                    .body
-                    .iter()
-                    .map(|argument| match argument {
-                        Value::String(text) => text.clone(),
-                        Value::Boolean(truth) => u8::from(*truth).to_string(),
-                        Value::Uint32(number) => number.to_string(),
-                        _ => String::new(),
-                    })
-                    .collect();
-                format!("{} {}", call.member, arguments.join(" "))
-                    .trim_end()
-                    .to_owned()
-            })
-            .collect()
+        worded(&self.logind.calls())
+    }
+
+    /// Every call made of it, read where the test's logind is not at hand:
+    /// a screen of the test's own reads what logind was asked by the time
+    /// it is told something.
+    pub(crate) fn record(&self) -> Calls {
+        Calls(self.logind.record())
     }
 
     /// The session another user's from now on: logind's owner checks
@@ -316,9 +309,47 @@ impl LogindStandIn {
     }
 }
 
+/// The calls made of a test's logind ([`LogindStandIn::record`]).
+#[derive(Debug, Clone)]
+pub(crate) struct Calls(Record);
+
+impl Calls {
+    /// Every call made so far, as [`LogindStandIn::calls`] words them.
+    pub(crate) fn read(&self) -> Vec<String> {
+        worded(&self.0.calls())
+    }
+}
+
+/// Each of `calls`: its method and its arguments of text, truth and
+/// number, as words.
+fn worded(calls: &[Call]) -> Vec<String> {
+    calls
+        .iter()
+        .map(|call| {
+            let arguments: Vec<String> = call
+                .body
+                .iter()
+                .map(|argument| match argument {
+                    Value::String(text) => text.clone(),
+                    Value::Boolean(truth) => u8::from(*truth).to_string(),
+                    Value::Uint32(number) => number.to_string(),
+                    _ => String::new(),
+                })
+                .collect();
+            format!("{} {}", call.member, arguments.join(" "))
+                .trim_end()
+                .to_owned()
+        })
+        .collect()
+}
+
+/// The one virtual terminal the test's seat switches to: any other is
+/// refused, as logind refuses a terminal the seat has not.
+const TERMINAL: u32 = 3;
+
 /// Where the test's logind departs from logind's answer to `call`, as
 /// `keeping` says: a flood before it, or an answer of no method's shape
-/// instead.
+/// instead -- and a switch to a terminal but [`TERMINAL`] refused.
 fn departed(
     keeping: &Keeping,
     address: &str,
@@ -326,6 +357,15 @@ fn departed(
     state: &mut State,
 ) -> Option<Departure> {
     let member = call.member().map_or_default(ToString::to_string);
+    if member == "SwitchTo"
+        && call.body().ok().and_then(|body| body.first()?.uint32()) != Some(TERMINAL)
+    {
+        return Some(Departure::Instead(vec![atomos_testkit::bus::refusal(
+            call,
+            "org.freedesktop.DBus.Error.InvalidArgs",
+            "Invalid virtual terminal",
+        )]));
+    }
     if let Some((_, flooder)) = keeping
         .floods_before
         .filter(|(method, _)| member == *method)
@@ -428,7 +468,7 @@ pub(crate) fn said_by_logind<S: Screen>(session: &mut Session<S>) -> Vec<(Priori
     let started = Instant::now();
     loop {
         session
-            .read_logind(now_us().expect("the clock"))
+            .read_logind(session.now_us().expect("the clock"))
             .expect("logind read");
         let said = session.take_said();
         if !said.is_empty() {

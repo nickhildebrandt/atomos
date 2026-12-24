@@ -75,8 +75,9 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // The clock before any network: the one process that sets it, as the
     // time service asks within the image's bounds.
     ("atomos-time-steer.service", true, Layer::Clock),
-    // Storage: the pools, their room and keys, what looks after them, and a
-    // restore carried out before the datasets mount.
+    // Storage: the pools, their room and keys, the ARC's share of memory,
+    // what looks after them, and a restore carried out before the datasets
+    // mount.
     ("atomos-pool-", false, Layer::Storage),
     ("atomos-early-key.service", true, Layer::Storage),
     ("atomos-early-unlock.service", true, Layer::Storage),
@@ -85,9 +86,12 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-device-errors-", false, Layer::Storage),
     ("atomos-restore-", false, Layer::Storage),
     ("zfs-zed.service", true, Layer::Storage),
-    // The network: the firewall and its sets, links, the ingress program,
-    // DHCP, the resolver and the clock taken from the network.
+    ("atomos-zfs-arc.service", true, Layer::Storage),
+    // The network: the firewall, the size of its connection table and its
+    // sets, links, the ingress program, DHCP, the resolver and the clock
+    // taken from the network.
     ("nftables.service", true, Layer::Network),
+    ("atomos-connection-table.service", true, Layer::Network),
     ("atomos-feeds-sets.service", true, Layer::Network),
     ("atomos-feeds-load.service", true, Layer::Network),
     ("NetworkManager.service", true, Layer::Network),

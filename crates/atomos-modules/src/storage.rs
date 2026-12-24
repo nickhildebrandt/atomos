@@ -343,6 +343,30 @@ impl Module for Storage {
 /// `<device>\n<subvolume, or nothing>`.
 const FOUND: &str = "found:";
 
+/// `step` writing the units of the ARC's share and of ZED, and the image's
+/// preset, and reading what the preset enables them by.
+fn with_the_daemons(mut step: Step) -> Step {
+    for written in [
+        ARC_UNIT.to_owned(),
+        format!("local-fs.target.wants/{ARC_UNIT}"),
+        format!("{ZED}.d/20-atomos.conf"),
+        format!("{ZED}.d/{HARDENING_DROP_IN}"),
+        format!("{ZFS_TARGET}.wants/{ZED}"),
+        format!("multi-user.target.wants/{ZFS_TARGET}"),
+        ZED_ALIAS.to_owned(),
+    ] {
+        step = step.writes(Place::path(format!("{}/{written}", systemd::DIRECTORY)));
+    }
+    step = step.writes(Place::path(systemd::presets::PRESET));
+    for read in [ZED, ZFS_TARGET]
+        .iter()
+        .flat_map(|unit| systemd::presets::read_to_enable(unit))
+    {
+        step = step.reads(read);
+    }
+    step
+}
+
 /// The step that sets the pools up, on a machine whose pools are made for
 /// it: each created at its first start, imported, its key loaded, its
 /// datasets made and mounted, and looked after.
@@ -378,24 +402,7 @@ fn pools(config: &Config) -> Option<Step> {
     for path in [LOADED, ARC_SHARE] {
         step = step.writes(Place::path(path));
     }
-    for written in [
-        ARC_UNIT.to_owned(),
-        format!("local-fs.target.wants/{ARC_UNIT}"),
-        format!("{ZED}.d/20-atomos.conf"),
-        format!("{ZED}.d/{HARDENING_DROP_IN}"),
-        format!("{ZFS_TARGET}.wants/{ZED}"),
-        format!("multi-user.target.wants/{ZFS_TARGET}"),
-        ZED_ALIAS.to_owned(),
-    ] {
-        step = step.writes(unit(&written));
-    }
-    step = step.writes(Place::path(systemd::presets::PRESET));
-    for read in [ZED, ZFS_TARGET]
-        .iter()
-        .flat_map(|unit| systemd::presets::read_to_enable(unit))
-    {
-        step = step.reads(read);
-    }
+    step = with_the_daemons(step);
     for pool in &config.pools {
         step = with_pool(step, pool);
     }
@@ -982,6 +989,7 @@ fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> 
         "Hold ZFS's ARC to its share of the machine's memory",
     )
     .running(&[CHECKER, "arc"])
+    .in_layer(Layer::Storage)
     .wanted_by("local-fs.target");
     service.kind = Kind::Standing;
     service.restart = Restart::Never;
@@ -996,7 +1004,7 @@ fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> 
         .flat_map(|declared| [create_unit(declared.name), import_unit(declared.name)])
         .collect();
     service.limits.time = Some(ARC_LIMIT.to_owned());
-    systemd::install(image, &service)
+    systemd::install(image, ID, &service)
 }
 
 /// The pool `declared` created by a unit of its own at the machine's first

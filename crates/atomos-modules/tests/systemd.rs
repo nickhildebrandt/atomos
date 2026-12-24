@@ -26,7 +26,7 @@ use atomos_scand::found::{Group, Prefix};
 use common::units::{PACKAGED_KEYGEN, directives, plain, unit_of};
 
 /// The module the units here are enabled for, as the unit builder's own.
-const BUILDER: &str = atomos_modules::systemd::ID;
+const BUILDER: atomos_modulekit::module::ModuleId = atomos_modules::systemd::ID;
 
 /// A recovery as a network's Kea has one.
 const RECOVERY: Recovery = Recovery {
@@ -639,8 +639,8 @@ fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
             0o644,
         )
         .expect("the package's unit");
-    let error =
-        systemd::presets::enable(&mut shipped, "ssh", "ssh.service").expect_err("not enabled");
+    let error = systemd::presets::enable(&mut shipped, atomos_modules::ssh::ID, "ssh.service")
+        .expect_err("not enabled");
     assert!(
         said(error).contains(
             "linking /etc/systemd/system/multi-user.target.wants/ssh.service to \

@@ -534,8 +534,8 @@ fn standing(
         .as_ref()
         .map(atomos_peer::unit::Placement::app)
     {
-        Some(Ok(Some(app))) if app == askers.pairing => Ok((true, None)),
-        Some(Ok(Some(app))) => Err(Rejection::App(app.to_owned())),
+        Some(Ok(Some(app))) if app.as_str() == askers.pairing => Ok((true, None)),
+        Some(Ok(Some(app))) => Err(Rejection::App(app.to_string())),
         Some(Err(error)) => Err(Rejection::NoApp(error)),
         Some(Ok(None)) | None => Ok((false, None)),
     }
