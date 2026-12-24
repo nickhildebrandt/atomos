@@ -2,10 +2,11 @@
 
 //! A machine to log in to over SSH, and what a login may hold.
 
+use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Output, Stdio};
 use std::time::Duration;
 
 use atomos_qemu::machine;
@@ -45,8 +46,8 @@ pub(crate) fn logged_in(port: u16, key: &Path, script: &str) -> (bool, String) {
 /// each build, no prompt, and a bound on connecting. Its input and output
 /// are the caller's to set.
 pub(crate) fn ssh_as(user: &str, port: u16, key: &Path, script: &str) -> Command {
-    let mut ssh = ssh_command(port, key);
-    ssh.args([&format!("{user}@127.0.0.1"), script]);
+    let mut ssh = atomos_testkit::run::command("ssh");
+    ssh.args(ssh_arguments(user, port, key, script));
     ssh
 }
 
@@ -93,10 +94,7 @@ pub(crate) fn moved_by_sftp(
 
 /// [`logged_in`], as `user`.
 pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (bool, String) {
-    let out = ssh_as(user, port, key, script)
-        .stdin(Stdio::null())
-        .output()
-        .expect("ssh runs; the effect stage checks that it is installed");
+    let out = ran_as(user, port, key, script, Timeout::Scenario);
     (
         out.status.success(),
         format!(
@@ -105,6 +103,56 @@ pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (
             String::from_utf8_lossy(&out.stderr)
         ),
     )
+}
+
+/// What `script` writes, as it writes it -- bytes, which need be no text --
+/// run by `user` through `port` with `key` within `within`.
+///
+/// # Panics
+///
+/// Where the login or the script fails, or does not end in time.
+pub(crate) fn output_as(
+    user: &str,
+    port: u16,
+    key: &Path,
+    script: &str,
+    within: Timeout,
+) -> Vec<u8> {
+    let out = ran_as(user, port, key, script, within);
+    assert!(
+        out.status.success(),
+        "{user}: {script}:\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    out.stdout
+}
+
+/// `script` run to its end in a login of `user`'s through `port` with
+/// `key`, within `within`: how SSH ended, and what it said on each stream.
+///
+/// # Panics
+///
+/// Where SSH cannot be started, or has not ended within `within`.
+fn ran_as(user: &str, port: u16, key: &Path, script: &str, within: Timeout) -> Output {
+    atomos_testkit::run::Run::new("ssh")
+        .args(ssh_arguments(user, port, key, script))
+        .timeout(within)
+        .output()
+        .unwrap_or_else(|why| {
+            panic!(
+                "ssh runs, which the effect stage checks is installed, and ends: {}",
+                atomos_error::said(&why)
+            )
+        })
+}
+
+/// What SSH is given to run `script` in a login of `user`'s through `port`
+/// with `key`: the one way every login of this module's is made, its
+/// options [`client_options`].
+fn ssh_arguments(user: &str, port: u16, key: &Path, script: &str) -> Vec<OsString> {
+    let mut arguments = connection(port, key);
+    arguments.extend([format!("{user}@127.0.0.1"), script.to_owned()].map(OsString::from));
+    arguments
 }
 
 /// [`logged_in_as`], `input` handed to the script on its standard input.
@@ -217,8 +265,16 @@ pub(crate) fn greeted(user: &str, port: u16, key: &Path, shown: &str) -> String 
 /// destination and what to run are the caller's.
 fn ssh_command(port: u16, key: &Path) -> Command {
     let mut ssh = atomos_testkit::run::command("ssh");
-    ssh.args(["-q", "-i"]).arg(key).args(client_options(port));
+    ssh.args(connection(port, key));
     ssh
+}
+
+/// What SSH is given to connect to `port` with `key`, before the
+/// destination: quiet, the key, and its options [`client_options`].
+fn connection(port: u16, key: &Path) -> Vec<OsString> {
+    let mut arguments: Vec<OsString> = vec!["-q".into(), "-i".into(), key.into()];
+    arguments.extend(client_options(port).into_iter().map(OsString::from));
+    arguments
 }
 
 /// A login of an account's held open over SSH until it is [`ended`]: what
@@ -415,4 +471,41 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
     let (root, said) = logged_in_as("root", port, &at.join("keys/ssh-root"), "id -u");
     assert!(root && said.trim() == "0", "root did not log in: {said}");
     (machine, port, key)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::{OsStr, OsString};
+    use std::path::Path;
+
+    use super::{ssh_arguments, ssh_as};
+
+    /// Every login the module makes -- one run to its end, one held open --
+    /// is made by one list of SSH's arguments: the key, no question asked
+    /// of anybody, the port forwarded to the machine on the build host's
+    /// loopback, the account, and the script last.
+    #[test]
+    fn every_login_is_made_by_one_list_of_arguments() {
+        let key = Path::new("keys/ssh-root");
+        let arguments = ssh_arguments("root", 2222, key, "id -u");
+        let said: Vec<&OsStr> = arguments.iter().map(OsString::as_os_str).collect();
+        assert_eq!(
+            said[..3],
+            [OsStr::new("-q"), OsStr::new("-i"), key.as_os_str()]
+        );
+        for (option, value) in [("-o", "BatchMode=yes"), ("-o", "IdentitiesOnly=yes")] {
+            assert!(
+                said.windows(2)
+                    .any(|pair| pair == [OsStr::new(option), OsStr::new(value)]),
+                "{option} {value}: {said:?}"
+            );
+        }
+        assert!(said.contains(&OsStr::new("-oPort=2222")), "{said:?}");
+        assert_eq!(
+            said[said.len() - 2..],
+            [OsStr::new("root@127.0.0.1"), OsStr::new("id -u")]
+        );
+        let held = ssh_as("root", 2222, key, "id -u");
+        assert_eq!(held.get_args().collect::<Vec<_>>(), said);
+    }
 }

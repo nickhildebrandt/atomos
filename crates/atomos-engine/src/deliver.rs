@@ -1612,7 +1612,8 @@ fn measurement(
 /// [`crate::measured`]), each by its path
 /// in the root, its mode and its content: the share's mount unit and its
 /// place among the local file systems, and the drop-in of every atomos
-/// unit, system and user. Each where the image's own units are, under
+/// unit, system and user, and of each unit not of atomos's name that runs
+/// one of atomos's programs. Each where the image's own units are, under
 /// `/usr/lib/systemd`, not the administrator's `/etc`: a measured image is
 /// the image built to count, and a judgment that trusts the image's tree
 /// alone -- the compositor's of the portal's unit, its fragment and every
@@ -1649,6 +1650,9 @@ fn measurement_laid_over() -> Vec<(String, u32, Content)> {
              {sandboxed}"
         )
     };
+    // The record, and the share opened to the unit's sandbox.
+    let opened = told(&format!("ReadWritePaths=-{in_the_system}\n"));
+    let drop_in = |units: &str, unit: &str| format!("{units}/{unit}.d/atomos-measurement.conf");
     let unit = format!("{MEASURED_SYSTEM_UNITS}/{mount_unit}");
     vec![
         (unit.clone(), 0o644, Content::File(mount.into_bytes())),
@@ -1658,16 +1662,36 @@ fn measurement_laid_over() -> Vec<(String, u32, Content)> {
             Content::Symlink(unit),
         ),
         (
-            format!("{MEASURED_SYSTEM_UNITS}/atomos-.service.d/atomos-measurement.conf"),
+            drop_in(MEASURED_SYSTEM_UNITS, "atomos-.service"),
             0o644,
-            Content::File(told(&format!("ReadWritePaths=-{in_the_system}\n")).into_bytes()),
+            Content::File(opened.clone().into_bytes()),
+        ),
+        // A unit not of atomos's name that runs one of atomos's programs is
+        // told it as atomos's own are: the host key's maker, which hands the
+        // key to the keyring.
+        (
+            drop_in(MEASURED_SYSTEM_UNITS, atomos_config::schema::KEYGEN),
+            0o644,
+            Content::File(opened.into_bytes()),
+        ),
+        // The daemon that answers the claims is told the record alone, by
+        // the equally named drop-in of its own unit, which systemd reads in
+        // place of the prefix's: opening the share would give it a mount
+        // namespace of its own, and a unit with one sees no other unit's
+        // credentials -- every claim on what the keyring gave would read
+        // nothing. It runs as root, unsandboxed, and writes the share as it
+        // is.
+        (
+            drop_in(MEASURED_SYSTEM_UNITS, TESTD),
+            0o644,
+            Content::File(told("").into_bytes()),
         ),
         // A user unit is told the record alone: opening the share to a
         // sandbox of its own would ask for a user namespace a user unit
         // that has none may not get, and the share is open to every user
         // (mode 1777).
         (
-            format!("{MEASURED_USER_UNITS}/atomos-.service.d/atomos-measurement.conf"),
+            drop_in(MEASURED_USER_UNITS, "atomos-.service"),
             0o644,
             Content::File(told("").into_bytes()),
         ),
@@ -1700,8 +1724,19 @@ const WORLD: &str = atomos_test_world::WORLD;
 /// And how each claim is broken where its kind does not say (Q-230).
 const BREAKERS: &str = "/usr/lib/atomos/breakers";
 
+/// The name of the daemon's unit, the one place it is written: every path
+/// of the unit -- [`testd_unit`], [`testd_trusts`], its place among what
+/// `multi-user.target` wants and its measured drop-in -- is made of it.
+const TESTD: &str = "atomos-testd.service";
+
+/// Where a test image lays its own units and their drop-ins: the
+/// administrator's directory, as a test's are no part of the image.
+const TEST_UNITS: &str = "/etc/systemd/system";
+
 /// The daemon's unit.
-const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
+fn testd_unit() -> String {
+    format!("{TEST_UNITS}/{TESTD}")
+}
 
 /// The authority the world's servers are certified by, as a test image
 /// keeps it for a program that asks one of them over HTTPS: in a directory
@@ -1726,7 +1761,9 @@ const DYNDNS_TRUSTS: &str = "/etc/systemd/system/atomos-dyndns.service.d/95-atom
 /// Where the daemon, whose claims ask the pages the project's tests name
 /// over HTTPS, is told the authority the world that serves them in a test
 /// is certified by (M1.7): a drop-in of the test's over its unit.
-const TESTD_TRUSTS: &str = "/etc/systemd/system/atomos-testd.service.d/95-atomos-test-world.conf";
+fn testd_trusts() -> String {
+    format!("{TEST_UNITS}/{TESTD}.d/95-atomos-test-world.conf")
+}
 
 /// Where `atomos-feeds`, fetching the DNS threat feeds over HTTPS from
 /// the world that serves them in a test, is told the authority that world
@@ -1836,7 +1873,7 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
     .flatten()
     .collect();
     if !asked.is_empty() {
-        out.push((TESTD_TRUSTS.to_owned(), trusting(&asked.join(", and "))));
+        out.push((testd_trusts(), trusting(&asked.join(", and "))));
     }
     if !read.feeds.is_empty() {
         out.push((
@@ -1973,6 +2010,8 @@ fn test_layer(
          [Install]\n\
          WantedBy=multi-user.target\n"
     );
+    let testd_unit = testd_unit();
+    let wanted = format!("{TEST_UNITS}/multi-user.target.wants/{TESTD}");
     let mut layer = Initramfs::new();
     for (path, mode, content) in [
         (DAEMON, 0o755, Content::File(testd.to_vec())),
@@ -1996,12 +2035,8 @@ fn test_layer(
             0o644,
             Content::File(testable.breakers.as_bytes().to_vec()),
         ),
-        (TESTD_UNIT, 0o644, Content::File(unit.into_bytes())),
-        (
-            "/etc/systemd/system/multi-user.target.wants/atomos-testd.service",
-            0o777,
-            Content::Symlink(TESTD_UNIT.to_owned()),
-        ),
+        (testd_unit.as_str(), 0o644, Content::File(unit.into_bytes())),
+        (wanted.as_str(), 0o777, Content::Symlink(testd_unit.clone())),
     ] {
         layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
     }
@@ -2737,6 +2772,24 @@ mod tests {
     }
 
     #[test]
+    fn the_daemon_s_unit_and_its_drop_ins_are_made_of_its_one_name() {
+        assert_eq!(
+            super::testd_unit(),
+            "/etc/systemd/system/atomos-testd.service"
+        );
+        assert_eq!(
+            super::testd_trusts(),
+            "/etc/systemd/system/atomos-testd.service.d/95-atomos-test-world.conf"
+        );
+        assert!(
+            super::measurement_laid_over()
+                .iter()
+                .any(|(path, _, _)| path
+                    == "/usr/lib/systemd/system/atomos-testd.service.d/atomos-measurement.conf")
+        );
+    }
+
+    #[test]
     fn every_atomos_unit_is_told_its_record_on_the_share_mounted_before_the_local_file_systems() {
         let laid = super::measurement_laid_over();
         let text = |path: &str| match laid.iter().find(|(at, _, _)| at == path) {
@@ -2772,6 +2825,28 @@ mod tests {
         assert!(
             system.contains("After=run-atomos\\x2dmeasurement.mount\n"),
             "{system}"
+        );
+        let testd = text("/usr/lib/systemd/system/atomos-testd.service.d/atomos-measurement.conf");
+        assert!(testd.contains("Environment=LLVM_PROFILE_FILE="), "{testd}");
+        assert!(
+            testd.contains("After=run-atomos\\x2dmeasurement.mount\n"),
+            "{testd}"
+        );
+        assert!(!testd.contains("ReadWritePaths"), "{testd}");
+        let keygen = text("/usr/lib/systemd/system/sshd-keygen.service.d/atomos-measurement.conf");
+        assert!(
+            keygen.contains(
+                "Environment=LLVM_PROFILE_FILE=/run/atomos-measurement/%%p-%%m%%c.profraw\n"
+            ),
+            "{keygen}"
+        );
+        assert!(
+            keygen.contains("ReadWritePaths=-/run/atomos-measurement\n"),
+            "{keygen}"
+        );
+        assert!(
+            keygen.contains("After=run-atomos\\x2dmeasurement.mount\n"),
+            "{keygen}"
         );
         let user = text("/usr/lib/systemd/user/atomos-.service.d/atomos-measurement.conf");
         assert!(user.contains("Environment=LLVM_PROFILE_FILE="), "{user}");
