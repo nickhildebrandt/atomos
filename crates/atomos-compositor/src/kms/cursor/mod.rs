@@ -419,29 +419,43 @@ impl<C: Card, S> Kms<C, S> {
         ));
     }
 
-    /// The properties that take the cursor plane of the head at `head` to
-    /// what it is to show, and that: none where it has no plane or nothing
-    /// changed. Where its buffer cannot be written, the planes are given
-    /// up and this one turned off.
-    pub(super) fn cursor_update(&mut self, head: usize) -> (Vec<Assignment>, Option<Shown>) {
-        let drawn = self.pointer.drawn.as_ref();
-        let Some(cursor) = self.heads[head].cursor.as_mut() else {
-            return (Vec::new(), None);
-        };
+    /// [`Kms::give_up_cursor`], with `cursor`, carried out of its head
+    /// for a commit, given up too.
+    fn give_up_carried(
+        &mut self,
+        cursor: &mut Plane<C>,
+        what: &str,
+        error: &dyn std::error::Error,
+    ) {
+        cursor.state.give_up();
+        self.give_up_cursor(what, error);
+    }
+
+    /// The properties that take `cursor`, the cursor plane of the head at
+    /// `head` carried out of it for a commit, to what it is to show, and
+    /// that: none where nothing changed. Where its buffer cannot be
+    /// written, the planes are given up and this one turned off.
+    fn cursor_update(
+        &mut self,
+        head: usize,
+        cursor: &mut Plane<C>,
+    ) -> (Vec<Assignment>, Option<Shown>) {
         let committed = cursor.state.committed();
-        let written = cursor.target(drawn);
-        let target = written.unwrap_or_else(|error| {
-            self.give_up_cursor("its buffer cannot be written", &error);
-            Shown::Off
-        });
+        let target = match cursor.target(self.pointer.drawn.as_ref()) {
+            Ok(target) => target,
+            Err(error) => {
+                self.give_up_carried(cursor, "its buffer cannot be written", &error);
+                Shown::Off
+            }
+        };
         if target == committed {
             return (Vec::new(), None);
         }
-        let running = &self.heads[head];
-        let set = running.cursor.as_ref().map_or_else(Vec::new, |cursor| {
-            cursor.assignments(running.plan.crtc, &self.pointer, committed, target)
-        });
-        (set, Some(target))
+        let crtc = self.heads[head].plan.crtc;
+        (
+            cursor.assignments(crtc, &self.pointer, committed, target),
+            Some(target),
+        )
     }
 
     /// Commits the frame `flip` of the head at `head` as the commit numbered
@@ -449,7 +463,9 @@ impl<C: Card, S> Kms<C, S> {
     /// commit for both ([`plan::commit_carrying`]). A plane the device
     /// refuses with the frame, and only then, is given up, the frame
     /// committed without it; a move is counted as committed only where its
-    /// plane went with the commit.
+    /// plane went with the commit. The plane is carried out of its head
+    /// through the device's call and put back after it, whatever came of
+    /// it, so that it is looked up once.
     ///
     /// # Errors
     ///
@@ -460,7 +476,24 @@ impl<C: Card, S> Kms<C, S> {
         number: u64,
         flip: &[Assignment],
     ) -> Result<(), session::Error> {
-        let (plane, pointer) = self.cursor_update(head);
+        let Some(mut cursor) = self.heads[head].cursor.take() else {
+            return self.commit_frame(flip, number);
+        };
+        let committed = self.commit_carrying(head, &mut cursor, number, flip);
+        self.heads[head].cursor = Some(cursor);
+        committed
+    }
+
+    /// [`Kms::commit_with_cursor`] of a head whose plane `cursor` is
+    /// carried out of it.
+    fn commit_carrying(
+        &mut self,
+        head: usize,
+        cursor: &mut Plane<C>,
+        number: u64,
+        flip: &[Assignment],
+    ) -> Result<(), session::Error> {
+        let (plane, pointer) = self.cursor_update(head, cursor);
         let carried = plan::commit_carrying(
             |set| self.commit_frame(set, number),
             &plane,
@@ -468,12 +501,10 @@ impl<C: Card, S> Kms<C, S> {
             |error| matches!(error, session::Error::Away),
         )?;
         match (carried, pointer) {
-            (plan::Carried::Taken, Some(shown)) => {
-                self.cursor_committed(head, shown, number, now_us()?);
-            }
+            (plan::Carried::Taken, Some(shown)) => cursor.state.commit(shown, number, now_us()?),
             (plan::Carried::Taken, None) => {}
             (plan::Carried::WithoutPlane(error), _) => {
-                self.give_up_cursor("the device refused it with a frame", &error);
+                self.give_up_carried(cursor, "the device refused it with a frame", &error);
             }
         }
         Ok(())
@@ -576,15 +607,6 @@ impl<C: Card, S> Kms<C, S> {
         }
     }
 
-    /// The cursor plane of the head at `head` committed as `shown` by the
-    /// commit numbered `number` at `now_us`: the move it carries, measured
-    /// at its latch.
-    pub(super) fn cursor_committed(&mut self, head: usize, shown: Shown, number: u64, now_us: i64) {
-        if let Some(cursor) = &mut self.heads[head].cursor {
-            cursor.state.commit(shown, number, now_us);
-        }
-    }
-
     /// The commit numbered `number` latched at `time_us` on the head at
     /// `head`: a move it carried measured, a commit of the plane alone no
     /// longer waited for, and a move that came meanwhile given its point
@@ -652,50 +674,64 @@ impl<C: Card, S> Kms<C, S> {
             return Ok(!self.pointer.given_up);
         }
         for head in 0..self.heads.len() {
-            let running = &self.heads[head];
-            let busy = running.flipping.is_some();
-            let crtc = self.objects.crtcs.get(running.plan.crtc).copied();
-            let refresh = (
-                interval_of(running.head.refresh_millihertz),
-                running.head.vblank_duration_us,
-            );
+            // Carried out of its head through the device's call, and put
+            // back whatever came of it, as with a frame.
+            let Some(mut cursor) = self.heads[head].cursor.take() else {
+                continue;
+            };
             let frame_us = frames.get(head).copied().flatten();
-            let card = &self.card;
-            let drawn = self.pointer.drawn.as_ref();
-            let Some(cursor) = self.heads[head].cursor.as_mut() else {
-                continue;
-            };
-            let image = cursor.image(drawn);
-            let point = || crtc.and_then(|crtc| blank_point(card, crtc, now_us, refresh));
-            if cursor.state.step(now_us, image, busy, frame_us, point) != Step::Commit {
-                continue;
-            }
-            let (set, target) = self.cursor_update(head);
-            let Some(target) = target else {
-                continue;
-            };
-            self.numbered += 1;
-            let number = self.numbered;
-            let committed = self
-                .request(&set, &[])
-                .map_err(session::Error::from)
-                .and_then(|request| {
-                    self.card
-                        .atomic_commit(&request, Commit::Flip(number))
-                        .map_err(|source| refusal("move the pointer", source))
-                });
-            match committed {
-                Ok(()) => {
-                    self.cursor_committed(head, target, number, crate::time::now_us()?);
-                    if let Some(cursor) = &mut self.heads[head].cursor {
-                        cursor.state.flip(number);
-                    }
-                }
-                Err(session::Error::Away) => return Err(session::Error::Away),
-                Err(error) => self.give_up_cursor("the device refused a move", &error),
-            }
+            let moved = self.commit_cursor_alone(head, &mut cursor, now_us, frame_us);
+            self.heads[head].cursor = Some(cursor);
+            moved?;
         }
         Ok(!self.pointer.given_up)
+    }
+
+    /// [`Kms::commit_cursors`] of the head at `head`, whose plane `cursor`
+    /// is carried out of it and whose next frame is ready at `frame_us`.
+    fn commit_cursor_alone(
+        &mut self,
+        head: usize,
+        cursor: &mut Plane<C>,
+        now_us: i64,
+        frame_us: Option<i64>,
+    ) -> Result<(), session::Error> {
+        let running = &self.heads[head];
+        let busy = running.flipping.is_some();
+        let crtc = self.objects.crtcs.get(running.plan.crtc).copied();
+        let refresh = (
+            interval_of(running.head.refresh_millihertz),
+            running.head.vblank_duration_us,
+        );
+        let card = &self.card;
+        let image = cursor.image(self.pointer.drawn.as_ref());
+        let point = || crtc.and_then(|crtc| blank_point(card, crtc, now_us, refresh));
+        if cursor.state.step(now_us, image, busy, frame_us, point) != Step::Commit {
+            return Ok(());
+        }
+        let (set, target) = self.cursor_update(head, cursor);
+        let Some(target) = target else {
+            return Ok(());
+        };
+        self.numbered += 1;
+        let number = self.numbered;
+        let committed = self
+            .request(&set, &[])
+            .map_err(session::Error::from)
+            .and_then(|request| {
+                self.card
+                    .atomic_commit(&request, Commit::Flip(number))
+                    .map_err(|source| refusal("move the pointer", source))
+            });
+        match committed {
+            Ok(()) => {
+                cursor.state.commit(target, number, crate::time::now_us()?);
+                cursor.state.flip(number);
+            }
+            Err(session::Error::Away) => return Err(session::Error::Away),
+            Err(error) => self.give_up_carried(cursor, "the device refused a move", &error),
+        }
+        Ok(())
     }
 
     /// The moves shown since the last call, each from its input to its
