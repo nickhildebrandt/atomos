@@ -198,7 +198,7 @@ pub enum Command {
     /// Make a project's first configuration (Q-223): named after the
     /// directory, every block but the name commented out, its first
     /// administrator -- you, with your key, made where you have none -- its
-    /// recovery key, printed once, its vault encrypted to both, its keys
+    /// recovery key, its words shown once, its vault encrypted to both, its keys
     /// directory, and the lines `.gitignore` needs for the keys and the
     /// project's cache.
     Init(InitArguments),
@@ -790,18 +790,20 @@ pub enum Administrators {
         /// `--yes`, vouches for the key with.
         #[arg(long)]
         fingerprint: Vec<String>,
-        /// Admit them with the project's recovery key, typed in as it was
-        /// printed, where no administrator is left to: the use is recorded,
-        /// and said until an administrator acknowledges it.
+        /// Admit them with the project's recovery key, its words typed in as
+        /// the paper shows them, where no administrator is left to: the use
+        /// is recorded, and said until an administrator acknowledges it.
         #[arg(long)]
         recovery: bool,
         /// Read the recovery key from this file rather than ask for it.
         #[arg(long, requires = "recovery")]
         recovery_key_file: Option<PathBuf>,
     },
-    /// Make the project's recovery key, where it has none: vouched for by
-    /// you, the vault encrypted to it as well, and printed once. With
-    /// `--rotate`, replace it; with `--acknowledge`, acknowledge a use of it.
+    /// Make the project's recovery key, where it has none: its words shown
+    /// once, written down on paper and typed back from it; then vouched for
+    /// by you, and the vault encrypted to it as well. With `--rotate`,
+    /// replace it; with `--acknowledge`, acknowledge a use of it; with
+    /// `--blank-sheet`, write its blank sheet for any printer.
     RecoveryKey {
         /// The project -- by its file, its directory or one of its
         /// machines' -- the one in the working directory where none is named.
@@ -811,10 +813,19 @@ pub enum Administrators {
         /// signature.
         #[arg(long, conflicts_with = "acknowledge")]
         rotate: bool,
-        /// Write the new key to this file, which must not be there, rather
-        /// than print it.
+        /// Write the new key's words to this file, which must not be there,
+        /// rather than show them.
         #[arg(long, conflicts_with = "acknowledge")]
         recovery_key_file: Option<PathBuf>,
+        /// Write the recovery key's blank sheet to this file, which must not
+        /// be there: its title and 27 numbered boxes, and no word -- for any
+        /// printer, the words then written in by hand. Nothing else is done.
+        #[arg(
+            long,
+            value_name = "FILE",
+            conflicts_with_all = ["rotate", "recovery_key_file", "acknowledge"]
+        )]
+        blank_sheet: Option<PathBuf>,
         /// Acknowledge the oldest use of the recovery key that admitted this
         /// administrator and waits: your signature over the use and
         /// `--because`. Not your own.
@@ -858,7 +869,8 @@ pub enum Administrators {
         /// vouched for it, for they may hold its paper.
         #[arg(long)]
         rotate_recovery: bool,
-        /// Write the new recovery key to this file rather than print it.
+        /// Write the new recovery key's words to this file rather than show
+        /// them.
         #[arg(long, requires = "rotate_recovery")]
         recovery_key_file: Option<PathBuf>,
     },
@@ -1025,8 +1037,8 @@ pub struct InitArguments {
     /// told what needs you.
     #[arg(long)]
     pub mail: Option<String>,
-    /// Write the project's recovery key to this file, which must not be
-    /// there, rather than print it: it is kept nowhere else.
+    /// Write the project's recovery key's words to this file, which must
+    /// not be there, rather than show them: they are kept nowhere else.
     #[arg(long)]
     pub recovery_key_file: Option<PathBuf>,
     /// Whether the project's images take what is proprietary: processor
@@ -1186,7 +1198,8 @@ pub struct ApproveArguments {
     pub because: Option<String>,
 
     /// Sign with the project's recovery key rather than an administrator's
-    /// key: typed as it was printed, or read from `--recovery-key-file`.
+    /// key: its words typed in as the paper shows them, or read from
+    /// `--recovery-key-file`.
     /// The one signature that releases on its own, and that admits a
     /// second administrator.
     #[arg(long)]

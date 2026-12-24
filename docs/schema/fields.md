@@ -416,8 +416,10 @@ row of each.
 | `recovery.rotated.created` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.rotated.key` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.rotated.replaced` | record | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.rotated.scope` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.rotated.signature` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.rotated.uses` | record | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.scope` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used` | record | none: never used |
 | `recovery.used.acknowledged` | record | not yet acknowledged |
 | `recovery.used.acknowledged.because` | record | Refused: written by atomos's admin commands and signed; never by hand |

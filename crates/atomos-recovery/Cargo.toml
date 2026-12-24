@@ -1,0 +1,31 @@
+[package]
+name = "atomos-recovery"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[dependencies]
+# The derivation of a code's keys (HKDF) and the randomness a code and a
+# proposal are drawn from: the one place atomos chooses cryptography
+# (decision 0074).
+atomos-cryptography = { workspace = true }
+# The box a code, its words and every key derived from it are held in,
+# wiped and never printed (decision 0156).
+atomos-secret = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Every code written and read back, and what a hand makes of it, against
+# the code's distance (§7: every parser boundary); the afl target is
+# fuzz/targets/read_recovery_code.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

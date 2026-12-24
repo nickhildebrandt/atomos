@@ -540,6 +540,7 @@ dependencies = [
  "atomos-programs",
  "atomos-provider-simulator",
  "atomos-qemu",
+ "atomos-recovery",
  "atomos-removal",
  "atomos-report-oracles",
  "atomos-scan",
@@ -756,6 +757,7 @@ dependencies = [
  "atomos-password-policy",
  "atomos-program-manifest",
  "atomos-programs",
+ "atomos-recovery",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2604,6 +2606,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-recovery"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-secret",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-reflect"
 version = "0.1.0"
 dependencies = [
@@ -3525,6 +3537,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-recovery",
  "atomos-secret",
  "atomos-testkit",
  "hex",
