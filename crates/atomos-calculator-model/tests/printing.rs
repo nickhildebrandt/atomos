@@ -380,6 +380,7 @@ fn constants_functions_and_roots_are_written_in_each_language_s_words() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn what_is_written_for_the_calculator_it_evaluates_to_the_same_value(expression in expression()) {
         let symbols = values();

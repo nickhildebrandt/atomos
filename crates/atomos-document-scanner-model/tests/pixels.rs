@@ -472,6 +472,7 @@ fn any_rotation() -> impl Strategy<Value = Rotation> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn four_turns_the_same_way_leave_a_page_as_it_was(page in any_pixels(12), rotation in any_rotation()) {
         let turned = page

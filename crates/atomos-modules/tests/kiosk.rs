@@ -562,6 +562,7 @@ fn a_kiosk_that_installs_nothing_of_its_own_asks_for_no_package() {
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Whatever the locale, the display, what it shows and whether the
     /// configuration lists a package of its own: planned and run as a build
     /// runs it, every package dpkg is handed has a name, and each time it is

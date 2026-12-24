@@ -324,6 +324,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Any bytes handed over come back the same (a property test; the
         /// oracle is the bytes written).
         #[test]

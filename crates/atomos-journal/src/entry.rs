@@ -405,6 +405,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_message_and_field_reads_back_as_it_was_said(
             message in "\\PC*(\n\\PC*){0,3}",

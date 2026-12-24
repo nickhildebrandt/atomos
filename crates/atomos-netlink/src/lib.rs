@@ -577,6 +577,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-NETLINK-1, REQ-NETLINK-2. Technique: property. Oracle: relation.
         /// Property: what the framer writes, the reader reads back --
         /// every message of the answer's sequence in the order written, and

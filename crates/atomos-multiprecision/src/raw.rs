@@ -1576,9 +1576,7 @@ mod tests {
     use std::thread;
 
     use atomos_testkit::floats;
-    use proptest::prelude::{
-        ProptestConfig, any, prop_assert, prop_assert_eq, prop_oneof, proptest,
-    };
+    use proptest::prelude::{any, prop_assert, prop_assert_eq, prop_oneof, proptest};
     use proptest::strategy::{Just, Strategy};
 
     use super::{Complex, Float, Integer, Rational};
@@ -1809,6 +1807,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-NUM-6. Technique: property. Oracle: reference.
         #[test]
         fn a_power_of_a_canonical_fraction_is_canonical_mp_9(
@@ -2239,7 +2238,7 @@ mod tests {
         // operand gives what MPFR's mixed functions give, bit for bit but
         // for the sign of a zero made with a zero integer, rests on this
         // property.
-        #![proptest_config(ProptestConfig::with_cases(2_000))]
+        #![proptest_config(atomos_testkit::properties::with_cases(2_000))]
 
         /// Verifies: REQ-NUM-1. Technique: property, differential. Oracle: reference.
         #[test]

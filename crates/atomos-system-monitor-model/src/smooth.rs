@@ -103,6 +103,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_period_stays_between_the_chosen_and_twice_it(
             configured in 1_000_u32..=50_000,

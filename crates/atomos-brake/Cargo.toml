@@ -21,6 +21,9 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Its readers held to any input, and its counting to its laws (§7); the afl
 # targets are fuzz/targets/read_brake_*.rs.
 proptest = { workspace = true }

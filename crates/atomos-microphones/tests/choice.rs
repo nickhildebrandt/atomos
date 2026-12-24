@@ -150,6 +150,7 @@ fn a_recording_needs_a_microphone_and_a_sound_server_to_list_it() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_recording_is_unavailable_exactly_where_no_microphone_is_offered(
         sources in proptest::sample::subsequence(SOURCES.to_vec(), 0..=SOURCES.len())

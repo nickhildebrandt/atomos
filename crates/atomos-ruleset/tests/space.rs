@@ -239,6 +239,7 @@ fn ported(space: &Space, ports: &[usize]) -> Class {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-FIREWALL-2. Technique: property, random sets of names
     /// and of patterns over a small alphabet, and random interfaces asked
     /// of them. Oracle: specification (nft(8): a pattern matches every name

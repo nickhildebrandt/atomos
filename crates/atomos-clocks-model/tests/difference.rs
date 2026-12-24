@@ -123,6 +123,7 @@ fn half_and_quarter_hours_are_said_with_their_fraction() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_offset_is_said_and_its_sign_chooses_the_message(seconds in -200_000_i64..200_000) {
         let said = time_difference(seconds, '.').to_string();

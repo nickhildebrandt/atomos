@@ -116,6 +116,7 @@ fn a_cache_holds_at_most_its_longest() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_cache_reads_back_as_written(
         size in any::<u64>(),

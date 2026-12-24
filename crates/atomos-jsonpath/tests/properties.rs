@@ -276,6 +276,7 @@ fn small_value() -> impl Strategy<Value = Value> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Property, oracle the document itself: a query written from its own
     /// names and indexes -- as shorthands, in either quote with escapes,
     /// as indexes from either end, with blanks -- selects exactly the node

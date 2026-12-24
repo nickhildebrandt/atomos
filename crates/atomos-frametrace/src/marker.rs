@@ -194,6 +194,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_trigger_reads_back_whatever_name_it_was_given(name in "[a-z0-9-]{1,64}") {
             let marker = Marker::trigger(&name);

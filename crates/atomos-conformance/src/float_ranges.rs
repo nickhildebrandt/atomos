@@ -51,7 +51,7 @@ use crate::syntax::{self, is_punct, is_rust, within_crate};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279).
-const ID: &str = "C-TESTCODE-5";
+const ID: &str = "C-TESTCODE-6";
 
 /// The crates and the fuzz targets: every Rust file a property test may be
 /// in.

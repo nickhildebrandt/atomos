@@ -212,7 +212,7 @@ mod tests {
         let taken = [now + HOUR, now + 2 * HOUR, now - 300 * DAY];
         assert_eq!(kept(&taken, now, &GRID), vec![true, true, false]);
         assert_eq!(kept(&[now - 400 * DAY], now, &[]), vec![true]);
-        assert_eq!(kept(&[], now, &GRID), Vec::new());
+        assert_eq!(kept(&[], now, &GRID), Vec::<bool>::new());
     }
 
     #[test]
@@ -237,6 +237,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn what_is_kept_is_the_same_whatever_order_the_snapshots_come_in(
             offsets in proptest::collection::vec(0i64..20 * DAY, 1..60),

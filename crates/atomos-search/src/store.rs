@@ -300,6 +300,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_after_the_magic_are_read_or_refused_without_a_panic(
             bytes in prop::collection::vec(prop::num::u8::ANY, 0..256)

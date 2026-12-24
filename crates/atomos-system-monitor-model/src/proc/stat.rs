@@ -315,6 +315,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_name_reads_back_whole_with_the_fields_after_it(
             name in vec(any::<u8>(), 0..32),

@@ -139,6 +139,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn no_user_is_answered_more_than_most_times_within_a_window(
             calls in proptest::collection::vec((0_u32..4, 0_u64..60_000), 0..300),

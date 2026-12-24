@@ -263,6 +263,7 @@ fn a_hexadecimal_text_of_another_form_is_refused_before_mpfr_reads_it() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
 
     /// Verifies: REQ-NUM-1. Technique: property, differential. Oracle: reference.
     #[test]

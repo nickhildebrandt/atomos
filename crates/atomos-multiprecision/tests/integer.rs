@@ -221,6 +221,7 @@ fn every_form_of_an_operator_gives_the_same_value() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
 
     /// Verifies: REQ-NUM-2. Technique: property, differential. Oracle: reference.
     #[test]

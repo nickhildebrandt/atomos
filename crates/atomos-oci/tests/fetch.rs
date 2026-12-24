@@ -772,7 +772,7 @@ proptest! {
     // Each case starts a host and fetches up to a dozen files over the
     // loopback with two builds at once, some cut short and asked again: a
     // tier's case count would take minutes for what two dozen cases cover.
-    #![proptest_config(ProptestConfig::with_cases(24))]
+    #![proptest_config(atomos_testkit::properties::with_cases(24))]
 
     /// Whatever the number of connections, the size from which files come
     /// in ranges, the transfers cut short or reset on the way, a host that

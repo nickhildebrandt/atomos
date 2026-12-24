@@ -1878,6 +1878,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_run_read_from_any_words_names_a_claim_the_harness_asks(
             line in proptest::collection::vec("[a-z0-9@./-]{0,14}", 0..8)

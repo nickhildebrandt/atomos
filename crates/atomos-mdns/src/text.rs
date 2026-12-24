@@ -191,6 +191,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_strings_are_read_into_lower_case_printable_keys(
             strings in proptest::collection::vec(proptest::collection::vec(any::<u8>(), 0..40), 0..20),

@@ -639,6 +639,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_text_is_read_or_refused_and_a_read_one_writes_back(text in "\\PC{0,200}") {
             if let Ok(status) = Status::read(&text) {

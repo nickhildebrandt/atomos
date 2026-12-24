@@ -361,6 +361,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever the windows and the keys, the choice is always one of
         /// the windows held, and a window chosen among the chosen
         /// application's.

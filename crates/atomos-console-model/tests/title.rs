@@ -71,6 +71,7 @@ fn a_long_title_is_cut_with_an_ellipsis() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// No title shown holds a control character, a direction change, two
     /// spaces in a row, or white space at its ends, and none is longer
     /// than the bound and its ellipsis.

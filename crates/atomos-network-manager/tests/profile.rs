@@ -19,7 +19,7 @@ use atomos_network_manager::profile::{
 use atomos_network_manager::supplicant::network::{Block, KeyManagement, Passphrase, Protection};
 use atomos_network_manager::wifi::security::Proven;
 use atomos_network_plan::{InterfaceName, Link, LinkKind, Peer, Plan, Prefix, SecretReference};
-use proptest::prelude::{ProptestConfig, prop_assert, proptest};
+use proptest::prelude::{prop_assert, proptest};
 
 /// A `WireGuard` key of zeros, as `wg` prints one: no key anybody holds.
 const KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
@@ -607,7 +607,7 @@ proptest! {
     // secret is never rendered. Oracle: the secret's text is in no
     // rendering; secrets of 12 or more characters, which no rendering
     // holds by chance, printable or of any script.
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(atomos_testkit::properties::with_cases(256))]
 
     #[test]
     fn a_wi_fi_secret_is_never_rendered(secret in "[!-~]{12,63}|\\PC{12,40}") {

@@ -159,6 +159,7 @@ fn every_thread_held_is_taken_at_once_and_none_held_after() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_person_is_admitted_exactly_while_under_the_bound_or_held(
         calls in proptest::collection::vec((0_u32..3, 1_u32..40, any::<bool>()), 0..120),

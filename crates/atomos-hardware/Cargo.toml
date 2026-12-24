@@ -27,6 +27,9 @@ atomos-cyclonedx = { workspace = true }
 atomos-error = { workspace = true }
 # A block device renamed in a test's tree, by the one move (§5d rule 52).
 atomos-syscall-process = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # The requirements as a build's record carries them, read back.
 serde_json = { workspace = true }

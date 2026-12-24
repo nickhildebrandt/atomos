@@ -966,6 +966,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_rule_of_arguments_matches_as_the_spec_says(
             asked in any_asked(0.1, 0.1, 1..3),

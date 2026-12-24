@@ -53,6 +53,7 @@ fn moment(awake: u64, asleep: u64) -> Moment {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_machine_is_powered_off_only_after_a_whole_hold_of_empty_readings_awake(
         readings in prop::collection::vec((reading(), 0_u64..30_000, sleep()), 1..40),

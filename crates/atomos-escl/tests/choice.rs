@@ -269,6 +269,7 @@ fn every_refusal_says_what_the_scanner_does_not_offer() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_choice_is_always_one_the_source_offers(
         resolution in proptest::option::of(0..2000_u32),

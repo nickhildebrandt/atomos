@@ -1192,6 +1192,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(crate::properties::configuration())]
         #[test]
         fn every_port_drawn_is_unprivileged_and_outside_the_range_where_one_is(
             low in 0u16.., span in 0u16.., first in 0u16.., random in 0u32..

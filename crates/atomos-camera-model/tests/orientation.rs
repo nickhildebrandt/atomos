@@ -151,6 +151,7 @@ fn corrected(orientation: Orientation, width: u32, height: u32, pixel: (u32, u32
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_direction_moves_each_pixel_as_its_turn_and_mirror_do(
         rotation in prop::sample::select(Rotation::ALL.to_vec()),

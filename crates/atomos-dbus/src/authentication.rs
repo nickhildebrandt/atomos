@@ -982,6 +982,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_are_answered_or_refused_never_a_panic(
             bytes in proptest::collection::vec(any::<u8>(), 0..200)

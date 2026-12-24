@@ -803,6 +803,7 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn any_text_is_read_or_refused_and_nothing_else(
                 lines in prop::collection::vec(line(), 0..8)

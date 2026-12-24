@@ -926,6 +926,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_flip_is_a_delivered_event_and_frames_are_among_flips(
             script in proptest::collection::vec((0_u8..6, 0_u32..3, any::<bool>()), 0..80)

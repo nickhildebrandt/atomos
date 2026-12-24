@@ -42,6 +42,7 @@ fn any_point() -> impl Strategy<Value = AccessPoint> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn nothing_withheld_and_never_fewer_than_two_leave(
         seen in proptest::collection::vec(any_point(), 0..40),

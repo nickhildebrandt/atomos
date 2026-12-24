@@ -94,6 +94,7 @@ fn half_a_revision_or_one_written_otherwise_is_refused() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn whatever_is_stated_every_line_said_is_one_line_of_what_was_stated(
         commit in proptest::option::of(any::<String>()),

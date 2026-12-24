@@ -564,6 +564,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever is sent reaches the receiver whole, in order, on the
         /// thread that ran the future.
         #[test]

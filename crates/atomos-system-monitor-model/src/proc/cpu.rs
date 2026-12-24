@@ -214,6 +214,7 @@ softirq 1 2 3\n";
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_processors_are_in_the_order_of_their_numbers_whatever_the_file_s(
             lines in subsequence((0_u64..8).collect::<Vec<_>>(), 0..=8).prop_shuffle(),

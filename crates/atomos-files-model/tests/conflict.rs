@@ -220,6 +220,7 @@ fn name() -> impl Strategy<Value = String> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn keep_both_never_returns_a_taken_name_or_one_too_long(
         wanted in name(),

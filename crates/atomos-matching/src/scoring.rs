@@ -393,11 +393,51 @@ mod tests {
         assert_eq!(contiguous_ascii(&[], b"ab"), None);
     }
 
+    /// The cases the first two properties below draw since their classes
+    /// reach beyond ASCII, pinned: a letter that folds to two, a ligature,
+    /// a title case, a letter without case, an Arabic three and an
+    /// ideographic space each score as the best of every alignment and of
+    /// every run, and the places index the folded text. Technique:
+    /// equivalence partition (one case of each class). Oracle: the
+    /// properties' own, every alignment tried.
+    #[test]
+    fn the_classes_beyond_ascii_score_as_the_best_of_every_alignment() {
+        for (text, term) in [
+            ("\u{df}a", "sa"),
+            ("\u{fb01}b", "ib"),
+            ("\u{1c5}a", "a"),
+            ("\u{3072}1\u{663}", "1"),
+            ("a\u{3000}b", "ab"),
+        ] {
+            let candidate = Candidate::new(text);
+            let term: Vec<char> = term.chars().collect();
+            let best =
+                |found: Option<super::Alignment>| found.map(|found| (found.score, found.places[0]));
+            assert_eq!(
+                best(fuzzy(&term, &candidate)),
+                best_of_all(&term, &candidate, false),
+                "{text}"
+            );
+            assert_eq!(
+                best(contiguous(&term, &candidate)),
+                best_of_all(&term, &candidate, true),
+                "{text}"
+            );
+        }
+        // "\u{df}" folds to two: the run of "sa" begins at its second.
+        let found = contiguous(&['s', 'a'], &Candidate::new("\u{df}a")).expect("a run");
+        assert_eq!(found.places, [1, 2]);
+    }
+
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_fuzzy_score_is_the_best_of_every_alignment(
-            text in "[abAB _/1]{0,9}",
-            term in "[ab1]{1,4}",
+            // A character of every class beyond ASCII's too -- a letter
+            // without case, a title case, a number, Unicode's white space
+            // -- and two that fold to two: the places index the folding.
+            text in "[abAB _/1\u{3072}\u{1c5}\u{663}\u{3000}\u{df}\u{fb01}]{0,9}",
+            term in "[ab1s]{1,4}",
         ) {
             let candidate = Candidate::new(&text);
             let term: Vec<char> = term.chars().collect();
@@ -415,8 +455,9 @@ mod tests {
 
         #[test]
         fn the_contiguous_score_is_the_best_of_every_run_and_never_beats_the_fuzzy(
-            text in "[abAB _/1]{0,9}",
-            term in "[ab1]{1,3}",
+            // Every class, as above.
+            text in "[abAB _/1\u{3072}\u{1c5}\u{663}\u{3000}\u{df}\u{fb01}]{0,9}",
+            term in "[ab1s]{1,3}",
         ) {
             let candidate = Candidate::new(&text);
             let term: Vec<char> = term.chars().collect();
