@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_error::said;
 use atomos_peer::{
-    Caller, InSession, Refusal, Roots, SessionKind, User, UserUnit, group_of, judged_pidfd,
-    judged_process, judged_session_pidfd, judged_session_process, seated,
+    Caller, InSession, Refusal, Role, Roots, Rule, SessionKind, User, UserUnit, admitted_pidfd,
+    group_of, judged_process, judged_session_pidfd,
 };
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::process::PidfdFlags;
@@ -95,6 +95,23 @@ impl Place {
     }
 }
 
+/// Rules that admit a process of each of `units`, in their order.
+fn units<'a>(units: &[UserUnit<'a>]) -> Vec<Rule<'a>> {
+    units.iter().copied().map(Rule::PersonUnit).collect()
+}
+
+/// Whether the files under `roots` list process `pid` in `unit` of user
+/// `uid`'s manager: the control a judgment by the pidfd is held against.
+fn listed(roots: &Roots, uid: u32, unit: &UserUnit<'_>, pid: u32) -> bool {
+    let procs = roots
+        .groups
+        .join(group_of(uid, unit).trim_start_matches('/'))
+        .join("cgroup.procs");
+    atomos_peer::members::read(&std::fs::read_to_string(procs).expect("its processes"))
+        .expect("read")
+        .contains(&pid)
+}
+
 /// The caller at the other end of `stream`, as the kernel names it.
 fn caller(stream: &impl std::os::fd::AsFd) -> Caller {
     Caller::of(stream).expect("the kernel names the peer")
@@ -123,15 +140,15 @@ fn a_peer_in_a_unit_allowed_of_a_logged_in_person_passes() {
     let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
     assert!(matches!(
         caller(&ours)
-            .judged(&roots, &[ASKING])
-            .map(|judged| *judged.verdict()),
+            .admitted(&roots, &units(&[ASKING]))
+            .map(|judged| judged.rule()),
         Ok(0)
     ));
     // As which unit: its index among those allowed.
     assert!(matches!(
         caller(&ours)
-            .judged(&roots, &[OTHER, ASKING])
-            .map(|judged| *judged.verdict()),
+            .admitted(&roots, &units(&[OTHER, ASKING]))
+            .map(|judged| judged.rule()),
         Ok(1)
     ));
 }
@@ -147,31 +164,40 @@ fn a_peer_in_a_unit_not_allowed_or_of_a_person_not_logged_in_is_refused() {
         (
             OTHER,
             Some("active"),
-            format!("process {pid} of user {uid} is in none of the units that may ask"),
+            format!(
+                "process {pid} of user {uid} is admitted by none of the rules: not in \
+                 atomos-asking.service"
+            ),
         ),
         (
             ASKING,
             Some("lingering"),
-            format!("user {uid} is not logged in: logind says lingering"),
+            format!(
+                "process {pid} of user {uid} is admitted by none of the rules: user {uid} is \
+                 not logged in: logind says lingering"
+            ),
         ),
         (
             ASKING,
             None,
-            format!("user {uid} is not logged in: logind says offline"),
+            format!(
+                "process {pid} of user {uid} is admitted by none of the rules: user {uid} is \
+                 not logged in: logind says offline"
+            ),
         ),
     ] {
         let place = Place::new();
         let roots = place.roots(uid, pid, &unit, state);
         assert_eq!(
             caller(&ours)
-                .judged(&roots, &[ASKING])
+                .admitted(&roots, &units(&[ASKING]))
                 .map_err(|refusal| said(&refusal)),
             Err(why.clone())
         );
         let place = Place::new();
         let roots = place.roots(uid, pid, &ASKING, Some("active"));
         assert!(
-            caller(&ours).judged(&roots, &[ASKING]).is_ok(),
+            caller(&ours).admitted(&roots, &units(&[ASKING])).is_ok(),
             "{why}: the control"
         );
     }
@@ -213,7 +239,7 @@ fn a_unit_allowed_that_is_none_is_refused_before_the_process_is_asked() {
     };
     assert_eq!(
         caller(&accepted)
-            .judged(&roots, &[ASKING, unnamed])
+            .admitted(&roots, &units(&[ASKING, unnamed]))
             .map_err(|refusal| said(&refusal)),
         Err("\"../escape.service\" is no unit's name".to_owned())
     );
@@ -221,12 +247,12 @@ fn a_unit_allowed_that_is_none_is_refused_before_the_process_is_asked() {
     let (ours, _theirs) = UnixStream::pair().expect("a pair");
     assert!(matches!(
         caller(&ours)
-            .judged(&roots, &[ASKING])
-            .map(|judged| *judged.verdict()),
+            .admitted(&roots, &units(&[ASKING]))
+            .map(|judged| judged.rule()),
         Ok(0)
     ));
     assert!(matches!(
-        caller(&ours).judged(&roots, &[ASKING, unnamed]),
+        caller(&ours).admitted(&roots, &units(&[ASKING, unnamed])),
         Err(Refusal::Unnamable { .. })
     ));
 }
@@ -263,11 +289,11 @@ fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
     assert!(waiting(&listener), "the child connected");
     let roots = place.roots(uid, pid, &ASKING, Some("active"));
     // The control: by its number, the process is in the unit allowed.
-    assert!(judged_process(uid, pid, &roots, &[ASKING]).is_ok());
+    assert!(listed(&roots, uid, &ASKING, pid));
     let accepted = atomos_syscall::net::accept(&listener).expect("the child's connection");
     assert_eq!(
         caller(&accepted)
-            .judged(&roots, &[ASKING])
+            .admitted(&roots, &units(&[ASKING]))
             .map_err(|refusal| said(&refusal)),
         Err("the process that connected ended while it was judged".to_owned())
     );
@@ -297,14 +323,14 @@ fn a_peer_that_was_waited_for_is_named_by_nobody_but_its_user_remains() {
         .unsigned_abs();
     let roots = place.roots(uid, pid, &ASKING, Some("active"));
     // The control: by its number, the process is in the unit allowed.
-    assert!(judged_process(uid, pid, &roots, &[ASKING]).is_ok());
+    assert!(listed(&roots, uid, &ASKING, pid));
     assert_eq!(caller(&accepted).user().uid(), uid);
     for refusal in [
         caller(&accepted)
-            .judged(&roots, &[ASKING])
+            .admitted(&roots, &units(&[ASKING]))
             .expect_err("refused"),
         caller(&accepted)
-            .judged_session(&roots, &[DESKTOP])
+            .admitted(&roots, &[Rule::Session(DESKTOP, Role::Member)])
             .expect_err("refused"),
         caller(&accepted)
             .system_unit(Path::new("/proc"))
@@ -333,14 +359,15 @@ fn a_pidfd_handed_over_is_judged_as_a_socket_peer_is() {
     let roots = place.roots(uid, pid, &ASKING, Some("active"));
     let pidfd = pidfd_of(pid);
     assert!(matches!(
-        judged_pidfd(&pidfd, uid, &roots, &[OTHER, ASKING]),
+        admitted_pidfd(&pidfd, uid, &roots, &units(&[OTHER, ASKING])),
         Ok(1)
     ));
     // In none of the units allowed, it is refused as a socket's peer is.
     assert_eq!(
-        judged_pidfd(&pidfd, uid, &roots, &[OTHER]).map_err(|refusal| said(&refusal)),
+        admitted_pidfd(&pidfd, uid, &roots, &units(&[OTHER])).map_err(|refusal| said(&refusal)),
         Err(format!(
-            "process {pid} of user {uid} is in none of the units that may ask"
+            "process {pid} of user {uid} is admitted by none of the rules: not in \
+             atomos-other.service"
         ))
     );
     // A unit allowed that is none is refused before anything is read.
@@ -349,7 +376,7 @@ fn a_pidfd_handed_over_is_judged_as_a_socket_peer_is() {
         name: ASKING.name,
     };
     assert!(matches!(
-        judged_pidfd(&pidfd, uid, &roots, &[unnamed]),
+        admitted_pidfd(&pidfd, uid, &roots, &units(&[unnamed])),
         Err(Refusal::Unnamable { .. })
     ));
 }
@@ -369,9 +396,9 @@ fn a_pidfd_of_a_process_that_ended_is_refused_though_its_number_passes() {
     );
     let roots = place.roots(uid, pid, &ASKING, Some("active"));
     // The control: by its number, the process is in the unit allowed.
-    assert!(judged_process(uid, pid, &roots, &[ASKING]).is_ok());
+    assert!(listed(&roots, uid, &ASKING, pid));
     assert_eq!(
-        judged_pidfd(&pidfd, uid, &roots, &[ASKING]).map_err(|refusal| said(&refusal)),
+        admitted_pidfd(&pidfd, uid, &roots, &units(&[ASKING])).map_err(|refusal| said(&refusal)),
         Err("the process that connected ended while it was judged".to_owned())
     );
     assert!(child.wait().expect("waited for").success());
@@ -384,7 +411,7 @@ fn a_descriptor_that_is_no_pidfd_names_no_process() {
     let uid = own_uid();
     let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
     let file = std::fs::File::open("/dev/null").expect("a file");
-    let refusal = judged_pidfd(&file, uid, &roots, &[ASKING]).expect_err("refused");
+    let refusal = admitted_pidfd(&file, uid, &roots, &units(&[ASKING])).expect_err("refused");
     assert!(matches!(refusal, Refusal::Unnamed(_)), "{}", said(&refusal));
 }
 
@@ -418,23 +445,19 @@ fn a_peer_that_leads_a_session_allowed_passes_as_its_leader() {
     let uid = own_uid();
     let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
     let (ours, _theirs) = UnixStream::pair().expect("a pair");
+    let leading = [Rule::Session(DESKTOP, Role::Leader)];
     // The control: in no session yet, it is refused.
     assert!(matches!(
-        caller(&ours).judged_session(&roots, &[DESKTOP]),
-        Err(Refusal::Sessionless { .. })
+        caller(&ours).admitted(&roots, &leading),
+        Err(Refusal::Unadmitted { pid: Some(_), .. })
     ));
     in_a_session(&roots, uid, std::process::id());
     assert_eq!(
         caller(&ours)
-            .judged_session(&roots, &[DESKTOP])
+            .admitted(&roots, &leading)
             .ok()
-            .map(|judged| judged.verdict().clone()),
-        Some(InSession {
-            kind: 0,
-            id: "c1".to_owned(),
-            leader: true,
-            foreground: false
-        })
+            .map(|judged| (judged.rule(), judged.pid())),
+        Some((0, Some(std::process::id())))
     );
 }
 
@@ -453,11 +476,14 @@ fn a_session_s_process_that_connected_and_ended_is_refused_though_its_number_pas
     let roots = place.roots(uid, pid, &ASKING, Some("active"));
     in_a_session(&roots, uid, pid);
     // The control: by its number, the process leads the session allowed.
-    assert!(judged_session_process(uid, pid, &roots, &[DESKTOP]).is_ok());
+    assert_eq!(
+        judged_process(uid, pid, &roots, &[Rule::Session(DESKTOP, Role::Leader)]).ok(),
+        Some(0)
+    );
     let accepted = atomos_syscall::net::accept(&listener).expect("the child's connection");
     assert_eq!(
         caller(&accepted)
-            .judged_session(&roots, &[DESKTOP])
+            .admitted(&roots, &[Rule::Session(DESKTOP, Role::Leader)])
             .map_err(|refusal| said(&refusal)),
         Err("the process that connected ended while it was judged".to_owned())
     );
@@ -467,8 +493,8 @@ fn a_session_s_process_that_connected_and_ended_is_refused_though_its_number_pas
 #[test]
 fn a_pidfd_handed_over_is_judged_by_its_session_as_a_socket_peer_is() {
     // A bus hands over the sender's pidfd: this process, still there,
-    // leading a session allowed -- in the foreground of its seat, and then
-    // behind another.
+    // leading a session allowed -- in front of its seat, and then behind
+    // another, which the person in front's rule tells apart.
     let place = Place::new();
     let uid = own_uid();
     let pid = std::process::id();
@@ -476,28 +502,28 @@ fn a_pidfd_handed_over_is_judged_by_its_session_as_a_socket_peer_is() {
     in_a_session(&roots, uid, pid);
     let record = roots.sessions.join("c1");
     let text = std::fs::read_to_string(&record).expect("the record");
-    std::fs::write(&record, format!("{text}SEAT=seat0\nACTIVE=1\n")).expect("on its seat");
+    std::fs::write(&record, format!("{text}SEAT=seat0\nREMOTE=0\n")).expect("on its seat");
     let pidfd = pidfd_of(pid);
     assert_eq!(
-        judged_session_pidfd(&pidfd, uid, &roots, &[DESKTOP]).ok(),
+        judged_session_pidfd(&pidfd, uid, &roots, DESKTOP).ok(),
         Some(InSession {
-            kind: 0,
             id: "c1".to_owned(),
             leader: true,
-            foreground: true
         })
     );
-    std::fs::write(&record, format!("{text}SEAT=seat0\nACTIVE=0\n")).expect("behind");
-    assert_eq!(
-        judged_session_pidfd(&pidfd, uid, &roots, &[DESKTOP])
-            .map(|found| found.foreground)
-            .ok(),
-        Some(false)
-    );
+    let in_front = [Rule::ActiveLocalSession];
+    assert_eq!(admitted_pidfd(&pidfd, uid, &roots, &in_front).ok(), Some(0));
+    let behind = text.replace("STATE=active", "STATE=online");
+    std::fs::write(&record, format!("{behind}SEAT=seat0\nREMOTE=0\n")).expect("behind");
+    assert!(judged_session_pidfd(&pidfd, uid, &roots, DESKTOP).is_ok());
+    assert!(matches!(
+        admitted_pidfd(&pidfd, uid, &roots, &in_front),
+        Err(Refusal::Unadmitted { .. })
+    ));
     // A descriptor that is no pidfd names no process.
     let file = std::fs::File::open("/dev/null").expect("a file");
     assert!(matches!(
-        judged_session_pidfd(&file, uid, &roots, &[DESKTOP]),
+        judged_session_pidfd(&file, uid, &roots, DESKTOP),
         Err(Refusal::Unnamed(_))
     ));
 }
@@ -517,39 +543,97 @@ fn a_session_s_pidfd_of_a_process_that_ended_is_refused_though_its_number_passes
     let roots = place.roots(uid, pid, &ASKING, Some("active"));
     in_a_session(&roots, uid, pid);
     // The control: by its number, the process leads the session allowed.
-    assert!(judged_session_process(uid, pid, &roots, &[DESKTOP]).is_ok());
     assert_eq!(
-        judged_session_pidfd(&pidfd, uid, &roots, &[DESKTOP]).map_err(|refusal| said(&refusal)),
+        judged_process(uid, pid, &roots, &[Rule::Session(DESKTOP, Role::Leader)]).ok(),
+        Some(0)
+    );
+    assert_eq!(
+        judged_session_pidfd(&pidfd, uid, &roots, DESKTOP).map_err(|refusal| said(&refusal)),
         Err("the process that connected ended while it was judged".to_owned())
     );
     assert!(child.wait().expect("waited for").success());
     drop(listener);
 }
 
+/// Verifies: REQ-PEER-2. Technique: partition. Oracle: observation.
+///
+/// A rule of the user alone reads nothing of the process, so a connection
+/// whose process ended still speaks for its user (decision 0136 point 6,
+/// decision 0216 as amended 2026-12-23); a rule that reads the process
+/// refuses it: a peer that connected and was waited for before it was
+/// named, judged by getuid(2) for the user and the kernel's pidfd.
 #[test]
-fn a_person_is_seated_only_in_the_foreground_of_a_seat() {
+fn a_rule_of_the_user_admits_a_connection_whose_process_ended_and_one_of_the_process_does_not() {
+    let place = Place::new();
+    let listener = place.listening();
+    let uid = own_uid();
+    assert!(connected_and_ended(CONNECTING, CHILD, &place.socket()));
+    assert!(waiting(&listener), "the child connected");
+    let accepted = atomos_syscall::net::accept(&listener).expect("the child's connection");
+    let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
+    let ended = caller(&accepted);
+    for (rules, index) in [
+        (vec![Rule::AnyUser], 0),
+        (vec![Rule::User(uid.wrapping_add(1)), Rule::User(uid)], 1),
+    ] {
+        let judged = ended
+            .admitted(&roots, &rules)
+            .expect("admitted by its user");
+        assert_eq!(
+            (judged.rule(), judged.pid(), judged.user().uid()),
+            (index, None, uid)
+        );
+    }
+    // A rule of the process before the user's: the process is asked first,
+    // and is gone.
+    let refusal = ended
+        .admitted(&roots, &[Rule::ActiveLocalSession, Rule::AnyUser])
+        .expect_err("refused");
+    assert!(matches!(refusal, Refusal::Gone), "{}", said(&refusal));
+    // Another user's rule alone: refused without a process read.
+    assert_eq!(
+        ended
+            .admitted(&roots, &[Rule::User(uid.wrapping_add(1))])
+            .map_err(|refusal| said(&refusal)),
+        Err(format!(
+            "a process of user {uid} is admitted by none of the rules: not user {}",
+            uid.wrapping_add(1)
+        ))
+    );
+}
+
+/// Verifies: REQ-PEER-3. Technique: partition. Oracle: specification.
+///
+/// The person in front of the machine is admitted by the process's session
+/// in the foreground of a seat, opened at the machine (decision 0202 as
+/// amended 2026-12-23): this process, alive, in a session's scope whose
+/// record says each state, judged by logind's record format (systemd 263,
+/// `session_save()`).
+#[test]
+fn a_peer_in_the_session_in_front_of_the_machine_passes_and_one_from_afar_does_not() {
     let place = Place::new();
     let uid = own_uid();
-    let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
-    let record = roots.users.join(uid.to_string());
-    // At seat0's screen, and over SSH besides.
-    std::fs::write(&record, "STATE=active\nSEATS=seat0\nACTIVE_SEATS=seat0\n").expect("written");
-    assert!(seated(uid, &roots).expect("read"));
-    // Over SSH alone, and with a session behind another on the seat.
-    for text in [
-        "STATE=active\nACTIVE_SEATS=\n",
-        "STATE=online\nSEATS=seat0\nONLINE_SEATS=seat0\n",
+    let pid = std::process::id();
+    let roots = place.roots(uid, pid, &ASKING, Some("active"));
+    let (ours, _theirs) = UnixStream::pair().expect("a pair");
+    let rules = [Rule::User(uid.wrapping_add(1)), Rule::ActiveLocalSession];
+    for (lines, admitted) in [
+        ("STATE=active\nSEAT=seat0\nREMOTE=0\n", true),
+        ("STATE=active\nREMOTE=1\n", false),
+        ("STATE=online\nSEAT=seat0\nREMOTE=0\n", false),
     ] {
-        std::fs::write(&record, text).expect("written");
-        assert!(!seated(uid, &roots).expect("read"), "{text}");
+        in_a_session(&roots, uid, pid);
+        let record = roots.sessions.join("c1");
+        let text = std::fs::read_to_string(&record).expect("its record");
+        std::fs::write(&record, text.replace("STATE=active\n", lines)).expect("rewritten");
+        let judged = caller(&ours).admitted(&roots, &rules);
+        assert_eq!(
+            judged
+                .as_ref()
+                .map(|judged| (judged.rule(), judged.pid()))
+                .ok(),
+            admitted.then_some((1, Some(pid))),
+            "{lines}"
+        );
     }
-    // Nobody logind keeps a record of.
-    std::fs::remove_file(&record).expect("removed");
-    assert!(!seated(uid, &roots).expect("read"));
-    // A record that cannot be read is said, not taken for none.
-    std::fs::create_dir(&record).expect("a directory in its place");
-    assert!(matches!(
-        seated(uid, &roots),
-        Err(Refusal::Unreadable { .. })
-    ));
 }

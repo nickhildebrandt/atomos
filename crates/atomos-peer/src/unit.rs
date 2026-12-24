@@ -6,7 +6,7 @@
 //! service manager ([`placed`]) -- how a service of the person's own tells
 //! which app asks it (decision 0227), where a system service, which sees
 //! no other user's `/proc`, asks the unit's group instead
-//! ([`crate::Caller::judged`]); in the system's manager ([`system`]) -- how
+//! ([`crate::Caller::admitted`]); in the system's manager ([`system`]) -- how
 //! the keyring, which runs as root, tells which system unit asks it, and
 //! the system unit that holds it ([`holder`]) -- how the test daemon counts
 //! the machine's processes to their units; and a logind session's scope
@@ -513,6 +513,18 @@ pub fn group(text: &str) -> Result<Group<'_>, Error> {
         .lines()
         .find_map(|line| line.strip_prefix("0::"))
         .ok_or(Error::NotUnified)?;
+    at(path)
+}
+
+/// The group at `path`, from the hierarchy's root: how a group found in
+/// the control groups' file system rather than in a process's `cgroup`
+/// file is read ([`crate::admission`]).
+///
+/// # Errors
+///
+/// [`Error::Path`] for a path that is not absolute or has an empty
+/// component, `.` or `..`.
+pub fn at(path: &str) -> Result<Group<'_>, Error> {
     let below = path
         .strip_prefix('/')
         .ok_or_else(|| Error::Path(path.to_owned()))?;

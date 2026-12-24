@@ -18,6 +18,13 @@ carried = false
 domain = "desktop/session/settings-daemon"
 role = "service"
 
+# The program in a user and mount namespace of the test's own, logind's
+# record of the person laid there: it unshares before any thread is made,
+# so it runs as its own `main`.
+[[test]]
+harness = false
+name = "program"
+
 [dependencies]
 # Bluetooth for Settings and the shell: BlueZ's one client and pairing
 # agent of the session, and the Varlink service they are asked through
@@ -33,6 +40,9 @@ atomos-journal = { workspace = true }
 # The power service's interface and socket, named from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# The person's graphical session, from logind's record of them: the one
+# reader of logind's state (decision 0216; archreview-r17 R17-21).
+atomos-peer = { workspace = true }
 # The kernel's wait, timer and the person the daemon runs as (decision
 # 0125).
 atomos-syscall = { workspace = true }
@@ -64,6 +74,9 @@ atomos-testkit = { workspace = true }
 # The compositor a test plays, serving ext-idle-notify-v1's generated
 # server side.
 atomos-wayland-protocols = { features = ["server"], workspace = true }
+# The program's tests, listed and run with libtest's arguments and output
+# by a main of their own (decision 0104).
+libtest-mimic = { workspace = true }
 # The policy's delays, the backlight's steps and the power's levels held
 # to any input (§7).
 proptest = { workspace = true }

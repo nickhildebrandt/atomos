@@ -15,15 +15,18 @@ use atomos_realtime::caller::{
 };
 use atomos_testkit::peers::{own_uid, written};
 
-use common::own_pidfd;
+use common::{desktop, own_pidfd, record};
 
 /// Roots under `at` that say this process runs in the person's `unit`
-/// group (a path from the hierarchy's root), the person's record `person`.
+/// group (a path from the hierarchy's root), the person's record `person`,
+/// and logind's record of their desktop session `c1` on seat0, in front of
+/// the machine, with no process of its own yet.
 fn rooted(at: &Path, unit: &str, person: &str) -> Roots {
     std::fs::remove_dir_all(at).ok();
     let uid = own_uid();
     let written = written(at, (uid, std::process::id()), &[unit], Some("active"));
     std::fs::write(written.users.join(uid.to_string()), person).expect("the person's record");
+    std::fs::write(written.sessions.join("c1"), desktop(uid, 7, "active")).expect("a record");
     Roots {
         groups: written.groups,
         users: written.users,
@@ -31,24 +34,22 @@ fn rooted(at: &Path, unit: &str, person: &str) -> Roots {
     }
 }
 
-/// The person at seat0's screen, and logged in over SSH besides.
-const SEATED: &str = "STATE=active\nSESSIONS=4 c1\nSEATS=seat0\nACTIVE_SEATS=seat0\n";
+/// The person at seat0's screen -- their display session `c1` --, and
+/// logged in over SSH besides.
+const SEATED: &str = "STATE=active\nDISPLAY=c1\nSESSIONS=4 c1\nSEATS=seat0\n";
 
 /// The person logged in over SSH alone.
-const REMOTE: &str = "STATE=active\nSESSIONS=4\nACTIVE_SESSIONS=4\nACTIVE_SEATS=\n";
+const REMOTE: &str = "STATE=active\nSESSIONS=4\n";
 
 /// Writes logind's record of session `c1` of this process's user, opened
-/// through `service`, led by `leader`, on seat0 and `active` or not, its
-/// scope holding this process.
+/// through `service`, led by `leader`, on seat0 and in the foreground
+/// (`active`) or behind another, its scope holding this process.
 fn in_a_session(roots: &Roots, service: &str, leader: u32, active: bool) {
     let uid = own_uid();
+    let state = if active { "active" } else { "online" };
     std::fs::write(
         roots.sessions.join("c1"),
-        format!(
-            "UID={uid}\nACTIVE={}\nSTATE=active\nCLASS=user\nSCOPE=session-c1.scope\n\
-             SEAT=seat0\nSERVICE={service}\nLEADER={leader}\n",
-            u8::from(active)
-        ),
+        record(uid, service, leader, state),
     )
     .expect("a record");
     let scope = roots
@@ -203,6 +204,19 @@ fn a_caller_that_cannot_be_told_is_refused() {
     assert_eq!(
         atomos_error::said(&refused).split(':').next(),
         Some("who the caller is could not be told")
+    );
+    // The sound server itself, its display session's record unreadable:
+    // whether its person is in front cannot be told, and is not taken for no.
+    let session = roots.sessions.join("c1");
+    std::fs::remove_file(&session).expect("removed");
+    std::fs::create_dir(&session).expect("a directory in its place");
+    let refused = asker(&own_pidfd(), pid, uid, &roots).expect_err("refused");
+    assert!(matches!(refused, Refusal::Untold(_)), "{refused:?}");
+    std::fs::remove_dir(&session).expect("removed");
+    std::fs::write(&session, desktop(uid, 7, "active")).expect("a record");
+    assert_eq!(
+        asker(&own_pidfd(), pid, uid, &roots).ok(),
+        Some(Asker::SoundServer)
     );
     // A sound server's group whose processes do not read.
     std::fs::write(

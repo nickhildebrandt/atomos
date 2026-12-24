@@ -187,18 +187,33 @@ pub struct Callers {
     uid: u32,
     roots: Roots,
     allowed: &'static [UserUnit<'static>],
+    /// The rule of a process of each unit allowed, in their order, stated
+    /// once (`atomos-peer`'s one admission rule).
+    rules: Vec<atomos_peer::Rule<'static>>,
 }
 
 impl Callers {
     /// The callers allowed of user `uid`'s units `allowed`, judged by the
     /// files under `roots`.
     #[must_use]
-    pub const fn new(uid: u32, roots: Roots, allowed: &'static [UserUnit<'static>]) -> Self {
+    pub fn new(uid: u32, roots: Roots, allowed: &'static [UserUnit<'static>]) -> Self {
+        let rules = allowed
+            .iter()
+            .copied()
+            .map(atomos_peer::Rule::PersonUnit)
+            .collect();
         Self {
             uid,
             roots,
             allowed,
+            rules,
         }
+    }
+
+    /// Who may call, in order: the rule of a process of each unit allowed.
+    #[must_use]
+    pub fn rules(&self) -> &[atomos_peer::Rule<'static>] {
+        &self.rules
     }
 
     /// The machine's: the compositor's own user, the person whose session
@@ -285,9 +300,10 @@ impl Callers {
         }
     }
 
-    /// The index of the unit allowed `pidfd`, of `sender`, is in.
+    /// The index of the unit allowed `pidfd`, of `sender`, is in: the
+    /// first of [`Callers::rules`] that admits it.
     fn unit_of(&self, sender: &str, pidfd: &OwnedFd) -> Result<usize, Error> {
-        atomos_peer::judged_pidfd(pidfd, self.uid, &self.roots, self.allowed).map_err(|source| {
+        atomos_peer::admitted_pidfd(pidfd, self.uid, &self.roots, &self.rules).map_err(|source| {
             Error::Refused {
                 sender: sender.to_owned(),
                 source,
@@ -685,7 +701,7 @@ mod tests {
         let refused = outside.judged(SENDER, answer).expect_err("refused");
         assert!(
             said(&refused).starts_with(&format!(
-                "{SENDER} may not call: process {} of user {} is in none of the units that may ask",
+                "{SENDER} may not call: process {} of user {} is admitted by none of the rules",
                 std::process::id(),
                 own_uid()
             )),
@@ -736,10 +752,21 @@ mod tests {
 
     #[test]
     fn the_machine_s_callers_are_the_portal_s_unit_of_the_compositor_s_user() {
+        const BOTH: &[UserUnit<'static>] = &[ASKING, PORTAL];
         let machine = Callers::machine();
         assert_eq!(machine.uid, own_uid());
         assert_eq!(machine.roots, Roots::machine());
         assert_eq!(machine.allowed, &[PORTAL][..]);
+        // Its rules stated once, a process of each unit allowed in order.
+        assert_eq!(machine.rules(), [atomos_peer::Rule::PersonUnit(PORTAL)]);
+        let both = Callers::new(own_uid(), Roots::machine(), BOTH);
+        assert_eq!(
+            both.rules(),
+            BOTH.iter()
+                .copied()
+                .map(atomos_peer::Rule::PersonUnit)
+                .collect::<Vec<_>>()
+        );
         assert_eq!(machine.unit(0), Some(&PORTAL));
         assert_eq!(machine.unit(1), None);
         assert_eq!(machine.name_of(0), "atomos-portal.service");

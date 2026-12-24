@@ -1,36 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A peer judged by its pidfd (rulebook R22.35, decision 0216): whether the
-//! process at the other end of a Unix socket is one of the units of a
-//! person's own service manager that a system service lets ask it, the
-//! person logged in. The one way every service names who connected and
-//! judges it, by what the service's policy asks of the caller: a [`User`]
-//! where the user alone is judged (the power service, the Network Manager,
-//! the scan service, the search feed, the forecast service), which opens
-//! nothing; a [`Caller`], judged into a [`Judged`] caller, where its
-//! process is (the broker that wakes the machine, decision 0138; the
-//! location service, decision 0201; the login daemon; the keyring; the
-//! Secret Service's own socket, decision 0242). A service's handler of a
-//! connection's requests takes the one or the other as a parameter its
-//! type requires.
+//! A peer named by its pidfd and admitted by one typed rule (rulebook
+//! R22.35, decision 0216 and its amendments): who is at the other end of a
+//! Unix socket, and whether the service lets it ask. The one way every
+//! service names who connected and judges it: a [`User`] where the
+//! service admits every user and keeps what it is asked per user -- the
+//! scan service, the search feed and the forecast service: [`Rule::AnyUser`]
+//! and nothing else, stated by the type, which opens nothing; a [`Caller`],
+//! judged by the service's [`Rule`]s into an [`Admitted`] caller
+//! ([`Caller::admitted`], [`admission`]) -- the power service, the Network
+//! Manager, the broker that wakes the machine (decision 0138), the location
+//! service (decision 0201), the login daemon and the compositor's bus
+//! callers ([`admitted_pidfd`]) --, or placed where its process runs ([`mod@unit`]: the
+//! keyring's system units, the Secret Service's and the portal's person's
+//! units). A service's handler of a connection's requests takes the one or
+//! the other as a parameter its type requires. **The policy is each
+//! service's, the judgment is this crate's:** a service states who may ask
+//! as data, a list of rules, and one function judges it.
 //!
-//! A connection is judged once, when it is accepted, before a byte of it is
-//! read:
+//! A rule that reads the process judges it as follows:
 //!
 //! 1. the kernel names the process at the other end by a pidfd
 //!    (`SO_PEERPIDFD`), which names that process for as long as it is open,
 //!    whatever reuses its number, and the user it ran as when it connected
 //!    (`SO_PEERCRED`): a [`Caller`];
-//! 2. logind says the person is logged in ([`logind`]);
-//! 3. the process is one of the control group that is exactly one of the
-//!    units allowed, a [`UserUnit`] of that person's own service manager
-//!    ([`group_of`]), as the group's `cgroup.procs` lists them
-//!    ([`members`]) -- everyone's to read, so that the service sees no
-//!    other user's `/proc` (`ProtectProc=invisible` kept);
-//! 4. the process is still there after all of that: its pidfd is not yet
+//! 2. logind's records and the control groups' files say where the process
+//!    is -- a unit of its person's own service manager ([`group_of`]), the
+//!    person logged in ([`logind`]); a session's scope ([`session`]); the
+//!    session polkitd places it in ([`admission::placed_session`]) --, as the
+//!    groups' `cgroup.procs` list them ([`members`]): everyone's to read,
+//!    so that the service sees no other user's `/proc`
+//!    (`ProtectProc=invisible` kept);
+//! 3. the process is still there after all of that: its pidfd is not yet
 //!    readable, as a pidfd is once its process ends. A process that ended
 //!    while it was judged, whose number another may have taken, was never
-//!    what was judged. The pidfd is closed as the judgment ends.
+//!    what was judged.
+//!
+//! **logind's state is read here alone, exactly as sd-login reads it**
+//! (makeshift B3-29; Nick, 2026-12-23 07:20): the lines of a person's and a
+//! session's records that `sd_uid_get_*(3)` and `sd_session_get_*(3)`
+//! read, of the systemd atomos builds ([`logind`], [`session`]). Asking
+//! logind over its bus (`org.freedesktop.login1`) would take a bus client
+//! this crate does not have (point 3: `atomos-syscall` alone).
 //!
 //! **What it holds, and what it does not.** The boundary is the user: a
 //! connection speaks for the user the kernel names, and a service that
@@ -46,7 +57,9 @@
 //! person may. Nothing a process of the same user can show the service is
 //! beyond that user's reach -- the user manager and its `MainPID` are the
 //! person's too -- so no check tells the person's own unit from another
-//! process of theirs (decision 0138, "What it costs").
+//! process of theirs (decision 0138, "What it costs"). A session's scope is
+//! not delegated: a process cannot move itself into one, and a session's
+//! leader is named once, when it opens.
 //!
 //! The files are read under [`Roots`], the control groups' file system and
 //! logind's directory on a machine, a test's own directories in a test.
@@ -57,6 +70,7 @@
 #![forbid(unsafe_code)]
 
 pub mod accounts;
+pub mod admission;
 pub mod fdinfo;
 pub mod logind;
 pub mod members;
@@ -67,8 +81,6 @@ use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::Errno;
-
-use logind::State;
 
 /// Where a service reads who asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,17 +135,48 @@ pub struct SessionKind<'a> {
 /// A process found in a session that may ask.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InSession {
-    /// The kind, by its index in the kinds allowed.
-    pub kind: usize,
     /// The session's ID, the name of logind's record.
     pub id: String,
     /// Whether the process is the session's leader: the one that opened it
     /// -- a system unit's main process -- rather than one it started.
     pub leader: bool,
-    /// Whether the session is the one in the foreground of its seat
-    /// ([`session::Record::in_foreground`]): the person at the machine's
-    /// screen is at it.
-    pub foreground: bool,
+}
+
+/// Which processes of a session a [`Rule::Session`] admits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    /// The session's leader alone: the process that opened it, a system
+    /// unit's main process with `PAMName=`, which logind names once.
+    Leader,
+    /// Any process of the session's scope, its leader among them.
+    Member,
+}
+
+/// A kind of caller a service admits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rule<'a> {
+    /// Every user the kernel names: a service that keeps what it is asked
+    /// per user, so that no person reaches another's.
+    AnyUser,
+    /// The user of this ID: root, or an account of the image's.
+    User(u32),
+    /// A process of this unit of its person's own service manager, the
+    /// person logged in.
+    PersonUnit(UserUnit<'a>),
+    /// A process of an open logind session of this kind, in this role.
+    Session(SessionKind<'a>, Role),
+    /// A process of the person in front of the machine: its session in
+    /// the foreground of a seat, opened at the machine.
+    ActiveLocalSession,
+}
+
+impl Rule<'_> {
+    /// Whether the rule asks about the caller's process, not only its
+    /// user.
+    #[must_use]
+    pub fn reads_the_process(&self) -> bool {
+        !matches!(self, Self::AnyUser | Self::User(_))
+    }
 }
 
 /// Why a connection is not answered.
@@ -181,20 +224,25 @@ pub enum Refusal {
         #[source]
         source: logind::Error,
     },
-    /// The person is not logged in.
-    #[error("user {uid} is not logged in: logind says {}", state.word())]
-    NotLoggedIn {
-        /// The person's user.
-        uid: u32,
-        /// What logind says.
-        state: State,
-    },
-    /// The process is in none of the units allowed of the person's manager.
-    #[error("process {pid} of user {uid} is in none of the units that may ask")]
-    Outside {
-        /// The process.
-        pid: u32,
+    /// No rule of the service's admits the caller ([`admission`]).
+    #[error(
+        "{} of user {uid} is admitted by none of the rules{}",
+        pid.map_or_else(|| "a process".to_owned(), |pid| format!("process {pid}")),
+        if why.is_empty() { String::new() } else { format!(": {why}") }
+    )]
+    Unadmitted {
         /// Its user.
+        uid: u32,
+        /// The process, where a rule read it.
+        pid: Option<u32>,
+        /// Why each rule does not admit it, in their order.
+        why: String,
+    },
+    /// The person's slice holds more groups than are read to find a
+    /// process in it ([`admission::MOST_GROUPS`]).
+    #[error("user {uid}'s slice holds more than {} groups", admission::MOST_GROUPS)]
+    Overgrown {
+        /// The person's user.
         uid: u32,
     },
     /// The process is in none of the sessions allowed of its user.
@@ -225,13 +273,13 @@ pub fn group_of(uid: u32, unit: &UserUnit<'_>) -> String {
 /// The user at the other end of a Unix socket, as the kernel named it when
 /// the process there connected (`SO_PEERCRED`): the user the connection
 /// speaks for, whatever that process does since. What a service takes that
-/// judges its caller by the user alone -- the power service, the Network
-/// Manager, the scan service, the search feed and the forecast service: it
+/// admits every user ([`Rule::AnyUser`]) and keeps what it is asked per
+/// user -- the scan service, the search feed and the forecast service: it
 /// opens nothing, and holds nothing of the process.
 ///
-/// Only the kernel makes one ([`User::of`], [`Judged::user`]): a service's
-/// handler of a connection's requests takes the `User` (or the [`Judged`])
-/// as a parameter, so that no handler can be written that serves a
+/// Only the kernel makes one ([`User::of`], [`Admitted::user`],
+/// [`Judged::user`]): a service's handler of a connection's requests takes
+/// the `User` (or the [`Admitted`] or [`Judged`] caller) as a parameter, so that no handler can be written that serves a
 /// connection whose caller was not named.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct User {
@@ -263,11 +311,15 @@ impl User {
 /// The process at the other end of a Unix socket, as the kernel named it
 /// when it connected: its [`User`] (`SO_PEERCRED`) and the process itself
 /// by its pidfd (`SO_PEERPIDFD`), which names that process whatever later
-/// takes its number. What a service takes that judges its caller's process
-/// -- its unit or its session: the wake broker, the location service, the
-/// login daemon, the keyring and the Secret Service. Each judgment takes the caller and closes
-/// its pidfd as it ends: the process is held no longer than it is judged,
-/// and what is left is the [`Judged`] caller.
+/// takes its number. What a service takes that admits its caller by rules
+/// ([`Caller::admitted`]): the power service, the Network Manager, the wake
+/// broker, the location service and the login daemon; or that places its
+/// process: the keyring and the Secret Service. A placement takes the
+/// caller and closes its pidfd as it ends; an admission borrows it, and a
+/// service that judges once drops it with the judgment, so that the
+/// process is held no longer than it is judged -- what is left is the
+/// [`Admitted`] or [`Judged`] caller --, while one that judges each call anew holds it as
+/// long as the connection.
 ///
 /// The kernel keeps both from the moment of `connect(2)`: a caller named
 /// after its process ended is still the user that connected, and a
@@ -336,37 +388,31 @@ impl Caller {
         })
     }
 
-    /// Whether the process may ask, and as which unit: judged under `roots`
-    /// against the units `allowed` of its user's own service manager
-    /// ([`judged_process`]), and still there. The verdict is the unit's
-    /// index in `allowed`.
+    /// Whether the caller may ask, by the service's `rules`
+    /// ([`admission`]), judged under `roots`: the verdict is the index of
+    /// the first rule that admits it. A rule of the user alone reads
+    /// nothing of the process; where a rule that reads it admits the
+    /// caller, the process must still be there once judged: its pidfd not yet readable.
+    /// The caller is borrowed: a service that judges each call of a
+    /// connection anew -- who is in front of the machine changes while a
+    /// connection lasts -- keeps it, and its pidfd, as long as the
+    /// connection; one that judges once drops it as the judgment ends.
     ///
     /// # Errors
     ///
-    /// [`Refusal`] for anything that is not a unit allowed of a person who
-    /// is logged in, or that cannot be told; [`Refusal::Unnamable`] for a
-    /// unit allowed that is none, before anything is read.
-    pub fn judged(self, roots: &Roots, allowed: &[UserUnit<'_>]) -> Result<Judged<usize>, Refusal> {
-        named(allowed)?;
-        self.judged_by(|uid, pid| listed(uid, pid, roots, allowed))
-    }
-
-    /// Whether the process is one of a logind session of a kind `allowed`,
-    /// and of which: judged under `roots` ([`judged_session_process`]), and
-    /// still there -- [`Caller::judged`] for a caller that a session's scope
-    /// holds rather than a unit.
-    ///
-    /// # Errors
-    ///
-    /// As [`judged_session_process`]'s; [`Refusal::Gone`] where the process
-    /// ended while it was judged, [`Refusal::Unnamed`] where its pidfd
-    /// names none.
-    pub fn judged_session(
-        self,
-        roots: &Roots,
-        allowed: &[SessionKind<'_>],
-    ) -> Result<Judged<InSession>, Refusal> {
-        self.judged_by(|uid, pid| judged_session_process(uid, pid, roots, allowed))
+    /// [`Refusal::Unnamable`] for a rule's unit that is none, before
+    /// anything is read; [`Refusal::Gone`] where the process a rule reads
+    /// ended before or while it was judged; [`Refusal::Untold`] or
+    /// [`Refusal::Unnamed`] where the kernel names no process; a file that
+    /// cannot be read or does not read; [`Refusal::Unadmitted`] for a
+    /// caller no rule admits.
+    pub fn admitted(&self, roots: &Roots, rules: &[Rule<'_>]) -> Result<Admitted, Refusal> {
+        let (rule, pid) = admitted(self.user.uid, || self.pidfd(), roots, rules)?;
+        Ok(Admitted {
+            user: self.user,
+            pid,
+            rule,
+        })
     }
 
     /// Where in its own user's service manager the process runs, its files
@@ -440,32 +486,101 @@ impl<T> Judged<T> {
     }
 }
 
-/// Whether the process `pidfd` names, running as `uid`, may ask, and as
-/// which unit: [`Caller::judged`] for a pidfd had otherwise than from a
+/// A [`Caller`] a service's rules admitted ([`Caller::admitted`]): the
+/// user it speaks for, the rule that admitted it, and its process's number
+/// where a rule read it -- for the journal, never a name of the process
+/// since. Only an admission makes one: a service's handler that takes it
+/// serves no connection its rules did not admit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Admitted {
+    /// The user the connection speaks for.
+    user: User,
+    /// The process's number while it was judged; none where a rule of the
+    /// user alone admitted it before any rule read the process.
+    pid: Option<u32>,
+    /// The index of the rule that admitted it, in the service's list.
+    rule: usize,
+}
+
+impl Admitted {
+    /// The user the connection speaks for.
+    #[must_use]
+    pub fn user(&self) -> User {
+        self.user
+    }
+
+    /// The process's number while it was judged, where a rule read it.
+    #[must_use]
+    pub fn pid(&self) -> Option<u32> {
+        self.pid
+    }
+
+    /// The index of the rule that admitted the caller, in the list the
+    /// service gave.
+    #[must_use]
+    pub fn rule(&self) -> usize {
+        self.rule
+    }
+}
+
+/// Whether the process `pidfd` names, running as `uid`, may ask by
+/// `rules`: [`Caller::admitted`] for a pidfd had otherwise than from a
 /// socket -- one a bus hands over as a message's sender's
-/// (`GetConnectionCredentials`' `ProcessFD`), the bus's word for who sent
-/// it. Judged under `roots` against the units `allowed`
-/// ([`judged_process`]), and still there.
+/// (`GetConnectionCredentials`' `ProcessFD`), with the user the bus names
+/// (`UnixUserID`), the bus's word for who sent it. The verdict is the
+/// index of the first rule that admits the process.
 ///
 /// # Errors
 ///
-/// As [`Caller::judged`]'s; [`Refusal::Unnamed`] for a descriptor that is
+/// As [`Caller::admitted`]'s; [`Refusal::Unnamed`] for a descriptor that is
 /// no pidfd, whose information names no process.
-pub fn judged_pidfd(
+pub fn admitted_pidfd(
     pidfd: &impl AsFd,
     uid: u32,
     roots: &Roots,
-    allowed: &[UserUnit<'_>],
+    rules: &[Rule<'_>],
 ) -> Result<usize, Refusal> {
-    named(allowed)?;
-    alive(pidfd, |pid| listed(uid, pid, roots, allowed)).map(|(_, unit)| unit)
+    admitted(uid, || Ok(pidfd.as_fd()), roots, rules).map(|(index, _)| index)
+}
+
+/// Whether process `pid`, running as user `uid`, may ask by `rules`, as
+/// the files under `roots` say: the verdict [`Caller::admitted`] reaches,
+/// for a process number a test names. A service judges a caller by its
+/// pidfd, never by a number another process may have taken.
+///
+/// # Errors
+///
+/// As [`Caller::admitted`]'s, but for what the kernel says of a pidfd.
+pub fn judged_process(
+    uid: u32,
+    pid: u32,
+    roots: &Roots,
+    rules: &[Rule<'_>],
+) -> Result<usize, Refusal> {
+    admission::judge(uid, || Ok(pid), roots, rules).map(|(index, _)| index)
+}
+
+/// What `rules` say of a caller of user `uid` whose pidfd `pidfd` gives,
+/// asked only once a rule reads the process: the index of the rule that
+/// admits it and the process's number where it was read -- the process
+/// still there where the rule read it.
+fn admitted<'f>(
+    uid: u32,
+    pidfd: impl Fn() -> Result<BorrowedFd<'f>, Refusal>,
+    roots: &Roots,
+    rules: &[Rule<'_>],
+) -> Result<(usize, Option<u32>), Refusal> {
+    let (index, pid) = admission::judge(uid, || number(&pidfd()?), roots, rules)?;
+    if rules.get(index).is_some_and(Rule::reads_the_process) && ended(&pidfd()?)? {
+        return Err(Refusal::Gone);
+    }
+    Ok((index, pid))
 }
 
 /// Whether the process `pidfd` names, running as `uid`, is one of a logind
-/// session of a kind `allowed`, and of which: [`Caller::judged_session`]
-/// for a pidfd had otherwise than from a socket -- one a bus hands over
-/// as a message's sender's (`GetConnectionCredentials`' `ProcessFD`).
-/// Judged under `roots` ([`judged_session_process`]), and still there.
+/// session of `kind`, and of which: [`judged_session_process`] for a pidfd
+/// a bus hands over as a message's sender's (`GetConnectionCredentials`'
+/// `ProcessFD`), judged under `roots`, and still there.
 ///
 /// # Errors
 ///
@@ -476,26 +591,9 @@ pub fn judged_session_pidfd(
     pidfd: &impl AsFd,
     uid: u32,
     roots: &Roots,
-    allowed: &[SessionKind<'_>],
+    kind: SessionKind<'_>,
 ) -> Result<InSession, Refusal> {
-    alive(pidfd, |pid| {
-        judged_session_process(uid, pid, roots, allowed)
-    })
-    .map(|(_, session)| session)
-}
-
-/// Whether the person `uid` has a session in the foreground of a seat, as
-/// logind's record of the person under `roots` says (`ACTIVE_SEATS=`, what
-/// `sd_uid_get_seats(3)` reads when it is asked for the active ones): the
-/// person is at the machine's screen and keyboard. A login over SSH alone
-/// is at no seat; neither is a person with no record.
-///
-/// # Errors
-///
-/// [`Refusal::Unreadable`] for a record that cannot be read.
-pub fn seated(uid: u32, roots: &Roots) -> Result<bool, Refusal> {
-    let record = present(read(&roots.users.join(uid.to_string())))?;
-    Ok(record.is_some_and(|record| !logind::active_seats(&record).is_empty()))
+    alive(pidfd, |pid| judged_session_process(uid, pid, roots, kind)).map(|(_, session)| session)
 }
 
 /// What `judged` says of the process `pidfd` names, and that process's
@@ -506,24 +604,42 @@ fn alive<T>(
     pidfd: &impl AsFd,
     judged: impl FnOnce(u32) -> Result<T, Refusal>,
 ) -> Result<(u32, T), Refusal> {
-    let text = read(&Path::new("/proc/self/fdinfo").join(pidfd.as_fd().as_raw_fd().to_string()))?;
-    let pid = fdinfo::read(&text).map_err(Refusal::Unnamed)?;
+    let pid = number(pidfd)?;
     let verdict = judged(pid)?;
-    if atomos_syscall::process::pidfd_ended(pidfd).map_err(untold)? {
+    if ended(pidfd)? {
         Err(Refusal::Gone)
     } else {
         Ok((pid, verdict))
     }
 }
 
+/// The number of the process `pidfd` names, as its information says.
+///
+/// # Errors
+///
+/// [`Refusal::Unreadable`] where the information cannot be read,
+/// [`Refusal::Unnamed`] where it names no process.
+fn number(pidfd: &impl AsFd) -> Result<u32, Refusal> {
+    let text = read(&Path::new("/proc/self/fdinfo").join(pidfd.as_fd().as_raw_fd().to_string()))?;
+    fdinfo::read(&text).map_err(Refusal::Unnamed)
+}
+
+/// Whether the process `pidfd` names has ended: its pidfd readable.
+///
+/// # Errors
+///
+/// [`Refusal::Untold`] where the kernel cannot say.
+fn ended(pidfd: &impl AsFd) -> Result<bool, Refusal> {
+    atomos_syscall::process::pidfd_ended(pidfd).map_err(untold)
+}
+
 /// Whether process `pid`, running as user `uid`, is one of a logind session
-/// of a kind `allowed`, and of which, as the files under `roots` say: a
-/// session of `uid`'s whose class and PAM service are a kind allowed, that
-/// is open (online or active), and whose scope's `cgroup.procs` lists the
-/// process --
+/// of `kind`, and of which, as the files under `roots` say: a session of
+/// `uid`'s whose class and PAM service are `kind`'s, that is open (online
+/// or active), and whose scope's `cgroup.procs` lists the process --
 /// everyone's to read, as logind's records are, so that the service sees
 /// no other user's `/proc`. The sessions are read in the order of their
-/// IDs; the kind is the first allowed that the session is. Whether the
+/// IDs. Whether the
 /// process is the session's leader is said, for the service to ask: the
 /// leader is the system unit's main process, any other the processes it
 /// started. A record that cannot be read, or does not read, is passed
@@ -538,13 +654,13 @@ pub fn judged_session_process(
     uid: u32,
     pid: u32,
     roots: &Roots,
-    allowed: &[SessionKind<'_>],
+    kind: SessionKind<'_>,
 ) -> Result<InSession, Refusal> {
     let mut ids = match std::fs::read_dir(&roots.sessions) {
         Ok(entries) => entries
             .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
             .collect::<Result<Vec<String>, std::io::Error>>(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) if absent(&error) => Ok(Vec::new()),
         Err(error) => Err(error),
     }
     .map_err(|source| Refusal::Unreadable {
@@ -565,12 +681,9 @@ pub fn judged_session_process(
         let Ok(record) = session::read(&text) else {
             continue;
         };
-        let kind = allowed
-            .iter()
-            .position(|kind| kind.class == record.class && kind.service == record.service);
-        let Some(kind) = kind.filter(|_| record.uid == uid) else {
+        if record.uid != uid || record.class != kind.class || record.service != kind.service {
             continue;
-        };
+        }
         // Only an open session's processes may ask: an opening one's are
         // not all in place yet, a closing one's are on their way out; one
         // without a scope holds none.
@@ -590,98 +703,31 @@ pub fn judged_session_process(
         })?;
         if members.contains(&pid) {
             return Ok(InSession {
-                kind,
                 id,
                 leader: record.leader == pid,
-                foreground: record.in_foreground(),
             });
         }
     }
     Err(Refusal::Sessionless { pid, uid })
 }
 
-/// Whether process `pid`, running as user `uid`, may ask, and as which
-/// unit: the person logged in and the process in the group of one of the
-/// units `allowed`, as the files under `roots` say. The units are read in
-/// their order, and the first that lists the process admits it, its index
-/// in `allowed` the answer; a unit that does not run has no group, and
-/// lists nobody. What the kernel says of the connection
-/// -- the user, the process and that it is still there -- is the caller's
-/// to ask ([`Caller::judged`]).
-///
-/// # Errors
-///
-/// [`Refusal`]: a unit allowed that is none, before any file is read; a
-/// file that cannot be read or does not read, a person not logged in, a
-/// process in none of the units allowed.
-pub fn judged_process(
-    uid: u32,
-    pid: u32,
-    roots: &Roots,
-    allowed: &[UserUnit<'_>],
-) -> Result<usize, Refusal> {
-    named(allowed)?;
-    listed(uid, pid, roots, allowed)
-}
-
-/// Every unit of `allowed` one whose slice and name each name one
-/// component of a path: what [`UserUnit`] says.
-fn named(allowed: &[UserUnit<'_>]) -> Result<(), Refusal> {
-    let unnamable = allowed
-        .iter()
-        .flat_map(|unit| [unit.slice, unit.name])
-        .find(|word| matches!(*word, "" | "." | "..") || word.contains(['/', '\0']));
-    match unnamable {
-        Some(word) => Err(Refusal::Unnamable {
-            unit: word.to_owned(),
-        }),
-        None => Ok(()),
-    }
-}
-
-/// [`judged_process`] of units already [`named`].
-fn listed(uid: u32, pid: u32, roots: &Roots, allowed: &[UserUnit<'_>]) -> Result<usize, Refusal> {
-    // logind keeps a record of every person whose manager runs, and none of
-    // anybody else.
-    let state = match present(read(&roots.users.join(uid.to_string())))? {
-        Some(record) => {
-            logind::read(&record).map_err(|source| Refusal::Unrecorded { uid, source })?
-        }
-        None => State::Offline,
-    };
-    if !state.logged_in() {
-        return Err(Refusal::NotLoggedIn { uid, state });
-    }
-    for (index, unit) in allowed.iter().enumerate() {
-        // A unit that does not run has no group: none of its processes.
-        let group = roots
-            .groups
-            .join(group_of(uid, unit).trim_start_matches('/'))
-            .join("cgroup.procs");
-        let listed = present(read(&group))?.unwrap_or_default();
-        let members = members::read(&listed).map_err(|source| Refusal::Unlisted {
-            uid,
-            unit: unit.name.to_owned(),
-            source,
-        })?;
-        if members.contains(&pid) {
-            return Ok(index);
-        }
-    }
-    Err(Refusal::Outside { pid, uid })
-}
-
-/// A file's text, or none where it is not there.
-fn present(read: Result<String, Refusal>) -> Result<Option<String>, Refusal> {
+/// A file's text, or none where it is not there ([`absent`]).
+pub(crate) fn present(read: Result<String, Refusal>) -> Result<Option<String>, Refusal> {
     match read {
         Ok(text) => Ok(Some(text)),
-        Err(Refusal::Unreadable { source, .. })
-            if source.kind() == std::io::ErrorKind::NotFound =>
-        {
-            Ok(None)
-        }
+        Err(Refusal::Unreadable { source, .. }) if absent(&source) => Ok(None),
         Err(refusal) => Err(refusal),
     }
+}
+
+/// Whether `error` says a file or a directory is not there: it never was,
+/// or it is being taken away -- kernfs answers `ENODEV` for a control
+/// group's `cgroup.procs` or directory opened or read while the group is
+/// removed, as an app's scope that ends while a person's slice is walked.
+/// A group gone is a group of no process, never a refusal.
+pub(crate) fn absent(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::NotFound
+        || error.raw_os_error() == Some(Errno::NODEV.raw_os_error())
 }
 
 /// A file's text.
@@ -689,7 +735,7 @@ fn present(read: Result<String, Refusal>) -> Result<Option<String>, Refusal> {
 /// # Errors
 ///
 /// [`Refusal::Unreadable`], with the file's path.
-fn read(path: &Path) -> Result<String, Refusal> {
+pub(crate) fn read(path: &Path) -> Result<String, Refusal> {
     std::fs::read_to_string(path).map_err(|source| Refusal::Unreadable {
         path: path.to_owned(),
         source,
@@ -709,11 +755,41 @@ mod tests {
     use atomos_syscall_process::Errno;
     use atomos_testkit::peers::written;
 
-    use super::logind::State;
     use super::{
-        Caller, InSession, Refusal, Roots, SessionKind, User, UserUnit, group_of, judged_process,
-        judged_session_process,
+        Caller, InSession, Refusal, Roots, Rule, SessionKind, User, UserUnit, absent, group_of,
+        judged_session_process, present,
     };
+
+    /// Verifies: REQ-PEER-5. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A control group's file or directory being removed as it is read --
+    /// kernfs's `ENODEV`, an app's scope ending while a person's slice is
+    /// walked -- is a group not there, of no process, as a file never there
+    /// is; any other failure still refuses.
+    #[test]
+    fn a_group_removed_while_it_is_read_is_one_not_there() {
+        let unreadable = |errno: Errno| Refusal::Unreadable {
+            path: "/sys/fs/cgroup/user.slice/app.scope/cgroup.procs".into(),
+            source: std::io::Error::from_raw_os_error(errno.raw_os_error()),
+        };
+        for gone in [Errno::NODEV, Errno::NOENT] {
+            assert!(absent(&std::io::Error::from_raw_os_error(
+                gone.raw_os_error()
+            )));
+            assert!(
+                matches!(present(Err(unreadable(gone))), Ok(None)),
+                "{gone:?}"
+            );
+        }
+        assert!(!absent(&std::io::Error::from_raw_os_error(
+            Errno::ACCESS.raw_os_error()
+        )));
+        assert!(matches!(
+            present(Err(unreadable(Errno::ACCESS))),
+            Err(Refusal::Unreadable { .. })
+        ));
+        assert!(matches!(present(Ok("7\n".to_owned())), Ok(Some(text)) if text == "7\n"));
+    }
 
     /// The unit the tests allow, of the desktop's infrastructure.
     const ASKING: UserUnit<'static> = UserUnit {
@@ -726,6 +802,18 @@ mod tests {
         slice: "app.slice",
         name: "atomos-application.service",
     };
+
+    /// The verdict of rules that admit a process of each of `units`, in
+    /// their order, on process `pid` of user `uid`.
+    fn judged_process(
+        uid: u32,
+        pid: u32,
+        roots: &Roots,
+        units: &[UserUnit<'_>],
+    ) -> Result<usize, Refusal> {
+        let rules: Vec<Rule<'_>> = units.iter().copied().map(Rule::PersonUnit).collect();
+        super::judged_process(uid, pid, roots, &rules)
+    }
 
     /// Roots of a test, anew at `at`: a person `1000` with `state`, and
     /// each group of `groups` with process `42`.
@@ -820,7 +908,11 @@ mod tests {
         // The control: the same process, the second unit not allowed.
         assert!(matches!(
             judged_process(1000, 42, &roots, &[ASKING]),
-            Err(Refusal::Outside { pid: 42, uid: 1000 })
+            Err(Refusal::Unadmitted {
+                uid: 1000,
+                pid: Some(42),
+                ..
+            })
         ));
     }
 
@@ -831,37 +923,52 @@ mod tests {
         let roots = rooted(&at, Some("active"), &[&group_of(1000, &APPLICATION)]);
         assert_eq!(
             judged_process(1000, 42, &roots, &[ASKING]).map_err(|refusal| said(&refusal)),
-            Err("process 42 of user 1000 is in none of the units that may ask".to_owned())
+            Err(
+                "process 42 of user 1000 is admitted by none of the rules: not in \
+                 atomos-asking.service"
+                    .to_owned()
+            )
         );
         // No unit allowed: nobody may ask.
         let roots = rooted(&at, Some("active"), &[&group_of(1000, &ASKING)]);
         assert!(matches!(
             judged_process(1000, 42, &roots, &[]),
-            Err(Refusal::Outside { pid: 42, uid: 1000 })
+            Err(Refusal::Unadmitted {
+                uid: 1000,
+                pid: None,
+                ..
+            })
         ));
     }
 
     #[test]
     fn a_person_not_logged_in_is_refused() {
         let at = tempfile::tempdir().expect("a directory");
-        for (state, expected) in [
-            (Some("lingering"), State::Lingering),
-            (Some("closing"), State::Closing),
-            (Some("offline"), State::Offline),
-            (None, State::Offline),
-        ] {
+        for state in [Some("lingering"), Some("closing"), Some("offline"), None] {
             let roots = rooted(at.path(), state, &[&group_of(1000, &ASKING)]);
             let refusal = judged_process(1000, 42, &roots, &[ASKING]).expect_err("refused");
             assert!(
-                matches!(refusal, Refusal::NotLoggedIn { uid: 1000, state } if state == expected),
-                "{}",
+                matches!(
+                    refusal,
+                    Refusal::Unadmitted {
+                        uid: 1000,
+                        pid: Some(42),
+                        ..
+                    }
+                ),
+                "{state:?}: {}",
                 said(&refusal)
             );
         }
         let roots = rooted(at.path(), Some("lingering"), &[]);
         assert_eq!(
-            judged_process(1000, 42, &roots, &[ASKING]).map_err(|refusal| said(&refusal)),
-            Err("user 1000 is not logged in: logind says lingering".to_owned())
+            super::judged_process(1000, 42, &roots, &[Rule::PersonUnit(ASKING), Rule::User(0)])
+                .map_err(|refusal| said(&refusal)),
+            Err(
+                "process 42 of user 1000 is admitted by none of the rules: user 1000 is not \
+                 logged in: logind says lingering; not user 0"
+                    .to_owned()
+            )
         );
     }
 
@@ -886,14 +993,19 @@ mod tests {
             let refusal = judged_process(1000, 42, &roots, &[ASKING]).expect_err("refused");
             assert_eq!(
                 said(&refusal),
-                "process 42 of user 1000 is in none of the units that may ask"
+                "process 42 of user 1000 is admitted by none of the rules: not in \
+                 atomos-asking.service"
             );
         }
         // Process 43 is not one of the unit's.
         let roots = rooted(&at, Some("active"), &[&group_of(1000, &ASKING)]);
         assert!(matches!(
             judged_process(1000, 43, &roots, &[ASKING]),
-            Err(Refusal::Outside { pid: 43, uid: 1000 })
+            Err(Refusal::Unadmitted {
+                uid: 1000,
+                pid: Some(43),
+                ..
+            })
         ));
     }
 
@@ -1012,7 +1124,11 @@ mod tests {
         };
         assert!(matches!(
             judged_process(1000, 42, &roots, &[dotted]),
-            Err(Refusal::Outside { pid: 42, uid: 1000 })
+            Err(Refusal::Unadmitted {
+                uid: 1000,
+                pid: Some(42),
+                ..
+            })
         ));
     }
 
@@ -1056,16 +1172,10 @@ mod tests {
         );
     }
 
-    /// The desktop's sessions, the kind the tests allow first.
+    /// The desktop's sessions, the kind the tests allow.
     const DESKTOP: SessionKind<'static> = SessionKind {
         class: "user",
         service: "atomos-desktop",
-    };
-
-    /// The greeter's, the second.
-    const GREETER: SessionKind<'static> = SessionKind {
-        class: "greeter",
-        service: "atomos-greeter",
     };
 
     /// Roots of a test, anew at `at`, with no session yet.
@@ -1107,32 +1217,18 @@ mod tests {
             "UID=1000\nCLASS=manager-early\nSERVICE=atomos-desktop\nLEADER=42\nSTATE=online\n",
         )
         .expect("a record");
-        let found = |pid| judged_session_process(1000, pid, &roots, &[GREETER, DESKTOP]).ok();
-        let expected = |leader, foreground| {
+        let found = |pid| judged_session_process(1000, pid, &roots, DESKTOP).ok();
+        let expected = |leader| {
             Some(InSession {
-                kind: 1,
                 id: "c1".to_owned(),
                 leader,
-                foreground,
             })
         };
-        assert_eq!(found(42), expected(true, false));
-        assert_eq!(found(43), expected(false, false));
+        assert_eq!(found(42), expected(true));
+        assert_eq!(found(43), expected(false));
         // An online session, not in the foreground, is one too.
         session(&roots, "c1", 1000, &desktop("online"), "42\n");
-        assert_eq!(found(42), expected(true, false));
-        // On its seat, in the foreground and behind.
-        let seated = format!("{}SEAT=seat0\nACTIVE=1\n", desktop("active"));
-        session(&roots, "c1", 1000, &seated, "42\n");
-        assert_eq!(found(42), expected(true, true));
-        session(
-            &roots,
-            "c1",
-            1000,
-            &seated.replace("ACTIVE=1", "ACTIVE=0"),
-            "42\n",
-        );
-        assert_eq!(found(42), expected(true, false));
+        assert_eq!(found(42), expected(true));
     }
 
     #[test]
@@ -1140,7 +1236,7 @@ mod tests {
         let at = tempfile::tempdir().expect("a directory");
         let at = at.path().join("roots");
         let refused = |roots: &Roots| {
-            judged_session_process(1000, 42, roots, &[DESKTOP]).map_err(|refusal| said(&refusal))
+            judged_session_process(1000, 42, roots, DESKTOP).map_err(|refusal| said(&refusal))
         };
         let sessionless =
             Err("process 42 of user 1000 is in none of the sessions that may ask".to_owned());
@@ -1195,7 +1291,7 @@ mod tests {
     fn a_record_that_does_not_read_refuses_none_but_its_own() {
         let at = tempfile::tempdir().expect("a directory");
         let roots = sessioned(at.path());
-        let found = |pid| judged_session_process(1000, pid, &roots, &[DESKTOP]).ok();
+        let found = |pid| judged_session_process(1000, pid, &roots, DESKTOP).ok();
         // Beside the desktop's session c3: a record that does not read, one
         // in a state logind does not write, and one that is no file -- each
         // read before c3, none of them refusing its leader.
@@ -1204,10 +1300,8 @@ mod tests {
         session(&roots, "c2", 1000, &desktop("dormant"), "43\n");
         std::fs::create_dir(roots.sessions.join("c0")).expect("a directory");
         let c3 = Some(InSession {
-            kind: 0,
             id: "c3".to_owned(),
             leader: true,
-            foreground: false,
         });
         assert_eq!(found(42), c3);
         // The malformed session's own process is in no session that may ask.
@@ -1219,7 +1313,7 @@ mod tests {
         let at = tempfile::tempdir().expect("a directory");
         let at = at.path().join("roots");
         let refused = |roots: &Roots| {
-            judged_session_process(1000, 42, roots, &[DESKTOP]).map_err(|refusal| said(&refusal))
+            judged_session_process(1000, 42, roots, DESKTOP).map_err(|refusal| said(&refusal))
         };
         // A scope's processes that do not read.
         let roots = sessioned(&at);
@@ -1237,7 +1331,7 @@ mod tests {
         std::fs::remove_dir(&roots.sessions).expect("removed");
         std::fs::write(&roots.sessions, "").expect("a file");
         assert!(matches!(
-            judged_session_process(1000, 42, &roots, &[DESKTOP]),
+            judged_session_process(1000, 42, &roots, DESKTOP),
             Err(Refusal::Unreadable { .. })
         ));
     }

@@ -670,12 +670,16 @@ fn accepted(
     (running, accepting): (&Running, &mut Accepting),
     journal: &mut dyn atomos_journal::Journal,
 ) {
-    let callers: Vec<atomos_peer::UserUnit<'_>> = running
+    // Who may call, as the one admission rule says it: a process of each
+    // unit the settings name, its person logged in, in their order.
+    let callers: Vec<atomos_peer::Rule<'_>> = running
         .callers
         .iter()
-        .map(|caller| atomos_peer::UserUnit {
-            slice: SLICE,
-            name: &caller.unit,
+        .map(|caller| {
+            atomos_peer::Rule::PersonUnit(atomos_peer::UserUnit {
+                slice: SLICE,
+                name: &caller.unit,
+            })
         })
         .collect();
     loop {
@@ -730,7 +734,7 @@ fn accepted(
 /// A connection of a caller `judged`, held: its calls are its user's, and
 /// may be what the unit it was judged as may call.
 fn holding(
-    judged: &atomos_peer::Judged<usize>,
+    judged: &atomos_peer::Admitted,
     stream: std::os::unix::net::UnixStream,
     running: &Running,
 ) -> Held {
@@ -738,7 +742,7 @@ fn holding(
         connection: Connection::new(stream, LONGEST, Descriptors::Refused),
         role: Role::Calling,
         person: judged.user().uid(),
-        may: running.callers[*judged.verdict()].methods.clone(),
+        may: running.callers[judged.rule()].methods.clone(),
     }
 }
 
@@ -751,15 +755,16 @@ fn has_room(held: &BTreeMap<u64, Held>, person: u32) -> bool {
         < CONNECTIONS
 }
 
-/// The caller at the other end of `stream`, judged: of a logged-in
-/// person, in one of `callers` of that person's service manager -- the
-/// verdict its index --, as the kernel names it.
+/// The caller at the other end of `stream`, judged: admitted by one of
+/// `callers` -- a process of a logged-in person, in one of the units of
+/// that person's service manager the settings name; the verdict its index
+/// --, as the kernel names it.
 fn judged(
     stream: &std::os::unix::net::UnixStream,
     peers: &atomos_peer::Roots,
-    callers: &[atomos_peer::UserUnit<'_>],
-) -> Result<atomos_peer::Judged<usize>, atomos_peer::Refusal> {
-    atomos_peer::Caller::of(stream)?.judged(peers, callers)
+    callers: &[atomos_peer::Rule<'_>],
+) -> Result<atomos_peer::Admitted, atomos_peer::Refusal> {
+    atomos_peer::Caller::of(stream)?.admitted(peers, callers)
 }
 
 /// The boot clock now, which counts the time the machine sleeps; the

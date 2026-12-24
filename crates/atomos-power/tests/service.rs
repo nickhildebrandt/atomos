@@ -5,11 +5,12 @@
 //! is ready, a person's choice written, kept and sent to the subscribers,
 //! a hold that lasts as long as its call, a choice that ends every hold,
 //! the low battery's hold placed at 20 % on battery and ended on mains
-//! (P-5, Q-631), every caller but root and the user in front refused
-//! a change, and the empty battery's power-off (roadmap M22.73) -- held,
-//! said before, asked of a systemd manager the test plays, called off by
-//! power connected or a reading that is not empty, and asked again where
-//! refused. The kernel's announcements come on a stream the test holds,
+//! (P-5, Q-631), every caller but root and the person in front of the
+//! machine refused a change -- the same person's session from afar, a job
+//! of cron's and a connection whose process ended among them --, and the
+//! empty battery's power-off (roadmap M22.73) -- held, said before, asked
+//! of a systemd manager the test plays, called off by power connected or a
+//! reading that is not empty, and asked again where refused. The kernel's announcements come on a stream the test holds,
 //! and its end ends the service.
 
 mod common;
@@ -29,10 +30,10 @@ use atomos_power::interface::{LONGEST, NOT_HELD, NOT_OFFERED};
 use atomos_power::policy::Policy;
 use atomos_power::profile::Profile;
 use atomos_power::program::{Error, Kernel, Pace, Places, Waiting, names_a_supply, serve};
-use atomos_power::seat::Seat;
 use atomos_power::server::{PER_USER, Server};
 use atomos_power::supply::Supply;
 use atomos_syscall::net::netlink::uevent::Announcement;
+use atomos_testkit::peers::Written;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::{Call, Reply};
@@ -56,7 +57,8 @@ impl Supervisor for Told {
 
 /// A service started on a test's directories.
 struct Service {
-    /// The machine's directory: its sysfs, its seat, its kept profile.
+    /// The machine's directory: its sysfs, logind's records and the
+    /// control groups, its kept profile.
     root: TempDir,
     /// The socket's directory.
     run: TempDir,
@@ -76,10 +78,46 @@ fn places(root: &Path, run: &Path, manager: String) -> Places {
     Places {
         sysfs: root.join("sys"),
         socket: run.join("de.ts13.atomos.Power"),
-        seat: root.join("seat0"),
+        peers: roots(root),
         remembered: root.join("state/profile"),
         manager,
     }
+}
+
+/// logind's records and the control groups of the machine at `root`.
+fn roots(root: &Path) -> atomos_peer::Roots {
+    let written = written(root);
+    atomos_peer::Roots {
+        groups: written.groups,
+        users: written.users,
+        sessions: written.sessions,
+    }
+}
+
+/// Where the machine at `root` keeps logind's records and the control
+/// groups, made where they are not there.
+fn written(root: &Path) -> Written {
+    atomos_testkit::peers::written(&root.join("peers"), (0, 0), &[], None)
+}
+
+/// logind's record of the person's desktop session `c1` on the first seat,
+/// opened at the machine, in `state`.
+fn desktop(state: &str) -> String {
+    format!("CLASS=user\nSERVICE=atomos-desktop\nLEADER=7\nSTATE={state}\nSEAT=seat0\nREMOTE=0\n")
+}
+
+/// The test's process, the service's every caller, put in the group
+/// `group` alone; every group it was in before emptied.
+fn moved(root: &Path, group: &str) {
+    let written = written(root);
+    let pid = std::process::id();
+    for scope in ["c1", "c4"] {
+        let path = format!("/user.slice/user-{}.slice/session-{scope}.scope", uid(root));
+        if written.groups.join(path.trim_start_matches('/')).exists() {
+            atomos_testkit::peers::listed(&written, &path, &[]);
+        }
+    }
+    atomos_testkit::peers::listed(&written, group, &[pid]);
 }
 
 /// The user the test runs as.
@@ -101,16 +139,16 @@ fn slow(look: Duration) -> Pace {
     }
 }
 
-/// The service started on the machine `make` lays out, its seat's user the
-/// test's, its supplies looked at again each `look` on battery; returned
-/// once it says it is ready.
+/// The service started on the machine `make` lays out, the test's process
+/// in the session in front, its supplies looked at again each `look` on
+/// battery; returned once it says it is ready.
 fn started(make: impl FnOnce(&Path), look: Duration) -> Service {
     paced(make, slow(look))
 }
 
-/// The service started on the machine `make` lays out at `pace`, its
-/// seat's user the test's, and no systemd manager listening; returned once
-/// it says it is ready.
+/// The service started on the machine `make` lays out at `pace`, the
+/// test's process in the session in front, and no systemd manager
+/// listening; returned once it says it is ready.
 fn paced(make: impl FnOnce(&Path), pace: Pace) -> Service {
     served(make, pace, nowhere())
 }
@@ -120,9 +158,9 @@ fn nowhere() -> String {
     "unix:path=/nonexistent/systemd/private".to_owned()
 }
 
-/// The service started on the machine `make` lays out at `pace`, its
-/// seat's user the test's, systemd's manager at `manager`; returned once
-/// it says it is ready.
+/// The service started on the machine `make` lays out at `pace`, the
+/// test's process in the session in front, systemd's manager at
+/// `manager`; returned once it says it is ready.
 fn served(make: impl FnOnce(&Path), pace: Pace, manager: String) -> Service {
     supervised(make, pace, manager, None)
 }
@@ -142,11 +180,21 @@ fn supervised(
     let run = atomos_testkit::shallow::directory("power")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     make(&root.path().join("sys"));
+    // The person in front: the test's process in their desktop session,
+    // on the first seat, in the foreground.
     let user = uid(root.path());
-    common::write(
-        root.path(),
-        "seat0",
-        &format!("IS_SEAT0=1\nACTIVE_UID={user}\n"),
+    let peers = written(root.path());
+    std::fs::write(
+        peers.users.join(user.to_string()),
+        "STATE=active\nDISPLAY=c1\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    atomos_testkit::peers::session(
+        &peers,
+        "c1",
+        user,
+        &desktop("active"),
+        &[std::process::id()],
     );
     std::fs::create_dir_all(root.path().join("state"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -488,10 +536,13 @@ fn on_battery_the_supplies_are_looked_at_without_an_announcement() {
 fn a_caller_not_in_front_of_the_machine_may_read_and_not_change() {
     let service = started(common::intel_laptop, Timeout::Answer.duration());
     let user = uid(service.root.path());
-    common::write(
-        service.root.path(),
-        "seat0",
-        &format!("IS_SEAT0=1\nACTIVE_UID={}\n", user + 1),
+    // The person's session switched away from: another is in front.
+    atomos_testkit::peers::session(
+        &written(service.root.path()),
+        "c1",
+        user,
+        &desktop("online"),
+        &[std::process::id()],
     );
     let mut client = service.client();
     let refused = asked(
@@ -526,6 +577,90 @@ fn a_caller_not_in_front_of_the_machine_may_read_and_not_change() {
         );
     }
     service.stopped();
+}
+
+/// Verifies: REQ-PEER-3. Technique: partition. Oracle: specification.
+///
+/// Only root and the person in front of the machine change the profile;
+/// the same person's session from afar (SSH), a job of cron's and a
+/// process of no session may read and not change, while an app of the
+/// person's own manager changes it as their display session's (decision
+/// 0202 as amended 2026-12-23, polkit's `allow_active`): breakers -- the
+/// test's process, the service's caller, moved into each place while the
+/// person sits in front --, each with the control of the same call from
+/// the session in front, judged by logind's records (systemd 263) and
+/// polkit's placement of a subject.
+#[test]
+fn the_person_s_session_from_afar_and_a_job_of_cron_s_are_refused_a_change() {
+    let service = started(common::intel_laptop, Timeout::Answer.duration());
+    let root = service.root.path();
+    let user = uid(root);
+    let ssh = "CLASS=user\nSERVICE=sshd\nLEADER=8\nSTATE=active\nREMOTE=1\n";
+    let manager = format!(
+        "/user.slice/user-{user}.slice/user@{user}.service/app.slice/app-org.atomos.Settings.service"
+    );
+    let places = [
+        (
+            format!("/user.slice/user-{user}.slice/session-c4.scope"),
+            false,
+        ),
+        ("/system.slice/cron.service".to_owned(), false),
+        ("/system.slice/atomos-power.service".to_owned(), false),
+        (manager, true),
+        (
+            format!("/user.slice/user-{user}.slice/session-c1.scope"),
+            true,
+        ),
+    ];
+    let mut client = service.client();
+    let mut chosen = "balanced";
+    for (place, admitted) in places {
+        atomos_testkit::peers::session(&written(root), "c4", user, ssh, &[]);
+        moved(root, &place);
+        let wanted = if chosen == "performance" {
+            "power-saver"
+        } else {
+            "performance"
+        };
+        let reply = asked(
+            &mut client,
+            &call("SetProfile", &json!({"profile": wanted}), false),
+        );
+        if admitted || user == 0 {
+            assert_eq!(reply, Reply::new(Map::new()), "{place}");
+            chosen = wanted;
+        } else {
+            assert_eq!(
+                reply.error.as_deref(),
+                Some("org.varlink.service.PermissionDenied"),
+                "{place}"
+            );
+        }
+        assert_eq!(
+            state(&asked(&mut client, &call("GetState", &json!({}), false)))["profile"],
+            chosen,
+            "{place}"
+        );
+        atomos_testkit::peers::listed(&written(root), &place, &[]);
+    }
+    let (_, journal) = service.stopped();
+    if user != 0 {
+        // Said with why: from afar, and of the system's.
+        let refused = format!(
+            "a change of uid {user} was refused: process {} of user {user} is admitted by none \
+             of the rules: not user 0; ",
+            std::process::id()
+        );
+        for why in [
+            "its session c4 is not in front: active, on no seat, opened from afar",
+            "in no session polkitd places it in",
+        ] {
+            assert!(
+                journal.contains(&format!("{refused}{why}")),
+                "{why}: {journal}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -918,7 +1053,12 @@ fn a_listener_that_cannot_accept_is_said() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut policy = Policy::new(Profile::Balanced, Profile::ALL.to_vec(), Supply::MAINS);
     let state = State::of(&policy, &[], &[], false, false);
-    server.serve(&mut policy, &state, &Seat::at(Path::new("/nonexistent")));
+    let nowhere = atomos_peer::Roots {
+        groups: PathBuf::from("/nonexistent/cgroup"),
+        users: PathBuf::from("/nonexistent/users"),
+        sessions: PathBuf::from("/nonexistent/sessions"),
+    };
+    server.serve(&mut policy, &state, &nowhere);
     let notes = server.notes();
     assert_eq!(notes.len(), 1);
     assert_eq!(notes[0].0, atomos_journal::Priority::Error);
@@ -1413,14 +1553,16 @@ fn a_run_hands_its_connection_over_where_its_variable_says() {
     atomos_testkit::peers::hand_over_where_asked(HANDING);
 }
 
-// Requirement: decision 0202 -- the user in front may change the profile,
-// judged by the user the connection was made as (`SO_PEERCRED`, named by
-// atomos-peer, decision 0216), never by whichever process holds the
-// connection now. Technique: a connection made by a run that ended before
-// its call was sent; oracle: the change is made and written, as on the
-// test's own connection.
+/// Verifies: REQ-PEER-2. Technique: partition. Oracle: observation.
+///
+/// A connection whose process ended before its call reads the profile and
+/// changes nothing: the person in front is judged by the connection's
+/// process, which can no longer be read (decision 0202 as amended
+/// 2026-12-23), while root's connection changes it whatever process made
+/// it. A run that ended before its call was sent, with the control of the
+/// test's own connection, judged by the preference the hardware holds.
 #[test]
-fn a_connection_whose_process_ended_speaks_for_the_user_that_made_it() {
+fn a_connection_whose_process_ended_reads_and_changes_nothing() {
     let service = started(common::intel_laptop, Timeout::Answer.duration());
     let at = atomos_testkit::shallow::directory("power-handing")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1433,14 +1575,46 @@ fn a_connection_whose_process_ended_speaks_for_the_user_that_made_it() {
         None,
         at.path(),
     );
+    let user = uid(service.root.path());
     let mut handed = Client::over(stream, LONGEST * 16);
+    assert_eq!(
+        state(&asked(&mut handed, &call("GetState", &json!({}), false)))["profile"],
+        "balanced"
+    );
     let chosen = asked(
         &mut handed,
         &call("SetProfile", &json!({"profile": "performance"}), false),
     );
-    assert_eq!(chosen, Reply::new(Map::new()));
-    assert_eq!(preference(&service.sysfs()), "performance");
-    service.stopped();
+    if user == 0 {
+        // Root's connection: root may, whatever process made it.
+        assert_eq!(chosen, Reply::new(Map::new()));
+    } else {
+        assert_eq!(
+            chosen.error.as_deref(),
+            Some("org.varlink.service.PermissionDenied")
+        );
+        assert_eq!(preference(&service.sysfs()), "balance_performance");
+        // The control: the test's own connection, of the person in front.
+        let mut client = service.client();
+        assert_eq!(
+            asked(
+                &mut client,
+                &call("SetProfile", &json!({"profile": "performance"}), false)
+            ),
+            Reply::new(Map::new())
+        );
+        assert_eq!(preference(&service.sysfs()), "performance");
+    }
+    let (_, journal) = service.stopped();
+    if user != 0 {
+        // Said, with why: the process is gone, or names no process now.
+        assert!(
+            journal.contains(&format!(
+                "a change of uid {user} was refused: the process that connected"
+            )),
+            "{journal}"
+        );
+    }
 }
 
 /// A pace whose empty battery is held `hold`, and whose refused power-off
@@ -1496,9 +1670,16 @@ fn an_empty_battery_powers_the_machine_off_with_nobody_signed_in_said_before() {
         emptying(Duration::from_millis(100), Timeout::Answer.duration()),
         manager.address(),
     );
-    // Nobody in front of the machine, and nobody signed in: the seat has
-    // no user.
-    common::write(service.root.path(), "seat0", "IS_SEAT0=1\n");
+    // Nobody in front of the machine, and nobody signed in: logind keeps no
+    // record of the person, nor of their session.
+    let peers = written(service.root.path());
+    for record in [
+        peers.users.join(uid(service.root.path()).to_string()),
+        peers.sessions.join("c1"),
+    ] {
+        std::fs::remove_file(&record)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
     let mut subscriber = service.client();
     let first = asked(&mut subscriber, &call("Subscribe", &json!({}), true));
     assert_eq!(state(&first)["poweringOff"], false);

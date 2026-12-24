@@ -1329,7 +1329,7 @@ can test.
 | `atomos-varlink` | Varlink (decision 0136): its messages read and written, a stream cut into them by one framer that does no input or output, a synchronous connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-metrics` | A program's metrics as `io.systemd.Metrics` carries them (decision 0324): the family type, its names and labels checked by construction, the one writer and reader of `Describe` and `List` replies, bounded and fuzzed, a provider's server for one connection, the reader's client by one deadline, and the record a program keeps between its runs |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
-| `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected |
+| `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged, and admitted by one typed rule each service gives as data -- the one way every service names and judges who connected |
 | `atomos-tpm` | atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decision 0065 as amended 2026-12-23): the storage key at `0x81000001` taken as it is, never made; the moment's policy worked out once -- `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by `.pcrpkey`, `PolicyPCR` over PCR 7 and 12 by value --, held equal to `systemd-creds`'; and the journal's anchor key under it, made, checked and signing; over `atomos-cryptography`'s module `tpm`, the one binding |
 | `atomos-signer` | The device signer's protocol, pure and linking no TPM (roadmap M4.69): its versioned, bounded records of a request and an answer, the typed operations of a purpose -- never "sign these bytes" --, the message it signs built behind a prefix of its own, the image's admissions of a unit to an operation, and a caller's client |
 | `atomos-device-signer` | The one program of an image that uses a key in the TPM (roadmap M4.69), so that no networked process opens `/dev/tpmrm0`: socket-activated before `sysinit.target`, without a network, as its own user in the group `tss`; each caller judged by its pidfd and unit against the image's admissions, its typed operation done, and who asked for what said to the journal |
@@ -1856,11 +1856,14 @@ inherited from the workspace, each by the crate it is:
   It reads the files that say who a process is -- its
   pidfd's information, logind's record of its person and its sessions, the
   processes of a control group, the process's own control group -- and
-  decides nothing else: whoever names or judges a caller by it, the one
-  way every service does, inherits no policy through it. A service that
-  judges the user alone takes a `User` and opens nothing; one that judges
-  the process takes a `Caller`, whose judgment closes the pidfd and leaves
-  a `Judged` caller; each service's handler takes the one or the other.
+  judges a caller by one typed rule each service gives as data
+  (`Rule`, decision 0216 as amended on 2026-12-23): whoever judges a
+  caller by it, the one way every service does, states its policy as a
+  list of rules and inherits no other. A service that admits every user
+  takes a `User` and opens nothing; one that admits by rules takes a
+  `Caller`, whose admission leaves an `Admitted` caller; one that places
+  a caller's process takes a `Judged` caller; each service's handler
+  takes the one it judges by.
   `atomos-testd` depends on it too, to place the machine's processes in
   the units that hold them by the same reader. `atomos-modules` reads its
   writer of an app's unit's name, `unit::app_unit` -- a pure function --
@@ -2773,7 +2776,9 @@ inherited from the workspace, each by the crate it is:
   failures it says, on `atomos-wayland-protocols`, ext-idle-notify-v1's
   client side, on `atomos-bluetooth`, BlueZ's one client and pairing
   agent of the session and the service it hosts for Settings and the shell
-  (decision 0226), and on `atomos-journal` and `atomos-version`; it speaks
+  (decision 0226), on `atomos-peer`, whose one reader of logind's state
+  names the person's graphical session (archreview-r17 R17-21), and on
+  `atomos-journal` and `atomos-version`; it speaks
   the power service's interface by its own client, depending on no crate
   of the power service's -- its tests do, to hold that client to the
   service's own replies --, and nothing depends on it.

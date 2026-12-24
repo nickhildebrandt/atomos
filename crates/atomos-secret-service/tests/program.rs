@@ -28,7 +28,8 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_peer::unit::Placement;
 use atomos_secret_service::program::{
-    MOST_CONNECTIONS, NAME, Places, SOCKET, identified, identified_peer, refusal, serve, told,
+    MOST_CONNECTIONS, NAME, Places, SOCKET, admitted, identified, identified_peer, refusal, serve,
+    told,
 };
 use atomos_secret_service::service::Program;
 use atomos_secret_service::store::{FILE, MAGIC};
@@ -871,23 +872,35 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
     );
 }
 
+/// Verifies: REQ-PEER-1. Technique: partition. Oracle: specification.
+///
+/// A connection to the provider's own socket is admitted by atomos-peer's
+/// rule of the person's user alone: another user, a peer the kernel cannot
+/// name and a full socket are refused, each said.
 #[test]
 fn a_connection_is_refused_to_a_stranger_an_untold_user_and_a_full_socket() {
-    let untold = atomos_peer::Refusal::Untold(std::io::Error::other("no peer"));
-    let refused = |user, open| refusal(user, 1000, open);
+    let (ours, _theirs) = UnixStream::pair().expect("a pair");
+    let caller = atomos_peer::Caller::of(&ours).expect("named");
+    let uid = own_uid();
+    let stranger = uid.wrapping_add(1);
+    assert_eq!(admitted(uid), [atomos_peer::Rule::User(uid)]);
+    // The test's own user, as another person's provider sees it.
     assert_eq!(
-        refused(Ok(1001), 0).as_deref(),
-        Some("user 1001 is not the person")
+        refusal(Ok(&caller), stranger, 0),
+        Some(format!(
+            "a process of user {uid} is admitted by none of the rules: not user {stranger}"
+        ))
     );
+    let untold = atomos_peer::Refusal::Untold(std::io::Error::other("no peer"));
     assert_eq!(
-        refused(Err(&untold), 0).as_deref(),
+        refusal(Err(&untold), uid, 0).as_deref(),
         Some("the kernel could not say who connected: no peer")
     );
     assert_eq!(
-        refused(Ok(1000), MOST_CONNECTIONS).as_deref(),
+        refusal(Ok(&caller), uid, MOST_CONNECTIONS).as_deref(),
         Some("64 are open, the most there may be")
     );
-    assert_eq!(refused(Ok(1000), MOST_CONNECTIONS - 1), None);
+    assert_eq!(refusal(Ok(&caller), uid, MOST_CONNECTIONS - 1), None);
 }
 
 #[test]

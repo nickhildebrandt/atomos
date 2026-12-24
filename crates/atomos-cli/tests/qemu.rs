@@ -667,6 +667,26 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     it_goes_only_where_it_may(&machine, &allowed, &refused, &said);
 }
 
+/// Verifies: REQ-PEER-4. Technique: differential. Oracle: reference.
+///
+/// logind's state is read in atomos-peer alone, exactly as sd-login reads
+/// it, so that a caller's session, class, seat and the person in front are
+/// what logind itself says (makeshift B3-29; decision 0216 as amended
+/// 2026-12-23): the kiosk's session on the seat, root's session over SSH
+/// and a lingering account, compared with logind's own interface
+/// (`org.freedesktop.login1`, through `loginctl`) on the systemd the image
+/// builds.
+#[test]
+fn atomos_peer_reads_logind_s_sessions_and_people_as_logind_itself_answers() {
+    let at = workspace();
+    let kiosk = acceptance::session_scope::a_kiosk_to_log_in_to(&at);
+    let (sessions, people) = acceptance::session_scope::logind_read_both_ways(&kiosk);
+    // The kiosk's session, root's and the lingering account's manager's at
+    // least; each person read.
+    assert!(sessions >= 2, "{sessions} sessions compared");
+    assert_eq!(people, 3);
+}
+
 #[test]
 fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     // The atomos Desktop's kiosk profile (M22.15; the owner, 2026-12-22):
@@ -800,14 +820,14 @@ fn a_session_s_processes_live_in_logind_s_scope() {
     };
     // The unit's main process is its session's leader, every other process
     // of the scope is not; another person's view finds neither.
-    let found = atomos_peer::judged_session_process(uid, leader, &roots, &[kiosk])
+    let found = atomos_peer::judged_session_process(uid, leader, &roots, kiosk)
         .expect("the leader in its session");
-    assert!(found.leader && found.kind == 0, "{found:?}");
-    let started = atomos_peer::judged_session_process(uid, other, &roots, &[kiosk])
+    assert!(found.leader, "{found:?}");
+    let started = atomos_peer::judged_session_process(uid, other, &roots, kiosk)
         .expect("a process of the session");
     assert!(!started.leader, "{started:?}");
     assert!(matches!(
-        atomos_peer::judged_session_process(uid + 1, leader, &roots, &[kiosk]),
+        atomos_peer::judged_session_process(uid + 1, leader, &roots, kiosk),
         Err(atomos_peer::Refusal::Sessionless { .. })
     ));
     // The scope is not delegated: the session's user may make no group of
@@ -829,8 +849,8 @@ fn a_session_s_processes_live_in_logind_s_scope() {
     // The login daemon answers no kiosk: its sessions are the greeter's and
     // the desktop's, by class and PAM service.
     assert!(matches!(
-        atomos_peer::judged_session_process(uid, leader, &roots, &atomos_login::caller::SESSIONS),
-        Err(atomos_peer::Refusal::Sessionless { .. })
+        atomos_peer::judged_process(uid, leader, &roots, &atomos_login::caller::rules(0)),
+        Err(atomos_peer::Refusal::Unadmitted { .. })
     ));
 }
 
