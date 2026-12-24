@@ -118,6 +118,7 @@ docs/planning/roadmap.md	caddy	Caddy's last live wording	the roadmap's record, i
 docs/planning/roadmap.md	caddy	Caddy retired	the roadmap's record, in a row that keeps its history, of what was removed
 docs/planning/roadmap.md	caddy	Caddy is retired (M1.6)	the roadmap's record, in a row that keeps its history, of what was removed
 docs/planning/roadmap.md	podman	Podman module retired	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	podman	Podman inside a development environment (D-20261223-0652), as decision 0047 keeps it out of the system	what waits, not a part of atomos: the owner's Q-575 names a person's rootless containers, which run in a development environment, outside the system decision 0047 removed the component from (the coordinator, 2026-12-24)
 docs/planning/roadmap.md	dnsmasq	provider and dnsmasq oracles	the roadmap's record, in a row that keeps its history, of what was removed
 docs/planning/roadmap.md	dnsmasq	dnsmasq retired	the roadmap's record, in a row that keeps its history, of what was removed
 docs/planning/roadmap.md	restic	restic dropped	the roadmap's record, in a row that keeps its history, of what was removed

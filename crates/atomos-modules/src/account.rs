@@ -45,8 +45,11 @@
 //! [§5a]: ../../../CONTRIBUTING.md
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 
-use atomos_config::accounts::{PEOPLE, SERVICES, derived, first_free};
+use atomos_config::accounts::{
+    PEOPLE, SERVICES, SUBORDINATE_GIDS, SUBORDINATE_UIDS, derived, first_free,
+};
 use atomos_config::expectations::authorised_keys;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
@@ -151,6 +154,10 @@ pub struct Account {
     /// The id it is to have where it is free: the one its name leads to,
     /// unless the configuration's other accounts moved it (Q-125).
     pub wanted: u32,
+    /// The range of subordinate ids a user namespace of its maps, where it
+    /// has one: a person's, as [`atomos_config::accounts::subordinates`]
+    /// gives it.
+    pub subordinate: Option<Range<u32>>,
 }
 
 impl Account {
@@ -166,6 +173,7 @@ impl Account {
             shell: Shell::Login("/bin/bash".to_owned()),
             home: Home::Own,
             groups: Vec::new(),
+            subordinate: None,
         }
     }
 
@@ -185,6 +193,7 @@ impl Account {
             shell: Shell::None,
             home: Home::None,
             groups: Vec::new(),
+            subordinate: None,
         }
     }
 
@@ -215,6 +224,14 @@ impl Account {
     #[must_use]
     pub fn wanting(mut self, id: u32) -> Self {
         self.wanted = id;
+        self
+    }
+
+    /// The same account, with a range of subordinate ids: written beside it
+    /// into both of their files.
+    #[must_use]
+    pub fn with_subordinate(mut self, range: Range<u32>) -> Self {
+        self.subordinate = Some(range);
         self
     }
 
@@ -388,14 +405,31 @@ pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
     join_groups(rootfs, account, GSHADOW, 0o640)?;
 
     let ids = Ids { uid, gid };
-    if !matches!(account.home, Home::None) {
-        make_home(rootfs, account, ids)?;
-    }
+    subordinate_ids(rootfs, account)?;
+    make_home(rootfs, account, ids)?;
     Ok(ids)
 }
 
-/// The home directory.
+/// The account's range of subordinate ids, where it has one, in both of
+/// their files (`subuid(5)`, `subgid(5)`): `name:first:count`, as `useradd`
+/// writes a person's -- what a user namespace of theirs maps, so that it
+/// holds files of more owners than the person (Q-575).
+fn subordinate_ids(rootfs: &mut Rootfs, account: &Account) -> Result<(), Error> {
+    if let Some(range) = &account.subordinate {
+        let line = format!("{}:{}:{}", account.name, range.start, range.len());
+        for path in [SUBORDINATE_UIDS, SUBORDINATE_GIDS] {
+            let existing = read(rootfs, path);
+            write_line(rootfs, path, 0o644, &line, &existing)?;
+        }
+    }
+    Ok(())
+}
+
+/// The home directory, where the account has one.
 fn make_home(rootfs: &mut Rootfs, account: &Account, ids: Ids) -> Result<(), Error> {
+    if matches!(account.home, Home::None) {
+        return Ok(());
+    }
     let home = account.directory();
 
     // 0700, and not an argument: a home directory nobody else can read is the
@@ -478,7 +512,7 @@ fn join_groups(rootfs: &mut Rootfs, account: &Account, path: &str, mode: u32) ->
     replace(rootfs, path, mode, &out)
 }
 
-/// Append one line to one of the four files, leaving what is there alone.
+/// Append one line to one of the account files, leaving what is there alone.
 fn write_line(
     rootfs: &mut Rootfs,
     path: &str,
@@ -575,13 +609,22 @@ impl Module for AccountModule {
         // a package's maintainer script adds the system account its service
         // runs as, and every distribution's tooling appends to them. They are
         // shared by construction, so a package touching one is not a package
-        // taking ours (§12).
+        // taking ours (§12). The two files of subordinate ids are the same
+        // registry's: `useradd` and `usermod --add-subuids` append a
+        // person's range to them.
         //
         // What that costs: a package *removing* an account this project
         // created would not be noticed here. It would be noticed by the
         // account's own derived claims, which are what say the account exists
         // on the running machine.
-        &["etc/passwd", "etc/group", "etc/shadow", "etc/gshadow"]
+        &[
+            "etc/passwd",
+            "etc/group",
+            "etc/shadow",
+            "etc/gshadow",
+            "etc/subuid",
+            "etc/subgid",
+        ]
     }
 
     fn cache_epoch(&self) -> u64 {

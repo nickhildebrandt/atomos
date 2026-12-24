@@ -35,6 +35,42 @@ fn a_machine_without_a_desktop_session_carries_no_browser_and_no_defaults() {
     assert!(!asked.iter().any(|word| word == "chromium"), "{asked:?}");
 }
 
+/// Verifies: R18.4, R18.9. Technique: partition. Oracle: specification.
+#[test]
+fn the_person_at_the_seat_gets_the_kernel_s_virtual_machines_and_a_usb_serial_adapter() {
+    // Partition over the image's contents (Q-575: virtual machines and
+    // serial devices from the terminal): a desktop session's image hands
+    // the person at the seat /dev/kvm and a USB serial adapter by udev's
+    // `uaccess` tag, in a file numbered before systemd's 73-seat-late.rules
+    // that applies it (udev(7), sd-login); the text is the one the claim
+    // holds the machine to. A machine without a session writes none.
+    let path = atomos_config::schema::desktop::PERSON_DEVICES;
+    let rules = text(&build(&desktop(""), &Recording::default()), path);
+    assert_eq!(rules, atomos_config::schema::desktop::person_devices());
+    let tagged: Vec<&str> = rules
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .collect();
+    assert_eq!(
+        tagged,
+        [
+            "KERNEL==\"kvm\", TAG+=\"uaccess\"",
+            "SUBSYSTEM==\"tty\", KERNEL==\"ttyUSB[0-9]*|ttyACM[0-9]*\", TAG+=\"uaccess\"",
+        ]
+    );
+    let number: u32 = path
+        .rsplit('/')
+        .next()
+        .and_then(|name| name.split('-').next())
+        .and_then(|number| number.parse().ok())
+        .expect("a numbered rules file");
+    assert!(
+        number < 73,
+        "{path} is read after the seat's access is applied"
+    );
+    assert!(!build("", &Recording::default()).exists(path));
+}
+
 #[test]
 fn a_desktop_session_s_pages_open_in_the_browser() {
     let defaults = text(&build(&desktop(""), &Recording::default()), DEFAULTS);

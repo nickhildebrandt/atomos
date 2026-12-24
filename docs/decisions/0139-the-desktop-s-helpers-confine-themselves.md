@@ -181,7 +181,10 @@ name where it does not: 32-bit programs run (`ia32_emulation`), Yama's
 `ptrace_scope` 0 or 1, and the test started without `no_new_privs`. The
 project's hosts are such; atomos's own images are not, by their
 hardening, which is why these run on the hosts and the image is held by
-its claims (below).
+its claims (below). (**Amended 2026-12-24**, workflowwalls: an image
+with a desktop session runs Yama's scope 1, Q-577, so there the second
+holds; the first and the third still do not, and the tests stay on the
+hosts.)
 
 **A confined helper does not end by itself.** It says it is done on its
 channel and waits; its parent ends it. Whatever runs at a process's exit

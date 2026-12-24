@@ -10,10 +10,21 @@ somebody to own something calls this one, and nothing else writes
 The obvious tool is `useradd`, and it is not available:
 [§3](../../CONTRIBUTING.md#3-unsafe-and-the-no-c-policy) forbids invoking a
 command on a build path, and there is no machine to run it on — the image is
-being assembled as data. So the module writes the four files, which is what
+being assembled as data. So the module writes the four account files (and a
+person's two of subordinate ids, below), which is what
 `useradd` does anyway, with the parts it gets right built in: a free id from the
 right range, a group of the account's own, a locked password, and a home
-directory with the permissions OpenSSH insists on.
+directory with the permissions OpenSSH insists on. A person's account gets
+what `useradd` gives a new user besides: a range of 65536 subordinate ids in
+`/etc/subuid` and `/etc/subgid`, which a user namespace of the person's own
+maps -- a rootless container needs it, and the workflow suite proves such a namespace (Q-575, M4.79). The
+range is a whole block of 65536 ids, aligned so that its lower 16 bits are
+the id inside the container, in the stretch systemd's `UIDS-GIDS.md` leaves
+unused between its containers' ranges and 2^31; the block comes from the
+person's name, as the id does (Q-125), so it stays the same across builds
+and what a container left in the home keeps its owners. Not shadow's
+`SUB_UID_MIN` of 100000, whose ranges run into systemd's container ranges
+and past 2^31, which some kernel code reads as a signed number.
 
 It is a base module and contributes no build step of its own. The configuration
 reaches it through [`users`](users.md).
@@ -126,9 +137,11 @@ Decided here, and no caller can change it:
   touched: the member list of a group the account joins, which gains its name.
   Every other account stays as it was.
 
-What it deliberately allows: the four files are declared **replaceable**. They
-are a registry rather than a configuration file — a package's maintainer script
-adds the system account its service runs as — so a package touching one is not
+What it deliberately allows: the four files, and the two of subordinate ids,
+are declared **replaceable**. They are a registry rather than a configuration
+file — a package's maintainer script adds the system account its service runs
+as, and `useradd` a person's range of subordinate ids — so a package touching
+one is not
 a package taking ours, and the
 [anti-clobber check](../build/modules.md#what-a-package-may-not-take) leaves
 them alone. The cost is written down in the module: a package *removing* an
@@ -162,6 +175,7 @@ the `users` block and answered on the booted machine:
 | `users:service_id/<name>`, `users:service_home/<name>` | L2 | A service user's id is below 1000 and its home is `/nonexistent` |
 | `users:no_password/<name>` | L2 | `passwd -S` reports the account locked. The negative claim, and the one that matters |
 | `users:group/<name>/<group>` | L3 | A process running as the account has the group, as a whole word |
+| `users:subordinate/<name>` | L2 | `/etc/subuid` and `/etc/subgid` hold the person's range of subordinate ids, the block the person's name leads to (`atomos_config::accounts::subordinates`) |
 
 The acceptance boot of the office gateway example answers these for its one
 account, `nick`.

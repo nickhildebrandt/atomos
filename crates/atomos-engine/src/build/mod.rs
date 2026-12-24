@@ -943,7 +943,11 @@ fn bootable(
             .rescue
             .as_ref()
             .map(|shell| shell.program.as_slice()),
-        (config.target.value == Target::Vm, &named),
+        (
+            config.target.value == Target::Vm,
+            &named,
+            &expectations::kernel_command_line(config),
+        ),
         deliver::Testable {
             claims: &claims,
             networks: &networks,

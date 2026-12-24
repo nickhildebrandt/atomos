@@ -28,7 +28,7 @@
 //! the image tree's test holds it.
 
 use super::{Breaker, Check, Expectation, Level, Origin};
-use crate::schema::desktop::{BROWSER, MANUAL, pages};
+use crate::schema::desktop::{BROWSER, MANUAL, PERSON_DEVICES, pages, person_devices};
 use crate::schema::{Config, FileCopy};
 
 /// The directories GIO reads a `mimeapps.list` from on a machine, as the
@@ -107,6 +107,19 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
     out.push(no_kiosk_login(origin()));
+    // The devices of the person's own work, at the seat (Q-575): the rules
+    // as written; what they do -- a virtual machine under KVM from the
+    // terminal -- is the workflow suite's (M4.79).
+    out.push(Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "desktop:person_devices".to_owned(),
+        level: Level::Two,
+        origin: origin(),
+        check: Check::FileEquals {
+            path: PERSON_DEVICES.to_owned(),
+            content: person_devices().trim().to_owned(),
+        },
+    });
     out
 }
 

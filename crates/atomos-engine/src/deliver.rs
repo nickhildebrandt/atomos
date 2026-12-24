@@ -53,7 +53,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::accounts::MACHINE_PIDS;
-use atomos_config::expectations::{CRASH_STORE, KERNEL_COMMAND_LINE};
+use atomos_config::expectations::CRASH_STORE;
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Profile, Section};
 use atomos_modulekit::rootfs::Rootfs;
@@ -279,7 +279,8 @@ const MICROCODE: &[(&str, &str, &str)] = &[
 /// and every service running, where 80 % left it none and the kernel killed
 /// NetworkManager and the clock (Q-229, measurement 0052).
 ///
-/// What follows it hardens the kernel ([`KERNEL_COMMAND_LINE`]): the two that
+/// What follows it hardens the kernel
+/// ([`atomos_config::expectations::kernel_command_line`]): the two that
 /// decide which modules may load (§12) -- module loading stays open, because
 /// hot-plug has to work, and only a **signed** module loads; Debian signs
 /// every module it builds -- and what the Kernel Self-Protection Project
@@ -388,9 +389,9 @@ impl std::fmt::Debug for Vaulted<'_> {
 /// `atomos-init` ([`crate::measured::PARAMETER`]): before the parameters a
 /// test's line takes away ([`VM_CONSOLE`]) and adds, so that its test image
 /// carries it too.
-fn cmdline(virtual_machine: bool, verity: &str, measured: bool) -> String {
+fn cmdline(virtual_machine: bool, verity: &str, hardening: &[&str], measured: bool) -> String {
     let mut line = UPPER_SIZE.to_owned();
-    for word in KERNEL_COMMAND_LINE {
+    for word in hardening {
         line.push(' ');
         line.push_str(word);
     }
@@ -1276,7 +1277,9 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
 
 /// The file a machine is started from, not yet signed for Secure Boot: the
 /// kernel, an initramfs with the init and the drivers it needs, the command
-/// line naming the system in its slot by `verity` (decision 0061), and its
+/// line naming the system in its slot by `verity` (decision 0061) and
+/// hardening its kernel by the words `hardening`
+/// ([`atomos_config::expectations::kernel_command_line`]), and its
 /// PCR policy signed with `policy` -- the public half in `.pcrpkey`, PCR 11
 /// as the stub will measure this image signed for each moment of the boot a
 /// secret sealed to the key opens at, in `.pcrsig` (decision 0065).
@@ -1290,12 +1293,12 @@ pub fn bootable(
     kernel: &Kernel,
     init: &[u8],
     rescue: Option<&[u8]>,
-    (virtual_machine, verity): (bool, &str),
+    (virtual_machine, verity, hardening): (bool, &str, &[&str]),
     testable: Testable<'_>,
     policy: &crate::pcr_policy::PolicyKey,
 ) -> Result<Vec<u8>, Error> {
     let measured = !parts.measurement.is_empty();
-    let cmdline = cmdline(virtual_machine, verity, measured);
+    let cmdline = cmdline(virtual_machine, verity, hardening, measured);
 
     let mut archive = Initramfs::new();
     // First, because the early loader reads the start of the initrd.

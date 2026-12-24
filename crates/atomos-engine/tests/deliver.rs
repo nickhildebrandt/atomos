@@ -49,7 +49,7 @@ fn uki_of(
         &kernel(),
         &common::init(),
         Some(b"a rescue shell"),
-        (virtual_machine, named.as_str()),
+        (virtual_machine, named.as_str(), &common::hardening()),
         deliver::Testable {
             claims: "the claims\n",
             networks: "the networks\n",
@@ -241,8 +241,8 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
         let words: Vec<&str> = image.split(' ').collect();
         assert!(words.contains(&"lockdown=integrity"), "{image}");
         assert!(words.contains(&"module.sig_enforce=1"), "{image}");
-        for word in atomos_config::expectations::KERNEL_COMMAND_LINE {
-            assert!(words.contains(word), "{word} is missing: {image}");
+        for word in common::hardening() {
+            assert!(words.contains(&word), "{word} is missing: {image}");
         }
         // A kernel that panics writes its record to the firmware's store,
         // the one backend pstore takes (decision 0250): the shipped image
@@ -1958,7 +1958,7 @@ fn a_machine_that_takes_no_microcode_has_none_in_its_initrd_and_needs_none() {
         &kernel(),
         &common::init(),
         None,
-        (true, named.as_str()),
+        (true, named.as_str(), &common::hardening()),
         deliver::Testable {
             claims: "",
             networks: "",
@@ -2056,7 +2056,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
         &kernel(),
         &program,
         Some(b"a rescue shell".as_slice()),
-        (false, verity.as_str()),
+        (false, verity.as_str(), &common::hardening()),
         deliver::Testable {
             claims: "",
             networks: "",
@@ -2850,7 +2850,7 @@ fn uki_around(image: &Rootfs, init: &[u8], rescued: bool) -> Result<Vec<u8>, del
         &kernel(),
         init,
         rescued.then_some(b"a rescue shell".as_slice()),
-        (true, named.as_str()),
+        (true, named.as_str(), &common::hardening()),
         deliver::Testable {
             claims: "the claims\n",
             networks: "the networks\n",
