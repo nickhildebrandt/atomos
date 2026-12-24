@@ -1,0 +1,398 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The operations of each purpose, done against the TPM.
+//!
+//! **The journal's anchor key** (roadmap M4.123, requirement R1): made under
+//! the moment of decision 0065 -- the image's PCR-policy key, PCR 7 as it is
+//! and PCR 12 at noughts --, held to it, and used in it alone. The moment is
+//! the one `atomos-init` handed on: the image's PCR public key and its
+//! signature of PCR 11 under `/run/systemd`. A boot's start is signed only
+//! for the boot this is, as systemd hands it on ([`atomos_signer::BOOT`]):
+//! a request for another boot's ID is refused before the TPM is asked.
+
+use std::path::{Path, PathBuf};
+
+use atomos_cryptography::tpm::{Device, Tpm};
+use atomos_signer::message;
+use atomos_signer::protocol::{Answer, BootStart, Curve, KeyPublic, Request};
+use atomos_tpm::key::{self, KeyBlob};
+use atomos_tpm::parent;
+use atomos_tpm::policy::{Moment, PolicyKey, SignedPolicy};
+
+/// The image's signature of PCR 11, as `atomos-init` hands it on.
+const SIGNATURE: &str = atomos_init::policy::FILES[0];
+
+/// The image's PCR public key, as `atomos-init` hands it on.
+const POLICY_KEY: &str = atomos_init::policy::FILES[1];
+
+/// The machine the operations are done on: its TPM, the root its files
+/// are read under, and the boot it runs.
+#[derive(Debug, Clone)]
+pub struct Machine {
+    /// Which TPM is asked.
+    device: Device,
+    /// Where `/run` is read: `/` on a machine.
+    root: PathBuf,
+    /// The boot this is, as systemd says it (`%b`): `None` where it was not
+    /// handed on.
+    boot: Option<String>,
+}
+
+/// Why an operation was not done, said as the refusal the caller is given.
+#[derive(Debug, thiserror::Error)]
+pub enum Refusal {
+    /// The TPM, the moment or the kept key refused.
+    #[error(transparent)]
+    Tpm(#[from] atomos_tpm::Error),
+    /// A file of the moment could not be read.
+    #[error("{path} could not be read: {why}")]
+    Unread {
+        /// The file.
+        path: String,
+        /// What the kernel said.
+        why: std::io::Error,
+    },
+    /// The start asked for is no message of the protocol's.
+    #[error(transparent)]
+    Unsigned(#[from] atomos_signer::protocol::Unread),
+    /// Which boot this is was not handed on.
+    #[error(
+        "which boot this is was not handed on in {variable}: a boot's start is signed in that boot alone"
+    )]
+    Unbooted {
+        /// Where it is handed on.
+        variable: &'static str,
+    },
+    /// The boot asked for is not this one.
+    #[error(
+        "the boot asked for is {asked}, and this boot is {running}: a boot's start is signed in that boot alone"
+    )]
+    AnotherBoot {
+        /// The boot asked for.
+        asked: String,
+        /// This one.
+        running: String,
+    },
+}
+
+impl Machine {
+    /// This machine: its TPM on the kernel's resource manager, its files
+    /// under `/`, its boot as its unit hands it on
+    /// ([`atomos_signer::BOOT`]).
+    #[must_use]
+    pub fn this() -> Self {
+        Self::new(
+            Device::Kernel,
+            PathBuf::from("/"),
+            std::env::var(atomos_signer::BOOT).ok(),
+        )
+    }
+
+    /// The machine whose TPM is `device`, whose files are under `root`, and
+    /// that runs `boot`, as systemd says a boot's identifier (`%b`).
+    #[must_use]
+    pub fn new(device: Device, root: PathBuf, boot: Option<String>) -> Self {
+        Self { device, root, boot }
+    }
+
+    /// `request` done.
+    ///
+    /// # Errors
+    ///
+    /// The [`Refusal`] the caller is told.
+    pub fn done(&self, request: &Request) -> Result<Answer, Refusal> {
+        // What can be refused without the TPM is refused first: another
+        // boot, a kept key that is none, a moment not handed on.
+        let asked = match request {
+            Request::CreateJournalAnchor => Asked::Create,
+            Request::CheckJournalAnchor { kept } => Asked::Check(KeyBlob::read(kept)?),
+            Request::SignBootStart { kept, start } => {
+                self.this_boot(start)?;
+                Asked::Sign {
+                    kept: KeyBlob::read(kept)?,
+                    message: message::boot_start(start)?,
+                    signature: Self::read(&self.handed(SIGNATURE))?,
+                }
+            }
+        };
+        let policy_key = self.policy_key()?;
+        let mut tpm = Tpm::open(self.device).map_err(atomos_tpm::Error::from)?;
+        let parent = parent::take(&mut tpm)?;
+        let moment = Moment::of(&mut tpm, policy_key)?;
+        match asked {
+            Asked::Create => {
+                let (blob, public) = key::create(&mut tpm, &parent, &moment)?;
+                Ok(Answer::Created {
+                    kept: blob.to_bytes(),
+                    public: answered(public),
+                })
+            }
+            Asked::Check(kept) => Ok(Answer::Checked(answered(key::check(
+                &mut tpm, &parent, &kept, &moment,
+            )?))),
+            Asked::Sign {
+                kept,
+                message,
+                signature,
+            } => {
+                let pcr_11 = tpm
+                    .pcrs(&atomos_tpm::policy::pcrs(atomos_init::sealed_key::POLICED))
+                    .map_err(atomos_tpm::Error::from)?;
+                let signed = SignedPolicy::read(&signature, moment.key(), pcr_11.first())?;
+                Ok(Answer::Signed(key::sign(
+                    &mut tpm, &parent, &kept, &moment, &signed, &message,
+                )?))
+            }
+        }
+    }
+
+    /// The image's PCR-policy key, as `atomos-init` handed it on.
+    fn policy_key(&self) -> Result<PolicyKey, Refusal> {
+        Ok(PolicyKey::read(&Self::read(&self.handed(POLICY_KEY))?)?)
+    }
+
+    /// Where `atomos-init` handed on `file`, one of
+    /// `atomos_init::policy::FILES`.
+    fn handed(&self, file: &str) -> PathBuf {
+        self.root.join(atomos_init::policy::TO).join(file)
+    }
+
+    /// The bytes of `path`, a file of the moment's: at most what the
+    /// largest signature is.
+    fn read(path: &Path) -> Result<Vec<u8>, Refusal> {
+        use std::io::Read as _;
+        let unread = |why| Refusal::Unread {
+            path: path.display().to_string(),
+            why,
+        };
+        let mut bytes = Vec::new();
+        std::fs::File::open(path)
+            .map_err(unread)?
+            .take(u64::try_from(atomos_tpm::policy::LARGEST_SIGNATURE).unwrap_or(u64::MAX) + 1)
+            .read_to_end(&mut bytes)
+            .map_err(unread)?;
+        Ok(bytes)
+    }
+
+    /// `start` held to this boot, as systemd names it.
+    fn this_boot(&self, start: &BootStart) -> Result<(), Refusal> {
+        let running = self
+            .boot
+            .as_deref()
+            .map(|boot| boot.trim().to_ascii_lowercase().replace('-', ""))
+            .ok_or(Refusal::Unbooted {
+                variable: atomos_signer::BOOT,
+            })?;
+        let asked = hex::encode(start.boot);
+        if running != asked {
+            return Err(Refusal::AnotherBoot { asked, running });
+        }
+        Ok(())
+    }
+}
+
+/// A request read as far as it is without the TPM.
+enum Asked {
+    /// Make the anchor key.
+    Create,
+    /// Hold the kept key to the anchor key.
+    Check(KeyBlob),
+    /// Sign a boot's start by the kept key, the image's signature of PCR
+    /// 11 read.
+    Sign {
+        /// The kept key.
+        kept: KeyBlob,
+        /// What is signed: the message the signer builds.
+        message: Vec<u8>,
+        /// systemd-measure's JSON, as `atomos-init` handed it on.
+        signature: Vec<u8>,
+    },
+}
+
+/// `public` as the protocol answers it.
+fn answered(public: key::Public) -> KeyPublic {
+    KeyPublic {
+        curve: match public.curve {
+            atomos_cryptography::public_key::Curve::P256 => Curve::P256,
+            atomos_cryptography::public_key::Curve::P384 => Curve::P384,
+        },
+        spki: public.spki,
+        name: public.name,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_cryptography::tpm::Device;
+    use atomos_signer::protocol::{BootStart, Curve, KeyPublic, Request};
+
+    use super::{Machine, POLICY_KEY, Refusal, SIGNATURE};
+
+    /// A machine whose files are under a directory of the test's own -- the
+    /// image's PCR public key handed on where `key` says so, this boot
+    /// `5a...`, where `booted` -- and whose TPM refuses every connection.
+    fn machine(key: bool, booted: bool) -> (Machine, tempfile::TempDir, std::os::fd::OwnedFd) {
+        let root = atomos_testkit::shallow::directory("signer").expect("a directory");
+        let handed = root.path().join(atomos_init::policy::TO);
+        std::fs::create_dir_all(&handed).expect("a directory");
+        if key {
+            std::fs::write(
+                handed.join(POLICY_KEY),
+                include_bytes!("../tests/fixtures/policy-key/image.pem"),
+            )
+            .expect("written");
+            std::fs::write(handed.join(SIGNATURE), b"{}").expect("written");
+        }
+        let (held, at) = atomos_testkit::listening::refusing();
+        let machine = Machine::new(
+            Device::Emulator { port: at.port() },
+            root.path().to_owned(),
+            booted.then(|| "5A".repeat(16)),
+        );
+        (machine, root, held)
+    }
+
+    /// A boot's start of `boot`, by a kept key of two empty-looking halves.
+    fn sign(boot: [u8; 16], key: Vec<u8>) -> Request {
+        Request::SignBootStart {
+            kept: key,
+            start: BootStart {
+                boot,
+                count: 1,
+                epoch_key: vec![1; 32],
+            },
+        }
+    }
+
+    /// Two marshalled halves of one byte each: framed as a kept key is.
+    fn framed() -> Vec<u8> {
+        vec![0, 1, 0xaa, 0, 1, 0xbb]
+    }
+
+    /// Verifies: REQ-TPM-8. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_boot_s_start_for_another_boot_is_refused_naming_both_before_the_tpm_is_asked() {
+        let (machine, _root, _held) = machine(true, true);
+        let refused = machine
+            .done(&sign([0x11; 16], framed()))
+            .expect_err("refused");
+        assert!(
+            matches!(
+                &refused,
+                Refusal::AnotherBoot { asked, running }
+                    if *asked == "11".repeat(16) && *running == "5a".repeat(16)
+            ),
+            "{refused:?}"
+        );
+        assert!(
+            refused.to_string().contains("signed in that boot alone"),
+            "{refused:?}"
+        );
+    }
+
+    /// Verifies: REQ-TPM-8, REQ-TPM-5. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_kept_key_that_is_none_is_refused_before_the_tpm_is_asked() {
+        let (machine, _root, _held) = machine(true, true);
+        for request in [
+            Request::CheckJournalAnchor {
+                kept: vec![0, 9, 1],
+            },
+            sign([0x5a; 16], vec![0, 9, 1]),
+        ] {
+            let refused = machine.done(&request).expect_err("refused");
+            assert!(
+                matches!(refused, Refusal::Tpm(atomos_tpm::Error::Unread(_))),
+                "{refused:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TPM-8. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_moment_not_handed_on_is_refused_naming_its_file() {
+        let (machine, _root, _held) = machine(false, true);
+        for request in [Request::CreateJournalAnchor, sign([0x5a; 16], framed())] {
+            let refused = machine.done(&request).expect_err("refused");
+            assert!(
+                matches!(
+                    &refused,
+                    Refusal::Unread { path, .. }
+                        if path.ends_with(POLICY_KEY) || path.ends_with(SIGNATURE)
+                ),
+                "{refused:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TPM-6. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_tpm_that_does_not_answer_is_refused_as_unreached() {
+        let (machine, _root, _held) = machine(true, true);
+        for request in [
+            Request::CreateJournalAnchor,
+            Request::CheckJournalAnchor { kept: framed() },
+            sign([0x5a; 16], framed()),
+        ] {
+            let refused = machine.done(&request).expect_err("refused");
+            assert!(
+                matches!(
+                    refused,
+                    Refusal::Tpm(atomos_tpm::Error::Tpm(
+                        atomos_cryptography::tpm::Error::Unreached { .. }
+                    ))
+                ),
+                "{refused:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TPM-8. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_boot_s_start_where_the_boot_was_not_handed_on_is_refused_before_the_tpm_is_asked() {
+        let (machine, _root, _held) = machine(true, false);
+        let refused = machine
+            .done(&sign([0x5a; 16], framed()))
+            .expect_err("refused");
+        assert!(
+            matches!(
+                refused,
+                Refusal::Unbooted {
+                    variable: atomos_signer::BOOT
+                }
+            ),
+            "{refused:?}"
+        );
+        assert!(refused.to_string().contains("ATOMOS_BOOT"), "{refused:?}");
+    }
+
+    /// Verifies: REQ-TPM-6, REQ-TPM-8. Technique: partition. Oracle: specification.
+    #[test]
+    fn this_machine_is_the_kernel_s_tpm_files_under_the_root_and_the_boot_its_unit_hands_on() {
+        let machine = Machine::this();
+        assert_eq!(machine.device, Device::Kernel);
+        assert_eq!(machine.root, std::path::PathBuf::from("/"));
+        assert_eq!(machine.boot, std::env::var(atomos_signer::BOOT).ok());
+    }
+
+    /// Verifies: REQ-TPM-7. Technique: exhaustive. Oracle: specification.
+    #[test]
+    fn a_key_s_curve_is_answered_as_the_protocol_names_it() {
+        use atomos_cryptography::public_key::Curve as Made;
+        for (made, said) in [(Made::P256, Curve::P256), (Made::P384, Curve::P384)] {
+            let public = atomos_tpm::key::Public {
+                curve: made,
+                spki: vec![1, 2],
+                name: vec![3],
+            };
+            assert_eq!(
+                super::answered(public),
+                KeyPublic {
+                    curve: said,
+                    spki: vec![1, 2],
+                    name: vec![3],
+                }
+            );
+        }
+    }
+}

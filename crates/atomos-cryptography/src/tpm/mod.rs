@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The TPM 2.0, reached through Debian's TPM Software Stack (`libtss2-esys`,
+//! by the `tss-esapi` binding): the one place atomos's own code talks to a
+//! TPM (decision 0074; decision 0065 as amended 2026-12-23). Built only with
+//! the feature `tpm`, so that a program that never reaches a TPM neither
+//! links the stack nor needs its headers to be built.
+//!
+//! What is here is the mechanism, and nothing of what atomos means by it:
+//! a context on the kernel's resource manager ([`Tpm::open`]), a persistent
+//! object's public area read ([`Tpm::persistent`]), a key made under a
+//! parent from a template ([`Tpm::create`]), a key pair loaded and described
+//! ([`Tpm::loaded`]), and a digest signed under a policy the session is
+//! walked through step by step ([`Tpm::sign`]). Which parent, which
+//! attributes, which policy and which moment are `atomos-tpm`'s.
+//!
+//! No type of the binding leaves this module: what goes in and comes out is
+//! bytes as the TPM 2.0 specification marshals them (TPM 2.0 Part 2), the
+//! module's own small types, and an [`Error`] that names the TPM's answer.
+//!
+//! **Sessions.** Every command that needs an authorization runs in a session
+//! salted by the storage parent's public key and bound to it -- its secret
+//! never sent in the clear, and the TPM's and this process's alone where
+//! the parent's public area the TPM answers is its own, which nothing here
+//! can hold to an identity yet -- with the parameter a command and its
+//! answer can encrypt encrypted by AES-128 in CFB mode, the one symmetric
+//! mode every PC Client TPM offers. A policy session is salted the same
+//! way. A PCR's value is read in the clear: `TPM2_PCR_Read` has no
+//! parameter a session encrypts.
+
+mod context;
+mod object;
+mod policy;
+
+pub use context::{Device, Tpm};
+pub use object::{Curve, KeyPair, Kind, ObjectPublic, Template};
+pub use policy::{Authorization, Step};
+
+/// The PCR bank atomos reads and binds: the TPM's SHA-256 (decision 0065).
+pub const SHA256_BANK: u16 = 0x000b;
+
+/// The bits of `TPMA_OBJECT` (TPM 2.0 Part 2, §8.3), by their names there.
+pub mod attribute {
+    /// `fixedTPM`: the object cannot be duplicated out of this TPM.
+    pub const FIXED_TPM: u32 = 1 << 1;
+    /// `fixedParent`: the object's parent cannot change.
+    pub const FIXED_PARENT: u32 = 1 << 4;
+    /// `sensitiveDataOrigin`: the TPM made the object's secret.
+    pub const SENSITIVE_DATA_ORIGIN: u32 = 1 << 5;
+    /// `userWithAuth`: the USER role may be authorised by the object's
+    /// authorization value, besides its policy.
+    pub const USER_WITH_AUTH: u32 = 1 << 6;
+    /// `adminWithPolicy`: the ADMIN role only by the object's policy.
+    pub const ADMIN_WITH_POLICY: u32 = 1 << 7;
+    /// `noDA`: the object is not subject to dictionary-attack protection.
+    pub const NO_DA: u32 = 1 << 10;
+    /// `restricted`: the key operates only on what the TPM made or checked.
+    pub const RESTRICTED: u32 = 1 << 16;
+    /// `decrypt`: the key decrypts.
+    pub const DECRYPT: u32 = 1 << 17;
+    /// `sign`: the key signs.
+    pub const SIGN: u32 = 1 << 18;
+}
+
+/// What the TPM, or the stack in front of it, answered where a command did
+/// not do its work.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// No TPM could be reached on the device named.
+    #[error("no TPM could be reached on {device} ({why})")]
+    Unreached {
+        /// The device, as [`Device`] says it.
+        device: String,
+        /// What the stack said.
+        why: String,
+    },
+    /// A policy the command's session was walked through does not hold
+    /// for the TPM's state: a PCR holds another value than the one bound,
+    /// or the signature of an approved policy is not the key's
+    /// (`TPM_RC_POLICY_FAIL`, `TPM_RC_VALUE`, `TPM_RC_SIGNATURE`).
+    #[error("the TPM refused the policy, {0}: the moment it is bound to is not this one")]
+    PolicyRefused(String),
+    /// A PCR was measured while the policy session was open, which fails
+    /// the session whatever the PCR (`TPM_RC_PCR_CHANGED`), each of the
+    /// times a signature was asked for.
+    #[error("a PCR was measured during each of {0} attempts to sign; the TPM was too busy to ask")]
+    PcrsChanged(usize),
+    /// Nothing is at a persistent handle the command named.
+    #[error("nothing is kept at the TPM's handle {0:#010x}")]
+    Empty(u32),
+    /// The TPM refused the command for another reason, in its words.
+    #[error("the TPM refused {command}: {answer}")]
+    Refused {
+        /// The command, by its name in TPM 2.0 Part 3.
+        command: &'static str,
+        /// The TPM's or the stack's answer.
+        answer: String,
+    },
+    /// Bytes the caller handed in are no marshalled structure of the kind
+    /// named.
+    #[error("the bytes given as {0} are not one")]
+    Unmarshalled(&'static str),
+    /// A value the caller handed in is outside what the TPM takes.
+    #[error("{0}")]
+    Unfit(String),
+}
+
+/// The binding's error said as the command's, in the stack's words.
+fn refused(command: &'static str, error: tss_esapi::Error) -> Error {
+    Error::Refused {
+        command,
+        answer: atomos_error::said(&error),
+    }
+}
+
+/// [`refused`] for a command of a policy's walk, or one authorised by it:
+/// where the TPM's answer is that the policy does not hold -- a PCR at
+/// another value, a signature not the key's, a digest that is not the
+/// object's policy -- [`Error::PolicyRefused`].
+fn refused_in_policy(command: &'static str, error: tss_esapi::Error) -> Error {
+    use tss_esapi::constants::response_code::Tss2ResponseCodeKind as Answered;
+    match error {
+        tss_esapi::Error::Tss2Error(code)
+            if matches!(
+                code.kind(),
+                Some(Answered::PolicyFail | Answered::Value | Answered::Signature)
+            ) =>
+        {
+            Error::PolicyRefused(format!("{command}: {}", atomos_error::said(&error)))
+        }
+        tss_esapi::Error::Tss2Error(code) if code.kind() == Some(Answered::PcrChanged) => {
+            Error::PcrsChanged(1)
+        }
+        _ => refused(command, error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tss_esapi::constants::response_code::Tss2ResponseCode;
+
+    use super::{Error, refused_in_policy};
+
+    /// The binding's error for a TPM's response code (TPM 2.0 Part 2, §6.6).
+    fn answered(code: u32) -> tss_esapi::Error {
+        tss_esapi::Error::Tss2Error(Tss2ResponseCode::from(code))
+    }
+
+    /// Verifies: REQ-TPM-6. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_policy_s_refusal_is_told_from_a_measured_pcr_and_from_any_other_answer() {
+        // TPM_RC_POLICY_FAIL, TPM_RC_VALUE of parameter 1, TPM_RC_SIGNATURE.
+        for code in [0x09d, 0x1c4, 0x09b] {
+            assert!(
+                matches!(
+                    refused_in_policy("TPM2_PolicyAuthorize", answered(code)),
+                    Error::PolicyRefused(said) if said.starts_with("TPM2_PolicyAuthorize: ")
+                ),
+                "{code:#x} is the policy's refusal"
+            );
+        }
+        // TPM_RC_PCR_CHANGED.
+        assert_eq!(
+            refused_in_policy("TPM2_Sign", answered(0x128)),
+            Error::PcrsChanged(1)
+        );
+        // TPM_RC_HANDLE of handle 1, and an error of the binding's own.
+        for error in [
+            answered(0x08b),
+            tss_esapi::Error::WrapperError(tss_esapi::WrapperErrorKind::WrongParamSize),
+        ] {
+            assert!(
+                matches!(
+                    refused_in_policy("TPM2_Sign", error),
+                    Error::Refused { command: "TPM2_Sign", answer } if !answer.is_empty()
+                ),
+                "another answer is the command's refusal"
+            );
+        }
+    }
+}

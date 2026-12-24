@@ -28,17 +28,6 @@ pub(crate) fn tagged(tag: u8, contents: &[u8]) -> Vec<u8> {
     out
 }
 
-/// An unsigned `INTEGER` from its bytes, big-endian: a leading zero where
-/// the first bit would make it negative, and zero itself as one byte.
-pub(crate) fn unsigned(bytes: &[u8]) -> Vec<u8> {
-    let mut contents = Vec::with_capacity(bytes.len() + 1);
-    if bytes.first().is_none_or(|first| *first & 0x80 != 0) {
-        contents.push(0);
-    }
-    contents.extend_from_slice(bytes);
-    tagged(0x02, &contents)
-}
-
 /// A `SEQUENCE` of values, each already written.
 pub(crate) fn sequence(values: &[&[u8]]) -> Vec<u8> {
     tagged(0x30, &values.concat())
@@ -128,7 +117,6 @@ pub(crate) fn bmp(text: &str) -> Vec<u8> {
 mod tests {
     use super::{
         Arcs, bmp, explicit, implicit, no_bits, null, octets, oid, sequence, set_of, small, tagged,
-        unsigned,
     };
 
     #[test]
@@ -161,20 +149,6 @@ mod tests {
         assert_eq!(implicit(0, &bmp("<")), [0x80, 0x02, 0x00, b'<']);
         assert_eq!(implicit(0, &set_of(&[&null()])), [0xa0, 0x02, 0x05, 0x00]);
         assert!(implicit(0, &[]).is_empty(), "nothing has no tag to replace");
-    }
-
-    #[test]
-    fn an_unsigned_integer_whose_first_bit_is_set_or_that_is_zero_is_led_by_a_zero_byte() {
-        // DER's INTEGER is signed: a first bit set would read as a negative
-        // number.
-        for (bytes, written) in [
-            (&[][..], &[0x02, 0x01, 0x00][..]),
-            (&[0x80], &[0x02, 0x02, 0x00, 0x80]),
-            (&[0x7f], &[0x02, 0x01, 0x7f]),
-            (&[0x01, 0x00, 0x01], &[0x02, 0x03, 0x01, 0x00, 0x01]),
-        ] {
-            assert_eq!(unsigned(bytes), written, "{bytes:?}");
-        }
     }
 
     #[test]

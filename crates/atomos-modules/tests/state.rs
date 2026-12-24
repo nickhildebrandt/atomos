@@ -131,6 +131,10 @@ const BASE: &[(&str, &str)] = &[
     ),
     ("account", "accounts are asked for through account::install"),
     (
+        "signer",
+        "the signer is asked for through signer::install, by the module whose unit asks it",
+    ),
+    (
         "systemd-unit",
         "units are asked for through systemd::install",
     ),

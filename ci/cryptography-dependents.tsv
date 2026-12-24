@@ -39,3 +39,5 @@ dependency	rand_xorshift/rand_core	normal	non-security	proptest's fast generator
 dependency	mdbook-html/sha2	normal	non-security	the manual's files fingerprinted for a browser's cache (atomos-manual-build, never shipped)
 dependency	phf_generator/fastrand	normal	non-security	the seed a perfect hash is searched from, at compile time
 dependency	phf_shared/siphasher	normal	non-security	the perfect hash of a table built at compile time
+dependency	picky-asn1/oid	normal	non-security	the object identifiers of the ASN.1 types tss-esapi reads a TPM's public areas into, no key's or secret's
+dependency	picky-asn1-x509/oid	normal	non-security	the same identifiers, in the X.509 types tss-esapi names

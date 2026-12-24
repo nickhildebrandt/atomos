@@ -15,6 +15,7 @@
 # columns:	crate	kind	why
 atomos-openssl	policy	OpenSSL 3.5 through rust-openssl adopted, the one implementation of atomos's cryptography (Q-204, decisions 0040 and 0261): atomos-cryptography alone depends on it
 zeroize	memory	memory wiped when a secret goes: what atomos-secret's SecretBox is built on (decision 0156)
+zeroize_derive	memory	zeroize's derive, by which tss-esapi wipes its own buffers of a TPM's sensitive areas
 getrandom	non-security	the kernel's randomness, for a temporary file's name, a hash table's seed and proptest's cases
 fastrand	non-security	tempfile's names
 rand	non-security	proptest's cases
@@ -26,3 +27,6 @@ block-buffer	non-security	digest's buffering, under sha2
 chacha20	non-security	proptest's generator, no secret's
 const-oid	non-security	digest's object identifiers
 siphasher	non-security	phf's perfect hash of a table built at compile time
+tss-esapi	policy	the TPM 2.0 through Debian's libtss2-esys: what atomos-cryptography's module tpm is built on, reached from it alone (decision 0074, amended 2026-12-23)
+tss-esapi-sys	policy	the binding's C declarations, linking Debian's libtss2-esys, -sys, -tctildr and -mu by pkg-config
+oid	non-security	the object identifiers of tss-esapi's ASN.1 types (picky-asn1), no key's or secret's
