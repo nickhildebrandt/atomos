@@ -162,8 +162,8 @@ fn receiver() -> Service {
     program.restart = Restart::Never;
     program.credentials = vec![(RECEIVER_KEY.to_owned(), GIVE.to_owned())];
     program.own_run = Some(vec![Shown {
-        path: SOCKETS.to_owned(),
         needed: true,
+        ..Shown::read(SOCKETS)
     }]);
     program.directories.runtime = vec![RECEIVING.trim_start_matches("/run/").to_owned()];
     program.directories.runtime_preserved = true;
@@ -229,10 +229,7 @@ fn slot_writer(slot: &'static str) -> Service {
             atomos_brake::clock::DIRECTORY,
         ]
         .into_iter()
-        .map(|path| Shown {
-            path: path.to_owned(),
-            needed: false,
-        })
+        .map(Shown::read)
         .collect(),
     );
     program.writable = vec!["/efi".to_owned()];
@@ -355,10 +352,7 @@ fn reporter() -> Service {
         "Say this machine's report: its version, proven or not, and its boot",
     )
     .running(&[PROGRAM, "report"]);
-    program.own_run = Some(vec![Shown {
-        path: atomos_image::floor::DIRECTORY.to_owned(),
-        needed: false,
-    }]);
+    program.own_run = Some(vec![Shown::read(atomos_image::floor::DIRECTORY)]);
     program.limits.time = Some("1min".to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.accepting = Some(Accepting {

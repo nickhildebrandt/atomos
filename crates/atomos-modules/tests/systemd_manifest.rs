@@ -274,6 +274,19 @@ struct Exposure {
     /// Every other directive of the baseline's, as said: what closes
     /// something.
     closed: BTreeSet<String>,
+    /// The `/run` it sees: one of its own is a wall for a unit of root's
+    /// that may open a local socket alone -- the manager's sockets are
+    /// root's, and nothing but a local socket reaches them (decision 0327).
+    run: Run,
+}
+
+/// The `/run` a unit sees.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Run {
+    /// The machine's.
+    Machine,
+    /// One of its own (`TemporaryFileSystem=/run`).
+    Own,
 }
 
 /// `value`, a size systemd reads (`64M`, `1G`), in bytes.
@@ -307,6 +320,7 @@ impl Exposure {
             memory: None,
             tasks: None,
             closed: BTreeSet::new(),
+            run: Run::Machine,
         };
         let mut filters = 0;
         for line in unit.lines().filter(|line| !line.starts_with('#')) {
@@ -355,6 +369,7 @@ impl Exposure {
                 "ReadWritePaths" => exposure.writable.extend(words()),
                 "MemoryMax" => exposure.memory = Some(bytes(value)),
                 "TasksMax" => exposure.tasks = Some(value.parse().expect("a number")),
+                "TemporaryFileSystem" if value == "/run" => exposure.run = Run::Own,
                 _ if BASELINE.iter().any(|(said, _)| *said == directive) => {
                     exposure.closed.insert(line.to_owned());
                 }
@@ -383,6 +398,18 @@ impl Exposure {
             && ceiling_within(self.memory, other.memory)
             && ceiling_within(self.tasks, other.tasks)
             && self.closed.is_superset(&other.closed)
+            && (self.run == Run::Own
+                || other.run == Run::Machine
+                || !self.local_sockets()
+                || self.user < 2)
+    }
+
+    /// Whether it may open a local socket: `AF_UNIX` among its families, or
+    /// no line that says.
+    fn local_sockets(&self) -> bool {
+        self.families
+            .as_ref()
+            .is_none_or(|families| families.contains("AF_UNIX"))
     }
 }
 
