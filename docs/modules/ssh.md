@@ -1020,7 +1020,6 @@ dns:
 users:
   - name: nick
     service: false
-    groups: [sudo]
   - name: deploy
     service: false
   - name: archivist

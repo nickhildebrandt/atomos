@@ -228,7 +228,7 @@ dns:
 users:
   - name: ada
     service: false
-    groups: [sudo, adm]
+    groups: [adm]
     shell: /bin/bash
   - name: kiosk
     service: false

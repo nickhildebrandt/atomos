@@ -14,7 +14,6 @@
       script turns them over one at a time; without it, or on paper, they
       stand one under the other. #}
   {%- set claims = [
-    ("file", "One file", "build", "declare", "One file in. A signed system out.", "build", "Describe a machine in YAML. atomos builds it from Debian 13's signed packages, read-only, and signs it with your project's own keys."),
     ("refused", "Refused", "refused", "declare", "Written wrong? Nothing is built.", "yaml", "atomos checks the whole file before it builds anything, and names the line, the column and what would have worked."),
     ("tested", "Tested", "test", "tested", "Every claim tested before it ships.", "tested", "Each image boots in a VM beside a prober that asks everything its file claims, from inside and from every network. Then each claim is broken, to prove the test can fail."),
     ("updates", "Updates", "publish", "updates", "Updates that cannot break a machine.", "management_plane", "A new version is signed, delivered over mutual TLS and kept only once it proves itself on the machine. If it does not, the machine goes back by itself."),

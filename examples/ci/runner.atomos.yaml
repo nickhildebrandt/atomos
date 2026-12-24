@@ -1,4 +1,6 @@
-# A pipeline runner: a virtual machine. Its build is the UKI and its system;
+# A virtual machine that runs the base system and keeps a dataset for work
+# on its pool -- the ground a pipeline's runner would stand on; no runner is
+# in its image. Its build is the UKI and its system;
 # its disk is written from them by the installer, in the format the file's
 # ending names -- `atomos installer write runner.qcow2 runner.atomos.yaml`,
 # or .vmdk, .vhd, .img (decision 0141).
@@ -7,7 +9,7 @@
 # dm-verity (B for updates), a partition per pool. With a pool it remembers
 # its first boot; without one it would be stateless and redo that work.
 
-description: A pipeline runner
+description: A virtual machine with a pool for work
 
 target: vm
 
@@ -22,7 +24,7 @@ pools:
 
 acknowledge:
   - warning: data-without-backup
-    because: a runner keeps nothing its next build does not make again
+    because: the work dataset holds nothing that is not made again
 
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
