@@ -198,9 +198,27 @@ pub fn member(pool: &str, number: u32) -> String {
 /// What every pool is created with, of the pool's own properties (decision
 /// 0054): blocks of 4 KiB, which every disk of today has or emulates -- a
 /// pool made with smaller ones on such a disk writes each twice, and a
-/// pool's block size is fixed once it is made -- and no cache file, which a
-/// root in memory would not keep.
-pub const POOL_PROPERTIES: &[(&str, &str)] = &[("ashift", "12"), ("cachefile", "none")];
+/// pool's block size is fixed once it is made -- no cache file, which a
+/// root in memory would not keep, and the features of OpenZFS 2.4 alone,
+/// the series the image carries: `zpool create` otherwise enables every
+/// feature of the release that runs it, and the image before a change of
+/// series could no longer import a pool the newer one made, where 0054
+/// keeps falling back possible. OpenZFS's own feature set by that name,
+/// shipped in `/usr/share/zfs/compatibility.d` (`storage:compatibility`);
+/// raised only by the migration of a change of series (decision 0054,
+/// roadmap M19.24).
+pub const POOL_PROPERTIES: &[(&str, &str)] = &[
+    ("ashift", "12"),
+    ("cachefile", "none"),
+    ("compatibility", COMPATIBILITY),
+];
+
+/// The feature set every pool is created with ([`POOL_PROPERTIES`]'
+/// `compatibility`): OpenZFS's own file of that name in
+/// `/usr/share/zfs/compatibility.d`, which the claim
+/// `storage:compatibility` finds, so that both move together at a change of
+/// series.
+pub const COMPATIBILITY: &str = "openzfs-2.4";
 
 /// What every pool's root dataset is given, and every dataset of it
 /// inherits (decision 0054): LZ4, which costs less than it saves on
