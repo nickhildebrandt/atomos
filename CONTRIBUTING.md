@@ -4935,7 +4935,17 @@ Two rules govern them, and the second is the one that gets forgotten:
   below zero fails the stage (`cargo xtask conservation`,
   `atomos_ci::conservation`, measurement 0180); its breaker, atomos-ci's
   `tests/conservation.rs`, plants a fall in a counter -- a process that
-  ends inside a call -- and holds racing threads' counts exact. The core -- planner, cache-key derivation, composer
+  ends inside a call -- and holds racing threads' counts exact. A profile
+  LLVM's tools refuse is torn where a process ended while the profiling
+  runtime wrote it, before `main`: refused as empty or as shorter than its
+  header states, and shorter than the run's whole profiles of its program,
+  which its name's module signature (`%m`) tells. It counted nothing, and
+  is set apart and said by its program and its length; any other refused
+  profile, and more torn ones in a run than chance leaves (three), fail
+  the stage (measurement 0180, §7); a measured machine's records are read
+  off its share whole, one of no bytes too (`cargo xtask shares`). The
+  same test kills a program as the runtime writes, plants a damaged
+  profile, and reads an empty record off a share. The core -- planner, cache-key derivation, composer
   expansion, configuration validation, unit rendering, UKI section layout --
   is on no list. Generated code is not measured:
   `crates/atomos-wayland-protocols/src/generated/` holds only a generator's
@@ -6348,6 +6358,7 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask judge` | the judge of times below, on a run's results; `--replay` over a history |
 | `cargo xtask adopted check .` | adopted code's record held to itself, as the `deps` stage asks it (§5d rule 47, decision 0125); `lock`, `unjudged` and `advisories` are the stage's other three questions |
 | `cargo xtask conservation <run> <lcov> <tools>` | a coverage run's processes that ended inside a call, each profile evaluated alone and set apart (§7); the coverage stage starts it |
+| `cargo xtask shares <shares> <run>` | the measured machines' records read off their shares into a coverage run, each whole, an empty one too (§7); the coverage stage's machines start it |
 | `cargo xtask setup [--check]` | what this machine lacks of `ci/tools.tsv`, installed (§2) |
 | `cargo xtask fold rows\|locks\|numbers <path>...` | a path a pick left in conflict, merged three ways from the versions the index holds (§9, decision 0252) |
 | `cargo xtask fold check --onto <stack> <commit>` | the index after a block's commit was picked onto the stack, checked (§9) |

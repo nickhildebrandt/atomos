@@ -324,6 +324,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/run.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-368; REQ-CI-376; REQ-CI-377; REQ-CI-378; REQ-CI-397 | runs the plan, holds each job to its end and lets a failure end the run; a lost failure passes the gate |
 | crates/atomos-ci/src/schedule.rs | major | REQ-CI-16; REQ-CI-18 | every scheduled job defined once; a fault is a job that does not run, visible in its timer |
 | crates/atomos-ci/src/secrets.rs | critical | REQ-CI-26 | the secrets stage over what is staged and the block's history; a false pass publishes a key |
+| crates/atomos-ci/src/shares.rs | critical | [0180](../measurements/0180-coverage-counters-and-processes-ended-inside-a-call.md); REQ-CI-415 | the records LLVM's runtime wrote on the measured machines' shares, read off into a coverage run; a record lost or misread lets an untested line pass the coverage gate |
 | crates/atomos-ci/src/skips.rs | critical | REQ-CI-25 | the skips a run may make; a skip let through passes the gate without the job |
 | crates/atomos-ci/src/snapshot/ | critical | REQ-CI-1; REQ-CI-15; REQ-CI-17 | the advisories' and the toolchain's local snapshots stages 1 and 2 judge against; a stale snapshot judged current passes a known advisory |
 | crates/atomos-ci/src/style.rs | critical | REQ-CI-27 | Vale over the manual's pages; nothing read counted as a pass would let the gate pass unchecked pages |
