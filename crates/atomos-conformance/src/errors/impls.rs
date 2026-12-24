@@ -34,7 +34,7 @@ use super::{Declared, Place, judged, sources};
 use crate::listed::Listed;
 use crate::syntax::place;
 use crate::test_code::TestCode;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}5d rule 22 impls";
@@ -65,6 +65,7 @@ pub(crate) const IMPLS: Rule = Rule {
     // syntax tree, matched to the list both ways.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[
@@ -194,7 +195,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     );
     findings.extend(judged);
     excepted.extend(unread.iter().flat_map(|path| listed.keys_of(path)));
-    findings.extend(listed.unused(&excepted, PARAGRAPH, |key| {
+    findings.extend(listed.unused(tree, &excepted, PARAGRAPH, |key| {
         format!(
             "lists {}, which implements no Error by hand",
             key.join("\t")

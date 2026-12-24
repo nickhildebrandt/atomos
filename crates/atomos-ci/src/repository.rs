@@ -4,6 +4,7 @@
 //! index holds -- what the next commit would be, never the working
 //! directory around it (decision 0200, defect D9 of the CI research).
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -743,6 +744,36 @@ pub fn base(root: &Path, named: Option<&str>) -> Result<String, Error> {
     }
     let changed = asked(root, &["status", "--porcelain"], None)?;
     Ok(if changed.is_empty() { "HEAD~1" } else { "HEAD" }.to_owned())
+}
+
+/// The paths whose entries the index holds otherwise than the commit
+/// `base` names -- each one added, changed or taken out, a rename as the
+/// path taken out and the one added -- or none where `base` names no
+/// commit: a repository with none yet, or the parent of its first.
+///
+/// # Errors
+///
+/// Git could not be asked, or refused.
+pub fn touched(root: &Path, base: &str) -> Result<Option<BTreeSet<String>>, Error> {
+    let named = format!("{base}^{{commit}}");
+    let Ok(object) = asked(root, &["rev-parse", "--verify", "--quiet", &named], None) else {
+        return Ok(None);
+    };
+    let object = String::from_utf8_lossy(&object).trim().to_owned();
+    let said = asked(
+        root,
+        &[
+            "diff-index",
+            "--cached",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            &object,
+            "--",
+        ],
+        None,
+    )?;
+    Ok(Some(names(&said).into_iter().collect()))
 }
 
 /// The files under `places` of the commit `revision` names, each with its

@@ -37,7 +37,7 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use crate::listed::Listed;
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{links, unread};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}10 own binaries";
@@ -77,6 +77,10 @@ pub(crate) const RULE: Rule = Rule {
     // sources, both ways.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[LIST],
+    },
     places: PLACES,
     check,
     breakers: &[
@@ -302,7 +306,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             ),
         }));
     }
-    findings.extend(list.unused(&kept, PARAGRAPH, |key| {
+    findings.extend(list.unused(tree, &kept, PARAGRAPH, |key| {
         format!(
             "lists {}, which names no path of the test build's directory any more",
             key[0]

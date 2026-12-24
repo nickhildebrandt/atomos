@@ -20,7 +20,7 @@ use std::ops::Range;
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 
 use super::{PLACES, Source, every_file};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 pub(super) const PARAGRAPH: &str = "\u{a7}5d rule 24";
@@ -50,6 +50,10 @@ pub(crate) const RULE: Rule = Rule {
     // held to it.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: PLACES,
     check,
     breakers: &[
