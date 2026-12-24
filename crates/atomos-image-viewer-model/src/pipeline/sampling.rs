@@ -376,9 +376,10 @@ fn corrected(colour: [f32; 3], centre: (f32, f32), pupils: &[Pupil]) -> [f32; 3]
 mod tests {
     use std::sync::atomic::AtomicBool;
 
+    use atomos_metadata::Record;
+
     use super::{Pupil, corrected, footprint, halved, level, sampled, whole_translation};
     use crate::geometry::Matrix;
-    use crate::metadata::Record;
     use crate::picture::{Picture, Rectangle};
     use crate::pipeline::Source;
 
