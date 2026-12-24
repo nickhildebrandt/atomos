@@ -200,7 +200,7 @@ license = "Apache-2.0"
 # No crate is published: atomos is installed from this repository (§5).
 publish = false
 repository = "https://github.com/nickhildebrandt/atomos"
-rust-version = "1.100.1"
+rust-version = "1.101.0"
 version = "0.1.0"
 
 # CONTRIBUTING §5d rule 1: every dependency is named with its version here,
