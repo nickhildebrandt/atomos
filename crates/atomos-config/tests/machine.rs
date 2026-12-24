@@ -5,6 +5,8 @@
 
 mod common;
 
+use std::fmt::Write as _;
+
 use atomos_config::machine::{Machine, Profile};
 use atomos_config::schema::Config;
 
@@ -418,5 +420,78 @@ fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
     assert_eq!(
         origin("networks:aggregated/uplink"),
         ("bonds.sockets".to_owned(), Some(8))
+    );
+}
+
+#[test]
+fn the_cards_a_machine_s_settings_bond_are_counted_where_the_ingress_program_judges() {
+    // Requirement: a bond the settings file declares, which validating the
+    // configuration alone cannot see, is counted card by card once the
+    // machine is bound, and the build refused where the program's table of
+    // interfaces has no room (decision 0086; archreview-r39 R39-10).
+    // Technique: boundary (128 and 129 networks tagged on a bond of two
+    // cards: 256 and 258 places); oracle: specification -- the table's 256
+    // entries.
+    let bound_on_a_bond = |count: u16| {
+        let blocks = (1..=count).fold(String::new(), |mut text, number| {
+            write!(
+                text,
+                "  - name: n{number}\n    vlan: {number}\n    internet: none\n"
+            )
+            .expect("a string takes what is written");
+            text
+        });
+        let source = (1..=count).fold(String::new(), |mut text, number| {
+            writeln!(text, "  - network: n{number}").expect("a string takes what is written");
+            text
+        });
+        let mut config = wired_on(
+            &format!("networks:\n{blocks}"),
+            &format!("networks:\n{source}"),
+        );
+        let names: Vec<String> = (1..=count).map(|number| format!("n{number}")).collect();
+        config
+            .bind(Machine {
+                bound: names.clone(),
+                tagged: names[1..].to_vec(),
+                bonds: vec![atomos_config::machine::Bonded {
+                    network: "n1".to_owned(),
+                    mode: "802.3ad".to_owned(),
+                    sockets: vec![
+                        "52:54:00:00:00:01".to_owned(),
+                        "52:54:00:00:00:02".to_owned(),
+                    ],
+                }],
+                sockets: names
+                    .iter()
+                    .map(|name| (name.clone(), "trunk".to_owned()))
+                    .collect(),
+                ..wiring("gw")
+            })
+            .expect("bound");
+        config
+    };
+    let fitting = bound_on_a_bond(128);
+    assert!(
+        atomos_config::ingress::attachments(&fitting)
+            .iter()
+            .all(|attachment| attachment.sockets.len() == 2)
+    );
+    if let Err(error) = atomos_config::ingress::room("gw.atomos.yaml", &fitting) {
+        panic!("256 places fit:\n{}", atomos_error::said(&error));
+    }
+    let Err(atomos_config::error::Error::Contradiction(refused)) =
+        atomos_config::ingress::room("gw.atomos.yaml", &bound_on_a_bond(129))
+    else {
+        panic!("129 networks on two cards are refused");
+    };
+    assert!(
+        refused.problem.contains(" at 258 places "),
+        "{}",
+        refused.problem
+    );
+    assert_eq!(
+        refused.primary.note,
+        "\"n129\": its places run past the 256 the table holds"
     );
 }

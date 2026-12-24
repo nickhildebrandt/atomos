@@ -3,7 +3,7 @@
 # column, `varies: <why>`, for a file a test reaches by its timing, or
 # `open: <row>`, for lines a later row of the roadmap is to cover.
 # Written by ATOMOS_COVERAGE_GAPS=write cargo xtask ci coverage.
-crates/atomos-cli/src/build.rs	112
+crates/atomos-cli/src/build.rs	111
 crates/atomos-cli/src/device.rs	72
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	79

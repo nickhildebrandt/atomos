@@ -100,7 +100,10 @@ fn usable(address: Ipv4Addr) -> bool {
 
 /// The option of `kind` that carries `address`.
 fn written(kind: u8, address: Option<Ipv4Addr>) -> Vec<u8> {
-    options::write(kind, &address.unwrap_or(Ipv4Addr::UNSPECIFIED).octets())
+    options::write(
+        kind,
+        options::Value::fixed(&address.unwrap_or(Ipv4Addr::UNSPECIFIED).octets()),
+    )
 }
 
 impl Options for AddressOptions {
@@ -119,7 +122,7 @@ impl Options for AddressOptions {
         let mut rejected = Vec::new();
         let mut peer = None;
         for option in requested {
-            match (option.kind, option.value) {
+            match (option.kind, option.value.slice()) {
                 (kind::ADDRESS, &[a, b, c, d]) if usable(Ipv4Addr::new(a, b, c, d)) => {
                     peer = Some(Ipv4Addr::new(a, b, c, d));
                 }
@@ -137,7 +140,7 @@ impl Options for AddressOptions {
 
     fn naked(&mut self, suggested: &[ConfigurationOption<'_>]) {
         for option in suggested {
-            let &[a, b, c, d] = option.value else {
+            let &[a, b, c, d] = option.value.slice() else {
                 continue;
             };
             let address = Ipv4Addr::new(a, b, c, d);
@@ -197,7 +200,7 @@ mod tests {
         let asked = options.request();
         options.rejected(&[ConfigurationOption {
             kind: 2,
-            value: &[0x00, 0x2d, 0x0f, 0x01],
+            value: atomos_pppoe::ppp::options::Value::fixed(&[0x00, 0x2d, 0x0f, 0x01]),
         }]);
         assert_eq!(options.request(), asked);
         assert!(!options.address_refused());

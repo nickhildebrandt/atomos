@@ -16,13 +16,13 @@ use std::time::Duration;
 
 use atomos_network_pppoe::{Event, Fact, Failure, Protocol, STABLE, Timer};
 use atomos_pppoe::discovery::Code;
+use atomos_pppoe::ppp::chap;
 use atomos_pppoe::ppp::control::code;
 use atomos_pppoe::ppp::protocol::{CHAP, IPCP, IPV6CP, LCP};
-use atomos_pppoe::ppp::{chap, options};
 
 use crate::common::{
     AC, CHAP_MD5, HOST, Harness, SESSION, authenticated, challenge, confirmation, ipv4_up, offer,
-    settings, spread, termination,
+    option_written, settings, spread, termination,
 };
 
 mod redial {
@@ -225,8 +225,8 @@ mod redial {
 mod renewal {
     use super::{
         AC, Code, Duration, Event, Fact, Failure, HOST, Harness, IPCP, IPV6CP, LCP, Protocol,
-        SESSION, Timer, authenticated, code, confirmation, ipv4_up, offer, options, settings,
-        termination,
+        SESSION, Timer, authenticated, code, confirmation, ipv4_up, offer, option_written,
+        settings, termination,
     };
 
     /// The discovery packets sent since `from`: destination and code.
@@ -395,7 +395,7 @@ mod renewal {
             IPV6CP,
             code::CONFIGURE_REQUEST,
             0x50,
-            &options::write(1, &[2, 0, 0, 0xff, 0xfe, 0, 0, 0xfe]),
+            &option_written(1, &[2, 0, 0, 0xff, 0xfe, 0, 0, 0xfe]),
         );
         assert_eq!(harness.last(LCP).0, code::PROTOCOL_REJECT);
         harness.control(LCP, code::PROTOCOL_REJECT, 0x70, &IPCP.to_be_bytes());
