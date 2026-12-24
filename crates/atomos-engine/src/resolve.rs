@@ -283,15 +283,52 @@ fn satisfier<'u, 'c>(chosen: &Set<'u, 'c>, alternative: &Alternative) -> Option<
     })
 }
 
-/// `roots` and everything they need that `held` does not satisfy.
+/// What `from` reaches in `set`: each relationship `held` does not satisfy
+/// followed to its first alternative `set` satisfies ([`satisfier`]), as
+/// [`batches`] orders by. The one walk that both keeps what [`closure`]
+/// chose and finds [`root`]'s essential part, so that the two never follow
+/// a relationship to different packages -- a provider chosen and then
+/// passed over for another would be laid though nothing needs it.
+fn reached<'u, 'c>(
+    set: &Set<'u, 'c>,
+    held: &Held,
+    from: impl IntoIterator<Item = &'u Candidate<'c>>,
+) -> Set<'u, 'c> {
+    let mut reached: Set<'u, 'c> = BTreeMap::new();
+    let mut next: Vec<&'u Candidate<'c>> = from.into_iter().collect();
+    while let Some(candidate) = next.pop() {
+        if reached.insert(candidate.name, candidate).is_some() {
+            continue;
+        }
+        next.extend(candidate.relationships().filter_map(|(relation, _)| {
+            if relation
+                .alternatives
+                .iter()
+                .any(|alternative| held.satisfies(alternative))
+            {
+                return None;
+            }
+            relation
+                .alternatives
+                .iter()
+                .find_map(|alternative| satisfier(set, alternative))
+        }));
+    }
+    reached
+}
+
+/// `roots` and everything they need that `held` does not satisfy: what is
+/// chosen while each relationship is met, then only what the roots reach
+/// through it ([`reached`]).
 fn closure<'u, 'c>(
     universe: &'u Universe<'c>,
     held: &Held,
     roots: impl IntoIterator<Item = &'u Candidate<'c>>,
 ) -> Result<Set<'u, 'c>, Error> {
+    let roots: Vec<&'u Candidate<'c>> = roots.into_iter().collect();
     let mut chosen: Set<'u, 'c> = roots
-        .into_iter()
-        .map(|candidate| (candidate.name, candidate))
+        .iter()
+        .map(|candidate| (candidate.name, *candidate))
         .collect();
     let satisfied = |relation: &Relation, chosen: &Set<'u, 'c>| {
         relation.alternatives.iter().any(|alternative| {
@@ -306,7 +343,7 @@ fn closure<'u, 'c>(
                 .map(|(relation, _)| (*candidate, relation))
         });
         let Some((needing, relation)) = unsatisfied else {
-            return Ok(chosen);
+            return Ok(reached(&chosen, held, roots));
         };
         let installable = relation
             .alternatives
@@ -412,24 +449,14 @@ pub fn root(universe: &Universe<'_>, variant: Variant) -> Result<Root, Error> {
     }
     let set = closure(universe, &Held::default(), roots)?;
     // The essential part: what `Essential: yes` names, and what that needs
-    // within the set.
-    let mut essential: Set<'_, '_> = BTreeMap::new();
-    let mut next: Vec<&Candidate<'_>> = set
-        .values()
-        .copied()
-        .filter(|candidate| candidate.entry.essential)
-        .collect();
-    while let Some(candidate) = next.pop() {
-        if essential.insert(candidate.name, candidate).is_some() {
-            continue;
-        }
-        next.extend(candidate.relationships().filter_map(|(relation, _)| {
-            relation
-                .alternatives
-                .iter()
-                .find_map(|alternative| satisfier(&set, alternative))
-        }));
-    }
+    // within the set, by the walk the closure kept the set by.
+    let essential = reached(
+        &set,
+        &Held::default(),
+        set.values()
+            .copied()
+            .filter(|candidate| candidate.entry.essential),
+    );
     let laid_first = batches(&essential, &Held::default())?
         .into_iter()
         .flatten()
@@ -838,6 +865,42 @@ Priority: optional",
         );
     }
 
+    /// The archive the property below found (stage 2 of 2026-12-24): p3
+    /// and p7 essential, p3 needing `virtual`, which p1 (important) and p8
+    /// (required) provide, and p7 needing p1. The closure chose p8 for
+    /// `virtual`, the required provider, and then p1 for p7; the essential
+    /// part's walk took p1 for `virtual`, the first by name, and p8 was laid
+    /// as a rest nothing needs. One walk keeps the set: p1 meets both, and
+    /// p8 is laid only where the variant starts from it.
+    #[test]
+    fn a_provider_chosen_and_then_reached_by_nothing_is_not_laid() {
+        let mut stanzas: Vec<String> = (0..12)
+            .map(|at| format!("Package: p{at}\nPriority: required"))
+            .collect();
+        stanzas[1] = "Package: p1\nPriority: important\nProvides: virtual".to_owned();
+        stanzas[3] = "Package: p3\nPriority: required\nDepends: virtual\nEssential: yes".to_owned();
+        stanzas[7] = "Package: p7\nPriority: required\nDepends: p1\nEssential: yes".to_owned();
+        stanzas[8] = "Package: p8\nPriority: required\nProvides: virtual".to_owned();
+        let borrowed: Vec<&str> = stanzas.iter().map(String::as_str).collect();
+        let indexes = catalogue(&borrowed);
+        let universe = Universe::of(&indexes);
+        let essential = root(&universe, Variant::Essential).expect("a root");
+        assert_eq!(names(&essential.essential), ["p1", "p3", "p7"]);
+        assert!(essential.rest.is_empty(), "{:?}", essential.rest);
+        let required = root(&universe, Variant::Required).expect("a root");
+        assert_eq!(names(&required.essential), ["p1", "p3", "p7"]);
+        let mut rest: Vec<&str> = required
+            .rest
+            .iter()
+            .flat_map(|batch| names(batch))
+            .collect();
+        rest.sort_unstable();
+        assert_eq!(
+            rest,
+            ["p0", "p10", "p11", "p2", "p4", "p5", "p6", "p8", "p9"]
+        );
+    }
+
     /// A universe of up to twelve packages, `p0` to `p11`, each with a few
     /// relationships to others, some of them pre-dependencies, some to a
     /// virtual name only some provide.
@@ -891,7 +954,9 @@ Priority: optional",
     }
 
     proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
+        // 20,000 archives: at 256 the run that found the provider chosen
+        // and then passed over was one in many (stage 2 of 2026-12-24).
+        #![proptest_config(atomos_testkit::properties::with_cases(20_000))]
 
         /// Whatever the archive, each variant's root holds every package
         /// it starts from, satisfies every relationship of what it holds
@@ -943,7 +1008,9 @@ Priority: optional",
                 }
             }
         }
+    }
 
+    proptest! {
         #[test]
         fn what_is_resolved_satisfies_every_relationship_in_dpkg_s_order_and_the_same_every_time(
             stanzas in universe_strategy(),
