@@ -1,0 +1,199 @@
+# 0281 -- What software's suppliers and tools say about it: one evidence model, bound, scoped and checked
+
+**Date:** 2026-12-22 · **Status:** accepted 2026-12-22, from the owner's
+written request (about 07:40: "ingest CycloneDX/SPDX/VEX/CSAF/SARIF from
+external tools into the risk analysis, warnings and pentest; export the
+same"). R1 to R4 and R6 to R8 within recorded decisions; Q1 the owner's
+(voice, ~20:27: (i) with (b)); Q2 to Q10 the coordinator's as recommended,
+explained to the owner in the talk (~20:27; the evening list, cluster 4),
+Q8 widened by the owner on 2026-12-23 (D-20261223-0556-5, Nick, 05:56);
+Q11 the coordinator's, changed after the owner's ~20:12 (~20:56); R6 waits for M15.69's evidence, R7 is M4.82's, R8's exploit
+scope M4.81's (report securityinterfaces, "Fragen an Nick") · **Amends:**
+[0075](0075-the-vulnerability-scan.md)'s crate scope (the formats move to
+`atomos-security-documents`); [0046](0046-cyclonedx-only.md)'s serial
+("the same image and the same referenced documents is the same
+document"), and 0046 for SARIF only, a findings format, not a bill (R9,
+Q3) · **Relates to:** 0119 (unchanged), 0147, 0154, 0162, 0276 (CD-F4,
+the one acknowledgement), M4.6, M4.75, M4.82, M15.69, Q-401, Q-480, round
+16's supply chain, CONTRIBUTING §13, the owner's ~20:12 of 2026-12-22
+(foreign software at build time: its documents attach to what brought it
+in) · **Paragraphs:** §3, §5, §5d, §6a, §7, §12, §13
+
+## Context
+
+atomos matches every Debian package of an image against Debian's tracker
+and OSV (0075, 0147) and writes a CycloneDX bill (0046). What a supplier
+says about its own software -- the components it built in, what it knows
+not to affect it, what its scanners found, how it was built -- reached
+atomos by no path. The tools that read such documents apply them to
+whatever package URL they name, believe the author they claim, let a
+supplier speak about the deployer's perimeter, and believe a statement the
+artefact contradicts. atomos holds the immutable image and its
+configuration, and so can do none of that.
+
+## Decision
+
+**R1 One evidence model.** Five assertions -- composition, vulnerability
+record, statement, finding, provenance -- each about a subject node (an
+artefact by digest, or a component node of its evidence). Each carries its
+origin: format, SHA-256, where taken, declared author, its moment by
+content (0147); its integrity -- bound (names the subject's digest, or a
+registry relates it), unbound, or refused (names another digest); and its
+authorship -- signed against a root atomos carries, or "author unverified",
+never attributed to whom it claims. Vulnerability identity is the feeds'
+alone (0075); a document's own aliases join nothing. Statements are kept in
+CISA's minimum-requirements vocabulary; CycloneDX's words are read by one
+fixed table, each cell atomos's stated choice, the original kept.
+"Supplier" is the one word for whoever supplies software.
+
+**R2 One reader per format, one pure leaf crate**
+(`atomos-security-documents`): CycloneDX JSON and OpenVEX 0.2.0 read
+(4.3's "OpenVEX isn't added" concerns output, F-E4); SPDX 2.3 JSON read,
+and 3.0.1 once an image carries it, SPDX never written (Q2 (b)); SARIF
+2.1.0 read (the project's own scanners) and written (Q3 (a)); CSAF 2.0
+read from named suppliers' providers (Q1, Q5) and never written (Q3 (a));
+DSSE with the in-toto Statement v1 and SLSA v1 read under Q5's roots;
+OSV's record moved in from the scan.
+Pure, bounded by the one `Limits`, fuzzed; strict on fields used,
+extensions pass; atomos's own property namespace stripped and every
+foreign `bom-ref` re-namespaced by the document's digest. 0119's checker
+stays a development dependency.
+
+**R3 A document belongs to a subject of the project** by one key,
+`security_documents:`, attached to whatever brought a program in: a
+`files:` entry, a download, a build command, a workload's image (Q11 as
+changed after the owner's ~20:12; 4.11, ~20:56); a supplier's program is
+never refused for the way it came. Or it is carried by a foreign image,
+or published by a named supplier's CSAF provider. atomos
+reads nothing it finds by itself. A document naming no subject, or another
+digest than its subject's, is refused at its line.
+
+**R4 Authority is scoped.** Statements and findings join by subject-node
+identity, never by package URL; a supplier's entries for packages atomos
+inventories itself (`pkg:deb`) are ignored with a note; namespace
+qualifiers are honoured before a public registry's records are matched. A
+supplier speaks for its code: of CISA's justifications only
+`component_not_present`, `vulnerable_code_not_present` and
+`vulnerable_code_not_in_execute_path` can lower; the other two are shown.
+Raising assertions count from every source.
+
+**R5 Lowering is earned** (Q1 (i) with (b), the owner, ~20:27; Q5 (a)).
+A lowering statement counts only when it is signed by a root of Q5 (a),
+in scope by R4, of a lowering justification, not contradicted by R6, not
+about a KEV vulnerability, and younger than 90 days or superseded by a
+newer statement. It then proposes one acknowledgement per finding (0154),
+which a person confirms with one line (~20:27). Accepted statements are
+re-published in the image's VEX, attributed to their supplier. The roots
+(Q5 (a)) are those atomos carries: Sigstore's public trusted root,
+shipped and refreshed with each release, the project naming only the
+identity it expects; and a short list of named suppliers' own keys that
+atomos carries, each argued where it is added. No key comes from the
+project or from the document. A vulnerability no finding holds is shown
+as evidence on its component, outside the catalogue.
+
+**R6 What it is told, atomos checks, where it can.** Against the subject's
+evidence (M15.69) in the ecosystems where that evidence is complete: a
+statement it contradicts is refused and its vulnerability stands; a bill
+that disagrees is one finding per document. Elsewhere: "not checked", said.
+
+**R7 Joined once, in 0162's step (M4.82).** A supplier's bill is
+referenced from its subject's component (`externalReferences`, type `bom`,
+with its SHA-256), never nested; its components enter the step's
+inventory. The finding is (subject, vulnerability), the same identity for
+the acknowledgement, the VEX statement and SARIF's fingerprint. OSV
+ecosystem archives come through `atomos-feeds`; orders: Semantic Versioning
+2.0.0 (Go, crates.io, npm), PEP 440 (PyPI), exact versions; else not
+assessed. `MAL-` records are an error no acknowledgement passes (Q9
+(a)). A document that alone holds an
+image at "no verdict" is a finding of its own.
+
+**R8 The penetration test reads the join.** A finding on a subject a
+service runs gives the derived penetration test (M4.81) the service, its
+endpoints and the vulnerability; the reach is the existing
+`services:reachable` claims'. What the test exercises is M4.81's.
+
+**R9 Out.** The bill stays CycloneDX (0046), its serial covering the
+documents it references. VEX out as CycloneDX VEX only (Q3 (a), F-E4).
+Findings as SARIF 2.1.0 (Q3 (a); 0046 amended for SARIF only, a findings
+format, not a bill) from `validate`, `build` and `test`
+through `--report sarif=<file>`, each at the line of its cause, acknowledged
+ones as suppressions; a typed writer, no schema checker. The project's
+statements are written in the one `acknowledge:` block (the one
+acknowledgement: 0276 CD-F4, 29-findingsmodel).
+
+## The answers
+
+- **Q1 (i) with (b)** (the owner, ~20:27): a supplier's lowering statement
+  counts only as R5 says, and proposes an acknowledgement a person
+  confirms with one line (02-securitysupplier, 02-securityvex).
+- **Q2 (b)**: SPDX 2.3 JSON read, 3.0.1 once an image carries it, never
+  written (02-securityprovenance, 02-securityattach).
+- **Q3 (a)**: CycloneDX bill and CycloneDX VEX, plus SARIF 2.1.0 for
+  findings; no CSAF, OpenVEX or SPDX out (02-securitysarif,
+  02-securityvex).
+- **Q4 (a)**: the fleet's bills, VEX and findings through the management
+  API, under the existing rights and audit (02-fleettransparency, M17.28,
+  M9.17).
+- **Q5 (a)**: only the roots atomos carries, as R5 says
+  (02-securityprovenance, 02-securitysupplier).
+- **Q6 (a)**: OTLP only; a second receiver for security events only; a
+  receiver outside the retention control is a finding acknowledged with
+  its reason (0160) (02-securityevents).
+- **Q7 (a)**: TAXII 2.1 as a keyed feed of equality indicators only,
+  declared and off by default (02-threatexchange).
+- **Q8 (a)**, widened by the owner on 2026-12-23 (D-20261223-0556-5,
+  Nick, 05:56): atomos states its own "not affected" from its own evidence
+  by the two named methods -- the component absent where the evidence is
+  complete, and Go's vulnerable symbols absent from the binary -- never by
+  what a run did not load, taking Q1's path; and, without a person, where
+  the code is not built (the kernel CNA's `programFiles`) or the recipe
+  switched the feature off, each with a test that proves the mapping.
+  The bound for KEV (the coordinator, 2026-12-24 10:45): a "not affected"
+  atomos proves stands for a vulnerability on the KEV list as well where
+  the code is not in the image; where the code is there and only switched
+  off by configuration, the statement holds for that built image alone and
+  is proven anew for each, and a KEV vulnerability is then shown beside
+  its reason instead of leaving the list silently; nothing about it is
+  acknowledged on a person's behalf. One decision table holds these
+  rules, tested by both carriers (02-securityvex, M4.6;
+  02-securitysupplier, M4.112).
+- **Q9 (a)**: a known-malicious component (`MAL-`) is an error no
+  acknowledgement passes (R7; M4.82's step).
+- **Q10 (a)**: the bill describes the image's services and their reach
+  (02-billservices).
+- **Q11, changed after the owner's ~20:12** (the coordinator, ~20:56):
+  `security_documents:` attaches to whatever brought a program in, as R3
+  says; a supplier's program is never refused for the way it came
+  (02-securityattach).
+
+**Checks (01-standardsgate), positive and by construction** (the owner,
+2026-12-22 05:29; decision 0279's classes): the formats are read only
+through `atomos-security-documents`, which alone holds their types
+(class C, by construction); that no `atomos:*` property survives a
+foreign read is a property test of the reader; R5's lowering conditions
+are a decision-table test. Their carriers are 02-securityintake and
+02-securitysupplier.
+
+## Alternatives
+
+- **Run Trivy, Grype, Syft or cosign:** external commands (§3).
+- **Apply every VEX given:** a careless or forged statement silences a real
+  vulnerability.
+- **Bound as authenticated:** anyone can hash a file and claim an author.
+- **Nest suppliers' components in the bill:** breaks M4.75's required
+  fields and 0046's serial.
+- **A graph store of everything (GUAC):** a second graph beside 0264.
+- **An OSV-compatible query service:** others' data served again (0075).
+- **Schema-check incoming CycloneDX or outgoing SARIF at run time:** makes
+  0119's development check a product dependency, and SARIF's draft-04
+  schema a second checker.
+
+## Consequences
+
+- A supplier's bill adds what only the supplier knows, checked where atomos
+  can check it, and said to be unchecked where it cannot.
+- Suppliers' VEX saves work without one line answering many findings.
+- A vulnerability found after publication is operational (0154, M3.113);
+  a statement about it is about the image's described state.
+- `atomos-scan` keeps the matching; its formats move. M4.82's brief carries
+  the join, the OSV ecosystems and the MAL rule.
