@@ -21,13 +21,14 @@ use std::net::{IpAddr, Ipv4Addr};
 use atomos_ip_address::{Family, Prefix};
 use atomos_network_plan::{BondMode, MacvlanMode};
 use netlink_packet_route::address::{
-    AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage,
+    AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage, AddressScope,
 };
 use netlink_packet_route::link::{
     AfSpecBridge, AfSpecInet, AfSpecUnspec, BridgeBooleanOptionFlags, BridgeBooleanOptions,
     BridgeFlag, BridgeVlanInfo, BridgeVlanInfoFlags, InetDevConf, InfoBond, InfoBridge,
     InfoBridgePort, InfoData, InfoKind, InfoMacVlan, InfoPortData, InfoPortKind, InfoVlan,
-    InfoVxlan, LinkAttribute, LinkExtentMask, LinkFlags, LinkInfo, LinkMessage, MacVlanMode, State,
+    InfoVxlan, LinkAttribute, LinkExtentMask, LinkFlags, LinkInfo, LinkLayerType, LinkMessage,
+    LinkXdp, MacVlanMode, State,
 };
 use netlink_packet_route::neighbour::{
     NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
@@ -40,6 +41,10 @@ use netlink_packet_route::rule::{RuleAction, RuleAttribute, RuleFlags, RuleMessa
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
 use crate::attributes::Malformed;
+
+pub use self::asked::{every_address, link_indexed, link_named};
+
+mod asked;
 
 /// The multicast group the kernel announces every change of a link to
 /// (`RTMGRP_LINK`, the bit of `RTNLGRP_LINK`): a socket bound to it hears
@@ -145,6 +150,28 @@ pub struct KernelLink {
     /// bond or a name udev gives later leaves as it was; none for a link
     /// the kernel made, which has no hardware.
     pub permanent_address: Option<Vec<u8>>,
+    /// What its frames are, as the kernel types its link layer.
+    pub framing: Framing,
+    /// The id of the XDP program it runs natively -- by its driver,
+    /// `IFLA_XDP_DRV_PROG_ID` within `IFLA_XDP` -- or, where none does,
+    /// generically, `IFLA_XDP_SKB_PROG_ID`: the two modes atomos's ingress
+    /// loader attaches in. The kernel gives each mode's id whether its
+    /// program runs alone or beside another (`rtnl_xdp_fill`); an offloaded
+    /// one is none of these.
+    pub xdp: Option<u32>,
+}
+
+/// What a link's frames are, as the kernel types its link layer
+/// (`ifi_type`, `ARPHRD_*`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Framing {
+    /// Ethernet's (`ARPHRD_ETHER`): a card's, a bridge's, a VLAN device's.
+    Ethernet,
+    /// A PPP session's (`ARPHRD_PPP`): the link a session over a line or
+    /// over Ethernet (PPPoE) is carried on.
+    Ppp,
+    /// Any other: the loopback's, a tunnel's, a `WireGuard` link's.
+    Other,
 }
 
 /// What a link reaches ([`KernelLink::medium`]).
@@ -815,6 +842,9 @@ pub struct KernelAddress {
     /// (`IFA_F_DADFAILED`, RFC 4862, section 5.4.5): the kernel keeps it on
     /// the link and never uses it.
     pub failed: bool,
+    /// Whether its scope is the world's (`RT_SCOPE_UNIVERSE`), not the
+    /// link's or the machine's own.
+    pub global: bool,
 }
 
 /// A route, as the kernel says it.
@@ -1018,10 +1048,12 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
     let mut state = State::Unknown;
     let mut port = None;
     let mut permanent_address = None;
+    let mut xdp = None;
     for attribute in &message.attributes {
         match attribute {
             LinkAttribute::IfName(found) => name = Some(found.clone()),
             LinkAttribute::OperState(found) => state = *found,
+            LinkAttribute::Xdp(found) => xdp = attached(found).or(xdp),
             LinkAttribute::Controller(index) => master = Some(*index),
             LinkAttribute::Link(index) => parent = Some(*index),
             LinkAttribute::LinkInfo(infos) => {
@@ -1057,7 +1089,27 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
         inet,
         port,
         permanent_address,
+        framing: match message.header.link_layer_type {
+            LinkLayerType::Ether => Framing::Ethernet,
+            LinkLayerType::Ppp => Framing::Ppp,
+            _ => Framing::Other,
+        },
+        xdp,
     })
+}
+
+/// The id of the program an `IFLA_XDP` says runs natively, or else
+/// generically ([`KernelLink::xdp`]).
+fn attached(xdp: &[LinkXdp]) -> Option<u32> {
+    let (mut native, mut generic) = (None, None);
+    for said in xdp {
+        match said {
+            LinkXdp::DrvProgId(id) => native = native.or(Some(*id)),
+            LinkXdp::SkbProgId(id) => generic = generic.or(Some(*id)),
+            _ => {}
+        }
+    }
+    native.or(generic)
 }
 
 /// A link's flags as a bridge's port, from its `IFLA_LINKINFO`, where its
@@ -1221,6 +1273,7 @@ pub fn address(message: &AddressMessage) -> Option<KernelAddress> {
         local: Prefix::new(own, message.header.prefix_len).ok()?,
         protocol,
         failed,
+        global: message.header.scope == AddressScope::Universe,
     })
 }
 

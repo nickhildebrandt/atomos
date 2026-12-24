@@ -2068,6 +2068,7 @@ mod tests {
                 local: "192.0.2.1/24".parse().unwrap(),
                 protocol: 0,
                 failed: true,
+                global: true,
             })],
             findings: vec![Finding::Radios {
                 kind: rfkill::Kind::All,

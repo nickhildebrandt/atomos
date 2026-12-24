@@ -256,9 +256,8 @@ fn a_drawing_kiosk_s_compositor_is_claimed_refused_every_card_as_it_runs() {
         "pid=$(systemctl show --property=MainPID --value atomos-kiosk.service) && [ \"$pid\" -gt \
          0 ] && uid=$(awk '/^Uid:/ { print $2 }' /proc/$pid/status) && gid=$(awk '/^Gid:/ { \
          print $2 }' /proc/$pid/status) && groups=$(awk '/^Groups:/ { $1 = \"\"; print }' \
-         /proc/$pid/status | xargs | tr ' ' ',') && if [ -n \"$groups\" ]; then set -- \
-         --groups=\"$groups\"; else set -- --clear-groups; fi && nsenter --target \"$pid\" \
-         --mount setpriv --reuid=\"$uid\" --regid=\"$gid\" \"$@\" sh -c 'set -- \
+         /proc/$pid/status | xargs | tr ' ' ',') && nsenter --target \"$pid\" --mount setpriv \
+         --reuid=\"$uid\" --regid=\"$gid\" --groups=\"${groups:-$gid}\" sh -c 'set -- \
          /dev/dri/card*; [ -c \"$1\" ] && for card; do case \"$( (: 3<>\"$card\") 2>&1 )\" in \
          *\"Permission denied\"*) ;; *) exit 1 ;; esac; done'"
     );

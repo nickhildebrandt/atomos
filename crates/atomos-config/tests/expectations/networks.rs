@@ -5,7 +5,7 @@
 
 use std::net::IpAddr;
 
-use atomos_config::expectations::{Breaker, Check, RouteAsked, Stop, Why};
+use atomos_config::expectations::{Addressed, Breaker, Check, LinkLayer, RouteAsked, Stop, Why};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -259,78 +259,18 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
     );
     assert_ne!(joined, COHERENT, "joined over Ethernet");
     let expectations = claims_on(&pooled, &joined);
-    let Check::CommandSucceeds { argv } =
-        check_of(&expectations, "networks:serves_nothing/external")
-    else {
-        panic!("a yes or no")
-    };
-    // Asked of the server's sockets as `ss` shows them, where the network's
-    // interface is there: one of Kea's on it fails it, and one of Kea's on
-    // another -- or on one whose name only begins like it -- holds it. No
-    // socket of Kea's at all, or no interface, is no evidence: Kea skipped
-    // or the device missing, which the breaker could not make serve there
-    // (stage 3 at 0ee0371e), fails it rather than holding it unasked.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-ss-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let stand_in = temporary.path();
-    let socket = |at: &str, program: &str| {
-        format!("p_raw 0      0      *:{at} * users:((\"{program}\",pid=14,fd=12))")
-    };
-    for (there, sockets, holds) in [
-        (true, vec![socket("private", "kea-dhcp4")], true),
-        (true, vec![socket("external2", "kea-dhcp4")], true),
-        (
-            true,
-            vec![
-                socket("private", "kea-dhcp4"),
-                socket("external", "tcpdump"),
-            ],
-            true,
-        ),
-        (true, vec![socket("external", "tcpdump")], false),
-        (true, Vec::new(), false),
-        (false, vec![socket("private", "kea-dhcp4")], false),
-        (
-            true,
-            vec![
-                socket("private", "kea-dhcp4"),
-                socket("external", "kea-dhcp4"),
-            ],
-            false,
-        ),
-    ] {
-        // `ip` says whether the device is there by its exit, as iproute2's
-        // does for `link show dev` of one that is not.
-        atomos_testkit::executable::write(
-            stand_in.join("ip"),
-            format!(
-                "#!/bin/sh\n[ \"$*\" = '-o link show dev external' ] && exit {}\nexit 2\n",
-                u8::from(!there)
-            ),
-            0o755,
-        );
-        let program = stand_in.join("ss");
-        atomos_testkit::executable::write(
-            &program,
-            format!(
-                "#!/bin/sh\nprintf '%s\\n' {}\n",
-                sockets
-                    .iter()
-                    .map(|line| format!("'{line}'"))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
-            0o755,
-        );
-        let ran = atomos_testkit::run::command(&argv[0])
-            .args(&argv[1..])
-            .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
-            .status()
-            .expect("sh runs");
-        assert_eq!(ran.success(), holds, "{there} {sockets:?}");
-    }
+    // Asked of the kernel's account of Kea's packet sockets by the daemon,
+    // where the network's interface is there: its tests say that one of
+    // Kea's on it fails it, one on another holds it, and no socket of
+    // Kea's at all, or no interface, is no evidence -- Kea skipped or the
+    // device missing, which the breaker could not make serve there (stage
+    // 3 at 0ee0371e).
+    assert_eq!(
+        check_of(&expectations, "networks:serves_nothing/external"),
+        Check::KeaServesNot {
+            interface: "external".to_owned(),
+        }
+    );
     let claim = expectations
         .iter()
         .find(|expectation| expectation.id == "networks:serves_nothing/external")
@@ -630,26 +570,20 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
               unlock: passphrase
         "},
     );
-    let up = |network: &str, address: &str| {
+    // Its carrier up and its address held: the declared one with its
+    // prefix, or for DHCP one of global scope, which only a lease gives.
+    let up = |network: &str, address: Addressed| {
         assert_eq!(
             check_of(&expectations, &format!("networks:up/{network}")),
-            Check::CommandSucceeds {
-                argv: argv(&[
-                    "sh",
-                    "-c",
-                    &format!("ip -o link show dev '{network}' | grep -q LOWER_UP && {address}"),
-                ]),
+            Check::LinkHeld {
+                interface: network.to_owned(),
+                layer: LinkLayer::Carrier,
+                address,
             }
         );
     };
-    up(
-        "private",
-        "ip -4 -o address show dev 'private' | grep -qF ' inet 192.168.10.1/24 '",
-    );
-    up(
-        "wan",
-        "ip -4 -o address show dev 'wan' scope global | grep -q ' inet '",
-    );
+    up("private", Addressed::Exactly("192.168.10.1/24".to_owned()));
+    up("wan", Addressed::Global);
     assert!(
         !expectations
             .iter()

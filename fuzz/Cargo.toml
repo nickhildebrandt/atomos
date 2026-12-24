@@ -3973,3 +3973,7 @@ path = "targets/read_gnome_web_bookmarks.rs"
 [[bin]]
 name = "read_gnome_web_history"
 path = "targets/read_gnome_web_history.rs"
+
+[[bin]]
+name = "derive_claim_programs"
+path = "targets/derive_claim_programs.rs"

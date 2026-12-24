@@ -66,6 +66,8 @@ fn kernel(links: &[(&str, u32, bool)]) -> Observed {
                 inet: None,
                 port: None,
                 permanent_address: None,
+                framing: atomos_netlink::route::Framing::Ethernet,
+                xdp: None,
             })
             .collect(),
         ..Observed::default()

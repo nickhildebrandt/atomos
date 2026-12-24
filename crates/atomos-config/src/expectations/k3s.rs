@@ -431,8 +431,10 @@ fn granted_devices(name: &str, origin: Origin) -> Expectation {
                 .into_iter()
                 .chain(shell(
                     &format!(
-                        "{GRANTED_DEVICES}{}; {GRANTED_DEVICES_ASKED}",
-                        super::layers::on_every_end("gone", "exit 1", "HUP INT TERM")
+                        "{}{}; {}",
+                        granted_devices_script(),
+                        super::layers::on_every_end("gone", "exit 1", "HUP INT TERM"),
+                        granted_devices_asked_script(),
                     ),
                     &[
                         name,
@@ -488,86 +490,92 @@ const GRANTED_WITHIN: &str = "300";
 /// -- k3s's containerd down at that moment, say -- is taken away before
 /// the next one makes anything; the bound `/usr` is never walked into.
 /// Its words up to its end on exit.
-const GRANTED_DEVICES: &str = "exec 2>&1; \
+fn granted_devices_script() -> String {
+    format!(
+        "exec 2>&1; \
     node=$0 K=$1 k3s=$2 slice=$3 T=$4 R=$5; \
     at=/run/atomos-granted; \
     id=atomos-granted; \
     weighed=/run/systemd/system.control/$slice.d/50-CPUWeight.conf; \
     pool= weight=; \
-    note() { echo \"$*\" | systemd-cat -t atomos-claim; }; \
-    c() { $K ctr -n atomos-claims \"$@\"; }; \
-    gone() { \
+    note() {{ echo \"$*\" | systemd-cat -t atomos-claim; }}; \
+    c() {{ {K3S_PROGRAM} ctr -n atomos-claims \"$@\"; }}; \
+    gone() {{ \
     c task kill -s KILL \"$id\" >/dev/null 2>&1; \
     sleep 1; \
     c task rm -f \"$id\" >/dev/null 2>&1; \
     c container rm \"$id\" >/dev/null 2>&1; \
     umount \"$at/root/usr\" 2>/dev/null; \
     [ -z \"$pool\" ] || zfs destroy \"$pool/$id\" 2>/dev/null; \
-    [ -z \"$weight\" ] || { rm -f \"$weighed\"; systemctl daemon-reload; }; \
+    [ -z \"$weight\" ] || {{ rm -f \"$weighed\"; systemctl daemon-reload; }}; \
     rm -rf --one-file-system \"$at\" 2>/dev/null; \
-    }; ";
+    }}; "
+    )
+}
 
-/// [`GRANTED_DEVICES`]'s words after its end on exit, `gone`'s
+/// [`granted_devices_script`]'s words after its end on exit, `gone`'s
 /// ([`super::layers::on_every_end`]).
-const GRANTED_DEVICES_ASKED: &str = "run() { said=$(\"$@\" 2>&1) || { echo \"failed: $*: $said\"; exit 1; }; }; \
-    ready() { \
+fn granted_devices_asked_script() -> String {
+    format!(
+        "run() {{ said=$(\"$@\" 2>&1) || {{ echo \"failed: $*: $said\"; exit 1; }}; }}; \
+    ready() {{ \
     for i in $(seq 60); do \
-    s=$($K kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get node \"$node\" \
-    -o 'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}' 2>/dev/null) && [ \"$s\" = \
+    s=$({K3S_PROGRAM} kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get node \"$node\" -o \
+    'jsonpath={{.status.conditions[?(@.type==\"Ready\")].status}}' 2>/dev/null) && [ \"$s\" = \
     True ] && return 0; \
     sleep 2; \
     done; \
     echo \"the node $node is not Ready\"; \
     return 1; \
-    }; \
+    }}; \
     ready || exit 1; \
-    pool=$(zpool list -H -o name | head -n 1) && [ -n \"$pool\" ] || { echo 'no pool'; exit 1; \
-    }; \
+    pool=$(zpool list -H -o name | head -n 1) && [ -n \"$pool\" ] || {{ echo 'no pool'; exit 1; \
+    }}; \
     gone; \
-    configz=$($K kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get --raw \
-    \"/api/v1/nodes/$node/proxy/configz\") || exit 1; \
-    root=${configz#*\\\"cgroupRoot\\\":\\\"}; \
-    root=${root%%\\\"*}; \
+    configz=$({K3S_PROGRAM} kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get --raw \"/api/v1/nodes/$node/proxy/configz\") \
+    || exit 1; \
+    root=${{configz#*\\\"cgroupRoot\\\":\\\"}}; \
+    root=${{root%%\\\"*}}; \
     case $configz in \
     *'\"cgroupDriver\":\"cgroupfs\"'*) driver=; group=\"$root/kubepods/besteffort/$id\" ;; \
     *'\"cgroupDriver\":\"systemd\"'*) driver=--runc-systemd-cgroup; group=\"$(printf '%s' \
-    \"${root#/}\" | tr / -)-kubepods-besteffort.slice:atomos-claims:$id\" ;; \
+    \"${{root#/}}\" | tr / -)-kubepods-besteffort.slice:atomos-claims:$id\" ;; \
     *) echo \"the kubelet says no driver: $configz\"; exit 1 ;; \
     esac; \
-    note \"the kubelet's driver: ${driver:-cgroupfs}, its root $root\"; \
+    note \"the kubelet's driver: ${{driver:-cgroupfs}}, its root $root\"; \
     run mkdir -p \"$at/root/usr\" \"$at/root/dev\" \"$at/root/proc\" \"$at/root/sys\"; \
     for l in bin lib lib64 sbin; do run ln -sfn \"usr/$l\" \"$at/root/$l\"; done; \
     run mount --bind /usr \"$at/root/usr\"; \
     run mount -o remount,bind,ro \"$at/root/usr\"; \
-    printf '{\"cpu\":{\"shares\":512}}' > \"$at/resources.json\" || exit 1; \
+    printf '{{\"cpu\":{{\"shares\":512}}}}' > \"$at/resources.json\" || exit 1; \
     run zfs create -V 16M \"$pool/$id\"; \
     run udevadm settle; \
-    volume=$(readlink -f \"/dev/zvol/$pool/$id\") && [ -b \"$volume\" ] || { echo \"no volume \
-    at $volume\"; exit 1; }; \
+    volume=$(readlink -f \"/dev/zvol/$pool/$id\") && [ -b \"$volume\" ] || {{ echo \"no volume \
+    at $volume\"; exit 1; }}; \
     run c run -d $driver --cgroup \"$group\" --rootfs \"$at/root\" \"$id\" /usr/bin/sleep \
     infinity; \
     for i in $(seq 20); do \
-    pid=$(c task ls 2>/dev/null | awk -v id=\"$id\" '$1 == id && $3 == \"RUNNING\" { print $2 \
-    }'); \
+    pid=$(c task ls 2>/dev/null | awk -v id=\"$id\" '$1 == id && $3 == \"RUNNING\" {{ print $2 \
+    }}'); \
     [ -n \"$pid\" ] && break; \
     sleep 1; \
     done; \
-    [ -n \"$pid\" ] || { echo 'the container is not running'; exit 1; }; \
+    [ -n \"$pid\" ] || {{ echo 'the container is not running'; exit 1; }}; \
     note \"the container: $(cat \"/proc/$pid/cgroup\")\"; \
     set -- $(stat -L -c '0x%t 0x%T' \"$volume\"); \
     run mknod \"/proc/$pid/root/dev/volume\" b \"$1\" \"$2\"; \
     n=0; \
-    opened() { \
+    opened() {{ \
     n=$((n + 1)); \
     c task exec --exec-id \"open$n\" \"$id\" /usr/bin/dd if=/dev/volume of=/dev/null bs=512 \
     count=1 >/dev/null 2>&1; \
-    }; \
-    opened && { echo 'the volume was opened before it was granted'; exit 1; }; \
-    run $T grant-device \"$pid\" \"$volume\"; \
+    }}; \
+    opened && {{ echo 'the volume was opened before it was granted'; exit 1; }}; \
+    run {testd} grant-device \"$pid\" \"$volume\"; \
     note \"$said\"; \
-    opened || { echo 'the volume was refused once granted'; exit 1; }; \
-    held() { opened || { note \"the grant was lost after $1\"; echo \"the grant was lost after \
-    $1\"; exit 1; }; note \"held after $1\"; }; \
+    opened || {{ echo 'the volume was refused once granted'; exit 1; }}; \
+    held() {{ opened || {{ note \"the grant was lost after $1\"; echo \"the grant was lost after \
+    $1\"; exit 1; }}; note \"held after $1\"; }}; \
     run systemctl daemon-reload; \
     held 'a reload of systemd'; \
     unit=$(sed -n 's|^0::.*/||p' \"/proc/$pid/cgroup\"); \
@@ -575,7 +583,7 @@ const GRANTED_DEVICES_ASKED: &str = "run() { said=$(\"$@\" 2>&1) || { echo \"fai
     *.scope) run systemctl set-property --runtime \"$unit\" CPUWeight=100; held 'a property of \
     its own unit set' ;; \
     esac; \
-    run $R --root /run/containerd/runc/atomos-claims update --resources \"$at/resources.json\" \
+    run {runc} --root /run/containerd/runc/atomos-claims update --resources \"$at/resources.json\" \
     \"$id\"; \
     held 'its resources updated by runc'; \
     [ -e \"$weighed\" ] || weight=1; \
@@ -586,7 +594,11 @@ const GRANTED_DEVICES_ASKED: &str = "run() { said=$(\"$@\" 2>&1) || { echo \"fai
     held \"a unit run in $slice\"; \
     run systemctl restart \"$k3s\"; \
     ready || exit 1; \
-    held 'a restart of k3s'";
+    held 'a restart of k3s'",
+        testd = super::reading::TESTD,
+        runc = runc(),
+    )
+}
 
 /// The policy's name, of its binding's too, as the module ships it.
 const POLICY: &str = "atomos-pod-security-labels";
@@ -598,23 +610,27 @@ const POLICY: &str = "atomos-pod-security-labels";
 /// `KubeVirt`'s is -- a name is anybody's to give -- one with no label admitted,
 /// and a privileged pod refused in `default`, which has none -- held to the
 /// restricted standard by default. Asked once the policy's binding is
-/// there, which k3s applies at its start.
-const POD_SECURITY: &str = "\
-k=/usr/bin/k3s
-for i in $(seq 60); do $k kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get validatingadmissionpolicybinding \"$0\" >/dev/null 2>&1 \
+/// there, which k3s applies at its start. Its program is named as itself,
+/// so that the reader of a claim's programs reads it ([`super::programs`]).
+fn pod_security_script() -> String {
+    format!(
+        "\
+for i in $(seq 60); do {K3S_PROGRAM} kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get validatingadmissionpolicybinding \"$0\" >/dev/null 2>&1 \
 && break; sleep 2; done
-made() { $k kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s create --dry-run=server -f - 2>&1; }
-namespace() { printf 'apiVersion: v1\\nkind: Namespace\\nmetadata:\\n  name: %s\\n' \"$1\"; \
-[ -z \"$2\" ] || printf '  labels:\\n    pod-security.kubernetes.io/enforce: %s\\n' \"$2\"; }
-said=$(namespace atomos-claim privileged | made) && { echo \"admitted: $said\"; exit 1; }
+made() {{ {K3S_PROGRAM} kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s create --dry-run=server -f - 2>&1; }}
+namespace() {{ printf 'apiVersion: v1\\nkind: Namespace\\nmetadata:\\n  name: %s\\n' \"$1\"; \
+[ -z \"$2\" ] || printf '  labels:\\n    pod-security.kubernetes.io/enforce: %s\\n' \"$2\"; }}
+said=$(namespace atomos-claim privileged | made) && {{ echo \"admitted: $said\"; exit 1; }}
 case $said in *'restricted standard of the latest version'*) ;; *) echo \"$said\"; exit 1 ;; esac
-said=$(namespace kubevirt privileged | made) && { echo \"admitted by its name: $said\"; exit 1; }
+said=$(namespace kubevirt privileged | made) && {{ echo \"admitted by its name: $said\"; exit 1; }}
 case $said in *'restricted standard of the latest version'*) ;; *) echo \"$said\"; exit 1 ;; esac
-said=$(namespace atomos-claim '' | made) || { echo \"one with no label refused: $said\"; exit 1; }
+said=$(namespace atomos-claim '' | made) || {{ echo \"one with no label refused: $said\"; exit 1; }}
 said=$(printf 'apiVersion: v1\\nkind: Pod\\nmetadata:\\n  name: atomos-claim\\n  namespace: default\\n\
 spec:\\n  containers:\\n    - name: claim\\n      image: atomos.invalid/claim\\n      \
-securityContext:\\n        privileged: true\\n' | made) && { echo \"admitted: $said\"; exit 1; }
-case $said in *'violates PodSecurity \"restricted:latest\"'*) ;; *) echo \"$said\"; exit 1 ;; esac";
+securityContext:\\n        privileged: true\\n' | made) && {{ echo \"admitted: $said\"; exit 1; }}
+case $said in *'violates PodSecurity \"restricted:latest\"'*) ;; *) echo \"$said\"; exit 1 ;; esac"
+    )
+}
 
 /// How long the claim of the policy is given: two minutes for its binding,
 /// as k3s applies it at a start, and four creates asked.
@@ -632,7 +648,7 @@ fn pod_security(origin: Origin) -> Expectation {
         check: Check::CommandSucceeds {
             argv: ["timeout".to_owned(), POD_SECURITY_WITHIN.to_owned()]
                 .into_iter()
-                .chain(shell(POD_SECURITY, &[POLICY]))
+                .chain(shell(&pod_security_script(), &[POLICY]))
                 .collect(),
         },
     }
@@ -2701,7 +2717,7 @@ mod tests {
             "held() { opened || { note \"the grant was lost after $1\"; echo \"the grant was lost after $1\"; exit 1; }; note \"held after $1\"; }; ",
             "run() { said=$(\"$@\" 2>&1) || { echo \"failed: $*: $said\"; exit 1; }; }; ",
             // runc's own update of the container's resources.
-            "run $R --root /run/containerd/runc/atomos-claims update --resources \"$at/resources.json\" \"$id\"; held 'its resources updated by runc'; ",
+            "run /var/lib/rancher/k3s/data/current/bin/runc --root /run/containerd/runc/atomos-claims update --resources \"$at/resources.json\" \"$id\"; held 'its resources updated by runc'; ",
             "*'\"cgroupDriver\":\"cgroupfs\"'*) driver=; group=\"$root/kubepods/besteffort/$id\" ;;",
             "*'\"cgroupDriver\":\"systemd\"'*) driver=--runc-systemd-cgroup;",
             "-kubepods-besteffort.slice:atomos-claims:$id\"",
@@ -2709,7 +2725,7 @@ mod tests {
             "run c run -d $driver --cgroup \"$group\" --rootfs \"$at/root\" \"$id\" /usr/bin/sleep infinity",
             "run mknod \"/proc/$pid/root/dev/volume\" b \"$1\" \"$2\"",
             "opened && { echo 'the volume was opened before it was granted'; exit 1; }",
-            "run $T grant-device \"$pid\" \"$volume\"",
+            "run /usr/lib/atomos/atomos-testd grant-device \"$pid\" \"$volume\"",
             "run systemctl daemon-reload; held 'a reload of systemd'",
             "*.scope) run systemctl set-property --runtime \"$unit\" CPUWeight=100; held",
             "held \"a property of $slice set again\"",

@@ -233,6 +233,8 @@ fn of(kind: KernelKind, up: bool, carrier: bool, state: State) -> KernelLink {
         inet: None,
         port: None,
         permanent_address: None,
+        framing: super::Framing::Ethernet,
+        xdp: None,
     }
 }
 

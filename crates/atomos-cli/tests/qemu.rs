@@ -371,6 +371,10 @@ mod sssd;
 // (the brief procsubset, item 2).
 #[path = "qemu/networks_read.rs"]
 mod networks_read;
+// The journal a machine wrote on its port, held to the start the test
+// ran until.
+#[path = "qemu/journal_written.rs"]
+mod journal_written;
 
 // The atomos Network Manager's preview: a router whose links it owns,
 // every claim held, a card come late made on the kernel's announcement
@@ -757,13 +761,8 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     // start mounts its file systems and starts the journal's writer, or not
     // yet; nothing orders the two. Those entries are Setup's start's, not
     // the machine's, and are not counted.
-    its_journal_came_out_of_its_last_start(at, said);
+    journal_written::its_journal_came_out_of_its_last_start(at, said);
 }
-
-/// What systemd says as it starts the unit that writes the journal on the
-/// machine's port ([`its_journal_came_out_of_its_last_start`]): its kernel
-/// log's line, never the status line, which it cuts short.
-const JOURNAL_WRITER_STARTED: &str = "systemd[1]: Started atomos-test-journal.service ";
 
 /// What the minimum's raise says after its pass skipped for the clock,
 /// [`atomos_update::floor::Outstanding`]: the start of the sentence, and the
@@ -810,66 +809,6 @@ fn nothing_to_raise_is_said_outstanding(machine: &Machine) {
         |said| after_sealing(&plain(said)).contains(RAISE_SKIPPED),
     ));
     never_said_outstanding(after_sealing(&said));
-}
-
-/// The journal the machine of the workspace `at` wrote on its port
-/// (docs/boot/testd.md, "Its journal, as it is written"): in journald's
-/// export format, the entries of its last start -- the one the test ran
-/// until, appended by QEMU after those of every start before it that
-/// reached its file systems --, with the fields the console's forwarded
-/// lines leave out, and the unit that writes it started by the port's
-/// appearance. Oracle: the export format, an entry its text fields,
-/// `NAME=value` a line, `__CURSOR=` the first, its boot `_BOOT_ID=`, an
-/// empty line after it; and the entry systemd writes as it starts a unit,
-/// `UNIT=` its name. `said`, what its console said in that start, says it
-/// started the journal's writer.
-fn its_journal_came_out_of_its_last_start(at: &Path, said: &str) {
-    assert!(
-        said.contains(JOURNAL_WRITER_STARTED),
-        "the start after the sealing never started its journal's writer:\n{}",
-        tail(said)
-    );
-    let path = at.join(atomos_testkit::qemu::JOURNAL);
-    let written = std::fs::read(&path)
-        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
-    let written = String::from_utf8_lossy(&written);
-    // Each entry's lines, from its cursor on.
-    let mut entries: Vec<Vec<&str>> = Vec::new();
-    for line in written.lines() {
-        match entries.last_mut() {
-            Some(entry) if !line.starts_with("__CURSOR=") => entry.push(line),
-            _ => entries.push(vec![line]),
-        }
-    }
-    let boot_of = |entry: &[&str]| {
-        entry
-            .iter()
-            .find_map(|line| line.strip_prefix("_BOOT_ID="))
-            .map(str::to_owned)
-    };
-    let last = entries
-        .iter()
-        .rev()
-        .find_map(|entry| boot_of(entry))
-        .unwrap_or_else(|| panic!("no entry of a start in {}", path.display()));
-    let its_own: Vec<&Vec<&str>> = entries
-        .iter()
-        .filter(|entry| boot_of(entry).as_deref() == Some(last.as_str()))
-        .collect();
-    for field in [
-        "__CURSOR=",
-        "_PID=",
-        "_SYSTEMD_UNIT=atomos-testd.service",
-        "UNIT=atomos-test-journal.service",
-    ] {
-        assert!(
-            its_own
-                .iter()
-                .any(|entry| entry.iter().any(|line| line.starts_with(field))),
-            "no entry of the start {last} with {field} in {}",
-            path.display()
-        );
-    }
 }
 
 /// What the gateway built without its settings claims untrue: no network
@@ -2148,6 +2087,9 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     ];
     arguments.extend(settings.iter().map(String::as_str));
     let (said, passed) = atomos_test_told(&gateway, &at, &arguments, &[PASSPHRASE]);
+    // Every verdict as `atomos test` said it, for the run's log to quote
+    // (shown where the test's output is not captured).
+    println!("{said}");
     assert!(passed, "the claims did not all hold:\n{said}");
     // Not asked: the content and the mode of the file the gateway copies
     // into /etc/motd, exactly, and that the copy replaced atomos's greeting

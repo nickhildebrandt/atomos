@@ -217,16 +217,17 @@ fn disks_refused(name: &str) -> String {
          up() {{ p=$(readlink -f \"$1\"); [ -e \"$p/partition\" ] && p=${{p%/*}}; \
          case $own in *\" ${{p##*/}} \"*) return 0;; esac; own=\"$own${{p##*/}} \"; \
          for s in \"$p\"/slaves/*; do [ -e \"$s\" ] && up \"$s\"; done; return 0; }}; \
+         refused() {{ said=$(setpriv --reuid={name} --regid=\"$gid\" --init-groups env LC_ALL=C \
+         sh -c \"$1\" \"$2\" 2>&1) && return 1; case $said in *'Permission denied'*) ;; \
+         *) return 1;; esac; }}; \
          root=$(mountpoint -d /) && [ -e \"/sys/dev/block/$root\" ] && up \"/sys/dev/block/$root\"; \
          found=; for block in /sys/block/*; do \
          [ -e \"$block/dev\" ] || continue; found=1; \
          case $own in *\" ${{block##*/}} \"*) ;; \
          *) [ \"$(cat \"$block/removable\")\" = 0 ] || continue;; esac; \
          for part in \"$block\" \"$block\"/\"${{block##*/}}\"*; do [ -e \"$part/dev\" ] || continue; \
-         for way in '<' '<>'; do \
-         said=$(setpriv --reuid={name} --regid=\"$gid\" --init-groups env LC_ALL=C sh -c \
-         \"exec 3$way /dev/${{part##*/}}\" 2>&1) && exit 1; \
-         case $said in *'Permission denied'*) ;; *) exit 1;; esac; done; done; done; \
+         refused 'exec 3< \"$0\"' \"/dev/${{part##*/}}\" && refused 'exec 3<> \"$0\"' \
+         \"/dev/${{part##*/}}\" || exit 1; done; done; \
          [ -n \"$found\" ]"
     )
 }

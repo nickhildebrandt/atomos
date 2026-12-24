@@ -235,8 +235,8 @@ mod tests {
 
     use super::{OnLink, Zoned, prefixes};
     use crate::route::{
-        KernelKind, KernelLink, KernelRoute, LOCAL_TABLE, Medium, Observed, UNICAST, route,
-        route_message,
+        Framing, KernelKind, KernelLink, KernelRoute, LOCAL_TABLE, Medium, Observed, UNICAST,
+        route, route_message,
     };
 
     /// The links of the on-link tests, by index, each named `link` and its
@@ -276,7 +276,6 @@ mod tests {
             } else {
                 Medium::Shared
             },
-            kind,
             master: None,
             parent: None,
             up: true,
@@ -286,6 +285,17 @@ mod tests {
             inet: None,
             port: None,
             permanent_address: None,
+            framing: match &kind {
+                KernelKind::Loopback | KernelKind::Wireguard => Framing::Other,
+                KernelKind::Other(other) => match other.as_str() {
+                    "ppp" => Framing::Ppp,
+                    "gre" => Framing::Other,
+                    _ => Framing::Ethernet,
+                },
+                _ => Framing::Ethernet,
+            },
+            xdp: None,
+            kind,
         })
         .collect()
     }

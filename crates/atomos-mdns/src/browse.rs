@@ -2164,6 +2164,8 @@ mod tests {
                 inet: None,
                 port: None,
                 permanent_address: None,
+                framing: atomos_netlink::route::Framing::Ethernet,
+                xdp: None,
             }
         }
 

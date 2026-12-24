@@ -316,6 +316,20 @@ impl Asking {
     }
 }
 
+/// The kinds a module of the daemon's own answers, each read by the daemon
+/// rather than by a script's program the image does not carry
+/// (archreview-r26 R26-6, archreview-r27 R27-4): a share of the memory, a
+/// unit's capabilities, the machine's name, sshd's reading, a source of
+/// the time service, a link and a route. None for a kind of none of them.
+fn by_its_own_module(kind: &str, fields: &[&str]) -> Option<Answer> {
+    crate::shares::about(kind, fields)
+        .or_else(|| crate::capabilities::about(kind, fields))
+        .or_else(|| crate::names::about(kind, fields))
+        .or_else(|| crate::sshd_reads::about(kind, fields))
+        .or_else(|| crate::time_record::about(kind, fields))
+        .or_else(|| crate::interfaces::about(kind, fields))
+}
+
 /// [`about`], within `asking`: a claim that runs a unit answered by its run
 /// in it, where it ran already.
 pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
@@ -369,6 +383,9 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
         return answer;
     }
     if let Some(answer) = crate::ingress::about(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = by_its_own_module(kind, &fields) {
         return answer;
     }
     if let Some(answer) = crate::hardware::about(kind, &fields) {
