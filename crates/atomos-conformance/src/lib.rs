@@ -222,6 +222,7 @@ mod starters;
 mod surfaces;
 pub mod syntax;
 pub mod target_gates;
+mod temporary_code;
 mod test_code;
 mod testing;
 mod unsafety;
@@ -482,6 +483,7 @@ pub const RULES: &[Rule] = &[
     accepted::RULE,
     surfaces::RULE,
     lengths::RULE,
+    temporary_code::RULE,
     binaries::RULE,
     macros::RULE,
     generated_code::RULE,
@@ -666,6 +668,7 @@ mod tests {
                 "\u{a7}10",
                 "\u{a7}5d rule 11",
                 "\u{a7}5d rule 10",
+                "\u{a7}10 temporary code",
                 "\u{a7}10 own binaries",
                 "\u{a7}5d rule 46 macros",
                 "M22.74",
