@@ -11,13 +11,17 @@
 //! take the focus from the person's work. A
 //! component of the shell is granted one whenever it asks: the dock and
 //! the search launch apps for the person, and pass the token on as
-//! `XDG_ACTIVATION_TOKEN`. A token handed back, not used before and not
+//! `XDG_ACTIVATION_TOKEN`. The protected dialog is no such component: it
+//! launches nothing, so it is granted one as any client is, for the
+//! person's press, and holds no privilege of activation (roadmap M22.227).
+//! A token handed back, not used before and not
 //! older than its lifetime, raises and focuses the window of the surface
 //! it names, where that window is shown; a window not yet shown takes the
 //! focus when it maps, as every new window does.
 
 use atomos_wayland::access::Access;
 use atomos_wayland::activation::{ActivationHandler, ActivationState, TokenData};
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::Resource;
 
@@ -33,7 +37,7 @@ impl ActivationHandler for Desktop {
     }
 
     fn token_requested(&mut self, data: &TokenData) -> bool {
-        if matches!(data.access, Access::Shell(_)) {
+        if matches!(data.access, Access::Shell(role) if role != ShellRole::Prompt) {
             return true;
         }
         let Some((serial, _seat)) = &data.serial else {
