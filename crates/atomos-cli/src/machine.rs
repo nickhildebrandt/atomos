@@ -292,7 +292,8 @@ pub(crate) fn every_network_is_bound(
 /// A settings file that does not read or fit the configuration, a network
 /// bound twice, a stateless image's network bound nowhere
 /// ([`every_network_is_bound`]), or bindings the settings' rules refuse --
-/// each at its line.
+/// each at its line; and, bound, more places than the XDP ingress program's
+/// table holds ([`atomos_config::ingress::room`]).
 pub(crate) fn bound(
     display: &str,
     config: &mut Config,
@@ -320,7 +321,10 @@ pub(crate) fn bound(
         || format!("{display} on the sockets it names"),
         |(path, _)| format!("{display} for the machine in {}", path.display()),
     );
-    bind(config, &settings, every).context(whose)
+    bind(config, &settings, every).context(whose)?;
+    // Bound, the cards of the machine's bonds are known: each is a place the
+    // ingress program judges a network at.
+    atomos_config::ingress::room(display, config).map_err(Into::into)
 }
 
 /// Bind the configuration to the machine these settings describe.

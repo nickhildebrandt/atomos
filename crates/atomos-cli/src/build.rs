@@ -2366,6 +2366,75 @@ mod tests {
     }
 
     #[test]
+    fn a_build_counts_a_settings_file_s_bond_card_by_card_where_the_ingress_program_judges() {
+        // Requirement: a bond only the settings file declares, which
+        // validating the configuration cannot see, is counted by its cards
+        // once the build binds it, and the build refused where the XDP
+        // ingress program's table of interfaces has no room (decision 0086;
+        // archreview-r39 R39-10). Technique: boundary (128 and 129 networks
+        // tagged on a bond of two cards: 256 and 258 places); oracle:
+        // specification -- the table's 256 entries.
+        use std::fmt::Write as _;
+
+        let bound = |count: u16| {
+            let directory = tempfile::Builder::new()
+                .prefix("atomos-room-")
+                .tempdir()
+                .expect("a directory of the test's own");
+            let (mut declared, mut joined) = (String::new(), String::new());
+            let mut wired = String::from(
+                "hostname: gw\nbonds:\n  - name: trunk\n    sockets: [52:54:00:12:34:56, \
+                 52:54:00:12:34:57]\nnetworks:\n",
+            );
+            for number in 1..=count {
+                writeln!(
+                    declared,
+                    "  - name: n{number}\n    vlan: {number}\n    internet: none"
+                )
+                .expect("a string takes what is written");
+                writeln!(joined, "  - network: n{number}").expect("a string takes what is written");
+                writeln!(
+                    wired,
+                    "  - network: n{number}\n    socket: trunk\n    tagged: {}",
+                    number > 1
+                )
+                .expect("a string takes what is written");
+            }
+            let project = directory.path().join("atomos.project.yaml");
+            let file = directory.path().join("gw.atomos.yaml");
+            let settings = directory.path().join("gw.settings.yaml");
+            std::fs::write(
+                &project,
+                atomos_config::recommended::project_of(&format!("networks:\n{declared}")),
+            )
+            .expect("the project");
+            std::fs::write(&file, format!("target: vm\nnetworks:\n{joined}")).expect("the machine");
+            std::fs::write(&settings, wired).expect("the settings");
+            atomos_config::recommended::write(directory.path()).expect("its choices written");
+            let route = atomos_output::Output::new(false).route("Build gw");
+            let reading = crate::reading::Reading::on(&route);
+            let place = crate::reading::Place::Machine {
+                project,
+                name: "gw".to_owned(),
+                file,
+            };
+            let (display, mut read) =
+                crate::reading::checked(&place, &route, &reading).expect("it reads");
+            crate::machine::bound(&display, &mut read.config, Some(&settings))
+                .map_err(|error| atomos_error::said(error.as_ref()))
+        };
+        if let Err(why) = bound(128) {
+            panic!("256 places fit:\n{why}");
+        }
+        let why = bound(129).expect_err("258 places");
+        assert!(why.contains(" at 258 places "), "{why}");
+        assert!(
+            why.contains("\"n129\": its places run past the 256 the table holds"),
+            "{why}"
+        );
+    }
+
+    #[test]
     fn what_a_build_made_names_its_files_and_what_it_could_not_keep() {
         let config = atomos_config::recommended::alone(
             "gw.atomos.yaml",

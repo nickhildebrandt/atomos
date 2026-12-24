@@ -6,13 +6,22 @@
 //! list: the packet is discarded whole, as RFC 1661 section 5 has it for a
 //! malformed packet.
 
+use crate::bounded::Bounded;
+
+/// The most bytes an option's value carries: its Length byte counts the
+/// type and itself besides (RFC 1661 section 6).
+pub const LONGEST_VALUE: usize = 255 - 2;
+
+/// An option's value, held in `B`: at most [`LONGEST_VALUE`] bytes.
+pub type Value<B> = Bounded<B, 0, LONGEST_VALUE>;
+
 /// One configuration option: its type and its value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConfigurationOption<'a> {
     /// Its type: the protocol's numbering.
     pub kind: u8,
     /// Its value.
-    pub value: &'a [u8],
+    pub value: Value<&'a [u8]>,
 }
 
 /// A list of options that cannot be read.
@@ -44,31 +53,23 @@ pub fn read(data: &[u8]) -> Result<Vec<ConfigurationOption<'_>>, Error> {
     let mut rest = data;
     while !rest.is_empty() {
         let [kind, length] = *rest.first_chunk::<2>().ok_or(Error::Trailing)?;
-        let said = usize::from(length);
-        let value = rest.get(2..said).ok_or(Error::Length {
+        let (value, next) = Value::counted::<2>(length, rest).ok_or(Error::Length {
             kind,
-            said,
+            said: usize::from(length),
             left: rest.len(),
         })?;
         options.push(ConfigurationOption { kind, value });
-        rest = &rest[said..];
+        rest = next;
     }
     Ok(options)
 }
 
-/// The option `kind` with `value`, written.
-///
-/// # Panics
-///
-/// Where `value` is longer than an option's length can say: the options
-/// atomos writes are a few bytes each.
+/// The option `kind` with `value`, written: its Length the value's and 2.
 #[must_use]
-pub fn write(kind: u8, value: &[u8]) -> Vec<u8> {
-    let length = u8::try_from(value.len() + 2)
-        .unwrap_or_else(|_| unreachable!("an option atomos writes is a few bytes long"));
-    let mut written = Vec::with_capacity(value.len() + 2);
-    written.extend([kind, length]);
-    written.extend(value);
+pub fn write(kind: u8, value: Value<&[u8]>) -> Vec<u8> {
+    let mut written = Vec::with_capacity(value.slice().len() + 2);
+    written.extend([kind, value.length_byte() + 2]);
+    written.extend(value.slice());
     written
 }
 
@@ -86,7 +87,8 @@ mod tests {
     use proptest::collection::vec;
     use proptest::num::u8 as byte;
 
-    use super::{ConfigurationOption, Error, read, write, write_all};
+    use super::{ConfigurationOption, Error, LONGEST_VALUE, Value, read, write, write_all};
+    use crate::bounded;
 
     #[test]
     fn an_option_too_short_or_too_long_or_a_stray_byte_spoils_the_whole_list() {
@@ -124,23 +126,49 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "an option atomos writes is a few bytes long")]
-    fn an_option_longer_than_its_length_says_is_never_written() {
-        let _ = write(1, &[0; 254]);
+    fn a_value_holds_what_its_option_s_length_byte_can_say_beside_the_type_and_itself() {
+        // Requirement: an option's Length counts its Type, itself and the
+        // value (RFC 1661 section 6), so a value is 253 bytes at the most.
+        // Technique: boundary (0, 253, 254); oracle: specification.
+        let bytes = [9; 254];
+        for length in [0, LONGEST_VALUE] {
+            let value = Value::new(&bytes[..length]).expect("within an option");
+            let written = write(7, value);
+            assert_eq!(written[..2], [7, u8::try_from(length + 2).expect("a byte")]);
+            assert_eq!(
+                read(&written),
+                Ok(vec![ConfigurationOption { kind: 7, value }])
+            );
+        }
+        assert_eq!(
+            Value::new(&bytes[..]),
+            Err(bounded::Error {
+                length: 254,
+                least: 0,
+                most: 253
+            })
+        );
+        assert_eq!(write(1, Value::fixed(&[0x05, 0xd4])), [1, 4, 0x05, 0xd4]);
     }
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// What is written is read back as it was written, and whatever
-        /// arrives is read or refused, never a panic.
+        /// arrives is read or refused, never a panic. Requirement: RFC
+        /// 1661 section 6's options, written and read by one grammar.
+        /// Technique: property, over every length of a value; oracle:
+        /// relation (the round trip).
         #[test]
         fn a_list_written_is_read_back(
-            written in vec((byte::ANY, vec(byte::ANY, 0..30)), 0..8),
+            written in vec((byte::ANY, vec(byte::ANY, 0..=LONGEST_VALUE)), 0..8),
             noise in vec(byte::ANY, 0..60),
         ) {
             let options: Vec<ConfigurationOption<'_>> = written
                 .iter()
-                .map(|(kind, value)| ConfigurationOption { kind: *kind, value })
+                .map(|(kind, value)| ConfigurationOption {
+                    kind: *kind,
+                    value: Value::new(value.as_slice()).expect("within an option"),
+                })
                 .collect();
             let written = write_all(&options);
             proptest::prop_assert_eq!(read(&written), Ok(options));
