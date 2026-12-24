@@ -121,6 +121,10 @@ pub(crate) enum Fault {
     Silent,
     /// It leaves `Subscribe` unanswered.
     Deaf,
+    /// It lets go of its name before it answers `Subscribe`, as a manager
+    /// leaving the bus does: the answer comes, and nobody holds the name
+    /// any more.
+    Leaving,
     /// The next `GetUnit` ends the process [`State::ending`] names, a
     /// caller of a process of its own whose group was read, before it
     /// answers.
@@ -309,6 +313,16 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
         let mut state = state.lock().expect("the state");
         if member == "Subscribe" && state.fault == Fault::Deaf {
             return;
+        }
+        if member == "Subscribe" && state.fault == Fault::Leaving {
+            let release = Message::method_call("/org/freedesktop/DBus", "ReleaseName")
+                .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+                .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+                .and_then(|call| call.with_body(vec![manager::SYSTEMD.into()]))
+                .expect("a call");
+            connection
+                .call(&release, Timeout::Answer.duration())
+                .expect("its name let go");
         }
         // The caller's own unit, which the service asks of before it opens
         // anything, is answered at once, as `Fault::Unreadable` answers it.
