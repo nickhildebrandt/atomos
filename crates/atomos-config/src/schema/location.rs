@@ -13,6 +13,7 @@
 //!     position: { latitude: 52.5200, longitude: 13.4050, radius: 100m }
 //!     rooms:
 //!       - name: ground-floor
+//!         power_feeds: 2
 //! ```
 //!
 //! **`location.lookup`** is a choice, written where a machine of the
@@ -41,6 +42,11 @@
 //! of its own where one is written, the project's data as its site's is. A
 //! device's own position never leaves it: no machine reports one, and
 //! nothing central collects one (the owner, 2026-12-20).
+//!
+//! **A place's `power_feeds`** -- a room's, or a site's for its machines
+//! that name no room -- is a fact of the building ([`POWER_FEEDS`]): what
+//! the risk analysis weighs a single feed by, a single point of failure of
+//! every machine there ([`crate::single_points`], Q-613).
 
 use std::fmt;
 
@@ -144,6 +150,46 @@ pub struct Room {
     /// Where it is, where the project writes it.
     #[serde(default)]
     pub position: Option<Spanned<Position>>,
+    /// How many independent power feeds supply its machines: a fact of the
+    /// building atomos cannot know ([`POWER_FEEDS`]).
+    #[serde(default)]
+    pub power_feeds: Option<Spanned<u8>>,
+}
+
+/// What a place's `power_feeds` states (Q-613, roadmap M4.95): how many
+/// independent power feeds supply the machines there -- a room's, or a
+/// site's for its machines that name no room -- each machine drawing from
+/// every one through a supply of its own, as a data centre's A and B feeds
+/// do. A fact of the building, which atomos cannot know (rules.md, the
+/// classes): absent, one is assumed, the assumption that makes the risk
+/// analysis stricter (D5), and a single feed that machines others depend on
+/// share is a finding of the analysis
+/// ([`crate::warnings::SINGLE_POWER_FEED`]).
+pub const POWER_FEEDS: &str = "how many independent power feeds supply the machines there";
+
+/// Check a place's `power_feeds`, written in `field`: one feed at least,
+/// as a place no power reaches runs nothing.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at a count of none.
+pub fn validate_power_feeds(path: &str, field: &str, feeds: &Spanned<u8>) -> Result<(), Error> {
+    if feeds.value > 0 {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(feeds),
+        field: field.to_owned(),
+        problem: "no power feed at all".to_owned(),
+        expected: format!("{POWER_FEEDS}: one at least, two where each machine draws from two"),
+        found: "0".to_owned(),
+        remedy: "count the feeds the machines draw from -- a data centre's A and B feeds are \
+                 two -- or take `power_feeds` out: a place's then assumes one, a machine's \
+                 takes its place's"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// The key `config`'s desktop asks its service with: where the machine has a
@@ -282,6 +328,9 @@ pub fn validate_rooms(path: &str, rooms: &[Room]) -> Result<(), Error> {
         )?;
         if let Some(position) = &room.position {
             validate_position(path, "sites.rooms.position", position)?;
+        }
+        if let Some(feeds) = &room.power_feeds {
+            validate_power_feeds(path, "sites.rooms.power_feeds", feeds)?;
         }
     }
     Ok(())
