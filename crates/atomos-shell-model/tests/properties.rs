@@ -8,11 +8,17 @@
 //! sends is read within its bounds or refused whole, and a count's time
 //! never runs backwards; the quick settings' grid holds every item shown
 //! once, in the menu's order, within its columns, and the brightness slider
-//! asks back what the settings daemon shows without moving the panel.
+//! asks back what the settings daemon shows without moving the panel; any
+//! file action's declaration is read within its bounds or refused, and what
+//! a menu offers of any actions for any selection keeps the menu's rule,
+//! whatever order the actions came in.
 
 use atomos_settingsd::backlight::{Backlight, Kind, STEPS, Scale};
 use atomos_shell_model::calendar;
 use atomos_shell_model::desktop::{APP_ID_BYTES, Area, Client, Event, TITLE_BYTES, WINDOWS};
+use atomos_shell_model::file_action::{
+    self, ANY_FILE, Declared, FOLDER, FileAction, MOST_FILES, NAME_CHARACTERS, SHOWN, TYPES,
+};
 use atomos_shell_model::launcher::{COUNT, Entry, Launchers, Value};
 use atomos_shell_model::provided::{self, Action, ITEMS, Item, Time};
 use atomos_shell_model::quick_settings::{self, COLUMNS, Span};
@@ -327,4 +333,143 @@ fn provided_value() -> impl Strategy<Value = provided::Value> {
         .prop_map(provided::Value::Pairs),
         Just(provided::Value::Other),
     ]
+}
+
+/// GIO's answer for the types the properties use: a type is its own, a
+/// type of a media type is of its `/*`, and every file but a folder is of
+/// [`ANY_FILE`].
+fn is_a(content_type: &str, other: &str) -> bool {
+    content_type == other
+        || other
+            .strip_suffix("/*")
+            .is_some_and(|media| content_type.split('/').next() == Some(media))
+        || (other == ANY_FILE && !content_type.starts_with("inode/"))
+}
+
+/// A key of a file action's group, or another.
+fn file_action_key() -> impl Strategy<Value = String> {
+    prop_oneof![
+        Just("Name"),
+        Just("Icon"),
+        Just("Action"),
+        Just("MimeType"),
+        Just("Count"),
+        Just("Changes"),
+        Just("Exec"),
+    ]
+    .prop_map(str::to_owned)
+}
+
+/// A value of any of a file action's keys, or near one.
+fn file_action_value() -> impl Strategy<Value = String> {
+    prop_oneof![
+        ".{0,80}".prop_map(String::from),
+        "[a-z]{1,4}/[a-z*]{1,4}(;[a-z]{1,4}/[a-z*]{1,4}){0,40};?".prop_map(String::from),
+        "[0-9]{1,5}(-[0-9]{0,5})?".prop_map(String::from),
+        "[a-z.-]{0,8}".prop_map(String::from),
+        Just("true".to_owned()),
+    ]
+}
+
+/// A declared action of `app`, named `name`, for one of a few types.
+fn declared() -> impl Strategy<Value = Declared> {
+    (
+        "[a-c]\\.desktop",
+        prop_oneof![
+            Just("Open"),
+            Just("open"),
+            Just("Share"),
+            Just("Zip"),
+            Just("Print"),
+            Just("Edit")
+        ],
+        prop::sample::select(vec!["text/plain", "text/*", ANY_FILE, FOLDER, "image/png"]),
+        prop::sample::select(vec!["1", "1-", "2-3"]),
+    )
+        .prop_map(|(app, name, types, count)| {
+            let group: Vec<(String, String)> = [
+                ("Name", name),
+                ("Action", "act"),
+                ("MimeType", types),
+                ("Count", count),
+            ]
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect();
+            Declared {
+                app,
+                action: FileAction::read(&group)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            }
+        })
+}
+
+proptest! {
+    /// Verifies: R14.3, R18.2. Technique: property, any group of keys.
+    /// Oracle: invariant (read within the bounds, or refused).
+    #[test]
+    fn any_declaration_is_read_within_its_bounds_or_refused(
+        group in proptest::collection::vec((file_action_key(), file_action_value()), 0..8),
+    ) {
+        if let Ok(action) = FileAction::read(&group) {
+            prop_assert!(!action.name().is_empty());
+            prop_assert!(action.name().chars().count() <= NAME_CHARACTERS);
+            prop_assert!(action.name().chars().all(|character| !character.is_control()));
+            prop_assert!(!action.types().is_empty() && action.types().len() <= TYPES);
+            let count = action.count();
+            prop_assert!(1 <= count.least() && count.least() <= count.most());
+            prop_assert!(count.most() <= MOST_FILES);
+            prop_assert!(!action.action().is_empty());
+        }
+    }
+
+    /// Verifies: R23.17. Technique: property, any actions and any
+    /// selection, in any order. Oracle: invariant (the menu's rule, each
+    /// action withheld for a name of the menu's own or of another) and
+    /// relation (the same offer for every order of the actions).
+    #[test]
+    fn what_a_menu_offers_keeps_its_rule_in_any_order_of_the_actions(
+        (all, shuffled) in proptest::collection::vec(declared(), 0..12)
+            .prop_flat_map(|all| (Just(all.clone()), Just(all).prop_shuffle())),
+        chosen in proptest::collection::vec(
+            prop::sample::select(vec!["text/plain", "image/png", FOLDER]), 0..4),
+        own in proptest::collection::vec(prop::sample::select(vec!["_Open", "_Copy", "Zip"]), 0..3),
+    ) {
+        let offer = file_action::offer(&all, &chosen, &own, is_a);
+        prop_assert!(offer.shown.len() <= SHOWN);
+        prop_assert!(offer.more.is_empty() || offer.shown.len() == SHOWN);
+        let offered: Vec<&Declared> = offer.shown.iter().chain(&offer.more).copied().collect();
+        let mut names: Vec<String> = own.iter().map(|label| file_action::folded(label)).collect();
+        for declared in &offered {
+            prop_assert!(declared.action.takes(&chosen, &is_a).is_some());
+            let name = file_action::folded(declared.action.name());
+            prop_assert!(!names.contains(&name));
+            names.push(name);
+        }
+        let taking = all
+            .iter()
+            .filter(|declared| declared.action.takes(&chosen, &is_a).is_some())
+            .count();
+        prop_assert_eq!(offered.len() + offer.withheld.len(), taking);
+        let own_names: Vec<String> = own.iter().map(|label| file_action::folded(label)).collect();
+        for declared in &offer.withheld {
+            let name = file_action::folded(declared.action.name());
+            let namesakes = all
+                .iter()
+                .filter(|other| {
+                    other.action.takes(&chosen, &is_a).is_some()
+                        && file_action::folded(other.action.name()) == name
+                })
+                .count();
+            prop_assert!(own_names.contains(&name) || namesakes > 1);
+        }
+        let again = file_action::offer(&shuffled, &chosen, &own, is_a);
+        let apps = |list: &[&Declared]| -> Vec<(String, String)> {
+            list.iter()
+                .map(|declared| (declared.app.clone(), declared.action.name().to_owned()))
+                .collect()
+        };
+        prop_assert_eq!(apps(&offer.shown), apps(&again.shown));
+        prop_assert_eq!(apps(&offer.more), apps(&again.more));
+    }
 }

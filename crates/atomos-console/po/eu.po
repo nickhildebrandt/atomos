@@ -436,6 +436,10 @@ msgstr "komandoa;gonbitea;cmd;komando-lerroa;exekutatu;shell-a;terminala;kgx;kin
 msgid "New Window"
 msgstr "Leiho berria"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "Ireki kontsolan"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Terminalaren emuladore sinple eta erraza GNOME mahaigainerako."
 

@@ -430,6 +430,10 @@ msgstr "ຄຳສັ່ງ;ພຣອມ;ຊີເອັມດີ;ສາຍຄຳ
 msgid "New Window"
 msgstr "ໜ້າຕ່າງໃໝ່"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr ""
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "ຕົວຈຳລອງເທີມິນໍທີ່ໃຊ້ງ່າຍສຳລັບເດັສທັອບ GNOME."
 

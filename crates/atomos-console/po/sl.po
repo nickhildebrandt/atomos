@@ -448,6 +448,10 @@ msgstr "ukaz;cmd;ukazna vrstica;zagon;lupina;terminal;kgx;"
 msgid "New Window"
 msgstr "Novo okno"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "Odpri v terminalu"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Preprost uporabniku prijazen posnemovalnik terminala za namizje GNOME."
 

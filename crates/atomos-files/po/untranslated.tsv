@@ -33,6 +33,8 @@
 	Restoring “%s”	new in the port: the title of the operation that restores one file from the trash (the rulebook, R23.5), where upstream showed no progress of a restore
 	Restoring %'d file	new in the port: the title of the operation that restores files from the trash (the rulebook, R23.5), where upstream showed no progress of a restore
 	The operation could not be finished.	new in the port: what is said where an operation's work ended unexpectedly (the rulebook, R12.2), which upstream did not tell apart
+	More Actio_ns	new in the port: the context menus' submenu of the actions apps offer on files past the first three (decision 0329), where upstream's extensions added their items to the menu from its own process
+	Could not run “%s”	new in the port: the toast of an action an app offers on files that did not run (decision 0329); upstream's extensions said their own failures
 shortcuts dialog	Main Menu	new in the port: the shortcuts dialog's row for F10, the primary menu (the rulebook, R23.2 and R23.9), which upstream's dialog did not list
 	%s	new in the port: the model's message for a failure in the system's own words, which upstream shows as they are, untranslated; its translation is itself
 	folder;manager;explore;disk;filesystem;	new in the port: the desktop entry's keywords without upstream's last, "nautilus;", the program's name upstream (the rulebook, §17); only catalogues of upstream versions before 52.alpha translate the list without it

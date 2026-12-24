@@ -60,6 +60,10 @@ pub static PROGRAM: Program = Program {
     keyboard: Keyboard::Terminal,
 };
 
+/// The action its desktop entry's file action names: folders, by their
+/// URIs, each opened in a tab (decision 0329).
+pub const OPEN_FOLDERS: &str = "open-folders";
+
 /// The option of the command's words, which the program gives itself.
 const ARGV: &str = "argv";
 
@@ -335,7 +339,24 @@ fn actions(application: &adw::Application, settings: &gio::Settings) {
             }
         })
         .build();
-    application.add_action_entries([new_window, new_tab]);
+    // Files's "Open in Console" (decision 0329): the folders a file action
+    // hands over, by their URIs, opened as a launcher's `Open` opens them.
+    let open_folders = gio::ActionEntry::builder(OPEN_FOLDERS)
+        .parameter_type(Some(glib::VariantTy::STRING_ARRAY))
+        .activate({
+            let settings = settings.clone();
+            move |application: &adw::Application, _, parameter| {
+                let folders: Vec<gio::File> = parameter
+                    .and_then(glib::Variant::get::<Vec<String>>)
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|uri| gio::File::for_uri(uri))
+                    .collect();
+                opened_in(application, &settings, &folders);
+            }
+        })
+        .build();
+    application.add_action_entries([new_window, new_tab, open_folders]);
     let zoom = |name: &str, step: fn(Scale) -> Option<Scale>| {
         let action = gio::SimpleAction::new(name, None);
         action.connect_activate({

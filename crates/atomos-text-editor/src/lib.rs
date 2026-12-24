@@ -13,13 +13,15 @@
 //! the page shown), the views, whose layout is GtkBuilder XML in
 //! `data/ui/`, and the program that joins them, whose
 //! [`application::Windows`] makes the windows and opens the session's
-//! documents in them.
+//! documents in them; its main menu offers the actions apps offer on the
+//! file shown ([`file_actions`], decision 0329).
 
 #![forbid(unsafe_code)]
 
 pub mod application;
 pub mod document;
 pub mod encoding_dialog;
+pub mod file_actions;
 pub mod folder_pane;
 pub mod keys;
 pub mod language_dialog;

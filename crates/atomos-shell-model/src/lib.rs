@@ -21,6 +21,9 @@
 //! - [`provided`] what apps provide the shell -- the kinds a desktop
 //!   entry declares, live items and date-menu entries, the search's results
 //!   (decision 0262);
+//! - [`file_action`] the actions apps offer on files, which Files and the
+//!   viewers show (decision 0329): their declarations read, and what a
+//!   menu shows of them for a selection;
 //! - [`quick_settings`] the quick settings menu the system area opens: its
 //!   items and grid, the brightness and battery the settings daemon
 //!   publishes, the power menu's actions and a toggle another process owns;
@@ -37,6 +40,7 @@ pub mod calendar;
 pub mod clock;
 pub mod desktop;
 pub mod dock;
+pub mod file_action;
 pub mod launcher;
 pub mod provided;
 pub mod quick_settings;

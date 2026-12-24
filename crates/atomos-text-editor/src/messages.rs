@@ -175,6 +175,12 @@ pub const HIGHLIGHT_ANYWAY: Message = Message::new("Highlight Anyway");
 /// upstream read any file whole), `%s` its size and then the largest.
 pub const FILE_TOO_LARGE: Message =
     Message::new("The file is %s, larger than the %s the Text Editor opens");
+/// The submenu of the actions apps offer on the file shown past the main
+/// menu's first few (new in the port, decision 0329).
+pub const MORE_ACTIONS: Message = Message::new("More Actio_ns");
+/// An action an app offers on the file shown that did not run (new in the
+/// port, decision 0329), `%s` what the menu said.
+pub const COULD_NOT_RUN: Message = Message::new("Could not run \u{201c}%s\u{201d}");
 
 /// The headings and titles of the shortcuts dialog, in upstream's context
 /// `shortcut window`, and those the port adds there.
@@ -484,6 +490,8 @@ pub fn all() -> Vec<Message> {
         LONG_LINES,
         HIGHLIGHT_ANYWAY,
         FILE_TOO_LARGE,
+        MORE_ACTIONS,
+        COULD_NOT_RUN,
     ];
     all.extend(shortcuts::all());
     all.extend(crate::language_dialog::messages());
@@ -544,6 +552,9 @@ pub fn note(message: Message) -> Option<&'static str> {
         FILE_TITLED => Some("translators: %s is replaced with the name of the file"),
         NEW_FILE => Some("translators: %s is replaced with the name the document will be saved as"),
         POSITION => Some("translators: the first %u is the line, the second %u the column"),
+        COULD_NOT_RUN => {
+            Some("translators: %s is what an app offers to do with a file, such as Open in Console")
+        }
         YEARS_AGO => Some("translators: %u is the number of years"),
         DRAFT_UNKEPT => Some(
             "translators: the first %s is replaced with the document title, the second %s with why its changes could not be written",

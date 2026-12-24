@@ -442,6 +442,10 @@ msgstr "komanda;uzvedne;cmd;komandrinda;palaist;čaula;terminālis;kgx;kings cro
 msgid "New Window"
 msgstr "Jauns logs"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "Atvērt konsolē"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Vienkāršs, lietotājam draudzīgs termināļa emulators GNOME darbvirsmai."
 

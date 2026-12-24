@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Type=Application
+Name=Converter
+DBusActivatable=true
+NoDisplay=true
+Implements=de.ts13.atomos.FileAction1;
+
+[de.ts13.atomos.FileAction1]
+Name=Convert...
+Action=convert
+MimeType=image/*;
+Count=1-

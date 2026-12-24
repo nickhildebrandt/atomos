@@ -476,6 +476,13 @@ msgstr[1] "A’ sguabadh às %'d fhaidhle"
 msgstr[2] "A’ sguabadh às %'d faidhlichean"
 msgstr[3] "A’ sguabadh às %'d faidhle"
 
+msgid "More Actio_ns"
+msgstr ""
+
+#. Translators: %s is what an app offers to do with files, such as Open in Console.
+msgid "Could not run “%s”"
+msgstr ""
+
 msgctxt "shortcuts dialog"
 msgid "App"
 msgstr ""

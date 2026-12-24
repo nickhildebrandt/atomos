@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Type=Application
+Name=Groupless
+DBusActivatable=true
+NoDisplay=true
+Implements=de.ts13.atomos.FileAction1;

@@ -429,6 +429,10 @@ msgstr "คำสั่ง;พรอมต์;cmd;บรรทัดคำสั
 msgid "New Window"
 msgstr "หน้าต่างใหม่"
 
+#. Translators: Files's menu offers this on a folder, and on the folder shown.
+msgid "Open in Console"
+msgstr "เปิดในคอนโซล"
+
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "เครื่องมือจำลองเทอร์มินัลซึ่งใช้งานได้ง่ายสำหรับเดสก์ท็อป GNOME"
 
