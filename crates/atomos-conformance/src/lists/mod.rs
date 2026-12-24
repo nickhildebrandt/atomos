@@ -1130,6 +1130,8 @@ mod tests {
             tree: &now,
             grants: &base,
             earlier: &[&base],
+            // The comparison counts no day: any day stands.
+            today: crate::Day::from_unix_days(0),
         };
         let grown = BASE.compared.expect("C-LISTS-2 compares").grown;
         grown(&change).iter().map(ToString::to_string).collect()

@@ -318,7 +318,7 @@ fn mentions<'a>(text: &'a str, prefixes: &[&str]) -> Vec<&'a str> {
 /// The cells of a table's row `line`: split at each pipe no backslash
 /// escapes, the text before the first and after the last left out, each
 /// trimmed.
-fn cells(line: &str) -> Vec<&str> {
+pub(super) fn cells(line: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut start = 0;
     let bytes = line.as_bytes();

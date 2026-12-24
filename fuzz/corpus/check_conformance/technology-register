@@ -1,0 +1,7 @@
+## Technology choices
+
+| Layer | Choice | Chosen by | Alternatives compared | Open gap, carried by | Looked at |
+| --- | --- | --- | --- | --- | --- |
+| Build | rust-lld | [decision 0301](../decisions/0301-x.md), Q-3 | GNU ld | M0.1 | 2026-12-24 |
+| Network | cubic | none | BBR | none | 2026-02-30 |
+| Power | x | y | z | w |

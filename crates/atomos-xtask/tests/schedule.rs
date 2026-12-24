@@ -585,6 +585,73 @@ fn the_release_tier_refreshes_its_snapshots_first_and_stops_where_it_cannot() {
     assert!(!said.all.contains("== deps"), "{}", said.all);
 }
 
+/// Verifies: C-TECHNOLOGY-2. Technique: scenarios -- the job run in a
+/// checkout whose commit holds a register no clock can find lapsed, then
+/// one whose look is decades old. Oracle: specification -- the exit code,
+/// the lapsed row named and the count of rows that want a look, from the
+/// directory the job runs in.
+#[test]
+fn the_technology_choices_job_reads_the_commit_it_runs_in() {
+    let home = Home::new();
+    let repository = home.path("register");
+    let register = repository.join("docs/planning/performance.md");
+    std::fs::create_dir_all(register.parent().expect("a directory")).expect("made");
+    let commit = |looked: &str| {
+        std::fs::write(
+            &register,
+            format!(
+                "## Technology choices\n\n| Layer | Choice | Chosen by | Alternatives compared | \
+                 Open gap, carried by | Looked at |\n| --- | --- | --- | --- | --- | --- |\n\
+                 | Build | rust-lld | Q-1 | GNU ld | none | {looked} |\n"
+            ),
+        )
+        .expect("written");
+        for arguments in [
+            &["init", "-q"][..],
+            &["add", "."],
+            &[
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "-m",
+                "a register",
+            ],
+        ] {
+            let said = Run::new("git")
+                .args(arguments)
+                .current_dir(&repository)
+                .output()
+                .expect("git ran");
+            assert!(said.status.success(), "git {arguments:?}: {said:?}");
+        }
+    };
+    let within = [("FIXTURE_IN", repository.to_str().expect("a UTF-8 path"))];
+    commit("9999-12-31");
+    let said = home.run(&["schedule", "run", "technology-choices"], &within, &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        said.all
+            .contains("every row of docs/planning/performance.md was looked at within 60 days of "),
+        "{}",
+        said.all
+    );
+    commit("2000-01-01");
+    let said = home.run(&["schedule", "run", "technology-choices"], &within, &[]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    for line in [
+        "docs/planning/performance.md:5: Build, \"rust-lld\": last looked at on 2000-01-01, ",
+        "1 row(s) of the register of technology choices want a look: look at each again and \
+         write the day (D-20261224-0545-5)",
+    ] {
+        assert!(said.all.contains(line), "{line}: {}", said.all);
+    }
+}
+
 /// Verifies: REQ-CI-15, REQ-CI-19. Technique: fault injection -- no curl,
 /// no cargo-deny, no systemctl along PATH; a place that cannot be written;
 /// a HOME that is a file; units where `XDG_CONFIG_HOME` says. Oracle:

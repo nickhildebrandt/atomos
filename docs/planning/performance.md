@@ -42,6 +42,84 @@ a gain (§13).
 | `atomos test` waits for what failed, never for a claim about unbuilt work; a neighbour given its pools' disks (PF-1) | The office gateway's full test from 1,114.2 s to 815.6 s, the short one from 127.4 s to 99.4 s, its neighbour at multi-user in 6.7 s instead of 65.1 s; the prober's own pass is now the short test's bound | [roadmap M0.57](roadmap.md); the Azure build VM, HEAD and the block interleaved |
 | x86-64-v2 measured against the baseline x86-64-v3 (decision 0301 kept v3) | At v2 the image editor's colour step 1.2 to 1.5 times slower, missing its 16 ms drag, `atomos-crc` 1.7 times; the graph's engine and the journal verifier unchanged | [measurement 0215](../measurements/0215-x86-64-v2-against-v3.md) |
 
+## Technology choices
+
+The owner, 2026-12-24 05:45 (D-20261224-0545-5): everywhere and always, look
+for old technology in use and for speed to gain; performance and the newest
+technology rank beside security. This register is where that look is
+written down: one row for each choice of a layer of the system, with the
+records that chose it, the alternatives they compared, the roadmap row that
+carries an open gap, and the day the choice was last looked at against the
+newest stable state of the art -- looked up, not remembered. Newer alone is
+no reason: no gain, no row; a decision of the owner's is named, never argued.
+It was seeded on 2026-12-24 from the study oldtechnology (its sections 2 and
+3), each row's records read again in the tree.
+
+- **Chosen by** links the decisions and measurements that chose, or names a
+  settled question; `none` is a choice nobody made, an open gap by [decision
+  0100](../decisions/0100-no-implicit-choices.md), so it names its carrier.
+- **Alternatives compared**: a number in parentheses names a record its
+  **Chosen by** links, which compared that alternative; an alternative
+  without one was compared by nobody yet, and says so.
+- **Open gap, carried by** says the gap and the roadmap rows that carry it,
+  or the owner's open question `Q-<n>` that waits for an answer, or
+  `none`.
+- **Looked at** is the day of the last look, which a look writes. A row a
+  change adds or changes shows a look within 60 days of the change; a
+  record's file renamed or a carrier renumbered is no change of the row.
+- A dated decision of the coordination's, `D-<date>-<n>`, is named for its
+  words; it lives outside the repository, and no check reaches it.
+
+Stage 1 holds the register (CONTRIBUTING §13, C-TECHNOLOGY-1 and
+C-TECHNOLOGY-2): every layer has a row, every record, question and carrier
+it names is there, and a row a change writes was looked at within 60 days
+of the run, the run's day UTC's (a look written a day ahead, east of UTC,
+passes). A row nobody touches grows old with the calendar, which no change
+is to blame for: the CI's scheduled job `technology-choices` names each
+row past its 60 days, daily ([the CI](../ci.md)), the `lint` stage notes
+how many there are, and the standing review takes two layers a round.
+
+| Layer | Choice | Chosen by | Alternatives compared | Open gap, carried by | Looked at |
+| --- | --- | --- | --- | --- | --- |
+| Kernel interfaces | System calls through `atomos-syscall`: pidfds and `pidfd_spawn`, `openat2`, `statx`, `copy_file_range`, `FICLONE`, `epoll_pwait2`, `timerfd`, fanotify, Landlock | [decision 0125](../decisions/0125-atomos-syscall.md), [decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md), [measurement 0128](../measurements/0128-the-start-of-a-helper.md) | `rustix` or `nix` as a dependency, a fork of `rustix`, raw system calls of atomos's own (0125); the standard library's `Command`, whose `pre_exec` runs in a forked copy of a threaded process (0139) | none | 2026-12-24 |
+| Kernel interfaces | Many sources waited on by `epoll`, never `io_uring` | [decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md), [decision 0149](../decisions/0149-the-event-loop-adopted-from-calloop.md), [measurement 0137](../measurements/0137-the-adopted-event-loop.md) | `io_uring`, refused to every helper as a surface the kernel's exploits have gone through and seccomp cannot see into (0139) | the D-Bus broker still waits on `poll(2)`: M22.108 | 2026-12-24 |
+| Kernel interfaces | Containers started by runc, as k3s bundles it | none | crun, which started a hundred containers in half the time on Debian 13 in the study oldtechnology, not yet measured in atomos | crun measured as k3s's runtime: M5.194 | 2026-12-24 |
+| Storage and compression | The system image a squashfs of atomos's own writer, zstd at level 15 from Debian's libzstd | [decision 0005](../decisions/0005-own-squashfs-writer.md), [decision 0008](../decisions/0008-link-libzstd.md), [measurement 0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md), [measurement 0004](../measurements/0004-squashfs-writer-against-mksquashfs.md), [measurement 0092](../measurements/0092-erofs-or-squashfs.md) | EROFS (0092, the owner's F3); `mksquashfs` and backhand (0001, 0004) | none | 2026-12-24 |
+| Storage and compression | The squashfs block: 128 KiB as built | Q-024, [measurement 0005](../measurements/0005-block-size.md), [measurement 0196](../measurements/0196-the-system-read-from-its-slot.md) | 64, 128, 256 and 1,024 KiB, read cold from the slot (0196) | 64 KiB decided on 2026-12-22 (D-20261222-2056-14; 0196: a random read that misses the page cache in 28 to 36 % less time) and not built: M15.119 | 2026-12-24 |
+| Storage and compression | ZFS datasets compressed with LZ4 | [decision 0054](../decisions/0054-zfs-the-one-filesystem.md) | zstd, per processor class, not yet measured | lz4 against zstd measured per processor class: M19.28 | 2026-12-24 |
+| Storage and compression | Kernel modules as Debian's kernel ships them, each compressed by xz | none | zstd (`.ko.zst`); modules stored plain inside the zstd squashfs, `.ko.zst` only in the initramfs; neither yet measured | atomos's kernel line and its configuration measure both: M24.13 | 2026-12-24 |
+| Storage and compression | Files hashed through `std::io::copy`'s 8 KiB buffer; a virtual machine's raw disk copied byte by byte | none | 1 MiB reads through one hasher; `FICLONERANGE`, then `copy_file_range`, as the pool already does | M15.121 | 2026-12-24 |
+| TLS and HTTP | TLS 1.3 with a hybrid post-quantum key exchange, through OpenSSL alone | [decision 0066](../decisions/0066-post-quantum-key-exchange.md), [decision 0040](../decisions/0040-openssl-everywhere.md), [decision 0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md) | classical X25519 alone (0066); `rustls`, `ring` and the RustCrypto crates (0040) | TLS 1.3 alone wherever atomos provides TLS: M4.23 | 2026-12-24 |
+| TLS and HTTP | No TLS session resumption, by any server or client of atomos's | [decision 0098](../decisions/0098-versions-pushed-without-a-management-server.md), [decision 0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md) | session tickets and a session cache, refused so that every connection is judged whole and no ticket links one connection to another (0098, 0261); what a full handshake costs against a resumed one, not measured | none | 2026-12-24 |
+| TLS and HTTP | Packages and layers fetched by one scheduler: a queue per host over kept-alive connections, files of 16 MiB and more in four ranges | [measurement 0101](../measurements/0101-one-fetch-scheduler.md), [measurement 0085](../measurements/0085-packages-fetched-at-once.md) | 0085's two rounds over fresh connections; a fixed four connections (0101) | an interrupted update download starts again at byte 0: M9.82 | 2026-12-24 |
+| TLS and HTTP | atomos-https connecting to one address after another | Q-570 | Happy Eyeballs (RFC 8305), not yet compared: nothing to an image, which speaks IPv4 alone, but some 5 s a new connection on a build host whose IPv6 is broken | M15.121 | 2026-12-24 |
+| Network | Forwarding through nftables, without a flowtable | Q-233, Q-341, [measurement 0043](../measurements/0043-firewall.md), [measurement 0045](../measurements/0045-the-flowtable-on-veth.md) | the flowtable's fast path, in software and in hardware (0045, Q-341) | PPPoE's downstream lands on one core, since no card's RSS can hash PPPoE; RPS spreads it: M5.27 | 2026-12-24 |
+| Network | Floods and DHCP met by XDP in front of the stack, the SYN proxy in nftables | [decision 0086](../decisions/0086-xdp-and-the-dhcp-limit.md), [measurement 0097](../measurements/0097-floods-forgeries-and-the-connection-table.md) | XDP SYN cookies first (0086); the SYN proxy against none, a flood of forged SYNs measured (0097) | none | 2026-12-24 |
+| Network | TCP's congestion control: the kernel's default, CUBIC | none | BBR per route on the ways out (in Linux since 4.9, pacing itself since 4.13), not yet measured | BBR measured per route on the ways out: M5.26 | 2026-12-24 |
+| Network | Names resolved by Unbound, validating, its upstream over DNS over TLS, its caches on defaults | [decision 0047](../decisions/0047-k3s-and-the-cluster-stack.md), [measurement 0094](../measurements/0094-unbound-and-kea.md), [measurement 0053](../measurements/0053-what-checking-names-costs.md), [measurement 0176](../measurements/0176-dot-to-the-real-quad9.md) | dnsmasq (0047, 0094); names not checked, the opt-out (0053); prefetch and stale answers (RFC 8767), not yet compared | prefetch, serve-expired and the cache sizes left implicit against decision 0100: M5.186 | 2026-12-24 |
+| Network | Tunnels by WireGuard, the kernel's module | Q-017, Q-132 | between servers, flannel's WireGuard backend against a mesh of the project's own, not yet compared; a post-quantum key exchange beside the preshared key (Rosenpass), not yet researched | the pod network's encryption chosen by measurement: M5.104; Rosenpass researched: M4.96 | 2026-12-24 |
+| Journal and logs | The journal kept by journald, unsealed since its sealing was switched off on 2026-12-22 | Q-439, [decision 0093](../decisions/0093-journal-verification-off-the-machine.md) | verification on the machine (0093); the newest systemd's own sealing against a sealer of atomos's own, the first tested first (0093, reopened 2026-12-23, D-20261223-0720-4) | the journal sealed again before 1.0: M4.123 | 2026-12-24 |
+| Journal and logs | The journal shipped by atomos-node over OTLP/HTTP in protobuf | [decision 0122](../decisions/0122-the-journal-shipped-by-atomos-node.md) | the OpenTelemetry Collector on every host (0122) | none | 2026-12-24 |
+| Journal and logs | The journal's OTLP batches sent uncompressed | none | gzip, which every OTLP/HTTP receiver accepts, not yet compared | gzip per level measured on a day's journal: M7.72 | 2026-12-24 |
+| Image format and updates | An update written by atomos itself, straight into the free slot, read back past the cache | [decision 0067](../decisions/0067-atomos-writes-its-own-updates.md) | `systemd-sysupdate` (0067) | no resume of an interrupted download, and the slot left in the page cache after its read-back: M9.82 | 2026-12-24 |
+| Image format and updates | dm-verity hashed with the processor's SHA instructions | [measurement 0196](../measurements/0196-the-system-read-from-its-slot.md) | the kernel's generic SHA-256 (0196) | the driver chosen on a booted flagship held by a claim in stage 3: M15.87 | 2026-12-24 |
+| Start of the machine | One way to start: UEFI, systemd-boot and a signed UKI, the system on partitions of its own | [decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md), [decision 0063](../decisions/0063-one-machine-type.md) | the system carried in the UKI, UEFI HTTP boot into a RAM disk, `atomos-init` fetching the system (0061, 0063) | the firmware's and the boot loader's seconds never split: M0.365 | 2026-12-24 |
+| Start of the machine | The linker's cache and the journal's catalog made at every boot | none | both made in the build from the finished tree, `/etc/.updated` laid ([measurement 0208](../measurements/0208-the-desktop-s-time-to-serve.md): about half a second each) | M15.102 | 2026-12-24 |
+| Start of the machine | The initramfs stored uncompressed inside the UKI | [measurement 0007](../measurements/0007-the-initramfs-compressor.md) | zstd at level 19 (0007) | none | 2026-12-24 |
+| Start of the machine | A cluster member's k3s importing every image archive at every start | none | the digests a slot adds alone; a plain `.tar` outer archive; atomos's own layers in zstd; none yet measured | M5.192 | 2026-12-24 |
+| Build | Code for x86-64-v3, fat LTO, rustc's own linker | [decision 0301](../decisions/0301-x86-64-v3-the-processor-baseline.md), [measurement 0012](../measurements/0012-what-is-compiled.md), [measurement 0215](../measurements/0215-x86-64-v2-against-v3.md) | x86-64-v2, with paths chosen at start or as a second build (0301, 0215); GNU ld (0301) | none | 2026-12-24 |
+| Build | jemalloc as the allocator | [decision 0020](../decisions/0020-jemalloc.md), [measurement 0025](../measurements/0025-the-allocator-three-ways.md) | glibc's allocator, mimalloc (0025) | none | 2026-12-24 |
+| Test | Test programs side by side under the CI driver's own runner | [decision 0144](../decisions/0144-test-programs-side-by-side.md), [decision 0200](../decisions/0200-the-ci-in-rust.md) | cargo-nextest and sccache, refused (0144, 0200) | stage 2's own jobs one after another where nothing forces an order: M0.344 | 2026-12-24 |
+| Databases | PostgreSQL through CloudNativePG alone, its pooler atomos's own | Q-362, [decision 0158](../decisions/0158-the-postgresql-pooler.md), [measurement 0165](../measurements/0165-postgresql-behaviour-the-database-standards-rest-on.md) | PgBouncer, CloudNativePG's Pooler, libpg_query (0158) | `wal_compression` lz4 against zstd and off: M5.9; the planner's costs on flash: M19.7 | 2026-12-24 |
+| Databases | Valkey's reads, writes and TLS on one I/O thread | none | `io-threads` from the instance's processors (Valkey 8.0 and later), not yet compared | M5.193 | 2026-12-24 |
+| Rendering | Composition by GLES on atomic KMS, the primary plane alone, on the compositor's one event loop | [decision 0113](../decisions/0113-the-graphics-exception-crate.md), [decision 0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md), [measurement 0155](../measurements/0155-the-compositor-s-frames-drawn-by-their-damage.md) | `khronos-egl`, `glow` and Smithay's renderer (0113); the `drm` crate and libdrm (0157) | direct scanout and overlay planes, buffers with modifiers, damage clips, a KMS thread and fences waited for: M22.70, M22.9, M22.6, M22.5 | 2026-12-24 |
+| Rendering | Every surface composited in sRGB: no colour management, no HDR | none | `wp_color_management_v1` and `wp_color_representation_v1`, HDR output; HDR in full decided by the owner (D-20261224-1414-3, D-20261224-1416), not built | M22.391 | 2026-12-24 |
+| Rendering | GTK's renderer after the Debian exit: upstream's default, Vulkan, where Debian's patch set `ngl` | none | `ngl`, not yet compared on atomos's hardware | the owner's: Q-692, measured by the GNOME stack's build in stage 3 | 2026-12-24 |
+| Rendering | Drawing without a GPU by Mesa's softpipe, about 290 ms of the processor a frame | none | a virtual GPU for desktop guests, virgl or venus, not yet compared | the owner's: Q-693 | 2026-12-24 |
+| Input | Input through logind and libinput, on the compositor's one event loop | [decision 0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md) | an input thread of its own, as Mutter's since GNOME 40, not yet compared | libinput read on the one loop, so a client's dispatch delays the pointer: M22.393 | 2026-12-24 |
+| Codecs | Video through GStreamer: AV1 by a dav1d element atomos builds, VA-API's hardware decoding under the consent to proprietary codecs; pictures by zune-jpeg and png in a confined helper | [decision 0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md), [decision 0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md), [decision 0247](../decisions/0247-the-decode-helper.md), [measurement 0173](../measurements/0173-the-decode-helper-s-first-frame.md) | rav1d, not yet compared; libjpeg-turbo's reduced decode (0247) | rav1d measured against dav1d: M22.85; Files decodes every photo again on every visit: M22.372 | 2026-12-24 |
+| Power | atomos's own power service | [decision 0202](../decisions/0202-atomos-s-own-power-service.md) | power-profiles-daemon, TuneD and TLP (0202) | no watt figure measured anywhere: M17.35, M12.50 | 2026-12-24 |
+
 ## Candidates, not yet measured
 
 | Where | What was noticed | Why it might pay |

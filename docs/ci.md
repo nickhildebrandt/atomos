@@ -898,7 +898,8 @@ and why:
   §14, CONTRIBUTING §7a rule 17). A renamed import, a glob, a macro's
   expansion and a function pointer are all the same call to Clippy.
 - **A change, commit by commit, from its base.** The rules over a change
-  (CONTRIBUTING §10, C-LISTS-1, C-LISTS-2 and C-QUARANTINE-1) read from
+  (CONTRIBUTING §10, C-LISTS-1, C-LISTS-2 and C-QUARANTINE-1, and §13,
+  C-TECHNOLOGY-2) read from
   Git's objects the base's commit -- `ATOMOS_AFFECTED_BASE`, else where the
   branch parts from `develop` (a block's commits, or QA's stack), else
   `HEAD` where the tree has changes, else `HEAD~1` -- each commit after it
@@ -908,7 +909,9 @@ and why:
   grant read in the base, though a later commit takes it back; a tree
   before a step that holds no list gives no verdict and fails, but for the
   list's named introduction, and so does one without the quarantine's
-  ledger. Beside its steps, the change's last tree is judged against the
+  ledger. A row of the register of technology choices a step adds or
+  changes with a look older than 60 days, or after the day of the run,
+  fails (C-TECHNOLOGY-2). Beside its steps, the change's last tree is judged against the
   base as one commit, so that no way through a weakened tree in between
   leaves more than one commit could. The verdict names the base and every
   step.
@@ -932,7 +935,11 @@ and why:
   every row held to its source -- by `cargo xtask generate`'s comparison,
   the test `cargo xtask bless` runs, or a check named in `held:` -- or a
   debt; the registry is a list of `ci/`, its rows' form and debts
-  `C-LISTS-1`'s.
+  `C-LISTS-1`'s. `C-TECHNOLOGY-1` holds the register of technology choices
+  in `docs/planning/performance.md`: every layer with a row, each choice
+  once, the decisions and measurements that chose it there, its questions
+  settled, a choice no record made carried by a row, every carrier a row
+  of the roadmap, and every look a day of the calendar.
 - **Every parser is fuzzed.** The history, the tool list, git's answers,
   the rules' reading of Rust, of the lists of `ci/` (`ci/pauses.tsv`,
   `ci/polls.tsv` and `ci/generated.tsv` among them), of the owner table
@@ -1291,6 +1298,7 @@ written from it as well; a test fails while it says otherwise
 | Mutation | `cargo xtask ci mutation`: the mutants, `ATOMOS_MUTATION_SCOPE=all` | always, one run after another | `cargo-mutants` | the router's VM |
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2); a snapshot older than 24 hours fails the stage that holds it | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org, `curl` | every machine that runs stages 1 and 2 |
+| Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
 | Release rebuild | `cargo xtask release build --environment changed main ~/.local/state/atomos-release/rebuilds`: in a checkout kept at `main`'s newest state: compiled anew, the surroundings changed on purpose, outside the release VM's operators (`ci/jobs/atomos-release-rebuild.{service,timer}`; roadmap M2.8, M2.10) | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | a checkout of `main`, the network to fetch its sources | the router's VM |
 | Release evidence | `cargo xtask release compare --evidence <builds>/<commit>.evidence <builds>/<commit> <fetched>/<commit>`: the rebuild's named artefact fetched beside the release VM's own: diffoscope's report, bounded, never where the key is (`ci/jobs/atomos-release-evidence@.service`, the commit its instance) | once the signing machine refused a candidate | diffoscope (`diffoscope-minimal`) | the release VM, `atomos-build4` |
@@ -1303,6 +1311,24 @@ where they run -- `ci/jobs/atomos-release-*`, the signer's with a user
 of its own and started by a path unit -- which `cargo xtask schedule
 install` does not write; `cargo xtask schedule run` refuses them, naming
 where they run.
+
+The register of technology choices
+([performance](planning/performance.md#technology-choices)) is looked at
+again by the job `technology-choices`, daily on the router's VM, as the
+fuzzing and the mutants run there by units of the router's own: in a
+checkout of `develop` of its own, which the unit first brings to the
+newest `develop` of the bundle QA refreshes whenever `develop` moves (the
+fuzzing loop follows the same bundle), a row last looked at more than 60
+days before the run is named and fails the job, within two hours
+(`TimeoutStartSec=2h`). A gate refuses a row only for what its change
+writes -- a row added or changed with a look older than 60 days, or after
+the day of the run by more than the day a time zone east of UTC is ahead,
+the run's day being UTC's (C-TECHNOLOGY-2), a record's file renamed or a
+carrier renumbered being no change -- and holds every row's records and
+carriers (C-TECHNOLOGY-1); a row no change touches grows old with the
+calendar, which is no change's fault and so no gate's verdict
+(archreview-r48, R48-4). The `lint` stage notes how many rows want a look,
+as it notes the lists' debts that end soon, and fails for none of them.
 
 Adopted code's releases are watched by `python3 -I ci/adopted.py watch
 <root> <items.tsv>` on `develop`'s record, on the router's VM daily at

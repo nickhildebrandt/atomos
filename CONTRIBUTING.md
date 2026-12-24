@@ -6779,7 +6779,7 @@ than after a QEMU boot, and the tiers that run each:
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; C-LICENCE-1, §11's fence; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
-| `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), the API and database standards' tables (C-API-1, C-DATABASE-1), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
+| `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
 | `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
@@ -9557,6 +9557,34 @@ nothing, every time it happens. So waits are bounded deliberately rather than by
 a library's default, requests that do not depend on each other do not wait for
 each other, and a build that is going to fail says so before it does work it
 will throw away.
+
+**Old technology is looked for, everywhere and always** (the owner,
+2026-12-24 05:45, D-20261224-0545-5: performance and the newest technology
+rank beside security). [The performance
+log](docs/planning/performance.md#technology-choices) keeps the register
+of technology choices: a row for each choice of a layer -- the kernel's
+interfaces, storage and compression, TLS and HTTP, the network, the
+journal, the image and its updates, the start of the machine, the build,
+the tests, the databases, rendering, input, codecs and power -- with the
+decisions and measurements that chose it, the alternatives they compared,
+the roadmap row that carries an open gap, and the day it was last looked
+at against the newest stable state of the art. Newer alone is no reason to
+change: no gain, no row; a decision of the owner's is named, never argued.
+Stage 1 holds the register's references (C-TECHNOLOGY-1: every layer with
+a row, every decision and measurement it links there and every decision in
+force, every question that chose settled, a choice no record made carried,
+every carrier a row of the roadmap or an open question that waits for the
+owner) and what a change writes (C-TECHNOLOGY-2: a row added or changed
+was looked at within 60 days of the run, its day UTC's, and not after it
+by more than the day a time zone east of UTC is ahead; a record's file
+renamed or a carrier renumbered changes no row). A dated decision of the
+coordination's (`D-<date>-<n>`) lives outside the repository: a row names
+it for its words, and no rule reaches it. A row nobody touches grows old
+with the calendar, and a verdict a date turns red would stop every lane on
+one day whatever it changed: the CI's scheduled job `technology-choices`
+names each row past its 60 days daily instead ([the CI](docs/ci.md)), the
+`lint` stage notes how many there are, and the standing review looks at
+them again.
 
 ## §13a Our files carry no version
 
