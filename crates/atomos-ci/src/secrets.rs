@@ -8,7 +8,7 @@
 //! the scan is handed, with Git:
 //!
 //! - in the commit and feature tiers, every file that changed since the
-//!   block's base ([`crate::repository::base`]) and every file Git does not
+//!   block's base ([`crate::base`]) and every file Git does not
 //!   yet track, as the working tree holds it -- and, where the index holds
 //!   another version of it, that version too: what is staged is what the
 //!   next commit takes, whatever the working tree says since;
@@ -18,6 +18,9 @@
 //!   took out again is in the history develop takes, which is mirrored in
 //!   public, though the tree at the end holds none (defect D2 of the CI
 //!   research).
+//!
+//! A change without a base fails, saying how to give one: never a scan of
+//! the last commit alone.
 //!
 //! A test's own key -- a fixture's, a known answer's -- is a row of
 //! `ci/secrets-allowed.tsv`: its file, the finding's digest, and why. The
@@ -39,6 +42,7 @@ use std::time::Duration;
 
 use atomos_secret_patterns::{self as scan, ALLOWED, Suspect};
 
+use crate::base;
 use crate::model::Tier;
 use crate::process::Program;
 use crate::repository::{self, Error};
@@ -55,7 +59,7 @@ const DIGEST_DEADLINE: Duration = Duration::from_mins(1);
 /// it found written to `log`, and how the job came out; `digests` the
 /// directory, of the run's own and not yet there, the findings' texts are
 /// written to for `sha256sum`, and removed from after; `named` the base the
-/// run was given ([`repository::BASE`]), none for the repository's own.
+/// run was given ([`base::VARIABLE`]), none for the repository's own.
 #[must_use]
 pub fn run(root: &Path, digests: &Path, log: File, tier: Tier, named: Option<&str>) -> Outcome {
     let digest = |texts: &[String]| sha256sum(texts, digests);
@@ -185,30 +189,19 @@ fn scanned(
             Outcome::Failed(why),
         )
     };
-    let base = match repository::base(root, named) {
+    let base = match base::resolved(root, named) {
         Ok(base) => base,
-        Err(error) => {
+        Err(baseless) => {
             return failed(
                 format!(
-                    "secrets: the base could not be found: {}",
-                    atomos_error::said(&error)
+                    "secrets: the change has no base to compare with: {}",
+                    atomos_error::said(&baseless)
                 ),
-                "make the repository readable (git status says why) and run the stage again",
+                &baseless.remedy(),
             );
         }
     };
-    let commit = format!("{base}^{{commit}}");
-    let Ok(short) = repository::asked(
-        root,
-        &["rev-parse", "--short", "--verify", "--quiet", &commit],
-        None,
-    )
-    .map(|said| String::from_utf8_lossy(&said).trim().to_owned()) else {
-        return failed(
-            format!("secrets: {base} names no commit, so the history since it cannot be read"),
-            "name a base that exists in ATOMOS_AFFECTED_BASE",
-        );
-    };
+    let since = base.commit().unwrap_or("the start").to_owned();
     let allowed_text = match std::fs::read_to_string(root.join(ALLOWED)) {
         Ok(text) => text,
         Err(error) => {
@@ -221,8 +214,9 @@ fn scanned(
             );
         }
     };
-    let read = versions(root, tier, &base)
-        .and_then(|current| history(root, &base).map(|written| (current, written)));
+    let read = versions(root, tier, base.compared()).and_then(|current| {
+        history(root, base.commits().as_deref()).map(|written| (current, written))
+    });
     let (current, written) = match read {
         Ok(read) => read,
         Err(error) => {
@@ -231,7 +225,7 @@ fn scanned(
                     "secrets: Git could not say what to read: {}",
                     atomos_error::said(&error)
                 ),
-                "name a base that exists in ATOMOS_AFFECTED_BASE",
+                "make the repository readable (git status says why) and run the stage again",
             );
         }
     };
@@ -256,7 +250,7 @@ fn scanned(
     }
     if findings == 0 {
         out.push(format!(
-            "        {} file(s) and version(s) since {short} read, no key, password or token in \
+            "        {} file(s) and version(s) since {since} read, no key, password or token in \
              them, every vault sealed",
             said.scanned
         ));
@@ -371,15 +365,18 @@ fn versions(root: &Path, tier: Tier, base: &str) -> Result<Vec<Version>, Error> 
     Ok(read)
 }
 
-/// Every version of a file a commit of `base..HEAD` wrote, a blob once for
-/// each path it was written at, labelled with its commit.
+/// Every version of a file a commit of `range` wrote -- the change's
+/// commits, none where there is no commit yet -- a blob once for each
+/// path it was written at, labelled with its commit.
 ///
 /// # Errors
 ///
 /// Git could not say.
-fn history(root: &Path, base: &str) -> Result<Vec<Version>, Error> {
-    let range = format!("{base}..HEAD");
-    let listed = repository::asked(root, &["rev-list", &range], None)?;
+fn history(root: &Path, range: Option<&str>) -> Result<Vec<Version>, Error> {
+    let Some(range) = range else {
+        return Ok(Vec::new());
+    };
+    let listed = repository::asked(root, &["rev-list", range], None)?;
     let mut written: Vec<(String, String, String)> = Vec::new();
     let mut seen = BTreeSet::new();
     for commit in String::from_utf8_lossy(&listed).split_whitespace() {
@@ -601,12 +598,12 @@ mod tests {
         std::fs::write(path, text).expect("written");
     }
 
-    /// A repository of the test's own with an empty list, committed: the
-    /// base.
+    /// A repository of the test's own with an empty list, committed on
+    /// develop: the base.
     fn repository() -> (tempfile::TempDir, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q"]);
+        git(root, &["init", "-q", "-b", "develop"]);
         write(root, "ci/secrets-allowed.tsv", "# the list\n");
         git(root, &["add", "."]);
         git(root, &["commit", "-q", "-m", "chore: the base"]);
@@ -663,12 +660,32 @@ mod tests {
             "{lines:?}"
         );
         assert!(lines[1].contains("out of its history"), "{lines:?}");
-        // The block's base found by itself: the repository has no develop
-        // and a clean tree, so its last commit is judged, which removed
-        // the key and holds none.
+        // No develop and no base named: no base, never the last commit
+        // alone, which removed the key and holds none.
+        git(root, &["branch", "-m", "develop", "elsewhere"]);
         let (lines, outcome) = scanned(root, Tier::Commit, None, &digests);
-        assert_eq!(outcome, Outcome::Passed, "{lines:?}");
-        assert!(lines[0].ends_with("read, no key, password or token in them, every vault sealed"));
+        assert_eq!(
+            outcome,
+            Outcome::Failed(
+                "secrets: the change has no base to compare with: ATOMOS_AFFECTED_BASE is not \
+                 set, and the repository has no branch develop to part from"
+                    .to_owned()
+            ),
+            "{lines:?}"
+        );
+        assert!(
+            lines[1].contains("git fetch <remote> develop:develop"),
+            "{lines:?}"
+        );
+        // The block's base found by itself where develop is: where the
+        // block parts from it, its whole history read.
+        git(root, &["branch", "develop", &base]);
+        let (lines, outcome) = scanned(root, Tier::Commit, None, &digests);
+        assert_eq!(
+            outcome,
+            Outcome::Failed("1 finding(s) of the secrets scan".to_owned()),
+            "{lines:?}"
+        );
     }
 
     /// Verifies: REQ-CI-26. Technique: partition. Oracle: specification.
@@ -725,6 +742,42 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-26, REQ-CI-654. Technique: state transition at the
+    /// history's start -- no commit yet, then develop's first. Oracle:
+    /// specification -- with nothing before, everything is the change: a
+    /// key staged before the first commit is found in the tree, and after
+    /// it in the tree and in the commit that wrote it, said once.
+    #[test]
+    fn at_the_history_s_start_everything_is_the_change() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        git(root, &["init", "-q", "-b", "develop"]);
+        write(root, "ci/secrets-allowed.tsv", "# the list\n");
+        write(root, "notes.txt", &key(BODY));
+        git(root, &["add", "."]);
+        let found = Outcome::Failed("1 finding(s) of the secrets scan".to_owned());
+        let (lines, outcome) = scanned(root, Tier::Commit, None, &digests);
+        assert_eq!(outcome, found, "{lines:?}");
+        assert!(
+            lines[0].starts_with("  FAIL  notes.txt:1: a private key"),
+            "{lines:?}"
+        );
+        git(root, &["commit", "-q", "-m", "feat: the start"]);
+        let (lines, outcome) = scanned(root, Tier::Commit, None, &digests);
+        assert_eq!(outcome, found, "{lines:?}");
+        // With the list alone and nothing staged at the start: nothing.
+        let clean = tempfile::tempdir().expect("a directory of the test's own");
+        git(clean.path(), &["init", "-q", "-b", "develop"]);
+        write(clean.path(), "ci/secrets-allowed.tsv", "# the list\n");
+        git(clean.path(), &["add", "."]);
+        let (lines, outcome) = scanned(clean.path(), Tier::Commit, None, &digests);
+        assert_eq!(outcome, Outcome::Passed, "{lines:?}");
+        assert!(
+            lines[0].contains(" since the start read, no key, password or token in them"),
+            "{lines:?}"
+        );
+    }
+
     /// Verifies: REQ-CI-26. Technique: state-transition. Oracle: specification.
     /// What is staged is what the next commit takes: a key staged and since
     /// taken out of the working tree is found (defect D9).
@@ -763,7 +816,8 @@ mod tests {
         assert_eq!(
             outcome,
             Outcome::Failed(
-                "secrets: nowhere names no commit, so the history since it cannot be read"
+                "secrets: the change has no base to compare with: ATOMOS_AFFECTED_BASE names \
+                 nowhere, which is no commit of the repository"
                     .to_owned()
             )
         );

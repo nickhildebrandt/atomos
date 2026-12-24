@@ -4360,36 +4360,17 @@ for package in json.load(sys.stdin)["packages"]:
 # which crates, having first asked itself its fixed cases; a change a test may
 # read outside crates/ is all of them.
 #
-# The change is everything since the last point that was tested: on a branch
-# ahead of develop, since the two parted, so that a batch of commits run once
-# is tested as a whole; on develop itself, the tree's against HEAD where it has
-# changes and otherwise the last commit's. ATOMOS_AFFECTED_BASE names another.
-affected_base() {
-    if [ -n "${ATOMOS_AFFECTED_BASE:-}" ]; then
-        printf '%s' "$ATOMOS_AFFECTED_BASE"
-        return
-    fi
-    local parted
-    if parted="$(git -C "$REPO_ROOT" merge-base HEAD develop 2>/dev/null)" \
-        && [ "$parted" != "$(git -C "$REPO_ROOT" rev-parse HEAD)" ]; then
-        printf '%s' "$parted"
-    elif [ -n "$(git -C "$REPO_ROOT" status --porcelain)" ]; then
-        printf 'HEAD'
-    else
-        printf 'HEAD~1'
-    fi
-}
-
 # The crates a change since the base $2 is, as ci/affected.py decides, in
 # AFFECTED_CRATES -- `*` alone for every crate, none where no crate's test
-# reads what changed -- for the stage $1, whose base the variable $3 names.
-# Fails, saying why, where git or the helper could not answer.
+# reads what changed -- for the stage $1. Fails, saying why, where git or the
+# helper could not answer. The base was found before, so a comparison Git
+# refuses is the repository's fault.
 affected_crates() {
-    local what="$1" base="$2" named="$3" changed
+    local what="$1" base="$2" changed
     AFFECTED_CRATES=()
     if ! changed="$(git -C "$REPO_ROOT" diff --name-only "$base" --)"; then
         fail "$what: git cannot compare the tree with $base"
-        action "name a base that exists in $named"
+        action "make the repository readable (git status says why)"
         return 1
     fi
     # Each answer taken whole before it is read: a helper that failed and said
@@ -4442,16 +4423,28 @@ affected_selection() {
 
 stage_affected() {
     if ! have_workspace; then skip "affected tests: no workspace yet"; return 0; fi
-    local base crates=()
-    base="$(affected_base)"
-    affected_crates "affected tests" "$base" ATOMOS_AFFECTED_BASE || return 1
+    local base since crates=() said
+    # The change is everything since the last point that was tested: since
+    # the change's base, as the driver's one resolver says it (`cargo xtask
+    # base`, CONTRIBUTING §10) -- the commit the run handed, checked, or the
+    # empty tree where nothing is before. None is no base, and fails.
+    if ! said="$("$ATOMOS_CI_DRIVER" base "$REPO_ROOT")"; then
+        fail "affected tests: the change has no base to compare with, as said above"
+        return 1
+    fi
+    base="${said%%$'\t'*}"
+    # Said as the driver's jobs say it: the commit, or the start where
+    # nothing is before and the base is the empty tree.
+    since="$base"
+    if [ "$(git -C "$REPO_ROOT" cat-file -t "$base")" = tree ]; then since="the start"; fi
+    affected_crates "affected tests" "$base" || return 1
     crates=("${AFFECTED_CRATES[@]}")
     if [ ${#crates[@]} -eq 0 ]; then
-        note "affected tests: nothing changed since $base that a crate's test reads"
+        note "affected tests: nothing changed since $since that a crate's test reads"
         return 0
     fi
     if [ "${crates[*]}" = "*" ]; then
-        note "affected tests: a change since $base outside crates/ that tests read: every crate"
+        note "affected tests: a change since $since outside crates/ that tests read: every crate"
         # The oracle groups, a few seconds of a core most of them, run
         # beside the L1-L2 step's programs.
         test_steps_begin || return 1
@@ -4462,7 +4455,7 @@ stage_affected() {
         test_steps_finish
         return 0
     fi
-    note "affected tests since $base: ${crates[*]}"
+    note "affected tests since $since: ${crates[*]}"
     affected_selection "${crates[@]}"
     # Named for its crates, in order: its deadline is measured on the runs
     # of the same tests, never of another set as many.
@@ -4567,7 +4560,7 @@ stage_flakes() {
         action "name a base that exists in ATOMOS_FLAKES_BASE"
         return 1
     fi
-    affected_crates "flakes" "$base" ATOMOS_FLAKES_BASE || return 1
+    affected_crates "flakes" "$base" || return 1
     local crates=("${AFFECTED_CRATES[@]}")
     if [ ${#crates[@]} -eq 0 ]; then
         note "flakes: nothing changed since $FLAKES_BASE that a crate's test reads"
