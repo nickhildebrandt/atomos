@@ -1364,6 +1364,12 @@ msgstr "Die Potenz von null ist nicht für einen negativen Exponenten definiert"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "Das Ergebnis ist zu lang um es im Festkommaformat darzustellen. Probieren Sie andere Ergebnisformate"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "Die 0-te Wurzel einer Zahl ist nicht definiert"
 
@@ -2161,8 +2167,8 @@ msgstr "Die Fenster konnten nicht aufbewahrt werden"
 msgid "The windows hold at most %s tabs: close one first"
 msgstr "Die Fenster fassen höchstens %s Reiter: zuerst einen schließen"
 
-msgid "Error"
-msgstr "Fehler"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "Bearbeiten"

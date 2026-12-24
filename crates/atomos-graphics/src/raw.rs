@@ -882,19 +882,24 @@ pub(crate) fn terminate(display: &DisplayHandle) {
     unsafe { eglTerminate(display.0) };
 }
 
-/// `eglQueryString`: a string of `display`, copied (GR-6); none where EGL
-/// has none for `name`.
-pub(crate) fn query_string(display: &DisplayHandle, name: i32) -> Option<String> {
+/// `eglQueryString`: a string of `display`, copied (GR-6). Null is the
+/// call's failure, its code read back at once: a display that is not
+/// initialised, or a `name` EGL does not know.
+pub(crate) fn query_string(display: &DisplayHandle, name: i32) -> Result<String, Error> {
     // SAFETY: GR-1; the string EGL returns is checked for null and copied
     // before anything else is called (GR-6).
     let text = unsafe { eglQueryString(display.0, name) };
-    (!text.is_null()).then(|| {
-        // SAFETY: GR-6, a non-null pointer EGL returned is a NUL-terminated
-        // string that lives as long as the display.
-        unsafe { CStr::from_ptr(text) }
-            .to_string_lossy()
-            .into_owned()
-    })
+    if text.is_null() {
+        return Err(Error::StringQuery {
+            name,
+            code: egl_error(),
+        });
+    }
+    // SAFETY: GR-6, a non-null pointer EGL returned is a NUL-terminated
+    // string that lives as long as the display.
+    Ok(unsafe { CStr::from_ptr(text) }
+        .to_string_lossy()
+        .into_owned())
 }
 
 /// `eglBindAPI(EGL_OPENGL_ES_API)`.
@@ -2132,6 +2137,31 @@ mod tests {
     /// signatures, and what they refuse comes back as EGL's failure.
     ///
     /// Verifies: GR-7
+    #[test]
+    fn a_string_egl_does_not_know_is_its_failure_with_the_code_read_back() {
+        // Requirement: a failed eglQueryString is said as the failure it is,
+        // never read as an empty string (an empty extension list would say
+        // "lacks EGL_..." for a query that failed). Technique: partition of
+        // the names into one EGL knows and one it does not. Oracle: the EGL
+        // 1.5 specification, 3.3: an unknown name is EGL_BAD_PARAMETER
+        // (0x300C), and EGL_EXTENSIONS of an initialised display is a list.
+        let handle = surfaceless();
+        assert!(matches!(
+            query_string(&handle, EGL_NONE),
+            Err(Error::StringQuery {
+                name: EGL_NONE,
+                code: 0x300C
+            })
+        ));
+        let extensions = query_string(&handle, EGL_EXTENSIONS).expect("the extensions");
+        assert!(
+            extensions
+                .split_ascii_whitespace()
+                .any(|extension| extension == "EGL_KHR_surfaceless_context"),
+            "{extensions}"
+        );
+    }
+
     #[test]
     fn a_format_the_display_does_not_import_has_its_modifiers_refused_gr_7() {
         // GR-7: the entry point is called only on a display that advertises

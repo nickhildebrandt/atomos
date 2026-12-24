@@ -1364,6 +1364,12 @@ msgstr "Potenser af nul er ikke defineret for negative eksponenter"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "Resultatet er for langt til at blive vist i fast format. Prøv andre resultatformater"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "Den nulte rod af et tal er ikke defineret"
 
@@ -2162,8 +2168,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "Fejl"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "Redigér"

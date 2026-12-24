@@ -62,6 +62,10 @@ pub const ALARM_SET: Message = Message::new("Alarm set for %s from now");
 /// not make: it refused it, or could not be reached.
 pub const NOT_CHANGED: Message = Message::new("Alarms and timers could not be changed");
 
+/// The toast of the sound chooser where the sound chosen could not be
+/// played as a preview.
+pub const SOUND_NOT_PLAYED: Message = Message::new("The sound could not be played");
+
 /// The stopwatch's start button while it runs.
 pub const PAUSE: Message = Message::new("_Pause");
 /// The stopwatch's second button while it runs.
@@ -210,6 +214,7 @@ pub fn all() -> Vec<Message> {
         service::TIME_IS_UP,
         service::TIMER_FINISHED,
         NOT_CHANGED,
+        SOUND_NOT_PLAYED,
         PAUSE,
         LAP,
         RESUME,

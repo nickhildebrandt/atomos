@@ -1363,6 +1363,12 @@ msgstr "مەنپىي سانىڭ نۆلىنچى دەرىجىسىگە ئېنىقل
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "نەتىجە بەك ئۇزۇن بولغانلىقتىن مۇقىم پىچىمدا كۆرسىتەلمەيدۇ. باشقا نەتىجە پىچىمىنى سىناڭ"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "ساننىڭ نۆل كىۋادرات يىلتىزى يوق"
 
@@ -2147,8 +2153,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "خاتالىق"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "تەھرىر"

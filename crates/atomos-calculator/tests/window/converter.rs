@@ -97,6 +97,20 @@ fn key(entry: &gtk::TextView, keyval: Key, modifiers: ModifierType) -> bool {
     handled
 }
 
+/// What the converter's status line says where an entry is no number.
+const NOT_A_NUMBER: &str = "The value to convert is not a number";
+
+/// What the converter's status line shows: its text where the line is on
+/// the screen, nothing where it is not.
+fn status(converter: &Converter) -> String {
+    let line = super::part::<gtk::Label>(converter, "status");
+    if line.is_mapped() {
+        line.text().into()
+    } else {
+        String::new()
+    }
+}
+
 /// A number in thousands written with the display's separator.
 fn grouped(window: &Window, groups: &[&str]) -> String {
     groups.join(&on(window).equation().thousands_separator())
@@ -320,7 +334,8 @@ pub(crate) fn multiples_of_pi() {
     press(&window, "cal.clear", None);
     entered(&window, "x");
     entered(&window, PI);
-    assert_eq!(converter.texts(), pair("x\u{3c0}", "Error"));
+    assert_eq!(converter.texts(), pair("x\u{3c0}", ""));
+    assert_eq!(status(&converter), NOT_A_NUMBER);
     window.destroy();
 }
 
@@ -549,13 +564,26 @@ pub(crate) fn focus_moves() {
     assert_eq!(converter.texts(), pair(thousands, millions));
     focus(&from_entry);
     entered(&window, "x");
-    assert_eq!(converter.texts(), pair("1234x", "Error"));
+    assert_eq!(converter.texts(), pair("1234x", ""));
+    assert_eq!(status(&converter), NOT_A_NUMBER);
     focus(&to_entry);
     assert_eq!(converter.texts(), pair("0", "0"));
     entered(&window, "y");
-    assert_eq!(converter.texts(), pair("Error", "y"));
+    assert_eq!(converter.texts(), pair("", "y"));
+    assert_eq!(status(&converter), NOT_A_NUMBER);
     focus(&from_entry);
     assert_eq!(converter.texts(), pair("0", "0"));
+    // An entry written from its value again ends the converter's failure,
+    // and an entry emptied says nothing.
+    assert_eq!(status(&converter), "");
+    entered(&window, "x");
+    assert_eq!(status(&converter), NOT_A_NUMBER);
+    press(&window, "cal.backspace", None);
+    assert_eq!(converter.texts(), pair("", ""));
+    assert_eq!(status(&converter), "");
+    entered(&window, "5");
+    assert_eq!(converter.texts(), pair("5", "5\u{d7}10\u{b3}"));
+    assert_eq!(status(&converter), "");
     window.destroy();
 }
 
@@ -676,8 +704,10 @@ pub(crate) fn context_menus() {
 }
 
 /// Pasting needs an edited entry; the window's paste reaches the
-/// converter; a text longer than an expression is refused; a pasted
-/// number's digit groups are read past.
+/// converter; a text that would make the entry longer than an expression is
+/// refused, and said; a clipboard without text is said and changes
+/// nothing, also from the context menu, which replaces the entry's text
+/// only once a text has come; a pasted number's digit groups are read past.
 pub(crate) fn paste_needs_an_entry() {
     let (window, converter) = converting("length", "meter", "centimeter");
     focus(&super::part::<gtk::DropDown>(&converter, "category_combo"));
@@ -690,25 +720,121 @@ pub(crate) fn paste_needs_an_entry() {
     converter.paste();
     super::until("the paste", || converter.texts().0 == "42");
     assert_eq!(converter.texts(), pair("42", "4200"));
-    clipboard().set_text(&"9".repeat(1 << 17));
+    // Requirement: a paste is bounded with the entry's text by the
+    // evaluation's input_characters, and its refusal said (archreview-r31
+    // R31-10). Technique: boundary values. Oracle: Limits::interactive().
+    let bound = atomos_calculator_model::budget::Limits::interactive().input_characters;
+    clipboard().set_text(&"9".repeat(bound - 1));
     converter.paste();
-    settled();
+    super::until("the refusal", || !status(&converter).is_empty());
     assert_eq!(
         converter.texts(),
         pair("42", "4200"),
         "a paste too long is refused"
     );
+    assert_eq!(status(&converter), "The value to convert is too long");
+    clipboard()
+        .set_content(None::<&gtk::gdk::ContentProvider>)
+        .unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    // An entry that holds a value again ends the converter's failure.
+    from_entry.buffer().set_text("42");
+    settled();
+    assert_eq!(status(&converter), "");
+    converter.paste();
+    super::until("the clipboard's failure", || !status(&converter).is_empty());
+    assert_eq!(status(&converter), "The clipboard holds no text to paste");
+    assert_eq!(converter.texts(), pair("42", "4200"));
+    from_entry.buffer().set_text("42");
+    settled();
+    assert_eq!(status(&converter), "");
+    act(&converter, "context-menu.popup");
+    act(&converter, "context-menu.paste");
+    super::until("the menu's paste", || !status(&converter).is_empty());
+    assert_eq!(status(&converter), "The clipboard holds no text to paste");
+    assert_eq!(
+        converter.texts(),
+        pair("42", "4200"),
+        "the menu's paste keeps the text"
+    );
+    super::part::<gtk::PopoverMenu>(&from_entry, "from_context_menu").popdown();
+    focus(&from_entry);
+    let buffer = from_entry.buffer();
+    buffer.place_cursor(&buffer.end_iter());
+    clipboard().set_text(&"9".repeat(bound - 2));
+    converter.paste();
+    super::until("the paste at the bound", || {
+        converter.texts().0.chars().count() == bound
+    });
+    buffer.set_text("42");
+    settled();
+    assert_eq!(converter.texts(), pair("42", "4200"));
     clipboard().set_text("7");
     WidgetExt::activate_action(&window, "win.paste", None)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     super::until("the second paste", || converter.texts().0 != "42");
     assert_eq!(converter.texts(), pair("427", "42700"));
+    // A lone zero the paste replaces is no character kept (the fix
+    // round's self-review): a paste of the bound into a cleared entry.
+    press(&window, "cal.clear", None);
+    assert_eq!(converter.texts().0, "0");
+    clipboard().set_text(&"9".repeat(bound));
+    converter.paste();
+    super::until("the paste of the bound", || {
+        converter.texts().0.chars().count() == bound
+    });
+    assert_eq!(status(&converter), "");
     let separated = grouped(&window, &["1", "000"]);
     press(&window, "cal.clear", None);
     clipboard().set_text(&separated);
     converter.paste();
     super::until("the third paste", || converter.texts().0 != "0");
     assert_eq!(converter.texts(), pair(&separated, "100000"));
+    window.destroy();
+}
+
+/// A failure of the converter is said in the view that caused it: on the
+/// converter's own status line, an accessible status, never on the
+/// display's, which the Conversion view hides; leaving the view ends it.
+pub(crate) fn failures_stay_in_their_view() {
+    // Requirement: a converter's failure is seen where it happened and
+    // cleared when that view is left, and one that comes while the view is
+    // left is not said (archreview-r31 R31-10; the coordinator's ruling on
+    // the quietfailures review's finding 1). Technique: state transition --
+    // failed, view left, failed while hidden, view entered again -- with no
+    // entry focused, so that no focus change ends the failure in the
+    // handler's place. Oracle: what is mapped on the screen and the line's
+    // accessible role.
+    let (window, converter) = converting("length", "kilometer", "meter");
+    let line = super::part::<gtk::Label>(&converter, "status");
+    assert!(!line.is_visible(), "no failure, no line");
+    let (from_entry, _) = entries(&converter);
+    focus(&from_entry);
+    entered(&window, "x");
+    assert!(line.is_mapped(), "the converter's line is on the screen");
+    assert_eq!(line.accessible_role(), gtk::AccessibleRole::Status);
+    assert_eq!(status(&converter), NOT_A_NUMBER);
+    assert!(!on(&window).display().is_mapped());
+    assert_eq!(on(&window).equation().status(), "");
+    focus(&super::part::<gtk::DropDown>(&converter, "category_combo"));
+    assert_eq!(status(&converter), "");
+    from_entry.buffer().set_text("x");
+    settled();
+    assert_eq!(status(&converter), NOT_A_NUMBER);
+    window.set_view(View::Basic);
+    settled();
+    assert!(!line.is_visible(), "leaving the view ended the failure");
+    assert!(on(&window).display().is_mapped());
+    assert_eq!(
+        on(&window).equation().status(),
+        "",
+        "the display does not say the converter's failure"
+    );
+    from_entry.buffer().set_text("y");
+    settled();
+    assert!(!line.is_visible(), "a failure while hidden is not said");
+    window.set_view(View::Conversion);
+    settled();
+    assert_eq!(status(&converter), "");
     window.destroy();
 }
 
@@ -750,4 +876,23 @@ pub(crate) fn never_attached() {
     assert_eq!(converter.texts(), pair("0.", ""));
     converter.set_category("length");
     assert_eq!(converter.category(), "");
+    // Requirement: a converter without an equation to read in takes a
+    // focus move and a paste that finds no text, changes neither entry for
+    // them and says the paste's failure on its own line (archreview-r31
+    // R31-10). Technique: state transition of an unattached converter.
+    // Oracle: its texts as they were, and its status line.
+    let window = gtk::Window::new();
+    window.set_child(Some(&converter));
+    window.present();
+    let (from_entry, to_entry) = entries(&converter);
+    focus(&from_entry);
+    clipboard()
+        .set_content(None::<&gtk::gdk::ContentProvider>)
+        .unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    converter.paste();
+    super::until("the clipboard's failure", || !status(&converter).is_empty());
+    assert_eq!(status(&converter), "The clipboard holds no text to paste");
+    focus(&to_entry);
+    assert_eq!(converter.texts(), pair("0.", ""));
+    window.destroy();
 }

@@ -1366,6 +1366,12 @@ msgstr "Potenciranje vrednosti nič ni določeno za negativne potence"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "Rezultat je predolg za prikaz v fiksni obliki. Preizkusite druge oblike zapisa rezultatov"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "Ničti koren števila ni določen"
 
@@ -2166,8 +2172,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "Napaka"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "Uredi"

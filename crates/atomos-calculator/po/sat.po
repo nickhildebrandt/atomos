@@ -1365,6 +1365,12 @@ msgstr "ᱥᱩᱱ ᱨᱮᱭᱟᱜ ᱫᱟᱲᱮ ᱫᱚ ᱱᱮᱜᱮᱴᱤᱵᱷ �
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "ᱚᱨᱡᱚ ᱫᱚ ᱟᱹᱰᱤ ᱡᱮᱞᱮᱝ ᱜᱮᱭᱟ ᱴᱷᱟᱹᱣᱠᱟᱹ ᱯᱨᱚᱨᱩᱢ ᱨᱮ ᱩᱫᱩᱜ ᱞᱟᱹᱜᱤᱫ ᱾ ᱮᱴᱟᱜ ᱚᱨᱡᱚ ᱨᱩᱯ ᱠᱚ ᱠᱩᱨᱩᱢᱩᱴᱩᱭ ᱢᱮ"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "ᱢᱤᱫ ᱮᱞ ᱨᱮᱭᱟᱜ ᱥᱩᱱ ᱢᱩᱨ ᱫᱚ ᱵᱟᱝ ᱩᱱᱩᱨᱩᱢ ᱟᱠᱟᱱᱟ"
 
@@ -2157,8 +2163,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "ᱦᱩᱰᱟᱹᱜ"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "ᱥᱟᱯᱲᱟᱣ"

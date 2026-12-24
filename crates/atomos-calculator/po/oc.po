@@ -1364,6 +1364,12 @@ msgstr "La poténcia de zèro es pas definida per d'exponents negatius"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "Lo resultat es tròp long per èsser afichat en format fixe. Ensajatz d'autres formats de resultat"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "La raiç zèro d’un nombre es pas definida"
 
@@ -2153,8 +2159,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "Error"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "Modificar"

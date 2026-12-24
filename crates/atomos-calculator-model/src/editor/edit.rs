@@ -114,12 +114,18 @@ impl Editor {
     /// inserted at its start, one step of the history. Typing, the keys that
     /// delete, a cut and a drop come this way, through upstream's
     /// overrides; the buttons and the keys upstream handled itself call the
-    /// operations of their own.
+    /// operations of their own. An edit that would leave an expression
+    /// longer than an evaluation reads is refused whole (the editor's bound
+    /// on input).
     pub fn replace_text(&mut self, range: Range<usize>, text: &str) {
+        let characters: Vec<char> = text.chars().collect();
+        let (start, end) = (range.start.min(range.end), range.start.max(range.end));
+        if !self.admits(&self.replacement(start..end, characters.len())) {
+            return;
+        }
         self.command(|editor| {
-            editor.delete_range(range.start, range.end);
-            let characters: Vec<char> = text.chars().collect();
-            editor.insert_text(range.start.min(range.end), &characters);
+            editor.delete_range(start, end);
+            editor.insert_text(start, &characters);
         });
     }
 
@@ -135,8 +141,12 @@ impl Editor {
     }
 
     /// Shows a text, without an answer in it (`set`): an equation from the
-    /// command line or the history view (`display_selected`).
+    /// command line or the history view (`display_selected`). A text longer
+    /// than an evaluation reads is refused (the editor's bound on input).
     pub fn set(&mut self, text: &str) {
+        if !self.admits(&self.replacement(0..self.buffer.length(), text.chars().count())) {
+            return;
+        }
         self.command(|editor| {
             editor.set_text(text);
             editor.buffer.set_answer(None);
@@ -239,7 +249,9 @@ impl Editor {
             .collect()
     }
 
-    /// Inserts pasted text (`on_paste`), each line break a space.
+    /// Inserts pasted text (`on_paste`), each line break a space; as
+    /// [`Editor::insert`], a paste that would leave an expression longer
+    /// than an evaluation reads is refused.
     pub fn paste(&mut self, text: &str) {
         self.insert(&text.replace('\n', " "));
     }

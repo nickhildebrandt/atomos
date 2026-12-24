@@ -27,7 +27,8 @@ use atomos_calculator_model::functions::user::Definition;
 use atomos_calculator_model::number::{AngleUnit, Number, RandomStream};
 use atomos_calculator_model::serialiser::{Format, Serialiser};
 use atomos_calculator_model::session::{Finished, Outcome, Session};
-use atomos_calculator_model::text::{self, Text};
+use atomos_calculator_model::text::Text;
+use atomos_calculator_model::units::value::Notation;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 
@@ -262,6 +263,22 @@ impl Editor {
         self.display().serialiser().radix
     }
 
+    /// How the person writes numbers: their radix and digit group
+    /// separator.
+    pub(crate) fn notation(&self) -> Notation {
+        let serialiser = self.display().serialiser();
+        Notation {
+            radix: serialiser.radix,
+            separator: serialiser.separator,
+        }
+    }
+
+    /// Says a failure of the program's own on the status line, as a
+    /// financial calculation's failure is said; the next edit ends it.
+    pub(crate) fn set_failure(&mut self, failure: Text) {
+        self.failure = Some(failure);
+    }
+
     /// The separator of digit groups.
     pub(crate) fn thousands_separator(&self) -> char {
         self.display().serialiser().group_separator()
@@ -435,14 +452,11 @@ impl Editor {
         self.display().copy_text()
     }
 
-    /// Pastes text: one longer than an expression may be is refused, as
-    /// an evaluation would refuse it.
+    /// Pastes text: a paste that would leave an expression longer than an
+    /// evaluation reads is refused, as typing and a drop are (the model's
+    /// `editor::bound`).
     pub(crate) fn paste(&mut self, text: &str) {
-        if text.chars().count() > Limits::interactive().input_characters {
-            self.failure = Some(Text::of(text::EXPRESSION_TOO_LONG));
-        } else {
-            self.display_mut().paste(text);
-        }
+        self.display_mut().paste(text);
     }
 
     /// Whether a solve or a financial calculation runs.
@@ -481,7 +495,7 @@ impl Editor {
             Err(error) => {
                 journal::failed(Priority::Error, "a solve failed", &error);
                 self.clear();
-                self.failure = Some(Text::of(messages::CALCULATION_FAILED));
+                self.set_failure(Text::of(messages::CALCULATION_FAILED));
                 (None, None)
             }
         }
@@ -526,7 +540,7 @@ impl Editor {
             Effect::Definition(function) => match self.names.define(function) {
                 Ok(()) => true,
                 Err(error) => {
-                    self.failure = Some(error.text);
+                    self.set_failure(error.text);
                     false
                 }
             },
@@ -571,10 +585,10 @@ impl Editor {
         self.financing = None;
         match result {
             Ok(Ok(value)) => self.display_mut().set_number(&value),
-            Ok(Err(error)) => self.failure = Some(error.text),
+            Ok(Err(error)) => self.set_failure(error.text),
             Err(error) => {
                 journal::failed(Priority::Error, "a financial calculation failed", &error);
-                self.failure = Some(Text::of(messages::CALCULATION_FAILED));
+                self.set_failure(Text::of(messages::CALCULATION_FAILED));
             }
         }
     }
@@ -710,9 +724,11 @@ fn separators(written: &str) -> (char, Option<char>) {
 
 #[cfg(test)]
 mod tests {
+    use atomos_calculator_model::text;
+
     use super::{
         Calculation, Editor, Format, Limits, Names, Number, Panicked, Serialiser, Settings,
-        messages, separators, text, write_dms, write_within,
+        messages, separators, write_dms, write_within,
     };
 
     #[test]
@@ -783,15 +799,33 @@ mod tests {
     }
 
     #[test]
-    fn a_paste_longer_than_an_expression_is_refused() {
+    fn every_way_in_is_bounded_by_what_an_evaluation_reads() {
+        // Requirement: a paste, a drop and typing are bounded alike by the
+        // evaluation's input_characters (archreview-r31 R31-10). Technique:
+        // boundary values, the bound and one past it. Oracle:
+        // Limits::interactive() and the evaluation's own message.
+        let bound = Limits::interactive().input_characters;
         let mut editor = Editor::new(Names::new(Settings::default()));
-        let long = "1".repeat(Limits::interactive().input_characters + 1);
         editor.place(0, None);
-        editor.paste(&long);
+        editor.paste(&"1".repeat(bound + 1));
         assert_eq!(editor.text(), "");
         assert_eq!(
             editor.status().map(|status| status.message),
             Some(text::EXPRESSION_TOO_LONG)
         );
+        editor.type_text(0, &"2".repeat(bound - 1));
+        assert_eq!(editor.status(), None);
+        editor.type_text(0, "34");
+        assert_eq!(
+            editor.text().chars().filter(char::is_ascii_digit).count(),
+            bound - 1
+        );
+        assert_eq!(
+            editor.status().map(|status| status.message),
+            Some(text::EXPRESSION_TOO_LONG)
+        );
+        editor.type_text(0, "3");
+        assert_eq!(editor.status(), None);
+        assert!(editor.text().starts_with('3'));
     }
 }
