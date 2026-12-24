@@ -13,7 +13,7 @@
 //! the link says an MTU of no more than 1492 until an Echo-Request of the
 //! full size came back (RFC 4638 section 5.2). Our own magic number coming
 //! back -- in a request, a Nak, an echo -- is a sign of a looped-back link,
-//! and [`lcp::LOOPBACK_LIMIT`] of them end it.
+//! and [`lcp::LOOPBACK_LIMIT`](crate::lcp::LOOPBACK_LIMIT) of them end it.
 //!
 //! A protocol the link does not speak is Protocol-Rejected once LCP is
 //! open, EAP's among them, unread (M4.29); CCP's too, as nothing here
@@ -34,11 +34,12 @@ use std::time::Duration;
 
 use atomos_pppoe::negotiation::{self, Event, GivenUp, Negotiator, Output, State};
 use atomos_pppoe::ppp::control::{self, code};
+use atomos_pppoe::ppp::lcp::PPPOE_MRU;
 use atomos_pppoe::ppp::{self, Method, protocol};
 
 use crate::authentication::{Credentials, Policy, Proof, Step};
 use crate::ipcp::AddressOptions;
-use crate::lcp::{self, LinkOptions};
+use crate::lcp::LinkOptions;
 use crate::{Action, Fact, Failure, Notice, Packet, Protocol, Randomness, Timer, escaped};
 
 /// Echo-Requests of the full size sent before a larger payload is given up
@@ -569,11 +570,11 @@ impl Link {
         // A Code-Reject quotes no more than the concentrator receives.
         self.lcp.set_peer_mru(mtu);
         self.ipcp.set_peer_mru(mtu);
-        self.said_link(mtu.min(lcp::PPPOE_MRU), actions);
+        self.said_link(mtu.min(PPPOE_MRU), actions);
         if !self.echo.off {
             actions.push(Action::Arm(Timer::Echo, self.watch.interval));
         }
-        if mtu > lcp::PPPOE_MRU {
+        if mtu > PPPOE_MRU {
             self.probe_sent(1, actions);
         }
         match (self.lcp.options().method(), credentials) {

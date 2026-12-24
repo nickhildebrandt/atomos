@@ -36,10 +36,18 @@
 //! already: it is discarded, as RFC 1661 sections 5.2 to 5.4 discard a
 //! reply that is not to the last request, and as pppd does -- where the
 //! table's RCA and RCN would take an open layer down for a stray packet.
+//!
+//! The client's options are its own crate's; the access concentrator's,
+//! the other end of the line, are [`concentrator`]'s: one automaton for
+//! both, so that the provider a test dials negotiates by the same table as
+//! the machine that dials it.
+
+pub mod concentrator;
 
 use std::time::Duration;
 
 use crate::ppp::control::{self, code};
+use crate::ppp::lcp::PPPOE_MRU;
 use crate::ppp::options::{self, ConfigurationOption};
 
 /// The Restart timer's period (RFC 1661 section 4.6).
@@ -54,11 +62,6 @@ pub const MAX_CONFIGURE: u8 = 10;
 /// Configure-Naks sent without a Configure-Ack, after which a Nak is a
 /// Reject (RFC 1661 section 4.6).
 pub const MAX_FAILURE: u8 = 5;
-
-/// The peer's MRU until LCP agreed one: what a PPPoE link carries (RFC
-/// 2516 section 7), which a Code-Reject quotes no more than, less its own
-/// header (RFC 1661 section 5.6).
-const PPPOE_MRU: u16 = 1492;
 
 /// Requests and refusals of one negotiation, sent before it converges,
 /// after which it is given up: three times what a silent peer is sent.
@@ -275,6 +278,33 @@ pub enum Verdict {
     Reject(Vec<u8>),
 }
 
+impl Verdict {
+    /// The verdict on a request of which `rejected` are refused as they
+    /// came and each of `naked` -- the option as it came, and the value
+    /// suggested instead -- is to be had otherwise: a Reject before any Nak
+    /// (RFC 1661 section 5.4), what would be Naked Rejected where
+    /// `refusing` (section 4.6), and an Ack where neither is left. The one
+    /// rule every [`Options::judge`] answers by.
+    #[must_use]
+    pub fn of(rejected: Vec<u8>, naked: Vec<(Vec<u8>, Vec<u8>)>, refusing: bool) -> Self {
+        if !rejected.is_empty() {
+            return Self::Reject(rejected);
+        }
+        if naked.is_empty() {
+            return Self::Ack;
+        }
+        if refusing {
+            return Self::Reject(naked.into_iter().flat_map(|(whole, _)| whole).collect());
+        }
+        Self::Nak(
+            naked
+                .into_iter()
+                .flat_map(|(_, suggested)| suggested)
+                .collect(),
+        )
+    }
+}
+
 /// A protocol's own options: what it asks for, and what it makes of what
 /// the peer asks for and answers.
 pub trait Options {
@@ -354,7 +384,8 @@ pub struct Negotiator<O> {
     /// The Restart timer expired on a request of ours in Req-Sent, and the
     /// peer has sent nothing since.
     expired: bool,
-    /// The most the peer receives: what a Code-Reject quotes no more than.
+    /// The most the peer receives: what a Code-Reject quotes no more than
+    /// -- until LCP agreed it, what a PPPoE link carries.
     peer_mru: u16,
     options: O,
 }
@@ -1491,5 +1522,36 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
                 proptest::prop_assert!(outcome.elapsed <= RESTART * 4, "{:?}", outcome.elapsed);
             }
         }
+    }
+
+    /// Verifies: REQ-PPPOE-4. Technique: decision-table. Oracle: specification.
+    /// A request is answered by one rule at either end: a Reject of what is
+    /// refused before any Nak, what would be Naked Rejected once refusing,
+    /// a Nak of the values suggested, and an Ack where nothing is left.
+    /// Its inputs: every rule of the table (rejected or not, naked or not,
+    /// refusing or not).
+    #[test]
+    fn a_request_is_rejected_before_it_is_naked_and_acknowledged_where_nothing_is_left() {
+        let rejected = || vec![2, 6, 0, 0, 0, 0];
+        let naked = || vec![(vec![1, 4, 5, 220], vec![1, 4, 2, 64])];
+        for refusing in [false, true] {
+            assert_eq!(
+                Verdict::of(rejected(), naked(), refusing),
+                Verdict::Reject(rejected())
+            );
+            assert_eq!(
+                Verdict::of(rejected(), Vec::new(), refusing),
+                Verdict::Reject(rejected())
+            );
+            assert_eq!(Verdict::of(Vec::new(), Vec::new(), refusing), Verdict::Ack);
+        }
+        assert_eq!(
+            Verdict::of(Vec::new(), naked(), false),
+            Verdict::Nak(vec![1, 4, 2, 64])
+        );
+        assert_eq!(
+            Verdict::of(Vec::new(), naked(), true),
+            Verdict::Reject(vec![1, 4, 5, 220])
+        );
     }
 }
