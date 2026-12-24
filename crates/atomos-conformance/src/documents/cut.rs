@@ -21,7 +21,7 @@ use pulldown_cmark::HeadingLevel;
 use super::{missing, module, read};
 use crate::day::Day;
 use crate::syntax;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}12e";
@@ -50,6 +50,7 @@ pub(crate) const RULE: Rule = Rule {
     // The pages matched to the modules in scope.
     class: Class::Positive,
     set: Set::Docs,
+    reach: Reach::Tree,
     places: &[SOURCES, PAGES],
     check,
     breakers: &[

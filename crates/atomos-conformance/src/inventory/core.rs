@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 
 use crate::syntax;
 use crate::test_code::CRATES;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}7 core";
@@ -45,6 +45,7 @@ pub(crate) const RULE: Rule = Rule {
     // once.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[

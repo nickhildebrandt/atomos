@@ -51,7 +51,7 @@ use syn::ext::IdentExt as _;
 use syn::visit::Visit;
 
 use crate::syntax::{self, is_production, is_rust, is_test};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}3 starters";
@@ -481,6 +481,10 @@ pub(crate) const RULE: Rule = Rule {
     // program started, the property of §3 itself.
     class: Class::Security,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: PLACES,
     check,
     breakers: &[

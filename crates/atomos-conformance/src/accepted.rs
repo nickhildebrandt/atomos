@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 
 use syn::visit::Visit;
 
-use crate::{Case, Class, Finding, Rule, Set, Tree, syntax};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, syntax};
 
 /// The paragraph.
 const PARAGRAPH: &str = "§10";
@@ -140,6 +140,7 @@ pub(crate) const RULE: Rule = Rule {
     // tree's own.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: BREAKERS,

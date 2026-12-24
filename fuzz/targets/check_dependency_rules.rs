@@ -8,7 +8,7 @@
 //! writes them. Whatever they are, the rules answer with findings, each in
 //! a file of the tree or at one of the rule's places, and never stop.
 
-use atomos_conformance::{Set, Tree, check, of};
+use atomos_conformance::{Scope, Set, Tree, check, of};
 
 /// One run: the rule's passing tree, one file of it the input.
 fn exercise(data: &[u8]) {
@@ -29,7 +29,7 @@ fn exercise(data: &[u8]) {
             tree.insert(*path, original.as_bytes());
         }
     }
-    for finding in check(std::slice::from_ref(rule), &tree) {
+    for finding in check(std::slice::from_ref(rule), &tree, Scope::Whole) {
         assert!(
             case.files.iter().any(|(path, _)| *path == finding.path)
                 || rule.places.contains(&finding.path.as_str()),

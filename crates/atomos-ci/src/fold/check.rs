@@ -584,7 +584,7 @@ pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<u
     let rules = atomos_conformance::RULES;
     let places = atomos_conformance::places(rules);
     let found = |tree: &Tree| {
-        atomos_conformance::check(rules, tree)
+        atomos_conformance::check(rules, tree, atomos_conformance::Scope::Whole)
             .iter()
             .map(ToString::to_string)
             .collect::<Vec<_>>()

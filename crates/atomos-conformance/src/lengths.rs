@@ -17,7 +17,7 @@
 
 use crate::listed::Listed;
 use crate::syntax::is_rust;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}5d rule 10";
@@ -64,6 +64,10 @@ pub(crate) const RULE: Rule = Rule {
     // it, both ways.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[LIST],
+    },
     places: PLACES,
     check,
     breakers: &[
@@ -163,7 +167,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             ),
         });
     }
-    findings.extend(list.unused(&kept, PARAGRAPH, |key| {
+    findings.extend(list.unused(tree, &kept, PARAGRAPH, |key| {
         format!("lists {}, which is no file over {LIMIT} lines now", key[0])
     }));
     findings

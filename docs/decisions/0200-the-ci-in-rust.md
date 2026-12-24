@@ -137,7 +137,20 @@ would compile them a second time. The alias is
 `xtask = "run --quiet --profile tooling --package atomos-xtask --"`, the
 profile `[profile.tooling] inherits = "dev", opt-level = 1`: the full parse
 of the repository's Rust takes 0.39 s at opt-level 1 against 1.70 s in dev
-(measured for the research).
+(measured for the research). (*Amended 2026-12-24*, block oneparse,
+roadmap M0.213: `syn` and `proc-macro2`, the parser the rules read Rust
+with, at opt-level 3 in the profile, the rules' own crate at its 1.
+Measured warm over nine rounds, the processor time of the driver's build
+after a rule's one line changed plus stage 1's two rules jobs, against
+opt-level 1: a lane that edits no rule spends 2.8 s less (4.1 s against
+develop's merge base), a lane that edits a rule 0.9 s more, within the
+spread of 2.9 s; the rules' crate at 3 as well would cost that lane 13 to
+15 s more at every gate, its rebuild 51.7 s against 33.9 s, more than any
+lane gains -- [measurement
+0220](../measurements/0220-the-processor-time-of-stage-1.md), "One
+reading, and what a change touched". And in the commit tier a rule that
+judges file by file reads the files a change touched, every rule every
+file in the feature and release tiers, CONTRIBUTING §10.)
 
 ### A run
 

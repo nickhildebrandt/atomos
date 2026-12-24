@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The root manifest.
 pub(crate) const ROOT: &str = "Cargo.toml";
@@ -389,6 +389,7 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
     // A table matched to the tree (measurement 0182).
     class: Class::Positive,
     set: Set::Deps,
+    reach: Reach::Tree,
     places: &[CONTRIBUTING, ROOT, "crates/"],
     check: table,
     breakers: &[
@@ -739,6 +740,7 @@ pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
     holds: "every dependency versioned once, in the root manifest, and the fuzz targets' lock at the workspace's versions",
     class: Class::Positive,
     set: Set::Deps,
+    reach: Reach::Tree,
     places: &[LOCK, "crates/", "fuzz/Cargo.lock", FUZZ],
     check: once,
     breakers: &[
@@ -1033,6 +1035,7 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
     holds: "a member manifest has its sections in one order, inherits publish, says its row's sentence, lists its dependencies by name, and a program an image carries or a command line installed depends on atomos-version",
     class: Class::Positive,
     set: Set::Deps,
+    reach: Reach::Tree,
     places: &[CONTRIBUTING, "crates/"],
     check: shape,
     breakers: &[
@@ -1387,6 +1390,7 @@ pub(crate) const DEPENDENCY_RECORDS: Rule = Rule {
     holds: "every direct dependency of a member or of the fuzz targets has a paragraph in docs/decisions/",
     class: Class::Positive,
     set: Set::Deps,
+    reach: Reach::Tree,
     places: &[ROOT, DECISIONS, "crates/", FUZZ],
     check: recorded,
     breakers: &[
