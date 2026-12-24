@@ -27,9 +27,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use crate::Error;
 use crate::toml::{Statement, Token, inline, statements, string, strings};
-
-pub use crate::toml::Error;
 
 /// What a manifest says of the crates a build links.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
