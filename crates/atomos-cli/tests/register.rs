@@ -297,7 +297,7 @@ fn an_infrastructure_machine_is_locked_only_by_its_name_once_its_site_is_said() 
 
     // A name given to --yes is read by a lock alone.
     let (ok, said) = run(&at, &["--yes=gw", "device", "unlock", "gw"], &[PHRASE]);
-    assert!(!ok && said.contains("writes over none"), "{said}");
+    assert!(!ok && said.contains("confirms none of these"), "{said}");
     // An endpoint's lock asks for no name, and reads none given.
     let (ok, said) = run(
         &at,

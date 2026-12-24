@@ -18,7 +18,7 @@ use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported}
 use super::building::{
     built, built_answering, on_what_it_needs, setup_credential, started_from, wire,
 };
-use super::kept::vault_secret;
+use super::kept::machine_own;
 use super::prober::the_prober_built;
 use super::projects::with_its_vault;
 use super::vaulted::PASSPHRASE;
@@ -133,13 +133,13 @@ pub(crate) fn router_building(router_at: &Path, project: &Path, settings: &Path)
 /// client binds its networks itself, to the slots its cards are in. The
 /// prober is the image every test with a world builds for it. The router
 /// asks a card of its bond plugged in again by a test of its own
-/// ([`card_returned_asked`]). The router's file, and its own passphrase,
-/// which its hypervisor hands it.
+/// ([`card_returned_asked`]). The router's file, and its own vault and
+/// passphrase ([`machine_own`]): its hypervisor is handed the passphrase.
 pub(crate) fn router_client_and_world_built(
     router_at: &Path,
     client_at: &Path,
     world_at: &Path,
-) -> (PathBuf, String) {
+) -> (PathBuf, (String, String)) {
     let (project, settings) = the_router_s_project(router_at);
     // The router asks a card of its bond plugged in again by a test of its
     // own, written here.
@@ -179,7 +179,7 @@ pub(crate) fn router_client_and_world_built(
         world.join().expect("the prober built");
         router.join().expect("the router built")
     });
-    (router, vault_secret(&project, "passphrase_router"))
+    (router, machine_own(&project, "router"))
 }
 
 /// The router of `at`, opened by `own`, its way out on `way_out` and its
@@ -190,7 +190,7 @@ pub(crate) fn router_client_and_world_built(
 /// ([`on_what_it_needs`]).
 pub(crate) fn the_router(
     at: &Path,
-    own: &str,
+    (vault, own): (&str, &str),
     way_out: Network,
     failing_where_it_boots: &[&str],
 ) -> machine::Machine {
@@ -207,10 +207,13 @@ pub(crate) fn the_router(
             // Beside its passphrase, the image's key the stand-in for atomos
             // Setup installs its vault with at the first start
             // (D-20261224-0120).
-            credentials: [credential("atomos.vault", own), setup_credential(at, own)]
-                .into_iter()
-                .chain(failing(failing_where_it_boots))
-                .collect(),
+            credentials: [
+                credential("atomos.vault", own),
+                setup_credential(at, vault, own),
+            ]
+            .into_iter()
+            .chain(failing(failing_where_it_boots))
+            .collect(),
             ports: vec![asked(at)],
             ..described(at)
         },

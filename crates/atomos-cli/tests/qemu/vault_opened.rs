@@ -31,7 +31,7 @@ use crate::acceptance::building::{
     enrolled_firmware, its_raw_disk, laying, on_what_it_needs, output, setup_credential,
     started_from,
 };
-use crate::acceptance::kept::{said_times, with_ssh_forwarded_to};
+use crate::acceptance::kept::{machine_vault, said_times, with_ssh_forwarded_to};
 use crate::acceptance::keyring_order;
 use crate::acceptance::shares::{every_part_held_within_its_share, its_uki};
 use crate::acceptance::vaulted::{
@@ -79,6 +79,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     });
     acknowledging(&at, "vaulted.atomos.yaml", ROOT_READS_THE_JOURNAL);
     let own = vaulted_built(&at, &configuration);
+    let vault = machine_vault(&at, "vaulted");
     the_sensor_is_handed_its_file(&at);
     its_raw_disk(&at);
 
@@ -102,7 +103,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
                     // start (D-20261224-0120).
                     [
                         credential("atomos.vault", &own),
-                        setup_credential(&at, &own),
+                        setup_credential(&at, &vault, &own),
                     ]
                     .into_iter()
                     .chain(qemu::failing(&behind_the_provider))
@@ -531,6 +532,7 @@ fn a_vault_that_stays_shut_leaves_the_machine_serving_its_networks() {
     acknowledging(&at, "vaulted.atomos.yaml", ROOT_READS_THE_JOURNAL);
     serving_its_office(&at);
     let own = vaulted_built(&at, &configuration);
+    let vault = machine_vault(&at, "vaulted");
     its_raw_disk(&at);
     let provider = its_provider(&at, Proof::Pap);
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
@@ -545,7 +547,7 @@ fn a_vault_that_stays_shut_leaves_the_machine_serving_its_networks() {
             // (D-20261224-0120).
             [
                 credential("atomos.vault", &own),
-                setup_credential(&at, &own),
+                setup_credential(&at, &vault, &own),
             ]
             .into_iter()
             .chain(qemu::failing(&behind_the_provider))
@@ -859,6 +861,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
         edited(&fixture, "acknowledge:\n", PAP_ACKNOWLEDGED)
     });
     let own = vaulted_built(&at, &configuration);
+    let vault = machine_vault(&at, "vaulted");
     its_raw_disk(&at);
     // What says how its systemd ordered the keyring, which a person opens
     // (decision 0327 as amended 2026-12-28).
@@ -879,7 +882,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
             // Nothing that opens its vault, which it asks for: the image's
             // key alone, which the stand-in for atomos Setup installs its
             // vault with at the first start (D-20261224-0120).
-            std::iter::once(setup_credential(&at, &own))
+            std::iter::once(setup_credential(&at, &vault, &own))
                 .chain(qemu::failing(&behind_the_provider))
                 .collect(),
             Some(captured(&line)),
@@ -1088,6 +1091,7 @@ fn stays_down_against(refusal: Refusal) {
     let at = workspace();
     let configuration = vaulted(&at, |fixture| fixture);
     let own = vaulted_built(&at, &configuration);
+    let vault = machine_vault(&at, "vaulted");
     its_raw_disk(&at);
 
     let provider = its_provider(&at, Proof::PapAlone(refusal));
@@ -1103,7 +1107,7 @@ fn stays_down_against(refusal: Refusal) {
             // (D-20261224-0120).
             vec![
                 credential("atomos.vault", &own),
-                setup_credential(&at, &own),
+                setup_credential(&at, &vault, &own),
             ],
             Some(captured(&line)),
         ),

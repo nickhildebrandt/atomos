@@ -19,6 +19,7 @@ use crate::acceptance::booted::{claim_held, it_handed_over, reported, tail};
 use crate::acceptance::building::{
     enrolled_firmware, its_raw_disk, on_what_it_needs, setup_credential, started_from,
 };
+use crate::acceptance::kept::machine_vault;
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, its_provider, named, vaulted, vaulted_built, vaulted_card, vaulted_office,
 };
@@ -69,6 +70,7 @@ fn the_vaulted_machine_booted(
     own: &str,
     (memory, floored): (u64, bool),
 ) -> Said {
+    let vault = machine_vault(at, "vaulted");
     let here = at.join(name);
     std::fs::create_dir_all(&here).expect("a directory for the machine");
     let provider = its_provider(&here, Proof::Pap);
@@ -86,10 +88,13 @@ fn the_vaulted_machine_booted(
         // Beside its passphrase, the image's key the stand-in for atomos
         // Setup installs its vault with at the first start
         // (D-20261224-0120).
-        credentials: [credential("atomos.vault", own), setup_credential(at, own)]
-            .into_iter()
-            .chain(qemu::failing(&behind_the_provider))
-            .collect(),
+        credentials: [
+            credential("atomos.vault", own),
+            setup_credential(at, &vault, own),
+        ]
+        .into_iter()
+        .chain(qemu::failing(&behind_the_provider))
+        .collect(),
         ..described(&here)
     };
     let described = if floored {
