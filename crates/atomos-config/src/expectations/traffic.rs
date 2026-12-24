@@ -19,12 +19,18 @@
 //!   [`Debt`], until the day it names;
 //! - a declared service the operator answers on in its own protocol;
 //!
-//! and anything else is a finding. A resolver upstream the configuration
-//! declares is asked over TLS and nothing else (STD-SEC-59, Q-634): no row
-//! lets a question to it pass in the clear. A resolver of the project's own
-//! -- a machine of the project that runs a network this one is on -- is
-//! asked in the clear until it is offered over TLS (Q-634, M5.132): a debt
-//! of its own row, which passes no other address. The two tables are
+//! and anything else is a finding. Multicast DNS is judged datagram by
+//! datagram, each a message of its own, by atomos-mdns's one judgement of
+//! what RFC 6762 has sent on a link -- which the reflector holds what it
+//! passes on to as well: read whole, or as far as the capture kept it,
+//! every name it speaks of the link's own, to its group over IPv4 or IPv6
+//! or, from its port, to a peer on a link the machine provides -- never by
+//! a bit of its header. A resolver upstream the configuration declares is
+//! asked over TLS and nothing else (STD-SEC-59, Q-634): no row lets a
+//! question to it pass in the clear. A resolver of the project's own -- a
+//! machine of the project that runs a network this one is on -- is asked
+//! in the clear until it is offered over TLS (Q-634, M5.132): a debt of its
+//! own row, which passes no other address. The two tables are
 //! classification data: a row states what a protocol is and why it is not
 //! encrypted, the classification names the row of each frame it lets pass
 //! in the clear ([`Verdict::Clear`]), and a run keeps the verdicts it came
@@ -32,9 +38,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 
 use atomos_dns::name::Name;
+use atomos_mdns::link::{Datagram, Link, Way};
 
 use crate::openings::{MDNS_PORT, REFLECTOR_SEARCH_PORT, SSDP_PORT};
 use crate::schema::firewall::{Port, Protocol, parse_port};
@@ -50,8 +57,12 @@ pub const CLAIM: &str = "traffic:encrypted";
 /// banner, a `WireGuard` message and NTS's first extension field apart.
 pub const KEPT: usize = 14 + 4 + 576;
 
-/// Multicast DNS's group (RFC 6762, section 3).
+/// Multicast DNS's group over IPv4, and its port (RFC 6762, section 3).
 const MDNS_GROUP: (Ipv4Addr, u16) = (Ipv4Addr::new(224, 0, 0, 251), MDNS_PORT);
+
+/// Multicast DNS's group over IPv6, of the link's scope (RFC 6762, section
+/// 3), where atomos-mdns asks too.
+const MDNS_GROUP_V6: Ipv6Addr = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0xfb);
 
 /// SSDP's group (the `UPnP` Device Architecture 2.0, section 1.1.2).
 const SSDP_GROUP: (Ipv4Addr, u16) = (Ipv4Addr::new(239, 255, 255, 250), SSDP_PORT);
@@ -108,7 +119,12 @@ pub enum Clear {
     EchoReply,
     /// Multicast DNS to its group.
     Mdns,
-    /// SSDP, the reflector's: to its group, and to a device that asked.
+    /// Multicast DNS by unicast, from its port to a peer on a link the
+    /// machine provides.
+    MdnsUnicast,
+    /// SSDP, the reflector's: to its group, and to a device on a link the
+    /// machine provides -- an answer to its search, or a search of the
+    /// reflector's asked of it.
     Ssdp,
     /// IGMP's word of the link-local groups a machine listens to.
     Igmp,
@@ -131,7 +147,7 @@ impl Clear {
     /// The link's own protocols, which cannot be encrypted: each is how a
     /// machine finds its neighbours, gets an address or a session, or is
     /// told a packet of its could not be delivered.
-    pub const LINK: [Self; 11] = [
+    pub const LINK: [Self; 12] = [
         Self::Arp,
         Self::Dhcp,
         Self::PppoeDiscovery,
@@ -140,6 +156,7 @@ impl Clear {
         Self::IcmpError,
         Self::EchoReply,
         Self::Mdns,
+        Self::MdnsUnicast,
         Self::Ssdp,
         Self::Igmp,
         Self::Layer2Update,
@@ -213,13 +230,8 @@ impl Clear {
                          asker's own bytes",
                 debt: None,
             },
-            Self::Mdns => Row {
-                id: "mdns",
-                protocol: "Multicast DNS (RFC 6762), to 224.0.0.251:5353: a query from any \
-                           port (section 5.1), a response from 5353 alone (section 6)",
-                reason: "discovery of the link's own devices, link-local and never routed",
-                debt: None,
-            },
+            Self::Mdns => MDNS,
+            Self::MdnsUnicast => MDNS_UNICAST,
             Self::Ssdp => SSDP,
             Self::Igmp => Row {
                 id: "igmp",
@@ -301,11 +313,41 @@ const DNS_PROJECT: Row = Row {
     }),
 };
 
+/// Multicast DNS's row, to its group ([`Clear::Mdns`]).
+const MDNS: Row = Row {
+    id: "mdns",
+    protocol: "Multicast DNS (RFC 6762), to 224.0.0.251 or ff02::fb, port 5353: a \
+               whole message -- or as much as the capture kept -- of a standard \
+               query's operation and no error (section 18), every name it asks \
+               of or answers for within the link's zones (local., the link-local \
+               reverse zones, the reverse names of the machine's own addresses and \
+               of the links it provides; sections 3 and 4); a query from any \
+               port (section 5.1), a response from 5353 alone, of the identifier \
+               nought and no question (sections 6 and 18.1)",
+    reason: "discovery of the link's own devices, link-local and never routed",
+    debt: None,
+};
+
+/// Multicast DNS's row by unicast ([`Clear::MdnsUnicast`]).
+const MDNS_UNICAST: Row = Row {
+    id: "mdns-unicast",
+    protocol: "Multicast DNS (RFC 6762) by unicast, from port 5353 to a peer on a \
+               link the machine provides, the same message as to the group: a \
+               response to a question that asked for one (section 5.4) or came \
+               from another port (section 6.7), and a query to a host's port 5353 \
+               (section 5.5)",
+    reason: "discovery of the link's own devices, answered to the device that \
+             asked, or asked of one host alone where a network keeps its clients \
+             apart (decision 0284); never routed",
+    debt: None,
+};
+
 /// SSDP's row: the reflector's discovery ([`Clear::Ssdp`]).
 const SSDP: Row = Row {
     id: "ssdp",
     protocol: "SSDP (UPnP Device Architecture 2.0), to 239.255.255.250:1900, and \
-                   the reflector's multicast DNS and SSDP to a device that asked",
+                   to a device on a link the machine provides: an answer to its \
+                   search, a search of the reflector's asked of it",
     reason: "discovery of the link's own devices, which the reflector passes on one \
                  way between the networks a router provides and which has no \
                  encrypted form (Q-492, decision 0284)",
@@ -374,7 +416,8 @@ pub enum Speaks {
     /// warned of where the internet reaches it (Q-200).
     Service,
     /// The reflector's multicast DNS and SSDP ([`Clear::Mdns`],
-    /// [`Clear::Ssdp`]): to their groups, and to a device that asked.
+    /// [`Clear::MdnsUnicast`], [`Clear::Ssdp`]): to their groups, and to a
+    /// device on a link it provides.
     Discovery,
 }
 
@@ -804,6 +847,8 @@ struct Frame {
 enum Carries {
     /// An IPv4 packet, plain, tagged or in a PPPoE session.
     Ip(Packet),
+    /// An IPv6 packet, plain or tagged.
+    Ip6(Packet6),
     /// Something below IP.
     Below(Below),
 }
@@ -819,6 +864,9 @@ enum Below {
     Ppp(u16),
     /// The layer 2 update an access point sends in a station's name.
     Layer2Update,
+    /// A frame of a kind the classification reads -- a VLAN's tag, ARP,
+    /// IPv4, IPv6, a PPPoE session -- that holds none, by its `EtherType`.
+    Unread(u16),
     /// Anything else, by its `EtherType`.
     Other(u16),
 }
@@ -830,7 +878,28 @@ struct Packet {
     destination: Ipv4Addr,
     /// Whether it crossed in a PPPoE session, whose address its source's is.
     in_session: bool,
+    /// Its identification, which the fragments of one datagram share, and
+    /// whether more fragments follow it (RFC 791, section 3.1).
+    fragmented: (u16, bool),
     transport: Transport,
+}
+
+/// An IPv6 packet, read as far as the classification needs: where it goes,
+/// and what follows its fixed header.
+#[derive(Debug, Clone, PartialEq)]
+struct Packet6 {
+    destination: Ipv6Addr,
+    next: Next,
+}
+
+/// What follows an IPv6 packet's fixed header.
+#[derive(Debug, Clone, PartialEq)]
+enum Next {
+    /// A UDP datagram, from and to its ports.
+    Udp { ports: (u16, u16), said: Said },
+    /// Anything else, by its next header's number -- an extension header's
+    /// among them.
+    Other(u8),
 }
 
 /// What an IPv4 packet carries.
@@ -841,6 +910,9 @@ enum Transport {
     /// ICMP, by its type, and the identifier of an echo (RFC 792), which
     /// translation keeps where it is free.
     Icmp { kind: u8, id: u16 },
+    /// A fragment of a datagram but its first: what its first fragment's
+    /// header begins goes on in it (RFC 791, section 3.2).
+    Fragment,
     /// Another IP protocol, by its number.
     Other(u8),
 }
@@ -858,12 +930,16 @@ struct Segment {
     said: Said,
 }
 
-/// What a segment carries: its first bytes, as many as were kept, and how
-/// many it carried.
+/// What a segment carries: its first bytes, as many as were kept, how many
+/// its packet carried, and whether those bytes are all of it -- not where
+/// the capture kept less of its frame than crossed the wire, where it is
+/// the first fragment of a datagram that goes on in others, or where its
+/// header says more than its frame holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Said {
     bytes: Vec<u8>,
     length: usize,
+    complete: bool,
 }
 
 impl Capture {
@@ -902,15 +978,19 @@ pub fn read(capture: &[u8]) -> Result<Capture, Error> {
     }
     let mut at_byte = 24;
     while let Some(record) = capture.get(at_byte..at_byte + 16) {
-        let (seconds, micros, kept) = (
+        let (seconds, micros, kept, crossed) = (
             f64::from(word(&record[..4])),
             f64::from(word(&record[4..8])),
             word(&record[8..12]) as usize,
+            word(&record[12..16]) as usize,
         );
         let Some(bytes) = capture.get(at_byte + 16..at_byte + 16 + kept) else {
             break;
         };
-        if let Some(frame) = frame((seconds + micros / 1e6, at_byte), bytes, &mut into) {
+        // A record's kept bytes and the frame's own length (pcap's
+        // `incl_len` and `orig_len`): fewer kept, the capture cut it.
+        let cut = kept < crossed;
+        if let Some(frame) = frame((seconds + micros / 1e6, at_byte), (bytes, cut), &mut into) {
             into.frames.push(frame);
         }
         at_byte += 16 + kept;
@@ -924,53 +1004,26 @@ fn word16(bytes: &[u8], at: usize) -> Option<u16> {
 }
 
 /// One Ethernet frame, crossed `at`, its record at `at_byte` of its file,
-/// read; an ARP frame's sender noted in `into`, and the resolvers a DHCP
-/// reply or an IPCP agreement names.
-fn frame((at, at_byte): (f64, usize), bytes: &[u8], into: &mut Capture) -> Option<Frame> {
+/// read -- `cut` where the capture kept less of it than crossed; an ARP
+/// frame's sender noted in `into`, and the resolvers a DHCP reply or an
+/// IPCP agreement names. A frame too short for its addresses and its
+/// `EtherType` is none.
+fn frame(
+    (at, at_byte): (f64, usize),
+    (bytes, cut): (&[u8], bool),
+    into: &mut Capture,
+) -> Option<Frame> {
     let to_card: [u8; 6] = bytes.get(..6)?.try_into().ok()?;
     let from_card: [u8; 6] = bytes.get(6..12)?.try_into().ok()?;
-    let mut kind = word16(bytes, 12)?;
-    let mut at_payload = 14;
-    let mut vlan = None;
-    // A VLAN's tag.
-    if kind == 0x8100 {
-        vlan = Some(word16(bytes, 14)? & 0x0fff);
-        kind = word16(bytes, 16)?;
-        at_payload = 18;
-    }
-    let carries = match kind {
-        0x0806 => {
-            let arp = bytes.get(at_payload..)?;
-            let card: [u8; 6] = arp.get(8..14)?.try_into().ok()?;
-            let address: [u8; 4] = arp.get(14..18)?.try_into().ok()?;
-            into.claimed.push((card, address.into()));
-            Carries::Below(Below::Arp)
-        }
-        0x8863 => Carries::Below(Below::PppoeDiscovery),
-        0x8864 => match word16(bytes, at_payload + 6)? {
-            0x0021 => Carries::Ip(packet(bytes.get(at_payload + 8..)?, true)?),
-            ppp => {
-                if ppp == 0x8021 {
-                    let named = handed_by_ipcp(bytes.get(at_payload + 8..)?);
-                    into.named.extend(named.map(|address| (from_card, address)));
-                }
-                Carries::Below(Below::Ppp(ppp))
-            }
-        },
-        0x0800 => {
-            let packet = packet(bytes.get(at_payload..)?, false)?;
-            let named = handed_by_dhcp(&packet);
-            into.named.extend(named.map(|address| (from_card, address)));
-            Carries::Ip(packet)
-        }
-        LAYER2_UPDATE_LENGTH
-            if bytes.get(..6) == Some(&[0xff; 6][..])
-                && bytes.get(at_payload..at_payload + 6) == Some(&LAYER2_UPDATE[..]) =>
-        {
-            Carries::Below(Below::Layer2Update)
-        }
-        other => Carries::Below(Below::Other(other)),
+    let kind = word16(bytes, 12)?;
+    // A VLAN's tag: the frame is read behind it ([`carried`]).
+    let vlan = if kind == 0x8100 {
+        word16(bytes, 14).map(|tag| tag & 0x0fff)
+    } else {
+        None
     };
+    let carries = carried(kind, (bytes, cut), from_card, into)
+        .unwrap_or_else(|unread| Carries::Below(Below::Unread(unread)));
     Some(Frame {
         at,
         from_card,
@@ -978,6 +1031,65 @@ fn frame((at, at_byte): (f64, usize), bytes: &[u8], into: &mut Capture) -> Optio
         vlan,
         at_byte,
         carries,
+    })
+}
+
+/// What a frame of `kind` from `from_card` carries, its `bytes` -- `cut`
+/// where the capture kept less of it than crossed -- read behind a VLAN's
+/// tag where it has one; `Err` naming the `EtherType` of a frame that holds
+/// no packet of it the classification reads.
+fn carried(
+    kind: u16,
+    (bytes, cut): (&[u8], bool),
+    from_card: [u8; 6],
+    into: &mut Capture,
+) -> Result<Carries, u16> {
+    let (kind, at_payload) = if kind == 0x8100 {
+        (word16(bytes, 16).ok_or(kind)?, 18)
+    } else {
+        (kind, 14)
+    };
+    let payload = bytes.get(at_payload..).unwrap_or_default();
+    Ok(match kind {
+        0x0806 => {
+            let card = payload
+                .get(8..14)
+                .and_then(|card| <[u8; 6]>::try_from(card).ok());
+            let address = payload
+                .get(14..18)
+                .and_then(|address| <[u8; 4]>::try_from(address).ok());
+            let (card, address) = card.zip(address).ok_or(kind)?;
+            into.claimed.push((card, address.into()));
+            Carries::Below(Below::Arp)
+        }
+        0x8863 => Carries::Below(Below::PppoeDiscovery),
+        0x8864 => {
+            let inside = payload.get(8..).unwrap_or_default();
+            match word16(payload, 6).ok_or(kind)? {
+                0x0021 => Carries::Ip(packet(inside, true, cut).ok_or(kind)?),
+                ppp => {
+                    if ppp == 0x8021 {
+                        let named = handed_by_ipcp(inside);
+                        into.named.extend(named.map(|address| (from_card, address)));
+                    }
+                    Carries::Below(Below::Ppp(ppp))
+                }
+            }
+        }
+        0x0800 => {
+            let packet = packet(payload, false, cut).ok_or(kind)?;
+            let named = handed_by_dhcp(&packet);
+            into.named.extend(named.map(|address| (from_card, address)));
+            Carries::Ip(packet)
+        }
+        0x86dd => Carries::Ip6(packet6(payload, cut).ok_or(kind)?),
+        LAYER2_UPDATE_LENGTH
+            if bytes.get(..6) == Some(&[0xff; 6][..])
+                && payload.get(..6) == Some(&LAYER2_UPDATE[..]) =>
+        {
+            Carries::Below(Below::Layer2Update)
+        }
+        other => Carries::Below(Below::Other(other)),
     })
 }
 
@@ -992,16 +1104,23 @@ const LAYER2_UPDATE_LENGTH: u16 = 6;
 /// none.
 const LAYER2_UPDATE: [u8; 6] = [0x00, 0x01, 0xaf, 0x81, 0x01, 0x00];
 
-/// One IPv4 packet.
-fn packet(ip: &[u8], in_session: bool) -> Option<Packet> {
+/// One IPv4 packet, of a frame the capture `cut` or kept whole: its
+/// header's length, total length, identification, flags and fragment
+/// offset, protocol and addresses (RFC 791, section 3.1), and what it
+/// carries.
+fn packet(ip: &[u8], in_session: bool, cut: bool) -> Option<Packet> {
     if ip.first()? >> 4 != 4 {
         return None;
     }
     let header = usize::from(ip.first()? & 0x0f) * 4;
     let total = usize::from(word16(ip, 2)?);
+    let (identification, fragment) = (word16(ip, 4)?, word16(ip, 6)?);
+    // More fragments: the flags' third bit; the offset, thirteen bits.
+    let (more, offset) = (fragment & 0x2000 != 0, fragment & 0x1fff);
     let addresses: [u8; 8] = ip.get(12..20)?.try_into().ok()?;
     let segment = ip.get(header..)?;
     let transport = match ip.get(9)? {
+        _ if offset != 0 => Transport::Fragment,
         1 => Transport::Icmp {
             kind: *segment.first()?,
             id: word16(segment, 4).unwrap_or_default(),
@@ -1021,14 +1140,16 @@ fn packet(ip: &[u8], in_session: bool) -> Option<Packet> {
             };
             let length = total.checked_sub(header + after)?;
             let bytes = segment.get(after..).unwrap_or_default();
+            let bytes = &bytes[..bytes.len().min(length)];
             Transport::Ports(Segment {
                 protocol,
                 ports,
                 opens,
                 accepts,
                 said: Said {
-                    bytes: bytes[..bytes.len().min(length)].to_vec(),
+                    bytes: bytes.to_vec(),
                     length,
+                    complete: !cut && !more && bytes.len() == length,
                 },
             })
         }
@@ -1038,6 +1159,7 @@ fn packet(ip: &[u8], in_session: bool) -> Option<Packet> {
         source: Ipv4Addr::new(addresses[0], addresses[1], addresses[2], addresses[3]),
         destination: Ipv4Addr::new(addresses[4], addresses[5], addresses[6], addresses[7]),
         in_session,
+        fragmented: (identification, more),
         transport,
     })
 }
@@ -1114,6 +1236,40 @@ pub fn taken(capture: &Capture, Card(card): Card, Card(prober): Card) -> Vec<Tak
         }
     }
     out
+}
+
+/// One IPv6 packet (RFC 8200, section 3), of a frame the capture `cut` or
+/// kept whole: its fixed header of 40 bytes -- the payload's length, the
+/// next header, the destination -- and a UDP datagram directly behind it
+/// (RFC 768).
+fn packet6(ip: &[u8], cut: bool) -> Option<Packet6> {
+    if ip.first()? >> 4 != 6 {
+        return None;
+    }
+    let payload = usize::from(word16(ip, 4)?);
+    let destination: [u8; 16] = ip.get(24..40)?.try_into().ok()?;
+    let next = match *ip.get(6)? {
+        17 => {
+            let datagram = ip.get(40..)?;
+            let ports = (word16(datagram, 0)?, word16(datagram, 2)?);
+            let length = payload.checked_sub(8)?;
+            let bytes = datagram.get(8..).unwrap_or_default();
+            let bytes = &bytes[..bytes.len().min(length)];
+            Next::Udp {
+                ports,
+                said: Said {
+                    bytes: bytes.to_vec(),
+                    length,
+                    complete: !cut && bytes.len() == length,
+                },
+            }
+        }
+        other => Next::Other(other),
+    };
+    Some(Packet6 {
+        destination: Ipv6Addr::from(destination),
+        next,
+    })
 }
 
 /// The resolvers a DHCP server's reply in `packet` names (RFC 2132, option
@@ -1212,17 +1368,9 @@ pub fn findings(capture: &Capture, machine: &[Card], declared: &Declared) -> Vec
         .collect()
 }
 
-/// Each verdict the frames and conversations of the machine's own in
-/// `capture` come to, against what `declared` says of it: each once, in the
-/// order first met.
-///
-/// The machine's own are those one end of which is its own address -- what
-/// it says it has, to ARP, or in a PPPoE session -- and not those it only
-/// forwards between two others, nor what it masquerades for a client, from
-/// the client's port or with the client's echo identifier.
-#[must_use]
-pub fn classified(capture: &Capture, machine: &[Card], declared: &Declared) -> Vec<Verdict> {
-    let ours = |frame: &Frame| machine.contains(&Card(frame.from_card));
+/// The machine's own addresses in `capture`, each once: what its cards,
+/// `machine`, say they have to ARP, and their source in a PPPoE session.
+fn own_addresses(capture: &Capture, machine: &[Card]) -> Vec<Ipv4Addr> {
     let mut own: Vec<Ipv4Addr> = capture
         .claimed
         .iter()
@@ -1233,13 +1381,33 @@ pub fn classified(capture: &Capture, machine: &[Card], declared: &Declared) -> V
                 .frames
                 .iter()
                 .filter_map(|frame| match &frame.carries {
-                    Carries::Ip(packet) if packet.in_session && ours(frame) => Some(packet.source),
+                    Carries::Ip(packet)
+                        if packet.in_session && machine.contains(&Card(frame.from_card)) =>
+                    {
+                        Some(packet.source)
+                    }
                     _ => None,
                 }),
         )
         .collect();
     own.sort_unstable();
     own.dedup();
+    own
+}
+
+/// Each verdict the frames and conversations of the machine's own in
+/// `capture` come to, against what `declared` says of it: each once, in the
+/// order first met.
+///
+/// The machine's own are those one end of which is its own address -- what
+/// it says it has, to ARP, or in a PPPoE session -- and not those it only
+/// forwards between two others, nor what it masquerades for a client, from
+/// the client's port or with the client's echo identifier. Of IPv6, which
+/// the machine forwards none of, every frame of its cards is its own.
+#[must_use]
+pub fn classified(capture: &Capture, machine: &[Card], declared: &Declared) -> Vec<Verdict> {
+    let ours = |frame: &Frame| machine.contains(&Card(frame.from_card));
+    let own = own_addresses(capture, machine);
     // The resolvers the networks the machine joins named to it: by another
     // card than its own, which names none to itself.
     let named: Vec<Ipv4Addr> = capture
@@ -1254,6 +1422,10 @@ pub fn classified(capture: &Capture, machine: &[Card], declared: &Declared) -> V
             out.push(verdict);
         }
     };
+    let link = Link {
+        own: &own,
+        networks: &declared.provides,
+    };
     let mut flows: BTreeMap<Flow, Conversation> = BTreeMap::new();
     for frame in &capture.frames {
         let card = ours(frame);
@@ -1262,6 +1434,18 @@ pub fn classified(capture: &Capture, machine: &[Card], declared: &Declared) -> V
                 let mine = card
                     && (own.contains(&packet.source) || packet.source == Ipv4Addr::UNSPECIFIED);
                 match &packet.transport {
+                    // Multicast DNS, datagram by datagram: each is a message
+                    // of its own, which no other vouches for.
+                    Transport::Ports(segment)
+                        if mine
+                            && let Some(way) = multicast_dns_way(
+                                segment,
+                                packet.destination,
+                                &declared.provides,
+                            ) =>
+                    {
+                        said(multicast_dns(way, &segment.said, packet.destination, &link));
+                    }
                     Transport::Ports(segment) => noted(&mut flows, frame.at, packet, segment, mine),
                     _ if !mine => {}
                     Transport::Icmp { kind, id } => {
@@ -1280,10 +1464,25 @@ pub fn classified(capture: &Capture, machine: &[Card], declared: &Declared) -> V
                         "IP protocol {number} to {}, which no row names",
                         packet.destination
                     ))),
+                    // A later fragment's bytes are not read: one whose first
+                    // fragment the capture holds goes on with what that first
+                    // began, which was judged by its own bytes alone (the
+                    // datagram is not reassembled; roadmap M4.115's Waits);
+                    // one whose first the capture does not hold is a finding.
+                    Transport::Fragment => {
+                        if !begun(&capture.frames, packet, &ours) {
+                            said(Verdict::Finding(format!(
+                                "a fragment of datagram {} to {}, whose first fragment the \
+                                 capture does not hold",
+                                packet.fragmented.0, packet.destination
+                            )));
+                        }
+                    }
                 }
             }
+            Carries::Ip6(packet) if card => said(over_ipv6(packet, &link)),
             Carries::Below(below) if card => said(unrouted(*below)),
-            Carries::Below(_) => {}
+            Carries::Ip6(_) | Carries::Below(_) => {}
         }
     }
     for ((protocol, ends), flow) in &flows {
@@ -1306,6 +1505,23 @@ pub fn classified(capture: &Capture, machine: &[Card], declared: &Declared) -> V
     out
 }
 
+/// Whether a later fragment of `packet`'s datagram, of the machine's own,
+/// has its first fragment among `frames`: the same source, destination and
+/// identification, from a card of the machine's, of offset nought with more
+/// to follow (RFC 791, section 3.2).
+fn begun(frames: &[Frame], packet: &Packet, ours: &impl Fn(&Frame) -> bool) -> bool {
+    frames.iter().any(|frame| {
+        ours(frame)
+            && matches!(
+                &frame.carries,
+                Carries::Ip(first) if first.source == packet.source
+                    && first.destination == packet.destination
+                    && first.fragmented == (packet.fragmented.0, true)
+                    && !matches!(first.transport, Transport::Fragment)
+            )
+    })
+}
+
 /// What a frame of the machine's own below IP is: ARP, the layer 2 update
 /// and PPPoE's discovery are rows, and of a PPP session its control and its
 /// authentication; anything else is a finding.
@@ -1321,6 +1537,9 @@ fn unrouted(below: Below) -> Verdict {
         Below::Ppp(protocol) => {
             Verdict::Finding(format!("PPP protocol {protocol:#06x}, which no row names"))
         }
+        Below::Unread(kind) => Verdict::Finding(format!(
+            "a frame of EtherType {kind:#06x} that holds no packet the classification reads"
+        )),
         Below::Other(kind) => Verdict::Finding(format!(
             "a frame of EtherType {kind:#06x}, which no row names"
         )),
@@ -1463,42 +1682,104 @@ fn dhcp(said: &[u8]) -> bool {
     said.len() >= 2 && matches!(said[0], 1 | 2) && said[1] == 1
 }
 
-/// Whether a datagram from the machine's port `ours` to `peer` is the
-/// link's discovery the reflector passes on (decision 0284): from multicast
-/// DNS's port to its group, from SSDP's or the reflector's search port to
-/// SSDP's, or from any of the three to a peer on one of the links the
-/// machine `provides` -- an answer to an asker, a question to a host it
-/// reaches. The same ports toward anywhere else are judged as any datagram
-/// is.
+/// Whether a datagram from the machine's port `ours` to `peer` is SSDP as
+/// the reflector passes it on (decision 0284): from SSDP's or the
+/// reflector's search port to SSDP's group, or to a peer on one of the
+/// links the machine `provides` -- an answer to an asker, a search of a
+/// host it reaches. The same ports toward anywhere else are judged as any
+/// datagram is.
 fn discovery(ours: u16, peer: (Ipv4Addr, u16), provides: &[(Ipv4Addr, u8)]) -> bool {
-    let group = match ours {
-        MDNS_PORT => MDNS_GROUP,
-        SSDP_PORT | REFLECTOR_SEARCH_PORT => SSDP_GROUP,
-        _ => return false,
-    };
-    peer == group
-        || provides.iter().any(|(address, prefix)| {
-            // A prefix past 32 is no link: it holds nobody.
-            let Some(shift) = 32u32.checked_sub(u32::from(*prefix)) else {
-                return false;
-            };
-            let mask = u32::MAX.checked_shl(shift).unwrap_or(0);
-            u32::from(peer.0) & mask == u32::from(*address) & mask
-        })
+    matches!(ours, SSDP_PORT | REFLECTOR_SEARCH_PORT)
+        && (peer == SSDP_GROUP || a_peer_on_links(peer.0, provides))
 }
 
-/// Whether a datagram from the machine's port `ours` to multicast DNS's
-/// group and port, saying `said`, is multicast DNS as RFC 6762 has it: a
-/// query from any port -- a one-shot query (section 5.1) -- and a response
-/// from port 5353 alone, as every response is sent and as a receiver
-/// silently ignores any other (section 6). The DNS header's flags say which
-/// (RFC 1035 section 4.1.1: QR, the third byte's top bit); a datagram too
-/// short to say is none.
-fn multicast_dns(ours: u16, said: &[u8]) -> bool {
-    match said.get(2) {
-        Some(flags) if flags & 0x80 == 0 => true,
-        Some(_) => ours == MDNS_PORT,
-        None => false,
+/// Whether `address` is a peer on one of the links the machine `provides`,
+/// each its own address with the network's prefix: on it
+/// ([`atomos_mdns::link::on_network`]), and, on a link of more than two
+/// hosts, neither its network's address nor its broadcast address, which
+/// name no one host (RFC 919, RFC 3021).
+fn a_peer_on_links(address: Ipv4Addr, provides: &[(Ipv4Addr, u8)]) -> bool {
+    provides.iter().any(|&(own, prefix)| {
+        let host = u32::from(address) & u32::MAX.checked_shr(u32::from(prefix)).unwrap_or(0);
+        atomos_mdns::link::on_network(address, (own, prefix))
+            && (prefix > 30 || (host != 0 && host != u32::MAX >> prefix))
+    })
+}
+
+/// How `segment`, of the machine's own, to `destination` goes, and between
+/// which ports, where its addresses make it multicast DNS's: UDP to the
+/// group's port 5353 ([`Clear::Mdns`]), or from port 5353 to a peer on one
+/// of the links the machine `provides` ([`Clear::MdnsUnicast`], decision
+/// 0284). `None` for
+/// anything else, which is judged as any datagram is -- an answer from port
+/// 5353 beyond those links among it.
+fn multicast_dns_way(
+    segment: &Segment,
+    destination: Ipv4Addr,
+    provides: &[(Ipv4Addr, u8)],
+) -> Option<Way> {
+    if segment.protocol != Protocol::Udp {
+        None
+    } else if (destination, segment.ports.1) == MDNS_GROUP {
+        Some(Way::Group {
+            from: segment.ports.0,
+        })
+    } else if segment.ports.0 == MDNS_PORT && a_peer_on_links(destination, provides) {
+        Some(Way::Unicast {
+            from: segment.ports.0,
+            to: segment.ports.1,
+        })
+    } else {
+        None
+    }
+}
+
+/// What a datagram of multicast DNS's of the machine's own, going `way` to
+/// `peer`, saying `said`, is:
+/// its row where it conforms to RFC 6762 on the machine's `link`, as
+/// atomos-mdns judges it -- the one judgement the reflector holds what it
+/// passes on to as well -- or a finding that says why it does not.
+fn multicast_dns(way: Way, said: &Said, peer: impl std::fmt::Display, link: &Link<'_>) -> Verdict {
+    let datagram = Datagram {
+        bytes: &said.bytes,
+        whole: said.complete,
+        way,
+    };
+    let (row, to) = match way {
+        Way::Group { .. } => (Clear::Mdns, MDNS_PORT),
+        Way::Unicast { to, .. } => (Clear::MdnsUnicast, to),
+    };
+    match atomos_mdns::link::conforming(&datagram, link) {
+        Ok(_) => Verdict::Clear(row),
+        Err(error) => Verdict::Finding(format!(
+            "udp/{to} at {peer} is no multicast DNS: {}",
+            atomos_error::said(&error)
+        )),
+    }
+}
+
+/// What an IPv6 packet of the machine's own is: multicast DNS to its group,
+/// judged as over IPv4 ([`Clear::Mdns`]); and anything else a finding --
+/// the machine provides no network over IPv6 (Q-570), so no unicast of
+/// multicast DNS's goes to a link of its, and the rest of IPv6 is none of
+/// the rows.
+fn over_ipv6(packet: &Packet6, link: &Link<'_>) -> Verdict {
+    match &packet.next {
+        Next::Udp { ports, said }
+            if (packet.destination, ports.1) == (MDNS_GROUP_V6, MDNS_PORT) =>
+        {
+            multicast_dns(Way::Group { from: ports.0 }, said, packet.destination, link)
+        }
+        Next::Udp { ports, said } => Verdict::Finding(format!(
+            "udp/{} at {} over IPv6, which no row names: {}",
+            ports.1,
+            packet.destination,
+            first_line(&said.bytes)
+        )),
+        Next::Other(next) => Verdict::Finding(format!(
+            "IPv6 next header {next} to {}, which no row names",
+            packet.destination
+        )),
     }
 }
 
@@ -1513,23 +1794,18 @@ fn judged(
     (declared, named): (&Declared, &[Ipv4Addr]),
 ) -> Verdict {
     let bytes = said.bytes.as_slice();
-    // The link's own, whichever end began: DHCP between its two ports, and
-    // multicast DNS to its group.
+    // The link's own, whichever end began: DHCP between its two ports.
+    // Multicast DNS of the machine's own is judged datagram by datagram,
+    // before any conversation is.
     if protocol == Protocol::Udp {
         if matches!((end.1, peer.1), (67, 68) | (68, 67)) && dhcp(bytes) {
             return Verdict::Clear(Clear::Dhcp);
         }
-        if peer == MDNS_GROUP && multicast_dns(end.1, bytes) {
-            return Verdict::Clear(Clear::Mdns);
-        }
-        // The reflector's, from a port it declares, whichever end began:
-        // toward its group or a link the machine provides alone.
+        // SSDP, the reflector's, from a port it declares, whichever end
+        // began: toward its group or a link the machine provides alone.
         let reflects = declared.answers.iter().any(|(port, speaks)| {
             *speaks == Speaks::Discovery && port.protocol == protocol && port.number == end.1
         });
-        // Multicast DNS's to its group passed above; the rest the reflector
-        // sends, to SSDP's group or a device that asked, is SSDP's row,
-        // which names it.
         if reflects && discovery(end.1, peer, &declared.provides) {
             return Verdict::Clear(Clear::Ssdp);
         }

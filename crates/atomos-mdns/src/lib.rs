@@ -5,9 +5,13 @@
 //! and without Avahi.
 //!
 //! - [`message`]: what mDNS adds to DNS's one codec, `atomos-dns`
-//!   (decision 0271): a message read as RFC 6762 reads one, a query
-//!   written, and the instance names of DNS-SD. The reflector of roadmap
-//!   M5.68 will read with the same codec.
+//!   (decision 0271): a message read as RFC 6762 reads one -- whole, or as
+//!   far as a cut datagram was kept -- a query written, and the instance
+//!   names of DNS-SD.
+//! - [`link`]: what multicast DNS sent on a link is held to (RFC 6762):
+//!   the one judgement of a datagram -- its header, its ports, the link's
+//!   zones -- which the traffic classification asks of what a machine sent
+//!   and the reflector (decision 0284) holds what it passes on to.
 //! - [`text`]: the key/value pairs of a DNS-SD TXT record.
 //! - [`browse`]: the browse itself -- one-shot legacy unicast queries
 //!   (RFC 6762 section 6.7) from a port of its own, sent to the groups of
@@ -22,5 +26,6 @@
 
 pub mod admission;
 pub mod browse;
+pub mod link;
 pub mod message;
 pub mod text;

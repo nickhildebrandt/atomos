@@ -441,12 +441,16 @@ mod tests {
         frame
     }
 
-    /// One frame of IPv6's `EtherType`, a router solicitation's start, from
-    /// `card`.
+    /// A router solicitation from `card` (RFC 4861, section 4.1), as a
+    /// kernel with IPv6 on sends one: from the unspecified address to the
+    /// all-routers group, `ICMPv6` behind IPv6's header (RFC 8200, section 3).
     fn solicited(card: &str) -> Vec<u8> {
         let mut frame = vec![0x33, 0x33, 0, 0, 0, 2];
         frame.extend(octets(card));
-        frame.extend([0x86, 0xdd, 0x60, 0, 0, 0]);
+        frame.extend([0x86, 0xdd, 0x60, 0, 0, 0, 0, 8, 58, 255]);
+        frame.extend([0; 16]);
+        frame.extend([0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02]);
+        frame.extend([133, 0, 0, 0, 0, 0, 0, 0]);
         frame
     }
 
@@ -544,7 +548,8 @@ mod tests {
         // machine joins the WLAN by -- and of wires with and without an
         // access point. Oracle: the plan (`plan::radios`), which bridges the
         // radio's frames onto the access point's card, and the
-        // classification's table, which names no IPv6 frame.
+        // classification's table, which names no IPv6 frame but multicast
+        // DNS's.
         use atomos_config::expectations::wire::Radio;
         let run = tempfile::Builder::new()
             .prefix("atomos-running-")
@@ -586,7 +591,9 @@ mod tests {
             captured(&[announced(radio), solicited(radio)]),
             BTreeMap::from([(
                 super::WIRES.to_owned(),
-                super::Answer::Failed("a frame of EtherType 0x86dd, which no row names".to_owned())
+                super::Answer::Failed(
+                    "IPv6 next header 58 to ff02::2, which no row names".to_owned()
+                )
             )])
         );
         // The access point alone: its card is no machine's, and the machine

@@ -9,7 +9,10 @@
 //! refused as longer than 65,535 bytes, where names it held compressed,
 //! written whole, make it so, and nothing else; its signature split off and
 //! appended again gives the message as it was signed, under the same
-//! bound; and each name's text names it again.
+//! bound; and each name's text names it again. A prefix of the bytes is
+//! read as the message whole is where they are one, and a prefix of a
+//! message, cut anywhere past its header, breaks no rule: it reads as the
+//! message's first questions and records.
 
 use atomos_dns::message::{self, Data};
 use atomos_dns::name::Name;
@@ -33,12 +36,53 @@ fn names_itself(name: &Name) {
     assert_eq!(again.wire(), name.wire(), "{name}");
 }
 
+/// The bytes as the first of a message: read as `read` reads them where
+/// they are one, and where `read` is that message, each cut of it -- past
+/// its header, halfway, and one byte short -- its first questions and
+/// records.
+fn prefixes(data: &[u8], read: Option<&message::Message>) {
+    let prefix = message::read_prefix(data);
+    let Some(read) = read else {
+        assert!(
+            prefix.is_err() || prefix.is_ok_and(|prefix| !prefix.is_whole()),
+            "a whole message is read by read"
+        );
+        return;
+    };
+    assert_eq!(
+        prefix.map(|prefix| prefix.message),
+        Ok(read.clone()),
+        "a message is its own prefix"
+    );
+    for at in [12, data.len() / 2, data.len().saturating_sub(1)] {
+        if at < 12 || at >= data.len() {
+            continue;
+        }
+        let cut = message::read_prefix(&data[..at]).expect("a message's prefix breaks no rule");
+        assert!(!cut.is_whole(), "a message cut short is not whole");
+        for (kept, whole) in [
+            (&cut.message.answers, &read.answers),
+            (&cut.message.authorities, &read.authorities),
+            (&cut.message.additionals, &read.additionals),
+        ] {
+            assert_eq!(kept[..], whole[..kept.len()], "its first records");
+        }
+        assert_eq!(
+            cut.message.questions[..],
+            read.questions[..cut.message.questions.len()],
+            "its first questions"
+        );
+    }
+}
+
 /// One run: the bytes as a message that arrived.
 fn exercise(data: &[u8]) {
     let Ok(read) = message::read(data) else {
+        prefixes(data, None);
         assert!(tsig::read(data).is_err(), "no message, no signature");
         return;
     };
+    prefixes(data, Some(&read));
     if let Some(written) = bounded(read.bytes()) {
         let again = message::read(&written);
         assert_eq!(

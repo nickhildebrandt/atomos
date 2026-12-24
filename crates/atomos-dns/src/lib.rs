@@ -156,6 +156,21 @@ pub enum Fault {
     TimeBeyond48Bits,
 }
 
+impl Fault {
+    /// Whether it says the bytes ended within a question or a record: a
+    /// name, a field or a record's data that ran on past the last byte.
+    pub(crate) const fn runs_past_the_end(self) -> bool {
+        matches!(
+            self,
+            Self::NamePastEnd
+                | Self::LabelPastEnd
+                | Self::PointerCutShort
+                | Self::FieldPastEnd
+                | Self::DataPastEnd
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Error, Fault};

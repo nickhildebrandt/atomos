@@ -204,12 +204,8 @@ fn declared_traffic(config: &Config) -> super::traffic::Declared {
         Resolution::Assigned | Resolution::Absent => NamesAsked::OfTheNetwork,
     };
     let provides = config
-        .networks
-        .iter()
-        .filter(|network| network.role.value == Role::Provider)
-        .filter(|network| !config.is_tunnel(network))
-        .filter_map(|network| network.address.value.fixed())
-        .map(|fixed| (fixed.host(), fixed.prefix()))
+        .provided_links()
+        .map(|(_, fixed)| (fixed.host(), fixed.prefix()))
         .collect();
     let mut project_resolvers: Vec<Ipv4Addr> = config
         .networks
