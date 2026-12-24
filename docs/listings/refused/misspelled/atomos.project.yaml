@@ -1,4 +1,5 @@
-# misspelled -- a project of docs/cli.md's `atomos validate` when it fails:
+# misspelled -- a project of the start page's `atomos validate` when it fails
+# (site/terminals.md):
 # its one machine's file misspells a key, and validating it is refused.
 
 name: misspelled

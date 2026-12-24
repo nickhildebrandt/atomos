@@ -16,7 +16,7 @@ below) · **Amends:**
 [0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md)'s caveat of a
 virtual machine's disk, [0100](0100-no-implicit-choices.md)'s `outputs` of a
 virtual machine · **Paragraphs:** §6a, §7 · roadmap M8.28 · [the
-CLI](../cli.md#atomos-installer-write-destination-config) · [measurement
+CLI](../../manual/src/concepts/how-a-machine-is-installed.md#the-installer-medium) · [measurement
 0130](../measurements/0130-a-virtual-machine-s-disk-written-by-the-installer.md) ·
 [measurement 0205](../measurements/0205-a-raw-disk-takes-what-it-holds.md) ·
 **Amended by:** Q-427, Q-425 and R-53 (the owner; applied 2026-12-22,

@@ -49,7 +49,7 @@ What the build writes for it:
 
 The program is one atomos ships beside `atomos-keyring`, put into the image
 with the vault it needs -- beside the `atomos` binary in a release, or named
-with `atomos build --program atomos-node=<path>` ([the CLI](../cli.md)).
+with `atomos build --program atomos-node=<path>` ([the CLI](../../manual/src/reference/commands.md)).
 
 ### The machine's metrics
 
