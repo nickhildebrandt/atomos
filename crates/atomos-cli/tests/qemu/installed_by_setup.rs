@@ -35,8 +35,7 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{atomos_test_told, shared_with_every_test};
 use crate::acceptance::building::{
-    Starting, around, enrolled_firmware, every_machine_keyed, every_program, machine_keys, shipped,
-    signed_with,
+    Starting, around, enrolled_firmware, every_machine_keyed, machine_keys, shipped, signed_with,
 };
 use crate::acceptance::projects::INSTALLED;
 use crate::acceptance::vaulted::atomos_installed;
@@ -80,7 +79,7 @@ fn medium(at: &Path) -> (PathBuf, PathBuf, String) {
     );
     std::fs::create_dir_all(&built).expect("a directory for the build");
     let output = built.join("box");
-    let programs = every_program("build");
+    let programs = crate::common::released::programs();
     let mut arguments: Vec<&std::ffi::OsStr> = vec![
         "build".as_ref(),
         machine.as_os_str(),
