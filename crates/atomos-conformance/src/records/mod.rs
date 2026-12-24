@@ -34,7 +34,7 @@ pub(crate) mod ids;
 mod numbered;
 mod references;
 
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-RECORDS-1";
@@ -184,6 +184,7 @@ pub(crate) const RULE: Rule = Rule {
     // names one thing that is there.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[

@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{
     Index, PLACES, Reference, Requirement, SOURCES, areas, is_requirement, references, tables, text,
 };
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-SPEC-2";
@@ -306,6 +306,9 @@ pub(crate) const RULE: Rule = Rule {
     holds: "every source of the inventory is a record mapped to its requirements or to why it yields none",
     class: Class::Positive,
     set: Set::Lint,
+    // Every source of the inventory mapped against the pages: a finding
+    // rests on the tree as a whole.
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[

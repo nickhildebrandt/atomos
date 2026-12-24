@@ -559,6 +559,7 @@ crates/atomos-ci/tests/sweep.rs	Duration::from_secs(1)	a sweep's deadline a seco
 crates/atomos-ci/tests/sweep.rs	Duration::from_millis(250)	a sweep's wait for a build's lock, spent on its first pass: the subject of the test
 crates/atomos-ci/src/task.rs	Duration::from_mins(3)	how long a job ran, which the summary says
 crates/atomos-ci/src/task.rs	Duration::from_secs(10)	the processor time a job spent, which the summary says
+crates/atomos-ci/src/task.rs	Duration::from_mins(4)	how long a run took on the clock, which the summary's note of the run's own time says
 crates/atomos-ci/src/run.rs	Duration::from_millis(100)	the processor time a job of work spends at least: the subject of the test
 crates/atomos-ci/src/process.rs	Duration::from_millis(100)	the processor time a program's work spends at least and its waiting stays below: the subject of the test
 crates/atomos-syscall-process/src/process.rs	Duration::from_millis(100)	the processor time a child's work spends at least and its waiting stays below: the subject of the test
@@ -569,6 +570,8 @@ crates/atomos-ci/src/times.rs	Duration::from_secs(180)	how long a run took on th
 crates/atomos-ci/src/times.rs	Duration::from_mins(5)	a deadline an overrun job had, which the history keeps it under
 crates/atomos-ci/src/times.rs	Duration::from_mins(3)	how long an overrun job ran
 crates/atomos-ci/src/times.rs	Duration::from_mins(9)	the oracle: the deadline a stage's kept runs draw
+crates/atomos-ci/src/times.rs	Duration::from_millis(65_100)	how long a run took on the clock, which the note of the run's own time says
+crates/atomos-ci/src/times.rs	Duration::from_secs(12)	how long a run took on the clock, which the note of the run's own time says
 crates/atomos-testkit/src/timed.rs	Duration::from_secs(41)	a moment, the seconds of a console line's kernel stamp
 crates/atomos-testkit/src/timed.rs	Duration::from_micros(804_832)	a moment, the microseconds of a console line's kernel stamp
 crates/atomos-testkit/src/timed.rs	Duration::from_millis(500)	a moment, the kernel stamp of a console line read

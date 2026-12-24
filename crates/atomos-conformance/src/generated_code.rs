@@ -18,7 +18,7 @@
 //! there alike. The directory the code belongs in must hold it: a tree
 //! where it holds nothing is a finding, never a pass (D8).
 
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-GENERATED-2";
@@ -44,6 +44,7 @@ pub(crate) const RULE: Rule = Rule {
     // own test, a construction over the generator itself.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[

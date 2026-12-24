@@ -53,7 +53,7 @@ use syn::visit::Visit;
 use crate::secrets::is_tests;
 use crate::syntax::{self, is_punct, is_rust, is_test, lexed, place, within_crate};
 use crate::unsafety::{links, streams, unread};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The id of [`MODULE_DOCS`] (decision 0279).
 const MODULE_ID: &str = "C-RUSTDOC-1";
@@ -83,6 +83,7 @@ pub(crate) const MODULE_DOCS: Rule = Rule {
     // every source file says what it holds.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check: module_docs,
     breakers: &[
@@ -232,6 +233,10 @@ pub(crate) const ITEM_DOCS: Rule = Rule {
     // every item a caller beyond its module reaches says what it is.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: PLACES,
     check: item_docs,
     breakers: &[

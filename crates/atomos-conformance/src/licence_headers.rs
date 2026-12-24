@@ -16,7 +16,7 @@
 
 use crate::manifests::ROOT;
 use crate::workspace::{self, Workspace};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-LICENCE-2";
@@ -167,6 +167,7 @@ pub(crate) const RULE: Rule = Rule {
     // crate's licence.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[
