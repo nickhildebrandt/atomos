@@ -708,6 +708,65 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-3. Technique: equivalence classes, a machine
+    /// of the project that answers over UDP on a network whose clients are
+    /// kept apart (Q-492). Oracle: specification (a hairpin carries its own
+    /// protocol's port alone, to the machine's address).
+    #[test]
+    fn a_hairpin_over_udp_crosses_on_its_udp_port_alone_to_the_machine() {
+        let config = atomos_config::recommended::assembled(
+            atomos_config::project::FILE,
+            "name: office\ndomain: home.arpa\nsites:\n  - name: here\n    timezone: UTC\n\
+             networks:\n  - name: private\n    range: 192.168.10.0/24\n    vlan: 20\n    dhcp: \
+             192.168.10.100-192.168.10.200\n  - name: external\n    internet: exposed\nmachines:\n  \
+             - name: gw\n    instances: one\n  - name: pbx\n    instances: one\n",
+            &[
+                (
+                    "gw",
+                    "gw.atomos.yaml",
+                    "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: \
+                     provider\n  - network: external\ndns:\n  upstream: [9.9.9.9, \
+                     149.112.112.112]\n",
+                ),
+                (
+                    "pbx",
+                    "pbx.atomos.yaml",
+                    "networks:\n  - network: private\n    address: 192.168.10.30\nservices:\n  - \
+                     name: telephony\n    package: nginx\n    command: [/usr/sbin/nginx]\n    \
+                     speaks: [udp/5060]\n    reachable_from: [private]\n",
+                ),
+            ],
+        )
+        .unwrap_or_else(|error| panic!("the office assembles: {}", atomos_error::said(&error)))
+        .remove(0);
+        written(&config);
+        let hairpins: Vec<_> = intent(&config)
+            .crossings
+            .into_iter()
+            .filter(|crossing| crossing.because.starts_with("private's clients to pbx"))
+            .map(|crossing| {
+                (
+                    crossing.from,
+                    crossing.to,
+                    crossing.carried,
+                    crossing.destinations,
+                )
+            })
+            .collect();
+        assert_eq!(
+            hairpins,
+            [(
+                "private".to_owned(),
+                "private".to_owned(),
+                Carried::Ports {
+                    tcp: Vec::new(),
+                    udp: vec![5060]
+                },
+                Some(vec![Interval::of(0xc0a8_0a1e)])
+            )]
+        );
+    }
+
     /// Verifies: REQ-FIREWALL-3. Technique: scenario, two sites linked by
     /// `WireGuard` (Q-274). Oracle: specification (a link carries its other
     /// end's networks, both ways).
