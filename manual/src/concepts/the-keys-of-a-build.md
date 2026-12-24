@@ -174,12 +174,13 @@ that takes minutes, and a note after the summary says what the machine's
 vault holds. [The machine's vault](trust-and-keys.md#the-machines-vault)
 explains why it is kept rather than made anew, and what to do to build the
 machine on another computer. To type the machine's passphrase at a machine
-that asks for it, `atomos vault show <project> passphrase_<machine>
---reveal` shows it.
+that asks for it, `atomos vault show <project>
+machines/<machine>/passphrase --reveal` shows it.
 
-So the keys directory is an input of the image, like its configuration,
-its sources and its packages: what its keys sign, and the machine's vault,
-are in the image's bytes. The same configuration, sources, packages and
+So the keys directory and the project's vault are inputs of the image,
+like its configuration, its sources and its packages: what the keys sign,
+and the machine's vault, kept in the project's vault, are in the image's
+bytes. The same configuration, sources, packages, project's vault and
 keys directory make the same image, bit for bit.
 
 ## Related

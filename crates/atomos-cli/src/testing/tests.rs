@@ -216,8 +216,6 @@ pub(super) fn a_machine_beside(directory: &Path, keys: &Path, name: &str) -> sup
     let uki = directory.join("image.efi");
     std::fs::write(&uki, uki_of("")).expect("written");
     let passphrase = atomos_secret::SecretBox::from(String::from("its build's own"));
-    // The vault its build wrote, which the copy beside it is read from.
-    std::fs::write(directory.join("vault"), "its build's vault").expect("written");
     let built = super::Built {
         place: crate::reading::Place::File(directory.join(format!("{name}.atomos.yaml"))),
         run: directory.join("run"),
@@ -225,7 +223,9 @@ pub(super) fn a_machine_beside(directory: &Path, keys: &Path, name: &str) -> sup
             measured: crate::testing::measuring::Measured::default(),
             uki,
             warnings: Vec::new(),
-            vault: Some((directory.join("vault"), passphrase)),
+            // The vault its build carried, as its text: what the copy
+            // beside it is made from.
+            vault: Some(("its build's vault".to_owned(), passphrase)),
             class: None,
             lock: None,
             record: directory.join("record"),
@@ -1026,7 +1026,7 @@ fn a_configuration_s_test_named_a_vault_is_refused_before_anything_is_built() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let cache = directory.path().join("cache");
     let asked = super::Asked {
-        vault: Some(named),
+        vault: Some(crate::vault::BuiltWith::File(named)),
         building: crate::program::Where {
             cache: Some(&cache),
             ..crate::program::Where::default()

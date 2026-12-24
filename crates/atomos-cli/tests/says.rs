@@ -94,25 +94,25 @@ fn every_command_takes_one_switch_for_detail_and_one_for_nobody_there() {
     }
 }
 
-fn a_name_given_to_yes_is_read_only_where_a_device_is_written_over() {
+fn a_name_given_to_yes_is_read_only_where_a_name_confirms() {
     // `--yes=<name>` confirms writing over the device of that name, which
-    // only `installer write` does; anywhere else it is refused, not
-    // ignored. Without `=`, `--yes` takes no value: the command after it
-    // is the command.
+    // `installer write` does, deleting the vault of the machine of that
+    // name, which `vault delete` does, or locking the infrastructure
+    // machine of that name, which `device lock` does; anywhere else it is
+    // refused, not ignored. Without `=`, `--yes` takes no value: the
+    // command after it is the command.
     let named = ran(&["--yes=sdc", "validate", EXAMPLE]);
     assert!(!named.status.success(), "{}", stderr(&named));
     assert!(
-        stderr(&named)
-            .contains("--yes=sdc names a device to write over, and this command writes over none"),
+        stderr(&named).contains(
+            "--yes=sdc names a device to write over, a machine whose vault is deleted or an \
+             infrastructure machine to lock, and this command confirms none of these"
+        ),
         "{}",
         stderr(&named)
     );
     let plain = ran(&["--yes", "validate", EXAMPLE]);
-    assert!(
-        !stderr(&plain).contains("names a device to write over"),
-        "{}",
-        stderr(&plain)
-    );
+    assert!(plain.status.success(), "{}", stderr(&plain));
     let help = String::from_utf8_lossy(&ran(&["installer", "write", "--help"]).stdout).into_owned();
     assert!(help.contains("-y, --yes[=<NAME>]"), "{help}");
 }
@@ -1008,8 +1008,8 @@ const TESTS: &[Test] = &[
         body: every_command_takes_one_switch_for_detail_and_one_for_nobody_there,
     },
     Test {
-        name: "a_name_given_to_yes_is_read_only_where_a_device_is_written_over",
-        body: a_name_given_to_yes_is_read_only_where_a_device_is_written_over,
+        name: "a_name_given_to_yes_is_read_only_where_a_name_confirms",
+        body: a_name_given_to_yes_is_read_only_where_a_name_confirms,
     },
     Test {
         name: "detail_is_a_switch_and_not_a_count",
