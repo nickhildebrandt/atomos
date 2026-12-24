@@ -502,6 +502,15 @@ with it; and the person's account's memory, laid over the slice of the id
 the plan gave it and refused without the account, or where the image gave
 the account another id.
 
+The same machine on a virtio GPU (`virtio-vga`) holds the pointer on the
+GPU's cursor plane (decision 0289):
+`on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame` stops
+the session's apps, moves the pointer over the bare background, and holds
+every picture of the screen to the one before -- QEMU's picture is the
+scanned-out frame alone, which a pointer on its plane is not in --, moves
+it across a window again, and reads the compositor's word that it shows
+the pointer on the cursor planes and its count of the moves shown there.
+
 The alarms are held by `atomos-cli`'s QEMU test
 `a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end`: a
 person logged in starts a timer of 90 seconds through the alarm service's
