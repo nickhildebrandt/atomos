@@ -7,7 +7,8 @@ always refused), own Rust for PPPoE and no cryptography of our own (MD5
 from OpenSSL as a named row of the policy), and the owner's split by role
 (voice, 2026-12-20, through the coordinator), and IPv4 inside and outside
 (F06, the owner, 2026-12-15; Q-570 keeps a router's uplink there) ·
-**Amended** 2026-12-21 by the independent review's fixes (below) ·
+**Amended** 2026-12-21 by the independent review's fixes (below), and
+2026-12-24 by roadmap M21.34 (the simulator on the shared automaton) ·
 **Built on** `feat/pppoe-client` (roadmap M21.9, the protocol half) ·
 **Measured:**
 [measurement 0134](../measurements/0134-the-pppoe-client-s-reconnection.md) ·
@@ -48,8 +49,11 @@ simulation, not a concentrator anybody could run. The old `Concentrator`
 moved there unchanged in behaviour; its codec is the protocol crate's, so
 no frame is read or written in two places.
 
-The simulator still runs LCP and IPCP by hand rather than on
-`negotiation::Negotiator`: roadmap M21.34 moves it (below).
+The simulator runs LCP and IPCP on `negotiation::Negotiator` too
+(amended 2026-12-24, roadmap M21.34): its own end of each is
+`negotiation::concentrator`'s options, and the options' types and the
+MRU's bounds are named once, in `ppp::lcp` and `ppp::ipcp`, for both
+ends.
 
 The split differs from `atomos-dhcp` (decision 0137), one crate with the
 codec and the client whose test server lives in `atomos-testd`. The
@@ -420,7 +424,39 @@ descriptor store:
   `atomos-provider-simulator`'s LCP and IPCP become a `Negotiator` with
   concentrator-side `Options`, so that the test side's negotiation is RFC
   1661's table too: one LCP and IPCP, not two (the review's finding 9).
-  Its frame codec is already the protocol crate's.
+  Its frame codec is already the protocol crate's. **Built 2026-12-24**
+  (providersim): `negotiation::concentrator::{LinkOptions, AddressOptions}`
+  -- the method asked first and the methods verified, the MRU asked and
+  the payload the line carries, the magic number, the address handed out
+  and the name servers (none: quirk Q-8's Reject) as data; the simulator's
+  LCP begins on the machine's first word in the session, its Restart
+  timers run on its own clock, nothing but LCP is read before LCP is open
+  and nothing but LCP and the method before the machine proved who it is
+  (RFC 1661 sections 3.3 and 3.4); its sessions with the client read as
+  before, held by a transcript recorded from the hand-written simulator
+  (`docs/specification/pppoe.md`, REQ-PPPOE-1 to 11). What a peer other
+  than atomos's client sees changed where the hand-written exchanges were
+  laxer than RFC 1661 -- and such a peer is the acceptance tests' own:
+  today's images dial with pppd through NetworkManager until 46-pppengine
+  puts the client in, so `atomos test`'s and the acceptance tests'
+  behaviour is held against pppd by the QEMU tests that dial the
+  simulator (`atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials`,
+  `a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies`,
+  `a_virtual_machine_opens_its_vault_from_its_hypervisor` by PAP, and
+  `a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one` by
+  MS-CHAPv1 declined, then PAP). What changed: an LCP option the provider
+  does not take is Rejected and an MRU above the line's Naked; IPCP is
+  up once both requests are acknowledged; Echo-Requests are answered in Opened alone; a Reject
+  of the method ends LCP by a Terminate-Request; a machine that keeps
+  suggesting a method the provider does not verify is asked again until
+  the negotiation is given up; a protocol it does not speak is
+  Protocol-Rejected once the machine proved who it is, not before; and a
+  Protocol-Reject of IPCP or LCP by the machine ends that layer. A
+  departure recorded by the coordinator's ruling of 2026-12-24 (decision 2
+  (a)): `tests/concentrator.rs`'s bring-up negotiates LCP before PAP and
+  both IPCP requests, its assertions unchanged -- the old helper spoke PAP
+  before LCP, which RFC 1661 section 3.3 forbids, and a lax path for it
+  would be a second way.
 - **Interoperability as a gate (roadmap M21.26).** `interoperability.rs`
   runs only in a lab guest today. M21.26's matrix (rp-pppoe and accel-ppp,
   QEMU tier) runs it as its gate (the review's finding 11).
