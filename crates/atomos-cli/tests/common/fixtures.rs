@@ -66,7 +66,7 @@ pub(crate) struct Form {
 }
 
 /// Every fixture as a test changes it before it builds it.
-pub(crate) const FORMS: [Form; 7] = [
+pub(crate) const FORMS: [Form; 9] = [
     Form {
         name: "kept, its pool encrypted",
         fixture: "kept",
@@ -102,6 +102,18 @@ pub(crate) const FORMS: [Form; 7] = [
         fixture: "flipped",
         machine: Some(("flipped.atomos.yaml", flipped_pushed)),
         project: Some(flipped_project_wired),
+    },
+    Form {
+        name: "the flipped machine, restarting in its maintenance windows",
+        fixture: "flipped",
+        machine: Some(("flipped.atomos.yaml", flipped_maintained_nightly)),
+        project: Some(flipped_project_wired),
+    },
+    Form {
+        name: "the flipped machine with a desktop for ada, of a project restarting within minutes",
+        fixture: "flipped",
+        machine: Some(("flipped.atomos.yaml", flipped_desktop_of_the_example)),
+        project: Some(flipped_project_of_a_desktop_restarting_soon),
     },
     Form {
         name: "the bounded machine, of a project with administrators",
@@ -196,8 +208,10 @@ const WIRED: (&str, &str) = (
 /// hypervisor opens, which gives its receiver the key the project made --
 /// the one `atomos publish` accepts it by (decision 0098) -- and QEMU's
 /// network named for the receiver to answer on: nobody of the project runs
-/// it, so none is derived.
-const VAULTED: &str = "vault:\n  unlock: hypervisor\nupdates:\n  reachable_from: [lan]\n";
+/// it, so none is derived -- and a restart into each as soon as it is
+/// written (M9.63).
+const VAULTED: &str =
+    "vault:\n  unlock: hypervisor\nupdates:\n  reachable_from: [lan]\nmaintenance: any\n";
 
 /// The flipped machine taking pushed versions: on [`WIRED`]'s network, with
 /// [`VAULTED`]'s vault and receiver.
@@ -207,7 +221,7 @@ pub(crate) fn flipped_pushed(fixture: &str) -> String {
 
 /// What a machine that takes pushed versions carries where its TPM opens
 /// its vault (decision 0258): [`VAULTED`] with the TPM's way.
-const SEALED: &str = "vault:\n  unlock: tpm\nupdates:\n  reachable_from: [lan]\nacknowledge:\n  - \
+const SEALED: &str = "vault:\n  unlock: tpm\nupdates:\n  reachable_from: [lan]\nmaintenance: any\nacknowledge:\n  - \
                       warning: unbuilt-tpm-staging\n    because: the test stands in for atomos \
                       Setup, which seals the vault at the first start\n";
 
@@ -220,6 +234,80 @@ pub(crate) fn flipped_sealed(fixture: &str) -> String {
 /// The flipped machine's project, declaring [`WIRED`]'s network.
 pub(crate) fn flipped_project_wired(project: &str) -> String {
     format!("{project}{}", WIRED.0)
+}
+
+/// The flipped machine taking pushed versions ([`flipped_pushed`]),
+/// restarting into them in the windows `maintenance` writes alone, in place
+/// of the fixture's `any` (M9.63): a machine without a desktop.
+pub(crate) fn flipped_maintained(fixture: &str, maintenance: &str) -> String {
+    edited(
+        &flipped_pushed(fixture),
+        "maintenance: any\n",
+        &format!("maintenance: {maintenance}\n"),
+    )
+}
+
+/// [`flipped_maintained`] in half an hour each night: the form validated
+/// for the windows a test writes by the clock it runs at.
+fn flipped_maintained_nightly(fixture: &str) -> String {
+    flipped_maintained(fixture, "daily 02:00-02:30")
+}
+
+/// The key the fixtures give `ada` where a test puts one it makes in its
+/// place, as `data/machines/bounded` writes it.
+pub(crate) const EXAMPLE_KEY: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop";
+
+/// The flipped machine taking pushed versions ([`flipped_pushed`]) with a
+/// desktop session for `ada`, a person, whose key is `key`: its maintenance
+/// not written, as a desktop's person decides when it restarts (M9.63);
+/// and SSH on its network, for her and for root by the key its build
+/// makes.
+pub(crate) fn flipped_desktop(fixture: &str, key: &str) -> String {
+    let carried = edited(&flipped_pushed(fixture), "maintenance: any\n", "");
+    format!(
+        "{carried}users:\n  - name: ada\n    shell: /bin/bash\n    service: false\nssh:\n  \
+         reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        - {key}\n    - \
+         user: root\n      keys: [generate]\nacknowledge:\n  - warning: root-over-ssh\n    \
+         because: the test logs in as root with the key its build made\ndesktop:\n  users: \
+         [ada]\n"
+    )
+}
+
+/// [`flipped_desktop`] with [`EXAMPLE_KEY`]: the form validated for the
+/// key a test makes.
+fn flipped_desktop_of_the_example(fixture: &str) -> String {
+    flipped_desktop(fixture, EXAMPLE_KEY)
+}
+
+/// How long after its publication a version of [`flipped_desktop`]'s
+/// project must run: longer than the warning a person is given, so that
+/// the restart waits for its deadline (M9.63).
+pub(crate) const RESTART_WITHIN: &str = "20min";
+
+/// A project with the choices its admission makes apply, its versions run
+/// within [`RESTART_WITHIN`] of their publication.
+pub(crate) fn restarting_soon(project: &str) -> String {
+    edited(
+        project,
+        "restart_within: 7d",
+        &format!("restart_within: {RESTART_WITHIN}"),
+    )
+}
+
+/// The flipped machine's project wired ([`flipped_project_wired`]) for
+/// [`flipped_desktop`]: its desktop's choice of whom it asks where it is
+/// written (decision 0201), nobody, as the test is not about where it is.
+pub(crate) fn flipped_project_of_a_desktop(project: &str) -> String {
+    format!(
+        "{}location:\n  lookup: none\n",
+        flipped_project_wired(project)
+    )
+}
+
+/// [`flipped_project_of_a_desktop`], admitted, and [`restarting_soon`].
+fn flipped_project_of_a_desktop_restarting_soon(project: &str) -> String {
+    restarting_soon(&flipped_project_of_a_desktop(project))
 }
 
 /// The bounded machine of a project that admits administrators, whose

@@ -804,6 +804,12 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
          stage 3 vary it (decision 0098)",
     ),
     (
+        "maintenance",
+        "when a machine versions are pushed to restarts into one: a variant is a machine of a \
+         project that admits nobody, and the maintenance windows' and the restart's own tests \
+         vary it, over every zone of the tz database (M9.63)",
+    ),
+    (
         "administrators",
         "taken from the administrators a project admits as it is assembled, never written; a \
          variant is a machine of a project that admits nobody, and the ssh module's tests \

@@ -573,6 +573,25 @@ pub enum Root {
     /// systemd accepted for it is handed in. Of `/run` the writer and the
     /// reporter see an empty one of their own.
     Update,
+    /// The updater's restart (M9.63): it starts the machine again into the
+    /// version a push wrote, when its maintenance windows or its person
+    /// allow -- asking logind on the system bus, which grants it root alone
+    /// where no polkit runs and honours its block inhibitors -- and at the
+    /// version's deadline at the latest, over every inhibitor: then it asks
+    /// systemd's manager on the same bus to start `reboot.target`, which
+    /// logind's inhibitors do not gate, and logind's own override would
+    /// need polkit.
+    /// It runs to its end -- a oneshot, as long as its wait takes -- in a
+    /// PID namespace of its own and opens local sockets alone, in a `/run`
+    /// of its own that holds the system bus's and no other. What that
+    /// leaves it, said plainly: on the system bus root may ask every
+    /// service, systemd's manager among them (`StartUnit`,
+    /// `SetUnitProperties`), as much as on systemd's private socket; the
+    /// confinement narrows the way, not what root may ask there. Its
+    /// inputs are the machine's own settings and a manifest an
+    /// administrator signed, and it asks logind and, at the deadline,
+    /// systemd's manager for `reboot.target`, and nothing else.
+    Restart,
     /// What keeps the vault's passphrase sealed to the TPM on the ESP -- its
     /// directory made, the passphrase opened before `sysinit.target` and
     /// sealed again in full (decision 0258): the passphrase and its sealed
@@ -600,7 +619,11 @@ impl Root {
                 "it asks whether the process behind a question is still there, by the number \
                  the question gives",
             ),
-            Self::Storage | Self::HostKey | Self::Update | Self::VaultPassphrase => None,
+            Self::Storage
+            | Self::HostKey
+            | Self::Update
+            | Self::Restart
+            | Self::VaultPassphrase => None,
         }
     }
 
@@ -608,7 +631,7 @@ impl Root {
     /// that answers or asks over one, argued above. Never the network.
     pub(super) fn local_sockets(self) -> bool {
         match self {
-            Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
+            Self::Vault | Self::EarlyKey | Self::PasswordAgent | Self::Restart => true,
             Self::Storage | Self::HostKey | Self::Update | Self::VaultPassphrase => false,
         }
     }
@@ -631,6 +654,12 @@ impl Root {
             Self::Update => {
                 "keeps the machine's versions: the slots' partitions, the ESP, the TPM and the \
                  firmware's variables are root's"
+            }
+            Self::Restart => {
+                "starts the machine again into the version written: asks logind, which grants \
+                 it root alone where no polkit runs, and at the deadline systemd's manager, \
+                 past logind's inhibitors; on the system bus root may ask every service, \
+                 systemd's manager among them"
             }
             Self::Storage => {
                 "makes pools and datasets, whose root directories ZFS gives to the user that \

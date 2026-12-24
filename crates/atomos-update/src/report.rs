@@ -16,6 +16,7 @@
 //! root-hash 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
 //! boot good
 //! minimum 2026-12-13
+//! pending 20261220T1200Z deadline 20261227T1200Z ordinary restarts 20261221T0200Z
 //! ```
 //!
 //! The project and the machine the image was built for, which the
@@ -28,7 +29,13 @@
 //! system against; whether that version is on trial -- its UKI's name on the
 //! ESP still counting its boots, while no update is written -- or good; and
 //! the day of the minimum version the TPM holds, `unread` where the floor's
-//! unit left none.
+//! unit left none; and the version written and not yet run (M9.63) --
+//! `pending none` where there is none -- with the deadline its manifest
+//! signs and when the machine restarts into it: the moment of its window,
+//! or of an exploited version's deadline where that comes first, written as
+//! the deadline is, to the minute; `session` where a desktop's person
+//! decides, within the deadline. A version the machine fell back from is no
+//! pending one: its UKI keeps no try.
 //!
 //! What vouches for it is the connection it is read over: mutual TLS with
 //! the machine's receiver, whose key the administrator's command pins
@@ -39,6 +46,9 @@
 use std::fmt::Write as _;
 
 use atomos_vault::administrator::Day;
+
+use crate::deadline::Deadline;
+use crate::restart::Restarts;
 
 /// The report's first line.
 pub const FIRST_LINE: &str = "atomos-report 1";
@@ -85,6 +95,55 @@ pub struct Report {
     /// The day of the minimum version the TPM holds: none where the floor's
     /// unit left none to read.
     pub minimum: Option<Day>,
+    /// The version written and not yet run: none where there is none.
+    pub pending: Option<Pending>,
+}
+
+/// A version written and not yet run (M9.63).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pending {
+    /// The version.
+    pub version: String,
+    /// When it must be running, as its manifest signs it.
+    pub deadline: Deadline,
+    /// When the machine restarts into it.
+    pub restarts: Restarts,
+}
+
+impl Pending {
+    /// Its line's value: `<version> deadline <moment> <urgency> restarts
+    /// <moment>|session`.
+    fn text(&self) -> String {
+        let restarts = match self.restarts {
+            Restarts::At(at) => crate::deadline::written(at),
+            Restarts::Session => "session".to_owned(),
+        };
+        format!(
+            "{} deadline {} restarts {restarts}",
+            self.version, self.deadline
+        )
+    }
+
+    /// The value `text` says, written as [`Pending::text`] writes it.
+    fn read(text: &str) -> Option<Self> {
+        let words: Vec<&str> = text.split(' ').collect();
+        let [version, "deadline", at, urgency, "restarts", restarts] = words.as_slice() else {
+            return None;
+        };
+        if !crate::manifest::is_version(version) {
+            return None;
+        }
+        let deadline = Deadline::read(&format!("{at} {urgency}"))?;
+        let restarts = match *restarts {
+            "session" => Restarts::Session,
+            moment => Restarts::At(crate::deadline::moment(moment)?),
+        };
+        Some(Self {
+            version: (*version).to_owned(),
+            deadline,
+            restarts,
+        })
+    }
 }
 
 impl Report {
@@ -105,6 +164,13 @@ impl Report {
             "minimum {}",
             self.minimum
                 .map_or_else(|| "unread".to_owned(), |day| day.to_string())
+        );
+        let _ = writeln!(
+            text,
+            "pending {}",
+            self.pending
+                .as_ref()
+                .map_or_else(|| "none".to_owned(), Pending::text)
         );
         text
     }
@@ -214,7 +280,17 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
                 .ok_or(refused)?,
         ),
     };
-    if lines.len() > 8 {
+    let (pending, refused) = line(
+        9,
+        "pending",
+        "the version written and not yet run, `pending none` or `pending <version> deadline \
+         <moment> <urgency> restarts <moment>|session`",
+    )?;
+    let pending = match pending {
+        "none" => None,
+        written => Some(Pending::read(written).ok_or(refused)?),
+    };
+    if lines.len() > 9 {
         return Err(Error::Longer);
     }
     Ok(Report {
@@ -225,12 +301,15 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
         root_hash,
         boot,
         minimum,
+        pending,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Boot, Error, Report, read};
+    use super::{Boot, Error, Pending, Report, read};
+    use crate::deadline::{Deadline, Urgency};
+    use crate::restart::Restarts;
 
     fn report() -> Report {
         Report {
@@ -241,6 +320,19 @@ mod tests {
             root_hash: [0xab; 32],
             boot: Boot::Good,
             minimum: Some("2026-12-13".parse().expect("a day")),
+            pending: None,
+        }
+    }
+
+    /// A version written, restarting in a window.
+    fn pending() -> Pending {
+        Pending {
+            version: "20261220T1200Z".to_owned(),
+            deadline: Deadline {
+                at: jiff::Timestamp::constant(1_798_372_800, 0),
+                urgency: Urgency::Ordinary,
+            },
+            restarts: Restarts::At(jiff::Timestamp::constant(1_797_818_400, 0)),
         }
     }
 
@@ -251,7 +343,7 @@ mod tests {
             written,
             format!(
                 "atomos-report 1\nproject office\nmachine gw\nversion 20261213T1200Z\n\
-                 proven yes\nroot-hash {}\nboot good\nminimum 2026-12-13\n",
+                 proven yes\nroot-hash {}\nboot good\nminimum 2026-12-13\npending none\n",
                 "ab".repeat(32)
             )
         );
@@ -264,8 +356,49 @@ mod tests {
         };
         let text = unsettled.text();
         assert!(text.contains("proven no\n"), "{text}");
-        assert!(text.ends_with("boot on-trial\nminimum unread\n"), "{text}");
+        assert!(
+            text.ends_with("boot on-trial\nminimum unread\npending none\n"),
+            "{text}"
+        );
         assert_eq!(read(text.as_bytes()), Ok(unsettled));
+    }
+
+    #[test]
+    fn a_version_written_and_not_yet_run_is_said_with_its_deadline_and_its_restart() {
+        // Requirement: M9.63 reading 5 -- the pending version, its deadline
+        // and its window in the machine's report. Technique: equivalence
+        // partitioning over the restart -- a window's moment, a desktop's
+        // person -- and both urgencies, read back; oracle: the line's one
+        // way of being written.
+        let windowed = Report {
+            pending: Some(pending()),
+            ..report()
+        };
+        let text = windowed.text();
+        assert!(
+            text.ends_with(
+                "pending 20261220T1200Z deadline 20261227T1200Z ordinary restarts 20261221T0200Z\n"
+            ),
+            "{text}"
+        );
+        assert_eq!(read(text.as_bytes()), Ok(windowed));
+        let session = Report {
+            pending: Some(Pending {
+                restarts: Restarts::Session,
+                deadline: Deadline {
+                    urgency: Urgency::Exploited,
+                    ..pending().deadline
+                },
+                ..pending()
+            }),
+            ..report()
+        };
+        let text = session.text();
+        assert!(
+            text.ends_with("deadline 20261227T1200Z exploited restarts session\n"),
+            "{text}"
+        );
+        assert_eq!(read(text.as_bytes()), Ok(session));
     }
 
     #[test]
@@ -305,7 +438,37 @@ mod tests {
         assert_eq!(refused("boot good", "boot fine"), 7);
         assert_eq!(refused("minimum 2026-12-13", "minimum 2026-12-32"), 8);
         assert_eq!(refused("minimum 2026-12-13", "minimum 2026-12-3"), 8);
-        assert_eq!(refused("2026-12-13\n", "2026-12-13"), 8);
+        assert_eq!(refused("minimum 2026-12-13\n", "minimum 2026-12-13"), 8);
+        assert_eq!(refused("pending none", "pending nothing"), 9);
+        assert_eq!(refused("none\n", "none"), 9);
+        let written = Report {
+            pending: Some(pending()),
+            ..report()
+        }
+        .text();
+        let refused = |from: &str, to: &str| {
+            let changed = written.replacen(from, to, 1);
+            assert_ne!(changed, written, "{from:?} is in the report");
+            read(changed.as_bytes()).expect_err("refused")
+        };
+        for (from, to) in [
+            ("pending 20261220T1200Z", "pending yesterday"),
+            ("deadline 20261227T1200Z", "deadline 2026-12-27"),
+            ("ordinary", "urgent"),
+            ("restarts 20261221T0200Z", "restarts soon"),
+            ("restarts 20261221T0200Z", "restarts 20261201T0200Z again"),
+            (" deadline", " deadlines"),
+        ] {
+            assert_eq!(
+                refused(from, to),
+                Error::Line {
+                    line: 9,
+                    expected: "the version written and not yet run, `pending none` or `pending \
+                               <version> deadline <moment> <urgency> restarts <moment>|session`",
+                },
+                "{from:?} to {to:?}"
+            );
+        }
         let said = read(format!("{written}more\n").as_bytes()).expect_err("longer");
         assert_eq!(said, Error::Longer);
         assert_eq!(
@@ -332,12 +495,20 @@ mod tests {
             version in "[0-9]{8}T[0-9]{4}Z",
             proven: bool,
             on_trial: bool,
+            written: bool,
+            minutes in 0_i64..10_000_000,
         ) {
+            let at = jiff::Timestamp::from_second(minutes * 60).expect("in range");
             let report = Report {
                 machine,
                 version,
                 proven,
                 boot: if on_trial { Boot::OnTrial } else { Boot::Good },
+                pending: written.then(|| Pending {
+                    restarts: Restarts::At(at),
+                    deadline: Deadline { at, ..pending().deadline },
+                    ..pending()
+                }),
                 ..report()
             };
             proptest::prop_assert_eq!(read(report.text().as_bytes()), Ok(report));

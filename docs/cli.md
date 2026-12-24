@@ -2698,6 +2698,26 @@ the prune, and another waits two minutes for it, then stops naming it. A
 run cut off is run again: it goes on where the machine is, and
 where the machine runs the version asked for already, it pushes nothing.
 
+**When it restarts.** Each manifest carries the version's deadline: the
+moment of its signing and the project's `updates.restart_within`, cut to
+the minute, `deadline <moment> ordinary` -- `exploited`, with
+`updates.restart_within_exploited`, for a version that fixes a finding
+exploited in the wild, once findings say so (M17.28); until then every
+version is signed `ordinary`. The machine restarts by it ([updates' restart
+decision](modules/updates.md)): in its `maintenance` windows, or as its
+desktop's person allows, and at the deadline at the latest where a person
+holds it -- a window waits past the deadline only for an ordinary version.
+The machine's report says the version it wrote and has not yet run, its
+deadline, and when it restarts into it (`pending <version> deadline <moment>
+<urgency> restarts <moment>|session`). A hop whose restart lies past the
+hour it is waited for -- a window that opens later, at once; a desktop's
+person who has not let it restart, at the end of the hour -- ends the
+publication with no failure: `gw: <version> written, restarts at <moment>
+in its maintenance window, by its deadline <moment> at the latest -- run
+atomos publish again after it to go on`. Run again, it pushes that hop no
+second time: it waits for the restart, and goes on hop by hop, one window
+at a time.
+
 **The connection.** atomos's own TLS, both ends showing a certificate:
 TLS 1.3, the hybrid ML-KEM key agreement and the suites of the policy's
 server profile. For each connection, `atomos publish` makes a key and has
@@ -3184,7 +3204,7 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, journal, file_cache, target, updates, acknowledge
+error: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, journal, file_cache, target, updates, maintenance, acknowledge
 ```
 
 The lines around a mistake are not quoted. Any of them could be a secret written

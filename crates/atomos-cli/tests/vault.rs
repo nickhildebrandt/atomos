@@ -452,11 +452,11 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
     // opens. Refused before anything is fetched, saying how to make one.
     let at = project_of_gw("carried");
     // Of a project that admits nobody, which pushes it no version: its
-    // fixture's `updates`, written for the administrator its tests admit,
-    // taken out.
+    // fixture's `updates` and `maintenance`, written for the administrator
+    // its tests admit, taken out.
     let vaulted: String = include_str!("../data/machines/vaulted/vaulted.atomos.yaml")
         .lines()
-        .filter(|line| !line.starts_with("updates:"))
+        .filter(|line| !line.starts_with("updates:") && !line.starts_with("maintenance:"))
         .flat_map(|line| [line, "\n"])
         .collect();
     std::fs::write(at.join("vaulted.atomos.yaml"), vaulted).expect("a configuration");

@@ -5,8 +5,12 @@
 //! machine an update must be signed for, and, for a machine a Management
 //! Server feeds, the address its fetcher asks (decision 0098: not built
 //! before the Management Server, M9.2; without one, an administrator pushes
-//! each version, and the machine fetches nothing). Lines beginning with `#`
-//! are the header every file atomos writes carries.
+//! each version, and the machine fetches nothing); and, where versions are
+//! pushed, how it restarts into one it wrote and the zone its windows are
+//! in (M9.63): `restart session` on a machine with a desktop, `restart`
+//! and its maintenance as the machine file writes it -- spaces and all, the
+//! one value that has them -- on one without. Lines beginning with `#` are
+//! the header every file atomos writes carries.
 
 /// Where the build writes it.
 pub const FILE: &str = "etc/atomos/update";
@@ -23,6 +27,11 @@ pub struct Settings {
     /// the machine's files are under `<from><machine>/`. None without one,
     /// and the fetcher has nothing to ask.
     pub from: Option<String>,
+    /// How it restarts into a version it wrote: none where nothing is
+    /// pushed to it.
+    pub restart: Option<crate::restart::Policy>,
+    /// The zone its site keeps, its windows' (`Europe/Berlin`).
+    pub timezone: Option<String>,
 }
 
 impl Settings {
@@ -66,6 +75,7 @@ pub enum Error {
 /// machine left out.
 pub fn read(text: &str) -> Result<Settings, Error> {
     let (mut project, mut machine, mut from) = (None, None, None);
+    let (mut restart, mut timezone) = (None, None);
     for (index, line) in text.lines().enumerate() {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -75,6 +85,14 @@ pub fn read(text: &str) -> Result<Settings, Error> {
             text: line.to_owned(),
             why,
         };
+        if let Some(policy) = line.strip_prefix("restart ") {
+            let policy = crate::restart::Policy::read(policy)
+                .ok_or_else(|| refused("no restart: `session`, `any` or maintenance windows"))?;
+            if restart.replace(policy).is_some() {
+                return Err(refused("a setting said before"));
+            }
+            continue;
+        }
         let (name, value) = line
             .split_once(' ')
             .filter(|(_, value)| !value.is_empty() && !value.contains(char::is_whitespace))
@@ -88,6 +106,7 @@ pub fn read(text: &str) -> Result<Settings, Error> {
                 }
                 &mut from
             }
+            "timezone" => &mut timezone,
             _ => return Err(refused("no setting of an update")),
         };
         if slot.replace(value.to_owned()).is_some() {
@@ -98,6 +117,8 @@ pub fn read(text: &str) -> Result<Settings, Error> {
         project: project.ok_or(Error::Missing { setting: "project" })?,
         machine: machine.ok_or(Error::Missing { setting: "machine" })?,
         from,
+        restart,
+        timezone,
     })
 }
 
@@ -118,7 +139,28 @@ machine gw\n";
                 project: "office".to_owned(),
                 machine: "gw".to_owned(),
                 from: None,
+                restart: None,
+                timezone: None,
             }
+        );
+        // Where versions are pushed: how it restarts, and its zone.
+        let restarting = read(&format!(
+            "{WRITTEN}restart weekdays 02:00-04:00, sat 22:00-02:00\ntimezone Europe/Berlin\n"
+        ))
+        .expect("read");
+        assert_eq!(
+            restarting
+                .restart
+                .map(|policy| policy.to_string())
+                .as_deref(),
+            Some("weekdays 02:00-04:00, sat 22:00-02:00")
+        );
+        assert_eq!(restarting.timezone.as_deref(), Some("Europe/Berlin"));
+        assert_eq!(
+            read(&format!("{WRITTEN}restart session\n"))
+                .expect("read")
+                .restart,
+            Some(crate::restart::Policy::Session)
         );
         // Without a Management Server, nothing to fetch from.
         assert_eq!(settings.url("manifest"), None);
@@ -143,6 +185,8 @@ machine gw\n";
         assert!(refused("project a\nproject b\n").contains("a setting said before"));
         assert!(refused("from http://images.example.net/\n").contains("not an address"));
         assert!(refused("from https://images.example.net\n").contains("not an address"));
+        assert!(refused("restart whenever\n").contains("no restart"));
+        assert!(refused("restart any\nrestart session\n").contains("a setting said before"));
         assert_eq!(
             read("machine gw\nfrom https://a.example/\n"),
             Err(Error::Missing { setting: "project" })

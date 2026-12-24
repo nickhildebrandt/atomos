@@ -66,6 +66,40 @@ SHA-256 as it goes, and adds a boot entry for the new version only when
 every part is in place. A write that stops halfway leaves a slot nothing
 starts, and `atomos publish` run again sends the version whole.
 
+## When the machine restarts
+
+A written version runs once the machine starts again. When that is depends
+on the machine and on two choices of the project: how long after its
+publication a version must be running, `updates.restart_within` (a week is
+recommended), and the same for a version that fixes a finding attackers
+already exploit, `updates.restart_within_exploited` (two days).
+`atomos publish` signs the moment they give, the version's deadline, into
+its manifest.
+
+- A machine without a desktop restarts in its `maintenance` windows, in the
+  civil time of its site -- `any`, the recommendation, as soon as the
+  version is written; `weekdays 02:00-04:00` in the next such hour. A
+  version that fixes an exploited finding does not wait for a window past
+  its deadline.
+- A desktop with a person logged in warns once, 15 minutes ahead, and
+  never restarts sooner after the warning -- not even for a version that
+  arrives at or past its deadline, which restarts 15 minutes after it
+  arrives. An app that must not be interrupted -- a call, a disc being
+  written -- may hold the restart with logind's inhibitor, until the
+  deadline and never after it: then the machine restarts over every
+  inhibitor. For now the warning is a line in the machine's journal; the
+  desktop does not show it yet.
+- A desktop nobody is logged in to restarts at once.
+
+The machine asks logind for the restart itself, on the system bus -- at
+the deadline it asks systemd to start the restart instead, which logind's
+inhibitors do not hold -- and waits for logind's signals and for the moment it decided on, never
+polling. `atomos publish` waits an hour for each hop to run. A machine
+whose window opens later says, in its report, the version written and
+when it restarts into it, and `atomos publish` ends there without failing:
+"written, restarts at" the window's opening. Run again after the window,
+it goes on where the machine is, pushing nothing twice.
+
 ## Pushed hop by hop
 
 {{#diagram pushed-hop-by-hop}}

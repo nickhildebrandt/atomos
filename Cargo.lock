@@ -374,6 +374,7 @@ dependencies = [
  "clap_complete",
  "clap_mangen",
  "hex",
+ "jiff",
  "openssl",
  "proptest",
  "pulldown-cmark",
@@ -522,6 +523,7 @@ dependencies = [
  "atomos-image",
  "atomos-ingress",
  "atomos-kiosk-options",
+ "atomos-maintenance",
  "atomos-password-policy",
  "atomos-secret",
  "atomos-syscall",
@@ -1231,6 +1233,17 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-maintenance"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "jiff",
+ "proptest",
+ "serde",
  "thiserror",
 ]
 
@@ -2326,12 +2339,14 @@ version = "0.1.0"
 dependencies = [
  "atomos-brake",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-error",
  "atomos-hardware",
  "atomos-https",
  "atomos-image",
  "atomos-init",
  "atomos-journal",
+ "atomos-maintenance",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2339,6 +2354,7 @@ dependencies = [
  "atomos-vault",
  "atomos-version",
  "hex",
+ "jiff",
  "proptest",
  "tempfile",
  "thiserror",

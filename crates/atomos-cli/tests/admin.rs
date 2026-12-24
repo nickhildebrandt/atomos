@@ -1888,7 +1888,7 @@ fn vaulted_gw(name: &str) -> Workspace {
     std::fs::write(
         at.join("gw.atomos.yaml"),
         format!(
-            "{gw}updates:\n  reachable_from: [wan]\nacknowledge:\n  - warning: \
+            "{gw}updates:\n  reachable_from: [wan]\nmaintenance: any\nacknowledge:\n  - warning: \
              single-administrator\n    because: the tests' project has one \
              administrator\n  - warning: reached-from-the-internet\n    subject: updates\n    \
              because: the tests' machine is never booted\n"

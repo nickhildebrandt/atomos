@@ -408,7 +408,12 @@ fn takes_updates(source: &Path) -> bool {
 /// [`built`] says. A virtual machine's disk written from it by the
 /// installer, as its operator writes it ([`installer_written`], decision
 /// 0141): what is answered for one is its disk, `image.qcow2`.
-fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &[&str]) -> Vec<u8> {
+pub(crate) fn built_by(
+    build: Run,
+    (at, configuration): (&Path, &str),
+    test: bool,
+    typed: &[&str],
+) -> Vec<u8> {
     let out = answering(build, typed)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

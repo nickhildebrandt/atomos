@@ -524,3 +524,4 @@ acknowledge:
     because: the archive pool keeps a second copy, and leaves the building for the night
 
 updates: { reachable_from: [lan, vpn] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+maintenance: weekdays 02:00-04:00  # it restarts into a pushed version in these hours, its site's zone; any: at once

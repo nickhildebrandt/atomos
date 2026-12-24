@@ -612,6 +612,7 @@ involves.
 | `user` | An account the machine has, by name | `account`, `owner` (but a file's owner) |
 | `command` | A program to run, as a list | `exec`, `cmd`, `run` |
 | `timeout` | How long something may take before it is stopped | `limit`, `deadline` |
+| `restart_within` | How long after its publication a version must be running on the machines it is pushed to: the outer bound of every wait for a window or a person, after which the machine restarts into it (M9.63; `restart_within_exploited` for a version that fixes a finding exploited in the wild) | `deadline`, `grace_period`, `max_wait` |
 | `every` | How often something is done | `interval`, `period` |
 | `at` | A time of day something is done | `time`, `when` |
 | `upload`, `download` | A rate held one way: what a network sends through a machine, and what comes back to it | `egress`, `ingress` |

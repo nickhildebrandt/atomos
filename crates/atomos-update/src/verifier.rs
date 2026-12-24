@@ -129,7 +129,10 @@ mod tests {
                 created: "2026-12-01".parse().expect("a day"),
                 expires: "2027-12-01".parse().expect("a day"),
             }]),
-            purpose: crate::manifest::Purpose::Update,
+            purpose: crate::manifest::Purpose::Update(crate::deadline::Deadline {
+                at: jiff::Timestamp::constant(1_798_761_600, 0),
+                urgency: crate::deadline::Urgency::Ordinary,
+            }),
         }
     }
 

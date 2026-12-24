@@ -172,6 +172,10 @@ mod tests {
             administrators,
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
+            deadlines: atomos_config::schema::update::Settled {
+                restart_within: atomos_config::schema::units::Duration::of_days(7),
+                restart_within_exploited: atomos_config::schema::units::Duration::of_days(2),
+            },
         });
         config
     }

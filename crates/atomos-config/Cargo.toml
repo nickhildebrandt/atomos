@@ -34,6 +34,9 @@ atomos-ingress = { workspace = true }
 # The key chord a kiosk's `administrator_key` is written as and the longest
 # its `blank_after` may be, in the one form its compositor takes them.
 atomos-kiosk-options = { workspace = true }
+# A machine's `maintenance`, its windows' one spelling (M9.63): the leaf the
+# updater on the target restarts by.
+atomos-maintenance = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.
 atomos-password-policy = { workspace = true }

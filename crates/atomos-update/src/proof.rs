@@ -137,7 +137,7 @@ impl Proof {
     #[must_use]
     pub fn taken_until(&self) -> Option<Day> {
         match self.purpose {
-            crate::manifest::Purpose::Update => Some(self.expires),
+            crate::manifest::Purpose::Update(_) => Some(self.expires),
             crate::manifest::Purpose::Proof => self
                 .built
                 .filter(|built| built.days_later(1) >= self.expires)

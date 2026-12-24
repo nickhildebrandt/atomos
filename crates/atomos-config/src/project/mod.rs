@@ -152,6 +152,11 @@ pub struct Project {
     /// where written ([`crate::schema::removed::ProjectFirewall`]).
     #[serde(default)]
     pub firewall: crate::schema::removed::Removed<crate::schema::removed::ProjectFirewall>,
+    /// How long after its publication a version must be running: two
+    /// choices written where the project admits an administrator who signs
+    /// versions (M9.63, decision 0100).
+    #[serde(default)]
+    pub updates: Option<Spanned<crate::schema::update::Deadlines>>,
     /// The file's last line: where a choice it does not write is to be
     /// added, said by its refusal. Never in the file.
     #[serde(skip)]
@@ -436,6 +441,10 @@ pub struct MachineFile {
     /// networks its receiver answers on, a choice where it applies.
     #[serde(default)]
     pub updates: Option<Spanned<crate::schema::update::Updates>>,
+    /// When the machine may start again into a version it wrote: a choice
+    /// on a machine versions are pushed to that has no desktop (M9.63).
+    #[serde(default)]
+    pub maintenance: Option<Spanned<atomos_maintenance::Maintenance>>,
     /// The warnings the file's lines raise that it knows of, each with why
     /// the machine is right anyway (Q-225).
     #[serde(default)]
@@ -1411,8 +1420,9 @@ fn assemble_one(
         trust: None,
         asks: asked_by(project, entry).cloned().collect(),
         links: links::of(project, entry),
-        published: published(project, project_path),
+        published: published(project, project_path, chosen.deadlines),
         updates: machine.updates,
+        maintenance: chosen.maintenance,
         threats: project.threats.clone(),
         location: project.location.clone(),
         proprietary: chosen.proprietary,
@@ -1458,13 +1468,20 @@ fn assemble_one(
 /// What a machine of `project`, read from `project_path`, is told of its
 /// updates (decision 0098): the project and its owners, the administrators
 /// who hold `full` and alone sign a version and push it (decision 0096) --
-/// nothing where it has none, as nobody could sign one.
-fn published(project: &Project, project_path: &str) -> Option<crate::schema::update::Published> {
+/// nothing where it has none, as nobody could sign one -- with the
+/// deadlines its choices settled, which a project with an owner writes.
+fn published(
+    project: &Project,
+    project_path: &str,
+    deadlines: Option<crate::schema::update::Settled>,
+) -> Option<crate::schema::update::Published> {
     let administrators =
         crate::schema::administrators::owners(project_path, &project.administrators);
     let first = project.administrators.iter().find(|entry| {
         entry.admitted.is_some() && crate::schema::administrators::holds_full(entry)
     })?;
+    // Written wherever an owner is admitted ([`crate::choices`]).
+    let deadlines = deadlines?;
     (!administrators.is_empty()).then(|| crate::schema::update::Published {
         project: project.name.value.clone(),
         at: at(&first.name),
@@ -1480,6 +1497,7 @@ fn published(project: &Project, project_path: &str) -> Option<crate::schema::upd
         // read was refused there.
         brake: crate::schema::brake::limits(project_path, project.brake.as_ref())
             .unwrap_or_default(),
+        deadlines,
     })
 }
 

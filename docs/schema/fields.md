@@ -144,6 +144,7 @@ row of each.
 | `kiosk.url` | fact | none; one of `url` and `command` is written |
 | `kiosk.user` | fact | Refused: the account the kiosk runs as; never guessed, and never root |
 | `locale` | choice | choice-not-written: on every machine; C.UTF-8 is recommended |
+| `maintenance` | choice | choice-not-written: on a machine that takes pushed versions and has no `desktop` -- when it may restart into one, `any` or windows such as `weekdays 02:00-04:00` in its site's zone; `any` is recommended; refused on a desktop machine, whose person decides, and where no version is pushed |
 | `mounts` | list | none |
 | `mounts.label` | fact | none; one of `uuid` and `label` is written |
 | `mounts.path` | fact | Refused: where the filesystem is mounted; nothing else says it |
@@ -471,6 +472,9 @@ row of each.
 | `threats.key` | fact | none, for a free feed, where it is refused; refused where not written beside a feed published under a key |
 | `time` | part | choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere |
 | `time.servers` | choice | choice-not-written: where a machine of the project reaches the internet; PTB's and Netnod's, over NTS, are recommended |
+| `updates` | part | choice-not-written: where the project admits an administrator, who signs versions -- its `restart_within` and `restart_within_exploited`; nothing elsewhere, where it is refused |
+| `updates.restart_within` | choice | choice-not-written: where the project admits an administrator; 7d is recommended -- how long after its publication a version must be running, the latest a person may postpone its restart to and a window may wait |
+| `updates.restart_within_exploited` | choice | choice-not-written: where the project admits an administrator; 2d is recommended -- the same for a version that fixes a finding exploited in the wild, which a machine without a desktop restarts into outside its windows to keep |
 | `use` | removed | none: refused wherever it is written: the feeds a project takes, under their terms, are its `threats` (Q-496, Q-518, decision 0100) |
 | `variables` | list | none |
 | `variables.command` | fact | none; one of `value`, `file` and `command` is written |

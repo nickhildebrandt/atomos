@@ -514,7 +514,10 @@ pub(crate) mod tests {
             requirements: atomos_hardware::requirements::Requirements::default(),
             expires: "2027-01-01".parse().expect("a day"),
             declared: Declared::administrators(administrators.to_vec()),
-            purpose: Purpose::Update,
+            purpose: Purpose::Update(atomos_update::deadline::Deadline {
+                at: jiff::Timestamp::constant(1_798_761_600, 0),
+                urgency: atomos_update::deadline::Urgency::Ordinary,
+            }),
         }
     }
 

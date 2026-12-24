@@ -269,10 +269,45 @@ pub(crate) fn mail_of(mail: Option<&str>) -> Result<&str> {
     Ok(mail)
 }
 
+/// The choices a project's first administrator makes apply (M9.63), written
+/// with the values atomos recommends: how long after its publication a
+/// version must be running -- a week, and two days for one that fixes a
+/// finding exploited in the wild (the owner's fleet question 5).
+pub(crate) const SIGNING: &str = "# How long after its publication a version a machine is pushed must\n\
+                                  # be running: a person at a desktop may postpone its restart until\n\
+                                  # then, and a machine without one restarts in its windows -- a week,\n\
+                                  # and two days for one that fixes a finding exploited in the wild.\n\
+                                  updates:\n  restart_within: 7d\n  restart_within_exploited: 2d\n";
+
+/// The project's `text`, its first administrator admitted, given [`SIGNING`]
+/// where it writes no `updates` of its own yet: the choices that apply from
+/// the admission on, which `validate` would ask for next (decision 0100) --
+/// above its closing comment where it ends in one, as `init`'s does, and at
+/// its end otherwise. The one way a project is founded, by `atomos init` and
+/// by `atomos admin init` alike.
+fn signed(text: &str) -> String {
+    if text.lines().any(|line| line.starts_with("updates:")) {
+        return text.to_owned();
+    }
+    match text.rsplit_once("\n\n#") {
+        Some((entries, closing))
+            if closing
+                .lines()
+                .skip(1)
+                .all(|line| line.is_empty() || line.starts_with('#')) =>
+        {
+            format!("{entries}\n\n{SIGNING}\n#{closing}")
+        }
+        _ if text.is_empty() || text.ends_with('\n') => format!("{text}{SIGNING}"),
+        _ => format!("{text}\n{SIGNING}"),
+    }
+}
+
 /// `atomos admin init <name>`: the person's key, made where they have none,
 /// and their entry in the project's file, with their `mail` -- admitted by
 /// themselves to `full` where the project has no administrator yet, which
-/// makes its vault theirs, and otherwise asking to be admitted. With `sign_commits`, the
+/// makes its vault theirs and writes the choices that admission makes
+/// apply ([`signed`]), and otherwise asking to be admitted. With `sign_commits`, the
 /// project's Git repository is told to sign every commit with the key.
 ///
 /// # Errors
@@ -334,6 +369,7 @@ pub(crate) fn init(
         None
     };
     let changed = listed(&source, (&entry, mail), admission)?;
+    let changed = if founding { signed(&changed) } else { changed };
     let founder = founding.then_some((&entry.key, &key));
     listing_written(project, (source, changed), founder)?;
     if let Some(config) = &repository {
@@ -1600,9 +1636,37 @@ mod tests {
     use atomos_vault::administrator::{Administrator, Appointment, PrivateKey};
 
     use super::{
-        ADMITTING, admitted_in, applied, confirmation, expiry, keep_key, listed, public_file,
-        removed_from, renewed_in, rotation, taken_away, undone, without_renewals,
+        ADMITTING, SIGNING, admitted_in, applied, confirmation, expiry, keep_key, listed,
+        public_file, removed_from, renewed_in, rotation, signed, taken_away, undone,
+        without_renewals,
     };
+
+    #[test]
+    fn a_founded_project_is_given_the_choices_its_admission_makes_apply_once_above_its_closing_comment()
+     {
+        // Requirement: M9.63 and decision 0100 -- a project whose first
+        // administrator is admitted, by `atomos init` or `atomos admin
+        // init` alike, writes how long a published version may wait for its
+        // restart, as `validate` asks for it next. Technique: equivalence
+        // partitioning over the project's text -- init's, ending in its
+        // closing comment; one ending in entries, with and without its last
+        // line's end; one that writes its own `updates` already. Oracle:
+        // the choices written once, above the closing comment where there
+        // is one, the rest of the text as it was.
+        assert_eq!(
+            signed("name: office\n\n# The end.\n# Really.\n"),
+            format!("name: office\n\n{SIGNING}\n# The end.\n# Really.\n")
+        );
+        assert_eq!(signed(PROJECT), format!("{PROJECT}{SIGNING}"));
+        assert_eq!(signed("name: office"), format!("name: office\n{SIGNING}"));
+        // A comment between entries is no closing one.
+        let between = "name: office\n\n# the machines\nmachines: []\n";
+        assert_eq!(signed(between), format!("{between}{SIGNING}"));
+        let own = "name: office\nupdates:\n  restart_within: 3d\n";
+        assert_eq!(signed(own), own);
+        // Written once: what it writes reads as its own.
+        assert_eq!(signed(&signed(PROJECT)), signed(PROJECT));
+    }
 
     fn entry(name: &str) -> Administrator {
         Administrator {

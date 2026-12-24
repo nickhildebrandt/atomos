@@ -355,3 +355,110 @@ fn a_project_without_an_administrator_who_pushes_is_asked_for_no_networks() {
         "{asked:?}"
     );
 }
+
+/// What `atomos validate` says of the office, its project's file `source`
+/// and its machines' `machines`: the fields asked for, with their lines
+/// and commands, or the refusal of one written where it does not apply.
+fn settled(
+    source: &str,
+    machines: [&str; 3],
+) -> Result<Vec<atomos_config::choices::Missing>, Box<atomos_config::error::Invalid>> {
+    let project = project::read(project::FILE, source).expect("the project");
+    let files: Vec<_> = project
+        .machines
+        .iter()
+        .zip(machines)
+        .map(|(entry, text)| {
+            (
+                entry,
+                entry.file(),
+                project::machine(&entry.file(), text).expect("it reads"),
+            )
+        })
+        .collect();
+    match atomos_config::choices::settle(&project, project::FILE, &files) {
+        Ok(_) => Ok(Vec::new()),
+        Err(Error::Unwritten(unwritten)) => Ok(unwritten.missing),
+        Err(Error::Invalid(invalid)) => Err(invalid),
+        Err(other) => panic!("{}", atomos_error::said(&other)),
+    }
+}
+
+#[test]
+fn how_long_a_version_may_wait_is_asked_where_an_administrator_signs_and_refused_elsewhere() {
+    // Requirement: M9.63, decision 0100 -- `updates.restart_within` and
+    // `updates.restart_within_exploited` are written where the project
+    // admits an administrator who signs versions, each asked where the
+    // other is written, and refused in a project nobody signs a version
+    // of. Technique: equivalence partitioning over what the block writes
+    // and who signs. Oracle: the field asked, its line and its command;
+    // the refusal's field and problem.
+    let block =
+        |lines: &str| OFFICE.replace("machines:\n", &format!("updates:\n{lines}machines:\n"));
+    let asked = |lines: &str| -> Vec<(String, String, String)> {
+        settled(
+            &crate::common::administrators::admitted(&block(lines)),
+            [GW, DESK, LAPTOP],
+        )
+        .unwrap_or_else(|refused| panic!("refused: {refused:?}"))
+        .into_iter()
+        .filter(|missing| missing.field.starts_with("updates.restart"))
+        .map(|missing| (missing.field, missing.text, missing.command))
+        .collect()
+    };
+    assert_eq!(
+        asked("  restart_within_exploited: 2d\n"),
+        [(
+            "updates.restart_within".to_owned(),
+            "  restart_within: 7d  # the latest a published version must be running".to_owned(),
+            "atomos project set updates.restart_within=7d".to_owned()
+        )]
+    );
+    assert_eq!(
+        asked("  restart_within: 7d\n"),
+        [(
+            "updates.restart_within_exploited".to_owned(),
+            "  restart_within_exploited: 2d  # when it fixes a finding exploited in the wild"
+                .to_owned(),
+            "atomos project set updates.restart_within_exploited=2d".to_owned()
+        )]
+    );
+    assert_eq!(
+        asked("  restart_within: 7d\n  restart_within_exploited: 2d\n"),
+        Vec::new()
+    );
+    let unsigned = settled(
+        &block("  restart_within: 7d\n  restart_within_exploited: 2d\n"),
+        [GW, DESK, LAPTOP],
+    )
+    .expect_err("refused");
+    assert_eq!(
+        (unsigned.field.as_str(), unsigned.problem.as_str()),
+        ("updates", "deadlines of versions nobody signs")
+    );
+}
+
+#[test]
+fn a_machine_s_maintenance_is_refused_on_a_desktop_and_where_no_version_is_pushed() {
+    // Requirement: M9.63 -- `maintenance` is a choice of a machine versions
+    // are pushed to that has no desktop, whose person's session decides
+    // instead; written anywhere else it is refused, saying why. Technique:
+    // equivalence partitioning over why it does not apply. Oracle: the
+    // refusal's field and remedy.
+    let source = office_project();
+    let pushed = format!("{DESK}updates: {{ reachable_from: [lan] }}\n");
+    let desktop = format!(
+        "{pushed}users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\nmaintenance: any\n"
+    );
+    let at_a_desk = settled(&source, [GW, &desktop, LAPTOP]).expect_err("refused");
+    assert_eq!(at_a_desk.field, "maintenance");
+    assert!(at_a_desk.remedy.contains("has a desktop"), "{at_a_desk:?}");
+    let by_stick = format!("{DESK}updates: {{ reachable_from: [] }}\nmaintenance: any\n");
+    let unpushed = settled(&source, [GW, &by_stick, LAPTOP]).expect_err("refused");
+    assert_eq!(unpushed.field, "maintenance");
+    assert!(
+        unpushed.remedy.contains("no version is pushed"),
+        "{unpushed:?}"
+    );
+}

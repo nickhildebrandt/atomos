@@ -145,6 +145,15 @@ pub enum Fill {
     /// The `tunnel` of a peer: the network's index in the project's, and
     /// the peer's in its tunnel's.
     Tunnel(usize, usize, Tunnel),
+    /// The project's `updates` block: `restart_within` and `restart_within_exploited`,
+    /// in days.
+    Deadlines(u64, u64),
+    /// The project's `updates.restart_within`, in days.
+    Deadline(u64),
+    /// The project's `updates.restart_within_exploited`, in days.
+    DeadlineExploited(u64),
+    /// The machine's `maintenance: any`.
+    Maintenance(usize),
 }
 
 /// The files refused: every choice they do not write where it applies.
@@ -236,6 +245,11 @@ pub struct Chosen {
     pub file_cache: Option<Spanned<Share>>,
     /// Its project's `proprietary`.
     pub proprietary: Spanned<bool>,
+    /// `maintenance`, where it applies.
+    pub maintenance: Option<Spanned<atomos_maintenance::Maintenance>>,
+    /// Its project's `updates` deadlines, where the project admits an
+    /// administrator who signs versions.
+    pub deadlines: Option<crate::schema::update::Settled>,
 }
 
 /// A backup's `every` and `keep`, as the project writes them.
@@ -284,6 +298,10 @@ pub fn settle(
 /// it writes every one, and every choice missing.
 pub(crate) type Gathered = (Option<BackupDays>, Vec<Option<Chosen>>, Vec<Missing>);
 
+/// What the project's own choices settle: its backup's days, and its
+/// updates' deadlines.
+type ProjectChosen = (Option<BackupDays>, Option<crate::schema::update::Settled>);
+
 /// The project's choices and each machine's of `files`, with every one
 /// missing.
 pub(crate) fn gathered(
@@ -292,7 +310,7 @@ pub(crate) fn gathered(
     files: &[(&Entry, &str, &MachineFile)],
 ) -> Result<Gathered, Error> {
     let mut missing = Vec::new();
-    let backup = project_choices(project, project_path, files, &mut missing)?;
+    let (backup, deadlines) = project_choices(project, project_path, files, &mut missing)?;
     let mut machines = Vec::with_capacity(files.len());
     for (entry, path, machine) in files {
         let index = project
@@ -310,7 +328,11 @@ pub(crate) fn gathered(
             path,
             machine,
         };
-        machines.push(asked.chosen(at_site, &mut missing)?);
+        let chosen = asked.chosen(at_site, &mut missing)?;
+        machines.push(chosen.map(|chosen| Chosen {
+            deadlines: deadlines.clone(),
+            ..chosen
+        }));
     }
     Ok((backup, machines, missing))
 }
@@ -432,6 +454,7 @@ impl Asked<'_> {
         let file_cache = self.file_cache(missing)?;
         self.state(missing)?;
         self.updates(missing)?;
+        let maintenance = self.maintenance(missing)?;
         self.shells(missing);
         // The project's, said once where it is missing (`project_choices`).
         let proprietary = self.project.proprietary.clone();
@@ -454,6 +477,8 @@ impl Asked<'_> {
                     journal,
                     file_cache,
                     proprietary,
+                    maintenance,
+                    deadlines: None,
                 }),
                 _ => None,
             },
@@ -714,6 +739,76 @@ impl Asked<'_> {
         Ok(())
     }
 
+    /// `maintenance`: a choice on a machine versions are pushed to -- one
+    /// `updates` applies to, unless it writes them taken by stick alone --
+    /// that has no desktop, whose person's session decides instead; where
+    /// `updates` is not yet written and nothing is recommended for it,
+    /// asked once it is, as its answer decides whether this applies.
+    /// Recommended `any`: the moment an administrator publishes is the
+    /// moment the version is wanted; a window keeps a machine others depend
+    /// on to the hours few use it.
+    ///
+    /// Written where it does not apply, it is refused.
+    fn maintenance(
+        &self,
+        missing: &mut Vec<Missing>,
+    ) -> Result<Option<Spanned<atomos_maintenance::Maintenance>>, Error> {
+        let machine = self.machine;
+        // Versions by stick alone where `updates` is written empty -- or,
+        // not yet written, where nothing is recommended for it, which the
+        // project answers first.
+        let by_stick = match &machine.updates {
+            Some(updates) => updates.value.reachable_from.value.is_empty(),
+            None => self.runs_inside().is_empty() && machine.maintenance.is_none(),
+        };
+        let not_applying = if self.entry.instances.value == Instances::Many
+            || machine.networks.is_empty()
+            || !pushes(self.project)
+            || by_stick
+        {
+            Some("no version is pushed to the machine, so nothing it writes restarts it")
+        } else if machine.desktop.is_some() {
+            Some(
+                "the machine has a desktop: the person's session there decides when it restarts, \
+                 within the version's deadline",
+            )
+        } else {
+            None
+        };
+        match (not_applying, &machine.maintenance) {
+            (Some(why), Some(written)) => Err(refused(
+                self.path,
+                at(written),
+                "maintenance",
+                (
+                    "maintenance windows of a machine no window restarts",
+                    "maintenance on a machine versions are pushed to that has no desktop",
+                ),
+                format!("maintenance: {}", written.value),
+                &format!("take it out: {why}"),
+            )),
+            (None, Some(written)) => Ok(Some(written.clone())),
+            (Some(_), None) => Ok(None),
+            (None, None) => {
+                missing.push(self.top(
+                    "maintenance",
+                    (
+                        "maintenance: any  # restart once a version is written; or windows, as \
+                         weekdays 02:00-04:00"
+                            .to_owned(),
+                        "any".to_owned(),
+                    ),
+                    "the moment an administrator publishes is the moment the version is wanted; \
+                     windows, in the site's zone, keep a machine others depend on to the hours \
+                     few use it, and a version that fixes a finding exploited in the wild \
+                     overrides them at its deadline",
+                    Fill::Maintenance(self.index),
+                ));
+                Ok(None)
+            }
+        }
+    }
+
     /// The networks of the machine's that its project runs -- it provides
     /// them, or another machine of the project read with it does -- that
     /// the internet does not reach into, and whose clients are not kept
@@ -819,14 +914,113 @@ fn project_choices(
     path: &str,
     read: &[(&Entry, &str, &MachineFile)],
     missing: &mut Vec<Missing>,
-) -> Result<Option<BackupDays>, Error> {
+) -> Result<ProjectChosen, Error> {
     sites(project, path, missing);
     proprietary(project, path, missing);
     time(project, path, read, missing);
     threats(project, path, read, missing)?;
     location(project, path, read, missing)?;
     tunnels(project, path, missing);
-    Ok(backup(project, path, read, missing))
+    let deadlines = deadlines(project, path, missing)?;
+    Ok((backup(project, path, read, missing), deadlines))
+}
+
+/// The project's `updates.restart_within` and `updates.restart_within_exploited`
+/// (M9.63; fleet-management-complete §4.2.1): choices of a project that
+/// admits an administrator who signs versions -- every machine of it takes
+/// updates -- recommended 7 and 2 days (the owner's fleet question 5), and
+/// refused in one nobody signs a version in. Both, where written.
+fn deadlines(
+    project: &Project,
+    path: &str,
+    missing: &mut Vec<Missing>,
+) -> Result<Option<crate::schema::update::Settled>, Error> {
+    use crate::schema::update::{DEADLINE_DAYS, DEADLINE_EXPLOITED_DAYS};
+    let written = project.updates.as_ref();
+    if !pushes(project) {
+        return match written {
+            Some(updates) => Err(refused(
+                path,
+                at(updates),
+                "updates",
+                (
+                    "deadlines of versions nobody signs",
+                    "updates where the project admits an administrator who signs versions",
+                ),
+                "updates".to_owned(),
+                "take it out: its project admits no administrator who signs a version, so no \
+                 version is published to have a deadline",
+            )),
+            None => Ok(None),
+        };
+    }
+    let deadline = written.and_then(|updates| updates.value.restart_within.clone());
+    let exploited = written.and_then(|updates| updates.value.restart_within_exploited.clone());
+    let deadline_line = format!(
+        "restart_within: {DEADLINE_DAYS}d  # the latest a published version must be running"
+    );
+    let exploited_line = format!(
+        "restart_within_exploited: {DEADLINE_EXPLOITED_DAYS}d  # when it fixes a finding exploited in \
+         the wild"
+    );
+    let why_deadline = "a person may postpone a restart within it, and a machine without a \
+                        desktop restarts in its windows: a week holds a working week's \
+                        postponements and a weekend (the owner, 2026-12-18)";
+    let why_exploited = "a finding exploited in the wild is attacked now: two days, after which \
+                         the machine restarts whatever is postponed, and outside its windows \
+                         (the owner, 2026-12-18)";
+    match (written, &deadline, &exploited) {
+        (None, _, _) | (Some(_), None, None) => missing.push(Missing {
+            path: path.to_owned(),
+            field: "updates".to_owned(),
+            after: project.ends,
+            text: format!("updates:\n  {deadline_line}\n  {exploited_line}"),
+            recommended: Some(format!(
+                "{DEADLINE_DAYS}d, and {DEADLINE_EXPLOITED_DAYS}d where exploited"
+            )),
+            why: format!("{why_deadline}; {why_exploited}"),
+            command: format!(
+                "atomos project set updates.restart_within={DEADLINE_DAYS}d \
+                 updates.restart_within_exploited={DEADLINE_EXPLOITED_DAYS}d"
+            ),
+            fill: Fill::Deadlines(DEADLINE_DAYS, DEADLINE_EXPLOITED_DAYS),
+        }),
+        (Some(_), None, Some(other)) => missing.push(Missing {
+            path: path.to_owned(),
+            field: "updates.restart_within".to_owned(),
+            after: other.defined.line(),
+            text: format!(
+                "{}{deadline_line}",
+                indent_at(other.defined.column(), "restart_within_exploited")
+            ),
+            recommended: Some(format!("{DEADLINE_DAYS}d")),
+            why: why_deadline.to_owned(),
+            command: format!("atomos project set updates.restart_within={DEADLINE_DAYS}d"),
+            fill: Fill::Deadline(DEADLINE_DAYS),
+        }),
+        (Some(_), Some(other), None) => missing.push(Missing {
+            path: path.to_owned(),
+            field: "updates.restart_within_exploited".to_owned(),
+            after: other.defined.line(),
+            text: format!(
+                "{}{exploited_line}",
+                indent_at(other.defined.column(), "restart_within")
+            ),
+            recommended: Some(format!("{DEADLINE_EXPLOITED_DAYS}d")),
+            why: why_exploited.to_owned(),
+            command: format!(
+                "atomos project set updates.restart_within_exploited={DEADLINE_EXPLOITED_DAYS}d"
+            ),
+            fill: Fill::DeadlineExploited(DEADLINE_EXPLOITED_DAYS),
+        }),
+        _ => {}
+    }
+    Ok(deadline
+        .zip(exploited)
+        .map(|(deadline, exploited)| crate::schema::update::Settled {
+            restart_within: deadline.value,
+            restart_within_exploited: exploited.value,
+        }))
 }
 
 /// The project's `sites`: one at least, where every machine of it stands,

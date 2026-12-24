@@ -271,6 +271,12 @@ pub struct Config {
     /// an administrator.
     pub updates: Option<Spanned<update::Updates>>,
 
+    /// When the machine may start again into a version it wrote (M9.63):
+    /// its windows, a choice on a machine versions are pushed to that has
+    /// no desktop; none on one with a desktop, whose person's session
+    /// decides within the deadline.
+    pub maintenance: Option<Spanned<atomos_maintenance::Maintenance>>,
+
     /// The threat feeds the project takes (Q-518, decision 0100): its
     /// `threats`, taken from the project as the machine is assembled, where
     /// it writes one -- which it does where a machine of it resolves

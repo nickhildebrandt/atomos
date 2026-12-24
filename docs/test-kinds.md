@@ -44,6 +44,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-files-model | yes | yes | yes | yes |
 | atomos-files-thumbnailer | no -- its work is the helper confined in a process of its own, run whole by its integration tests, the reference trace and the breakers | yes | no -- the protocol it speaks is the model's, held by the model's property tests and the read_thumbnail fuzz target | yes |
 | atomos-conformance | yes | yes | yes | yes |
+| atomos-maintenance | yes | no -- one reader and one function of time, held by its unit and property tests over every zone of the tz database and by its callers' integration tests: the configuration's, which read a machine file's `maintenance`, and the updater's restart | yes | yes |
 | atomos-manual-build | yes | yes | yes | no -- reads only the repository's own manual and the grammar compiled into it, never what a user hands it; its readers are held by property tests |
 | atomos-sound-recorder | yes | yes | no -- the one file it reads itself, the waveform cache, is the model's to read, held by the model's property tests; its media are GStreamer's to read | yes |
 | atomos-sound-recorder-model | yes | yes | yes | yes |

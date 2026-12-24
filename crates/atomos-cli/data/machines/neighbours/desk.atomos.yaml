@@ -16,3 +16,4 @@ updates: { reachable_from: [lan] }  # the networks a pushed version may arrive o
 acknowledge:
   - warning: unbuilt-receiver
     because: a test of a neighbour, which takes its one build and no pushed version
+maintenance: any  # restart once a version is written; or windows, as weekdays 02:00-04:00

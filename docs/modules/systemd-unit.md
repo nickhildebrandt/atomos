@@ -340,6 +340,15 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     decisions 0067, 0078, 0097, 0098): the slots' partitions, the ESP, the
     TPM and the firmware's variables are root's. Each runs to its end in a
     namespace of its own, with no socket of any family.
+  - `Root::Restart` -- the updater's restart ([updates](updates.md),
+    M9.63): it starts the machine again into the version written, asking
+    logind on the system bus, which grants it root alone where no polkit
+    runs and honours its inhibitors, and at the deadline systemd's manager
+    for `reboot.target`, which logind's inhibitors do not gate. Runs to its end in a namespace of its own, local sockets
+    alone, in a `/run` of its own that holds the system bus's socket and
+    no other. On that bus root may ask every service, systemd's manager
+    among them (`StartUnit`, `SetUnitProperties`), as much as on systemd's
+    private socket: the confinement narrows the way, not what root may ask.
 
   A service that must own what it leaves and reach a network -- the
   [backup](backup.md)'s restore -- runs as a service account of its own,

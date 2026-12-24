@@ -1806,6 +1806,10 @@ mod tests {
             administrators: vec![nick],
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
+            deadlines: atomos_config::schema::update::Settled {
+                restart_within: atomos_config::schema::units::Duration::of_days(7),
+                restart_within_exploited: atomos_config::schema::units::Duration::of_days(2),
+            },
         });
         // None beside it: refused, naming where it was looked for.
         let missing = super::proof_beside(&config, &built, &uki, slot(None)).expect_err("none");

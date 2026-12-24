@@ -11,10 +11,15 @@
 //! refuses a manifest signed for another machine's name. The report is
 //! read again after each hop, until the machine runs the version, proven
 //! by the root hash `atomos-init` verified and marked good, within
-//! [`Patience`]: only then is the next hop pushed. A run that is cut off
-//! is run again, and goes on where the machine is: a hop the machine
-//! settled on is not pushed again, one it is still trying is waited for,
-//! and one it wrote in part it cleared, and is pushed whole.
+//! [`Patience`]: only then is the next hop pushed. A machine that wrote
+//! the hop and restarts into it later than the patience reaches -- in a
+//! maintenance window, or as a desktop's person allows (M9.63) -- ends the
+//! run there, said "written, restarts at", which is no failure: the
+//! publication is run again after the restart, as one cut off is. A run
+//! that is cut off is run again, and goes on where the machine is: a hop
+//! the machine settled on is not pushed again, one it is still trying or
+//! has written and not yet restarted into is waited for, and one it wrote
+//! in part it cleared, and is pushed whole.
 //!
 //! The versions pushed are kept beside the machine's keys ([`store`]):
 //! each generation's barrier for as long as there are machines behind it,
@@ -42,7 +47,8 @@ use anyhow::{Context as _, Result};
 use atomos_output::Output;
 use atomos_update::manifest::VALID_DAYS;
 use atomos_update::push::Verdict;
-use atomos_update::report::{Boot, Report};
+use atomos_update::report::{Boot, Pending, Report};
+use atomos_update::restart::Restarts;
 use atomos_vault::administrator::{Day, PrivateKey};
 
 use self::link::Link;
@@ -301,7 +307,7 @@ pub(crate) fn published(asked: &Asked<'_>, link: &dyn Link, output: &Output) -> 
         output.note(&format!(
             "{name} runs {running}, not yet proven and marked good: waited for"
         ));
-        report = waiting.settled(&running)?;
+        report = waiting.settled(&running)?.report;
     }
     let uki = match &asked.image {
         Image::Finished(uki) => uki.to_path_buf(),
@@ -321,17 +327,42 @@ pub(crate) fn published(asked: &Asked<'_>, link: &dyn Link, output: &Output) -> 
     let hops = store::chain(&store.kept()?, &report.version, &target.version)?;
     // Each hop newer than what runs, and each the next once the one
     // before settled (`store::chain`).
+    let deadlines = config
+        .published
+        .as_ref()
+        .map(deadlines_of)
+        .context("the machine's project admits no administrator who signs a version")?;
     let publishing = Publishing {
         project,
         whose: (&project_name, name),
         administrator: &administrator,
         key: asked.key,
         planned: asked.planned,
+        deadlines,
     };
     for hop in &hops {
-        pushed(&store, &publishing, hop, link, output)?;
-        report = waiting.settled(&hop.version)?;
+        // Written by a run before, and not yet restarted into: waited for,
+        // never pushed again.
+        if report
+            .pending
+            .as_ref()
+            .map(|pending| pending.version.as_str())
+            == Some(&hop.version)
+        {
+            output.note(&format!(
+                "{name} has {} written already, and restarts into it: not pushed again",
+                hop.version
+            ));
+        } else {
+            pushed(&store, &publishing, hop, link, output)?;
+        }
+        let settled = waiting.settled(&hop.version)?;
+        report = settled.report;
         held_to(&report, (&project_name, name))?;
+        if let Some(pending) = settled.written {
+            output.note(&written(name, &pending));
+            return Ok(hop.version.clone());
+        }
     }
     output.note(&format!(
         "{name} runs {}, proven and marked good",
@@ -369,6 +400,25 @@ struct Publishing<'a> {
     key: &'a PrivateKey,
     /// Whether each hop is held back until approved.
     planned: bool,
+    /// The project's deadlines, which each hop's manifest is signed with.
+    deadlines: atomos_update::deadline::Deadlines,
+}
+
+/// What each version published here fixes, as the deadline is derived
+/// from it (M9.63): ordinary, until the image's dossier (M17.28) hands
+/// [`atomos_update::deadline::of`] whether a version fixes a finding the
+/// one urgency predicate holds (findingsmodel's `urgent()`) -- no second
+/// reading of a feed here (debianexit item 4).
+const URGENCY: atomos_update::deadline::Urgency = atomos_update::deadline::Urgency::Ordinary;
+
+/// The deadlines `config`'s project writes, in seconds.
+fn deadlines_of(
+    published: &atomos_config::schema::update::Published,
+) -> atomos_update::deadline::Deadlines {
+    atomos_update::deadline::Deadlines {
+        ordinary: published.deadlines.restart_within.seconds(),
+        exploited: published.deadlines.restart_within_exploited.seconds(),
+    }
 }
 
 /// `hop` of the machine signed -- or the manifest signed for it before,
@@ -454,7 +504,13 @@ fn signed_for(
         )
     };
     anyhow::ensure!(held(store::PLANNED)?.is_none(), "{}", waiting());
-    let manifest = store.described(publishing.whose, hop, today.days_later(VALID_DAYS))?;
+    let deadline =
+        atomos_update::deadline::of(jiff::Timestamp::now(), publishing.deadlines, URGENCY);
+    let manifest = store.described(
+        publishing.whose,
+        hop,
+        (today.days_later(VALID_DAYS), deadline),
+    )?;
     let signed = manifest
         .signed(publishing.key)
         .context("signing the version's manifest")?;
@@ -488,22 +544,53 @@ struct Waiting<'a> {
     output: &'a Output,
 }
 
+/// Where a hop is once it is waited for.
+struct Settled {
+    /// The machine's last report.
+    report: Report,
+    /// The hop written and restarted into later than the patience reaches:
+    /// none where the machine runs it.
+    written: Option<Pending>,
+}
+
+/// What a publication says of a hop the machine wrote and restarts into
+/// later: when, and that it goes on once run again after.
+fn written(name: &str, pending: &Pending) -> String {
+    let when = match pending.restarts {
+        Restarts::At(at) => format!("restarts at {at} in its maintenance window"),
+        Restarts::Session => "restarts as its person allows".to_owned(),
+    };
+    format!(
+        "{name}: {} written, {when}, by its deadline {} at the latest -- run atomos publish \
+         again after it to go on",
+        pending.version, pending.deadline.at
+    )
+}
+
 impl Waiting<'_> {
     /// The machine's report once it runs `version`, proven and marked
-    /// good, asked within its patience. A machine that cannot be reached
-    /// meanwhile is starting again, and answers with the same receiver's
-    /// key once it is back; one that runs another version, marked good, after
-    /// it was away, fell back.
+    /// good, asked within its patience -- or once it says it wrote it and
+    /// restarts into it later than the patience reaches: at once where its
+    /// window opens after it, at its end where a desktop's person decides.
+    /// A machine that cannot be reached meanwhile is starting again, and
+    /// answers with the same receiver's key once it is back; one that runs
+    /// another version, marked good, after it was away, fell back.
     ///
     /// # Errors
     ///
     /// It fell back, or did not settle in time.
-    fn settled(&self, version: &str) -> Result<Report> {
+    fn settled(&self, version: &str) -> Result<Settled> {
         let deadline = Instant::now() + self.patience.settling;
         let mut away = false;
         loop {
-            let last = match link::reported(self.link) {
-                Ok(report) if report.settled_on(version) => return Ok(report),
+            let reported = link::reported(self.link);
+            let (last, written) = match reported {
+                Ok(report) if report.settled_on(version) => {
+                    return Ok(Settled {
+                        report,
+                        written: None,
+                    });
+                }
                 Ok(report) => {
                     if report.version == version {
                         away = true;
@@ -515,7 +602,7 @@ impl Waiting<'_> {
                             report.version
                         );
                     }
-                    format!(
+                    let last = format!(
                         "it runs {}, {} and {}",
                         report.version,
                         if report.proven {
@@ -527,15 +614,43 @@ impl Waiting<'_> {
                             Boot::Good => "marked good",
                             Boot::OnTrial => "on trial",
                         }
-                    )
+                    );
+                    let written = report
+                        .pending
+                        .clone()
+                        .filter(|pending| pending.version == version)
+                        .map(|pending| (report, pending));
+                    (last, written)
                 }
                 Err(error) => {
                     away = true;
-                    format!("it was not reached: {}", atomos_error::said(error.as_ref()))
+                    (
+                        format!("it was not reached: {}", atomos_error::said(error.as_ref())),
+                        None,
+                    )
                 }
             };
+            let out_of_patience = Instant::now() + self.patience.every > deadline;
+            if let Some((report, pending)) = written {
+                let beyond = match pending.restarts {
+                    Restarts::At(at) => {
+                        let left = deadline.saturating_duration_since(Instant::now());
+                        jiff::SignedDuration::try_from(left)
+                            .ok()
+                            .and_then(|left| jiff::Timestamp::now().checked_add(left).ok())
+                            .is_none_or(|end| at > end)
+                    }
+                    Restarts::Session => out_of_patience,
+                };
+                if beyond {
+                    return Ok(Settled {
+                        report,
+                        written: Some(pending),
+                    });
+                }
+            }
             anyhow::ensure!(
-                Instant::now() + self.patience.every <= deadline,
+                !out_of_patience,
                 "the machine did not run {version}, proven and marked good, within {} minutes; \
                  last, {last}",
                 self.patience.settling.as_secs() / 60
@@ -564,7 +679,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use atomos_update::manifest::Part;
     use atomos_update::push::{Files, Verdict};
-    use atomos_update::report::{Boot, Report};
+    use atomos_update::report::{Boot, Pending, Report};
+    use atomos_update::restart::Restarts;
     use atomos_vault::administrator::{Administrator, Day, PrivateKey};
 
     use super::link::Link;
@@ -595,6 +711,10 @@ mod tests {
         lingers: u32,
         /// Whether it answers none at all.
         unreachable: bool,
+        /// When it restarts into a version it writes: at once where none.
+        restarts: Option<Restarts>,
+        /// The version it wrote and has not restarted into.
+        pending: Option<String>,
         /// Each version pushed and written, with what it required.
         written: Vec<(String, Option<String>)>,
         /// For each push, the approval of the velocity brake handed over
@@ -629,6 +749,8 @@ mod tests {
                     away: 0,
                     lingers: 0,
                     unreachable: false,
+                    restarts: None,
+                    pending: None,
                     written: Vec::new(),
                     approvals: Vec::new(),
                     store: None,
@@ -656,6 +778,7 @@ mod tests {
                     root_hash: [3; 32],
                     boot: Boot::Good,
                     minimum: None,
+                    pending: None,
                 }
                 .text()
                 .into_bytes());
@@ -672,6 +795,14 @@ mod tests {
                 root_hash: [3; 32],
                 boot: state.boot,
                 minimum: None,
+                pending: state.pending.clone().map(|version| Pending {
+                    version,
+                    deadline: atomos_update::deadline::Deadline {
+                        at: jiff::Timestamp::constant(1_798_761_600, 0),
+                        urgency: atomos_update::deadline::Urgency::Ordinary,
+                    },
+                    restarts: state.restarts.unwrap_or(Restarts::Session),
+                }),
             }
             .text();
             // Said on trial once; then it starts with no unit failed, or falls
@@ -699,6 +830,8 @@ mod tests {
                 project: state.said.0.clone(),
                 machine: state.named.clone(),
                 from: None,
+                restart: None,
+                timezone: None,
             };
             let judged = atomos_update::judged::judged(
                 &signed,
@@ -746,6 +879,12 @@ mod tests {
             state
                 .written
                 .push((manifest.version.clone(), manifest.requires.clone()));
+            if state.restarts.is_some() {
+                state.pending = Some(manifest.version.clone());
+                return Ok(Verdict::Written {
+                    version: manifest.version.clone(),
+                });
+            }
             state.before = Some(state.version.clone());
             state.version = manifest.version.clone();
             state.boot = Boot::OnTrial;
@@ -828,7 +967,8 @@ mod tests {
                     "name: office\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
                      Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
                      vlan: 10\n    internet: none\nmachines:\n  - name: gw\n    instances: \
-                     one\nproprietary: true\nadministrators:\n{}",
+                     one\nproprietary: true\nupdates:\n  restart_within: 7d\n  \
+                     restart_within_exploited: 2d\nadministrators:\n{}",
                     entry(&record, &key, "full")
                 ),
             )
@@ -1258,6 +1398,99 @@ mod tests {
     }
 
     #[test]
+    fn a_hop_restarted_into_after_the_patience_ends_the_run_written_and_the_next_run_goes_on() {
+        // Requirement: M9.63, the brief's conflict -- publish waits per hop
+        // until the machine runs the version, and a machine whose window
+        // opens later is said "written, restarts at" and the run ends with
+        // no failure; run again, it goes on where the machine is, the hop
+        // written never pushed again (decision 0098's resumable chain).
+        // Technique: state transitions over the machine -- written with its
+        // window a day away; still waiting; restarted into the hop -- and a
+        // desktop's, whose person decides, at the end of a short patience.
+        // Oracle: the brief's Do 4.
+        let project = Project::new();
+        for (version, release, seed) in [
+            ("20240101T0000Z", "trixie", 1),
+            ("20250101T0000Z", "forky", 3),
+        ] {
+            let image = project.built(version, release, seed);
+            let keeper = Machine::running(project.administrators.clone(), "20231201T0000Z");
+            project.published(&image, &keeper).expect("published");
+        }
+        let machine = Machine::running(project.administrators.clone(), "20230601T0000Z");
+        // A day ahead.
+        let window = jiff::Timestamp::from_second(jiff::Timestamp::now().as_second() + 86_400)
+            .expect("in range");
+        machine.state.borrow_mut().restarts = Some(Restarts::At(window));
+        let image = project.built("20260101T0000Z", "duke", 5);
+        // Ended at the first hop, written: not waited for the hour.
+        assert_eq!(
+            project.published(&image, &machine).expect("written"),
+            "20240101T0000Z"
+        );
+        assert_eq!(machine.written(), [("20240101T0000Z".to_owned(), None)]);
+        // Run again before the window: the hop is not pushed again.
+        assert_eq!(
+            project.published(&image, &machine).expect("written"),
+            "20240101T0000Z"
+        );
+        assert_eq!(machine.written().len(), 1);
+        // Restarted into it in the window: the run goes on, hop by hop.
+        {
+            let mut state = machine.state.borrow_mut();
+            state.version = state.pending.take().expect("written");
+            state.restarts = None;
+        }
+        assert_eq!(
+            project.published(&image, &machine).expect("published"),
+            "20260101T0000Z"
+        );
+        assert_eq!(machine.written().len(), 3);
+        // A desktop's machine, whose person decides: written, said so at the
+        // end of the patience.
+        let desktop = Machine::running(project.administrators.clone(), "20250101T0000Z");
+        desktop.state.borrow_mut().restarts = Some(Restarts::Session);
+        assert_eq!(
+            project
+                .publishing(&image, &desktop, false, Duration::from_millis(50))
+                .expect("written"),
+            "20260101T0000Z"
+        );
+        // A window that opens within the patience is waited for, and a
+        // machine that does not restart then did not run it.
+        let soon = Machine::running(project.administrators.clone(), "20250101T0000Z");
+        soon.state.borrow_mut().restarts = Some(Restarts::At(jiff::Timestamp::now()));
+        let unrun = format!(
+            "{:#}",
+            project
+                .publishing(&image, &soon, false, Duration::from_millis(50))
+                .expect_err("not run")
+        );
+        assert!(
+            unrun.contains("did not run 20260101T0000Z, proven and marked good"),
+            "{unrun}"
+        );
+        // What is said of a written hop: when, and the deadline.
+        let said = super::written(
+            "gw",
+            &Pending {
+                version: "20260101T0000Z".to_owned(),
+                deadline: atomos_update::deadline::Deadline {
+                    at: jiff::Timestamp::constant(1_798_761_600, 0),
+                    urgency: atomos_update::deadline::Urgency::Ordinary,
+                },
+                restarts: Restarts::At(jiff::Timestamp::constant(1_798_682_400, 0)),
+            },
+        );
+        assert_eq!(
+            said,
+            "gw: 20260101T0000Z written, restarts at 2026-12-31T02:00:00Z in its maintenance \
+             window, by its deadline 2027-01-01T00:00:00Z at the latest -- run atomos publish \
+             again after it to go on"
+        );
+    }
+
+    #[test]
     fn a_version_that_does_not_start_is_said_fallen_back_and_nothing_after_it_pushed() {
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
@@ -1587,6 +1820,7 @@ mod tests {
                 root_hash: [3; 32],
                 boot: Boot::Good,
                 minimum: None,
+                pending: None,
             }
             .text()
             .into_bytes())
@@ -1647,7 +1881,10 @@ mod tests {
             requirements: atomos_hardware::requirements::Requirements::default(),
             expires: Day::of(std::time::SystemTime::now()).days_later(30),
             declared: atomos_update::manifest::Declared::administrators(vec![anna]),
-            purpose: atomos_update::manifest::Purpose::Update,
+            purpose: atomos_update::manifest::Purpose::Update(atomos_update::deadline::Deadline {
+                at: jiff::Timestamp::constant(1_798_761_600, 0),
+                urgency: atomos_update::deadline::Urgency::Ordinary,
+            }),
         }
         .signed(&project.key)
         .expect("signed");

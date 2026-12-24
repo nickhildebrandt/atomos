@@ -244,6 +244,32 @@ fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fi
                 tunnelled.value.peers.value[peer].tunnel = Some(nowhere(tunnel));
             }
         }
+        Fill::Deadlines(deadline, exploited) => {
+            chosen_deadlines(project, Some(deadline), Some(exploited));
+        }
+        Fill::Deadline(deadline) => chosen_deadlines(project, Some(deadline), None),
+        Fill::DeadlineExploited(exploited) => chosen_deadlines(project, None, Some(exploited)),
+        Fill::Maintenance(index) => changed(files, index, |file| {
+            file.maintenance = Some(nowhere(atomos_maintenance::Maintenance::Any));
+        }),
+    }
+}
+
+/// The project's `updates` deadlines written where a missing one is, in
+/// days: the block made where it is not there.
+fn chosen_deadlines(project: &mut Project, deadline: Option<u64>, exploited: Option<u64>) {
+    let days = |days: u64| Some(nowhere(Duration::of_days(days)));
+    let updates = project.updates.get_or_insert_with(|| {
+        nowhere(crate::schema::update::Deadlines {
+            restart_within: None,
+            restart_within_exploited: None,
+        })
+    });
+    if let Some(deadline) = deadline {
+        updates.value.restart_within = days(deadline);
+    }
+    if let Some(exploited) = exploited {
+        updates.value.restart_within_exploited = days(exploited);
     }
 }
 
@@ -504,5 +530,35 @@ mod tests {
         assert_eq!(project.sites.len(), 1);
         assert!(project.backup.is_none());
         assert!(project.networks[0].wireguard.is_none());
+    }
+
+    #[test]
+    fn each_restart_within_asked_alone_is_written_beside_the_one_there() {
+        // Requirement: M9.63 -- the project's two waits, each asked where
+        // the other is written, written as recommended. Technique:
+        // equivalence partitioning over which is asked. Oracle: the
+        // block's two values, in seconds.
+        let source = "name: solo\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - \
+                      name: solo\n    instances: one\n";
+        let mut project = crate::project::read(crate::project::FILE, source).expect("it reads");
+        let mut files = Vec::new();
+        written(&mut project, &mut files, Fill::DeadlineExploited(2));
+        let seconds = |project: &crate::project::Project| {
+            let updates = &project.updates.as_ref().expect("the block made").value;
+            (
+                updates
+                    .restart_within
+                    .as_ref()
+                    .map(|within| within.value.seconds()),
+                updates
+                    .restart_within_exploited
+                    .as_ref()
+                    .map(|within| within.value.seconds()),
+            )
+        };
+        assert_eq!(seconds(&project), (None, Some(2 * 86_400)));
+        written(&mut project, &mut files, Fill::Deadline(7));
+        assert_eq!(seconds(&project), (Some(7 * 86_400), Some(2 * 86_400)));
+        assert!(files.is_empty());
     }
 }

@@ -819,7 +819,7 @@ impl Esp {
     /// -- rather than a build's proof an installation laid (decision 0097).
     #[must_use]
     pub fn by_update(&self, version: &str) -> bool {
-        let first = format!("{}\n", crate::manifest::Purpose::Update.first_line());
+        let first = format!("{}\n", crate::manifest::UPDATE);
         std::fs::read(self.at.join(disk::boot_manifest(version)))
             .is_ok_and(|bytes| bytes.starts_with(first.as_bytes()))
     }

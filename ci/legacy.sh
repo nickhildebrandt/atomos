@@ -1412,7 +1412,7 @@ check_dependency_direction() {
         # atomos's own reader (decision 0126): a leaf. And a kiosk's
         # administrator's chord, read by the grammar its compositor reads it
         # by: a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options"
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-maintenance"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -1492,7 +1492,7 @@ check_dependency_direction() {
         # And what a version needs of the machine's hardware, which it is
         # held to before anything is written (Q-318): a leaf. And the velocity
         # brake it executes for a publish (decision 0097).
-        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware atomos-brake atomos-syscall atomos-error atomos-syscall-process atomos-secret"
+        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware atomos-brake atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-dbus atomos-maintenance"
         # The velocity brake (decision 0097): pure, both sides -- the
         # approvals' signatures by the vault's reader, the ledger's chain by
         # the policy's SHA-256, an error said whole; nothing from the build
@@ -1831,6 +1831,9 @@ check_dependency_direction() {
         # The one reader of Cargo's configuration: a leaf, which the image
         # programs' build and the CI's deps stage both read with.
         "atomos-cargo-configuration:"
+        # A machine's maintenance windows (M9.63): read by the build and the
+        # updater alike, so a leaf but for its errors' text.
+        "atomos-maintenance: atomos-error"
         # What every program says to --version (decision 0068): a leaf, so
         # that every program may say it; its build script alone reads the
         # revision the tooling states, through atomos-revision -- only ever a

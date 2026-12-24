@@ -165,7 +165,10 @@ fn published_for(
         requirements: atomos_hardware::requirements::Requirements::default(),
         expires: "2099-01-15".parse().expect("a day"),
         declared,
-        purpose: Purpose::Update,
+        purpose: Purpose::Update(atomos_update::deadline::Deadline {
+            at: jiff::Timestamp::constant(1_798_761_600, 0),
+            urgency: atomos_update::deadline::Urgency::Ordinary,
+        }),
     };
     let directory = to.join(machine).join("published");
     std::fs::create_dir_all(&directory).expect("made");

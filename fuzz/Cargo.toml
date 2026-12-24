@@ -100,6 +100,8 @@ atomos-error = { path = "../crates/atomos-error" }
 # (`read_hardware`), and what an image needs of it (`read_requirements`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
 atomos-image = { path = "../crates/atomos-image" }
+# A machine's maintenance windows, their one spelling (`read_maintenance`).
+atomos-maintenance = { path = "../crates/atomos-maintenance" }
 atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
 # The desktop's one matching, which a search for a place is held to
@@ -1467,3 +1469,7 @@ path = "targets/read_qr_code.rs"
 [[bin]]
 name = "read_key_chord"
 path = "targets/read_key_chord.rs"
+
+[[bin]]
+name = "read_maintenance"
+path = "targets/read_maintenance.rs"

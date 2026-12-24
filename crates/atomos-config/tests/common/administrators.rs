@@ -54,14 +54,24 @@ fn admitting() -> &'static str {
 /// -- one that answers no finding is not held stale.
 pub(crate) const BENCH: &str = "a test's bench, whose one administrator is the test itself";
 
+/// The choices a project's first administrator makes apply, with the
+/// values recommended (M9.63): how long after its publication a version
+/// must be running, where a project's file does not write them already.
+const SIGNING: &str = "updates:\n  restart_within: 7d\n  restart_within_exploited: 2d\n";
+
 /// The project's file `project`, with the administrator [`admitting`]
-/// admits, and the project acknowledging that it has one
-/// (`single-administrator`, decision 0097) beside what it acknowledges
-/// already: a test's bench has one administrator by design, as atomos-cli's
-/// tests acknowledge theirs.
+/// admits, the choices that apply from then on ([`SIGNING`]), and the
+/// project acknowledging that it has one (`single-administrator`, decision
+/// 0097) beside what it acknowledges already: a test's bench has one
+/// administrator by design, as atomos-cli's tests acknowledge theirs.
 pub(crate) fn admitted(project: &str) -> String {
     let separated = if project.ends_with('\n') { "" } else { "\n" };
-    let admitted = format!("{project}{separated}{}", admitting());
+    let signing = if project.contains("\nupdates:") {
+        ""
+    } else {
+        SIGNING
+    };
+    let admitted = format!("{project}{separated}{signing}{}", admitting());
     let entry = format!("  - warning: single-administrator\n    because: {BENCH}\n");
     match admitted.split_once("\nacknowledge:\n") {
         Some((before, after)) => format!("{before}\nacknowledge:\n{entry}{after}"),

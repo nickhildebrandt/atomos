@@ -581,22 +581,23 @@ WantedBy=multi-user.target
 # Written by atomos: the atomos-update-reboot@ service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Start this machine again into the version a push wrote
+Description=Start this machine again into the version a push wrote, when its maintenance allows
 
 [Service]
 Type=oneshot
-# Outside the sandbox (+): it asks systemd, which nothing in the sandbox reaches.
-ExecStart=+/bin/sh -c "[ \"$$MONITOR_EXIT_STATUS\" = 0 ] || exit 0; exec /usr/bin/systemctl reboot --no-block"
+ExecStart=/usr/lib/atomos/atomos-update restart
 Restart=no
-# As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
+# As root (§12b): this unit starts the machine again into the version written: asks logind, which grants it root alone where no polkit runs, and at the deadline systemd's manager, past logind's inhibitors; on the system bus root may ask every service, systemd's manager among them.
 User=root
 Group=root
 PrivatePIDs=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=/run/dbus/system_bus_socket
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict

@@ -61,7 +61,7 @@ use crate::schema::Config;
 use crate::schema::update::{
     BRAKE, FALLBACK, FLOOR, FLOOR_EPOCH_DAY, FLOOR_INDEX, FLOOR_READ_COUNT,
     FLOOR_READ_COUNT_REFUSED, FLOOR_READ_NO_RECORD, FLOOR_READ_RECORD, FLOOR_READ_RECORD_PUBLIC,
-    FLOOR_READ_RECORD_REFUSED, HARDWARE, PROVEN_INDEX, RAISE, RAISE_TIMEOUT, RECOVERY,
+    FLOOR_READ_RECORD_REFUSED, HARDWARE, PROVEN_INDEX, RAISE, RAISE_TIMEOUT, RECOVERY, SETTINGS,
 };
 
 mod pushed;
@@ -270,11 +270,40 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         claims.extend(pushed::receiver_claims(&origin));
         claims.push(pushed::units(origin.clone(), settable));
         claims.extend(pushed::writer_claims(&origin, settable));
+        claims.extend(restarted(config));
     }
     claims.extend(hardware_claims(&origin));
     claims.extend(braked(config, &published.brake));
     claims.extend(published.recovery.as_ref().map(recovered));
     claims
+}
+
+/// The claim `updates:restart` (M9.63): the updater restarts into a
+/// version it wrote by what the machine file says -- its `maintenance`
+/// windows, or the session where it has a desktop and none -- in its site's
+/// zone, as its settings say them.
+fn restarted(config: &Config) -> Option<Expectation> {
+    let (origin, restart) = match (&config.maintenance, &config.desktop) {
+        (Some(maintenance), _) => (
+            Origin::declared("maintenance", maintenance.defined.line()),
+            maintenance.value.to_string(),
+        ),
+        (None, Some(desktop)) => (
+            Origin::declared("desktop", desktop.defined.line()),
+            "session".to_owned(),
+        ),
+        (None, None) => return None,
+    };
+    Some(Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "updates:restart".to_owned(),
+        level: Level::One,
+        origin,
+        check: Check::FileContains {
+            path: SETTINGS.to_owned(),
+            needle: format!("restart {restart}\ntimezone {}\n", config.timezone.value),
+        },
+    })
 }
 
 /// The claims of the hardware's unit (`atomos-update hardware`, decision
@@ -1152,6 +1181,10 @@ mod tests {
             administrators: Vec::new(),
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
+            deadlines: crate::schema::update::Settled {
+                restart_within: crate::schema::units::Duration::of_days(7),
+                restart_within_exploited: crate::schema::units::Duration::of_days(2),
+            },
         });
         assert!(crate::schema::time::settable(&config));
         config
@@ -1177,6 +1210,50 @@ mod tests {
             .iter()
             .find(|claim| claim.id == id)
             .unwrap_or_else(|| panic!("no claim {id}"))
+    }
+
+    #[test]
+    fn the_restart_s_settings_are_claimed_as_the_machine_file_says_them() {
+        // Requirement: M9.63 -- the updater restarts by the machine file's
+        // `maintenance`, or by the session where it has a desktop, in its
+        // site's zone. Technique: equivalence partitioning over what says
+        // when it restarts -- windows, a desktop, neither. Oracle: the line
+        // the settings file holds, and the field the claim names.
+        let windows =
+            crate::project::machine("gw.atomos.yaml", "maintenance: weekdays 02:00-04:00\n")
+                .expect("it reads");
+        let desktop = crate::project::machine(
+            "gw.atomos.yaml",
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+             users: [ada]\n",
+        )
+        .expect("it reads");
+        let mut config = receiving();
+        let unsaid = super::derive(&config);
+        assert!(!unsaid.iter().any(|claim| claim.id == "updates:restart"));
+        config.desktop = desktop.desktop;
+        let session = super::derive(&config);
+        let claim = claimed(&session, "updates:restart");
+        assert_eq!(claim.origin.field, "desktop");
+        assert_eq!(
+            claim.check,
+            Check::FileContains {
+                path: "/etc/atomos/update".to_owned(),
+                needle: "restart session\ntimezone UTC\n".to_owned(),
+            }
+        );
+        config.maintenance = windows.maintenance;
+        let windowed = super::derive(&config);
+        let claim = claimed(&windowed, "updates:restart");
+        assert_eq!(claim.origin.field, "maintenance");
+        assert_eq!(
+            claim.check,
+            Check::FileContains {
+                path: "/etc/atomos/update".to_owned(),
+                needle: "restart weekdays 02:00-04:00\ntimezone UTC\n".to_owned(),
+            }
+        );
+        assert_eq!(claim.breaker, Breaker::OfItsKind);
     }
 
     #[test]
@@ -2097,6 +2174,10 @@ mod tests {
             administrators: Vec::new(),
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
+            deadlines: crate::schema::update::Settled {
+                restart_within: crate::schema::units::Duration::of_days(7),
+                restart_within_exploited: crate::schema::units::Duration::of_days(2),
+            },
         });
         assert_eq!(
             ids(&config),

@@ -20,6 +20,7 @@
 //! hardware-minimum boot 125829120 memory 1342177280 cores 1 disks 20000000000 ports 2 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 //! hardware-recommended boot 125829120 memory 1342177280 cores 1 disks 20000000000 ports 2 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 //! expires 2027-01-12
+//! deadline 20261220T1200Z ordinary
 //! administrator nick 2026-12-01 2027-12-01 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...
 //! recovery ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...
 //! brake administrator_grants 3 5 6 10
@@ -52,7 +53,11 @@
 //! machine has beyond what the version that runs asks; the day it
 //! expires, after which no machine takes it -- what makes an update address
 //! that is frozen, or that offers an old version to some machines, show as
-//! such (see [`crate::judged`]); and what the version carries that decides
+//! such (see [`crate::judged`]); for an update, when the version must be
+//! running, and whether that is the short deadline of a version that fixes
+//! a finding exploited in the wild ([`crate::deadline`], M9.63) -- a
+//! build's proof, which is no publication, has no such line; and what the
+//! version carries that decides
 //! whom its machine trusts and how it brakes ([`Declared`]): the
 //! administrators, a line each as the image lists them
 //! ([`crate::administrators::line`]), whose signature the machine takes once
@@ -82,6 +87,7 @@ use atomos_vault::administrator::{
 };
 
 use crate::administrators;
+use crate::deadline::Deadline;
 
 /// What the `requires` line says where any version may take it.
 pub const NO_REQUIREMENT: &str = "none";
@@ -106,8 +112,8 @@ pub const LARGEST_UKI: u64 = 256 << 20;
 pub enum Purpose {
     /// An update, as `atomos publish` signs one for its month: what a
     /// machine writes ([`crate::judged`]), and what proves the version once
-    /// written ([`crate::proof`]).
-    Update,
+    /// written ([`crate::proof`]) -- with when it must be running.
+    Update(Deadline),
     /// A build's proof of the version it built ([`crate::proof::of_a_build`]):
     /// laid beside the UKI by the build and an installation, proving the
     /// version that runs -- and never taken as an update, so that no build
@@ -121,11 +127,17 @@ impl Purpose {
     #[must_use]
     pub fn first_line(self) -> &'static str {
         match self {
-            Self::Update => "atomos-update 1",
-            Self::Proof => "atomos-proof 1",
+            Self::Update(_) => UPDATE,
+            Self::Proof => PROOF,
         }
     }
 }
+
+/// The first line of an update's manifest.
+pub const UPDATE: &str = "atomos-update 1";
+
+/// The first line of a build's proof.
+pub const PROOF: &str = "atomos-proof 1";
 
 /// How long a manifest `atomos publish` signs is taken for: thirty days
 /// (decision 0067). A month is a release cadence even a small project
@@ -287,6 +299,9 @@ impl Manifest {
         }
         text.push_str(&self.requirements.lines());
         let _ = writeln!(text, "expires {}", self.expires);
+        if let Purpose::Update(deadline) = self.purpose {
+            let _ = writeln!(text, "deadline {deadline}");
+        }
         for administrator in &self.declared.administrators {
             let _ = writeln!(
                 text,
@@ -384,18 +399,15 @@ pub enum Error {
 /// # Errors
 ///
 /// [`Error::Line`] for a first line that names neither purpose.
-fn purpose(first: Option<&str>) -> Result<Purpose, Error> {
-    [Purpose::Update, Purpose::Proof]
-        .into_iter()
-        .find(|purpose| first == Some(purpose.first_line()))
-        .ok_or_else(|| Error::Line {
+fn purpose(first: Option<&str>) -> Result<bool, Error> {
+    match first {
+        Some(UPDATE) => Ok(true),
+        Some(PROOF) => Ok(false),
+        _ => Err(Error::Line {
             line: 1,
-            expected: format!(
-                "{:?} or {:?}",
-                Purpose::Update.first_line(),
-                Purpose::Proof.first_line()
-            ),
-        })
+            expected: format!("{UPDATE:?} or {PROOF:?}"),
+        }),
+    }
 }
 
 /// What the version needs of a machine's hardware, as `lines` say it at
@@ -539,7 +551,7 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
     let text = std::str::from_utf8(bytes).map_err(|_| Error::Text)?;
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let line = |number: usize, key: &str, expected: &str| keyed(&lines, number, key, expected);
-    let purpose = purpose(lines.first().and_then(|line| line.strip_suffix('\n')))?;
+    let update = purpose(lines.first().and_then(|line| line.strip_suffix('\n')))?;
     // Each line after the first in its order, its number counted rather
     // than written down, so that a line added is a line read in its place.
     let mut number = 1;
@@ -602,6 +614,17 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
         .ok()
         .filter(|day| day.to_string() == expires)
         .ok_or(refused)?;
+    let purpose = if update {
+        let (deadline, refused) = line(
+            next(),
+            "deadline",
+            "when it must be running, `deadline <moment> ordinary` or `deadline <moment> \
+             exploited`",
+        )?;
+        Purpose::Update(Deadline::read(deadline).ok_or(refused)?)
+    } else {
+        Purpose::Proof
+    };
     let (declared, after) = declared(&lines, number + 1)?;
     let statement: usize = lines[..after - 1].iter().map(|line| line.len()).sum();
     let signatures = Schemed::read(&text[statement..], after)?;
@@ -683,7 +706,7 @@ pub fn sha256(text: &str) -> Option<[u8; 32]> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use atomos_brake::class::Class;
     use atomos_vault::administrator::{Administrator, PrivateKey, PublicKey, Schemed};
 
@@ -706,7 +729,9 @@ mod tests {
         }
     }
 
-    fn manifest() -> Manifest {
+    /// A manifest of the tests: an update of `gw` of `office`, its
+    /// deadline 2027-01-01.
+    pub(crate) fn manifest() -> Manifest {
         Manifest {
             project: "office".to_owned(),
             machine: "gw".to_owned(),
@@ -728,7 +753,10 @@ mod tests {
             requirements: requirements(),
             expires: "2027-01-12".parse().expect("a day"),
             declared: Declared::administrators(vec![administrator("nick", KEY)]),
-            purpose: Purpose::Update,
+            purpose: Purpose::Update(crate::deadline::Deadline {
+                at: jiff::Timestamp::constant(1_798_761_600, 0),
+                urgency: crate::deadline::Urgency::Ordinary,
+            }),
         }
     }
 
@@ -855,9 +883,9 @@ mod tests {
         let written = manifest().signed(&key).expect("signed");
         let unknown = written.replacen("signature ed25519", "signature rsa", 1);
         let said = read(unknown.as_bytes()).expect_err("unknown");
-        assert!(matches!(said, Error::Scheme { line: 28 }), "{said:?}");
+        assert!(matches!(said, Error::Scheme { line: 29 }), "{said:?}");
         assert!(
-            said.to_string().contains("line 28"),
+            said.to_string().contains("line 29"),
             "{}",
             atomos_error::said(&said)
         );
@@ -872,7 +900,7 @@ mod tests {
         let open = written.replacen("-----END SSH SIGNATURE-----\n", "", 1);
         assert!(matches!(
             read(open.as_bytes()),
-            Err(Error::Line { line: 28, .. })
+            Err(Error::Line { line: 29, .. })
         ));
         // A last line with no end.
         let cut = format!("{written}signature ed25519");
@@ -977,19 +1005,40 @@ mod tests {
         assert_eq!(refused("expires 2027-01-12", "expires 2027-02-30"), 12);
         assert_eq!(refused("expires 2027-01-12", "expires tomorrow"), 12);
         assert_eq!(refused("expires 2027-01-12", "expiry 2027-01-12"), 12);
-        // An administrator in another form than the image's, of no name
-        // of the project's, or named twice.
-        assert_eq!(refused("administrator nick", "administrator  nick"), 13);
-        assert_eq!(refused("administrator nick", "administrator Nick"), 13);
-        assert_eq!(refused("administrator nick", "administrator nick-"), 13);
-        assert_eq!(refused(" ssh-ed25519 AAAA", " ssh-rsa AAAA"), 13);
         assert_eq!(
-            refused("administrator nick 2026-12-01", "administrator nick"),
+            refused(
+                "deadline 20270101T0000Z ordinary",
+                "deadline 20270101T0000Z urgent"
+            ),
             13
         );
+        assert_eq!(
+            refused(
+                "deadline 20270101T0000Z ordinary",
+                "deadline 2027-01-01 ordinary"
+            ),
+            13
+        );
+        assert_eq!(
+            refused(
+                "deadline 20270101T0000Z ordinary",
+                "due 20270101T0000Z ordinary"
+            ),
+            13
+        );
+        // An administrator in another form than the image's, of no name
+        // of the project's, or named twice.
+        assert_eq!(refused("administrator nick", "administrator  nick"), 14);
+        assert_eq!(refused("administrator nick", "administrator Nick"), 14);
+        assert_eq!(refused("administrator nick", "administrator nick-"), 14);
+        assert_eq!(refused(" ssh-ed25519 AAAA", " ssh-rsa AAAA"), 14);
+        assert_eq!(
+            refused("administrator nick 2026-12-01", "administrator nick"),
+            14
+        );
         // A line more, or one cut short, before the signature.
-        assert_eq!(refused("signature ed25519", "extra\nsignature ed25519"), 28);
-        assert_eq!(refused("signature ed25519", "signatures ed25519"), 28);
+        assert_eq!(refused("signature ed25519", "extra\nsignature ed25519"), 29);
+        assert_eq!(refused("signature ed25519", "signatures ed25519"), 29);
         let cut = written.replacen("0303\n", "0303", 1);
         assert!(matches!(
             read(cut.as_bytes()),
@@ -1070,7 +1119,8 @@ mod tests {
         let written = two.signed(&key).expect("signed");
         assert!(
             written.contains(&format!(
-                "expires 2027-01-12\nadministrator nick 2026-12-01 2027-12-01 {KEY}\n\
+                "expires 2027-01-12\ndeadline 20270101T0000Z ordinary\nadministrator nick \
+                 2026-12-01 2027-12-01 {KEY}\n\
                  administrator anna 2026-12-01 2027-12-01 {OTHER_KEY}\nrecovery {OTHER_KEY}\n\
                  brake administrator_grants 3 5 6 10\n"
             )),
@@ -1091,23 +1141,23 @@ mod tests {
         let twice = written.replacen("administrator anna", "administrator nick", 1);
         assert!(matches!(
             read(twice.as_bytes()),
-            Err(Error::Line { line: 14, .. })
+            Err(Error::Line { line: 15, .. })
         ));
         // A recovery key or a limit in another form, or a class left out,
         // is refused at its line.
         for (from, to, line) in [
-            ("recovery ssh-ed25519", "recovery ssh-rsa", 15),
+            ("recovery ssh-ed25519", "recovery ssh-rsa", 16),
             (
                 "brake administrator_grants 3 5",
                 "brake administrator_grants 3 x",
-                16,
+                17,
             ),
             (
                 "brake administrator_removals",
                 "brake administrator_grants",
-                17,
+                18,
             ),
-            ("brake containment 5 10 10 20\n", "", 29),
+            ("brake containment 5 10 10 20\n", "", 30),
         ] {
             let changed = written.replacen(from, to, 1);
             assert_ne!(changed, written, "{from}");
@@ -1127,7 +1177,7 @@ mod tests {
         .expect("signed");
         let error = read(none.as_bytes()).expect_err("no administrator");
         assert!(
-            matches!(error, Error::Line { line: 13, .. }),
+            matches!(error, Error::Line { line: 14, .. }),
             "{}",
             atomos_error::said(&error)
         );

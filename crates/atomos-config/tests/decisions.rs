@@ -232,6 +232,10 @@ fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_versio
         administrators: Vec::new(),
         recovery: None,
         brake: atomos_brake::limits::Limits::default(),
+        deadlines: atomos_config::schema::update::Settled {
+            restart_within: atomos_config::schema::units::Duration::of_days(7),
+            restart_within_exploited: atomos_config::schema::units::Duration::of_days(2),
+        },
     });
     let anchored = derive(&updated);
     let said = all_about(&anchored, "state");

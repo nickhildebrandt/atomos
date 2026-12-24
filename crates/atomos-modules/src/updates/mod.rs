@@ -344,12 +344,27 @@ fn slot_rules() -> String {
 }
 
 /// What the build tells `atomos-update` of the machine: its project and its
-/// name as the project names it.
+/// name as the project names it, and where versions are pushed, how it
+/// restarts into one it wrote (M9.63) -- in its maintenance windows, or as
+/// the person's session decides on a machine with a desktop -- and the zone
+/// its site keeps, which its windows are in.
 fn settings(config: &Config, published: &Published) -> String {
-    format!(
+    let text = format!(
         "project {}\nmachine {}\n",
         published.project, config.name.value
-    )
+    );
+    let restart = match (&config.maintenance, &config.desktop) {
+        (Some(maintenance), _) => Some(maintenance.value.to_string()),
+        (None, Some(_)) => Some("session".to_owned()),
+        (None, None) => None,
+    };
+    match restart.filter(|_| config.receives_pushes()) {
+        Some(restart) => format!(
+            "{text}restart {restart}\ntimezone {}\n",
+            config.timezone.value
+        ),
+        None => text,
+    }
 }
 
 /// The keyring's table of the receiver's key: this module's part of the

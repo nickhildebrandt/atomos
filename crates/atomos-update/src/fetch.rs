@@ -303,6 +303,8 @@ mod tests {
             project: "office".to_owned(),
             machine: "gw".to_owned(),
             from: Some(format!("http://{}:{port}/office/", Ipv4Addr::LOCALHOST)),
+            restart: None,
+            timezone: None,
         };
         (settings, handle)
     }
@@ -403,6 +405,8 @@ mod tests {
         // The machine's client asks over HTTPS alone.
         let unaddressed = Settings {
             from: None,
+            restart: None,
+            timezone: None,
             ..settings.clone()
         };
         let nowhere = fetched(&agent(), &unaddressed, &Request::Manifest, &mut Vec::new())
@@ -412,6 +416,8 @@ mod tests {
         assert!(said.contains("`atomos publish`"), "{said}");
         let settings = Settings {
             from: Some("http://127.0.0.1:9/office/".to_owned()),
+            restart: None,
+            timezone: None,
             ..settings
         };
         let insecure = fetched(&agent(), &settings, &Request::Manifest, &mut Vec::new())

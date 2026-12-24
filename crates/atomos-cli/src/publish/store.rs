@@ -285,8 +285,9 @@ impl Store {
     /// machine's hardware -- its own build's requirements raised to those of
     /// the version the chain ends at, so that a machine that cannot carry
     /// that version refuses the first hop, never strands on a barrier
-    /// (decision 0099) -- taken until `expires`, and what the version
-    /// declares, as its build's manifest does.
+    /// (decision 0099) -- taken until `expires`, to be running by
+    /// `deadline` (M9.63), and what the version declares, as its build's
+    /// manifest does.
     ///
     /// # Errors
     ///
@@ -298,7 +299,7 @@ impl Store {
         &self,
         (project, machine): (&str, &str),
         hop: &Hop,
-        expires: Day,
+        (expires, deadline): (Day, atomos_update::deadline::Deadline),
     ) -> Result<Manifest> {
         let [system_at, verity_at, uki] = Part::ALL.map(|part| self.part(&hop.version, part));
         let image = std::fs::read(&uki).with_context(|| format!("reading {}", uki.display()))?;
@@ -337,7 +338,7 @@ impl Store {
             uki,
             expires,
             declared: self.declared(&hop.version)?,
-            purpose: atomos_update::manifest::Purpose::Update,
+            purpose: atomos_update::manifest::Purpose::Update(deadline),
         })
     }
 
@@ -648,7 +649,7 @@ mod tests {
         let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
         let described = || {
             store
-                .described(("office", "gw"), &hop, today)
+                .described(("office", "gw"), &hop, (today, DEADLINE))
                 .map_err(|error| atomos_error::said(error.as_ref()))
         };
         // Not there, not read, or of another version: nothing is described.
@@ -692,7 +693,7 @@ mod tests {
         let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
         let described = || {
             store
-                .described(("office", "gw"), &hop, today)
+                .described(("office", "gw"), &hop, (today, DEADLINE))
                 .map_err(|error| atomos_error::said(error.as_ref()))
         };
         let version = at.join(&hop.version);
@@ -765,14 +766,14 @@ mod tests {
         let why = {
             let hop = hop.clone();
             store
-                .described(("office", "gw"), &hop, today)
+                .described(("office", "gw"), &hop, (today, DEADLINE))
                 .map_err(|error| atomos_error::said(error.as_ref()))
                 .expect_err("no target kept")
         };
         assert!(why.contains("20250101T0000Z"), "{why}");
         needing(&at.join(&hop.target), 2 << 30, 1);
         let manifest = store
-            .described(("office", "gw"), &hop, today)
+            .described(("office", "gw"), &hop, (today, DEADLINE))
             .expect("described");
         assert_eq!(
             (
@@ -1071,6 +1072,12 @@ mod tests {
     use proptest::prelude::{Just, Strategy as _, prop_assert_eq};
 
     use super::{Hop, Kept, chain};
+
+    /// The deadline a kept hop's manifest is signed with in these tests.
+    const DEADLINE: atomos_update::deadline::Deadline = atomos_update::deadline::Deadline {
+        at: jiff::Timestamp::constant(1_798_761_600, 0),
+        urgency: atomos_update::deadline::Urgency::Ordinary,
+    };
 
     fn kept(list: &[(&str, &str)]) -> Vec<Kept> {
         list.iter()

@@ -88,6 +88,7 @@ accident — which is how ports get left open.
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command` (with `logged_by` and `contains`), `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). A choice written on every machine, `installation` the recommendation and `vm` for a virtual machine's disk; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
 | `updates` | block | How a new version reaches the machine, where its project admits an administrator: `reachable_from`, the networks the machine's receiver answers on, where the administrator's `atomos publish` pushes it over mutual TLS -- the receiver needs a vault that opens at boot (`unbuilt-receiver` where there is none). A choice, written on a single machine on the project's networks where the project admits an administrator ([decision 0100](../decisions/0100-no-implicit-choices.md)): what decision 0098 derived -- the networks the project runs that the machine is on, but one the internet reaches into or whose clients are kept apart -- is its recommendation. `reachable_from: []`: by its installer stick alone, nothing listening for a push -- the warning `updates-by-stick-alone`, acknowledged with why. A class runs no receiver (`unbuilt-receiver`) and refuses the field; so does a project with no administrator ([updates](../modules/updates.md#parameters)) |
+| `maintenance` | text | When a machine without a desktop may restart into a pushed version: `any`, or windows such as `weekdays 02:00-04:00` in its site's zone, overridden only by a version that fixes an exploited finding ([when a machine restarts](#when-a-machine-restarts-into-a-new-version)). A choice where versions are pushed to a machine without a desktop; refused elsewhere |
 | `acknowledge` | list | Findings the configuration knows it raises, each of which holds the build until it is here: each a `warning`, the identifier it is said with; `subject`, which of its findings, where the entry raises one for each pool, network, account or port -- required there and refused elsewhere; and `because`, the reason the configuration is right anyway — required, a sentence. Only a finding about the configuration's described state may be acknowledged, never one about an operation ([the findings](../warnings/README.md#acknowledging-a-finding), decision 0154) |
 
 A block is written where the machine has what it says; a machine that has
@@ -638,6 +639,52 @@ Until the login daemon is laid into the images (roadmap M6.29), no machine
 holds a written minimum -- every account's password is locked, and nothing
 sets one -- so a `passwords` block is the held finding
 `unbuilt-password-policy`, acknowledged once in the project's file.
+
+## When a machine restarts into a new version
+
+A version an administrator publishes is written beside the one that runs;
+the machine runs it once it starts again. How long that may take is the
+project's choice, written once where the project admits an administrator,
+who signs versions:
+
+```yaml
+# atomos.project.yaml
+updates:
+  restart_within: 7d
+  restart_within_exploited: 2d
+```
+
+`restart_within` is how long after its publication a version must be
+running; `restart_within_exploited` the same for a version that fixes a
+finding exploited in the wild. `atomos publish` signs the moment they give
+into each version's manifest, and the machine restarts by it: a person at a
+desktop is warned once, 15 minutes ahead, and may hold the restart with an
+application that asks not to be interrupted, until that moment and never
+past it; a version that arrives late restarts 15 minutes after the warning
+all the same, never sooner. The warning is said to the machine's journal
+until the desktop shows it (M17.40). A desktop nobody is logged in to
+restarts at once. A week and two
+days are recommended: a working week's postponements and a weekend, and
+two days for what attackers already use.
+
+A machine without a desktop restarts in its `maintenance` windows, in the
+civil time of its site's zone:
+
+```yaml
+# in the file of a machine versions are pushed to
+maintenance: weekdays 02:00-04:00, sat 10:00-12:00
+```
+
+`any` restarts it as soon as a version is written, which is recommended:
+windows are for a machine whose restart somebody notices. A window is its
+days -- `daily`, `weekdays`, `weekends`, a day from `mon` to `sun`, or a
+range such as `fri-mon` -- and two clock times, and it may run past
+midnight (`daily 22:00-02:00`). Each is spelled one way: `mon-fri` is
+`weekdays`, and is refused. A window the clocks jump over in spring opens
+at the jump, and one they show twice in autumn is taken once. A version
+that fixes an exploited finding does not wait for a window past its
+`restart_within_exploited`. A desktop machine has no windows: its person
+decides, within the same moment.
 
 ## Why the output block sits last
 

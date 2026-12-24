@@ -41,6 +41,42 @@ pub struct Updates {
     pub reachable_from: Spanned<Vec<Spanned<String>>>,
 }
 
+/// The project's `updates` block (M9.63; fleet-management-complete
+/// §4.2.1): how long after its publication a version must be running, two
+/// choices written once in a project whose machines take updates (decision
+/// 0100) -- `restart_within`, and `restart_within_exploited` for a version that fixes
+/// a finding exploited in the wild. `atomos publish` signs the deadline
+/// they give into each version's manifest, which the machine restarts by.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Deadlines {
+    /// How long after its publication a version must be running.
+    #[serde(default)]
+    pub restart_within: Option<Spanned<crate::schema::units::Duration>>,
+    /// How long after its publication a version that fixes a finding
+    /// exploited in the wild must be running.
+    #[serde(default)]
+    pub restart_within_exploited: Option<Spanned<crate::schema::units::Duration>>,
+}
+
+/// The days of `updates.restart_within` atomos recommends: a week, a working
+/// week's postponements and a weekend (fleet question 5, the owner's
+/// 2026-12-18).
+pub const DEADLINE_DAYS: u64 = 7;
+
+/// The days of `updates.restart_within_exploited` atomos recommends: two
+/// (fleet question 5).
+pub const DEADLINE_EXPLOITED_DAYS: u64 = 2;
+
+/// The two deadlines of a project whose machines take updates, as written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settled {
+    /// `updates.restart_within`.
+    pub restart_within: crate::schema::units::Duration,
+    /// `updates.restart_within_exploited`.
+    pub restart_within_exploited: crate::schema::units::Duration,
+}
+
 /// Where an image carries `atomos-update`, which writes a newer version into
 /// the machine's free slot.
 pub const PROGRAM: &str = "/usr/lib/atomos/atomos-update";
@@ -315,6 +351,9 @@ pub struct Published {
     /// (decision 0097): the project's `brake` block, over atomos's
     /// defaults.
     pub brake: atomos_brake::limits::Limits,
+    /// How long after its publication a version must be running: the
+    /// project's `updates` block.
+    pub deadlines: Settled,
 }
 
 /// The public half of the project's recovery key, and where the project

@@ -163,7 +163,10 @@ fn directory(name: &str) -> tempfile::TempDir {
 
 /// An administrator admitted to a project, as `atomos admin init` writes
 /// one into the project's file, with a key of its own made in `at`: the
-/// lines from `administrators:` on, to put into another project's file.
+/// lines from `administrators:` on, to put into another project's file --
+/// the choices the admission makes apply among them, `updates`'
+/// `restart_within` and `restart_within_exploited`, which `admin init`
+/// writes with the first administrator (M9.63).
 fn an_administrator(at: &std::path::Path) -> String {
     let project = copied(
         std::path::Path::new("data/machines/tested"),

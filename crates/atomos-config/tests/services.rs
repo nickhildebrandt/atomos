@@ -610,6 +610,10 @@ fn a_service_on_the_receiver_s_port_of_a_machine_pushed_to_is_refused_naming_its
         administrators: Vec::new(),
         recovery: None,
         brake: atomos_brake::limits::Limits::default(),
+        deadlines: atomos_config::schema::update::Settled {
+            restart_within: atomos_config::schema::units::Duration::of_days(7),
+            restart_within_exploited: atomos_config::schema::units::Duration::of_days(2),
+        },
     });
     let Err(atomos_config::error::Error::Contradiction(refused)) =
         config.validate("gw.atomos.yaml")

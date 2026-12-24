@@ -408,7 +408,7 @@ fn one_project(first: &Path, later: &Path) {
 /// How a test build is made: whether its machine takes pushed versions,
 /// and whether its daemon breaks each claim once it asked them all.
 #[derive(Clone, Copy)]
-struct Fitted {
+struct Fitted<'a> {
     /// Whether the project admits an administrator, who pushes versions.
     pushed: bool,
     /// Whether the claims are broken after they are asked (Q-230).
@@ -416,6 +416,10 @@ struct Fitted {
     /// Whether its vault is the one its TPM opens (decision 0258), where it
     /// is pushed to: the hypervisor's otherwise.
     sealed: bool,
+    /// The windows it restarts into a version pushed in alone, where it
+    /// writes them ([`fixtures::flipped_maintained`], M9.63): at once
+    /// otherwise.
+    maintenance: Option<&'a str>,
 }
 
 /// The test image of [`SLOTTED`] with `added` after it, built into `at`
@@ -442,10 +446,12 @@ fn version_built_braked(
     let file = at.join(atomos_config::project::FILE);
     let handed = std::fs::read_to_string(&file).ok();
     let project = changed_in_its_project(at, SLOTTED, |fixture| {
-        let carried = match (fitted.pushed, fitted.sealed) {
-            (true, false) => fixtures::flipped_pushed(&fixture),
-            (true, true) => fixtures::flipped_sealed(&fixture),
-            (false, _) => fixture,
+        let carried = match (fitted.pushed, fitted.sealed, fitted.maintenance) {
+            (true, false, None) => fixtures::flipped_pushed(&fixture),
+            (true, false, Some(windows)) => fixtures::flipped_maintained(&fixture, windows),
+            (true, true, None) => fixtures::flipped_sealed(&fixture),
+            (true, true, Some(_)) => panic!("no form of the fixtures is sealed and maintained"),
+            (false, _, _) => fixture,
         };
         format!("{carried}{added}")
     });
@@ -553,6 +559,7 @@ pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) ->
         pushed: false,
         breaking: false,
         sealed: false,
+        maintenance: None,
     };
     let (fitted, _) = version_built(at, "", unpushed, &versions()[0]);
     let beside = at.join("spoiled");
@@ -585,6 +592,19 @@ pub(crate) fn updated_breaking(at: &Path, update: Update, breaking: [bool; 2]) -
         at,
         (update, breaking),
         (&versions()[1], Size::Bytes512, Laying::ByTheTest),
+        None,
+    )
+}
+
+/// [`updated`], the machine restarting into a version it wrote in the
+/// windows `maintenance` writes alone (M9.63), in its project's zone, UTC:
+/// both builds, as the first one's restart is the one that waits.
+pub(crate) fn updated_in_windows(at: &Path, maintenance: &str) -> Updated {
+    updated_from(
+        at,
+        (Update::AsBuilt, [false, false]),
+        (&versions()[1], Size::Bytes512, Laying::ByTheTest),
+        Some(maintenance),
     )
 }
 
@@ -608,16 +628,19 @@ pub(crate) fn updated_on(at: &Path, update: Update, (sector, laying): (Size, Lay
         at,
         (update, [false, false]),
         (&versions()[1], sector, laying),
+        None,
     )
 }
 
 /// [`updated_breaking`], the version on the disk `earlier`: a build of that
 /// moment, its proof signed today, on a disk of `sector` sectors laid out
-/// as `laying` says.
+/// as `laying` says, both builds' machine restarting in the windows
+/// `maintenance` writes, where it writes them ([`Fitted`]).
 fn updated_from(
     at: &Path,
     (update, breaking): (Update, [bool; 2]),
     (earlier, sector, laying): (&str, Size, Laying),
+    maintenance: Option<&str>,
 ) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
     let [_, _, later] = versions();
@@ -625,6 +648,7 @@ fn updated_from(
         pushed: true,
         breaking,
         sealed: false,
+        maintenance,
     };
     let (fitted, before) = version_built(&first, "", fitted_as(breaking[0]), earlier);
     one_project(&first, &second);
@@ -679,6 +703,7 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
         pushed: true,
         breaking: false,
         sealed: false,
+        maintenance: None,
     };
     let (fitted, before) = version_built(&first, "", quiet, &earliest);
     one_project(&first, &second);
@@ -909,6 +934,7 @@ pub(crate) fn below_the_minimum(at: &Path) -> Updated {
         pushed: true,
         breaking: false,
         sealed: false,
+        maintenance: None,
     };
     let (tested, after) = version_built(&second, AFTER, pushed, &yesterday);
     assert_eq!(after, yesterday, "the version asked for");
@@ -932,6 +958,7 @@ fn on_a_disk_as(at: &Path, version: &str) -> PathBuf {
         pushed: true,
         breaking: false,
         sealed: false,
+        maintenance: None,
     };
     let (fitted, built) = version_built(&first, "", pushed, version);
     assert_eq!(built, version, "the version asked for");
@@ -1886,6 +1913,7 @@ fn recorded_by_a_start(at: &Path, version: &str) {
         pushed: true,
         breaking: false,
         sealed: false,
+        maintenance: None,
     };
     let (fitted, made) = version_built(&build, "", quiet, version);
     assert_eq!(made, version, "the version asked for");
@@ -1996,6 +2024,7 @@ pub(crate) fn with_the_record_taken_away(at: &Path) -> Updated {
             Size::Bytes512,
             Laying::ByTheTest,
         ),
+        None,
     );
     minimum_kept(at, &days_before(&update.before, -31));
     record_written_elsewhere(at, &update.before);
@@ -2328,6 +2357,7 @@ pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
         pushed: true,
         breaking: false,
         sealed: false,
+        maintenance: None,
     };
     let installed = Braking {
         granted: 0,
@@ -2574,6 +2604,7 @@ pub(crate) fn sealed_by_its_tpm(at: &Path) -> Sealed {
         pushed: true,
         breaking: false,
         sealed: true,
+        maintenance: None,
     };
     let (fitted, before) = version_built(&first, "", sealed, &earliest);
     one_project(&first, &second);
@@ -2660,4 +2691,204 @@ pub(crate) fn the_firmware(at: &Path, another: bool) -> qemu::Firmware {
             .enrol(&own, &[&beside])
             .expect("the store has room for a second certificate in db");
     })
+}
+
+/// [`version_built`] of a machine with a desktop session for `ada`, whose
+/// key is `key` ([`fixtures::flipped_desktop`]), with `added` after it --
+/// built as the version `version` with the atomos Manual and the atomos
+/// Desktop, as [`super::building::built_with_its_desktop`] builds one. Of
+/// the first build's project, where [`one_project`] handed it to `at`;
+/// otherwise of one wired, whose machines look up their location with
+/// nobody ([`fixtures::flipped_project_of_a_desktop`]), admitting the
+/// acceptance tests' administrator, and whose versions run within
+/// [`fixtures::RESTART_WITHIN`] of their publication
+/// ([`fixtures::restarting_soon`]). Signed with the build's db key, and the
+/// version its record names.
+fn desktop_version_built(
+    at: &Path,
+    (key, added): (&str, &str),
+    version: &str,
+) -> (Vec<u8>, String) {
+    let file = at.join(atomos_config::project::FILE);
+    let handed = std::fs::read_to_string(&file).ok();
+    let project = changed_in_its_project(at, SLOTTED, |fixture| {
+        format!("{}{added}", fixtures::flipped_desktop(&fixture, key))
+    });
+    if let Some(declared) = handed {
+        std::fs::write(&file, declared).expect("the project handed over");
+    } else {
+        let declared = std::fs::read_to_string(&file).expect("the project");
+        std::fs::write(&file, fixtures::flipped_project_of_a_desktop(&declared))
+            .expect("the project, wired");
+        admitted(at.as_os_str());
+        let declared = std::fs::read_to_string(&file).expect("the project admitted");
+        std::fs::write(&file, fixtures::restarting_soon(&declared))
+            .expect("the project's deadline");
+    }
+    let release = atomos_testkit::measured::programs();
+    let (manual, desktop) = (release.join("manual"), release.join("desktop"));
+    let configuration = project.display().to_string();
+    let build = super::building::atomos_build(at, &configuration, None)
+        .env("ATOMOS_BUILD_VERSION", version)
+        .args([
+            "--manual".as_ref(),
+            manual.as_os_str(),
+            "--desktop".as_ref(),
+            desktop.as_os_str(),
+        ]);
+    super::building::built_by(build, (at, &configuration), false, &[PASSPHRASE]);
+    let image = signed_as_built(
+        at,
+        &atomos_engine::deliver::tested_pushed_to(
+            &std::fs::read(output(at, "efi")).expect("the UKI"),
+            &atomos_engine::deliver::Daemon::alone(
+                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            ),
+            atomos_engine::deliver::TestParts::default(),
+        )
+        .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
+    );
+    let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
+    let version = atomos_engine::manifest::version(&record)
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    built_proven(at, &version);
+    (image, version)
+}
+
+/// Two builds of one machine with a desktop session for `ada` in `at`, as
+/// [`updated`] makes them ([`desktop_version_built`]): `ada`'s key made in
+/// `at` as `key`, root's made by the first build in `first/keys/ssh-root`.
+pub(crate) fn a_desktop_updated(at: &Path) -> Updated {
+    let key = at.join("key");
+    let made = atomos_testkit::run::command("ssh-keygen")
+        .args([
+            "-q",
+            "-t",
+            "ed25519",
+            "-N",
+            "",
+            "-C",
+            "restarted@test",
+            "-f",
+        ])
+        .arg(&key)
+        .status()
+        .expect("ssh-keygen runs; the effect stage checks that it is installed");
+    assert!(made.success(), "no key was made");
+    let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
+    let key = public.trim();
+    let (first, second) = (at.join("first"), at.join("second"));
+    let [_, earlier, later] = versions();
+    let (fitted, before) = desktop_version_built(&first, (key, ""), &earlier);
+    one_project(&first, &second);
+    let (tested, after) = desktop_version_built(&second, (key, AFTER), &later);
+    assert_eq!(
+        (before.as_str(), after.as_str()),
+        (earlier.as_str(), later.as_str()),
+        "the versions asked for"
+    );
+    let disk = laid(at, &first, (&fitted, &before), Size::Bytes512);
+    let image = publishable(&second, &tested, None);
+    Updated {
+        disk,
+        second,
+        image,
+        before,
+        after,
+        sector: Size::Bytes512,
+    }
+}
+
+impl Updated {
+    /// The machine and its version to push again, for a run of its own in
+    /// `run`: its disk as it was laid, copied; and the project the version
+    /// is published from, without the builds' files -- its file, its
+    /// machine's, its vault and keys, and the machine's keys, which hold
+    /// what `atomos publish` keeps -- so that each run's publication is a
+    /// first one, signed at its own moment. The finished build the same.
+    pub(crate) fn for_a_run_in(&self, run: &Path) -> Self {
+        let second = run.join("second");
+        std::fs::create_dir_all(&second).expect("a directory for the run's project");
+        for entry in std::fs::read_dir(&self.second).expect("the project") {
+            let entry = entry.expect("an entry");
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let (from, to) = (entry.path(), second.join(&name));
+            let project = name.starts_with("atomos.project.");
+            if entry.file_type().expect("its type").is_dir() {
+                if project || name == "keys" {
+                    copied(&from, &to);
+                }
+            } else if project || name.ends_with(".atomos.yaml") {
+                std::fs::copy(&from, &to).unwrap_or_else(|why| panic!("{name}: {why}"));
+            }
+        }
+        let disk = run.join("disk.qcow2");
+        std::fs::copy(&self.disk, &disk).expect("the disk, as it was laid");
+        Self {
+            disk,
+            second,
+            image: self.image.clone(),
+            before: self.before.clone(),
+            after: self.after.clone(),
+            sector: self.sector,
+        }
+    }
+
+    /// [`Updated::started`] in the workspace `run`, of the project's keys and
+    /// vault in `at`, on a desktop's hardware, with a port of the loopback
+    /// forwarded to its SSH besides: the machine, the port of its receiver, and the port of its
+    /// SSH -- each QEMU's own once its socket listens on it.
+    pub(crate) fn started_reachable(&self, at: &Path, run: &Path) -> (Started, u16) {
+        let own = its_vault_s_passphrase(at);
+        let firmware = enrolled_firmware(&at.join("first/keys"), run);
+        let ((machine, ssh), port) = listening::started(
+            Transport::Tcp,
+            |port| {
+                listening::started(
+                    Transport::Tcp,
+                    |ssh| {
+                        let network = Network::User {
+                            forwards: vec![
+                                Forward {
+                                    host: port,
+                                    guest: RECEIVE_PORT,
+                                },
+                                Forward {
+                                    host: ssh,
+                                    guest: 22,
+                                },
+                            ],
+                        };
+                        Ok(Machine::start(
+                            &firmware,
+                            run,
+                            &machine::Machine {
+                                disks: vec![machine::Disk {
+                                    block: self.sector.block(),
+                                    ..booted_from(&self.disk)
+                                }],
+                                cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
+                                credentials: vec![credential("atomos.vault", &own)],
+                                // Its desktop's hardware: processors for the
+                                // software rasteriser, a screen for the
+                                // compositor, a card for the sound server
+                                // ([`super::desktop::its_hardware`]) -- whose
+                                // services fail without them, and a version on
+                                // trial with them.
+                                processors: std::num::NonZeroU32::new(2).expect("two"),
+                                display: machine::Display::Vga,
+                                sound: machine::Sound::Hda,
+                                ..described(run)
+                            },
+                        ))
+                    },
+                    Machine::pid,
+                )
+                .map_err(std::io::Error::other)
+            },
+            |(machine, _)| machine.pid(),
+        )
+        .expect("QEMU forwards ports of its own to the machine's receiver and its sshd");
+        (Started { machine, port }, ssh)
+    }
 }

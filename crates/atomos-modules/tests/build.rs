@@ -1010,6 +1010,10 @@ fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which()
         administrators: Vec::new(),
         recovery: None,
         brake: atomos_brake::limits::Limits::default(),
+        deadlines: atomos_config::schema::update::Settled {
+            restart_within: atomos_config::schema::units::Duration::of_days(7),
+            restart_within_exploited: atomos_config::schema::units::Duration::of_days(2),
+        },
     });
     // The network versions are pushed from, as the machine's file writes it.
     config.updates =

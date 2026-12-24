@@ -11,9 +11,12 @@
 //! by the machine's own receiver, nothing written; and clients without an
 //! administrator's certificate -- one that speaks no TLS, one whose
 //! certificate a key the machine does not admit issued -- refused at the
-//! handshake, before the receiver reads a byte of theirs. Each boots a
-//! machine of `acceptance::slots`, the image it ends on breaking each of
-//! its claims once it asked them all (Q-230).
+//! handshake, before the receiver reads a byte of theirs; and a machine
+//! without a desktop restarting into the version written in its maintenance
+//! window and not before (M9.63), which a build that restarts at once
+//! breaks. Each boots a machine of
+//! `acceptance::slots`, the image it ends on breaking each of its claims
+//! once it asked them all (Q-230).
 
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
@@ -26,8 +29,8 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::atomos_test::broke_as_it_should;
 use crate::acceptance::booted::tail;
 use crate::acceptance::slots::{
-    Started, Update, a_generation_behind, after_the_last, held_with_the_updater, starting,
-    until_said, updated_breaking, writes_said,
+    Started, Update, Updated, a_generation_behind, after_the_last, held_with_the_updater, starting,
+    until_said, updated, updated_breaking, updated_in_windows, writes_said,
 };
 
 #[test]
@@ -267,4 +270,123 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
     assert_eq!(writes_said(&later), 0, "{}", tail(&later));
     held_with_the_updater(&said, &["updates:slot"]);
     broke_as_it_should(&said, &[]);
+}
+
+/// The window of a machine pushed a version under the host's clock, which
+/// its machine keeps -- chrony steps a guest to KVM's clock, so a clock
+/// held at another moment does not hold: half an hour, opening a quarter of
+/// an hour after `now`, to the minute, in its project's zone, UTC -- after
+/// the version is written, which takes a few minutes from the test's start.
+/// Its opening, its closing, and its spelling.
+fn window_after(now: jiff::Timestamp) -> (jiff::Timestamp, jiff::Timestamp, String) {
+    let opens = jiff::Timestamp::from_second((now.as_second() / 60 + 15) * 60).expect("in range");
+    let closes = jiff::Timestamp::from_second(opens.as_second() + 1_800).expect("in range");
+    let clock = |at: jiff::Timestamp| {
+        let shown = jiff::tz::TimeZone::UTC.to_datetime(at);
+        format!("{:02}:{:02}", shown.hour(), shown.minute())
+    };
+    let written = format!("daily {}-{}", clock(opens), clock(closes));
+    (opens, closes, written)
+}
+
+/// The claim, read in what `said` says up to the version after's start:
+/// the machine said it waits for its window's opening, `opens`, and
+/// restarted into the version written at a moment of its own clock in the
+/// window -- from `opens` to `closes` -- and not before; that moment, or
+/// why not.
+fn restarted_in_its_window(
+    said: &str,
+    after: &str,
+    (opens, closes): (jiff::Timestamp, jiff::Timestamp),
+) -> Result<jiff::Timestamp, String> {
+    let started = said
+        .find(&starting(after))
+        .ok_or_else(|| format!("{after} never started"))?;
+    let before = &said[..started];
+    let waits = format!(
+        "the version written restarts this machine at {opens} at the earliest, in its \
+         maintenance window"
+    );
+    if !before.contains(&waits) {
+        return Err(format!("the machine never said it waits: {waits:?}"));
+    }
+    let restarts = ", this machine restarts into the version written";
+    let line = before
+        .rfind(restarts)
+        .ok_or_else(|| "the machine never said it restarts".to_owned())?;
+    let at = before[..line]
+        .rsplit_once("at ")
+        .map(|(_, moment)| moment)
+        .ok_or_else(|| "its restart says no moment".to_owned())?;
+    let at: jiff::Timestamp = at
+        .parse()
+        .map_err(|_| format!("its restart's moment {at:?} does not read"))?;
+    if at < opens || at >= closes {
+        return Err(format!(
+            "it restarted at {at}, outside its window from {opens} to {closes}"
+        ));
+    }
+    Ok(at)
+}
+
+/// The push of `update`'s version to its machine started in `at`: what
+/// the machine said until the version after started and reported, and
+/// what the publication ended with.
+fn pushed_and_restarted(at: &std::path::Path, update: &Updated) -> (String, bool, String) {
+    let Started { machine, port } = update.started(at);
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let publishing = update.publishing(port);
+    let ended = starting(&update.after);
+    let said = plain(
+        &machine.waiting_for(Timeout::Scenario.duration() * 3, |said| {
+            after_the_last(&plain(said), &ended).contains("TESTD summary")
+        }),
+    );
+    let (published, publication) = publishing.ended(Timeout::Scenario);
+    (said, published, publication)
+}
+
+#[test]
+fn a_machine_without_a_desktop_restarts_into_a_version_in_its_window_and_not_before() {
+    // M9.63, the owner's fleet question 5: a machine without a desktop
+    // restarts into a version pushed to it in its written maintenance
+    // window alone. Technique: state transition -- the version written
+    // before its window opens, the restart waiting, then taken in the
+    // window; oracle: the window's definition in the machine's civil time,
+    // read by the machine's own clock, which the restart says. Breaker: the
+    // same push to a build that restarts at once (`maintenance: any`) fails
+    // the claim.
+    let (opens, closes, window) = window_after(jiff::Timestamp::now());
+    let workspace = workspace();
+    let at = workspace.directory("windowed");
+    let update = updated_in_windows(&at, &window);
+    let (said, published, publication) = pushed_and_restarted(&at, &update);
+    let restarted = restarted_in_its_window(&said, &update.after, (opens, closes))
+        .unwrap_or_else(|why| panic!("{why}:\n{}", tail(&said)));
+    assert!(published, "{publication}");
+    assert!(
+        publication.contains(&format!(
+            "flipped runs {}, proven and marked good",
+            update.after
+        )),
+        "{publication}"
+    );
+    let booted = after_the_last(&said, &starting(&update.after));
+    held_with_the_updater(
+        booted,
+        &["updates:slot", "updates:blessed", "updates:restart"],
+    );
+    // The breaker: a build that restarts at once, pushed under the same
+    // clock, restarts before the window, and the claim says so.
+    let at = workspace.directory("at-once");
+    let at_once = updated(&at, Update::AsBuilt);
+    let (said, published, publication) = pushed_and_restarted(&at, &at_once);
+    assert!(published, "{publication}");
+    let why = restarted_in_its_window(&said, &at_once.after, (opens, closes))
+        .expect_err("a build that restarts at once breaks the claim");
+    assert!(
+        why.contains("never said it waits"),
+        "{why}, restarted at {restarted} in the window before:\n{}",
+        tail(&said)
+    );
 }

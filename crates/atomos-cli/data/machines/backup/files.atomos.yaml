@@ -35,3 +35,4 @@ locale: C.UTF-8  # messages and formats; a person's language where people use it
 journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
 sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
 file_cache: 50%  # of the memory left once what the machine runs has its share
+maintenance: any  # restart once a version is written; or windows, as weekdays 02:00-04:00

@@ -213,7 +213,7 @@ fn a_step_of_a_user_of_the_moment_that_makes_a_dataset_is_refused() {
 /// runs as root by name, and either among the machine's processes, saying
 /// why where the build's audit reads it, or each process the first of a
 /// PID namespace of its own. Technique: equivalence partitioning over the
-/// four cases, each its whole account compared. Oracle: systemd.exec(5) --
+/// five cases, each its whole account compared. Oracle: systemd.exec(5) --
 /// `User=`, `Group=`, `PrivatePIDs=` (systemd 257) -- and systemd.unit(5),
 /// which reads past a key starting with `X-`.
 #[test]
@@ -228,6 +228,7 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
             Network::Unix,
         ),
         (Root::Update, Kind::Oneshot, "versions", Network::None),
+        (Root::Restart, Kind::Oneshot, "logind", Network::Unix),
     ] {
         let service = Service {
             user: User::Root(case),
@@ -243,7 +244,7 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
         assert!(because.contains(why) && because.ends_with('.'), "{because}");
         assert!(unit.contains("\nUser=root\nGroup=root\n"), "{unit}");
         let machine = values_of(&unit, atomos_config::accounts::MACHINE_PIDS);
-        if case == Root::Update {
+        if matches!(case, Root::Update | Root::Restart) {
             assert!(machine.is_empty(), "{unit}");
             assert_eq!(values_of(&unit, "PrivatePIDs"), ["yes"], "{unit}");
         } else {

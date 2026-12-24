@@ -256,7 +256,7 @@ pub fn judged(
     let manifest = &signed.manifest;
     let administrator =
         verifier.signer(manifest.statement().as_bytes(), &signed.signatures, today)?;
-    if manifest.purpose != crate::manifest::Purpose::Update {
+    if !matches!(manifest.purpose, crate::manifest::Purpose::Update(_)) {
         return Err(Refusal::Proof {
             version: manifest.version.clone(),
         });
@@ -424,7 +424,10 @@ mod tests {
                 created: "2026-12-01".parse().expect("a day"),
                 expires: "2027-12-01".parse().expect("a day"),
             }]),
-            purpose: Purpose::Update,
+            purpose: Purpose::Update(crate::deadline::Deadline {
+                at: jiff::Timestamp::constant(1_798_761_600, 0),
+                urgency: crate::deadline::Urgency::Ordinary,
+            }),
         }
     }
 
@@ -433,6 +436,8 @@ mod tests {
             project: "office".to_owned(),
             machine: "gw".to_owned(),
             from: None,
+            restart: None,
+            timezone: None,
         }
     }
 

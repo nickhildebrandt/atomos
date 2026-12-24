@@ -102,7 +102,9 @@ fn name_of<'a>(unit: &'a str, suffix: &str) -> &'a str {
 /// chrony or the boot loader it asks by a command run outside the sandbox
 /// (`+`), and a connection systemd accepted for it is handed in, never
 /// opened: a socket it could open would reach `/run/systemd/private`,
-/// where systemd takes root for an administrator.
+/// where systemd takes root for an administrator. The one that opens one,
+/// the restart's ([`reboot`]), is root's case of its own ([`Root::Restart`])
+/// and sees a `/run` of its own with the system bus's socket alone in it.
 fn of_root(name: &str, description: &str) -> Service {
     let mut service = Service::new(name_of(name, ".service"), description);
     service.kind = Kind::Oneshot;
@@ -256,25 +258,36 @@ fn slot_writer(slot: &'static str) -> Service {
     service
 }
 
-/// The reboot each writer starts once it ends (decision 0098): the machine
-/// started again into what it wrote, where it wrote -- a writer that
-/// refused ended [`TAKE_REFUSED`], a success too. What it ended with is
-/// told the command of an `OnSuccess=` unit alone, not its conditions, and
-/// to one of its own alone, as the instance named for the writer's is.
+/// The reboot each writer starts once it ends (decisions 0098, M9.63):
+/// `atomos-update restart`, told how the writer ended -- systemd tells an
+/// `OnSuccess=` unit's command alone, and one of its own alone, as the
+/// instance named for the writer's is -- which restarts the machine into
+/// what it wrote at the moment its maintenance, the version's deadline, a
+/// person's session and logind's inhibitors decide: running until then,
+/// waiting on logind's changes and the clock, reaching the system bus and
+/// nothing else, and asking logind for the restart (`RebootWithFlags`) --
+/// at the deadline systemd's manager, for `reboot.target`.
 fn reboot() -> Service {
     let mut service = of_root(
         name_of(REBOOT, ".service"),
-        "Start this machine again into the version a push wrote",
-    );
-    service.commands = vec![
-        shell(
-            "[ \"$MONITOR_EXIT_STATUS\" = 0 ] || exit 0; exec /usr/bin/systemctl reboot \
-             --no-block",
-        )
-        .outside(Outside::AsksTheManager),
-    ];
+        "Start this machine again into the version a push wrote, when its maintenance allows",
+    )
+    .running(&[PROGRAM, "restart"])
+    .reaching(Network::Unix);
+    service.user = User::Root(Root::Restart);
+    // A /run of its own with the system bus's socket alone in it: the one
+    // socket of the one family it may open. On that bus root may ask every
+    // service, systemd's manager too, as on `/run/systemd/private`
+    // (`Root::Restart` says so); what it asks is logind alone.
+    service.own_run = Some(vec![Shown {
+        path: SYSTEM_BUS_SOCKET.to_owned(),
+        needed: true,
+    }]);
     service
 }
+
+/// The system bus's socket, which the restart asks logind on (M9.63).
+const SYSTEM_BUS_SOCKET: &str = "/run/dbus/system_bus_socket";
 
 /// The unit that reads the boot's identifier and the TPM's clock before
 /// each writer's pass, for the velocity brake (decision 0097), and keeps the
@@ -670,6 +683,10 @@ mod tests {
             administrators: Vec::new(),
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
+            deadlines: atomos_config::schema::update::Settled {
+                restart_within: atomos_config::schema::units::Duration::of_days(7),
+                restart_within_exploited: atomos_config::schema::units::Duration::of_days(2),
+            },
         });
         let written = atomos_config::project::machine(
             "gw.atomos.yaml",
@@ -883,6 +900,40 @@ mod tests {
     /// one but the hardware's, which lists the machine's interfaces, runs in
     /// a network namespace of its own.
     #[test]
+    fn the_settings_say_when_the_machine_restarts_and_in_which_zone() {
+        // Requirement: M9.63 -- the restart reads the machine file's
+        // `maintenance`, or `session` where it has a desktop, and the site's
+        // zone, where versions are pushed; where none are, nothing.
+        // Technique: equivalence partitioning over what says when.
+        // Oracle: the settings file's lines.
+        let mut config = machine(true, true);
+        let published = config.published.clone().expect("signed for");
+        let said = |config: &Config| crate::updates::settings(config, &published);
+        assert_eq!(said(&config), "project office\nmachine gw\n");
+        config.desktop = atomos_config::project::machine(
+            "gw.atomos.yaml",
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+             users: [ada]\n",
+        )
+        .expect("it reads")
+        .desktop;
+        assert_eq!(
+            said(&config),
+            "project office\nmachine gw\nrestart session\ntimezone UTC\n"
+        );
+        config.maintenance =
+            atomos_config::project::machine("gw.atomos.yaml", "maintenance: any\n")
+                .expect("it reads")
+                .maintenance;
+        assert_eq!(
+            said(&config),
+            "project office\nmachine gw\nrestart any\ntimezone UTC\n"
+        );
+        let unpushed = machine(true, false);
+        assert_eq!(said(&unpushed), "project office\nmachine gw\n");
+    }
+
+    #[test]
     fn no_unit_of_root_s_the_updater_writes_may_open_a_socket() {
         for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
             let rootfs = written(settable, pushed);
@@ -896,10 +947,22 @@ mod tests {
                     continue;
                 }
                 of_root += 1;
-                assert!(
-                    has(&text, "RestrictAddressFamilies=none"),
-                    "/{path}:\n{text}"
-                );
+                // The restart's alone opens a socket: the system bus's, the
+                // one its /run of its own holds (M9.63).
+                if path.ends_with(REBOOT) {
+                    for line in [
+                        "RestrictAddressFamilies=AF_UNIX",
+                        "TemporaryFileSystem=/run",
+                        "BindReadOnlyPaths=/run/dbus/system_bus_socket",
+                    ] {
+                        assert!(has(&text, line), "{line}: /{path}:\n{text}");
+                    }
+                } else {
+                    assert!(
+                        has(&text, "RestrictAddressFamilies=none"),
+                        "/{path}:\n{text}"
+                    );
+                }
                 assert_eq!(
                     has(&text, "PrivateNetwork=yes"),
                     !path.ends_with(HARDWARE),
@@ -1087,20 +1150,21 @@ mod tests {
         let rootfs = written(true, true);
         let reboot = unit(&rootfs, REBOOT);
         assert_confined(REBOOT, &reboot);
+        // The updater's own Rust, inside the sandbox: it asks logind on
+        // the system bus, a socket of the one family it may open (M9.63).
         assert_eq!(
             commands(&reboot, "ExecStart"),
-            [outside(shell(
-                "[ \"$MONITOR_EXIT_STATUS\" = 0 ] || exit 0; exec /usr/bin/systemctl reboot --no-block"
-            ))]
+            [inside(words(&[PROGRAM, "restart"]))]
         );
         assert!(commands(&reboot, "ExecCondition").is_empty(), "{reboot}");
-        assert!(
-            has(
-                &reboot,
-                "# Outside the sandbox (+): it asks systemd, which nothing in the sandbox reaches."
-            ),
-            "{reboot}"
-        );
+        for line in [
+            "Type=oneshot",
+            "RestrictAddressFamilies=AF_UNIX",
+            "TemporaryFileSystem=/run",
+            "BindReadOnlyPaths=/run/dbus/system_bus_socket",
+        ] {
+            assert!(has(&reboot, line), "{line}: {reboot}");
+        }
         let reporter = unit(&rootfs, REPORTER);
         assert_confined(REPORTER, &reporter);
         assert_eq!(
@@ -1309,14 +1373,12 @@ mod tests {
                 "--no-block"
             ]))]
         );
-        // Every command of the reboot's and the fallback's runs outside the
-        // sandbox, and so none is given a /run of its own: systemd mounts it
-        // for those commands too.
-        for text in [&unit(&rootfs, REBOOT), &fallback] {
-            assert!(!text.contains("TemporaryFileSystem=/run"), "{text}");
-            for line in text.lines().filter(|line| line.starts_with("Exec")) {
-                assert!(line.contains("=+"), "{line}");
-            }
+        // Every command of the fallback's runs outside the sandbox, and so
+        // it is given no /run of its own: systemd mounts it for those
+        // commands too.
+        assert!(!fallback.contains("TemporaryFileSystem=/run"), "{fallback}");
+        for line in fallback.lines().filter(|line| line.starts_with("Exec")) {
+            assert!(line.contains("=+"), "{line}");
         }
         let timer = unit(&rootfs, FALLBACK_TIMER);
         assert!(

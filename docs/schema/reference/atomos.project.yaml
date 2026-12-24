@@ -459,6 +459,15 @@ revoked_host_keys:
 # recovery.rotated.signature       their signature over the key, the next and those uses
 #
 # Written by make-administrators.sh from here to the end of the file.
+# When a published version must be running (M9.63, decision 0100): a
+# person may postpone its restart until then, and a machine without a
+# desktop restarts in its maintenance windows -- but for a version that
+# fixes a finding exploited in the wild, whose shorter deadline overrides
+# them. `atomos publish` signs the deadline into each version.
+updates:
+  restart_within: 7d  # the latest a published version must be running
+  restart_within_exploited: 2d  # when it fixes a finding exploited in the wild
+
 administrators:
   - name: ada
     mail: ada@example.org

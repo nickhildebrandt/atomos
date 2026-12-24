@@ -959,6 +959,7 @@ can test.
 | `atomos-microphones` | The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default |
 | `atomos-qr` | QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr) |
 | `atomos-cargo-configuration` | The workspace's one reader of Cargo's configuration, `.cargo/config.toml`: the keys the repository's configuration may hold, each read strictly and every other line refused, for the CI's deps stage and the image programs' build |
+| `atomos-maintenance` | When a machine may be started again (M9.63): its maintenance windows, their one spelling read and written, and the first moment one is open in the civil time of the machine's zone, the gaps and folds of its daylight-saving changes each taken once; the leaf the build reads a machine file's `maintenance` with and the updater on the target restarts by |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1004,7 +1005,13 @@ inherited from the workspace, each by the crate it is:
   manifest, on `atomos-cryptography`, whose SHA-256 checks its parts, on
   `atomos-init`, whose reader of systemd-boot's variables PID 1 reads the
   entry it started with, and on `atomos-journal`. It runs on the target,
-  as the units of the `updates` module ask it (decision 0067).
+  as the units of the `updates` module ask it (decision 0067). It depends
+  on `atomos-maintenance`, whose windows it restarts in, and on
+  `atomos-dbus`, over which it asks logind for the restart (M9.63).
+- `atomos-maintenance` depends on `atomos-error` alone of this project,
+  which says its refusals, and on jiff for the zone's civil time: `atomos-config` reads a machine file's
+  `maintenance` with it and `atomos-update` restarts by it, a leaf both
+  sides reach (§5d rule 28), as decision 0099 made the hardware's.
 - `atomos-brake` depends on `atomos-vault`, whose reader of keys and
   signatures checks an approval, on `atomos-cryptography`, whose SHA-256
   chains the ledger and names a statement, and on `atomos-error`. It is

@@ -46,6 +46,7 @@
 pub mod administrators;
 pub mod anchor;
 pub mod braked;
+pub mod deadline;
 pub mod esp;
 pub mod fetch;
 pub mod floor;
@@ -57,6 +58,7 @@ pub mod proof;
 pub mod push;
 pub mod receive;
 pub mod report;
+pub mod restart;
 pub mod settings;
 pub mod source;
 pub mod verifier;

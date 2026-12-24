@@ -193,7 +193,9 @@ const ADMITTED: &[(&str, &str, &str)] = &[
 /// its project admits an administrator -- `atomos init` admits the person,
 /// and a vault is made by one -- what applies from the admission on is
 /// asked for and nothing else: `updates.reachable_from` on each single
-/// machine on a network (decision 0098), each with the line to write. Where
+/// machine on a network (decision 0098), `maintenance` on each of those
+/// without a desktop and the project's `updates` deadlines (M9.63), each
+/// with the line to write. Where
 /// nothing is recommended -- no network the project runs inside reaches the
 /// machine -- the test answers as a person may: versions by stick alone,
 /// acknowledged. With those lines written, what is left is [`ADMITTED`],
@@ -230,13 +232,18 @@ fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written(
                 atomos_error::said(&other)
             ),
         };
+        // The networks a pushed version arrives on, each single machine's
+        // windows where it has no desktop, and the project's deadlines
+        // (decision 0098; M9.63), each with its line.
         for missing in &asked {
-            assert_eq!(
-                missing.field, "updates.reachable_from",
-                "{shown}: {missing:?}"
-            );
+            let line = match missing.field.as_str() {
+                "updates.reachable_from" => "updates: { reachable_from: [",
+                "maintenance" => "maintenance: any",
+                "updates" => "updates:\n  restart_within: 7d",
+                other => panic!("{shown}: {other} asked: {missing:?}"),
+            };
             assert!(
-                missing.text.starts_with("updates: { reachable_from: ["),
+                missing.text.starts_with(line),
                 "{shown}: the line to write is given: {missing:?}"
             );
         }

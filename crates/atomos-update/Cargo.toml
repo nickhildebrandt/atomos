@@ -14,6 +14,9 @@ description = "A newer version of the machine written into its free slot (decisi
 atomos-brake = { workspace = true }
 # The manifest's hashes: the policy's SHA-256 (§4, decision 0074).
 atomos-cryptography = { workspace = true }
+# logind asked on the system bus whether a person's session is there and an
+# inhibitor held, and to restart the machine (M9.63, decision 0150).
+atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # What a version needs of a machine's hardware and what this machine has,
 # and the one comparison of the two (Q-318): a leaf.
@@ -28,6 +31,9 @@ atomos-image = { workspace = true }
 # What systemd-boot's variables say, read as PID 1 reads them.
 atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
+# The windows a machine without a desktop restarts in (M9.63): their one
+# spelling, and their first opening in the site's civil time.
+atomos-maintenance = { workspace = true }
 # The receiver's key, read as systemd hands it (the one credential reader)
 # and held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }
@@ -42,6 +48,9 @@ atomos-vault = { workspace = true }
 atomos-version = { workspace = true }
 # The manifest's hashes, written as hexadecimal (decision 0053).
 hex = { workspace = true }
+# A version's deadline, the moment the restart waits for, and the site's
+# zone from the system's tz database (M9.63).
+jiff = { workspace = true }
 thiserror = { workspace = true }
 ureq = { workspace = true }
 

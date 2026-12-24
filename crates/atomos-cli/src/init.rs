@@ -3,7 +3,9 @@
 //! `atomos init`: a project (Q-223, round 15) -- its file, named after the
 //! directory, with one site and one machine, and that machine's file, every
 //! block commented out; its first administrator, the person running it,
-//! with their key (decision 0057); the project's one recovery key (Q-384),
+//! with their key (decision 0057), and the choices that apply from then on
+//! written as recommended by the admission (`updates`, M9.63, as `atomos
+//! admin init` writes them); the project's one recovery key (Q-384),
 //! printed once -- or written to the file named -- and kept nowhere else; the
 //! project's vault beside it, encrypted to both; the keys directory, with the
 //! machine's Secure Boot db key and certificate in it (Q-405) and its PCR

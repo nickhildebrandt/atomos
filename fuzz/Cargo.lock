@@ -244,6 +244,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-ingress",
  "atomos-kiosk-options",
+ "atomos-maintenance",
  "atomos-password-policy",
  "atomos-secret",
  "atomos-syscall",
@@ -571,6 +572,7 @@ dependencies = [
  "atomos-kiosk-options",
  "atomos-location",
  "atomos-login",
+ "atomos-maintenance",
  "atomos-matching",
  "atomos-mdns",
  "atomos-modulekit",
@@ -823,6 +825,16 @@ dependencies = [
  "atomos-version",
  "serde",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-maintenance"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "jiff",
+ "serde",
  "thiserror",
 ]
 
@@ -1483,18 +1495,21 @@ version = "0.1.0"
 dependencies = [
  "atomos-brake",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-error",
  "atomos-hardware",
  "atomos-https",
  "atomos-image",
  "atomos-init",
  "atomos-journal",
+ "atomos-maintenance",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-vault",
  "atomos-version",
  "hex",
+ "jiff",
  "thiserror",
  "ureq",
 ]

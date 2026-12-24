@@ -1,0 +1,25 @@
+[package]
+name = "atomos-maintenance"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "When a machine may be started again (M9.63): its maintenance windows, their one spelling read and written, and the first moment one is open in the civil time of the machine's zone, the gaps and folds of its daylight-saving changes each taken once; the leaf the build reads a machine file's `maintenance` with and the updater on the target restarts by"
+
+[dependencies]
+# A refusal said whole, with its cause (§5d rule 39).
+atomos-error = { workspace = true }
+# The windows in the civil time of the machine's zone, from the system's tz
+# database: the gaps and folds of its daylight-saving changes.
+jiff = { workspace = true }
+# A machine file's `maintenance`, read in place by its reader (decision 0126).
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -340,7 +340,7 @@ fn the_machine_reports_its_version_where_its_minimum_is_unread() {
     let (status, unread, said) = reported(&context);
     assert_eq!(status, 0);
     assert_eq!(unread.minimum, None, "{unread:?}");
-    assert!(said.ends_with("\nminimum unread\n"), "{said}");
+    assert!(said.ends_with("\nminimum unread\npending none\n"), "{said}");
     assert!(unread.proven && unread.settled_on(RUNNING), "{unread:?}");
     // Without its manifest, unproven -- anchored or not, as the minimum is
     // unread.
