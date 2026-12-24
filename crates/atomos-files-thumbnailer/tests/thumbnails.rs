@@ -24,12 +24,14 @@ use atomos_files_model::thumbnail::{
     self, Answer, Error, MAXIMUM_IMAGE_BYTES, Malformed, Refusal, Request, Thumbnail, make,
 };
 use atomos_files_thumbnailer::{SYSTEM_CALLS, decode, fitted, orientation, serve, system_calls};
+use atomos_metadata::Orientation;
+use atomos_picture::protocol::{Colour, Request as PictureRequest};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall_process::process::Signal;
 use atomos_testkit::timeout::Timeout;
 use tempfile::TempDir;
 
-use common::images::{self, QUARTERS};
+use common::images::{self, QUARTERS, Tagged};
 
 /// The thumbnailer, as Cargo built it for the tests.
 const HELPER: &str = env!("CARGO_BIN_EXE_atomos-files-thumbnailer");
@@ -734,35 +736,146 @@ fn corners(thumbnail: &Thumbnail) -> [[u8; 4]; 4] {
     ]
 }
 
+/// The quarters' colours at the corners -- top left, top right, bottom
+/// left, bottom right -- of a picture whose stored quarters are red, green,
+/// blue and white, as EXIF's orientation `turned` shows it (CIPA
+/// DC-008-2023, tag 0x0112); upright for any value but 1 to 8. A JPEG's are
+/// `opaque`, a PNG's keep their alpha.
+fn shown_corners(turned: u16, opaque: bool) -> [[u8; 4]; 4] {
+    let [red, green, blue, white] =
+        QUARTERS.map(|[r, g, b, a]| [r, g, b, if opaque { 255 } else { a }]);
+    match turned {
+        2 => [green, red, white, blue],
+        3 => [white, blue, green, red],
+        4 => [blue, white, red, green],
+        5 => [red, blue, green, white],
+        6 => [blue, red, white, green],
+        7 => [white, green, blue, red],
+        8 => [green, white, red, blue],
+        _ => [red, green, blue, white],
+    }
+}
+
+/// `made`, a thumbnail of a 32-by-16 picture fitted into 16, opaque or not,
+/// is the picture as `turned` shows it: its sides traded where the
+/// orientation transposes, its corners where it puts them.
+fn assert_shown(made: &Thumbnail, turned: u16, opaque: bool, what: &str) {
+    let sides = if (5..=8).contains(&turned) {
+        (8, 16)
+    } else {
+        (16, 8)
+    };
+    assert_eq!((made.width, made.height), sides, "{what}");
+    assert_eq!(made.stride, made.width * 4);
+    for (found, wanted) in corners(made).into_iter().zip(shown_corners(turned, opaque)) {
+        assert!(near(found, wanted, 2), "{what}: {found:?}, not {wanted:?}");
+    }
+}
+
 #[test]
 fn a_jpeg_is_turned_as_its_exif_orientation_says_in_either_byte_order() {
-    // Red, green, blue, white, as each orientation shows the quarters.
-    let [red, green, blue, white] = QUARTERS.map(|[r, g, b, _]| [r, g, b, 255]);
-    let shown = [
-        (1, [red, green, blue, white]),
-        (2, [green, red, white, blue]),
-        (3, [white, blue, green, red]),
-        (4, [blue, white, red, green]),
-        (5, [red, blue, green, white]),
-        (6, [blue, red, white, green]),
-        (7, [white, green, blue, red]),
-        (8, [green, white, red, blue]),
-    ];
     let jpeg = images::jpeg(32, 16);
-    for (turned, expected) in shown {
+    for turned in 1..=8 {
         for little in [true, false] {
             let image = images::with_exif(&jpeg, &images::exif(little, turned));
             let made = decode(&image, 16).expect("decoded");
-            let sides = if turned >= 5 { (8, 16) } else { (16, 8) };
-            assert_eq!((made.width, made.height), sides, "orientation {turned}");
-            assert_eq!(made.stride, made.width * 4);
-            for (found, wanted) in corners(&made).into_iter().zip(expected) {
-                assert!(
-                    near(found, wanted, 2),
-                    "orientation {turned}: {found:?}, not {wanted:?}"
+            assert_shown(&made, turned, true, &format!("orientation {turned}"));
+        }
+    }
+}
+
+/// The orientation decision 0233 names for a photo whose first directory
+/// holds `entries`: the first that is one SHORT of 1 to 8, upright where
+/// none is -- the specification, written apart from the reader it judges.
+fn named(entries: &[Tagged]) -> u16 {
+    entries
+        .iter()
+        .find(|entry| entry.kind == 3 && entry.count == 1 && (1..=8).contains(&entry.value))
+        .map_or(1, |entry| entry.value)
+}
+
+/// The orientation the Image Viewer is to show `image` in (M22.27): the
+/// decode helper's answer (decision 0247), its metadata block read again
+/// by the client's reader, as `atomos_picture::client` reads it.
+fn viewer_orientation(image: &[u8]) -> u16 {
+    let answer = atomos_picture_loader::answer(image, PictureRequest::whole(Colour::Native))
+        .expect("the decode helper's answer");
+    let block = answer.metadata().expect("a block");
+    if block.is_empty() {
+        return 1;
+    }
+    atomos_metadata::exif::read(&block)
+        .expect("the block reads again")
+        .file_orientation()
+        .exif()
+}
+
+#[test]
+fn a_thumbnail_turns_a_photo_as_the_image_viewer_shows_it() {
+    // Combinatorial: one or two orientation tags in the first directory,
+    // each a SHORT or a LONG, of one value or two, invalid below, valid
+    // upright-sided, valid transposing, invalid above -- in either byte
+    // order, in a JPEG's APP1 and a PNG's eXIf. The oracle is decision
+    // 0233's rule (`named`); the thumbnail and the viewer both hold to it,
+    // so neither shows a photo turned otherwise than the other.
+    let tags: Vec<Tagged> = [3_u16, 4]
+        .into_iter()
+        .flat_map(|kind| {
+            [1_u32, 2].into_iter().flat_map(move |count| {
+                [0_u16, 2, 6, 9]
+                    .into_iter()
+                    .map(move |value| Tagged { kind, count, value })
+            })
+        })
+        .collect();
+    let mut cases: Vec<Vec<Tagged>> = tags.iter().map(|&tag| vec![tag]).collect();
+    for &first in &tags {
+        for &second in &tags {
+            cases.push(vec![first, second]);
+        }
+    }
+    let (jpeg, png) = (images::jpeg(32, 16), images::png(32, 16));
+    for entries in &cases {
+        let turned = named(entries);
+        for little in [true, false] {
+            let exif = images::exif_entries(little, entries);
+            for (image, opaque) in [
+                (images::with_exif(&jpeg, &exif), true),
+                (images::with_exif_chunk(&png, &exif), false),
+            ] {
+                let what = format!("{entries:?}, little-endian {little}");
+                assert_eq!(viewer_orientation(&image), turned, "the viewer: {what}");
+                assert_shown(
+                    &decode(&image, 16).expect("decoded"),
+                    turned,
+                    opaque,
+                    &format!("the thumbnail: {what}"),
                 );
             }
         }
+    }
+}
+
+#[test]
+fn a_palette_of_broken_or_too_many_entries_is_refused_as_corrupt() {
+    // Boundary values of PNG's palette (W3C PNG third edition, 11.2.3): a
+    // length a multiple of three of 1 to 256 entries is a palette, and its
+    // picture is made; 11 bytes, 4 bytes and 257 entries are none, and are
+    // refused, never a panic -- the first two by the helper's guard, on
+    // which png 0.18.1 panics (the decode helper's fuzzing found it), the
+    // third by png's own bound on the chunk's length.
+    for entries in [1, 256] {
+        let made = decode(&images::indexed(&vec![200; entries * 3]), 16).expect("a palette");
+        assert_eq!((made.width, made.height), (4, 4));
+        assert_eq!(made.pixels, [200, 200, 200, 255].repeat(16));
+    }
+    for palette in [vec![255_u8; 11], vec![255_u8; 4], vec![255_u8; 257 * 3]] {
+        assert_eq!(
+            decode(&images::indexed(&palette), 16),
+            Err(Refusal::Corrupt),
+            "a palette of {} bytes",
+            palette.len()
+        );
     }
 }
 
@@ -776,44 +889,23 @@ fn a_png_is_turned_as_its_exif_chunk_says() {
 }
 
 #[test]
-fn malformed_or_absent_exif_is_shown_as_stored() {
+fn a_photo_whose_exif_does_not_read_is_shown_as_stored() {
+    // A wrong byte-order mark, a wrong magic, the first directory beyond
+    // the data: metadata that does not read names no orientation, for the
+    // thumbnail as for the viewer.
     let good = images::exif(true, 6);
-    assert_eq!(orientation(&good), 6);
-    assert_eq!(orientation(&images::exif(false, 8)), 8);
-    // Values beyond the eight, and nought.
-    assert_eq!(orientation(&images::exif(true, 9)), 1);
-    assert_eq!(orientation(&images::exif(true, 0)), 1);
-    assert_eq!(orientation(&images::exif(true, 0x0106)), 1);
-    // A wrong byte-order mark, a wrong magic, nothing at all.
     let mut mark = good.clone();
     mark[..2].copy_from_slice(b"IX");
-    assert_eq!(orientation(&mark), 1);
     let mut magic = good.clone();
     magic[2] = 43;
-    assert_eq!(orientation(&magic), 1);
-    assert_eq!(orientation(b""), 1);
-    assert_eq!(orientation(b"II*"), 1);
-    // The directory's offset beyond the data, or cut off.
     let mut offset = good.clone();
     offset[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
-    assert_eq!(orientation(&offset), 1);
-    assert_eq!(orientation(&good[..6]), 1);
-    // More entries counted than there are, and none of them the tag.
-    let mut counted = good.clone();
-    counted[8..10].copy_from_slice(&3_u16.to_le_bytes());
-    counted[10..12].copy_from_slice(&0x0100_u16.to_le_bytes());
-    assert_eq!(orientation(&counted), 1);
-    // A directory of no entries.
-    let mut empty = good.clone();
-    empty[8..10].copy_from_slice(&0_u16.to_le_bytes());
-    assert_eq!(orientation(&empty), 1);
-    // The tag of another type than SHORT; its value cut off.
-    let mut typed = good.clone();
-    typed[12..14].copy_from_slice(&4_u16.to_le_bytes());
-    assert_eq!(orientation(&typed), 1);
-    assert_eq!(orientation(&good[..19]), 1);
-    // A JPEG with such Exif is shown as stored.
-    let jpeg = images::with_exif(&images::jpeg(32, 16), &mark);
-    let made = decode(&jpeg, 16).expect("decoded");
-    assert_eq!((made.width, made.height), (16, 8));
+    for broken in [mark, magic, offset, good[..6].to_vec()] {
+        let jpeg = images::with_exif(&images::jpeg(32, 16), &broken);
+        assert_eq!(orientation(&jpeg), Orientation::UPRIGHT);
+        assert_eq!(viewer_orientation(&jpeg), 1);
+        assert_shown(&decode(&jpeg, 16).expect("decoded"), 1, true, "broken EXIF");
+    }
+    // A photo without metadata at all.
+    assert_eq!(orientation(&images::jpeg(32, 16)), Orientation::UPRIGHT);
 }

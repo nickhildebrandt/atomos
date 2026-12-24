@@ -1,10 +1,16 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
-//! A photo's metadata as the editor writes it: an allow-list, never a
-//! copy (the research's §5). This is the one reader of a picture's
-//! metadata (decision 0233), which the decode helper runs beside the
-//! decoder: the orientation a photo is shown and saved in is its
-//! [`Record::file_orientation`].
+//! A picture's metadata: the one reader and writer of it in atomos
+//! (decision 0233 as amended 2026-12-24). The orientation a photo is shown
+//! in -- by the Image Viewer, by the decode helper's client and by Files's
+//! thumbnails -- and the one a save writes are all its
+//! [`Record::file_orientation`], so that no two of them turn a photo
+//! differently.
+//!
+//! A leaf, Apache-2.0 as atomos's own code (decision 0103), on the one
+//! reader of a PNG's framing alone (decision 0251), so that every app and
+//! every confined helper may link it; no app reads another app's model
+//! (CONTRIBUTING §5).
 //!
 //! [`read`] takes the EXIF of a JPEG (its `APP1` segment), a PNG (its
 //! `eXIf` chunk) or a TIFF, and keeps only the entries of [`ALLOWED`]: the
@@ -33,13 +39,16 @@
 //! budgeted by the bytes it takes written, so that a record read always
 //! fits a JPEG's `APP1` segment again.
 
+#![forbid(unsafe_code)]
+
 pub mod exif;
 pub mod jpeg;
+mod orientation;
 pub mod png;
 
 use self::exif::{Directory, Entry};
-use crate::geometry::Orientation;
-use crate::saving::Location;
+
+pub use self::orientation::Orientation;
 
 /// The software a written file names.
 pub const SOFTWARE: &str = "atomos Image Viewer";
@@ -59,6 +68,18 @@ pub enum Error {
     /// The metadata would not fit its segment.
     #[error("the metadata of {0} bytes does not fit its segment")]
     Size(usize),
+}
+
+/// Whether the location and the personal data stay in the metadata a
+/// record writes ([`Record::exif`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Location {
+    /// They stay: the same photo, saved again.
+    Kept,
+    /// They are removed: GPS, serial numbers, the owner's name, unique
+    /// identifiers. Export's default.
+    #[default]
+    Removed,
 }
 
 /// Whether an entry is personal: removed unless the location is kept.
@@ -151,7 +172,7 @@ pub struct Record {
     /// Multi-Picture Format index (CIPA DC-007) or data after its end, as
     /// an HDR gain map or a motion photo's video; a PNG's animation --
     /// which the editor neither shows nor writes, so that a save of the
-    /// photo is never without loss ([`crate::saving::Plan::lossless`]).
+    /// photo is never without loss.
     /// A TIFF's further pages are not looked for: a TIFF is only
     /// exported, into a new file, never saved over.
     pub more_images: bool,
@@ -159,11 +180,11 @@ pub struct Record {
 
 impl Record {
     /// The orientation the file asks for: its valid EXIF value, upright
-    /// where it names none. The displayed orientation -- a
-    /// [`crate::pipeline::Source`]'s -- and the saved one -- a
-    /// [`crate::saving::plan`]'s -- are both this, read by this one reader
-    /// (decision 0233), so that a lossless save never writes a turn the
-    /// person did not see.
+    /// where it names none. The displayed orientation -- the Image
+    /// Viewer's and a thumbnail's -- and the saved one are all this, read
+    /// by this one reader (decision 0233), so that a lossless save never
+    /// writes a turn the person did not see and a thumbnail never shows
+    /// one the viewer does not.
     #[must_use]
     pub fn file_orientation(&self) -> Orientation {
         self.orientation
@@ -225,4 +246,37 @@ pub fn read(input: &[u8]) -> Result<Record, Error> {
         .map_or_else(|| Ok(Record::default()), exif::read)?;
     record.more_images = found.more_images;
     Ok(record)
+}
+
+/// The metadata a picture is shown by: [`read`]'s record, and an empty one
+/// -- upright, nothing kept -- where the file's metadata does not read, for
+/// the pixels decide whether it is a picture at all. The decode helper and
+/// Files's thumbnailer both take a picture's record by this one function, so
+/// that neither turns a photo the other does not.
+#[must_use]
+pub fn shown(input: &[u8]) -> Record {
+    read(input).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Orientation, Record, shown};
+
+    #[test]
+    fn metadata_that_does_not_read_shows_a_picture_upright() {
+        // A TIFF header naming an orientation of 6, then the same header
+        // with its first directory beyond the bytes.
+        let turned = [
+            b'M', b'M', 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0,
+            0,
+        ];
+        assert_eq!(
+            shown(&turned).file_orientation(),
+            Orientation::of_exif(6).expect("a valid value")
+        );
+        let mut beyond = turned;
+        beyond[7] = 0xff;
+        assert_eq!(shown(&beyond), Record::default());
+        assert_eq!(shown(b"GIF89a"), Record::default());
+    }
 }

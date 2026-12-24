@@ -12,7 +12,7 @@ use std::io::{self, Cursor, Read};
 use std::os::unix::fs::FileExt as _;
 use std::os::unix::net::UnixDatagram;
 
-use atomos_image_viewer_model::metadata::{self, Record};
+use atomos_metadata::Record;
 use atomos_picture::protocol::{
     self, Colour, Format, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, MemoryFormat, Message,
     REQUEST_LENGTH, Refusal, Request, Size, Space,
@@ -122,9 +122,9 @@ fn the_box_is_turned_where_the_orientation_turns_the_picture_and_the_pixels_are_
 fn the_record_is_the_one_readers_and_travels_as_the_block_its_writer_makes() {
     let jpeg = images::with_exif(&images::photo_jpeg(64, 48), &images::exif(3, "Camera"));
     let answer = made(&jpeg, fitted(32, 32));
-    assert_eq!(answer.record, metadata::read(&jpeg).expect("read"));
+    assert_eq!(answer.record, atomos_metadata::read(&jpeg).expect("read"));
     let block = answer.metadata().expect("written");
-    let again = metadata::read(&block).expect("read again");
+    let again = atomos_metadata::read(&block).expect("read again");
     assert_eq!(again.orientation, Some(3));
     assert_eq!(again.entries, answer.record.entries);
     // A picture without metadata travels as an empty block.
@@ -134,12 +134,12 @@ fn the_record_is_the_one_readers_and_travels_as_the_block_its_writer_makes() {
     // Entries without an orientation travel with the upright one.
     let mut unturned = answer.clone();
     unturned.record.orientation = None;
-    let again = metadata::read(&unturned.metadata().expect("written")).expect("read again");
+    let again = atomos_metadata::read(&unturned.metadata().expect("written")).expect("read again");
     assert_eq!(again.orientation, Some(1));
     assert_eq!(again.entries, answer.record.entries);
     // A file whose metadata does not read is a picture without it.
     let broken = images::with_exif(&images::photo_jpeg(64, 48), b"MM\0*\0\0\0\x08\xff");
-    assert!(metadata::read(&broken).is_err());
+    assert!(atomos_metadata::read(&broken).is_err());
     assert_eq!(made(&broken, fitted(32, 32)).record, Record::default());
 }
 

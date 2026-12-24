@@ -42,7 +42,6 @@ use atomos_confinement::layers::{
 };
 use atomos_confinement::system_calls::{AllowList, Entry, REFUSED};
 use atomos_confinement::trace;
-use atomos_image_viewer_model::metadata;
 use atomos_picture::client::{Error, Loader};
 use atomos_picture::protocol::{
     self, Colour, Format, LONGEST_MESSAGE, MemoryFormat, Message, Refusal, Request, Space,
@@ -1742,7 +1741,7 @@ fn the_parts_measured() {
     let native = Request::fitted(SCREEN.0, SCREEN.1, Colour::Native).expect("a box");
     let wide = Request::fitted(SCREEN.0, SCREEN.1, Colour::Into(Space::DisplayP3)).expect("a box");
     let read = median_of_fifteen(&nothing, &|()| {
-        assert!(metadata::read(photo()).is_ok());
+        assert!(atomos_metadata::read(photo()).is_ok());
     });
     let answered = median_of_fifteen(&nothing, &|()| {
         assert_eq!(

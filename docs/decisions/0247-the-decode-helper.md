@@ -363,3 +363,25 @@ loaders, adopted and started through the confinement helper.
   hold the file open as long as it runs; the program handing over a
   sealed copy in a memory file, as the Settings do, takes the file out of
   the helper. A later row for the other programs.
+
+## Amendments
+
+### 2026-12-24: the metadata reader in its leaf; the picture's bounds the protocol's
+
+- §5 and the Consequences' "the metadata reader lives in
+  `atomos-image-viewer-model` ... a leaf crate for it is a later row": done.
+  The helper and its client link `atomos-metadata` (decision 0233 as amended
+  2026-12-24), and neither depends on an app's model any more.
+- The longest side and the most pixels of a picture the helper decodes
+  (`LONGEST_SIDE`, 65,535; `MOST_PIXELS`, 2^28) are the protocol's own,
+  `atomos_picture::protocol`'s, no longer the Image Viewer model's: the
+  helper's address space is sized from them (§9), whichever program asks.
+  The model keeps its own picture's bound, of the same values today, as the
+  editor's memory budget; the protocol's may never exceed it, for a frame
+  decoded whole becomes the model's picture, and the model's test
+  `every_size_of_a_whole_frame_the_decode_helper_hands_over_is_a_picture_the_model_takes`
+  holds them to it.
+- "Files's thumbnailer still decodes on its own path with its own reading
+  of the orientation": its reading of the orientation is now this helper's
+  (decision 0235 as amended 2026-12-24); its decoding moves onto this helper
+  as a request of it in a later block.
