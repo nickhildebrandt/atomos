@@ -12,7 +12,9 @@
 //!   root of its own laid as every image's is -- Debian's essential and
 //!   required packages -- with the recipe's packages installed into it, every
 //!   one by version and checksum from the indexes the build verified: what
-//!   the result's key is made of (Q-400);
+//!   the result's key is made of (Q-400), and what it is kept under in the
+//!   one store, so that recipes of the same packages lay it once
+//!   ([`Facility::kept_environment`]);
 //! - **a pinned source**, fetched and held to its SHA-256 and to the
 //!   signature its project puts on it, by a key atomos carries by
 //!   fingerprint;
@@ -41,8 +43,23 @@
 
 use std::collections::BTreeMap;
 
+use crate::build::Build;
+use crate::packages::Variant;
 use crate::rootfs::{Owner, Rootfs};
 use crate::sandbox::{Grant, Refusal, Sandbox};
+
+/// The variant every environment of the facility is laid of: a root laid as
+/// every image's is, so that a recipe builds against what an image runs.
+/// What [`Facility::packages`] names and what a module lays the environment
+/// of are both this.
+pub const VARIANT: Variant = Variant::Required;
+
+/// Laying an environment into the tree `build` holds, which has nothing yet:
+/// Debian's root of the variant, and the packages named installed into it --
+/// `atomos_modules::apt::lay_environment`, the one place a Debian package is
+/// installed (§5a), which neither this kit nor the engine can name.
+pub type Lay<'a> =
+    dyn Fn(&mut Build<'_>, Variant, &[String]) -> Result<(), crate::module::Error> + Sync + 'a;
 
 /// Where a recipe's result came from ([`Facility::recipe`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,14 +230,24 @@ pub trait Facility: Sync {
     /// [`Refusal`], naming a package no verified index names.
     fn packages(&self, names: &[String]) -> Result<Vec<Package>, Refusal>;
 
-    /// Whether `environment` holds only what [`Facility::packages`] said it
-    /// would: a package at another version, or one it did not name, is a
-    /// result whose key leaves out what it was built with.
+    /// The environment a recipe builds in, `(named, laying)`: a root of
+    /// [`VARIANT`] with `named` installed into it, every package as [`Facility::packages`]
+    /// names it -- the one store's copy, where an earlier build kept one of
+    /// the same packages, or laid by `lay` into an empty tree, held to its
+    /// packages and kept for the next. `laying` names the modules whose code
+    /// `lay` is, each by its id and epoch: with the packages and the date of
+    /// the archive's state, what it is kept under (a Debian environment,
+    /// D-20261224-0205).
     ///
     /// # Errors
     ///
-    /// [`Refusal`], naming the first package it did not name.
-    fn holds_only(&self, environment: &Rootfs, named: &[Package]) -> Result<(), Refusal>;
+    /// What `lay` said; or a name no verified index names, or an
+    /// environment that holds a package beyond its list or lacks one of it.
+    fn kept_environment(
+        &self,
+        environment: (&[String], &[(crate::module::ModuleId, u64)]),
+        lay: &Lay<'_>,
+    ) -> Result<(Rootfs, Made), crate::module::Error>;
 
     /// The source `pinned` names: fetched, or taken from where an earlier
     /// build kept it, and held to its hash and its project's signature.
@@ -340,7 +367,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
-    use super::{Facility, Made, Package, Pinned, Recipe};
+    use super::{Facility, Lay, Made, Package, Pinned, Recipe};
     use crate::rootfs::Rootfs;
     use crate::sandbox::{Grant, Holder, Refusal, Sandbox};
 
@@ -397,8 +424,16 @@ mod tests {
             Err(Refusal("no index".to_owned()))
         }
 
-        fn holds_only(&self, _: &Rootfs, _: &[Package]) -> Result<(), Refusal> {
-            Err(Refusal("no index".to_owned()))
+        fn kept_environment(
+            &self,
+            _: (&[String], &[(crate::module::ModuleId, u64)]),
+            _: &Lay<'_>,
+        ) -> Result<(Rootfs, Made), crate::module::Error> {
+            Err(crate::module::Error::sandboxed(
+                crate::module::ModuleId::new("apt"),
+                "laying an environment",
+                Refusal("no index".to_owned()),
+            ))
         }
 
         fn source(&self, _: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {

@@ -16,9 +16,9 @@
 use std::sync::{Mutex, PoisonError};
 
 use atomos_modulekit::download::{Downloads, Pin};
-use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
+use atomos_modulekit::facility::{Facility, Lay, Made, Package, Pinned};
 use atomos_modulekit::module::{Error, ModuleId};
-use atomos_modulekit::packages::{Chosen, Packages, Root};
+use atomos_modulekit::packages::{Chosen, Packages, Root, Variant};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
 
@@ -104,7 +104,7 @@ fn chosen(name: &str) -> Chosen {
 }
 
 impl Packages for Chooses {
-    fn root(&self) -> Result<Root, Refusal> {
+    fn root(&self, _variant: Variant) -> Result<Root, Refusal> {
         Ok(Root {
             essential: vec![chosen("base-files")],
             rest: Vec::new(),
@@ -171,8 +171,13 @@ impl Facility for StandIn {
             .collect())
     }
 
-    fn holds_only(&self, _: &Rootfs, _: &[Package]) -> Result<(), Refusal> {
-        Ok(())
+    fn kept_environment(
+        &self,
+        _: (&[String], &[(ModuleId, u64)]),
+        _: &Lay<'_>,
+    ) -> Result<(Rootfs, Made), Error> {
+        // What is asked to be built was built already: no environment.
+        Ok((Rootfs::new(), Made::Kept))
     }
 
     fn source(&self, _: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
