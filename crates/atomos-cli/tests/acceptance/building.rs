@@ -370,14 +370,16 @@ pub(crate) fn the_desktop() -> PathBuf {
 }
 
 /// [`built`] as the version `version` (`ATOMOS_BUILD_VERSION`), never the
-/// build's minute: two builds a test needs as two versions -- an update and
-/// the version it updates -- are, however fast both are.
-pub(crate) fn built_as(at: &Path, configuration: &str, version: &str) -> Vec<u8> {
+/// moment of its inputs, and `test` as [`built`] says: two builds a test
+/// needs as two versions -- an update and the version it updates -- are,
+/// however close both are and whether or not the archive moved between
+/// them (Q-325 as amended 2026-12-23: equal inputs are one version).
+pub(crate) fn built_as(at: &Path, configuration: &str, test: bool, version: &str) -> Vec<u8> {
     let build = atomos_build(at, configuration, None).env("ATOMOS_BUILD_VERSION", version);
     built_by(
         build,
         (at, configuration),
-        false,
+        test,
         passphrase_typed(configuration, &[]),
     )
 }
