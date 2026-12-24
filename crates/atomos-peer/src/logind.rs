@@ -2,11 +2,17 @@
 
 //! Whether a person is logged in, as logind keeps it in
 //! `/run/systemd/users/<uid>`: its `STATE=` line, which is what sd-login's
-//! `sd_uid_get_state(3)` reads; the person's display session, its
-//! `DISPLAY=` line, which `sd_uid_get_display(3)` reads; and the seats the
-//! person is in the foreground of, its `ACTIVE_SEATS=` line, which is what
-//! `sd_uid_get_seats(3)` reads when asked for the active ones. logind marks
-//! the file's other lines its own business; they are not read.
+//! `sd_uid_get_state(3)` reads, and the person's display session, its
+//! `DISPLAY=` line, which `sd_uid_get_display(3)` reads. logind marks the
+//! file's other lines its own business; they are not read.
+//!
+//! **The format is systemd's**, the one atomos builds (Nick, 2026-12-23
+//! 07:20, D-20261223-0720; systemd 263): logind writes the file in
+//! `user_save_internal()` (`src/login/logind-user.c` :182-198 -- `STATE=`
+//! always, `DISPLAY=` where the person has a display session), and
+//! sd-login reads it as here (`src/libsystemd/sd-login/sd-login.c`:
+//! `sd_uid_get_state` :571, a missing file `offline`; `sd_uid_get_display`
+//! :592, a missing or empty line no display session).
 
 /// A person's state, as `sd_uid_get_state(3)` names them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,20 +105,43 @@ pub fn display(text: &str) -> Option<&str> {
         .filter(|id| !id.is_empty())
 }
 
-/// The seats logind's record of a person says the person has a session in
-/// the foreground of (`ACTIVE_SEATS=`, the names a space apart): none
-/// where the line is not there, as logind leaves it out for a person with
-/// no session at all.
+/// The display session of person `uid`, as logind's record of them under
+/// `users` (`/run/systemd/users` on a machine) names it: none where it
+/// names none, or the record is not there or cannot be read -- as
+/// `sd_uid_get_display(3)` answers no session then. The one way a program
+/// of atomos's finds a person's graphical session: the settings daemon, and
+/// polkitd's placement of a subject ([`crate::admission::placed_session`]).
 #[must_use]
-pub fn active_seats(text: &str) -> Vec<&str> {
-    text.lines()
-        .find_map(|line| line.strip_prefix("ACTIVE_SEATS="))
-        .map_or_else(Vec::new, |seats| seats.split_ascii_whitespace().collect())
+pub fn display_of(users: &std::path::Path, uid: u32) -> Option<String> {
+    std::fs::read_to_string(users.join(uid.to_string()))
+        .ok()
+        .as_deref()
+        .and_then(display)
+        .map(str::to_owned)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, State, active_seats, display, read};
+    use super::{Error, State, display, display_of, read};
+
+    /// Verifies: REQ-PEER-4. Technique: partition. Oracle: specification.
+    ///
+    /// A person's display session is their record's `DISPLAY=` line, none
+    /// where there is no record, as `sd_uid_get_display(3)` answers.
+    #[test]
+    fn a_person_s_display_session_is_read_from_their_record_or_is_none() {
+        let at = tempfile::tempdir().expect("a directory");
+        std::fs::write(
+            at.path().join("1000"),
+            "NAME=ada\nSTATE=active\nDISPLAY=c1\n",
+        )
+        .expect("a record");
+        assert_eq!(display_of(at.path(), 1000).as_deref(), Some("c1"));
+        // No record, and a record that is no file.
+        assert_eq!(display_of(at.path(), 1001), None);
+        std::fs::create_dir(at.path().join("1002")).expect("a directory");
+        assert_eq!(display_of(at.path(), 1002), None);
+    }
 
     #[test]
     fn the_display_session_is_read_where_the_record_names_one() {
@@ -132,31 +161,6 @@ mod tests {
         for state in State::ALL {
             assert_eq!(read(&format!("STATE={}\n", state.word())), Ok(state));
         }
-    }
-
-    #[test]
-    fn the_seats_a_person_is_in_the_foreground_of_are_read_and_only_they() {
-        // As logind writes them: the person at seat0's screen, and logged
-        // in over SSH besides.
-        let record = "NAME=ada\nSTATE=active\nSESSIONS=4 c1\nSEATS=seat0\n\
-                      ACTIVE_SESSIONS=4 c1\nONLINE_SESSIONS=4 c1\nACTIVE_SEATS=seat0\n\
-                      ONLINE_SEATS=seat0\n";
-        assert_eq!(active_seats(record), ["seat0"]);
-        assert_eq!(
-            active_seats("ACTIVE_SEATS=seat0 seat-usb\n"),
-            ["seat0", "seat-usb"]
-        );
-        // Logged in over SSH alone: no seat at all, or none in front.
-        let none: Vec<&str> = Vec::new();
-        assert_eq!(
-            active_seats("STATE=active\nSESSIONS=4\nACTIVE_SESSIONS=4\nACTIVE_SEATS=\n"),
-            none
-        );
-        assert_eq!(
-            active_seats("STATE=online\nSEATS=seat0\nONLINE_SEATS=seat0\n"),
-            none
-        );
-        assert_eq!(active_seats(""), none);
     }
 
     #[test]
