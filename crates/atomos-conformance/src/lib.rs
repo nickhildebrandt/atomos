@@ -130,6 +130,7 @@
 //! - **§12e**, every module page in scope says how it is cut to atomos: its
 //!   sources, its measurement and the day it was checked; the days since are
 //!   the driver's to count ([`documents::due_again`]).
+//! - **C-TECHNOLOGY-1** (§13), the register of technology choices whole.
 //! - **§5 direction**, every crate links only what its row of
 //!   `ci/dependency-direction.tsv` names, every member a row
 //!   ([`direction`](self), [`workspace`](self)); **§5 processor**, the
@@ -166,6 +167,7 @@
 //!   exceptions, and each exception is a debt that expires or the owner's
 //!   grant; **C-LISTS-2**, against the base, the exceptions and the figures
 //!   only fall but by the owner's grant ([`lists`]).
+//! - **C-TECHNOLOGY-2** (§13), its rows a change writes looked at lately.
 
 #![forbid(unsafe_code)]
 
@@ -438,7 +440,8 @@ pub enum Set {
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
     Unsafe,
-    /// The `docs` stage's: the documentation's structure.
+    /// The `docs` stage's: the documentation's structure, and the register
+    /// of technology choices.
     Docs,
     /// The `deps` stage's: the manifests, the locks and cargo-deny's
     /// configuration, as the index holds them, and the direction between
@@ -490,6 +493,7 @@ pub const RULES: &[Rule] = &[
     documents::DATABASE_STANDARDS,
     documents::MODULE_PAGES,
     documents::CUT_TO_ATOMOS,
+    documents::TECHNOLOGY,
     manifests::DEPENDENCY_RECORDS,
     manifests::CRATE_TABLE,
     direction::RULE,
@@ -701,6 +705,7 @@ mod tests {
                 "\u{a7}12g",
                 "\u{a7}8 module pages",
                 "\u{a7}12e",
+                "C-TECHNOLOGY-1",
                 "C-DOCS-1"
             ]
         );

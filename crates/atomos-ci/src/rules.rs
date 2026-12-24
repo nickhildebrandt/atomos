@@ -235,8 +235,11 @@ fn stage_one_held(base: &str, change: &Change) -> Result<String, Unheld> {
     Ok(times::loosened(at_base.as_ref(), &bound)?)
 }
 
-/// The lines that say the rules over `change` against `base`, and the
-/// exceptions of its lists and the makeshifts that end soon after `today`.
+/// The lines that say the rules over `change` against `base`, the
+/// exceptions of its lists and the makeshifts that end soon after `today`,
+/// and how many rows of the register of technology choices want a look
+/// on `today` -- a lapse the calendar makes, which no gate refuses
+/// (C-TECHNOLOGY-2), noted where every lane reads.
 fn described(base: &str, change: &Change, today: Day) -> Vec<String> {
     let mut lines = vec![format!(
         "        {} rule(s) over the change: {} file(s) of the index against {} of {base}",
@@ -258,11 +261,22 @@ fn described(base: &str, change: &Change, today: Day) -> Vec<String> {
             .chain(atomos_conformance::makeshift::ending(&change.tree, today))
             .map(|ending| format!("  NOTE  {ending}")),
     );
+    if let Ok(lapses) = atomos_conformance::documents::lapsed(&change.tree, today)
+        && !lapses.is_empty()
+    {
+        lines.push(format!(
+            "  NOTE  {} row(s) of {} were last looked at more than {} days ago: `cargo xtask \
+             schedule run technology-choices` names them (D-20261224-0545-5)",
+            lapses.len(),
+            atomos_conformance::documents::REGISTER,
+            atomos_conformance::documents::LOOK_DAYS
+        ));
+    }
     lines
 }
 
 /// Today, UTC, from the system's clock.
-fn today() -> Day {
+pub(crate) fn today() -> Day {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::SystemTime::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
@@ -344,7 +358,7 @@ fn changed(root: &Path, named: Option<&str>, today: Day) -> Result<(String, Chan
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_conformance::{Day, Set};
@@ -352,8 +366,9 @@ mod tests {
     use super::{changed, judged, run, today};
     use crate::run::Outcome;
 
-    /// Git asked in `root`.
-    fn git(root: &Path, arguments: &[&str]) {
+    /// Git asked in `root`, which must agree, with none of a run's own
+    /// repository's variables; the scheduled jobs' tests ask it too.
+    pub(crate) fn git(root: &Path, arguments: &[&str]) {
         let said = atomos_testkit::run::Run::new("git")
             .args(arguments)
             .current_dir(root)
@@ -805,6 +820,30 @@ mod tests {
              measured in [0001](../measurements/0001-kiosk.md).\n\n**Checked:** 2026-01-01\n",
         ),
         ("docs/measurements/0001-kiosk.md", "# 0001\n"),
+        // The register of technology choices, a choice of every layer
+        // (C-TECHNOLOGY-1), and the records it reads.
+        (
+            "docs/planning/performance.md",
+            "# Performance\n\n## Technology choices\n\n\
+             | Layer | Choice | Chosen by | Alternatives compared | Open gap, carried by | \
+             Looked at |\n| --- | --- | --- | --- | --- | --- |\n\
+             | Kernel interfaces | epoll | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n\
+             | Storage and compression | squashfs | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n\
+             | TLS and HTTP | TLS 1.3 | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n\
+             | Network | nftables | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n\
+             | Journal and logs | journald | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n\
+             | Image format and updates | slots | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n\
+             | Start of the machine | a UKI | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n\
+             | Build | rust-lld | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n\
+             | Test | the runner | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n\
+             | Databases | PostgreSQL | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n\
+             | Rendering | GLES | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n\
+             | Input | libinput | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n\
+             | Codecs | dav1d | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n\
+             | Power | its service | [measurement 0001](../measurements/0001-kiosk.md) | another | none | 2026-01-01 |\n",
+        ),
+        ("docs/planning/roadmap.md", "# Roadmap\n"),
+        ("docs/QUESTIONS.md", "# Questions\n"),
         // The brain's entry, every page reached from it (C-DOCS-1), and the
         // manual's.
         (
@@ -812,7 +851,8 @@ mod tests {
             "# The brain\n\n[The warnings](warnings/README.md), [a](warnings/a.md), \
              [the API](api/standard.md), [the design](database/design.md), \
              [the access](database/access.md), [the review](database/review.md), \
-             [the modules](modules/README.md)\n",
+             [the modules](modules/README.md), [the performance](planning/performance.md), \
+             [the roadmap](planning/roadmap.md), [the questions](QUESTIONS.md)\n",
         ),
         ("manual/src/SUMMARY.md", "# Summary\n"),
     ];
@@ -972,15 +1012,10 @@ mod tests {
         assert!(crate::repository::parentless(root).is_ok_and(|none| !none));
     }
 
-    /// State transition over a change: develop's list, a debt said in its
-    /// last days, the list grown on a branch stacked on develop and found
-    /// against develop, and a base named that is no commit; the oracle is
-    /// CONTRIBUTING §10's rules C-LISTS-1 and C-LISTS-2.
-    /// Verifies: C-LISTS-1, C-LISTS-2
-    #[test]
-    fn a_change_is_judged_against_its_base() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let root = directory.path();
+    /// A repository at `root` on the branch `develop`, one commit holding
+    /// the clean index of the test above, the list `ci/a.tsv` and the
+    /// register of technology choices, its one row looked at on `day`.
+    fn develop(root: &Path) {
         git(root, &["init", "-q", "-b", "develop"]);
         staged(root, "crates/atomos-ci/src/plan.rs", "fn f() {}\n");
         staged(root, "ci/a.tsv", LIST);
@@ -1004,6 +1039,15 @@ mod tests {
             "ci/generated.tsv",
             "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
         );
+        // The register of technology choices, looked at on the day of the
+        // run (C-TECHNOLOGY-2).
+        staged(
+            root,
+            "docs/planning/performance.md",
+            "## Technology choices\n\n| Layer | Choice | Chosen by | Alternatives compared | \
+             Open gap, carried by | Looked at |\n| --- | --- | --- | --- | --- | --- |\n\
+             | Build | rust-lld | Q-1 | GNU ld | none | 2026-12-22 |\n",
+        );
         git(
             root,
             &[
@@ -1019,6 +1063,18 @@ mod tests {
                 "develop",
             ],
         );
+    }
+
+    /// State transition over a change: develop's list, a debt said in its
+    /// last days, the list grown on a branch stacked on develop and found
+    /// against develop, and a base named that is no commit; the oracle is
+    /// CONTRIBUTING §10's rules C-LISTS-1 and C-LISTS-2.
+    /// Verifies: C-LISTS-1, C-LISTS-2
+    #[test]
+    fn a_change_is_judged_against_its_base() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        develop(root);
         let (said, outcome) = judged(root, Set::Lint, false, None, day());
         assert_eq!(outcome, Outcome::Passed, "{said:?}");
         assert!(
@@ -1069,6 +1125,33 @@ mod tests {
         assert!(
             matches!(outcome, Outcome::Failed(ref why) if why.starts_with("the base :(bad) ")),
             "{outcome:?}"
+        );
+    }
+
+    /// Verifies: C-TECHNOLOGY-2. Technique: boundary values of the day of
+    /// the run, the 60th and the 61st after the register's one look.
+    /// Oracle: specification -- a row no change touches lapses with the
+    /// calendar into a note of the `lint` stage, never a finding of
+    /// C-TECHNOLOGY-2 (archreview-r48, R48-4); the list's debt, ended by
+    /// then, is C-LISTS-1's to find.
+    #[test]
+    fn a_lapsed_row_of_the_register_is_noted_by_the_lint_stage_and_refused_by_none() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        develop(root);
+        git(root, &["checkout", "-q", "-b", "block"]);
+        let lapse = "  NOTE  1 row(s) of docs/planning/performance.md were last looked at more \
+                     than 60 days ago: `cargo xtask schedule run technology-choices` names them \
+                     (D-20261224-0545-5)";
+        // Judged against develop by name: the history of one commit has no
+        // base before it, and every row of it would be the change's own.
+        let (said, _) = judged(root, Set::Lint, false, Some("develop"), day().plus(60));
+        assert!(!said.iter().any(|line| line == lapse), "{said:?}");
+        let (said, _) = judged(root, Set::Lint, false, Some("develop"), day().plus(61));
+        assert!(said.iter().any(|line| line == lapse), "{said:?}");
+        assert!(
+            !said.iter().any(|line| line.contains("(C-TECHNOLOGY-2)")),
+            "{said:?}"
         );
     }
 

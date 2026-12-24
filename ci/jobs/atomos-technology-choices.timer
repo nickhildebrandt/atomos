@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# When the router's VM looks at the register of technology choices again:
+# daily, and at once after a start that missed one (docs/ci.md, "Scheduled
+# jobs").
+[Unit]
+Description=Look again at atomos's technology choices (D-20261224-0545-5)
+
+[Timer]
+OnCalendar=00/24:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
