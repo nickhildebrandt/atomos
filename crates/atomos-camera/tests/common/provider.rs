@@ -20,6 +20,7 @@
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
+use std::time::Instant;
 
 use gstreamer::prelude::*;
 
@@ -238,6 +239,18 @@ pub(crate) struct Held {
     pad: gstreamer::Pad,
     /// The probe that holds it.
     probe: Option<gstreamer::PadProbeId>,
+    /// When the last frame let pass left the source, where one was
+    /// ([`held`]): it reaches the tee after that.
+    left: Option<Instant>,
+}
+
+impl Held {
+    /// When the last frame let pass before the hold left the source: the
+    /// camera's frames stopped at the tee no sooner.
+    pub(crate) fn last_frame_left(&self) -> Instant {
+        self.left
+            .unwrap_or_else(|| panic!("a stream held from its start let no frame pass"))
+    }
 }
 
 impl Drop for Held {
@@ -249,7 +262,11 @@ impl Drop for Held {
 }
 
 /// Holds back the stream of the camera's source made last, once a frame
-/// waits at its pad: no frame is on its way behind it then.
+/// waits at its pad: no frame is on its way behind it then. The frame
+/// before it is let pass, and the instant it left the source kept
+/// ([`Held::last_frame_left`]): taken on the source's own thread, it
+/// bounds when the frames stopped however late a loaded machine runs
+/// the test's thread.
 pub(crate) fn held() -> Held {
     let pad = SOURCE
         .lock()
@@ -257,14 +274,27 @@ pub(crate) fn held() -> Held {
         .clone()
         .unwrap_or_else(|| panic!("a camera's source is made"));
     let (waiting, waits) = std::sync::mpsc::sync_channel(1);
+    let left = Mutex::new(None);
     let probe = pad.add_probe(
         gstreamer::PadProbeType::BLOCK | gstreamer::PadProbeType::BUFFER,
         move |_, _| {
-            let _ = waiting.try_send(());
-            gstreamer::PadProbeReturn::Ok
+            let mut left = left
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            match *left {
+                // The first frame passes, and the hold waits on the next.
+                None => {
+                    *left = Some(Instant::now());
+                    gstreamer::PadProbeReturn::Pass
+                }
+                Some(passed) => {
+                    let _ = waiting.try_send(passed);
+                    gstreamer::PadProbeReturn::Ok
+                }
+            }
         },
     );
-    waits
+    let left = waits
         .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
         .unwrap_or_else(|error| {
             panic!(
@@ -272,7 +302,11 @@ pub(crate) fn held() -> Held {
                 atomos_error::said(&error)
             )
         });
-    Held { pad, probe }
+    Held {
+        pad,
+        probe,
+        left: Some(left),
+    }
 }
 
 /// Holds back the stream of every camera's source made while it lives,
@@ -586,6 +620,7 @@ fn source(sends: &str) -> Result<gstreamer::Element, glib::BoolError> {
             .push(Held {
                 pad: ghost.clone().upcast(),
                 probe,
+                left: None,
             });
     }
     *SOURCE
