@@ -1,0 +1,8 @@
+name: office
+roles:
+  - name: household
+    description: The people who run the house's automation
+  - name: accounting
+machines:
+  - name: gw
+    instances: one
