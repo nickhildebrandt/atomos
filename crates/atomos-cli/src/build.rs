@@ -2547,6 +2547,17 @@ mod tests {
         }
     }
 
+    /// Each program of `lists` with each crate of its list, in order.
+    fn names(lists: &atomos_engine::sbom::crates::Lists) -> Vec<(String, String)> {
+        lists
+            .iter()
+            .flat_map(|(program, list)| {
+                list.iter()
+                    .map(move |linked| (program.clone(), linked.name.clone()))
+            })
+            .collect()
+    }
+
     #[test]
     fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none() {
         // Requirement: the bill names, beneath each program the image
@@ -2609,15 +2620,6 @@ mod tests {
             vault: String::new(),
             own: None,
         };
-        let names = |lists: &atomos_engine::sbom::crates::Lists| -> Vec<(String, String)> {
-            lists
-                .iter()
-                .flat_map(|(program, list)| {
-                    list.iter()
-                        .map(move |linked| (program.clone(), linked.name.clone()))
-                })
-                .collect()
-        };
         let lists = super::built_from(&asked, (&booted, true, Some(&vaulted))).expect("read");
         assert_eq!(
             names(&lists),
@@ -2663,7 +2665,8 @@ mod tests {
             names(&lists),
             [
                 ("atomos-init".to_owned(), "thiserror".to_owned()),
-                ("atomos-reflect".to_owned(), "hex".to_owned())
+                ("atomos-reflect".to_owned(), "hex".to_owned()),
+                ("atomos-time".to_owned(), "serde".to_owned())
             ]
         );
     }
@@ -2712,11 +2715,13 @@ mod tests {
             crate::program::KEYRING,
             crate::program::DYNDNS,
             crate::program::NODE,
+            crate::program::TIME,
         ]
         .map(path)
         .into();
         let asked = crate::program::Where {
             init: Some(&named[0]),
+            time: Some(&named[9]),
             pools: Some(&named[1]),
             update: Some(&named[2]),
             threats: Some(&named[3]),
@@ -2729,6 +2734,7 @@ mod tests {
         };
         let booted = super::Booted {
             init: Vec::new(),
+            time: Vec::new(),
             update: Some(Vec::new()),
             threats: Some(Vec::new()),
             ingress: Some(Vec::new()),

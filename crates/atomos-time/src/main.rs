@@ -25,6 +25,11 @@ const USAGE: &str = "usage: atomos-time synchronise | steer | wait SECONDS | sta
 /// machine's journal by, in each of its directories.
 const MACHINE_ID: &str = "/etc/machine-id";
 
+#[expect(
+    clippy::disallowed_methods,
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version, its status, its usage and its journal lines -- never a person (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
     if atomos_version::asked(&words) {
@@ -109,6 +114,10 @@ fn serve(record: &Path) -> ExitCode {
 }
 
 /// The usage, said, and the exit code of a call that is not one.
+#[expect(
+    clippy::print_stderr,
+    reason = "the usage goes to standard error, which the unit that runs the program reads (CONTRIBUTING.md §6b)"
+)]
 fn usage() -> ExitCode {
     eprintln!("{USAGE}");
     ExitCode::from(2)
