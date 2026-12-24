@@ -1140,7 +1140,7 @@ fn a_catalogue_is_written_in_its_order_with_each_provenance() {
     assert_eq!(catalogue.declared().len(), 3);
     assert_eq!(
         catalogue.digest(),
-        Catalogue::read(text).map_or_else(|_| [0; 32], |read| read.digest())
+        Catalogue::read(text).map_or([0; 32], |read| read.digest())
     );
     assert_eq!(
         Catalogue::default().canonical(),
