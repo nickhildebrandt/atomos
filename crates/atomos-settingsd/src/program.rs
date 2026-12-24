@@ -96,7 +96,6 @@ use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec};
-use atomos_syscall_process::Errno;
 use atomos_systemd_client::manager;
 use atomos_varlink::connection::{self as varlink, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message as VarlinkMessage};
@@ -146,6 +145,10 @@ impl Pace {
 /// The longest message the power service's state may be.
 const POWER_LIMIT: usize = 64 * 1024;
 
+/// The variable a compositor names the connection it made for the daemon
+/// by: its number (R22.34).
+pub const COMPOSITOR_SOCKET: &str = "WAYLAND_SOCKET";
+
 /// Where the daemon finds what it works with: the machine's places in
 /// the program, a test's own in a test.
 #[derive(Debug)]
@@ -180,8 +183,9 @@ impl Places {
     ///   specification defining no default for it -- at `bus` in the
     ///   person's runtime directory, `XDG_RUNTIME_DIR`, where systemd's
     ///   user manager and sd-bus put it;
-    /// - the compositor's connection, the descriptor `WAYLAND_SOCKET` names,
-    ///   taken; none where it names none;
+    /// - the compositor's connection, `compositor`: the descriptor
+    ///   `WAYLAND_SOCKET` names, which the program takes first
+    ///   ([`COMPOSITOR_SOCKET`]); none where it names none;
     /// - Bluetooth's socket, [`bluetooth::SOCKET`] in the person's runtime
     ///   directory, its callers read in `/proc`; none where no runtime
     ///   directory is named;
@@ -191,10 +195,12 @@ impl Places {
     ///
     /// # Errors
     ///
-    /// [`Error::NoSessionBus`] where neither names the session bus;
-    /// [`Error::Handed`] where `WAYLAND_SOCKET` names no descriptor the
-    /// process was handed.
-    pub fn of(uid: u32, environment: impl Fn(&str) -> Option<String>) -> Result<Self, Error> {
+    /// [`Error::NoSessionBus`] where neither names the session bus.
+    pub fn of(
+        uid: u32,
+        environment: impl Fn(&str) -> Option<String>,
+        compositor: Option<OwnedFd>,
+    ) -> Result<Self, Error> {
         let directories =
             Directories::of(|variable| environment(variable.word()).map(OsString::from));
         let runtime = directories.runtime().ok();
@@ -203,16 +209,6 @@ impl Places {
                 runtime.map(|directory| Address::of_socket(&directory.join("bus")).to_string())
             })
             .ok_or(Error::NoSessionBus)?;
-        let compositor = environment("WAYLAND_SOCKET")
-            .map(|value| {
-                value
-                    .parse::<i32>()
-                    .map_err(|_| Errno::INVAL)
-                    .and_then(atomos_syscall::io::take_inherited_number)
-                    .map(UnixStream::from)
-                    .map_err(|source| Error::Handed { value, source })
-            })
-            .transpose()?;
         let bluetooth = runtime.map(|directory| bluetooth::Place {
             socket: directory.join(bluetooth::SOCKET),
             processes: PathBuf::from("/proc"),
@@ -224,7 +220,7 @@ impl Places {
             session_bus,
             power: PathBuf::from(power::SOCKET),
             backlights: PathBuf::from(backlight::BACKLIGHTS),
-            compositor,
+            compositor: compositor.map(UnixStream::from),
             bluetooth,
             sound,
             uid,
@@ -268,15 +264,9 @@ pub enum Error {
     /// Nothing names the session bus.
     #[error("neither DBUS_SESSION_BUS_ADDRESS nor XDG_RUNTIME_DIR names the session bus")]
     NoSessionBus,
-    /// The compositor's socket is named but was not handed.
-    #[error("WAYLAND_SOCKET={value} names no socket the compositor handed the daemon")]
-    Handed {
-        /// What it says.
-        value: String,
-        /// Why it was not taken.
-        #[source]
-        source: Errno,
-    },
+    /// The compositor's connection could not be taken.
+    #[error("the compositor's connection ({COMPOSITOR_SOCKET}) could not be taken")]
+    Handed(#[source] atomos_syscall::io::Inheritance),
     /// Another holds the daemon's name.
     #[error("another process holds {name} on the session bus")]
     Taken {
@@ -380,10 +370,8 @@ impl Daemon {
         let panel = panel(&places.backlights, journal);
         let state = State::new(Timings::GNOME, conditions, panel);
         let idling = idling(places.compositor, journal)?;
-        let showing = atomos_syscall::time::timerfd_create(
-            TimerfdClockId::Boottime,
-            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
-        )?;
+        let showing =
+            atomos_syscall::time::timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::NONBLOCK)?;
         let published = published(&state);
         let bluetooth = places.bluetooth.as_ref().and_then(|place| {
             Hosted::start(

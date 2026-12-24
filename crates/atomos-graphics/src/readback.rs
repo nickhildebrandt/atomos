@@ -195,8 +195,8 @@ impl Readbacks {
     pub fn new(renderer: &Renderer) -> Result<Self, Error> {
         let version = renderer.version();
         let refused = (!reads_back(version)).then(|| version.to_owned());
-        let told = eventfd(0, EventfdFlags::NONBLOCK | EventfdFlags::CLOEXEC)
-            .map_err(|errno| Error::Waiter(errno.into()))?;
+        let told =
+            eventfd(0, EventfdFlags::NONBLOCK).map_err(|errno| Error::Waiter(errno.into()))?;
         let shared = Arc::new(Shared {
             ended: Mutex::new(Vec::new()),
             told: File::from(told),
@@ -431,7 +431,7 @@ mod tests {
 
     #[test]
     fn what_the_thread_tells_is_taken_once_and_the_descriptor_read_empty() {
-        let told = eventfd(0, EventfdFlags::NONBLOCK | EventfdFlags::CLOEXEC).expect("an eventfd");
+        let told = eventfd(0, EventfdFlags::NONBLOCK).expect("an eventfd");
         let shared = Shared {
             ended: Mutex::new(Vec::new()),
             told: File::from(told),

@@ -300,7 +300,7 @@ fn converted(directory: &Path, ask: &Ask) -> Result<String, String> {
 fn bounded(path: &Path) -> Result<Vec<u8>, String> {
     let file = atomos_syscall::fs::open(
         path,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK,
         Mode::empty(),
     )
     .map(std::fs::File::from)

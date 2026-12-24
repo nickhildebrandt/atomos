@@ -325,7 +325,7 @@ fn has(properties: &[(String, String)], key: &str) -> bool {
 fn open(machine: &Machine, path: &str) -> Result<OwnedFd, Errno> {
     atomos_syscall::fs::open(
         machine.path(path),
-        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::NONBLOCK,
         Mode::empty(),
     )
 }

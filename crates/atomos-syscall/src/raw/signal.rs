@@ -8,7 +8,7 @@ use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
-use super::{checked, counted, owned, zeroed};
+use super::{checked, counted, owned, returned, zeroed};
 
 /// A `sigset_t` of the signals `numbers`, made by `sigemptyset(3)` and
 /// `sigaddset(3)`: the C library's own layout, which is not the caller's
@@ -30,11 +30,7 @@ pub(crate) fn sigset(numbers: impl Iterator<Item = i32>) -> Result<libc::sigset_
 pub(crate) fn pthread_sigmask(how: i32, set: &libc::sigset_t) -> Result<(), Errno> {
     // SAFETY: SC-4 -- the borrowed set the call reads; the old mask's
     // pointer is null, which the call takes as "not asked for".
-    let answered = unsafe { libc::pthread_sigmask(how, set, std::ptr::null_mut()) };
-    if answered != 0 {
-        return Err(Errno::from_raw_os_error(answered));
-    }
-    Ok(())
+    returned(unsafe { libc::pthread_sigmask(how, set, std::ptr::null_mut()) })
 }
 
 /// `signalfd(2)` of a new descriptor (`-1`).

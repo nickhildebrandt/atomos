@@ -112,7 +112,7 @@ fn answered(message: &[u8]) -> Result<Status, Errno> {
         Some(ERROR) => {
             let error = word(HEADER).ok_or(Errno::PROTO)?.cast_signed();
             Err(if error < 0 {
-                Errno::from_raw_os_error(-error)
+                Errno::new(error.saturating_neg()).unwrap_or(Errno::PROTO)
             } else {
                 Errno::PROTO
             })

@@ -228,7 +228,7 @@ fn taken<D>(device: D, read: Result<Reading, Errno>) -> (Option<D>, Result<Readi
 /// What the kernel answered, where the watch could not be made.
 fn watched(path: &Path) -> Result<OwnedFd, std::io::Error> {
     let directory = path.parent().unwrap_or(path);
-    let named = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
+    let named = inotify::init(CreateFlags::NONBLOCK)?;
     inotify::add_watch(
         &named,
         directory,

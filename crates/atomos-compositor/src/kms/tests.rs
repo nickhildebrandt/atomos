@@ -147,7 +147,7 @@ pub(crate) mod card {
     use crate::compose::{self, Composer};
     use crate::desktop::Desktop;
     use crate::kms::plan::{self, Inventory, Object};
-    use crate::kms::{Card, Kms, Objects, Running, Standing, cursor};
+    use crate::kms::{Card, Kms, Objects, Running, Standing, Unreadable, cursor};
     use crate::logind::DeviceNumber;
     use crate::paint::View;
     use crate::session::Head;
@@ -292,7 +292,7 @@ pub(crate) mod card {
             script.blank.ok_or(Errno::INVAL)
         }
 
-        fn read_flips(&self) -> Result<Vec<Flip>, Errno> {
+        fn read_flips(&self) -> Result<Vec<Flip>, Unreadable> {
             Ok(std::mem::take(&mut self.0.borrow_mut().flips))
         }
 

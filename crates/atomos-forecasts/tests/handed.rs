@@ -1,74 +1,64 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The socket systemd hands the program: taken where `LISTEN_PID` names
-//! this process and `LISTEN_FDS` one descriptor, at 3, and once only; none
-//! where they name another process, or no count.
+//! The socket systemd hands the program: the one of what
+//! `atomos_syscall::io::take_inherited` took, and none of another count;
+//! and a hand-over that cannot be taken said, and the program ended as one
+//! started without its socket.
 //!
-//! A test binary of its own: a process takes what it inherited once
-//! (`atomos_syscall::io::take_inherited`), so only its child, started as
-//! systemd starts the program, takes anything; run as itself, the
-//! child's part finds nothing handed.
+//! The taking itself -- `LISTEN_PID`, `LISTEN_FDS`, the process's one
+//! thread -- is atomos-syscall's, held by its tests of a process of its
+//! own.
 
-use std::os::fd::AsRawFd as _;
+use std::os::fd::{AsRawFd as _, OwnedFd};
+use std::os::unix::net::UnixListener;
 
 use atomos_forecasts::program::handed;
 use atomos_testkit::run::Run;
 
-/// Set in the child this test binary starts as systemd would.
-const CHILD: &str = "ATOMOS_FORECASTS_HANDED";
-
-/// The child: what it is handed, then a second take.
-#[test]
-fn a_child_handed_one_socket_takes_it_once() {
-    let pid = std::env::var("LISTEN_PID").ok();
-    let count = std::env::var("LISTEN_FDS").ok();
-    let ours = std::process::id();
-    if std::env::var_os(CHILD).is_none() {
-        // Run as itself, not as the child: nothing was handed to this
-        // process.
-        assert!(handed(pid.as_deref(), count.as_deref(), ours).is_none());
-        return;
-    }
-    let taken = handed(pid.as_deref(), count.as_deref(), ours).expect("taken");
-    println!("handed: {}", taken.as_raw_fd());
-    println!(
-        "again: {}",
-        handed(pid.as_deref(), count.as_deref(), ours).is_some()
-    );
+/// A listening socket of the test's own, as systemd hands one: named.
+fn listening(directory: &std::path::Path, name: &str) -> (String, OwnedFd) {
+    let listener = UnixListener::bind(directory.join(name)).expect("bound");
+    (name.to_owned(), OwnedFd::from(listener))
 }
 
+/// Technique: boundary (none, one and two descriptors handed); oracle: the
+/// unit file's one socket -- the program serves on exactly one, and a
+/// hand-over of another count is none.
 #[test]
-fn only_what_systemd_handed_this_process_is_taken() {
-    assert!(handed(None, Some("1"), 7).is_none());
-    assert!(handed(Some("8"), Some("1"), 7).is_none());
-    assert!(handed(Some("7"), None, 7).is_none());
-    assert!(handed(Some("7"), Some("one"), 7).is_none());
-    // The shell puts the descriptor at 3, not closed at the program's
-    // start, as systemd does, and is the process the program then is.
+fn the_one_socket_handed_is_taken_and_no_other_count() {
     let directory = tempfile::tempdir().expect("a directory");
-    let socket = directory.path().join("socket");
-    std::fs::write(&socket, "").expect("a file to hand");
+    assert!(handed(Vec::new()).is_none());
+    let one = listening(directory.path(), "one");
+    let number = one.1.as_raw_fd();
+    let taken = handed(vec![one]).expect("taken");
+    assert_eq!(taken.as_raw_fd(), number);
+    let two = vec![
+        listening(directory.path(), "first"),
+        listening(directory.path(), "second"),
+    ];
+    assert!(handed(two).is_none());
+}
+
+/// Technique: partition (a count systemd's protocol cannot have handed: one
+/// descriptor named, none open at 3); oracle: `sd_listen_fds(3)` and
+/// CONTRIBUTING §6a -- what cannot be taken is said, never passed over.
+#[test]
+fn a_hand_over_that_cannot_be_taken_is_said_and_ends_the_program() {
+    // The shell sets `LISTEN_PID` to its own ID and is the program then,
+    // as systemd sets it in the process it starts.
     let out = Run::new("sh")
         .args([
-            "-c".as_ref(),
-            "LISTEN_PID=$$; export LISTEN_PID; exec \"$0\" --exact \
-             a_child_handed_one_socket_takes_it_once --nocapture --test-threads=1 \
-             3<\"$1\""
-                .as_ref(),
-            std::env::current_exe()
-                .expect("the test program")
-                .as_os_str(),
-            socket.as_os_str(),
+            "-c",
+            "LISTEN_PID=$$; export LISTEN_PID; exec \"$0\"",
+            env!("CARGO_BIN_EXE_atomos-forecasts"),
         ])
-        .env(CHILD, "1")
         .env("LISTEN_FDS", "1")
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let said = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "{said}{}",
-        String::from_utf8_lossy(&out.stderr)
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "<3>atomos-forecasts: what systemd handed it could not be taken: descriptor 3 is not open\n\
+         <3>atomos-forecasts: it is started by its socket alone, and systemd handed it none\n"
     );
-    assert!(said.contains("handed: 3\nagain: false\n"), "{said}");
 }

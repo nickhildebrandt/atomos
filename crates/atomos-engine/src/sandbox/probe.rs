@@ -262,7 +262,7 @@ impl std::fmt::Display for Failed {
 /// The names of the kernel's answers a step of the sandbox meets, as
 /// errno(3) gives them; another by its number.
 fn errno_name(number: i32) -> String {
-    let errno = Errno::from_raw_os_error(number);
+    let errno = Errno::new(number);
     [
         (Errno::PERM, "EPERM"),
         (Errno::ACCESS, "EACCES"),
@@ -276,7 +276,7 @@ fn errno_name(number: i32) -> String {
         (Errno::XDEV, "EXDEV"),
     ]
     .into_iter()
-    .find_map(|(known, name)| (known == errno).then(|| name.to_owned()))
+    .find_map(|(known, name)| (Some(known) == errno).then(|| name.to_owned()))
     .unwrap_or_else(|| format!("errno {number}"))
 }
 
@@ -585,8 +585,7 @@ pub(super) fn causes(step: Step, errno: Option<i32>, machine: &Machine) -> Vec<C
     // refused with `ENOSPC` (user_namespaces(7)); every other refusal of a
     // namespace or a mount, a security module's included, with `EPERM` or
     // `EACCES`.
-    let errno_is =
-        |wanted: Errno| errno.is_some_and(|errno| Errno::from_raw_os_error(errno) == wanted);
+    let errno_is = |wanted: Errno| errno.is_some_and(|errno| Errno::new(errno) == Some(wanted));
     if step == Step::Namespaces && errno_is(Errno::NOSPC) {
         return machine
             .switch
@@ -689,7 +688,7 @@ fn refusing(step: Step, machine: &Machine) -> Vec<Cause> {
 
 /// What may keep the work file system from carrying the upper layer.
 fn layered(step: Step, errno: Option<i32>, machine: &Machine) -> Vec<Cause> {
-    let errno = errno.map(Errno::from_raw_os_error);
+    let errno = errno.and_then(Errno::new);
     match machine.filesystem {
         Some(magic::TMPFS) => machine
             .kernel

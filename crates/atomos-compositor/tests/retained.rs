@@ -279,7 +279,7 @@ impl Client {
         let memory = std::fs::File::from(
             atomos_syscall::fs::memfd_create(
                 "atomos-compositor-retained",
-                atomos_syscall::fs::MemfdFlags::CLOEXEC,
+                atomos_syscall::fs::MemfdFlags::empty(),
             )
             .expect("a memfd"),
         );
