@@ -176,7 +176,7 @@ fn carried(frame: &[u8], from: u16, to: u16) -> Option<(SocketAddrV4, SocketAddr
         (
             datagram.source,
             datagram.destination,
-            datagram.payload.to_vec(),
+            datagram.payload.bytes().to_vec(),
         )
     })
 }
