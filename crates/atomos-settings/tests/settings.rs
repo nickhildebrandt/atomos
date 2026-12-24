@@ -454,7 +454,7 @@ fn declared_network(name: &str, session: bool) -> Declared {
         address: if session {
             Address::Pppoe {
                 username: "isp-user".to_owned(),
-                authentication: None,
+                authentication: atomos_network_plan::Authentication::Chap,
                 entry: "isp".to_owned(),
             }
         } else {

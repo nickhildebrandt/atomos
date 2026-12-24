@@ -11,8 +11,9 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::time::Duration;
 
+use atomos_network_plan::Authentication;
 use atomos_network_pppoe::{
-    Action, Client, Event, Fact, Failure, LeftBehind, Pap, Randomness, Settings, Timer, Watch,
+    Action, Client, Event, Fact, Failure, LeftBehind, Randomness, Settings, Timer, Watch,
 };
 use atomos_pppoe::discovery::{self, Code, Tag, tag};
 use atomos_pppoe::ethernet::{self, Address};
@@ -77,7 +78,7 @@ pub(crate) fn settings() -> Settings {
         larger_payload: false,
         account: ACCOUNT.to_vec(),
         password: atomos_secret::bytes(PASSWORD),
-        pap: Pap::Refused,
+        authentication: Authentication::Chap,
         watch: Watch {
             interval: interval(),
             failures: 3,
