@@ -16,10 +16,6 @@ use atomos_pppoe::ppp::options::{self, ConfigurationOption};
 use crate::authentication::{Answer, Policy};
 use crate::{Randomness, drawn};
 
-/// The MRU over PPPoE without RFC 4638: an Ethernet payload of 1500 less
-/// the PPPoE header and PPP's protocol field (RFC 2516 section 7).
-pub(crate) const PPPOE_MRU: u16 = 1492;
-
 /// The MRU where both sides indicated PPP-Max-Payload (RFC 4638): what
 /// atomos asks for when its parent link carries 1508 bytes.
 pub(crate) const LARGER_MRU: u16 = 1500;
@@ -47,8 +43,9 @@ mod kind {
 /// the policy that judges the method it asks for.
 #[derive(Debug)]
 pub(crate) struct LinkOptions {
-    /// The most we may receive, and therefore ask for: [`PPPOE_MRU`], or
-    /// [`LARGER_MRU`] where RFC 4638 was agreed in discovery.
+    /// The most we may receive, and therefore ask for:
+    /// [`atomos_pppoe::ppp::PPPOE_MRU`], or [`LARGER_MRU`] where RFC 4638
+    /// was agreed in discovery.
     limit: u16,
     /// The MRU we ask for: `None` once the concentrator rejected it.
     mru: Option<u16>,
@@ -135,10 +132,16 @@ impl Options for LinkOptions {
     fn request(&mut self) -> Vec<u8> {
         let mut data = Vec::new();
         if let Some(mru) = self.mru {
-            data.extend(options::write(kind::MRU, &mru.to_be_bytes()));
+            data.extend(options::write(
+                kind::MRU,
+                options::Value::fixed(&mru.to_be_bytes()),
+            ));
         }
         if self.magic != 0 {
-            data.extend(options::write(kind::MAGIC, &self.magic.to_be_bytes()));
+            data.extend(options::write(
+                kind::MAGIC,
+                options::Value::fixed(&self.magic.to_be_bytes()),
+            ));
         }
         data
     }
@@ -149,14 +152,20 @@ impl Options for LinkOptions {
         let mut agreed = Agreed::default();
         for option in requested {
             let whole = || options::write(option.kind, option.value);
-            match (option.kind, option.value) {
+            match (option.kind, option.value.slice()) {
                 (kind::MRU, &[high, low]) => {
                     let mru = u16::from_be_bytes([high, low]);
                     let fitting = mru.clamp(LEAST_MRU, self.limit);
                     if fitting == mru {
                         agreed.mru = Some(mru);
                     } else {
-                        naked.push((whole(), options::write(kind::MRU, &fitting.to_be_bytes())));
+                        naked.push((
+                            whole(),
+                            options::write(
+                                kind::MRU,
+                                options::Value::fixed(&fitting.to_be_bytes()),
+                            ),
+                        ));
                     }
                 }
                 (kind::AUTHENTICATION, value) => match Method::of(value) {
@@ -167,7 +176,10 @@ impl Options for LinkOptions {
                         Answer::Agree => agreed.method = Some(method),
                         Answer::Suggest => naked.push((
                             whole(),
-                            options::write(kind::AUTHENTICATION, &Method::ChapMd5.value()),
+                            options::write(
+                                kind::AUTHENTICATION,
+                                Method::ChapMd5.value().borrowed(),
+                            ),
                         )),
                     },
                     None => rejected.extend(whole()),
@@ -179,7 +191,13 @@ impl Options for LinkOptions {
                             self.loop_seen();
                         }
                         let fresh = drawn::other_than(self.fresh[1], self.magic);
-                        naked.push((whole(), options::write(kind::MAGIC, &fresh.to_be_bytes())));
+                        naked.push((
+                            whole(),
+                            options::write(
+                                kind::MAGIC,
+                                options::Value::fixed(&fresh.to_be_bytes()),
+                            ),
+                        ));
                     } else {
                         self.loops = 0;
                     }
@@ -195,7 +213,8 @@ impl Options for LinkOptions {
         }
         if !naked.is_empty() {
             if requested.iter().any(|option| {
-                option.kind == kind::AUTHENTICATION && Method::of(option.value) == Some(Method::Pap)
+                option.kind == kind::AUTHENTICATION
+                    && Method::of(option.value.slice()) == Some(Method::Pap)
             }) {
                 self.policy.pap_naked();
             }
@@ -208,7 +227,7 @@ impl Options for LinkOptions {
 
     fn naked(&mut self, suggested: &[ConfigurationOption<'_>]) {
         for option in suggested {
-            match (option.kind, option.value) {
+            match (option.kind, option.value.slice()) {
                 (kind::MRU, &[high, low]) => {
                     let mru = u16::from_be_bytes([high, low]);
                     // No more than the session carries and no less than a

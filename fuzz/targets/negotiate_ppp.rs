@@ -23,7 +23,7 @@ struct Played {
 
 impl Options for Played {
     fn request(&mut self) -> Vec<u8> {
-        options::write(9, b"v")
+        options::write(9, options::Value::fixed(b"v"))
     }
 
     fn judge(&mut self, requested: &[ConfigurationOption<'_>], refusing: bool) -> Verdict {
