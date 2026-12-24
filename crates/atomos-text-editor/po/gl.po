@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Fran Diéguez <frandieguez@gnome.org>, 2023-2026"
 
+msgid "Print version information and exit"
+msgstr "Imprimir a información da versión e saír"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Xeral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Mostrar atallos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar axuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar as preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pechar xanela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Pechar documento"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Saír"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -565,9 +600,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Imprimir a información da versión e saír"
-
 msgid "Reset Zoom"
 msgstr "Reiniciar ampliación"
 
@@ -695,10 +727,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Pechar documento"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Copiar todo no portapapeis"
 
@@ -761,10 +789,6 @@ msgstr "Buscar documento por nome"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Buscar/Substituír"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Xeral"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -843,10 +867,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Refacer anterior orde"
 
@@ -893,18 +913,6 @@ msgstr "Seleccionar a liña actual"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Seleccións"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Mostrar axuda"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Mostrar atallos de teclado"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Mostrar as preferencias"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

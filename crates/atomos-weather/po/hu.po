@@ -377,6 +377,41 @@ msgstr ""
 "Meskó Balázs <mesko dot balazs at fsf dot hu>\n"
 "Úr Balázs <ur.balazs at fsf dot hu>"
 
+msgid "Print version information and exit"
+msgstr "Verzióinformációk kiírása és kilépés"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Általános"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Súgó megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Főmenü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Beállítások megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Ablak bezárása"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lap bezárása"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kilépés"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -490,26 +525,8 @@ msgstr "Az Időjárás _névjegye"
 msgid "Weather;Forecast;"
 msgstr "Időjárás;Előrejelzés;"
 
-msgid "Print version information and exit"
-msgstr ""
-
 #. Translators: shown in the about dialog's legal notices; %s is the address of the licence's text on the computer. Keep the link's markup.
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
-msgstr ""
-
-msgid "General"
-msgstr ""
-
-msgid "Show Help"
-msgstr ""
-
-msgid "Open Menu"
-msgstr ""
-
-msgid "Close Window"
-msgstr ""
-
-msgid "Quit"
 msgstr ""
 
 msgid "The forecast service is not running, and no forecast can be shown"

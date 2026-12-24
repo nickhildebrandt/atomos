@@ -114,6 +114,41 @@ msgstr ""
 "Jiri Grönroos\n"
 "JR-Fi"
 
+msgid "Print version information and exit"
+msgstr "Tulosta versiotiedot ja poistu"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pikanäppäimet"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Näytä ohje"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Päävalikko"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Näytä asetukset"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Sulje ikkuna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sulje välilehti"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lopeta"
+
 msgid "_Preferences"
 msgstr "_Asetukset"
 
@@ -305,9 +340,6 @@ msgstr "Fonttia ei ole asetettu"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Aseta työskentelyhakemisto"
 
@@ -344,18 +376,6 @@ msgid "New Window"
 msgstr "Uusi ikkuna"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Pääte"
 
@@ -390,10 +410,6 @@ msgstr "Välilehdet"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Uusi välilehti"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Sulje välilehti"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

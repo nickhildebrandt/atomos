@@ -6,460 +6,258 @@
 //! bindings of `src/editor-window.c`, `src/editor-page.c` and
 //! `src/editor-source-view.c`). The keys are set from it and the shortcuts
 //! dialog is built from it, so that neither can name a key the other does
-//! not (the rulebook, R7.3): the kit sets the application's keys and builds
-//! the dialog from [`PROGRAM_TABLE`], the table in the kit's type, and the
-//! page and the editing view bind theirs from [`rows`]. It lists every
-//! common key the kit gives, with the kit's key (R23.9): F1 opens the
-//! manual through the kit's `app.help`, which upstream's dialog did not
-//! list, and Ctrl+, the kit's `app.preferences`.
+//! not (the rulebook, R7.3): the table is in the kit's one type, and the
+//! kit sets the application's keys and builds the dialog from it, after its
+//! common rows -- the shortcuts, the manual, the main menu, the
+//! preferences, closing the document's tab and quitting -- which it does
+//! not restate (`shortcuts::common`; R23.9), and the page and the editing
+//! view bind theirs from [`rows`]. F10 is the window's own shortcut, taken
+//! before GTK's, which opens the primary menu over the tabs' overview too
+//! (`win.show-primary-menu`): the kit's Main Menu row lists it.
 //!
-//! A key acts in one of three ways:
+//! A key acts in one of three ways, the row's `Scope`:
 //!
-//! - [`Scope::Application`]: an accelerator of the application, for an
+//! - `Scope::Application`: an accelerator of the application, for an
 //!   action of the window or the application, which acts wherever the
 //!   focus is in the window;
-//! - [`Scope::Page`] and [`Scope::View`]: a binding of the page's or the
-//!   editing view's class, which acts only while the focus is inside it, so
-//!   that `Escape` and `Ctrl+D` never reach past the document -- the
-//!   editor's own keys, and Vim's, come first there;
-//! - [`Scope::Built`]: a key GtkSourceView or GTK binds itself, which the
+//! - `Scope::Widget` of [`PAGE`] or [`VIEW`]: a binding of the page's or
+//!   the editing view's class, which acts only while the focus is inside
+//!   it, so that `Escape` and `Ctrl+D` never reach past the document --
+//!   the editor's own keys, and Vim's, come first there;
+//! - `Scope::Built`: a key GtkSourceView or GTK binds itself, which the
 //!   dialog shows as it is written.
 
-use atomos_desktop_kit::shortcuts;
+use atomos_desktop_kit::shortcuts::{Scope, Shortcut};
+use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
 
 use crate::messages::shortcuts as title;
-use Scope::{Application, Built, Page, View};
 
-/// Where a key acts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Scope {
-    /// An accelerator of the application.
-    Application,
-    /// A binding of the page's class.
-    Page,
-    /// A binding of the editing view's class.
-    View,
-    /// A key GTK or GtkSourceView binds itself.
-    Built,
-}
+/// The page's class, which binds the page's own keys.
+pub const PAGE: &str = "page";
 
-/// One key of the table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Shortcut {
-    /// The detailed action the keys activate, where an action carries them:
-    /// `page.save`, `page.change(1)`.
-    pub action: Option<&'static str>,
-    /// The keys, in GTK's accelerator syntax; the first is the one the
-    /// dialog shows.
-    pub keys: &'static [&'static str],
-    /// Where they act.
-    pub scope: Scope,
-    /// The section of the shortcuts dialog.
-    pub section: Message,
-    /// What the dialog says it does.
-    pub title: Message,
-}
-
-/// A row of the table.
-const fn row(
-    section: Message,
-    title: Message,
-    scope: Scope,
-    action: Option<&'static str>,
-    keys: &'static [&'static str],
-) -> Shortcut {
-    Shortcut {
-        action,
-        keys,
-        scope,
-        section,
-        title,
-    }
-}
+/// The editing view's class, which binds the view's own keys.
+pub const VIEW: &str = "view";
 
 /// How many keys the table holds.
-const ROWS: usize = 60;
+const ROWS: usize = 54;
 
 /// Every key of the Text Editor, in the order of the shortcuts dialog.
 pub const TABLE: [Shortcut; ROWS] = [
-    row(
+    Shortcut::action(
         title::WINDOWS,
         title::NEW_WINDOW,
-        Application,
-        Some("app.new-window"),
+        "app.new-window",
         &["<Control>n"],
     ),
-    row(
+    Shortcut::action(
         title::WINDOWS,
         title::MOVE_TO_NEW_WINDOW,
-        Application,
-        Some("page.move-to-new-window"),
+        "page.move-to-new-window",
         &["<Shift><Control>n"],
     ),
-    row(
-        title::WINDOWS,
-        title::NEXT_TAB,
-        Built,
-        None,
-        &["<Control>Page_Down"],
-    ),
-    row(
-        title::WINDOWS,
-        title::PREVIOUS_TAB,
-        Built,
-        None,
-        &["<Control>Page_Up"],
-    ),
-    row(
-        title::WINDOWS,
-        title::TAB_BY_NUMBER,
-        Built,
-        None,
-        &["<Alt>1"],
-    ),
-    row(
+    Shortcut::focused(title::WINDOWS, title::NEXT_TAB, &["<Control>Page_Down"]),
+    Shortcut::focused(title::WINDOWS, title::PREVIOUS_TAB, &["<Control>Page_Up"]),
+    Shortcut::focused(title::WINDOWS, title::TAB_BY_NUMBER, &["<Alt>1"]),
+    Shortcut::focused(
         title::WINDOWS,
         title::REORDER_AFTER,
-        Built,
-        None,
         &["<Shift><Control>Page_Down"],
     ),
-    row(
+    Shortcut::focused(
         title::WINDOWS,
         title::REORDER_BEFORE,
-        Built,
-        None,
         &["<Shift><Control>Page_Up"],
     ),
-    row(
+    Shortcut::action(
         title::WINDOWS,
         title::RESTORE_CLOSED_TAB,
-        Application,
-        Some("win.undo-close-page"),
+        "win.undo-close-page",
         &["<Shift><Control>t"],
     ),
-    row(
+    Shortcut::action(
         title::ZOOM,
         title::ZOOM_IN,
-        Application,
-        Some("page.zoom-in"),
+        "page.zoom-in",
         &["<Control>plus", "<Control>equal", "<Control>KP_Add"],
     ),
-    row(
+    Shortcut::action(
         title::ZOOM,
         title::ZOOM_OUT,
-        Application,
-        Some("page.zoom-out"),
+        "page.zoom-out",
         &["<Control>minus", "<Control>KP_Subtract"],
     ),
-    row(
+    Shortcut::action(
         title::ZOOM,
         title::RESET_ZOOM,
-        Application,
-        Some("page.zoom-one"),
+        "page.zoom-one",
         &["<Control>0", "<Control>KP_0"],
     ),
-    row(
+    Shortcut::action(
         title::DOCUMENTS,
         title::NEW_DOCUMENT,
-        Application,
-        Some("session.new-draft"),
+        "session.new-draft",
         &["<Control>t"],
     ),
-    row(
-        title::DOCUMENTS,
-        title::BROWSE,
-        Application,
-        Some("win.open"),
-        &["<Control>o"],
-    ),
-    row(
+    Shortcut::action(title::DOCUMENTS, title::BROWSE, "win.open", &["<Control>o"]),
+    Shortcut::action(
         title::DOCUMENTS,
         title::BROWSE_FOLDER,
-        Application,
-        Some("win.open-folder"),
+        "win.open-folder",
         &["<Shift><Control>o"],
     ),
-    row(
+    Shortcut::action(
         title::DOCUMENTS,
         title::FOLDER_PANE,
-        Application,
-        Some("win.toggle-folder"),
+        "win.toggle-folder",
         &["F9"],
     ),
-    row(
+    Shortcut::action(
         title::DOCUMENTS,
         title::FIND_DOCUMENT,
-        Application,
-        Some("win.focus-search"),
+        "win.focus-search",
         &["<Control>k"],
     ),
-    row(
-        title::DOCUMENTS,
-        title::SAVE,
-        Application,
-        Some("page.save"),
-        &["<Control>s"],
-    ),
-    row(
+    Shortcut::action(title::DOCUMENTS, title::SAVE, "page.save", &["<Control>s"]),
+    Shortcut::action(
         title::DOCUMENTS,
         title::SAVE_AS,
-        Application,
-        Some("page.save-as"),
+        "page.save-as",
         &["<Shift><Control>s"],
     ),
-    row(
+    Shortcut::action(
         title::DOCUMENTS,
         title::PRINT,
-        Application,
-        Some("page.print"),
+        "page.print",
         &["<Control>p"],
     ),
-    row(
+    Shortcut::action(
         title::DOCUMENTS,
         title::FIND_REPLACE,
-        Application,
-        Some("page.begin-search"),
+        "page.begin-search",
         &["<Control>f"],
     ),
-    row(
-        title::DOCUMENTS,
-        title::CLOSE_DOCUMENT,
-        Application,
-        Some("win.close-page-or-window"),
-        &["<Control>w"],
-    ),
-    row(
+    Shortcut::action(
         title::DOCUMENTS,
         title::PROPERTIES,
-        Application,
-        Some("win.toggle-properties"),
+        "win.toggle-properties",
         &["<Alt>Return"],
     ),
-    row(title::CLIPBOARD, title::COPY, Built, None, &["<Control>c"]),
-    row(title::CLIPBOARD, title::CUT, Built, None, &["<Control>x"]),
-    row(title::CLIPBOARD, title::PASTE, Built, None, &["<Control>v"]),
-    row(
+    Shortcut::focused(title::CLIPBOARD, title::COPY, &["<Control>c"]),
+    Shortcut::focused(title::CLIPBOARD, title::CUT, &["<Control>x"]),
+    Shortcut::focused(title::CLIPBOARD, title::PASTE, &["<Control>v"]),
+    Shortcut::action(
         title::CLIPBOARD,
         title::COPY_ALL,
-        Application,
-        Some("page.copy-all"),
+        "page.copy-all",
         &["<Shift><Control>c"],
     ),
-    row(
+    Shortcut::bound(
         title::CLIPBOARD,
         title::DUPLICATE_LINES,
-        View,
-        Some("buffer.duplicate-line"),
+        VIEW,
+        "buffer.duplicate-line",
         &["<Shift><Control>d", "<Control><Alt>d"],
     ),
-    row(title::UNDO_REDO, title::UNDO, Built, None, &["<Control>z"]),
-    row(
-        title::UNDO_REDO,
-        title::REDO,
-        Built,
-        None,
-        &["<Shift><Control>z"],
-    ),
-    row(
-        title::EDITING,
-        title::EMOJI,
-        Built,
-        None,
-        &["<Control>period"],
-    ),
-    row(
+    Shortcut::focused(title::UNDO_REDO, title::UNDO, &["<Control>z"]),
+    Shortcut::focused(title::UNDO_REDO, title::REDO, &["<Shift><Control>z"]),
+    Shortcut::focused(title::EDITING, title::EMOJI, &["<Control>period"]),
+    Shortcut::action(
         title::EDITING,
         title::SEARCH,
-        Application,
-        Some("page.begin-search"),
+        "page.begin-search",
         &["<Control>f"],
     ),
-    row(
+    Shortcut::action(
         title::EDITING,
         title::REPLACE,
-        Application,
-        Some("page.begin-replace"),
+        "page.begin-replace",
         &["<Control>h"],
     ),
-    row(
+    Shortcut::bound(
         title::EDITING,
         title::NEXT_MATCH,
-        View,
-        Some("search.move-next(false)"),
+        VIEW,
+        "search.move-next(false)",
         &["<Control>g"],
     ),
-    row(
+    Shortcut::bound(
         title::EDITING,
         title::PREVIOUS_MATCH,
-        View,
-        Some("search.move-previous(false)"),
+        VIEW,
+        "search.move-previous(false)",
         &["<Shift><Control>g"],
     ),
-    row(
+    Shortcut::bound(
         title::EDITING,
         title::CLOSE_SEARCH,
-        Page,
-        Some("search.hide"),
+        PAGE,
+        "search.hide",
         &["Escape"],
     ),
-    row(
-        title::EDITING,
-        title::INCREMENT,
-        Built,
-        None,
-        &["<Shift><Control>a"],
-    ),
-    row(
-        title::EDITING,
-        title::DECREMENT,
-        Built,
-        None,
-        &["<Shift><Control>x"],
-    ),
-    row(title::EDITING, title::OVERWRITE, Built, None, &["Insert"]),
-    row(title::EDITING, title::CARET, Built, None, &["F7"]),
-    row(
-        title::SELECTIONS,
-        title::SELECT_ALL,
-        Built,
-        None,
-        &["<Control>a"],
-    ),
-    row(
+    Shortcut::focused(title::EDITING, title::INCREMENT, &["<Shift><Control>a"]),
+    Shortcut::focused(title::EDITING, title::DECREMENT, &["<Shift><Control>x"]),
+    Shortcut::focused(title::EDITING, title::OVERWRITE, &["Insert"]),
+    Shortcut::focused(title::EDITING, title::CARET, &["F7"]),
+    Shortcut::focused(title::SELECTIONS, title::SELECT_ALL, &["<Control>a"]),
+    Shortcut::bound(
         title::SELECTIONS,
         title::SELECT_LINE,
-        View,
-        Some("buffer.select-line"),
+        VIEW,
+        "buffer.select-line",
         &["<Control>l"],
     ),
-    row(
-        title::MOVEMENTS,
-        title::DOCUMENT_START,
-        Built,
-        None,
-        &["<Control>Home"],
-    ),
-    row(
-        title::MOVEMENTS,
-        title::DOCUMENT_END,
-        Built,
-        None,
-        &["<Control>End"],
-    ),
-    row(
-        title::MOVEMENTS,
-        title::PARAGRAPH_START,
-        Built,
-        None,
-        &["<Control>Up"],
-    ),
-    row(
-        title::MOVEMENTS,
-        title::PARAGRAPH_END,
-        Built,
-        None,
-        &["<Control>Down"],
-    ),
-    row(title::MOVEMENTS, title::LINES_UP, Built, None, &["<Alt>Up"]),
-    row(
-        title::MOVEMENTS,
-        title::LINES_DOWN,
-        Built,
-        None,
-        &["<Alt>Down"],
-    ),
-    row(
+    Shortcut::focused(title::MOVEMENTS, title::DOCUMENT_START, &["<Control>Home"]),
+    Shortcut::focused(title::MOVEMENTS, title::DOCUMENT_END, &["<Control>End"]),
+    Shortcut::focused(title::MOVEMENTS, title::PARAGRAPH_START, &["<Control>Up"]),
+    Shortcut::focused(title::MOVEMENTS, title::PARAGRAPH_END, &["<Control>Down"]),
+    Shortcut::focused(title::MOVEMENTS, title::LINES_UP, &["<Alt>Up"]),
+    Shortcut::focused(title::MOVEMENTS, title::LINES_DOWN, &["<Alt>Down"]),
+    Shortcut::bound(
         title::MOVEMENTS,
         title::GO_TO_LINE,
-        Page,
-        Some("page.show-goto-line"),
+        PAGE,
+        "page.show-goto-line",
         &["<Control>i"],
     ),
-    row(
+    Shortcut::focused(
         title::DELETION,
         title::DELETE_WORD_START,
-        Built,
-        None,
         &["<Control>BackSpace"],
     ),
-    row(
+    Shortcut::focused(
         title::DELETION,
         title::DELETE_WORD_END,
-        Built,
-        None,
         &["<Control>Delete"],
     ),
-    row(
+    Shortcut::focused(
         title::DELETION,
         title::DELETE_PARAGRAPH_START,
-        Built,
-        None,
         &["<Shift><Control>BackSpace"],
     ),
-    row(
+    Shortcut::focused(
         title::DELETION,
         title::DELETE_PARAGRAPH_END,
-        Built,
-        None,
         &["<Shift><Control>Delete"],
     ),
-    row(
+    Shortcut::bound(
         title::DELETION,
         title::DELETE_LINE,
-        View,
-        Some("buffer.delete-line"),
+        VIEW,
+        "buffer.delete-line",
         &["<Control>d"],
     ),
-    row(
-        title::GENERAL,
-        title::PREFERENCES,
-        Application,
-        Some("app.preferences"),
-        &["<Control>comma"],
-    ),
-    row(
-        title::GENERAL,
-        title::HELP,
-        Application,
-        Some("app.help"),
-        &["F1"],
-    ),
-    row(
-        title::GENERAL,
-        title::SHORTCUTS,
-        Application,
-        Some("app.shortcuts"),
-        &["<Control>question"],
-    ),
-    row(
-        title::GENERAL,
+    Shortcut::action(
+        translation::SECTION_GENERAL,
         title::WRAP,
-        Application,
-        Some("settings.wrap-text"),
+        "settings.wrap-text",
         &["<Alt>w"],
     ),
-    row(
-        title::GENERAL,
+    Shortcut::action(
+        translation::SECTION_GENERAL,
         title::FULLSCREEN,
-        Application,
-        Some("win.toggle-fullscreen"),
+        "win.toggle-fullscreen",
         &["F11"],
-    ),
-    row(
-        title::GENERAL,
-        title::MAIN_MENU,
-        Application,
-        Some("win.show-primary-menu"),
-        &["F10"],
-    ),
-    row(
-        title::GENERAL,
-        title::QUIT,
-        Application,
-        Some("app.quit"),
-        &["<Control>q"],
     ),
 ];
 
@@ -538,92 +336,13 @@ pub fn is_key_of(title: Message, key: gtk::gdk::Key, modifiers: gtk::gdk::Modifi
         .any(|(written, held)| written.to_lower() == key.to_lower() && held == modifiers)
 }
 
-/// The detailed action and keys of `scope`'s rows that carry an action, for
-/// a class to bind or the application to set.
-pub fn rows(scope: Scope) -> impl Iterator<Item = (&'static str, &'static [&'static str])> {
-    TABLE.iter().filter_map(move |row| match row.action {
-        Some(action) if row.scope == scope => Some((action, row.keys)),
-        _ => None,
-    })
-}
-
-/// The table in the kit's type, which the program gives the kit: a row of
-/// the application names its action, whose keys the kit sets and the
-/// dialog shows as the application has them; any other row names none, so
-/// that the kit sets no key the page, the editing view or GTK binds, and
-/// the dialog shows its first key as it is written.
-pub const PROGRAM_TABLE: [shortcuts::Shortcut; ROWS] = program_table();
-
-/// [`PROGRAM_TABLE`], made of [`TABLE`].
-const fn program_table() -> [shortcuts::Shortcut; ROWS] {
-    let mut table = [shortcuts::Shortcut {
-        action: None,
-        keys: &[],
-        section: title::GENERAL,
-        title: title::GENERAL,
-    }; ROWS];
-    let mut index = 0;
-    while index < ROWS {
-        let row = TABLE[index];
-        table[index] = shortcuts::Shortcut {
-            action: match row.scope {
-                Scope::Application => row.action,
-                Scope::Page | Scope::View | Scope::Built => None,
-            },
-            keys: row.keys,
-            section: row.section,
-            title: row.title,
-        };
-        index += 1;
-    }
-    table
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{PROGRAM_TABLE, Page, Scope, TABLE, program_table, row, title};
-
-    /// A row carries what it is given.
-    #[test]
-    fn a_row_holds_its_parts() {
-        let made = row(
-            title::DOCUMENTS,
-            title::SAVE,
-            Page,
-            Some("page.save"),
-            &["<Control>s"],
-        );
-        assert_eq!(made.section, title::DOCUMENTS);
-        assert_eq!(made.title, title::SAVE);
-        assert_eq!(made.scope, Page);
-        assert_eq!(made.action, Some("page.save"));
-        assert_eq!(made.keys, &["<Control>s"]);
-    }
-
-    /// The kit's table is the table: a row of the application names its
-    /// action, any other row none, each with its keys, section and title.
-    /// Made here as the program's constant is, at run time, where the
-    /// constant is made by the compiler.
-    #[test]
-    fn the_kits_table_names_the_actions_of_the_application_alone() {
-        let made = program_table();
-        assert_eq!(made.len(), PROGRAM_TABLE.len());
-        for ((row, given), constant) in TABLE.iter().zip(made).zip(PROGRAM_TABLE) {
-            assert_eq!(given.action, constant.action);
-            assert_eq!(given.keys, constant.keys);
-            let action = (row.scope == Scope::Application)
-                .then_some(row.action)
-                .flatten();
-            assert_eq!(given.action, action, "{:?}", row.title);
-            assert_eq!(given.keys, row.keys);
-            assert_eq!(given.section, row.section);
-            assert_eq!(given.title, row.title);
-        }
-        assert!(
-            TABLE
-                .iter()
-                .any(|row| row.scope != Scope::Application && row.action.is_some()),
-            "a row bound by the page or the view names its action in the table"
-        );
-    }
+/// The detailed action and keys of the rows the class `widget` binds
+/// ([`PAGE`], [`VIEW`]), for the class to bind them.
+pub fn rows(widget: &'static str) -> impl Iterator<Item = (&'static str, &'static [&'static str])> {
+    TABLE
+        .iter()
+        .filter_map(move |row| match (row.scope, row.action) {
+            (Scope::Widget(binder), Some(action)) if binder == widget => Some((action, row.keys)),
+            _ => None,
+        })
 }

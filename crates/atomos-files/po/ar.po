@@ -153,6 +153,41 @@ msgstr ""
 "إبراهيم سعيد <ibraheem5000@gmail.com>\n"
 "عبد الرحيم قيطوني <a.kitouni@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "اعرض إصدارة البرنامج."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عام"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "اختصارات لوحة المفاتيح"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "أظهر المساعدة"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "القائمة الرئيسية"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "أغلٍق النافذة"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "أغلق اللسان"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "اخرج"
+
 msgid "_Preferences"
 msgstr "ال_تفضيلات"
 
@@ -274,9 +309,6 @@ msgstr "نظم الملفات وصِل إليها"
 
 msgid "_About Files"
 msgstr "_عنْ الملفات"
-
-msgid "Show the version of the program."
-msgstr "اعرض إصدارة البرنامج."
 
 msgid "[URI…]"
 msgstr "[عنوان...]"
@@ -515,10 +547,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr ""
 
@@ -640,26 +668,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

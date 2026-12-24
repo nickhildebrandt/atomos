@@ -152,6 +152,41 @@ msgstr ""
 "Aviary.pl <community-poland@mozilla.org>, 2006-2025\n"
 "Victoria Niedzielska <victorian@gnome.org>, 2026"
 
+msgid "Print version information and exit"
+msgstr "Wyświetl wersję programu."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ogólne"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Skróty"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Wyświetlenie pomocy"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu główne"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Wyświetlenie preferencji"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zamknięcie okna lub karty"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zamknięcie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zakończenie działania"
+
 msgid "_Preferences"
 msgstr "_Preferencje"
 
@@ -261,9 +296,6 @@ msgstr "Otwieranie i organizowanie plików"
 
 msgid "_About Files"
 msgstr "_O aplikacji"
-
-msgid "Show the version of the program."
-msgstr "Wyświetl wersję programu."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -478,10 +510,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplikacja"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Działania"
 
@@ -604,26 +632,6 @@ msgstr "Wyszukiwanie w bieżącym katalogu"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nowe okno"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Zamknięcie okna lub karty"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Skróty"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Wyświetlenie pomocy"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Zakończenie działania"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Nazwy plików nie mogą zawierać znaku „/”"

@@ -347,6 +347,41 @@ msgstr ""
 "Florentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>, 2023-2024\n"
 "Antonio Marin <gnmer.6qxyg@slmail.me>, 2025"
 
+msgid "Print version information and exit"
+msgstr "Tipărește informațiile versiunii și închide"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Arată scurtăturile"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Arată ajutorul"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Opțiuni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Arată preferințele"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Închide fereastra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Închide documentul"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Închide"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -572,9 +607,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Tipărește informațiile versiunii și închide"
-
 msgid "Reset Zoom"
 msgstr "Zoom inițial"
 
@@ -702,10 +734,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Închide documentul"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Copiază tot"
 
@@ -768,10 +796,6 @@ msgstr "Caută documente după nume"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Caută/Înlocuiește"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generale"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -850,10 +874,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Repetă comanda precedentă"
 
@@ -900,18 +920,6 @@ msgstr "Selecționează rândul actual"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Selecții"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Arată ajutorul"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Arată scurtăturile"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Arată preferințele"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

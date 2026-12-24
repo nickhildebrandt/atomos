@@ -115,6 +115,41 @@ msgstr ""
 "TSUJI Kento\n"
 "小山田 純"
 
+msgid "Print version information and exit"
+msgstr "バージョン情報を表示して終了する"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "キーボードショートカット"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ヘルプを表示する"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "メインメニュー"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "設定を表示する"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ウィンドウを閉じる"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "タブを閉じる"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "終了する"
+
 msgid "_Preferences"
 msgstr "設定(_P)"
 
@@ -300,9 +335,6 @@ msgstr "フォント未選択"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "作業用ディレクトリを設定する"
 
@@ -339,18 +371,6 @@ msgid "New Window"
 msgstr "新しいウィンドウ"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "端末"
 
@@ -385,10 +405,6 @@ msgstr "タブ"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "新しいタブ"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "タブを閉じる"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

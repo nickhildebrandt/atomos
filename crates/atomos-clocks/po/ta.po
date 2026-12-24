@@ -532,6 +532,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Dr. T. Vasudevan, 2012"
 
+msgid "Print version information and exit"
+msgstr "பதிப்பின் தகவலை அச்சிட்டுவெளியேறு"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "விசைப்பலகை குறுக்கு வழிகள்"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "வெளியேறு"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -640,9 +675,6 @@ msgstr "உலக நேரம், எச்சரிக்கை மணிக�
 
 msgid "_About Clocks"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr "பதிப்பின் தகவலை அச்சிட்டுவெளியேறு"
 
 msgid "Edit Timer"
 msgstr ""
@@ -791,30 +823,6 @@ msgid "Export Laps"
 msgstr ""
 
 msgid "The laps could not be written"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
 msgstr ""
 
 msgctxt "shortcut window"

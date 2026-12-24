@@ -303,6 +303,41 @@ msgstr ""
 "Websted https://l10n.gnome.org/teams/da/\n"
 "E-mail <danskgruppen@groups.io>"
 
+msgid "Print version information and exit"
+msgstr "Vis udgivelsesversion"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastaturgenveje"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjælp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Åbn menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis indstillinger"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Luk vindue"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Luk faneblad"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afslut"
+
 msgid "_Preferences"
 msgstr "_Indstillinger"
 
@@ -411,9 +446,6 @@ msgstr "Lav en digital kopi af dine fotografier og dokumenter"
 
 msgid "_About Document Scanner"
 msgstr "_Om Dokumentskanner"
-
-msgid "Show release version"
-msgstr "Vis udgivelsesversion"
 
 msgid "Searching for Scanners…"
 msgstr "Søger efter skannere …"
@@ -545,10 +577,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Skanning"
 
@@ -559,26 +587,6 @@ msgstr "Dokumentændring"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Dokumenthåndtering"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Vis hjælp"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Åbn menu"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Vis indstillinger"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Tastaturgenveje"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Afslut"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -623,10 +631,6 @@ msgstr "Start et nyt dokument"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Gem det skannede dokument"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

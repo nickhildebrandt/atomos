@@ -16,8 +16,7 @@ use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::{help, program};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture, translations};
-use atomos_system_monitor::application::{self, PROGRAM};
-use atomos_system_monitor::keys;
+use atomos_system_monitor::application::PROGRAM;
 use atomos_system_monitor::settings::keys::CURRENT_TAB;
 use atomos_system_monitor::window::Window;
 
@@ -141,9 +140,9 @@ pub(crate) fn in_german(shown: impl FnOnce()) {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    PROGRAM.translate_from(compiled.path());
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(shown));
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     if let Err(panic) = outcome {
         std::panic::resume_unwind(panic);
     }
@@ -192,12 +191,6 @@ fn conforms() {
             Path::new(env!("CARGO_MANIFEST_DIR"))
         ),
         Vec::<String>::new()
-    );
-    assert!(
-        keys::TABLE
-            .iter()
-            .any(|row| row.action.is_none() && row.keys == ["F10"]),
-        "the table lists the primary menu's key"
     );
     assert_eq!(
         help::page(Path::new(help::DIRECTORY), &PROGRAM),

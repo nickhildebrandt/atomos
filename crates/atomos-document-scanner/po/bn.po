@@ -286,6 +286,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Mahdi Hasan <mahdi4260@proton.me>"
 
+msgid "Print version information and exit"
+msgstr "প্রকাশ সংস্করণ দেখান"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "সাধারণ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "বন্ধ করুন"
+
 msgid "_Preferences"
 msgstr "সেটিং দেখান"
 
@@ -394,9 +429,6 @@ msgstr "আপনার ছবি এবং ডকুমেন্টের এ�
 
 msgid "_About Document Scanner"
 msgstr "ডকুমেন্ট স্ক্যানার _সম্পর্কে"
-
-msgid "Show release version"
-msgstr "প্রকাশ সংস্করণ দেখান"
 
 msgid "Searching for Scanners…"
 msgstr "স্ক্যানার অনুসন্ধান করা হচ্ছে…"
@@ -528,10 +560,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "সাধারণ"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "স্ক্যান করা হচ্ছে"
 
@@ -542,26 +570,6 @@ msgstr "ডকুমেন্ট পরিবর্তন"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "ডকুমেন্ট ব্যবস্থাপনা"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "বন্ধ করুন"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -605,10 +613,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

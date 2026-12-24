@@ -10,18 +10,17 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::{program, settings};
+use atomos_desktop_kit::{program, settings, shortcuts};
 use atomos_desktop_testkit::display::Display;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{accessibility, conformance, picture, translations};
+use atomos_desktop_testkit::{accessibility, conformance, picture, translations, window_state};
 use atomos_system_settings::application::{self, PROGRAM};
-use atomos_system_settings::keys;
 use atomos_system_settings::window::Window;
 use atomos_system_settings_model::panel::{ALL, Panel};
 
 use super::{
-    descendants, drained, drawn_and_named, fixture, fresh_settings, golden, nowhere, registered,
-    said, scratch, until, window_on,
+    descendants, drained, drawn_and_named, fixture, fresh_interface, fresh_settings, golden,
+    nowhere, registered, said, scratch, until, window_on,
 };
 
 /// The tests of this module.
@@ -33,6 +32,14 @@ pub(crate) fn application_tests() -> Vec<Test> {
             activation_shown,
         ),
         Test::new("the_application_opens_one_window_at_the_panel_named", runs),
+        Test::new(
+            "the_main_window_opens_at_the_size_the_last_one_closed_at",
+            reopened,
+        ),
+        Test::new(
+            "a_setting_s_action_follows_its_key_in_the_next_window_after_one_closed",
+            setting_action_after_a_window,
+        ),
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
         Test::new("the_window_speaks_german", german),
         Test::new(
@@ -209,7 +216,68 @@ fn forwarded(arguments: &[&str]) {
     assert_eq!(output.status.code(), Some(0), "{output:?}");
 }
 
-/// Every key of the table is in the shortcuts dialog, as GTK names it.
+/// The main window opens at the size the last one closed at, which the
+/// kit keeps in the settings (R23.13).
+fn reopened() {
+    let application = registered();
+    let directory = scratch("sources-");
+    let settings = fresh_settings();
+    let interface = fresh_interface();
+    assert_eq!(
+        window_state::reopened(&application, &settings, || {
+            Window::new(
+                &application,
+                &settings,
+                &interface,
+                nowhere(directory.path()),
+            )
+            .upcast()
+        }),
+        Vec::<String>::new()
+    );
+    drained();
+}
+
+/// The desktop's clock format, which a window shows as its action, changed
+/// after a window closed, is followed by the window opened next, and the
+/// application runs on (camerafeatures' M22.181: the settings' own action
+/// outlived its window).
+fn setting_action_after_a_window() {
+    let application = registered();
+    let directory = scratch("sources-");
+    let interface = fresh_interface();
+    let key = atomos_system_settings::settings::keys::CLOCK_FORMAT;
+    let opened = || {
+        Window::new(
+            &application,
+            &fresh_settings(),
+            &interface,
+            nowhere(directory.path()),
+        )
+    };
+    let first = opened();
+    picture::presented(&first).unwrap_or_else(|error| panic!("{}", said(&error)));
+    first.close();
+    first.destroy();
+    interface
+        .set_string(key, "12h")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drained();
+    let next = opened();
+    picture::presented(&next).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(next.action_state(key), Some("12h".to_variant()));
+    interface
+        .set_string(key, "24h")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drained();
+    assert_eq!(next.action_state(key), Some("24h".to_variant()));
+    next.destroy();
+    interface.reset(key);
+    drained();
+}
+
+/// Every key of the whole table -- the kit's common rows and the Settings'
+/// own -- is in the shortcuts dialog, as GTK names it.
 fn shortcuts() {
     let application = registered();
     let directory = scratch("sources-");
@@ -222,7 +290,7 @@ fn shortcuts() {
     let tree = accessibility::tree(&dialog);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for row in &keys::TABLE {
+    for row in &shortcuts::table(&PROGRAM) {
         let first = row
             .keys
             .first()
@@ -248,18 +316,20 @@ fn german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    PROGRAM.translate_from(compiled.path());
+    application::layouts_from(compiled.path());
     let directory = scratch("sources-");
     let window = window_on(nowhere(directory.path()));
     window.show_panel(Panel::System);
     drawn_and_named(&window, "german");
     window.destroy();
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application::layouts_from(Path::new(program::LOCALE_DIRECTORY));
 }
 
 /// A directory the C library cannot take leaves the messages as written.
 fn translations_refused() {
-    application::translate_from(Path::new("in\0valid"));
+    PROGRAM.translate_from(Path::new("in\0valid"));
     assert_eq!(
         atomos_system_settings::messages::translated(atomos_system_settings::messages::SETTINGS),
         "Settings"

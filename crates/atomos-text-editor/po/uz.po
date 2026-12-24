@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Baxrom Raxmatov <magdiyevbahrom@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Versiya ma’lumotlarini chop eting va chiqing"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umumiy"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatura yorliqlarini ko’rsatish"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yordam ko’rsatish"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Asosiy menyu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afzalliklarni ko’rsatish"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Hujjatni yoping"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Chiqish"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -565,9 +600,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Versiya ma’lumotlarini chop eting va chiqing"
-
 msgid "Reset Zoom"
 msgstr "Masshtabni tiklash"
 
@@ -696,10 +728,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Hujjatni yoping"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Hammasini vaqtinchalik xotiraga nusxalash"
 
@@ -762,10 +790,6 @@ msgstr "Hujjatni nomi bo’yicha toping"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Topish/almashtirish"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Umumiy"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -844,10 +868,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Oldingi buyruqni takrorlang"
 
@@ -894,18 +914,6 @@ msgstr "Joriy qatorni tanlang"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Tanlovlar"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Yordam ko’rsatish"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Klaviatura yorliqlarini ko’rsatish"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Afzalliklarni ko’rsatish"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

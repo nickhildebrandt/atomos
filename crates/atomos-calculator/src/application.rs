@@ -17,23 +17,18 @@
 //! session kept none. `app.new-window` opens a window of one new tab, where
 //! the windows hold fewer tabs than the session keeps
 //! ([`Session::has_room`]); each tab is a workspace of its own (roadmap
-//! M12.54). The settings are opened before anything else, so that a
-//! missing schema is said on the command line and the program ends, rather
-//! than GLib aborting it, and written
-//! through as the program ends. `--solve` answers in the launching process,
-//! without a window, and without a display.
+//! M12.54). The kit opens the settings as the program is launched, before
+//! anything of the Calculator's runs, so that a missing schema is said on
+//! the command line and the program ends, rather than GLib aborting it, and
+//! writes them through as the program ends. `--solve` answers in the
+//! launching process, without a window, and without a display.
 
-use std::cell::OnceCell;
 use std::ops::ControlFlow;
-use std::path::Path;
-use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_calculator_model::text::Text;
 use atomos_calculator_model::workspace::worksheet::Worksheet;
-use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
-use atomos_journal::Priority;
+use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, WindowState};
 
 use crate::command_line;
 use crate::keys;
@@ -75,6 +70,7 @@ pub static PROGRAM: Program = Program {
     close: "win.close-tab",
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    window_state: WindowState::Session,
 };
 
 /// The libraries the Calculator links beyond the toolkit, as its program's
@@ -106,35 +102,11 @@ pub fn preferences(window: &gtk::Window) {
     }
 }
 
-/// What the application keeps beside its windows: the settings, opened
-/// before it starts, and the session.
-#[derive(Debug)]
-struct Launch {
-    /// The settings, once opened.
-    settings: OnceCell<gio::Settings>,
-    /// The session of the windows.
-    session: Session,
-}
-
 /// Runs the Calculator with the process's arguments, and returns its exit
 /// code.
 #[must_use]
 pub fn run() -> glib::ExitCode {
-    translate_from(Path::new(program::LOCALE_DIRECTORY));
-    application().run()
-}
-
-/// Binds the Calculator's messages to the catalogues under `directory`.
-/// Where the binding is refused, the journal says so and the messages
-/// stay English.
-pub fn translate_from(directory: &Path) {
-    if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
-            Priority::Warning,
-            "the translations could not be bound",
-            &error,
-        );
-    }
+    PROGRAM.run(application)
 }
 
 /// The Calculator's application, its options and actions in place: one
@@ -143,7 +115,7 @@ pub fn translate_from(directory: &Path) {
 pub fn application() -> adw::Application {
     made(
         gio::ApplicationFlags::HANDLES_COMMAND_LINE,
-        Session::kept_in(session::file()),
+        &Session::kept_in(session::file()),
     )
 }
 
@@ -154,21 +126,16 @@ pub fn application() -> adw::Application {
 pub fn prepared(session: &Session) -> adw::Application {
     made(
         gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::NON_UNIQUE,
-        session.clone(),
+        session,
     )
 }
 
 /// The application of `flags`, its windows kept in `session`.
-fn made(flags: gio::ApplicationFlags, session: Session) -> adw::Application {
+fn made(flags: gio::ApplicationFlags, session: &Session) -> adw::Application {
     let application = program::application(&PROGRAM, flags);
-    let launch = Rc::new(Launch {
-        settings: OnceCell::new(),
-        session,
-    });
     options(&application);
-    application.connect_handle_local_options({
-        let launch = launch.clone();
-        move |_, options| local_options(options, &launch)
+    program::connect_local_options(&application, |_, options, settings| {
+        local_options(options, settings)
     });
     application.connect_startup(|_| {
         sourceview5::init();
@@ -180,20 +147,15 @@ fn made(flags: gio::ApplicationFlags, session: Session) -> adw::Application {
             crate::resources::icons(&display);
         }
     });
-    application.connect_shutdown(|_| gio::Settings::sync());
-    application.connect_command_line({
-        let launch = launch.clone();
-        move |application, line| commanded(application, line, &launch)
+    program::connect_command_line(&application, {
+        let session = session.clone();
+        move |application, settings, line| commanded(application, settings, line, &session)
     });
-    application.connect_activate({
-        let launch = launch.clone();
-        move |application| {
-            if let Some(window) = shown(application, &launch, false) {
-                window.present();
-            }
-        }
+    program::connect_activate(&application, {
+        let session = session.clone();
+        move |application, settings| launched(application, settings, &session, false).present()
     });
-    actions(&application, &launch);
+    actions(&application, session);
     application
 }
 
@@ -231,35 +193,19 @@ fn options(application: &adw::Application) {
         messages::OPTION_EQUATION,
         Some("equation"),
     );
-    option(
-        "version",
-        b'v',
-        glib::OptionArg::None,
-        messages::OPTION_VERSION,
-        None,
-    );
 }
 
-/// What the options ask in the launching process: the version, or an
-/// answer; otherwise the settings are opened, and the command line goes
+/// What the options ask in the launching process, the settings opened: an
+/// answer, said here and ending the launch; otherwise the command line goes
 /// to the process that keeps the windows.
-fn local_options(options: &glib::VariantDict, launch: &Launch) -> ControlFlow<glib::ExitCode> {
-    if options.contains("version") {
-        glib::g_print!("atomos-calculator {}\n", atomos_version::STATED);
-        return ControlFlow::Break(glib::ExitCode::SUCCESS);
+fn local_options(
+    options: &glib::VariantDict,
+    settings: &gio::Settings,
+) -> ControlFlow<glib::ExitCode> {
+    match options.lookup::<String>("solve") {
+        Ok(Some(expression)) => ControlFlow::Break(command_line::answered(&expression, settings)),
+        _ => ControlFlow::Continue(()),
     }
-    let opened = match settings::open(SCHEMA) {
-        Ok(opened) => opened,
-        Err(error) => {
-            glib::g_printerr!("{}\n", atomos_error::said(&error));
-            return ControlFlow::Break(glib::ExitCode::FAILURE);
-        }
-    };
-    if let Ok(Some(expression)) = options.lookup::<String>("solve") {
-        return ControlFlow::Break(command_line::answered(&expression, &opened));
-    }
-    let _ = launch.settings.set(opened);
-    ControlFlow::Continue(())
 }
 
 /// A command line handed to the process that keeps the windows, its own
@@ -267,8 +213,9 @@ fn local_options(options: &glib::VariantDict, launch: &Launch) -> ControlFlow<gl
 /// equation, a tab with them.
 fn commanded(
     application: &adw::Application,
+    settings: &gio::Settings,
     line: &gio::ApplicationCommandLine,
-    launch: &Launch,
+    session: &Session,
 ) -> glib::ExitCode {
     let options = line.options_dict();
     let view = options
@@ -278,19 +225,11 @@ fn commanded(
         .map(|word| View::of_word(&word).unwrap_or_default());
     let equation = options.lookup::<String>("equation").ok().flatten();
     let asked = view.is_some() || equation.is_some();
-    shown(application, launch, asked).map_or(glib::ExitCode::FAILURE, |window| {
-        window.show_view(view);
-        window.enter(equation.as_deref());
-        window.present();
-        glib::ExitCode::SUCCESS
-    })
-}
-
-/// The window a launch shows ([`launched`]); none before the settings are
-/// open.
-fn shown(application: &adw::Application, launch: &Launch, asked: bool) -> Option<Window> {
-    let settings = launch.settings.get()?;
-    Some(launched(application, settings, &launch.session, asked))
+    let window = launched(application, settings, session, asked);
+    window.show_view(view);
+    window.enter(equation.as_deref());
+    window.present();
+    glib::ExitCode::SUCCESS
 }
 
 /// The window a launch shows, `asked` to show a view or an equation: the
@@ -354,21 +293,21 @@ pub fn reopened(
 /// The application's actions beyond the kit's: a new window, and quitting,
 /// which has the session keep every window first. The kit installed its
 /// own `app.quit` as the application was made; this one replaces it.
-fn actions(application: &adw::Application, launch: &Rc<Launch>) {
-    let opening = launch.clone();
+fn actions(application: &adw::Application, session: &Session) {
+    let opening = session.clone();
     let new_window = gio::ActionEntry::builder("new-window")
         .activate(move |application: &adw::Application, _, _| {
-            if let Some(settings) = opening.settings.get() {
-                Window::added(application, settings, &opening.session)
+            if let Some(settings) = program::settings(application) {
+                Window::added(application, &settings, &opening)
                     .iter()
                     .for_each(GtkWindowExt::present);
             }
         })
         .build();
-    let quitting = launch.clone();
+    let quitting = session.clone();
     let quit = gio::ActionEntry::builder("quit")
         .activate(move |application: &adw::Application, _, _| {
-            quit(application, &quitting.session);
+            quit(application, &quitting);
         })
         .build();
     application.add_action_entries([new_window, quit]);

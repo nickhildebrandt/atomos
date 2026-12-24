@@ -391,6 +391,41 @@ msgstr ""
 "Emin Tufan Çetin\n"
 "Muhammet Kara"
 
+msgid "Print version information and exit"
+msgstr "Sürüm bilgisini yazdır ve çık"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Genel"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavye Kısayolları"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yardım"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menüyü Aç"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tercihler"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pencereyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sekmeyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çık"
+
 msgid "_Preferences"
 msgstr "_Tercihler"
 
@@ -492,9 +527,6 @@ msgstr "Çalışan süreçleri ve sistem durumunu gösterir"
 
 msgid "_About System Monitor"
 msgstr "Sistem Gözlemcisi _Hakkında"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Süreçler sekmesini göster"
@@ -679,34 +711,6 @@ msgstr "Süreçlere Geç"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Dosya Sistemlerine Geç"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Uygulama"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Menüyü Aç"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Tercihler"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Klavye Kısayolları"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Yardım"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Pencereyi Kapat"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Çık"
 
 msgid "Today %l∶%M %p"
 msgstr "Bugün %l∶%M %p"

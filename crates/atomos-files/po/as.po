@@ -142,6 +142,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "অমিতাক্ষ ফুকন (aphukan@fedoraproject.org), নীলমদ্যুতি গোস্বামী (ngoswami@redhat.com)"
 
+msgid "Print version information and exit"
+msgstr "প্ৰগ্ৰামৰ সংস্কৰণ সংখ্যা প্ৰদৰ্শন কৰা হ'ব।"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "কিবৰ্ড চৰ্টকাটসমূহ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "প্ৰস্থান কৰক"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -247,9 +282,6 @@ msgstr "অভিগম কৰক আৰু ফাইলসমূহ আয়ো�
 
 msgid "_About Files"
 msgstr ""
-
-msgid "Show the version of the program."
-msgstr "প্ৰগ্ৰামৰ সংস্কৰণ সংখ্যা প্ৰদৰ্শন কৰা হ'ব।"
 
 msgid "[URI…]"
 msgstr ""
@@ -456,10 +488,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr ""
 
@@ -581,26 +609,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

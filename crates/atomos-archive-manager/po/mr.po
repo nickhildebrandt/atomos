@@ -210,6 +210,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "राहुल भालेराव; संदिप शेडमाके, 2008, 2009; संदिप शेडमाके, 2009, 2010."
 
+msgid "Print version information and exit"
+msgstr "शो आवृत्ती"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कळफलक शार्टकट्स"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
 msgid "_Preferences"
 msgstr ""
 
@@ -348,9 +383,6 @@ msgstr "विना निश्चितता लक्ष्य संचय
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "कार्य पूर्णत्वला सूचीत करण्यासाठी सूचना प्रणालीचा वापर करा"
-
-msgid "Show version"
-msgstr "शो आवृत्ती"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -646,26 +678,6 @@ msgstr "आर्काइव्ह उघडा (_O)"
 
 msgid "Archive not found"
 msgstr "संग्रह आढळले नाही"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -386,6 +386,41 @@ msgstr ""
 "Bruce Cowan <bruce@bcowan.me.uk>\n"
 "Andi Chandler <andi@gowling.com>"
 
+msgid "Print version information and exit"
+msgstr "Display version number"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Keyboard shortcuts"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Show help"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Main Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Show Preferences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Close Window"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Close Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quit"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -492,9 +527,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_About Settings"
 
-msgid "Display version number"
-msgstr "Display version number"
-
 msgid "List possible panel names and exit"
 msgstr "List possible panel names and exit"
 
@@ -512,10 +544,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Panels"
 
@@ -524,28 +552,12 @@ msgid "Search"
 msgstr "Search"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Quit"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Show help"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Keyboard shortcuts"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Go back to previous panel"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Cancel search"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

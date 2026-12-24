@@ -146,6 +146,41 @@ msgstr ""
 "  atlantis103 https://launchpad.net/~atlantis103-hotmail\n"
 "  ButterflyOfFire https://l10n.gnome.org/users/ButterflyOfFire/"
 
+msgid "Print version information and exit"
+msgstr "Sken-d tasenfelt n wahil."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Amatu"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Inegzumen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Sken-d tallalt"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Umuɣ agejdan"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Sken-d ismenyifen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Mdel asfaylu neɣ iccer"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Mdel iccer"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ffeɣ"
+
 msgid "_Preferences"
 msgstr "Ismenyafen (_P)"
 
@@ -251,9 +286,6 @@ msgstr "Kcem udiɣ suddes ifuyla"
 
 msgid "_About Files"
 msgstr "Ɣef Ifuyla (_A)"
-
-msgid "Show the version of the program."
-msgstr "Sken-d tasenfelt n wahil."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -460,10 +492,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Asnas"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Tigawin"
 
@@ -586,26 +614,6 @@ msgstr "Nadi deg ukaram amiran"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Asfaylu amaynut"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Mdel asfaylu neɣ iccer"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Inegzumen"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Sken-d tallalt"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Ffeɣ"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Ismawen n ifuyla ur zmiren ara ad gebren “/”"
