@@ -74,7 +74,7 @@
 //!   Database's files the width table is made from, fetched by hand,
 //!   checked against their published SHA-256 and taken in
 //!   ([`crate::unicode`]);
-//! - `cargo xtask schedule [list | run <job> | check <job> | install]` --
+//! - `cargo xtask schedule [list | run <job> | check <job> [<release>] | install]` --
 //!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
 //! - `cargo xtask continuous import <results>` and `continuous record
 //!   ...` -- the router's finds brought back ([`crate::continuous`]), with
@@ -298,7 +298,7 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    the Unicode Character Database's files, fetched by hand into\n\
     \x20                    <directory>, checked against their published SHA-256 and taken\n\
     \x20                    in as the tree holds them; the width table written again\n\
-    \x20 schedule [list | run <job> | check <job> | install]\n\
+    \x20 schedule [list | run <job> | check <job> [<release>] | install]\n\
     \x20                    the CI's scheduled jobs: the snapshots stages 1 and 2 judge against\n\
     \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
     \x20                    the router's fuzzing and mutation finds brought into the checkout,\n\
