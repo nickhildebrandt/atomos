@@ -52,7 +52,8 @@ pub struct Manifest {
     /// manifest of this version, whatever the project declares by then,
     /// held to that digest (the coordinator's ruling of 2026-12-24).
     pub declaration: String,
-    /// The UKI: the system itself, which every output carries.
+    /// The UKI, the file a machine starts; the system it starts is in a slot
+    /// beside it, held to its `root_hash` (decision 0061).
     pub image: Image,
     /// Every file the build wrote, one per format (Q-085).
     pub outputs: Vec<Output>,
