@@ -116,12 +116,15 @@ pub enum Stage {
     Budgets,
     /// The mutants, by the router's VM.
     Mutation,
+    /// The feature tier run again under the candidate of Rust's next
+    /// release, in a toolchain home of its own (roadmap M0.279).
+    Candidate,
 }
 
 impl Stage {
     /// Every stage, in the order they run: cheap and fast first, so that a
     /// typo fails in seconds rather than after a machine was booted.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Commit,
         Self::Format,
         Self::Lint,
@@ -146,6 +149,7 @@ impl Stage {
         Self::Measurements,
         Self::Budgets,
         Self::Mutation,
+        Self::Candidate,
     ];
 
     /// The word the stage is written with.
@@ -176,12 +180,15 @@ impl Stage {
             Self::Measurements => "measurements",
             Self::Budgets => "budgets",
             Self::Mutation => "mutation",
+            Self::Candidate => "candidate",
         }
     }
 
     /// The tiers that run the stage: none for the fuzz targets' campaigns
     /// and the mutants, which the router's VM runs by name around the
-    /// clock; the gates replay the fuzz targets' corpora instead.
+    /// clock -- the gates replay the fuzz targets' corpora instead -- nor
+    /// for the candidate, run by name while a release's candidate is
+    /// recorded ([`Stage::named_by`]).
     #[must_use]
     pub fn tiers(self) -> &'static [Tier] {
         match self {
@@ -205,7 +212,19 @@ impl Stage {
             | Self::Outstanding
             | Self::Measurements
             | Self::Budgets => &[Tier::Release],
-            Self::Fuzz | Self::Mutation => &[],
+            Self::Fuzz | Self::Mutation | Self::Candidate => &[],
+        }
+    }
+
+    /// Who names the stage, where no tier runs it; none where a tier does.
+    #[must_use]
+    pub fn named_by(self) -> Option<&'static str> {
+        match self {
+            Self::Fuzz | Self::Mutation => Some("the router's VM runs it, by its name"),
+            Self::Candidate => Some(
+                "a gate VM runs it, by its name, while the toolchain snapshot records a candidate",
+            ),
+            _ => None,
         }
     }
 
@@ -382,6 +401,15 @@ mod tests {
         // and never a lower tier's gate (§5d rule 33).
         assert_eq!(Stage::Measurements.tiers(), [Tier::Release]);
         assert!(Stage::Fuzz.tiers().is_empty() && Stage::Mutation.tiers().is_empty());
+        // The candidate is no tier's: nothing about it turns a gate red.
+        assert!(Stage::Candidate.tiers().is_empty() && Stage::Candidate.compiles());
+        for stage in Stage::ALL {
+            assert_eq!(
+                stage.named_by().is_some(),
+                stage.tiers().is_empty(),
+                "{stage}"
+            );
+        }
         assert!(!Stage::Docs.compiles() && Stage::Clippy.compiles() && Stage::Fuzz.compiles());
         assert!(Stage::Replay.compiles());
     }
