@@ -2,11 +2,12 @@
 
 //! The programs a release puts beside `atomos`, as the tests hand them to
 //! every command: the tests' table of them is the Debian package's list, as
-//! ci/release-flags.sh reads it; each option in it is the one the command
-//! line's grammar names for that program; and the acceptance tests run an
-//! `atomos` with nothing beside it. The acceptance tests' `atomos` is a debug
-//! build; a program not handed to it was looked for beside it, in
-//! `target/debug`, where the effect stage builds nothing (2026-12-17).
+//! ci/release-flags.sh reads it, and each option in it is the one the
+//! command line's grammar names for that program. The tests' `atomos` is a
+//! debug build, which every test starts alone in a directory of its own
+//! (`common::atomos`, the one constructor of a run of it): a program not
+//! handed to it is missing on every machine, never found in `target/debug`
+//! beside it (2026-12-17).
 
 #[expect(
     dead_code,
@@ -852,149 +853,5 @@ fn each_command_s_programs_are_the_ones_its_grammar_takes_and_names() {
     assert!(
         said.contains("atomos validate is no command of COMMANDS"),
         "{said}"
-    );
-}
-
-#[test]
-fn the_acceptance_tests_run_atomos_alone_and_never_the_one_beside_the_debug_programs() {
-    // Every `atomos` the acceptance tests start is the copy in a directory
-    // of its own (`common::released::alone`): a program a test does not hand
-    // it is then missing on every machine, not only on a fresh one. Named
-    // anywhere else, the tests' own `atomos` would find what an earlier build
-    // left beside it. The one other place reads its bytes, to install it
-    // where a release puts it, with every program beside it.
-    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
-    let mut files: Vec<std::path::PathBuf> = ["acceptance", "qemu"]
-        .iter()
-        .flat_map(|directory| std::fs::read_dir(tests.join(directory)).expect("a directory"))
-        .map(|entry| entry.expect("an entry").path())
-        .chain([tests.join("qemu.rs")])
-        .collect();
-    files.sort();
-    let named: Vec<String> = files
-        .iter()
-        .filter(|file| {
-            std::fs::read_to_string(file)
-                .expect("a test's source")
-                .contains("CARGO_BIN_EXE_atomos\"")
-        })
-        .map(|file| {
-            file.strip_prefix(&tests)
-                .expect("under tests")
-                .display()
-                .to_string()
-        })
-        .collect();
-    assert_eq!(named, ["acceptance/manual.rs"]);
-}
-
-#[test]
-fn every_atomos_a_test_starts_keeps_its_state_in_the_tests_own_directory() {
-    // Every `atomos` a test starts, the tests' own or a copy of it, is
-    // handed the state directory of the build's tests (`common::state`) --
-    // by `common::atomos`, or where it starts, as a program a test drives
-    // while it runs is (ci/bounded-programs.tsv): none reads or writes the
-    // state of the person or the gate running the tests (roadmap M0.125,
-    // M0.144). One started by `Run::new`, or by `run::command` or
-    // `run::cleared` -- the one way a test starts a program (CONTRIBUTING.md
-    // §7) -- without it would keep its key in their home again.
-    fn sources(directory: &Path, found: &mut Vec<std::path::PathBuf>) {
-        for entry in std::fs::read_dir(directory).expect("a directory") {
-            let path = entry.expect("an entry").path();
-            if path.is_dir() {
-                sources(&path, found);
-            } else if path.extension().is_some_and(|extension| extension == "rs") {
-                found.push(path);
-            }
-        }
-    }
-    /// Each call that begins at a match of `opening` in `text`: its
-    /// argument, as far as its parenthesis closes, and the rest of its
-    /// statement, as far as the next `;` -- both with their white space
-    /// taken out.
-    fn starts<'a>(text: &'a str, opening: &'a str) -> impl Iterator<Item = (String, String)> + 'a {
-        text.match_indices(opening).map(move |(at, _)| {
-            let after = &text[at + opening.len()..];
-            let mut depth = 1_usize;
-            let end = after
-                .char_indices()
-                .find(|(_, character)| {
-                    match character {
-                        '(' => depth += 1,
-                        ')' => depth -= 1,
-                        _ => {}
-                    }
-                    depth == 0
-                })
-                .map_or(after.len(), |(index, _)| index);
-            let bare = |part: &str| -> String {
-                part.chars()
-                    .filter(|character| !character.is_whitespace())
-                    .collect()
-            };
-            let rest = &after[end..];
-            let statement = rest.find(';').map_or(rest, |index| &rest[..index]);
-            (bare(&after[..end]), bare(statement))
-        })
-    }
-    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
-    let mut files = Vec::new();
-    sources(&tests, &mut files);
-    files.sort();
-    // Spelt in parts, so that this test's own source starts nothing.
-    let binary = concat!("CARGO_BIN_EXE_", "atomos\"");
-    let state = concat!("common::", "state()");
-    let (run, command, cleared) = (
-        concat!("Run", "::new("),
-        concat!("run::", "command("),
-        concat!("run::", "cleared("),
-    );
-    let unstated = |text: &str, opening| -> Vec<String> {
-        starts(text, opening)
-            .filter(|(argument, statement)| {
-                (argument.contains(binary) || argument.ends_with("alone()"))
-                    && !statement.contains(state)
-            })
-            .map(|(argument, _)| format!("{opening}{argument})"))
-            .collect()
-    };
-    let mut started = Vec::new();
-    let mut handed = 0_usize;
-    for file in &files {
-        let text = std::fs::read_to_string(file).expect("a test's source");
-        let shown = file.strip_prefix(&tests).expect("under tests").display();
-        for opening in [run, command, cleared] {
-            started.extend(
-                unstated(&text, opening)
-                    .into_iter()
-                    .map(|start| format!("{shown}: {start}")),
-            );
-        }
-        handed += [
-            concat!("common::atomos", "("),
-            concat!("super::atomos", "("),
-            state,
-        ]
-        .iter()
-        .map(|start| text.matches(start).count())
-        .sum::<usize>();
-    }
-    assert!(
-        started.is_empty(),
-        "atomos started without the tests' state directory: {started:#?}"
-    );
-    assert!(handed > 20, "the starts are found where they are: {handed}");
-    // The reading finds a start wherever its lines break, and tells one
-    // handed the state directory from one that is not.
-    let bare = format!("let out = {run}\n        env!(\"{binary})\n    )\n    .args([\"-V\"]);");
-    assert_eq!(unstated(&bare, run), [format!("{run}env!(\"{binary}))")]);
-    let driven = format!(
-        "let child = {command}released::alone())\n    .env(\"XDG_STATE_HOME\", crate::{state})\n    .spawn();"
-    );
-    assert_eq!(unstated(&driven, command), Vec::<String>::new());
-    let undriven = format!("let child = {command}released::alone()).spawn(); {state};");
-    assert_eq!(
-        unstated(&undriven, command),
-        [format!("{command}released::alone())")]
     );
 }

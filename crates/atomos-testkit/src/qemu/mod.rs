@@ -7,10 +7,15 @@
 //! boots them lives here rather than in one test file that another would have
 //! to copy ([§11c](../../../CONTRIBUTING.md)).
 //!
-//! **Nothing here asserts.** What a boot proves is the caller's business; what
-//! this does is start a machine, wait for it to say something, and stop it
-//! again — including when the caller panics halfway, because a guest left
-//! running holds a gigabyte of somebody's memory until they notice.
+//! **Nothing here asserts but one thing.** What a boot proves is the caller's
+//! business; what this does is start a machine, wait for it to say something,
+//! and stop it again — including when the caller panics halfway, because a
+//! guest left running holds a gigabyte of somebody's memory until they
+//! notice. The one thing is what no test is to forget: every boot of a
+//! machine says it runs under the Secure Boot its firmware's store gives,
+//! and one whose kernel found it otherwise, or went on without saying, is
+//! refused at the first reading of its serial line that shows it
+//! ([`Machine::said`], decisions 0063 and 0102).
 
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
@@ -24,6 +29,7 @@ use atomos_qemu::machine::{
     TESTD_PORT, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
+use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 
 /// Why a machine could not be stopped by its power button.
@@ -51,6 +57,10 @@ pub enum Unstopped {
 pub struct Firmware {
     /// Its variables, which it writes — so each machine gets a copy.
     variables: PathBuf,
+    /// What the kernel of a machine started on it says of Secure Boot, as
+    /// its variables have it ([`atomos_qemu::variables::Store::secure_boot`]):
+    /// read from the store it was made with, never told by a test.
+    verdict: Verdict,
 }
 
 impl Firmware {
@@ -75,17 +85,19 @@ impl Firmware {
             panic!("{VARIABLES}: {why}; the effect stage checks for it and should have skipped")
         });
         let variables = workspace.join("enrolled.vars.fd");
-        std::fs::write(
-            &variables,
-            atomos_qemu::variables::enrolled(&blank, certificate, &[])
-                .expect("Debian's empty store has room for a certificate"),
-        )
-        .expect("a writable workspace");
+        let enrolled = atomos_qemu::variables::enrolled(&blank, certificate, &[])
+            .expect("Debian's empty store has room for a certificate");
+        let verdict = Verdict::of(
+            atomos_qemu::variables::read(&enrolled)
+                .expect("the store atomos_qemu enrolled reads back as one")
+                .secure_boot(),
+        );
+        std::fs::write(&variables, enrolled).expect("a writable workspace");
         assert!(
             Path::new(SECURE_FIRMWARE).exists(),
             "{SECURE_FIRMWARE} is missing; the effect stage checks for it and should have skipped"
         );
-        Self { variables }
+        Self { variables, verdict }
     }
 
     /// This firmware with its store changed as `changed` changes it -- a
@@ -111,7 +123,10 @@ impl Firmware {
         changed(&mut store);
         let variables = workspace.join(name);
         std::fs::write(&variables, store.bytes()).expect("a writable workspace");
-        Self { variables }
+        Self {
+            variables,
+            verdict: Verdict::of(store.secure_boot()),
+        }
     }
 }
 
@@ -370,11 +385,15 @@ const ASKED: &str = "asked.sock";
 
 /// A running machine: a PC under Secure Boot, on [`Firmware`] that enrols a
 /// db certificate, with a TPM, `swtpm`, its state in its workspace (decision
-/// 0063). Stopping it is [`Drop`]'s business.
+/// 0063) -- its kernel held to that at every reading of what it says
+/// ([`Self::said`]). Stopping it is [`Drop`]'s business.
 #[derive(Debug)]
 pub struct Machine {
     guest: Child,
     serial: PathBuf,
+    /// What its kernel is to say of Secure Boot, and the store that says
+    /// so: its firmware's.
+    secure_boot: (Verdict, PathBuf),
     /// Its serial line, connected for its life: what a test types goes down
     /// it. None where QEMU ended before it opened it -- a port it was told
     /// to forward taken, say -- which [`Self::pid`] then shows ended.
@@ -462,6 +481,7 @@ impl Machine {
         Self {
             guest,
             serial: prepared.serial,
+            secure_boot: (firmware.verdict, firmware.variables.clone()),
             line,
             qmp: prepared.qmp,
             asked,
@@ -653,10 +673,26 @@ impl Machine {
         self.guest.id()
     }
 
-    /// Everything the machine has said so far.
+    /// Everything the machine has said so far -- every reading of its
+    /// serial line is this one -- where its kernel found Secure Boot as its
+    /// firmware's store says: the verdict Linux says once a boot, `Secure
+    /// boot enabled` on a store that enforces it, `Secure boot disabled` on
+    /// one a test switched off ([`Firmware::changed`]) -- said in every boot
+    /// before the boot shows it started ([`atomos_qemu::verdict::breach`]).
+    ///
+    /// # Panics
+    ///
+    /// Where its kernel said it found Secure Boot otherwise, or a boot went
+    /// on without its kernel saying it: naming the line, the store, and the
+    /// decisions it breaks.
     #[must_use]
     pub fn said(&self) -> String {
-        heard(&self.serial)
+        let said = heard(&self.serial);
+        let (expected, variables) = &self.secure_boot;
+        if let Some(breach) = verdict::breach(*expected, &said) {
+            panic!("{}", verdict::refusal(*expected, breach, variables));
+        }
+        said
     }
 
     /// Wait until the machine has stopped itself, and return what it said.
@@ -1557,6 +1593,7 @@ mod tests {
         BLOCK, Bus, Disk, Display, Format, Forward, Identity, Network, Serial, Written,
     };
     use atomos_qemu::tpm::Tpm;
+    use atomos_qemu::verdict::Verdict;
 
     use super::{
         Firmware, Machine, Served, asked, bench, beside, booted_from, card, connected, credential,
@@ -1645,7 +1682,8 @@ mod tests {
         drop(prepared(&described(&workspace)));
         let mut machine = ended_before_its_line(
             &workspace,
-            "TESTD round 1 starts\nTESTD ok a \nTESTD summary 1 ok\nlogin: ",
+            "[    0.000000] Secure boot enabled\nTESTD round 1 starts\nTESTD ok a \n\
+             TESTD summary 1 ok\nlogin: ",
         );
         let patience = crate::timeout::Timeout::Answer.duration();
         assert!(
@@ -1656,7 +1694,7 @@ mod tests {
         assert!(
             machine
                 .finished(patience)
-                .starts_with("TESTD round 1 starts")
+                .starts_with("[    0.000000] Secure boot enabled\nTESTD round 1 starts")
         );
         let qemu = answering(&machine.qmp, 2);
         machine.reset().expect("reset");
@@ -1940,6 +1978,7 @@ mod tests {
             _directory: atomos_qemu::directory::Directory::open(workspace).expect("its directory"),
             guest: ended_at_once(),
             serial,
+            secure_boot: (Verdict::Enabled, workspace.join("enrolled.vars.fd")),
             line: None,
             qmp: workspace.join("qmp.sock"),
             asked: None,
@@ -2072,6 +2111,106 @@ mod tests {
                 crate::timeout::Timeout::Boot.duration()
             ),
             "could not set up host forwarding rule\n"
+        );
+    }
+
+    #[test]
+    fn a_running_machine_that_has_not_said_it_yet_is_read_again_until_its_patience_runs_out() {
+        // Requirement: a machine still running is read again until what is
+        // waited for is said, and no longer than the patience; then all it
+        // said is answered (the harness's waiting, §5d rule 35). Technique:
+        // boundary of the patience, on a machine whose QEMU stands in as a
+        // program that runs on. Oracle: what it said, and the time waited.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let mut machine = ended_before_its_line(temporary.path(), "BdsDxe: starting Boot0001\n");
+        stopped(&mut machine.guest);
+        machine.guest = crate::run::command("/usr/bin/sleep")
+            .arg("60")
+            .spawn()
+            .expect("sleep runs");
+        let patience = Duration::from_millis(500);
+        let began = std::time::Instant::now();
+        let said = machine.waiting_for(patience, |whole| whole.contains("TESTD summary"));
+        assert!(began.elapsed() >= patience, "{:?}", began.elapsed());
+        assert_eq!(said, "BdsDxe: starting Boot0001\n");
+    }
+
+    #[test]
+    fn a_machine_s_kernel_that_found_secure_boot_as_its_firmware_enforces_it_is_read_on() {
+        // Requirement: every machine starts under Secure Boot (decision
+        // 0063). Technique: state transition over the readings of one boot,
+        // before the kernel's verdict, after it, and after more lines.
+        // Oracle: the kernel's verdict and the store's, which agree.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let machine = ended_before_its_line(temporary.path(), "BdsDxe: starting Boot0001\n");
+        assert_eq!(machine.said(), "BdsDxe: starting Boot0001\n");
+        let enabled = "BdsDxe: starting Boot0001\n[    0.000000] Secure boot enabled\n\
+                       [    1.000000] systemd[1]: Reached target sysinit.target.\n";
+        std::fs::write(&machine.serial, enabled).expect("what it said");
+        assert_eq!(
+            machine.until(
+                &["sysinit.target"],
+                crate::timeout::Timeout::Boot.duration()
+            ),
+            enabled
+        );
+    }
+
+    #[test]
+    #[should_panic(
+        expected = "the machine's kernel said \"[    0.000000] Secure boot disabled\", where its \
+                    firmware's store"
+    )]
+    fn a_machine_s_kernel_that_found_secure_boot_off_on_a_firmware_that_enforces_it_is_refused() {
+        // The breaker (decision 0063): a machine on a firmware whose store
+        // enforces Secure Boot, whose kernel found it off -- as on Debian's
+        // plain OVMF or its store as it ships -- is refused at the first
+        // reading of its serial line that shows it, whatever the test
+        // waits for.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let machine = ended_before_its_line(
+            temporary.path(),
+            "[    0.000000] Secure boot disabled\nTESTD summary 1 held 0 failed\n",
+        );
+        let _ = machine.until(&["TESTD summary"], crate::timeout::Timeout::Boot.duration());
+    }
+
+    #[test]
+    #[should_panic(
+        expected = "the machine went as far as \"TESTD summary 1 held 0 failed\" \
+                               without its kernel saying what it found of Secure Boot"
+    )]
+    fn a_machine_whose_boot_went_on_without_its_kernel_s_verdict_is_refused() {
+        // The breaker of the positive claim (decision 0063, roadmap M20.5):
+        // a machine whose kernel said nothing of Secure Boot -- told to be
+        // quiet, its console elsewhere -- and whose boot went on is refused
+        // at the reading that shows it, never passed unseen.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let machine = ended_before_its_line(
+            temporary.path(),
+            "BdsDxe: starting Boot0001\nTESTD summary 1 held 0 failed\n",
+        );
+        let _ = machine.until(&["TESTD summary"], crate::timeout::Timeout::Boot.duration());
+    }
+
+    #[test]
+    fn a_machine_on_a_store_its_test_switched_off_is_held_to_a_kernel_that_found_it_off() {
+        // Decision 0102: the metamorphic pair -- the same line on a store
+        // switched off holds, and the other verdict is refused there.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let mut machine =
+            ended_before_its_line(temporary.path(), "[    0.000000] Secure boot disabled\n");
+        machine.secure_boot.0 = Verdict::Disabled;
+        assert_eq!(machine.said(), "[    0.000000] Secure boot disabled\n");
+        std::fs::write(&machine.serial, "[    0.000000] Secure boot enabled\n")
+            .expect("what it said");
+        let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| machine.said()))
+            .expect_err("a kernel that found it on is refused");
+        assert!(
+            refused
+                .downcast_ref::<String>()
+                .is_some_and(|said| said.contains("decision 0102")),
+            "{refused:?}"
         );
     }
 
@@ -2413,6 +2552,8 @@ mod tests {
         let store = read(&std::fs::read(&firmware.variables).expect("written")).expect("a store");
         let db = store.find("db", IMAGE_SECURITY_DATABASE).expect("a db");
         assert!(db.data.ends_with(b"a certificate, in DER"));
+        // Its kernel is to find Secure Boot enforced (decision 0063).
+        assert_eq!(firmware.verdict, Verdict::Enabled);
     }
 
     #[test]
@@ -2439,6 +2580,16 @@ mod tests {
                 .expect("room");
         });
         assert_eq!(changed.variables, temporary.path().join("off.vars.fd"));
+        // Its kernel is to find Secure Boot off, as its store has it
+        // (decision 0102) -- read from the store, not told; and a store
+        // changed otherwise still enforces it.
+        assert_eq!(changed.verdict, Verdict::Disabled);
+        let ordered = enrolled.changed(temporary.path(), "ordered.vars.fd", |store| {
+            store
+                .set("BootOrder", GLOBAL_VARIABLE, BOOT, &[0, 0])
+                .expect("room");
+        });
+        assert_eq!(ordered.verdict, Verdict::Enabled);
         let store = |firmware: &Firmware| {
             read(&std::fs::read(&firmware.variables).expect("written")).expect("a store")
         };
@@ -2468,7 +2619,10 @@ mod tests {
             .expect("a directory of the test's own");
         let variables = temporary.path().join("broken.vars.fd");
         std::fs::write(&variables, b"no firmware volume").expect("a writable directory");
-        let broken = Firmware { variables };
+        let broken = Firmware {
+            variables,
+            verdict: Verdict::Enabled,
+        };
         let _ = broken.changed(temporary.path(), "off.vars.fd", |_| {});
     }
 
@@ -3031,7 +3185,10 @@ mod tests {
         #[test]
         fn a_line_told_the_daemon_is_on_its_line_and_its_answer_read_from_after_it() {
             let temporary = tempfile::tempdir().expect("a directory of the test's own");
-            let mut machine = super::ended_before_its_line(temporary.path(), "TESTD full old\n");
+            let mut machine = super::ended_before_its_line(
+                temporary.path(),
+                "[    0.000000] Secure boot enabled\nTESTD full old\n",
+            );
             let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
             machine.asked = Some(ours);
             let serial = machine.serial.clone();

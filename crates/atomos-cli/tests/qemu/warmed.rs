@@ -227,7 +227,7 @@ fn checkout_built(
         desktop.display(),
         crate::common::released::LAY
     );
-    let run = crate::common::atomos(crate::common::released::alone())
+    let run = crate::common::atomos()
         .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
         .env_remove("ATOMOS_CACHE_SIZE")
         .current_dir(project)

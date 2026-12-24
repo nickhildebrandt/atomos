@@ -56,6 +56,7 @@ mod telemetry;
 pub(crate) mod time;
 pub mod traffic;
 mod trust;
+mod unit_files;
 mod updates;
 mod users;
 mod vault;
@@ -63,6 +64,7 @@ pub mod wire;
 mod wireguard;
 pub mod world;
 
+use self::unit_files::{AddedUnit, DropIn, Section};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 
@@ -1565,18 +1567,6 @@ fn covered(path: &str) -> Breaker {
     }
 }
 
-/// The section of a unit a breaker's drop-in, or the unit it writes whole,
-/// writes `lines` in.
-#[derive(Debug, Clone, Copy)]
-enum Section {
-    Unit,
-    Service,
-    Socket,
-    Timer,
-    Install,
-    Slice,
-}
-
 /// The script that holds the ingress program back from `interface`, which
 /// `ingress:dhcp_held_back/<network>` hands the machine it asks to run
 /// ([`Check::DhcpHeldBack`], decision 0086): a runtime drop-in of its own
@@ -1589,14 +1579,10 @@ enum Section {
 /// one place a unit's section is laid over a machine under test.
 fn holding_back(interface: &str) -> String {
     let unit = atomos_ingress::program::instance(interface);
-    let (laid, _) = drop_in(
-        &unit,
-        HELD_BACK_DROP_IN,
-        &[(
-            Section::Service,
-            "ExecStart=\nExecStart=/usr/bin/sleep infinity\nTimeoutStartSec=infinity\n",
-        )],
-    );
+    let laid = DropIn::new(&unit, HELD_BACK_DROP_IN).laid(&[(
+        Section::Service,
+        "ExecStart=\nExecStart=/usr/bin/sleep infinity\nTimeoutStartSec=infinity\n",
+    )]);
     format!("{laid} && systemctl --no-block restart {}", quoted(&unit))
 }
 
@@ -1607,7 +1593,7 @@ fn releasing(interface: &str) -> String {
     let unit = atomos_ingress::program::instance(interface);
     format!(
         "rm -f {} && systemctl daemon-reload && systemctl restart {}",
-        dropped_at(&unit, HELD_BACK_DROP_IN),
+        DropIn::new(&unit, HELD_BACK_DROP_IN).file(),
         quoted(&unit)
     )
 }
@@ -1617,8 +1603,8 @@ const HELD_BACK_DROP_IN: &str = "atomos-held-back";
 
 /// A breaker that lays a drop-in over `unit`, `lines` in `section`, where
 /// systemd reads it and nothing writes, and takes it away again (Q-230): the
-/// unit keeps running, and what systemd says of it changes. The one place a
-/// claim's breaker writes a unit's section, which no image carries: the
+/// unit keeps running, and what systemd says of it changes. Laid as every
+/// breaker's drop-in is ([`DropIn`]), under a name no image carries: the
 /// hardening check excepts it.
 fn dropped_in(unit: &str, section: Section, lines: &str) -> Breaker {
     dropped_in_sections(unit, &[(section, lines)], None)
@@ -1632,7 +1618,8 @@ fn dropped_in_sections(
     sections: &[(Section, &str)],
     then: Option<(&str, &str)>,
 ) -> Breaker {
-    let (breaks, mends) = drop_in(unit, BROKEN_DROP_IN, sections);
+    let drop_in = DropIn::new(unit, BROKEN_DROP_IN);
+    let (breaks, mends) = (drop_in.laid(sections), drop_in.taken());
     match then {
         None => Breaker::Commands { breaks, mends },
         Some((broken, mended)) => Breaker::Commands {
@@ -1644,69 +1631,6 @@ fn dropped_in_sections(
 
 /// What a breaker's drop-in is named.
 const BROKEN_DROP_IN: &str = "atomos-broken";
-
-/// The commands that lay a drop-in `name` over `unit`, with lines in each of
-/// `sections`, and that take it away again: what [`dropped_in`] breaks and
-/// mends with, and what a claim asked inside a unit's own confinement
-/// starts an instance of it with -- under a name of its own, as systemd
-/// reads the instance's drop-in alone of two named alike, the template's
-/// and its instance's, and a breaker's on the template would go unread.
-fn drop_in(unit: &str, name: &str, sections: &[(Section, &str)]) -> (String, String) {
-    let directory = quoted(&format!("{RUNTIME_UNITS}/{unit}.d"));
-    let file = dropped_at(unit, name);
-    (
-        format!(
-            "mkdir -p {directory} && printf %s {} > {file} && systemctl daemon-reload",
-            quoted(&sections_written(sections))
-        ),
-        format!("rm {file} && systemctl daemon-reload"),
-    )
-}
-
-/// The command that writes a whole unit to `path`, quoted for the shell
-/// where it needs to be already, with `lines` in each of `sections`: a unit
-/// a breaker puts where its package left none, as the timers of
-/// `hardening:not_periodic/<timer>` are. Beside the drop-ins, the one place
-/// a claim's breaker writes a unit's section.
-fn unit_written(path: &str, sections: &[(Section, &str)]) -> String {
-    format!(
-        "printf '%s\\n' {} > {path}",
-        quoted(&sections_written(sections))
-    )
-}
-
-/// `sections` as a unit file writes them: each header on a line of its own,
-/// its lines under it.
-fn sections_written(sections: &[(Section, &str)]) -> String {
-    sections
-        .iter()
-        .map(|(section, lines)| {
-            let header = match section {
-                Section::Unit => "[Unit]",
-                Section::Service => "[Service]",
-                Section::Socket => "[Socket]",
-                Section::Timer => "[Timer]",
-                Section::Install => "[Install]",
-                Section::Slice => "[Slice]",
-            };
-            format!("{header}\n{lines}")
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// Where systemd reads the units and drop-ins laid over a running machine,
-/// which go with its next start.
-const RUNTIME_UNITS: &str = "/run/systemd/system";
-
-/// The drop-in `name` over `unit` that [`drop_in`] lays, its directory
-/// quoted for the shell as [`drop_in`] writes it.
-fn dropped_at(unit: &str, name: &str) -> String {
-    format!(
-        "{}/{name}.conf",
-        quoted(&format!("{RUNTIME_UNITS}/{unit}.d"))
-    )
-}
 
 /// That the fetcher's `request` for the loader `service` (decisions 0089
 /// and 0092) is taken: no request is left in the fetcher's requests'

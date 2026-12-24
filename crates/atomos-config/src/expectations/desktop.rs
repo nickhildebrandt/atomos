@@ -35,7 +35,7 @@
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why};
 use crate::schema::desktop::{BROWSER, MANUAL, pages};
 use crate::schema::{Config, FileCopy};
 
@@ -162,18 +162,19 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// systemd knows no kiosk unit on a desktop's machine. Broken by laying
-/// one, a unit that does nothing, where systemd reads the units of the
-/// moment, for as long as the breaker holds.
+/// systemd knows no kiosk unit on a desktop's machine. Broken by adding
+/// one, a unit that does nothing, where systemd reads units first
+/// ([`AddedUnit`]), for as long as the breaker holds.
 fn no_kiosk_login(origin: Origin) -> Expectation {
     let unit = format!("{}.service", crate::schema::kiosk::UNIT);
-    let laid = format!("/run/systemd/system/{unit}");
+    let added = AddedUnit::new(&unit);
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
-                "printf '[Service]\\nExecStart=/bin/true\\n' > {laid} && systemctl daemon-reload"
+                "{} && systemctl daemon-reload",
+                added.laid(&[(Section::Service, "ExecStart=/bin/true")])
             ),
-            mends: format!("rm {laid} && systemctl daemon-reload"),
+            mends: format!("rm {} && systemctl daemon-reload", added.file()),
         },
         id: "desktop:no-kiosk".to_owned(),
         level: Level::Two,

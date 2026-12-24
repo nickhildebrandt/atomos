@@ -83,7 +83,7 @@ fn recorded_by(at: &Path, atomos: &'static str, commit: Option<&str>) {
 }
 
 fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
-    let produced = common::atomos(env!("CARGO_BIN_EXE_atomos"))
+    let produced = common::atomos()
         .env(
             "ATOMOS_ADMIN_KEY",
             concat!(
