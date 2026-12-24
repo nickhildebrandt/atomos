@@ -33,63 +33,46 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
 
 /// An account that joins another declared account's group is made after it,
 /// whose group that is -- so a circle of accounts each joining the next one's
-/// group is one none of which can be made first.
+/// group is one none of which can be made first. Every circle is named, each
+/// account on it at the entry of its groups that names the next.
 fn accounts_join_no_circle_of_groups(path: &str, config: &Config) -> Result<(), Error> {
-    let joins = |name: &str| -> Vec<&str> {
-        config
-            .users
-            .iter()
-            .find(|user| user.name.value == name)
-            .map_or_default(|user| {
-                user.groups
-                    .iter()
-                    .map(|group| group.value.as_str())
-                    .filter(|group| {
-                        *group != name && config.users.iter().any(|user| user.name.value == *group)
-                    })
-                    .collect()
-            })
+    let Err(circles) = crate::schema::in_order(&config.users) else {
+        return Ok(());
     };
-    for user in &config.users {
-        // Every account the groups lead to from this one, a step at a time.
-        let start = user.name.value.as_str();
-        let mut seen: Vec<&str> = Vec::new();
-        let mut pending = joins(start);
-        while let Some(next) = pending.pop() {
-            if next == start {
-                let group = user
-                    .groups
-                    .iter()
-                    .find(|group| {
-                        group.value != start && joins(start).contains(&group.value.as_str())
-                    })
-                    .unwrap_or(&user.name);
-                return Err(Contradiction {
+    let problem = format!(
+        "accounts join groups that, through the groups each account joins, lead each back to \
+         its own: {}",
+        atomos_error::said(&circles)
+    );
+    // The first account on a circle is where it is said, and every other
+    // join beside it.
+    let contradiction = circles.circles.iter().flatten().fold(
+        None,
+        |contradiction: Option<Contradiction>, (user, group)| {
+            let anchor = Anchor {
+                location: location(group),
+                field: "users.groups".to_owned(),
+                note: format!("{} joins {}'s group", user.name.value, group.value),
+            };
+            Some(match contradiction {
+                None => Contradiction {
                     path: path.to_owned(),
-                    problem: format!(
-                        "{start:?} joins a group that, through the groups each account joins, \
-                         leads back to its own"
-                    ),
-                    primary: Anchor {
-                        location: location(group),
-                        field: "users.groups".to_owned(),
-                        note: format!("{start} joins {}'s group", group.value),
-                    },
+                    problem: problem.clone(),
+                    primary: anchor,
                     related: Vec::new(),
-                    remedy: "an account is made after the accounts whose groups it joins, and a \
-                             circle has no first: let one of them not join the other's group, \
+                    remedy: "an account is made after the accounts whose groups it joins, and \
+                             a circle has no first: let one of them not join the other's group, \
                              or put both in a group of its own"
                         .to_owned(),
+                },
+                Some(mut contradiction) => {
+                    contradiction.related.push(anchor);
+                    contradiction
                 }
-                .at());
-            }
-            if !seen.contains(&next) {
-                seen.push(next);
-                pending.extend(joins(next));
-            }
-        }
-    }
-    Ok(())
+            })
+        },
+    );
+    contradiction.map_or(Ok(()), |contradiction| Err(contradiction.at()))
 }
 
 /// Whether the image has this user or group: one the configuration declares

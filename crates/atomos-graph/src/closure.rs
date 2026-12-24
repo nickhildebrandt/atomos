@@ -105,7 +105,7 @@ impl<N, E> Graph<N, E> {
 
     /// A node's neighbours over the `selected` relations in `direction`,
     /// each with the edge's place, in the edges' order.
-    fn neighbours<'a>(
+    pub(crate) fn neighbours<'a>(
         &'a self,
         node: usize,
         direction: Direction,

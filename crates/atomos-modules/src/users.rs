@@ -61,30 +61,19 @@ const GROUP_SEPARATOR: char = ',';
 #[derive(Debug)]
 pub struct Users;
 
-/// The accounts in an order they can be made in: one that joins the group of
-/// another declared account after that account, whose group it is -- and
-/// otherwise as declared.
-///
-/// By how deep each is in the chain of groups: one joining nobody's is first,
-/// one joining its group second, and so on. Worked out as many times as there
-/// are accounts, which is as long as a chain can be; a circle, refused before
-/// the build, stops growing there.
-fn in_order(users: &[atomos_config::schema::User]) -> Vec<&atomos_config::schema::User> {
-    let position = |name: &str| users.iter().position(|user| user.name.value == name);
-    let mut depth = vec![0usize; users.len()];
-    for _ in 0..users.len() {
-        for (at, user) in users.iter().enumerate() {
-            for group in &user.groups {
-                if let Some(theirs) = position(&group.value).filter(|theirs| *theirs != at) {
-                    depth[at] = depth[at].max(depth[theirs] + 1).min(users.len());
-                }
-            }
-        }
-    }
-    let mut order: Vec<usize> = (0..users.len()).collect();
-    // Stable: among accounts as deep as each other, as declared.
-    order.sort_by_key(|at| depth[*at]);
-    order.into_iter().map(|at| &users[at]).collect()
+/// The accounts in the order they are made in: the configuration's one
+/// order of them ([`atomos_config::schema::in_order`]), which `validate`
+/// refuses a circle of before any build.
+fn in_order(
+    users: &[atomos_config::schema::User],
+) -> Result<Vec<&atomos_config::schema::User>, Error> {
+    atomos_config::schema::in_order(users).map_err(|circles| Error::Contradiction {
+        module: ID,
+        problem: format!(
+            "the accounts join each other's groups in a circle, which no order can make: {}",
+            atomos_error::said(&circles)
+        ),
+    })
 }
 
 impl Module for Users {
@@ -106,7 +95,7 @@ impl Module for Users {
         // Every account's id, from its name and the names of the others
         // (Q-125): in the step, because a different id is a different account.
         let planned = atomos_config::accounts::planned(&config.users);
-        let mut steps: Vec<Step> = in_order(&config.users)
+        let mut steps: Vec<Step> = in_order(&config.users)?
             .into_iter()
             .map(|user| {
                 let step = Step::new(
@@ -309,4 +298,65 @@ fn split(value: &str, separator: char) -> Vec<String> {
         .filter(|part| !part.trim().is_empty())
         .map(|part| part.trim().to_owned())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_config::schema::User;
+    use atomos_modulekit::module::Error;
+    use atomos_yaml::{Location, Spanned};
+
+    use super::in_order;
+
+    /// A service account of this name, joining these groups.
+    fn account(name: &str, groups: &[&str]) -> User {
+        let at = |text: &str| Spanned::new(text.to_owned(), Location::new(1, 1, 0));
+        User {
+            name: at(name),
+            groups: groups.iter().map(|group| at(group)).collect(),
+            shell: None,
+            service: Spanned::new(true, Location::new(1, 1, 0)),
+        }
+    }
+
+    #[test]
+    fn accounts_are_made_after_the_one_whose_group_they_join_and_a_circle_is_refused() {
+        // Oracle: the configuration's rule (Q-125, §12b): an account after the
+        // account whose group it joins, else as declared.
+        let users = [
+            account("ada", &["backups"]),
+            account("backups", &[]),
+            account("web", &[]),
+        ];
+        let names: Vec<&str> = in_order(&users)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .into_iter()
+            .map(|user| user.name.value.as_str())
+            .collect();
+        assert_eq!(names, ["backups", "web", "ada"]);
+
+        // A configuration no check has refused, as a module's build might be
+        // handed: the circle is named, every account on it.
+        let users = [account("app", &["web"]), account("web", &["app"])];
+        let error = in_order(&users).expect_err("a circle");
+        // The configuration's contradiction, not something the module
+        // cannot do.
+        assert!(
+            matches!(
+                error,
+                Error::Contradiction {
+                    module: super::ID,
+                    ..
+                }
+            ),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(
+            error.to_string(),
+            "users: the configuration contradicts itself: the accounts join each other's groups \
+             in a circle, which no order can make: app joins the group web, web joins the group \
+             app"
+        );
+    }
 }

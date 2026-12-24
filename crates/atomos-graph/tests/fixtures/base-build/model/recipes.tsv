@@ -1,0 +1,309 @@
+layer	strand	debian_source	status	version	build_system	host_tools	build_deps
+0	r1	-(binutils)	build	2.47	autoconf configure + GNU make	C compiler; make; texinfo (optional)	-
+0	r1	linux-signed-amd64	build	7.3.10	Kbuild	make>=4.0; clang/LLVM>=17.0.1 (LLVM=1, recommended) or gcc>=8.1; binutils>=2.30; bc; flex; bison; perl; openssl+libcrypto; libelf (objtool); cpio; zstd; (rustc>=1.85+bindgen>=0.71.1 only if RUST for nova)	none (freestanding; host tools only)
+1	r1	glibc	build	2.44 (+ pinned commit of release/2.44/master proposed)	autoconf configure + GNU make	GCC >= 12.1 (GCC 16.2); GNU binutils >= 2.39 (2.47); make >= 4; gawk; bison >= 2.7; python3 >= 3.4; sed; Linux UAPI headers; no msgfmt (no translations)	Linux UAPI headers; GCC libgcc (build)
+2	r1	-(busybox)	build	1.38.0	Kconfig + GNU make (allnoconfig + list)	C compiler; make	glibc (static libc.a)
+2	r1	-(libbz2-rs)	build	0.2.8	cargo (+ cargo-c or link step for soname libbz2.so.1.0)	Rust 1.100.1 (MSRV 1.82)	glibc
+2	r1	-(libfyaml)	build	0.9.6	autotools or CMake	cmake or sh+make; C compiler	glibc
+2	r1	-(zlib-rs)	build	0.6.10	cargo (+ link step with zlib.map version script, or cargo-c)	Rust 1.100.1 (MSRV 1.75); cc/ld for the link step	glibc
+2	r3	alsa-lib	build	1.2.16.1	autotools	-	-
+2	r1	attr	build	2.6.0	autotools	cc; make; pkg-config	glibc
+2	r1	brotli	build	1.2.1	CMake >= 3.15	cmake; cc	glibc
+2	r3	cdparanoia	dropped	10.2	autoconf (configure.in) + make	autoconf	-
+2	r3	dav1d	build	1.5.5	meson	meson, ninja, nasm >= 2.14 (meson.build:535-539)	-
+2	r1	expat	build	2.11.0	CMake or autotools	cmake or sh+make; C compiler	glibc
+2	r3	ffmpeg	build	9.1	own configure + make	nasm	-
+2	r1	findutils	interim build until atomos's own (corecommands)	4.11.0	autoconf + gnulib (a575239e4736)	cc; make	glibc
+2	r2	fribidi	build	1.0.18	meson	-	-
+2	r1	gcc-14	build	16.2.0	autoconf configure + GNU make (3-stage bootstrap)	ISO C++14 compiler; binutils 2.47; GMP 6.3.0; MPFR 4.2.2; MPC 1.3.1; isl 0.24 (optional); all host only	glibc; binutils
+2	r1	gmp	build	6.3.0	autoconf + libtool (configure shipped)	cc; make; GNU m4	glibc
+2	r1	gzip	interim build until atomos's own (corecommands)	1.15	autoconf + gnulib (331c8d065a8a)	cc; make	glibc
+2	r2	intel-gmmlib	build	22.11.0	CMake	C++ compiler	-
+2	r1	kbd	build	2.10.0	autotools	cc; make; bison; flex; pkg-config	glibc
+2	r3	lame	build	4.1	autotools	nasm optional	-
+2	r3	lcms2	build	2.20	meson (or autotools)	meson, ninja	-
+2	r1	libcap-ng	build	1.0	autotools from git (autogen.sh)	autoconf; automake; libtool; cc; make; pkg-config	glibc
+2	r1	libcap2	build	2.78	make (Make.Rules)	cc; make; sed; grep (gperf optional, set USE_GPERF=no)	glibc
+2	r2	libdatrie	build	0.2.14	autotools	-	-
+2	r2	libevdev	build	1.14.0	meson	python3	-
+2	r1	libevent	build	2.1.13-stable	autoconf (shipped configure) or CMake	cc; make	glibc
+2	r1	libffi	build	3.8.3	autotools	sh; make; C compiler	glibc
+2	r2	libglvnd	build	1.7.1	meson	python3	-
+2	r1	libgpg-error	build (held by libgcrypt20 <- libsecret)	1.62	autotools	make; cc	glibc
+2	r1	libidn2	dropped	2.3.8	autotools	make; cc	glibc
+2	r3	libjpeg-turbo	build	3.2.2	CMake	cmake, nasm (SIMD)	-
+2	r1	libmnl	build	1.0.5	autoconf	cc; make	glibc
+2	r1	libnl3	build	3.12.0	autoconf	cc; make; flex/bison (E)	glibc
+2	r3	libogg	build	1.3.6	CMake (or autotools)	cmake	-
+2	r1	libpcap	build	1.11.1	autoconf or CMake	cc; make; flex; bison	glibc
+2	r1	libpsl	build	0.23.3	meson	meson; ninja; python3	glibc
+2	r1	libseccomp	build	2.6.2	autotools (configure shipped)	cc; make; gperf	glibc
+2	r3	libsndfile	build	1.2.2	CMake (or autotools)	cmake	-
+2	r1	libtirpc	build	1.3.8	autoconf	cc; make	glibc
+2	r3	libunibreak	build	8.0.1	autotools	-	-
+2	r3	libvpx	build	1.17.0	own configure + make	nasm or yasm	-
+2	r3	libwebp	build	1.6.0	CMake (or autotools)	cmake	-
+2	r1	libxcrypt	build	4.5.2	autotools (tarball)	make; perl>=5.14	glibc
+2	r2	libxml2	build	2.15.4	meson	python3 not needed with python=disabled	-
+2	r1	libzstd	build	1.6.0	Makefile (lib/); meson/cmake alternatives	make; C compiler	glibc
+2	r1	lua5.4	build	5.5.1	Makefile (make linux MYCFLAGS=-fPIC)	make; C compiler	glibc
+2	r3	mpg123	build	1.34.1	autotools	nasm or yasm optional (--with-cpu)	-
+2	r1	ncurses	build	6.6	autoconf (configure shipped)	cc; make; host tic (built natively) for terminfo subset	glibc
+2	r1	nghttp2	build	1.72.0	autotools (or CMake)	make; cc; pkg-config	glibc
+2	r4	nspr	build	the release NSS 3.135 requires (read from NSS at NSS_3_135_RTM)	make (autoconf)		glibc
+2	r1	openssl	build	3.5.10	Configure (Perl) + make	perl5 core modules; Text::Template; make; cc	glibc
+2	r3	opus	build	1.6.1	meson (CMake also)	meson, ninja	-
+2	r3	orc	build	0.4.44	meson	meson, ninja	-
+2	r1	pcre2	build	10.50	CMake >= 3.15	cmake; cc	glibc
+2	r2	pixman	build	0.46.4	meson	-	-
+2	r1	sed	interim build until atomos's own (corecommands)	4.10	autoconf + gnulib (15211966deb5)	cc; make	glibc
+2	r1	sqlite3	build	3.55.0	autosetup (bundled jimsh0.c; no Tcl)	cc for jimsh; make	glibc
+2	r3	svt-av1	build	4.3.1	CMake	cmake, nasm (CMakeLists.txt:115-117)	-
+2	r1	tzdata	build	2026f	make (zic)	cc; make; awk (zic from tzcode2026f, build host only)	-
+2	r2	vulkan-loader	build	1.4.372	CMake	python3 (only with LOADER_CODEGEN); Vulkan-Headers 1.4.372	Vulkan-Headers (build)
+2	r3	wireless-regdb	build	2026.09.03	none (install regulatory.db and regulatory.db.p7s as released; Makefile:46-62 would re-sign with our key, not used)	-	-
+2	r3	x264	build	stable b35605ac (core 165; x264.h:48)	own configure + make	nasm >= 2.13	-
+2	r3	x265	build	4.2	CMake (source/)	cmake, nasm	-
+2	r2	xkeyboard-config	build	2.49	meson (data)	python3; xsltproc optional; gettext	-
+2	r1	xz-utils	build	5.8.5	autotools (pre-generated configure)	sh; make; C compiler	glibc
+3	r1	acl	build	2.4.0	autotools	cc; make; pkg-config	attr (headers attr/error_context.h); glibc
+3	r3	alsa-ucm-conf	build	1.2.16.1	none (copy ucm2/ to /usr/share/alsa/ucm2)	-	- (runtime: alsa-lib)
+3	r1	bash	dropped (not in the standard image: the owner, 2026-12-23 02:54; runs in dev environments)	5.3 + upstream patches bash53-001..020	autoconf (configure shipped)	cc; make; patch	ncurses (libtinfo, group H); glibc
+3	r1	curl	build	8.24.0	autotools (generated configure in tarball)	sh; make; cc; pkg-config	openssl; nghttp2; libpsl; libidn2; zlib-rs; libzstd; brotli
+3	r1	dbus	build (libdbus only); daemon replaced by atomos-bus (M22.39)	1.16.6 (libdbus only, tag; date unverified)	meson	-	expat; glibc
+3	r1	elfutils	build	0.197	autotools	gcc; make; m4; pkg-config (flex/bison maintainer mode only, unverified)	zlib (zlib-rs compat); libzstd
+3	r3	flac	build	1.5.0	CMake (or autotools)	cmake	libogg
+3	r1	grep	interim build until atomos's own (corecommands)	3.12	autoconf + gnulib (3773db653242)	cc; make; pkg-config	pcre2; glibc
+3	r3	jpeg-xl	build	0.13.0	CMake	cmake, C++17 compiler	lcms2, highway (R1), brotli (R1)
+3	r1	kmod	build	34.4	meson >=0.61	meson; ninja; python3; pkg-config	openssl (libcrypto); zstd; glibc
+3	r1	libgcrypt20	build (held by libsecret crypto; systemd v263 no longer needs it)	1.12.5	autotools	make; cc	libgpg-error
+3	r1	libnftnl	build	1.3.2	autoconf	cc; make; pkg-config	libmnl
+3	r3	libpng1.6	build	1.6.59	CMake (or autotools)	cmake	zlib (zlib-rs, R1)
+3	r2	libthai	build	0.1.30	autotools	trietool from libdatrie (native)	libdatrie
+3	r3	libvorbis	build	1.3.7	CMake (or autotools)	cmake	libogg
+3	r2	libxkbcommon	build	1.13.3	meson	bison>=3.6	xkeyboard-config (data at run time)
+3	r2	llvm-toolchain-19	build	23.1.8	CMake + ninja	C++17 compiler, python3; host build adds clang (LLVM_ENABLE_PROJECTS=clang) for mesa_clc only	zlib/zstd optional (R1)
+3	r2	mpclib3	build	1.4.1	autotools	-	gmp, mpfr
+3	r2	mpfr4	build	4.2.2	autotools	-	gmp (R1)
+3	r4	nss	build	3.135 (NSS_3_135_RTM, r4.md:143,184)	gyp/make (E)		nspr, sqlite3, zlib
+3	r1	pam	build	1.7.4	meson+ninja	meson; ninja; (flex/bison optional)	glibc; libxcrypt
+3	r1	procps	interim build until atomos's own (corecommands)	4.0.8	autotools (configure shipped)	cc; make; pkg-config	ncurses; glibc
+3	r3	pulseaudio	build	17.0	meson	meson, ninja, m4	libsndfile
+3	r3	tiff	build	4.7.2	CMake (or autotools)	cmake	libjpeg-turbo, zlib (R1)
+3	r1	tpm2-tss	build	4.2.3	autotools (tarball)	make; pkg-config; systemd-sysusers on build host (else sysusers file not installed)	glibc; openssl 3.5
+3	r2	wayland	build	1.26.0	meson	expat + python3 for wayland-scanner (native build)	expat (R1, scanner); libffi (R1)
+4	r1	coreutils	interim build until atomos's own (corecommands)	9.12	autoconf + gnulib (106e9b2384d0)	cc; make	acl; attr (group H); glibc
+4	r2	freetype	build	2.15.0	meson	python3	zlib (R1), libpng (R3)
+4	r1	nftables	build	1.1.7	autoconf	cc; make; pkg-config; bison/flex unless prebuilt parser; asciidoc a2x for man pages	libmnl; libnftnl; glibc
+4	r1	openssh	build	10.6p2	autoconf (shipped configure)	cc; make; pkg-config	openssl; pam; libxcrypt; glibc
+4	r1	systemd	build	263 (alt. 262.3)	meson+ninja	python3>=3.9+jinja2; pyelftools; gperf; pkg-config; gcc>=8.4; binutils	glibc; util-linux libs (libmount; libblkid); libxcrypt; libseccomp; acl; kmod; linux-pam; openssl 3.5; tpm2-tss (headers); zstd; pcre2 (headers); xkbcommon (headers)
+4	r3	wpa	build	2.12.2	.config + make (wpa_supplicant/.config, hostapd/.config)	pkg-config	openssl (R1), libnl3 (R1), dbus (R1)
+5	r2	fontconfig	build	2.18.4	meson	python3, gperf	freetype, expat (R1)
+5	r2	libdrm	build	2.4.134	meson	python3	libudev not needed (udev=false)
+5	r1	rust-zram-generator	build	1.2.1	cargo + Makefile	rustc/cargo; make; pkg-config + systemd.pc	systemd (unit dirs via pkg-config); crates anyhow, clap, liboverdrop, rust-ini, log, fasteval
+5	r1	shadow	build	4.20.5	autotools (tarball)	make; pkg-config; setcap (only with --with-fcaps)	glibc; libxcrypt; linux-pam; systemd (libsystemd)
+5	r1	smartmontools	build	7.5	autotools (configure shipped)	g++; make; pkg-config	systemd (libsystemd); libstdc++; glibc
+5	r1	unbound	build	1.26.3	autoconf (shipped configure)	cc; make; pkg-config	openssl; libevent; expat (build-time); systemd (libsystemd); glibc
+5	r1	util-linux	build (libraries: libblkid, libmount, libuuid, libsmartcols, libfdisk); interim build (programs, until atomos's own (corecommands))	2.42.4	autotools (tarball); two stages	make; pkg-config	stage1: glibc; stage2: glibc; libcap-ng; libxcrypt; linux-pam; libsystemd
+6	r1	e2fsprogs	build	1.47.4	autotools (configure shipped)	cc; make; pkg-config	util-linux (libuuid; libblkid); glibc
+6	r2	glib2.0	build	2.90.3	meson	python3 (gdbus-codegen, glib-mkenums at build)	pcre2, libffi, zlib, libmount (R1); gvdb (bundled)
+6	r2	libva	build	2.24.1	meson	-	libdrm
+7	r2	at-spi2-core	build	2.62.2	meson	python3	glib, libxml2, libdbus (R1)
+7	r2	cairo	build	1.18.6	meson	python3	pixman, freetype, fontconfig, libpng (R3), zlib, glib
+7	r2	dconf	build	51.0	meson	python3; dbus-1.pc for the service dir	glib; dbus-1 pkg-config file (R1)
+7	r2	graphene	build	1.10.8	meson	python3	glib
+7	r2	gsettings-desktop-schemas	build	51.0	meson (data)	glib-compile-schemas at image build; gettext	glib (tools)
+7	r3	gstreamer1.0	build	1.28.10	meson	meson, ninja, flex, bison, python3	glib (R2)
+7	r2	harfbuzz	build	15.2.0	meson	python3 (ragel not needed for release tarball, E)	glib, freetype
+7	r2	intel-media-driver	build	26.4.4	CMake	C++ compiler	libva, intel-gmmlib
+7	r2	libgudev	build	238	meson	-	glib, libudev (R1)
+7	r2	mesa	build	26.3.3	meson >=1.7 + ninja	python3>=3.10+mako+pyyaml; glslangValidator>=12.2; bison/flex; rustc>=1.85, bindgen>=0.71.1, cbindgen (NVK); clang+LLVM 23 + SPIRV-LLVM-Translator 23.1.x + SPIRV-Tools (mesa_clc host build); wayland-scanner; crates via subprojects/*-rs.wrap (sha256 in wrap)	libdrm(+amdgpu), libglvnd, wayland(+protocols>=1.49), libva (build), LLVM (static), libelf (elfutils, R1), expat, zlib, zstd, libudev (R1); vulkan-headers (build)
+7	r2	shared-mime-info	build	2.5.1	meson	xmlto/gettext for translations	glib, libxml2
+8	r2	gdk-pixbuf	build	2.44.8	meson	python3	glib, libpng, libjpeg-turbo (R3), shared-mime-info (data)
+8	r3	libass	build	0.17.5	autotools or meson	nasm (asm), meson/ninja or autotools	freetype, fribidi, harfbuzz, fontconfig (R2), libunibreak
+8	r2	libepoxy	build	1.5.10	meson	python3	libglvnd/Mesa headers (EGL)
+8	r2	libwacom	build	2.20.1	meson	python3	glib, libgudev, libevdev
+8	r2	pango1.0	build	1.58.3	meson	python3	glib>=2.88, harfbuzz>=11, fribidi, fontconfig>=2.17, freetype, cairo>=1.18, libthai
+9	r3	gst-plugins-base1.0	build	1.28.10	meson	meson, ninja, python3	gstreamer1.0, orc, libogg, opus, libvorbis, pango (R2), libdrm, mesa EGL/GL (R2), wayland (R2)
+9	r2	gtk4	build	4.24.2	meson	python3; glslc (shaderc) for Vulkan; glib-compile-resources; wayland-scanner; gettext	glib>=2.89.3, pango>=1.58, cairo>=1.18.2, harfbuzz>=8.4 (+subset), fribidi, gdk-pixbuf, graphene, libepoxy, libxkbcommon, wayland>=1.24 + protocols>=1.48, vulkan-loader, libdrm (headers), libpng, libjpeg, libtiff (R3), GStreamer>=1.28 (R3)
+9	r2	libinput	build	1.33.1	meson	python3	libudev (R1), libevdev, libwacom
+10	r3	gst-libav1.0	build	1.28.10	meson	meson, ninja	gst-plugins-base1.0, ffmpeg
+10	r3	gst-plugins-bad1.0	build	1.28.10	meson	meson, ninja	gst-plugins-base1.0, libass, svt-av1, x265, libva (R2), libdrm (R2)
+10	r3	gst-plugins-good1.0	build	1.28.10	meson	meson, ninja	gst-plugins-base1.0, flac, lame, mpg123, libvpx, libjpeg-turbo, libpng, pulseaudio, zlib (R1)
+10	r3	gst-plugins-ugly1.0	build	1.28.10	meson	meson, ninja	gst-plugins-base1.0, x264
+10	r2	gtksourceview5	build	5.22.1	meson	python3	gtk4>=4.17, glib, libxml2, fribidi, pcre2 (R1), fontconfig, pangoft2
+10	r2	libadwaita-1	build	1.10.0	meson	python3 (gen-public-types.py)	gtk4 >=4.23.1, glib >=2.89.3, fribidi; ministream 0.99.1 vendored static in the tarball
+10	r3	pipewire	build	1.6.12	meson	meson, ninja, python3	alsa-lib, dbus (R1), systemd/libudev (R1), glib (R2), gstreamer1.0, gst-plugins-base1.0
+10	r3	rust-gst-plugin-gtk4	build	0.15.4	meson driving cargo + cargo-c	rustc/cargo >= 1.92 (Cargo.toml:160), cargo-c >= 0.9.21 (meson.build:24-29), python3, meson, ninja	gst-plugins-base1.0 (gstgl), gtk4 (R2), dav1d
+11	r4	chromium	build	159.0.8154.112	gn + ninja, its own DEPS toolchain		glib, nss, nspr, expat, libxkbcommon, alsa-lib, mesa, cairo, pango, dbus, at-spi2-core, systemd, libpulse, fontconfig, freetype, libdrm, pipewire, gtk4 (run-time), llvm, rust
+11	r3	wireplumber	build	0.5.21	meson	meson, ninja, python3	pipewire, glib (R2), lua5.4 (R1), systemd (R1)
+	r1	-(llvm)	take finished	23.1.8	- (finished binary; upstream CMake Release.cmake)	-	-
+	r1	-(rust)	take finished	1.100.1	- (finished binary)	-	-
+	r3	a52dec	dropped	-	-	-	-
+	r3	aalib	dropped	-	-	-	-
+	r1	abseil	dropped	20260817.0 LTS (if kept)	CMake	cmake; C++17 compiler	-
+	r2	adwaita-icon-theme	take finished	51.0	meson install only (data)	gtk4-update-icon-cache at image build	hicolor-icon-theme
+	r3	alsa-topology-conf	dropped	-	-	-	-
+	r1	amd64-microcode	take finished	20261124 (fam1ah 2026-04-16)	none (part of linux-firmware)	cat; cpio	-
+	r2	aml	dropped	-	-	-	-
+	r3	aom	dropped	-	-	-	-
+	r1	apparmor	dropped	-	-	-	-
+	r2	appstream	dropped	1.2.4	-	-	-
+	r1	audit	dropped	-	-	-	-
+	r2	avahi	dropped	0.8	-	-	-
+	r1	base-files	replaced	-	-	-	-
+	r1	bzip2	replaced	-	-	-	-
+	r1	ca-certificates	replaced	NSS 3.135 (builtins 2.94)	atomos code (trust module) converts certdata to PEM bundle	-	-
+	r1	chrony	replaced	-	-	-	-
+	r3	colord	dropped	-	-	-	-
+	r1	console-setup	dropped	-	-	-	-
+	r2	cups	replaced by atomos's own code	2.4.21	-	-	-
+	r1	cyrus-sasl2	dropped	-	-	-	-
+	r1	dash	build (/bin/sh of every image: the owner, 2026-12-23 02:54)	0.5.13.x (latest release; r1 dropped it before 02:54)	autoconf	-	-
+	r1	db5.3	dropped	-	-	-	-
+	r1	debianutils	dropped	-	-	-	-
+	r1	dns-root-data	take finished	root-anchors.xml (KSK 20326 + 38696)	atomos code writes root.key or trust-anchor DS lines	-	-
+	r1	double-conversion	dropped	-	-	-	-
+	r1	duktape	dropped	-	-	-	-
+	r3	fftw3	dropped	-	-	-	-
+	r1	firmware-nonfree	take finished	20261124	Makefile install-zst / copy-firmware.sh (copy only)	sh; make; zstd; rdfind (dedup, optional); GNU parallel (optional)	-
+	r1	firmware-sof	take finished	v2026.09.2	recursive copy (README.md:58-61)	-	-
+	r1	fonts-cantarell	take finished	0.303.1	copy prebuilt/Cantarell-VF.otf (meson useprebuilt)	-	-
+	r1	fonts-dejavu	take finished	2.37	copy TTFs	-	-
+	r2	glib-networking	dropped	2.90.1	-	-	-
+	r2	glibmm2.4	dropped	-	-	-	-
+	r1	gnutls28	dropped	-	-	-	-
+	r3	gpm	dropped	-	-	-	-
+	r2	graphite2	dropped	1.3.15	-	-	-
+	r3	gssdp	dropped	-	-	-	-
+	r2	gtk+3.0	dropped	3.24.52	-	-	-
+	r3	gupnp	dropped	-	-	-	-
+	r3	gupnp-igd	dropped	-	-	-	-
+	r2	hicolor-icon-theme	take finished	0.18	meson install only (data)	-	-
+	r1	highway	dropped	1.4.0 (if kept)	CMake	cmake; C++ compiler	-
+	r3	imath	dropped	-	-	-	-
+	r1	intel-microcode	take finished	microcode-20261110	concatenate into early cpio; ukify --microcode (.ucode section)	cat; cpio; ukify (systemd)	-
+	r3	intel-vaapi-driver	dropped	-	-	-	-
+	r1	iptables	dropped	-	-	-	-
+	r1	isc-kea	replaced	-	-	-	-
+	r2	iso-codes	dropped	4.20.1	-	-	-
+	r1	jansson	dropped	-	-	-	-
+	r3	jbigkit	dropped	-	-	-	-
+	r1	json-glib	dropped	1.10.8 (if kept)	meson	meson; ninja; python3; pkg-config	glib2.0
+	r1	keyutils	dropped	-	-	-	-
+	r1	krb5	dropped	-	-	-	-
+	r3	lerc	dropped	-	-	-	-
+	r1	libaio	dropped	-	-	-	-
+	r3	libasyncns	dropped	-	-	-	-
+	r3	libavc1394	dropped	-	-	-	-
+	r3	libbs2b	dropped	-	-	-	-
+	r1	libbsd	dropped	-	-	-	-
+	r3	libcaca	dropped	-	-	-	-
+	r1	libcbor	dropped	-	-	-	-
+	r3	libcdio	build	2.4.0	autotools	-	-
+	r2	libcloudproviders	dropped	0.4.2	-	-	-
+	r1	libconfig	dropped	-	-	-	-
+	r1	libdeflate	dropped	1.27 (if kept)	CMake	cmake; C compiler	-
+	r2	libdisplay-info	dropped	0.4.0	-	-	-
+	r3	libdv	dropped	-	-	-	-
+	r3	libdvdread	dropped	-	-	-	-
+	r3	libebur128	dropped	-	-	-	-
+	r1	libedit	dropped	-	-	-	-
+	r3	libffado	dropped	-	-	-	-
+	r1	libfido2	dropped	-	-	-	-
+	r3	libgsm	dropped	-	-	-	-
+	r3	libiec61883	dropped	-	-	-	-
+	r1	libmd	dropped	-	-	-	-
+	r3	libmysofa	dropped	-	-	-	-
+	r1	libndp	dropped	-	-	-	-
+	r3	libnice	dropped	-	-	-	-
+	r2	libpciaccess	dropped	0.19.1	-	-	-
+	r2	libproxy	dropped	0.5.12	-	-	-
+	r3	libraw1394	dropped	-	-	-	-
+	r2	librsvg	dropped	2.63.5	-	-	-
+	r1	libselinux	dropped	-	-	-	-
+	r3	libshout	dropped	-	-	-	-
+	r3	libsidplay	dropped	-	-	-	-
+	r2	libsigc++-2.0	dropped	-	-	-	-
+	r2	libsoup3	dropped	3.8.2	-	-	-
+	r3	libsoxr	dropped	-	-	-	-
+	r1	libssh2	dropped	-	-	-	-
+	r1	libtasn1-6	dropped	-	-	-	-
+	r3	libtheora	build	-	-	-	-
+	r1	libunistring	dropped	1.5	autotools	-	-
+	r1	libuv1	dropped	-	-	-	-
+	r3	libvdpau	dropped	-	-	-	-
+	r3	libvisual	dropped	-	-	-	-
+	r2	libvpl	dropped	2.17.0	-	-	-
+	r2	libx11	dropped	1.8.14	-	-	-
+	r2	libxau	dropped	-	-	-	-
+	r2	libxcb	dropped	-	-	-	-
+	r2	libxcomposite	dropped	-	-	-	-
+	r2	libxcursor	dropped	-	-	-	-
+	r2	libxdamage	dropped	-	-	-	-
+	r2	libxdmcp	dropped	-	-	-	-
+	r2	libxext	dropped	-	-	-	-
+	r2	libxfixes	dropped	-	-	-	-
+	r2	libxi	dropped	-	-	-	-
+	r2	libxinerama	dropped	-	-	-	-
+	r2	libxml++2.6	dropped	-	-	-	-
+	r2	libxmlb	dropped	0.3.30	-	-	-
+	r3	libxnvctrl	dropped	-	-	-	-
+	r2	libxrandr	dropped	-	-	-	-
+	r2	libxrender	dropped	-	-	-	-
+	r2	libxshmfence	dropped	-	-	-	-
+	r2	libxtst	dropped	-	-	-	-
+	r2	libxxf86vm	dropped	-	-	-	-
+	r1	libyaml	dropped	0.2.7 (newest, not needed)	-	-	-
+	r3	lilv	dropped	-	-	-	-
+	r1	lm-sensors	dropped	-	-	-	-
+	r1	log4cplus	replaced	-	-	-	-
+	r1	lzo2	dropped	-	-	-	-
+	r3	mpeg2dec	dropped	-	-	-	-
+	r2	mtdev	dropped	1.1.7	-	-	-
+	r1	nettle	dropped	-	-	-	-
+	r1	network-manager	replaced	-	-	-	-
+	r1	nghttp3	dropped	1.20.0	autotools	-	-
+	r1	ngtcp2	dropped	1.27.0	autotools	-	-
+	r2	numactl	dropped	2.0.19	-	-	-
+	r3	ocl-icd	dropped	-	-	-	-
+	r3	opencore-amr	dropped	-	-	-	-
+	r3	openfec	dropped	-	-	-	-
+	r3	openh264	dropped	-	-	-	-
+	r3	openjpeg2	dropped	-	-	-	-
+	r1	openldap	dropped	-	-	-	-
+	r1	p11-kit	dropped	-	-	-	-
+	r1	pcsc-lite	dropped	-	-	-	-
+	r1	ppp	replaced	-	-	-	-
+	r1	readline	dropped	-	-	-	-
+	r3	roc-toolkit	dropped	-	-	-	-
+	r1	rtmpdump	dropped	-	-	-	-
+	r3	rust-rav1e	dropped	-	-	-	-
+	r2	seatd	dropped	0.9.3	-	-	-
+	r3	serd	dropped	-	-	-	-
+	r3	slang2	dropped	-	-	-	-
+	r3	snowball	build	-	-	-	-
+	r3	sord	dropped	-	-	-	-
+	r3	speex	dropped	-	-	-	-
+	r3	speexdsp	dropped	-	-	-	-
+	r3	sratom	dropped	-	-	-	-
+	r3	taglib	dropped	-	-	-	-
+	r1	tcp-wrappers	dropped	-	-	-	-
+	r1	tpm-udev	dropped	-	-	-	-
+	r3	twolame	dropped	-	-	-	-
+	r3	v4l-utils	dropped	-	-	-	-
+	r3	wavpack	build	-	-	-	-
+	r3	webrtc-audio-processing	dropped	-	-	-	-
+	r2	weston	replaced by atomos's own code	16.0.2	-	-	-
+	r1	wtmpdb	dropped	0.81.0 (not built)	-	-	-
+	r2	xdg-utils	dropped	-	-	-	-
+	r2	xorg	dropped	-	-	-	-
+	r3	xvidcore	dropped	-	-	-	-
+	r2	z3	dropped	5.5.0	-	-	-
+	r3	zimg	dropped	-	-	-	-
+	r3	zix	dropped	-	-	-	-
+	r1	zlib	replaced	-	-	-	-
+3	z	-(exfatprogs)	build	1.4.5	autotools		
+3	z	-(ntfsprogs-plus)	dropped	1.0.0 tag (2025-12-10) at a pinned commit	autotools		
+3	z	-(btrfs-progs)	build	7.3	autotools		
+	z	-(dosfstools)	dropped (not shipped; at most a pinned test oracle: owner ~04:05)	4.2 (2021)			

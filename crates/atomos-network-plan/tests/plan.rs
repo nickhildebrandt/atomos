@@ -467,10 +467,9 @@ fn links_below_themselves_are_refused_as_a_cycle() {
             parent: name("iot"),
             id: VlanId::try_from(20).expect("an id"),
         }),
-        "the link iot is, through its parents and masters, below itself: the kernel makes no \
-         such link"
+        "the network plan's links go round: iot is on iot. The kernel makes no such link"
     );
-    // Three links each the other's parent.
+    // Three links each the other's parent: every one named.
     let mut plan = gateway();
     plan.links.extend([
         link(
@@ -495,10 +494,13 @@ fn links_below_themselves_are_refused_as_a_cycle() {
             },
         ),
     ]);
-    assert!(matches!(
-        read(plan.json().as_bytes()),
-        Err(Error::Cycle { .. })
-    ));
+    let error = read(plan.json().as_bytes()).expect_err("three links round");
+    assert!(matches!(error, Error::Cycle { .. }));
+    assert_eq!(
+        error.to_string(),
+        "the network plan's links go round: one is on three, three is on two, two is on one. The \
+         kernel makes no such link"
+    );
     // A VLAN device in the bridge it is on.
     assert_eq!(
         refused(|plan| {
@@ -512,8 +514,8 @@ fn links_below_themselves_are_refused_as_a_cycle() {
             tagged.master = Some(name("lab"));
             plan.links.push(tagged);
         }),
-        "the link lab is, through its parents and masters, below itself: the kernel makes no \
-         such link"
+        "the network plan's links go round: lab has the member tagged, tagged is on lab. The \
+         kernel makes no such link"
     );
 }
 
@@ -767,4 +769,96 @@ proptest! {
         plan.rules[0].suppress_prefix_length = Some(suppress);
         assert_eq!(read(plan.json().as_bytes()).expect("a plan"), plan);
     }
+}
+
+/// A plan of these links and nothing else.
+fn of_links(links: Vec<Link>) -> Plan {
+    Plan {
+        machine: "router".to_owned(),
+        links,
+        ..Plan::default()
+    }
+}
+
+#[test]
+fn a_vlan_on_a_bond_in_a_bridge_is_made_as_the_kernel_needs_it() {
+    // Declared the wrong way up: the VLAN device in the bridge first, the
+    // bond's cards before the bond. The kernel needs the bridge and the
+    // bond before what is put in them, and the bond before the VLAN device
+    // on it; among the links that can be made at once, as declared.
+    let mut tagged = link(
+        "tagged",
+        LinkKind::Vlan {
+            parent: name("bond"),
+            id: VlanId::try_from(10).expect("an id"),
+        },
+    );
+    tagged.master = Some(name("bridge"));
+    let mut cards = [
+        link("eth_a", LinkKind::Ethernet),
+        link("eth_b", LinkKind::Ethernet),
+    ];
+    for card in &mut cards {
+        card.master = Some(name("bond"));
+    }
+    let [eth_a, eth_b] = cards;
+    let plan = of_links(vec![
+        tagged,
+        eth_a,
+        eth_b,
+        link(
+            "bond",
+            LinkKind::Bond {
+                mode: BondMode::ActiveBackup,
+            },
+        ),
+        link(
+            "bridge",
+            LinkKind::Bridge {
+                vlan_filtering: false,
+            },
+        ),
+    ]);
+    let read_back = read(plan.json().as_bytes()).expect("a plan that holds together");
+    let ordered = read_back.ordered().expect("an order");
+    let names: Vec<String> = ordered
+        .links
+        .iter()
+        .map(|link| link.name.to_string())
+        .collect();
+    assert_eq!(names, ["bond", "bridge", "tagged", "eth_a", "eth_b"]);
+    // Nothing else of the plan moves.
+    assert_eq!(ordered.links.len(), plan.links.len());
+    assert_eq!(ordered.machine, plan.machine);
+    // Taken out to be changed, it is the plan in that order, and ordered
+    // again it is the same.
+    let taken = ordered.clone().into_plan();
+    assert_eq!(taken.links, ordered.links);
+    assert_eq!(taken.ordered().expect("an order"), ordered);
+}
+
+#[test]
+fn links_that_each_wait_for_another_to_be_made_are_named_every_one() {
+    // A card in a master that is a VLAN device on the card: each waits for
+    // the other. No plan read is so, since a master is a bond or a bridge;
+    // a plan made by hand is refused all the same, every link named.
+    let mut card = link("card", LinkKind::Ethernet);
+    card.master = Some(name("tagged"));
+    let plan = of_links(vec![
+        link(
+            "tagged",
+            LinkKind::Vlan {
+                parent: name("card"),
+                id: VlanId::try_from(5).expect("an id"),
+            },
+        ),
+        card,
+    ]);
+    let error = plan.ordered().expect_err("a cycle");
+    assert!(matches!(error, Error::Cycle { .. }));
+    assert_eq!(
+        error.to_string(),
+        "the network plan's links go round: tagged is on card, card is a member of tagged. The \
+         kernel makes no such link"
+    );
 }

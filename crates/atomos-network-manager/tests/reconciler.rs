@@ -205,9 +205,10 @@ fn what_atomos_did_not_make_is_never_touched() {
 fn a_declared_link_keeps_its_index_across_passes_and_restarts() {
     let (mut fake, mut reconciler) = converged();
     let before = fake.indices();
-    let mut plan = gateway();
+    let mut plan = gateway().into_plan();
     plan.addresses
         .retain(|address| address.link.word() != "iot");
+    let plan = plan.ordered().expect("an order");
     let pass = reconciler
         .pass(&mut fake, &intended(&plan, &leased()))
         .expect("a pass");
@@ -766,11 +767,12 @@ fn a_member_leaves_its_master_and_a_tunnel_s_writer_brings_it_up() {
         .iter_mut()
         .filter(|link| link.index == vpn)
         .for_each(|link| link.up = true);
-    let mut plan = gateway();
+    let mut plan = gateway().into_plan();
     plan.links
         .iter_mut()
         .filter(|link| link.name.word() == "lab_port")
         .for_each(|link| link.master = None);
+    let plan = plan.ordered().expect("an order");
     let pass = reconciler
         .pass(&mut fake, &intended(&plan, &leased()))
         .expect("a pass");
@@ -926,11 +928,12 @@ fn what_is_gone_already_is_as_good_as_taken_away() {
 #[test]
 fn an_ipv6_address_at_another_length_is_atomos_s_to_replace_and_another_s_to_leave() {
     let (mut fake, mut reconciler) = converged();
-    let mut plan = gateway();
+    let mut plan = gateway().into_plan();
     plan.addresses
         .iter_mut()
         .filter(|address| address.link.word() == "lab")
         .for_each(|address| address.local = prefix("2001:db8:5::1/56"));
+    let plan = plan.ordered().expect("an order");
     let pass = reconciler
         .pass(&mut fake, &intended(&plan, &leased()))
         .expect("a pass");

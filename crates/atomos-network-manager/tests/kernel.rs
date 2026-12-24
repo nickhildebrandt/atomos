@@ -587,9 +587,10 @@ fn what_the_kernel_holds_follows_the_plan_and_the_facts() {
             // The LAN's address taken out of the plan: another's secondary
             // address of its subnet stays.
             ip(&["address", "add", "192.168.10.2/24", "dev", "lan"]);
-            let mut plan = gateway();
+            let mut plan = gateway().into_plan();
             plan.addresses
                 .retain(|address| address.link.word() != "lan");
+            let plan = plan.ordered().expect("an order");
             let pass = reconciler
                 .pass(&mut kernel, &intended(&plan, &facts))
                 .expect("a pass");

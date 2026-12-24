@@ -157,7 +157,7 @@ impl Socket {
         let (server, path) = server(directory.path(), scope);
         Self {
             server,
-            plan: gateway(),
+            plan: gateway().into_plan(),
             model: started(),
             path,
             _directory: directory,
@@ -172,7 +172,7 @@ impl Socket {
         let server = Server::bind(&path, scopes).expect("the socket");
         Self {
             server,
-            plan: gateway(),
+            plan: gateway().into_plan(),
             model: started(),
             path,
             _directory: directory,
@@ -1263,7 +1263,7 @@ fn the_socket_is_bound_in_place_of_what_a_stop_left_behind() {
     let mut client = Client::connect(&path, LIMIT).expect("a client");
     let mut socket = Socket {
         server,
-        plan: gateway(),
+        plan: gateway().into_plan(),
         model: started(),
         path: path.clone(),
         _directory: directory,

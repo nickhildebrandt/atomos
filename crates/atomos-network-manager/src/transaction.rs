@@ -51,7 +51,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
 use atomos_netlink::route::Observed;
-use atomos_network_plan::{Addressing, InterfaceName, Plan, Prefix};
+use atomos_network_plan::{Addressing, InterfaceName, OrderedPlan, Plan, Prefix};
 
 use crate::control::{ElementRequest, Fact};
 use crate::intended::{Facts, intended};
@@ -202,7 +202,7 @@ pub struct Stopped {
 /// The transactions of one service.
 #[derive(Debug)]
 pub struct Transactions {
-    plan: Plan,
+    plan: OrderedPlan,
     contained: bool,
     admitted: Layers,
     pending: Pending,
@@ -295,11 +295,11 @@ fn cause_of(causes: &BTreeSet<(CauseKind, String)>) -> Cause {
 }
 
 impl Transactions {
-    /// Transactions of `plan`, from `admitted` -- what a model kept across a
-    /// restart held, or nothing --; `contained`, whether the machine runs
-    /// in a container.
+    /// Transactions of `plan`, its links in the order they are made in,
+    /// from `admitted` -- what a model kept across a restart held, or
+    /// nothing --; `contained`, whether the machine runs in a container.
     #[must_use]
-    pub fn new(plan: Plan, contained: bool, admitted: Layers) -> Self {
+    pub fn new(plan: OrderedPlan, contained: bool, admitted: Layers) -> Self {
         let mut admitted = admitted;
         admitted.facts.contained = contained;
         Self {

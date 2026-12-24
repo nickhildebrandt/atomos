@@ -133,17 +133,18 @@ pub enum Error {
         declared: Option<Declared>,
     },
 
-    /// Steps that wait for each other in a circle: two declarations that
-    /// cannot both hold (Q-106).
+    /// Steps that wait for each other in circles: declarations that cannot
+    /// all hold (Q-106).
     #[error(
         "planning: these steps wait for each other, and no order satisfies them: {}. A step's \
          declared reads or writes are wrong, or a module's `after` contradicts what its steps \
-         touch -- nothing in the plan is guessed to break the circle",
-        waiting(.waits)
+         touch -- nothing in the plan is guessed to break a circle",
+        waiting(.circles)
     )]
     Contradiction {
-        /// Each step on the circle, the step it waits for, and why.
-        waits: Vec<(String, String, String)>,
+        /// Each circle by its shortest way round: each step on it, the
+        /// step it waits for, and why.
+        circles: Vec<Vec<(String, String, String)>>,
     },
 
     /// A step wants a download no build could pin, or one name for two
@@ -270,13 +271,22 @@ impl Auxiliary {
     }
 }
 
-/// A circle of steps, as a message says it.
-fn waiting(waits: &[(String, String, String)]) -> String {
-    waits
+/// Circles of steps, as a message says them: each circle's waits in turn,
+/// the circles one after another.
+fn waiting(circles: &[Vec<(String, String, String)>]) -> String {
+    circles
         .iter()
-        .map(|(step, earlier, because)| format!("{step} waits for {earlier}, because {because}"))
+        .map(|circle| {
+            circle
+                .iter()
+                .map(|(step, earlier, because)| {
+                    format!("{step} waits for {earlier}, because {because}")
+                })
+                .collect::<Vec<_>>()
+                .join("; ")
+        })
         .collect::<Vec<_>>()
-        .join("; ")
+        .join(" -- and in another circle, ")
 }
 
 /// Where the configuration asked for a step, as the part of a message that
@@ -453,13 +463,19 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
         })
         .collect();
     let after = |module: ModuleId| registry.before(module);
-    let order = crate::order::order(&nodes, &after).map_err(|circle| Error::Contradiction {
-        waits: circle
-            .waits
-            .into_iter()
-            .map(|(step, earlier, because)| (step, earlier, because.to_string()))
-            .collect(),
-    })?;
+    let order =
+        crate::order::order(&nodes, &after).map_err(|contradiction| Error::Contradiction {
+            circles: contradiction
+                .circles
+                .into_iter()
+                .map(|circle| {
+                    circle
+                        .into_iter()
+                        .map(|(step, earlier, because)| (step, earlier, because.to_string()))
+                        .collect()
+                })
+                .collect(),
+        })?;
 
     let mut steps = Vec::with_capacity(order.len());
     let mut key = Key::root();

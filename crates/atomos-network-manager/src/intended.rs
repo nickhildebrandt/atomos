@@ -18,7 +18,9 @@ use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
 use std::str::FromStr;
 
-use atomos_network_plan::{Addressing, Family, InterfaceName, LinkKind, Network, Plan, Prefix};
+use atomos_network_plan::{
+    Addressing, Family, InterfaceName, LinkKind, Network, OrderedPlan, Plan, Prefix,
+};
 
 use crate::kernel::MAIN;
 
@@ -223,7 +225,17 @@ pub struct IntendedRule {
     pub suppress_prefix_length: Option<u8>,
 }
 
-/// The intended state of `plan`, given what the machine learnt.
+/// The intended state of `plan`, given what the machine learnt: its links
+/// in the plan's order, the order they are made in, which only an
+/// [`OrderedPlan`] holds.
+///
+/// ```compile_fail
+/// use atomos_network_manager::intended::{Facts, intended};
+/// use atomos_network_plan::Plan;
+/// // A plan never put in order is no plan to make links of: a member
+/// // declared before its bond would be put in a bond not yet made.
+/// let _ = intended(&Plan::default(), &Facts::default());
+/// ```
 ///
 /// A route a lease names is left out where it overlaps a route of another
 /// table -- the plan's, another lease's -- that a rule asks as late or
@@ -233,9 +245,9 @@ pub struct IntendedRule {
 /// tunnel's way out or another network is for (`TunnelVision`,
 /// CVE-2024-3661; decision 0137), and none is a server's to decide.
 #[must_use]
-pub fn intended(plan: &Plan, facts: &Facts) -> Intended {
+pub fn intended(plan: &OrderedPlan, facts: &Facts) -> Intended {
     let mut intended = Intended {
-        links: ordered(plan),
+        links: links(plan),
         contained: facts.contained,
         addresses: plan
             .addresses
@@ -483,9 +495,9 @@ fn served(plan: &Plan, links: &[IntendedLink]) -> BTreeSet<InterfaceName> {
     served
 }
 
-/// The plan's links, each after the links it is on or in: a parent before
-/// its VLAN devices, a bond or bridge before its members.
-fn ordered(plan: &Plan) -> Vec<IntendedLink> {
+/// The plan's links, in the plan's order: the order they are made in, each
+/// after the links it is on or in ([`Plan::ordered`]).
+fn links(plan: &OrderedPlan) -> Vec<IntendedLink> {
     let mut links: Vec<IntendedLink> = plan
         .links
         .iter()
@@ -501,24 +513,5 @@ fn ordered(plan: &Plan) -> Vec<IntendedLink> {
     for link in &mut links {
         link.served = served.contains(&link.name);
     }
-    let mut placed: Vec<IntendedLink> = Vec::with_capacity(links.len());
-    let mut waiting = links;
-    // A read plan's links form no cycle, so every round places one at
-    // least; a round that places none ends the loop all the same.
-    while !waiting.is_empty() {
-        let (ready, rest): (Vec<IntendedLink>, Vec<IntendedLink>) =
-            waiting.into_iter().partition(|link| {
-                [link.parent(), link.master.as_ref()]
-                    .into_iter()
-                    .flatten()
-                    .all(|lower| placed.iter().any(|done| done.name == *lower))
-            });
-        if ready.is_empty() {
-            placed.extend(rest);
-            break;
-        }
-        placed.extend(ready);
-        waiting = rest;
-    }
-    placed
+    links
 }

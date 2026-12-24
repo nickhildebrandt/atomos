@@ -1377,7 +1377,7 @@ can test.
 | `atomos-textdomain` | The C library's message domains: a domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3) behind a safe interface |
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
-| `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
+| `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, list scheduling by a priority under resources with a schedule's lower bounds, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
 | `atomos-migrate` | The executor of migrations (roadmap M16.7) and its contract with the fleet and the world (M16.12): a planner handed the fleet and answering with the plan, and a reconciler handed the signed plan, an observation and a context of time, life and chance, and deciding effects fenced by the plan's digest and the lease's generation and holder, each written under an optimistic precondition, and waits each with its limit and its declared consequence -- no input or output of its own, so that the device, the cluster controller and the driver host it alike |
 | `atomos-migrate-simulator` | The deterministic simulation of the planner and the executor (roadmap M16.12): an in-memory fleet of units, groups, budgets and a clock, a seeded adversary that crashes units, delays, reorders and repeats observations, fails steps, cuts the driver off, takes the reconciler down between any two effects and takes it for dead while it decides on, a scheduler of its own, the invariants judged over every trace against the fleet, and a reference planner and reconciler with a breaker for each invariant -- test code, never shipped |
 | `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, and a machine's catalogue of declarations in one canonical text with its digest -- pure, no input or output |
@@ -1785,11 +1785,12 @@ inherited from the workspace, each by the crate it is:
   which reads it as the configuration is read. It is a
   file format, and both sides of the machine's life read it: whoever may
   read the settings may not inherit half the build through them.
-- `atomos-network-plan` depends on nothing of this project. It is the
-  network plan's one definition -- its types, its reader and its writer --
-  which the settings' writer makes at build time and the Network Manager
-  reads on the machine (decision 0121): whoever reads a plan inherits
-  nothing through it. Its methods of a PPPoE session and the word that
+- `atomos-network-plan` depends on nothing of this project but
+  `atomos-graph`, the leaf its links' cycles and the order they are made in
+  are found on (decision 0159). It is the network plan's one definition --
+  its types, its reader and its writer -- which the settings' writer makes
+  at build time and the Network Manager reads on the machine (decision
+  0121): whoever reads a plan inherits nothing of the build through it. Its methods of a PPPoE session and the word that
   admits PAP (A-7, Q-547's answer) are read by the configuration and by
   the PPPoE client too, so that what the configuration admits is what the
   profile writer writes and the client agrees to.
@@ -2179,7 +2180,9 @@ inherited from the workspace, each by the crate it is:
   nothing -- no process, no file, no clock -- and holds no vocabulary of
   any one side's nodes: the registry orders the modules with it,
   `atomos-epoch` closes what each kind of kept result's code reaches and
-  the crates beneath it with it, and the build, the command line and the risk analysis
+  the crates beneath it with it, the engine orders a build's steps by its
+  list scheduling, the configuration its accounts and the network plan its
+  links, and the build, the command line and the risk analysis
   read their graphs by it alike, so that one graph gives one answer
   wherever it is read ([decision
   0159](docs/decisions/0159-the-dependency-model-s-engine.md)).

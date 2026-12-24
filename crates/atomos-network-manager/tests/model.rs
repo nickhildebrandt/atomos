@@ -153,7 +153,7 @@ fn index(observed: &Observed, name: &str) -> u32 {
 fn a_kernel_that_holds_the_plan_holds_every_link_and_configures_every_network() {
     let observed = held();
     let objects = objects_of(&observed, &leased(), &Enforcement::default());
-    for declared in gateway().links {
+    for declared in gateway().into_plan().links {
         assert_eq!(
             link(&objects, declared.name.word()).state,
             LinkState::Held,
@@ -240,7 +240,7 @@ fn a_kernel_that_holds_the_plan_holds_every_link_and_configures_every_network() 
             addresses: vec!["203.0.113.10/24".to_owned()],
         }
     );
-    for planned in gateway().networks {
+    for planned in gateway().into_plan().networks {
         assert!(network(&objects, planned.name.word()).configured);
     }
     assert_eq!(
@@ -421,12 +421,13 @@ fn a_link_the_plan_does_not_declare_is_foreign_and_said_as_the_kernel_says_it() 
 
 #[test]
 fn a_wireless_card_is_said_by_the_plan_s_word() {
-    let mut plan = gateway();
+    let mut plan = gateway().into_plan();
     plan.links.push(Link {
         name: name("wlan0"),
         kind: LinkKind::Wireless,
         master: None,
     });
+    let plan = plan.ordered().expect("an order");
     let observed = held();
     let objects = objects(
         &plan,
@@ -440,7 +441,7 @@ fn a_wireless_card_is_said_by_the_plan_s_word() {
 
 #[test]
 fn a_session_s_network_is_configured_once_its_link_is_up_and_addressed() {
-    let mut plan = gateway();
+    let mut plan = gateway().into_plan();
     plan.networks.push(Network {
         name: name("dsl"),
         link: name("dsl"),
@@ -448,6 +449,7 @@ fn a_session_s_network_is_configured_once_its_link_is_up_and_addressed() {
         way_out: None,
         resolvers: Vec::new(),
     });
+    let plan = plan.ordered().expect("an order");
     let session = |observed: &Observed| {
         let objects = objects(
             &plan,
