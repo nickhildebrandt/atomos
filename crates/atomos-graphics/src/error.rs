@@ -132,6 +132,36 @@ pub enum Error {
         /// `eglGetError`'s code.
         code: i32,
     },
+    /// A fence could not be made, or EGL failed a wait for it.
+    #[error("a fence could not be made or waited for (EGL error {code:#x})")]
+    Fence {
+        /// `eglGetError`'s code.
+        code: i32,
+    },
+    /// The context is older than OpenGL ES 3.0, whose pixel pack buffers a
+    /// read back that does not wait needs.
+    #[error("the GL context is {version:?}, and reading back without waiting needs OpenGL ES 3.0")]
+    GlVersion {
+        /// What `GL_VERSION` says.
+        version: String,
+    },
+    /// The thread that waits for the read backs' fences, or the descriptor
+    /// it tells by, could not be made.
+    #[error("the read backs' waiting thread could not be started")]
+    Waiter(#[source] std::io::Error),
+    /// The read backs' waiting thread ended: it panicked.
+    #[error("the read backs' waiting thread has ended")]
+    WaiterGone,
+    /// The GPU did not finish a read back in time.
+    #[error("the GPU did not finish a read back within {} s", within.as_secs())]
+    Late {
+        /// How long it was waited for.
+        within: std::time::Duration,
+    },
+    /// The pixels of a read back could not be mapped: GL said the mapping
+    /// failed or its contents were lost.
+    #[error("the pixels read back could not be mapped")]
+    Unmapped,
     /// The frame could not be swapped to the front.
     #[error("the frame could not be swapped to the front (EGL error {code:#x})")]
     Swap {
@@ -267,6 +297,36 @@ mod tests {
     use crate::geometry::{Rect, Size};
     use crate::layout::Misplaced;
     use crate::upload::Misfit;
+
+    #[test]
+    fn each_failure_of_a_read_back_says_what_failed() {
+        let said: Vec<String> = [
+            Error::Fence { code: 0x300c },
+            Error::GlVersion {
+                version: "OpenGL ES 2.0 Mesa 10.1".to_owned(),
+            },
+            Error::Waiter(std::io::Error::from_raw_os_error(11)),
+            Error::WaiterGone,
+            Error::Late {
+                within: crate::FINISHED_WITHIN,
+            },
+            Error::Unmapped,
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            said,
+            [
+                "a fence could not be made or waited for (EGL error 0x300c)",
+                "the GL context is \"OpenGL ES 2.0 Mesa 10.1\", and reading back without waiting needs OpenGL ES 3.0",
+                "the read backs' waiting thread could not be started",
+                "the read backs' waiting thread has ended",
+                "the GPU did not finish a read back within 10 s",
+                "the pixels read back could not be mapped",
+            ]
+        );
+    }
 
     #[test]
     fn each_failure_says_what_failed_and_its_code() {

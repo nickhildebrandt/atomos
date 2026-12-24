@@ -159,7 +159,8 @@ this first slice ports, has three weaknesses:
   which a session bus's default policy lets pass -- is passed over.
 - The read back waits for the GPU on the compositor's thread, as
   gnome-shell's does; a capture is a person's act, at most two a second.
-  The screen cast's streams read back asynchronously (M22.81).
+  The screen cast's streams read back asynchronously (M22.81). *(Amended
+  2026-12-24, below: no capture waits for the GPU.)*
 - The compositor speaks D-Bus one way: its logind client moved onto
   `atomos-dbus` with the laptop's desktop image (decision 0150).
 - The session's unit runs the compositor under the baseline, whose
@@ -340,3 +341,63 @@ that bound and not before it -- and that `OPENING` is `REPLY_TIMEOUT`.
   second try helps, and the person's next login opens it again.
 - **Unchanged:** the order of the opening, the warning, and the
   compositor serving without its interfaces where they cannot be opened.
+
+## Amended 2026-12-24: no capture waits for the GPU (M22.81, block screencast)
+
+**The record.** A picture was drawn into an offscreen framebuffer and read
+with `glReadPixels` into the compositor's memory, which returns only once
+the GPU has drawn it and copied it over: the compositor's thread, and
+every client's next frame with it, waited for as long as that took.
+By what is known of their sources, gnome-shell's `shell_screenshot` does
+the same, and so does Mutter's screen cast for every frame it hands over
+in shared memory (`meta-screen-cast-stream-src.c`), which this point
+called the screen cast's to change; that is not yet checked against
+Mutter's main branch and its open issues, which the screen cast's next
+block (06-screencast2) reads before it builds the stream. The owner's standard since 2026-12-24 05:40
+(D-20261224-0540: the compositor faster and more efficient than GNOME's in
+use, screenshots and screen sharing fully stable) leaves no reason to keep
+one way that waits beside one that does not.
+
+**The read back.** One way for every capture, the screenshot's now and
+the screen cast's streams when they come: `atomos_graphics::Readbacks`.
+It takes the framebuffer the picture was drawn into, puts a fence behind
+the drawing (`EGL_KHR_fence_sync`, core in the EGL 1.5 the crate
+requires), then copies into a pixel pack buffer -- GL's memory -- with a
+second fence behind the copy, and the compositor goes on. A thread of the read
+backs' own waits for each fence in turn, which EGL lets any thread do
+without a context, and makes an eventfd readable; that descriptor is a
+source of the compositor's loop, whose turn then maps the buffer -- which
+then waits for nothing -- and answers the call. The copy is sent only once
+the drawing's fence signalled: a driver that packs on the processor --
+Mesa's software rasteriser -- otherwise waits for the drawing on the
+calling thread. Measured at 1920x1080 on llvmpipe (measurement 0338): the
+capture held the compositor's thread 3.0 ms in all instead of
+`glReadPixels`' 22.3 ms; a GPU's figures are stage 3's. The time from the
+start to the turn that took the pixels is in the journal's line of each
+picture ("read back in"). Not a sync file of the fence: Mesa's software rasteriser,
+which the build machines and the desktop's QEMU machine draw with, has no
+`EGL_ANDROID_native_fence_sync` (measured on Mesa 25.0.7, 2026-12-24),
+and a second way for GPUs that have it is no gain over a thread that
+costs nothing while idle. A fence silent for 10 s -- past which a GPU's
+scheduler resets the job and its fence signals -- fails that capture.
+Reading back needs OpenGL ES 3.0 or newer, whose core the pack buffer and
+its mapping are. Mesa gives it for the 2.0 the renderer asks on every
+integrated GPU beside an x86-64-v3 processor, which atomos requires
+([building](../building.md)); only an old discrete card whose driver stops
+at 2.0 (nv30, nv40, r300) lacks it, and there every capture is refused as
+it starts, its error naming the context's version, while it draws as
+before.
+
+- **Bounds.** A read back waits for two fences, each at most 10 s, so a
+  GPU that hangs answers its caller after the caller's patience
+  (`REPLY_TIMEOUT`, 25 s) at worst; the bus drops an answer nobody waits
+  for any more. The session's end joins the read backs' thread, which
+  waits out the fence it is in: on a hung GPU up to 10 s for each read
+  back still on its way. A picture whose caller is gone -- the interfaces
+  ended while it was read back -- is dropped as it is delivered, and the
+  wake the session holds for it keeps the interfaces' last source in the
+  loop only until then.
+- **Alternatives:** the synchronous read kept for the screenshot as
+  "rare": two ways of one act, and the rare one still freezes every
+  client's frame while it runs; a native fence's descriptor where the
+  driver has it: a second way, and none on the machines the tests run on.

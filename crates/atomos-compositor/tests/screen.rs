@@ -12,9 +12,10 @@ use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::rc::Rc;
+use std::sync::mpsc;
 use std::time::Duration;
 
-use atomos_compositor::capture::{self, Asked};
+use atomos_compositor::capture::{self, Asked, Delivery};
 use atomos_compositor::compose::{Check, Composer, Target};
 use atomos_compositor::desktop::Desktop;
 use atomos_compositor::frame_clock::State;
@@ -548,7 +549,11 @@ fn starts_away(seat: Seat, fake: &FakeLogind, played: &Rc<RefCell<Played>>) {
                 area: None,
                 cursor: false
             },
-            now
+            now,
+            Delivery {
+                to: mpsc::channel().0,
+                wake: None
+            }
         ),
         Err(capture::Error::Away)
     ));
@@ -676,8 +681,12 @@ fn a_capture_on_a_screen_that_flips_flashes_in_the_frames_after_it() {
                 cursor: false,
             },
             at_us,
+            Delivery {
+                to: mpsc::channel().0,
+                wake: None,
+            },
         )
-        .expect("a picture");
+        .expect("a capture started");
     // Each frame after it, flipped a refresh later, until the flash ends.
     let mut flashed = 0;
     let mut now = at_us;

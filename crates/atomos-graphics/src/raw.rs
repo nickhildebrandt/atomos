@@ -6,10 +6,12 @@
 //! Every function here makes one call into libEGL, libGLESv2 or libgbm,
 //! with its arguments converted and its result turned into a value or the
 //! crate's [`Error`] for that call, and nothing else: the decisions are in
-//! the safe modules beside it, which test them without this one. Three
+//! the safe modules beside it, which test them without this one. Four
 //! functions make two calls, because a precondition is the pair's:
-//! [`display`] (GR-1), [`swap_and_lock`] (GR-10) and [`with_dmabuf_image`]
-//! (GR-15, an image made and destroyed around its one use); and the two uploads
+//! [`display`] (GR-1), [`swap_and_lock`] (GR-10), [`with_dmabuf_image`]
+//! (GR-15, an image made and destroyed around its one use) and
+//! [`read_pack_buffer`] (GR-19, a mapping made and unmapped around its one
+//! copy); and the two uploads
 //! set the unpack state they are read by through [`unpack`] first (GR-4). No function here is
 //! `unsafe` to call: what each foreign call needs is held by the types it
 //! takes -- a handle only this module makes, a slice whose length it checks
@@ -127,6 +129,27 @@
 //!   state of EGL -- its last error, its bound API, its current context and
 //!   display -- and a handle it returns is only compared with one this
 //!   module made, never handed back to the library or read through.
+//! - **GR-18** A fence (`EGL_KHR_fence_sync`, core in EGL 1.5) is its
+//!   display's, not a context's: it is made by [`create_fence`] on the
+//!   thread whose context issued the commands it fences, behind them, and
+//!   [`flush`] then sends them and it to the GPU; it may be waited for on
+//!   any thread (EGL 1.5, section 3.8.1) -- the waiting thread needs no
+//!   context of its own, and is the only one that holds it. A
+//!   [`FenceHandle`] is destroyed once, by its own drop, on whichever
+//!   thread lets it go last, so never while a wait on it runs; and the
+//!   display it was made on is initialised for as long as it lives: only
+//!   the readback module holds one, whose waiting thread is joined before
+//!   the context that keeps the display -- and every fence it made -- can
+//!   go, and a surfaceless display is never terminated at all (GR-1).
+//! - **GR-19** A pixel pack buffer is GL's memory, never the process's:
+//!   while one is bound, `glReadPixels`' pointer is an offset into it,
+//!   nought, and GL refuses a read past its storage with an error rather
+//!   than writing anywhere. It is mapped for reading by [`read_pack_buffer`]
+//!   alone, which maps exactly the length its storage was given, copies it
+//!   whole into a buffer of its own (GR-5) and unmaps it before it
+//!   returns, so that no pointer into GL's mapping outlives the function;
+//!   and it is mapped only once its fence signalled (GR-18), so that the
+//!   map waits for nothing.
 
 // The one place this crate lifts the lint, and the reason §3 names this file.
 #![expect(
@@ -272,6 +295,21 @@ const GL_FALSE: u8 = 0;
 /// The bytes of one pixel of every format this crate uploads or reads.
 pub(crate) const BYTES_PER_PIXEL: usize = 4;
 
+/// `GL_PIXEL_PACK_BUFFER`: the buffer `glReadPixels` writes into while one
+/// is bound (GR-19).
+const GL_PIXEL_PACK_BUFFER: u32 = 0x88EB;
+/// `GL_STREAM_READ`: storage written once by GL and read once back.
+const GL_STREAM_READ: u32 = 0x88E1;
+/// `GL_MAP_READ_BIT`: a mapping read, never written.
+const GL_MAP_READ_BIT: u32 = 0x0001;
+/// `GL_VERSION`: the context's version, as a string.
+pub(crate) const GL_VERSION: u32 = 0x1F02;
+/// `EGL_SYNC_FENCE`: a sync that signals once every command before it is
+/// done.
+const EGL_SYNC_FENCE: u32 = 0x30F9;
+/// `EGL_CONDITION_SATISFIED`: a wait that ended with its fence signalled.
+const EGL_CONDITION_SATISFIED: i32 = 0x30F6;
+
 #[link(name = "EGL")]
 // SAFETY: GR-11, as egl.h declares them.
 unsafe extern "C" {
@@ -336,6 +374,15 @@ unsafe extern "C" {
         attribute: EglInt,
         value: *mut EglInt,
     ) -> EglBoolean;
+    fn eglCreateSync(display: EglPointer, kind: u32, attributes: *const EglAttribute)
+    -> EglPointer;
+    fn eglClientWaitSync(
+        display: EglPointer,
+        sync: EglPointer,
+        flags: EglInt,
+        timeout: u64,
+    ) -> EglInt;
+    fn eglDestroySync(display: EglPointer, sync: EglPointer) -> EglBoolean;
 }
 
 #[link(name = "GLESv2")]
@@ -434,6 +481,11 @@ unsafe extern "C" {
         pixels: *mut c_void,
     );
     fn glFinish();
+    fn glFlush();
+    // As gl3.h declares them: OpenGL ES 3.0's, which libGLESv2 exports
+    // beside 2.0's, called only in a context of 3.0 or newer.
+    fn glMapBufferRange(target: u32, offset: isize, length: isize, access: u32) -> *mut c_void;
+    fn glUnmapBuffer(target: u32) -> u8;
 }
 
 /// `GBM_BO_USE_SCANOUT`: a buffer the display controller can scan out.
@@ -506,6 +558,27 @@ pub(crate) struct DisplayHandle(EglPointer);
 /// One of a display's configs, as `eglChooseConfig` gave it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ConfigHandle(EglPointer);
+
+/// A fence of a display (GR-18): made by [`create_fence`], waited for on
+/// any thread by [`wait_fence`], destroyed by its drop.
+#[derive(Debug)]
+pub(crate) struct FenceHandle {
+    display: EglPointer,
+    sync: EglPointer,
+}
+
+// SAFETY: GR-18, a fence is its display's and EGL lets any thread wait for
+// it; the display outlives it.
+unsafe impl Send for FenceHandle {}
+
+impl Drop for FenceHandle {
+    fn drop(&mut self) {
+        // SAFETY: GR-1, GR-18: the fence was made on this display, which
+        // is initialised, and is destroyed once, by the one value that
+        // holds it, never while a wait on it runs.
+        unsafe { eglDestroySync(self.display, self.sync) };
+    }
+}
 
 /// A context made on a display.
 #[derive(Debug)]
@@ -1357,7 +1430,7 @@ fn unpack(row_length: u32) {
 
 /// The bytes GL reads for `width` by `height` pixels at `row_length`
 /// pixels a row (GR-4), or none where that does not fit a `usize`.
-fn bytes_read(width: u32, height: u32, row_length: u32) -> Option<usize> {
+pub(crate) fn bytes_read(width: u32, height: u32, row_length: u32) -> Option<usize> {
     // At most (2^32 - 1)^2 + 2^32 - 1 < 2^64 pixels: only their bytes can
     // overflow.
     let pixels = u64::from(height.checked_sub(1)?) * u64::from(row_length) + u64::from(width);
@@ -1764,6 +1837,89 @@ pub(crate) fn finish() {
     unsafe { glFinish() };
 }
 
+/// `glFlush`: every command so far sent to the GPU, none waited for.
+pub(crate) fn flush() {
+    // SAFETY: GR-3.
+    unsafe { glFlush() };
+}
+
+/// `glBindBuffer(GL_PIXEL_PACK_BUFFER)`: `name` the buffer `glReadPixels`
+/// writes into, or, for nought, the process's memory again (GR-19).
+pub(crate) fn bind_pack_buffer(name: u32) {
+    // SAFETY: GR-3.
+    unsafe { glBindBuffer(GL_PIXEL_PACK_BUFFER, name) };
+}
+
+/// `glBufferData` of the bound pack buffer: storage of `length` bytes,
+/// written by a read into it. A length past `GLsizeiptr` asks for its
+/// largest, which GL refuses as out of memory.
+pub(crate) fn pack_buffer_storage(length: usize) {
+    let size = isize::try_from(length).unwrap_or(isize::MAX);
+    // SAFETY: GR-3; no data is handed over, the pointer is null and GL
+    // reads nothing through it.
+    unsafe { glBufferData(GL_PIXEL_PACK_BUFFER, size, ptr::null(), GL_STREAM_READ) };
+}
+
+/// `glReadPixels` of the bound framebuffer, RGBA bytes, into the bound
+/// pack buffer from its start (GR-19).
+pub(crate) fn read_pixels_packed(x: i32, y: i32, width: u32, height: u32) {
+    // SAFETY: GR-3; GR-19, a pack buffer is bound, so the pointer is an
+    // offset into it, nought, and GL writes into its storage alone.
+    unsafe {
+        glReadPixels(
+            x,
+            y,
+            signed(width),
+            signed(height),
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            ptr::null_mut(),
+        );
+    };
+}
+
+/// The first `length` bytes of the bound pack buffer, mapped, copied into a
+/// buffer of their own and unmapped (GR-19): `glMapBufferRange`, then
+/// `glUnmapBuffer`; none where GL maps nothing.
+pub(crate) fn read_pack_buffer(length: usize) -> Option<Vec<u8>> {
+    let size = isize::try_from(length).ok()?;
+    // SAFETY: GR-3; GR-19, the length is the one the storage was given.
+    let mapped = unsafe { glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, size, GL_MAP_READ_BIT) };
+    let mapped = NonNull::new(mapped.cast::<u8>())?;
+    // SAFETY: GR-19, GL mapped `length` readable bytes at `mapped`, which
+    // stay mapped until the unmap below; they are copied before it.
+    let pixels = unsafe { std::slice::from_raw_parts(mapped.as_ptr(), length) }.to_vec();
+    // SAFETY: GR-3; GR-19, nothing of the mapping is held past this. A
+    // mapping GL says was corrupted -- a lost GPU -- reads as false, and
+    // its pixels are then the renderer's error to report.
+    let whole = unsafe { glUnmapBuffer(GL_PIXEL_PACK_BUFFER) } != GL_FALSE;
+    whole.then_some(pixels)
+}
+
+/// `eglCreateSync` of a fence on `display`, behind every command the
+/// current context sent (GR-18).
+pub(crate) fn create_fence(display: &DisplayHandle) -> Result<FenceHandle, Error> {
+    let attributes: [EglAttribute; 1] = [EGL_NONE as EglAttribute];
+    // SAFETY: GR-1; GR-2; GR-18, the calling thread's context is current.
+    let sync = unsafe { eglCreateSync(display.0, EGL_SYNC_FENCE, attributes.as_ptr()) };
+    Ok(FenceHandle {
+        display: display.0,
+        sync: made(sync, |code| Error::Fence { code })?,
+    })
+}
+
+/// `eglClientWaitSync` of `fence` for at most `timeout`: whether it
+/// signalled, or the time ran out first (`EGL_TIMEOUT_EXPIRED`).
+pub(crate) fn wait_fence(fence: &FenceHandle, timeout: std::time::Duration) -> Result<bool, Error> {
+    let nanoseconds = u64::try_from(timeout.as_nanos()).unwrap_or(u64::MAX);
+    // SAFETY: GR-1; GR-18, a fence of an initialised display, waited for on
+    // any thread; no flag, so no context is asked of this thread.
+    let waited = unsafe { eglClientWaitSync(fence.display, fence.sync, 0, nanoseconds) };
+    // Its failure is EGL_FALSE, nought; either of its answers is not.
+    succeeded(waited.unsigned_abs(), |code| Error::Fence { code })?;
+    Ok(waited == EGL_CONDITION_SATISFIED)
+}
+
 /// `glIsProgram`: whether `name` is a program of the current context.
 #[cfg(test)]
 pub(crate) fn is_program(name: u32) -> bool {
@@ -1783,14 +1939,17 @@ mod tests {
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::cell::Cell;
 
+    use atomos_testkit::timeout::Timeout;
+
     use super::{
         EGL_BAD_ATTRIBUTE, EGL_BUFFER_AGE_EXT, EGL_EXTENSIONS, EGL_NONE,
         EGL_PLATFORM_SURFACELESS_MESA, EGL_RENDERABLE_TYPE, EGL_SURFACE_TYPE, GL_UNPACK_ALIGNMENT,
         GL_UNPACK_ROW_LENGTH, GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, ImageAttributes,
-        NativeDisplay, bytes_read, choose_configs, config_attribute, config_count, covers,
-        create_context, display, dmabuf_queries, image_targets, pixel_store, proc_address,
-        query_string, query_surface, terminated, texture_image, texture_sub_image,
-        with_dmabuf_image,
+        NativeDisplay, bind_pack_buffer, bytes_read, choose_configs, config_attribute,
+        config_count, covers, create_buffer, create_context, create_fence, delete_buffer, display,
+        dmabuf_queries, flush, image_targets, pack_buffer_storage, pixel_store, proc_address,
+        query_string, query_surface, read_pack_buffer, read_pixels_packed, terminated,
+        texture_image, texture_sub_image, wait_fence, with_dmabuf_image,
     };
     use crate::{Colour, Display, Error, Format, Rect, Renderer, Size};
 
@@ -2109,6 +2268,77 @@ mod tests {
         frame.finish().expect("the frame");
         let drawn = renderer.read(&output, Rect::of(size)).expect("the pixels");
         assert_eq!(drawn, red.repeat(4));
+    }
+
+    /// A fence of the renderer's context signals for a thread that has no
+    /// context, and goes there.
+    ///
+    /// Verifies: GR-18
+    #[test]
+    fn a_fence_made_on_the_renderer_s_thread_is_waited_for_on_another_gr_18() {
+        let display = Display::surfaceless().expect("the display");
+        let mut renderer = Renderer::new(&display).expect("a renderer");
+        let size = Size {
+            width: 8,
+            height: 8,
+        };
+        let mut output = renderer.offscreen(size).expect("an output");
+        let mut frame = renderer.frame(&mut output).expect("a frame");
+        frame.clear(Colour::BLACK, &[Rect::of(size)]);
+        frame.finish().expect("the frame");
+        // The renderer's context is current on this thread.
+        let fence = create_fence(&display.inner.handle).expect("a fence");
+        flush();
+        let waited = std::thread::spawn(move || {
+            let waited = wait_fence(&fence, Timeout::Answer.duration());
+            // Destroyed on this thread, its wait ended.
+            drop(fence);
+            waited
+        })
+        .join()
+        .expect("the waiting thread");
+        assert!(matches!(waited, Ok(true)), "{waited:?}");
+    }
+
+    /// Verifies: GR-19
+    #[test]
+    fn a_pack_buffer_is_read_whole_and_holds_what_the_frame_drew_gr_19() {
+        let display = Display::surfaceless().expect("the display");
+        let mut renderer = Renderer::new(&display).expect("a renderer");
+        let size = Size {
+            width: 3,
+            height: 2,
+        };
+        let mut output = renderer.offscreen(size).expect("an output");
+        let mut frame = renderer.frame(&mut output).expect("a frame");
+        frame.clear(Colour::BLACK, &[Rect::of(size)]);
+        let red = Colour {
+            red: 1.0,
+            green: 0.0,
+            blue: 0.0,
+            alpha: 1.0,
+        };
+        let corner = Rect {
+            x: 2,
+            y: 1,
+            width: 1,
+            height: 1,
+        };
+        frame.fill(corner, red, &[Rect::of(size)]);
+        frame.finish().expect("the frame");
+        let drawn = renderer.read(&output, Rect::of(size)).expect("the pixels");
+        let length = bytes_read(3, 2, 3).expect("a length");
+        let buffer = create_buffer();
+        bind_pack_buffer(buffer);
+        pack_buffer_storage(length);
+        read_pixels_packed(0, 0, 3, 2);
+        assert_eq!(read_pack_buffer(length).as_deref(), Some(drawn.as_slice()));
+        assert_eq!(&drawn[5 * 4..], [255, 0, 0, 255]);
+        // Read twice: each mapping is its own, and unmapped again.
+        assert_eq!(read_pack_buffer(length), Some(drawn));
+        bind_pack_buffer(0);
+        delete_buffer(buffer);
+        assert_eq!(super::gl_error(), super::GL_NO_ERROR);
     }
 
     /// The counting allocator hands an allocation on and counts it once.

@@ -293,3 +293,36 @@ library no memory and reads or sets only the calling thread's own state of
 EGL, and a handle it returns is only compared with one this module made.
 The test `egl_s_error_and_current_context_are_each_thread_s_own_gr_16`
 holds it. The list is GR-1 to GR-17.
+
+## Amendment of 2026-12-24: GR-18 and GR-19, a read back that does not wait
+
+Roadmap M22.81 (block screencast; decision 0219's amendment of the same
+day) reads every capture back without the compositor's thread waiting for
+the GPU: the pixels copied into a pixel pack buffer, a fence behind the
+copy, the fence waited for by a thread of the safe `readback` module's
+own. Six foreign functions are declared anew, each called by a function
+of its own as point 2 says: `eglCreateSync`, `eglClientWaitSync` and
+`eglDestroySync` (core in EGL 1.5, which point 1 already requires), and
+`glFlush`, `glMapBufferRange` and `glUnmapBuffer` (`glMapBufferRange` and
+`glUnmapBuffer` are OpenGL ES 3.0's, which libGLESv2 exports beside 2.0's
+and the crate calls only in a context of 3.0 or newer, read from
+`GL_VERSION`); `glBindBuffer` and `glBufferData`, declared before, are
+called with the pack buffer's target, and `glReadPixels` while a pack
+buffer is bound. `read_pack_buffer`
+makes two calls, the map and the unmap, because its precondition is the
+pair's, as `display`'s, `swap_and_lock`'s and `with_dmabuf_image`'s are.
+Two preconditions are added, each held by a test that names it:
+
+- **GR-18** A fence is its display's, not a context's: made on the
+  thread whose context issued what it fences, behind those commands, then
+  flushed with them, and waited for on any thread (EGL 1.5, section
+  3.8.1). Its handle is `Send` for that reason alone -- one thread waits
+  for it -- destroyed once by its own drop -- on the waiting thread, once
+  its one wait ended -- and the
+  display is initialised for as long as it lives: the read backs join
+  their thread before the context that keeps the display can go.
+- **GR-19** A pixel pack buffer is GL's memory: while one is bound,
+  `glReadPixels`' pointer is an offset into it, and it is mapped only by
+  `read_pack_buffer`, for exactly the length its storage was given,
+  copied whole and unmapped before the function returns, once its fence
+  signalled. The list is GR-1 to GR-19.

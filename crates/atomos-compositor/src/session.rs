@@ -43,19 +43,21 @@
 //! stays blank until input wakes them all.
 
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Debug;
 use std::io;
 use std::mem;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
-use atomos_graphics::{Rect, Renderer};
+use atomos_event_loop::{
+    EventLoop, Generic, LoopHandle, Ping, PostAction, RegistrationToken, Signals,
+};
+use atomos_graphics::{Readbacks, Rect, Renderer, Ticket};
 use atomos_journal::Priority;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
@@ -77,7 +79,7 @@ use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use wayland_server::backend::ClientId;
 use wayland_server::{Display, Resource as _};
 
-use crate::capture::{self, Asked, Flash, Picture};
+use crate::capture::{self, Asked, Delivery, Flash, Picture};
 use crate::compose::Check;
 use crate::console::Console;
 use crate::cursor;
@@ -585,6 +587,12 @@ pub struct Session<S> {
     flash: Option<Flash>,
     /// When the last capture was taken.
     captured_us: Option<i64>,
+    /// The renderer's read backs: every capture's pixels come through
+    /// them.
+    readbacks: Readbacks,
+    /// The captures whose pixels the GPU has still to finish: the area
+    /// each is of, and where its picture goes.
+    capturing: BTreeMap<Ticket, (Rect, Delivery)>,
     /// A kiosk's blanking of the screen, where it blanks.
     blanking: Option<Blanking>,
     /// The kiosk's program's connection, while it is connected.
@@ -603,10 +611,12 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// When the Wayland display, the keymap's file or the clients'
-    /// deadline cannot be made, or the seat's devices cannot be read.
-    pub fn new(screen: S, keyboard: Keyboard, seat: Option<Seat>) -> Result<Self, Error> {
+    /// When the Wayland display, the keymap's file, the clients' deadline
+    /// or the read backs' thread cannot be made, or the seat's devices
+    /// cannot be read.
+    pub fn new(mut screen: S, keyboard: Keyboard, seat: Option<Seat>) -> Result<Self, Error> {
         let display = Display::<Desktop>::new()?;
+        let readbacks = Readbacks::new(screen.renderer())?;
         let (heads, outputs) = laid_out(&screen.heads());
         let keymap = KeymapFile::new(keyboard.keymap_text()).map_err(Error::Keymap)?;
         let desktop = Desktop::new(&display.handle(), outputs, keymap, cursor::load());
@@ -633,6 +643,8 @@ impl<S: Screen> Session<S> {
             flashing: None,
             flash: None,
             captured_us: None,
+            readbacks,
+            capturing: BTreeMap::new(),
             blanking: None,
             kiosk_client: None,
             console: None,
@@ -1379,14 +1391,22 @@ impl<S: Screen> Session<S> {
     /// in it or not -- taken at `now_us` and shown to the person by its
     /// flash, which the next frames draw from its start
     /// ([`crate::capture`]). A capture waits for the last one's flash to
-    /// end.
+    /// end. Its picture comes once the GPU has read it back, through
+    /// `delivery`, under the ticket returned ([`Session::read_back`]); the
+    /// compositor's thread does not wait for it.
     ///
     /// # Errors
     ///
     /// [`capture::Error`]: the session not in front of its seat, an area
     /// not wholly on the screen, the last capture still flashing, or the
-    /// renderer failing.
-    pub fn capture(&mut self, asked: Asked, now_us: i64) -> Result<Picture, capture::Error> {
+    /// renderer failing -- one older than OpenGL ES 3.0 among its
+    /// failures.
+    pub fn capture(
+        &mut self,
+        asked: Asked,
+        now_us: i64,
+        delivery: Delivery,
+    ) -> Result<Ticket, capture::Error> {
         if !self.in_front {
             return Err(capture::Error::Away);
         }
@@ -1400,18 +1420,57 @@ impl<S: Screen> Session<S> {
                 .map_or(0, |captured_us| now_us.saturating_sub(captured_us));
             return Err(capture::Error::TooSoon { since_us });
         }
-        let picture = capture::take(
+        let ticket = capture::start(
             self.screen.renderer(),
+            &mut self.readbacks,
             &mut self.desktop,
             space,
             size,
             area,
             asked.cursor,
         )?;
+        self.capturing.insert(ticket, (area, delivery));
         self.captured_us = Some(now_us);
         self.flashing = Some(area);
         self.want_flash_frames(now_us);
-        Ok(picture)
+        Ok(ticket)
+    }
+
+    /// Takes every capture's read back on by the step the GPU finished
+    /// since the last call -- its copy sent once its drawing is done -- and
+    /// delivers each picture read back where its capture said, waking its
+    /// taker: what the loop does when [`Session::readbacks`] is readable,
+    /// and what a taker without a loop calls itself.
+    pub fn read_back(&mut self) {
+        let renderer = self.screen.renderer();
+        // The read backs are the renderer's own: finished refuses no other.
+        let finished = self.readbacks.finished(renderer).unwrap_or_default();
+        let read: Vec<_> = finished
+            .into_iter()
+            .filter_map(|(ticket, pixels)| {
+                let (area, delivery) = self.capturing.remove(&ticket)?;
+                Some((ticket, area, delivery, pixels))
+            })
+            .collect();
+        for (ticket, area, delivery, pixels) in read {
+            let picture = pixels.map_err(capture::Error::from).map(|pixels| Picture {
+                width: area.width,
+                height: area.height,
+                pixels,
+            });
+            // A taker gone takes nothing: its picture goes with the send.
+            let _delivered = delivery.to.send((ticket, picture));
+            // Pinged, then dropped: a source whose last ping goes leaves
+            // the loop.
+            delivery.wake.iter().for_each(Ping::ping);
+        }
+    }
+
+    /// The descriptor that is readable once a capture's read back took a
+    /// step: [`Session::read_back`] takes it on.
+    #[must_use]
+    pub fn readbacks(&self) -> BorrowedFd<'_> {
+        self.readbacks.as_fd()
     }
 
     /// Tells the shell's components what changed, and sends every client
@@ -2281,8 +2340,28 @@ pub fn event_loop<S: Screen + 'static>(
         session.ask_to_stop(&signal.to_string());
     })?;
     session.screen.register(&handle)?;
+    watch_read_backs(&handle, session)?;
     watch_seat(&handle, session)?;
     Ok((event_loop, listening))
+}
+
+/// Adds the session's read backs to the loop of `handle`: each step a
+/// capture's read back took is taken on, and its pixels, once the GPU read
+/// them back, kept for their caller, who is woken ([`Session::read_back`]).
+///
+/// # Errors
+///
+/// When the descriptor cannot be duplicated, or the loop refuses it.
+pub fn watch_read_backs<S: Screen + 'static>(
+    handle: &LoopHandle<Session<S>>,
+    session: &Session<S>,
+) -> Result<(), Error> {
+    let told = session.readbacks().try_clone_to_owned()?;
+    handle.insert_source(Generic::new(told), |(), session: &mut Session<S>| {
+        session.read_back();
+        Ok(PostAction::Continue)
+    })?;
+    Ok(())
 }
 
 /// Adds the sources of `session`'s seat, where it has one, to the loop of
