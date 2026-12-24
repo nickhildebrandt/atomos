@@ -451,6 +451,13 @@ left as upstream has it until it is decided. Issues are
    leaves no failed state change behind, which would keep every later
    recording from starting; the microphone is readied before it, so that
    a sound server that does not answer is said as that, not as the file.
+   A branch taken away -- finished, failed, stopped before its first frame
+   or refused as it joins -- is held out of the pipeline's state changes
+   first, then stopped, then removed (GStreamer's locked state): a branch
+   added to a playing camera makes the pipeline wait for it to preroll,
+   and the pipeline's return to playing would start a branch already
+   stopped again, to be freed with its threads still running in it (the
+   Camera's crash, roadmap M22.362).
    A video that fails leaves no empty file behind, and keeps what was
    written of it. A picture that fails, or is cut off because its camera
    is given up (the window closed, the camera unplugged or failed) before

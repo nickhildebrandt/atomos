@@ -104,6 +104,10 @@ pub(crate) fn capture_tests() -> Vec<Test> {
             "a_recording_branch_that_cannot_be_built_records_nothing",
             unbuilt_branch,
         ),
+        Test::new(
+            "the_shutter_pressed_twice_at_once_leaves_the_camera_showing",
+            pressed_twice,
+        ),
         Test::new("the_shutter_follows_the_mode_and_the_state", shutter),
         Test::new(
             "a_camera_unplugged_while_recording_finishes_the_video",
@@ -1325,6 +1329,72 @@ fn failing_late_branch() {
     assert_eq!(written.len(), 1, "{written:?}");
     let kept = std::fs::metadata(&written[0]).map_or(0, |metadata| metadata.len());
     assert!(kept > 0, "{}: {kept} bytes", written[0].display());
+    closed(&window);
+}
+
+/// The shutter pressed twice at once in video mode, the camera's frames
+/// flowing: the recording's branch is taken away while the pipeline still
+/// waits for it to preroll (roadmap M22.362). The branch, held by the test,
+/// ends stopped and out of the pipeline, the camera shows on, and the video
+/// is either none -- stopped before its first frame, said, no file left --
+/// or one that plays, where its first frame came between the presses.
+///
+/// A scenario test, not the fault's proof: the pipeline's return to
+/// playing seldom lands between the branch's stop and its removal, and
+/// without the branch's locked state this test passed 800 runs of 800
+/// (measurement 0345). The proof is the unit test that forces that return,
+/// `a_withdrawn_branch_stays_stopped_while_its_pipeline_plays_on`.
+///
+/// Technique: scenario test of a person's double press, the window's two
+/// actions in one turn of its main loop. Oracle: `GStreamer`'s states of
+/// the branch, the viewfinder's frames, and the file as a player discovers
+/// it.
+fn pressed_twice() {
+    let root = scratch("twice-");
+    let window = opened(places(root.path()), &[FRONT]);
+    act(&window, "win.mode", Some(&"video".to_variant()));
+    let press = || {
+        WidgetExt::activate_action(&window, "win.shutter", None)
+            .unwrap_or_else(|error| panic!("win.shutter: {}", said(&error)));
+    };
+    press();
+    let branch = shown_graph(&window)
+        .by_name("recording")
+        .and_then(|branch| branch.downcast::<gstreamer::Bin>().ok())
+        .unwrap_or_else(|| panic!("the shutter started no recording"));
+    press();
+    until("the recording is over", || window.state() == State::Viewing);
+    let states: Vec<gstreamer::State> = std::iter::once(branch.clone().upcast())
+        .chain(branch.children())
+        .map(|element| element.current_state())
+        .collect();
+    assert!(
+        states.iter().all(|state| *state == gstreamer::State::Null),
+        "{states:?}"
+    );
+    assert!(branch.parent().is_none());
+    let written = files(&root.path().join("Videos"));
+    match written.as_slice() {
+        [] => toasted(&window, &translated(messages::VIDEO_FAILED)),
+        [video] => {
+            let (container, codecs, _, _) = discovered(video);
+            assert_eq!(container, "video/webm");
+            assert!(codecs.contains(&"video/x-vp9".to_owned()), "{codecs:?}");
+        }
+        more => panic!("one press recorded {more:?}"),
+    }
+    let viewfinder: gtk::Picture = part(&window, "viewfinder");
+    let paintable = viewfinder
+        .paintable()
+        .unwrap_or_else(|| panic!("the viewfinder shows no camera"));
+    let drawn = std::rc::Rc::new(std::cell::Cell::new(0_u32));
+    let handler = paintable.connect_invalidate_contents({
+        let drawn = drawn.clone();
+        move |_| drawn.set(drawn.get() + 1)
+    });
+    running(1);
+    paintable.disconnect(handler);
+    assert!(drawn.get() > 0, "the viewfinder draws on after the presses");
     closed(&window);
 }
 
